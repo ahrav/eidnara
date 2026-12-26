@@ -3843,13 +3843,31 @@ mod tests {
             fs::read_dir(root.path()).expect("the registry").count()
         }
 
-        /// What each of `numbers` names in this process: a pipe's end reads `pipe:[inode]`, and a closed descriptor reads empty.
+        /// What each of `numbers` names in this process: a closed descriptor reads empty.
         fn descriptors(numbers: &[RawFd]) -> Vec<String> {
             let named = |number| {
                 let end = fs::read_link(format!("/proc/self/fd/{number}"));
                 end.unwrap_or_default().to_string_lossy().into_owned()
             };
             numbers.iter().map(named).collect()
+        }
+
+        /// Holds four descriptors below each one that is opened later. Dropped right ahead of a run, they give it their numbers, the lowest free ones, for its four pipe ends.
+        fn four_descriptors() -> Vec<fs::File> {
+            let spares = (0..4).map(|_| fs::File::open("/dev/null").expect("a descriptor"));
+            spares.collect()
+        }
+
+        /// The numbers that `spares` give up here.
+        fn give_up(spares: Vec<fs::File>) -> Vec<RawFd> {
+            spares.iter().map(AsRawFd::as_raw_fd).collect()
+        }
+
+        /// The four pipe ends that `numbers` name, each as `pipe:[inode]`.
+        fn pipe_ends(numbers: &[RawFd]) -> Vec<String> {
+            let ends = descriptors(numbers);
+            assert!(ends.iter().all(|end| end.starts_with("pipe:")), "{ends:?}");
+            ends
         }
 
         fn assert_exits(run: io::Result<SubprocessResult>) {
@@ -4241,13 +4259,18 @@ mod tests {
             });
         }
 
+        /// Takes the slots that a run which holds the spawner leaves free.
+        fn take_the_rest() -> tokio::sync::SemaphorePermit<'static> {
+            let rest = blocking_slots().try_acquire_many(BLOCKING_SLOTS as u32 - 1);
+            rest.expect("the held run has one slot")
+        }
+
         /// Rejects a cancelled run that settles its verdict at the first of its two waits: its fork comes in the second, and `spawn`'s answer then proves that nothing executed. A run whose fork comes in neither wait proves nothing, and rejects a verdict from the bound alone and a third wait.
         #[test]
         fn a_cancelled_run_whose_fork_comes_late() {
             in_a_child_of("a_cancelled_run_whose_fork_comes_late", |runtime, data| {
                 behind_a_held_spawner(runtime, data, |held| {
-                    let rest = blocking_slots().try_acquire_many(BLOCKING_SLOTS as u32 - 1);
-                    let _rest = rest.expect("the held run has one slot");
+                    let _rest = take_the_rest();
                     let short = SHORT * 8;
                     runtime.block_on(async {
                         let cancelled = CancellationToken::new();
@@ -4307,8 +4330,7 @@ mod tests {
         fn a_slot_freed_behind_the_deadline() {
             in_a_child_of("a_slot_freed_behind_the_deadline", |runtime, data| {
                 behind_a_held_spawner(runtime, data, |held| {
-                    let rest = blocking_slots().try_acquire_many(BLOCKING_SLOTS as u32 - 1);
-                    let mut rest = rest.expect("the held run has one slot");
+                    let mut rest = take_the_rest();
                     let cancel = CancellationToken::new();
                     runtime.block_on(async {
                         let mut late = std::pin::pin!(run_marking(data, SHORT, &cancel));
@@ -4358,43 +4380,30 @@ mod tests {
         #[test]
         fn a_late_fork_behind_the_deadline() {
             in_a_child_of("a_late_fork_behind_the_deadline", |runtime, data| {
-                let _slots = take_every_slot();
-                // The late run's four pipe ends take these numbers, the lowest free ones.
-                let spares = (0..4).map(|_| fs::File::open("/dev/null").expect("a descriptor"));
-                let handshake = spares.collect::<Vec<_>>();
-                let (held, cancel) = (CancellationToken::new(), CancellationToken::new());
-                runtime.block_on(async {
-                    let mut first = std::pin::pin!(run_marking(data, LONG, &held));
-                    tokio::select! {
-                        _ = &mut first => panic!("the first run ended ahead of its cancellation"),
-                        () = until_a_child_is_forked() => {}
-                    }
-                    let numbers = handshake.iter().map(AsRawFd::as_raw_fd).collect::<Vec<_>>();
-                    drop(handshake);
-                    let ends = || descriptors(&numbers);
-                    let mut late = std::pin::pin!(run_marking(data, SHORT, &cancel));
-                    let behind_the_deadline = async {
-                        // The runtime's epoll refuses a second watch of one descriptor.
-                        let watched = AsyncFd::with_interest(numbers[0], Interest::READABLE);
-                        let _watch = watched.expect("the late run's pid pipe is open");
-                        let queued = ends();
-                        assert!(
-                            queued.iter().all(|end| end.starts_with("pipe:")),
-                            "{queued:?}"
-                        );
-                        sleep(SHORT * 2).await;
-                        // The ends are read here, since what an early close does to the run hangs on the numbers that `spawn` opens.
-                        assert_eq!(ends(), queued, "an end closed ahead of the fork");
-                    };
-                    tokio::select! {
-                        biased;
-                        _ = &mut late => panic!("the late run ended ahead of its fork"),
-                        () = behind_the_deadline => {}
-                    }
-                    held.cancel();
-                    let first = first.await.expect("a cancelled run is a result");
-                    assert_eq!(first.end, SubprocessEnd::Cancelled);
-                    assert_transient(late.await);
+                let spares = four_descriptors();
+                behind_a_held_spawner(runtime, data, |held| {
+                    let _rest = take_the_rest();
+                    let (numbers, cancel) = (give_up(spares), CancellationToken::new());
+                    runtime.block_on(async {
+                        let mut late = std::pin::pin!(run_marking(data, SHORT, &cancel));
+                        let behind_the_deadline = async {
+                            // The runtime's epoll refuses a second watch of one descriptor.
+                            let watched = AsyncFd::with_interest(numbers[0], Interest::READABLE);
+                            let _watch = watched.expect("the late run's pid pipe is open");
+                            let queued = pipe_ends(&numbers);
+                            sleep(SHORT * 2).await;
+                            // The ends are read here, since what an early close does to the run hangs on the numbers that `spawn` opens.
+                            let left = descriptors(&numbers);
+                            assert_eq!(left, queued, "an end closed ahead of the fork");
+                        };
+                        tokio::select! {
+                            biased;
+                            _ = &mut late => panic!("the late run ended ahead of its fork"),
+                            () = behind_the_deadline => {}
+                        }
+                        held.cancel();
+                        assert_transient(late.await);
+                    });
                 });
             });
         }
@@ -4432,14 +4441,10 @@ mod tests {
             in_a_child_of(
                 "a_registrar_that_starts_behind_the_deadline_ahead_of_its_fork",
                 |runtime, data| {
+                    let spares = four_descriptors();
                     behind_a_held_spawner(runtime, data, |held| {
                         let release = take_the_pool(runtime);
-                        // The late run's four pipe ends take these numbers, the lowest free ones.
-                        let spares =
-                            (0..4).map(|_| fs::File::open("/dev/null").expect("a descriptor"));
-                        let spares = spares.collect::<Vec<_>>();
-                        let numbers = spares.iter().map(AsRawFd::as_raw_fd).collect::<Vec<_>>();
-                        drop(spares);
+                        let numbers = give_up(spares);
                         let (deadline, cancel) = (SHORT * 5, CancellationToken::new());
                         runtime.block_on(async {
                             let mut late = std::pin::pin!(run_marking(data, deadline, &cancel));
@@ -4447,11 +4452,7 @@ mod tests {
                             assert!(pending.is_err(), "the fork was not late");
                             // The held run has one slot and this run's registrar the next. The runtime's one thread is held from there, so the registrar's job starts and ends ahead of its waiter.
                             until_slots_are_taken(2).await;
-                            let queued = descriptors(&numbers);
-                            assert!(
-                                queued.iter().all(|end| end.starts_with("pipe:")),
-                                "{queued:?}"
-                            );
+                            let queued = pipe_ends(&numbers);
                             std::thread::sleep(deadline);
                             drop(release);
                             hold_until_free(BLOCKING_SLOTS - 1);
