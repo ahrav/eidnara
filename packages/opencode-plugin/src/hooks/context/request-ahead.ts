@@ -52,7 +52,10 @@ export interface SentRequest {
     readonly windowEndId: string;
 }
 
-/** What a harness keeps for itself on a message or a part: ids, its own records, a tool's details. No provider is sent it. */
+/**
+ * What a harness keeps for itself on a message or a part: ids, its own records, a tool's details and the title that it shows
+ * for the call. No provider is sent it.
+ */
 const UNSENT: ReadonlySet<string> = new Set([
     "details",
     "errorMessage",
@@ -65,6 +68,7 @@ const UNSENT: ReadonlySet<string> = new Set([
     "raw",
     "sessionID",
     "snapshot",
+    "title",
     "typedLine",
 ]);
 

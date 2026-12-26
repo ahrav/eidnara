@@ -6,6 +6,7 @@
  * `transform-session-client`.
  */
 
+import { shownPlainText } from "../../config/schema/eidnara";
 import { DEFAULT_PROTECTED_TAGS } from "../../features/context/defaults";
 import { BoundedSessionMap } from "../../shared/bounded-session-map";
 import { piModelRefToCanonical } from "../../shared/harness-provider-map";
@@ -100,6 +101,13 @@ export interface RustModeTransformDeps extends SessionDirectoryDeps {
     compactionOff?: boolean;
     /** Called when a request of the session begins to wait for a running summary, and when that wait ended without it. */
     onSummaryWait?: (sessionId: string, wait: SummaryWait) => void;
+    /**
+     * Called with each request that goes out without the history, with the first prompt that it still has and the message
+     * at which the history ends.
+     */
+    onNoHistory?: (sessionId: string, prompt: string | undefined, end: string | undefined) => void;
+    /** Called with each other request, which goes out with its history or whole. OpenCode's own summary call is none. */
+    onHistory?: (sessionId: string) => void;
     /** This instance's model limits; without them no model has a trusted limit. */
     modelLimits?: ModelLimits;
     isSubagentSession: (sessionId: string) => boolean;
@@ -261,6 +269,47 @@ function openCodeUserBytes(row: unknown): number | null | undefined {
     }
     return typed ? bytes : undefined;
 }
+
+/** The most of a prompt that a notice shows. */
+const MAX_SHOWN_PROMPT_CHARS = 60;
+
+/** The first text in `messages` that the user typed. */
+function firstPrompt(messages: readonly unknown[]): string | undefined {
+    const read = readOwnDataProperty;
+    for (const message of messages) {
+        const parts = read(message, "parts");
+        if (read(read(message, "info"), "role") !== "user" || !Array.isArray(parts)) continue;
+        const typed = parts.find((part) => {
+            const text = read(part, "text");
+            const isOwn = read(part, "synthetic") === true || read(part, "ignored") === true;
+            return !isOwn && typeof text === "string" && text.trim() !== "";
+        });
+        if (typed !== undefined) return String(read(typed, "text"));
+    }
+    return undefined;
+}
+
+/**
+ * What the user reads in a terminal that shows the session where the model gets no history, with the first `prompt` that it
+ * still has.
+ */
+export function noHistoryNotice(prompt: string | undefined): string {
+    const line = (prompt ?? "").slice(0, 1_000).replace(/\s+/g, " ").trim();
+    const shown = shownPlainText(line, MAX_SHOWN_PROMPT_CHARS);
+    const kept =
+        shown === "" ? "the last messages alone" : `every message from your prompt “${shown}” on`;
+    return (
+        "Eidnara could not check its summaries of this conversation for passwords and keys, and the whole " +
+        `conversation is too long for the model. The model has ${kept}, and not all of what came before. ` +
+        "Tell it what it needs from there, or go on in a new session."
+    );
+}
+
+/** The same for the terminals of other sessions, where none shows that one. They get no word of the prompt. */
+export const NO_HISTORY_ELSEWHERE_NOTICE =
+    "Eidnara could not check its summaries of a conversation for passwords and keys, and the whole of it is too long " +
+    "for the model. The model has the last messages there, and not all of what came before. Tell it there what it " +
+    "needs, or go on in a new session.";
 
 function observeSyntheticTurn(state: SyntheticTurnState, messages: MessageLike[]): boolean {
     const newest = newestUserMessage(messages);
@@ -576,6 +625,7 @@ export function createRustModeTransform(
         let resolvedWindowGeometry: WindowGeometryResult | undefined;
         /** The refusal that this pass makes room for, by the attempt that was prepared last. */
         let refusal: string | undefined;
+        let promptSent: (() => string | undefined) | undefined;
         /** The captured window and the newest messages behind it, so that the last one is the newest. */
         const throughNewest = (members: readonly unknown[], end: number): MessageLike[] => {
             const from = Math.max(end, target.length - NEWEST_SLOTS);
@@ -619,6 +669,13 @@ export function createRustModeTransform(
                     ? undefined
                     : openCodeSlotSizes(target),
             idOf: messageId,
+            // OpenCode gives each of its messages an id, and the daemon gives none to those that it puts ahead of them.
+            textAhead(value) {
+                const parts = readOwnDataProperty(value, "parts");
+                if (messageId(value) !== undefined || !Array.isArray(parts)) return undefined;
+                return parts.map((part) => readOwnDataProperty(part, "text") ?? "").join("");
+            },
+            isRefused: () => refusal !== undefined,
             liveWindow: (start, end, hostLength) =>
                 readOwnDataProperty(output, "messages") === target &&
                 rootArrayRejection(target) === undefined &&
@@ -651,6 +708,7 @@ export function createRustModeTransform(
                 const { usableHard = 0, derivation } = resolvedWindowGeometry ?? {};
                 return Math.max(trusted, usableHard, derivation?.window ?? 0);
             },
+            askedModel: () => model && `${model.providerID}/${model.modelID}`,
             contextLimit(members, end) {
                 // Each attempt resolves afresh; a rediscovery rerun calls this again.
                 preflightError = undefined;
@@ -824,16 +882,20 @@ export function createRustModeTransform(
             publish(values, window, boundaryIndex, end) {
                 const rest = copyWindow(target, end, target.length);
                 if (!rest) return { detail: "a slot behind the window cannot be read" };
-                return publishInPlace(
-                    target,
-                    [...values, ...rest],
-                    [...window, ...rest],
-                    boundaryIndex,
-                );
+                const sent = [...values, ...rest];
+                const own = [...window, ...rest];
+                // Of OpenCode's own messages, since the daemon can put a tag ahead of a text.
+                promptSent = () => {
+                    const ids = new Set(sent.map(messageId));
+                    return firstPrompt(own.filter((message) => ids.has(messageId(message))));
+                };
+                return publishInPlace(target, sent, own, boundaryIndex);
             },
             // A pass that was declined made no room, and neither did one of a session that OpenCode's own
             // compaction folds, so they use no refusal up.
-            applied() {
+            applied({ isWithoutHistory, boundary }) {
+                if (isWithoutHistory) deps.onNoHistory?.(sessionId, promptSent?.(), boundary?.mid);
+                else if (!summarizes) deps.onHistory?.(sessionId);
                 if (refusal === undefined || client.state(sessionId).nativeAuthority) return;
                 const used = madeRoomFor.get(sessionId) ?? [];
                 madeRoomFor.set(sessionId, [refusal, ...used].slice(0, REFUSALS_KEPT));
@@ -852,7 +914,8 @@ export function createRustModeTransform(
         if (deps.lifetime?.aborted) turn.abort();
         else deps.lifetime?.addEventListener("abort", onDispose);
         const { promise: over, resolve: isOver } = Promise.withResolvers<void>();
-        const pass = { turn, over, prompt: newestPromptId(target) };
+        // OpenCode leaves its newest prompts out of the array for a summary, so none of that array says whose turn it is.
+        const pass = { turn, over, prompt: summarizes ? undefined : newestPromptId(target) };
         try {
             // OpenCode goes on at once when the user stops a turn, and does not end this hook. So the next
             // prompt can come while the pass of the stopped one still has the session's place. Nobody needs
@@ -888,11 +951,14 @@ export function createRustModeTransform(
                 return undefined;
             }
             running.set(sessionId, pass);
-            return await client.run(
+            const outcome = await client.run(
                 sessionId,
                 lease,
                 passSource(sessionId, output, target, summarizes, turn.signal),
             );
+            const isOwn = outcome.kind === "declined" && !outcome.isWithoutHistory;
+            if (isOwn && !summarizes && !turn.signal.aborted) deps.onHistory?.(sessionId);
+            return outcome;
         } finally {
             deps.lifetime?.removeEventListener("abort", onDispose);
             if (running.get(sessionId) === pass) running.delete(sessionId);

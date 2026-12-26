@@ -780,6 +780,61 @@ repository, on the evaluation host.
   `crates/host-runtime/tests/fixtures/ancestor-vectors.json`, whose rows the host and the plugin both run; the install
   of `scripts/smoke-tarball-install.ts` under both umasks.
 
+### D51. A session with other keys than the daemon's keeps its passes and memory, and leaves no text to a call under another key
+
+- State: in force with the pull request for owner-queue row 299, by the owner's decision of 2026-12-24.
+- Choice: a start that joins a running daemon is admitted whatever API keys or AWS source its session has, and the
+  daemon keeps its own. The start brings the harness of its session only where the session shows each API key and the
+  AWS profile that the daemon was started with. Static AWS keys are renewed, so neither a join nor a restart compares
+  them, and a restart starts the daemon with those of its caller. The host compares the claims that each route carries.
+  Where a provider that the configuration asks has another credential on the route, the daemon binds the route as if the
+  user had turned capture, source capture and the reviewer off for that session alone. It can still list the
+  contradiction candidates of the project, which sends nothing to a model. While the summarizer chain names no model,
+  each provider counts: what is captured waits for the model that the user names later. Where the host has no credential
+  for it, the first one that an accepted session of the harness shows stands in its place until the daemon ends: a
+  session that shows the same keeps all three, and one with another loses them. No daemon can tell a credential from the
+  one before its start, so of what waited then such a session gets its own messages alone, whose whole conversation the
+  harness sends under the credential that is there. A daemon with a key gives out what waits as before. A fold is
+  refused at its model call for the provider whose credential differs, as before, and a fold by another provider goes
+  on. The calls of a review that a session's configuration switches on, and of the scheduled classifier, run under the
+  claims of a session that is not marked as having other keys; one that shows no key counts as before. A review job that
+  the owner recorded uses the credentials that the daemon was started with.
+- Reason: a second terminal with another profile or one key more is an ordinary thing, and it had nothing of Eidnara.
+  But the queue of messages to learn from is kept by project and harness, and the harness that takes one from it sends
+  it under its own key. So such a session may neither leave text there nor take any. The same consents stand in front of
+  the named files, the failed commands and the sources that a review reads, so one place answers for all of them. Where
+  the daemon has no key, as one that the user started without it, their harness still has one and makes the calls
+  of capture with it. To take capture away there cost them every memory.
+- Rejected: an identity on each queued message, which would let such a session be learned from. It needs a store column
+  and a key that outlives the daemon. The store has no migration: one column more makes each store that is there refuse
+  to open.
+- Not taken, two stricter forms. To count each API key that differs from the start, whether a model asks for it or not:
+  a user who sets a key for each project folder would then learn nothing in all projects but one, for a key that Eidnara
+  never uses. And to keep with each message which keys differed: a new stored form for a rare change of the
+  configuration, and it is about two accounts of one user.
+- Known limits: a session that shows no key of its own, one that is signed in through its harness for instance, is not
+  told apart. Neither is one with a key of a provider other than Anthropic, Gemini, OpenAI and Bedrock, since no claim
+  is made for it: two sessions with two such keys share what waits. The first credential counts for the harness in all
+  projects, since the host does not know which directories are one project: a user with a key for each project, and a
+  daemon without one, has memories in the project that came first. Under a daemon without a key, a message that waited
+  at its start is learned from only when its own session is opened again, and expires with its seven days else. Messages
+  that wait in the queue when the user changes their key go out under the new one. The keys are compared when a session
+  opens, for the models named then. So what was kept until the configuration names a model of another provider, or turns
+  the review on, can go to it under the key of any session of the project. A memory that such a session creates by its
+  tool is the project's, and a review may read it. The rule goes by the keys that a session has while it is open:
+  resumed with the daemon's keys, it offers its earlier messages again and they are learned from, as the harness then
+  sends the conversation under those keys itself.
+- Evidence: `a_session_with_other_keys_gives_no_text_to_a_model_and_takes_none` in
+  `crates/daemon/src/memory_auto_delivery_tests.rs`, and there
+  `a_session_with_other_keys_leaves_nothing_for_a_model_that_is_named_later` and
+  `what_waited_at_the_start_of_a_daemon_without_a_key_goes_to_its_own_session`,
+  `a_host_without_a_credential_tells_two_claims_of_one_harness_apart` and `a_refused_route_sets_no_first_claim` in
+  `crates/host-runtime/tests/model_execution_protocol.rs`, `a_session_with_other_keys_publishes_no_source` in
+  `crates/daemon/src/source_capture_tests.rs`, `credential_snapshot_must_match_before_backend_spawn` in
+  `crates/host-runtime/tests/model_execution_protocol.rs` for the model call itself,
+  `other_keys_count_for_each_provider_that_a_configuration_asks` in `crates/daemon/src/config.rs`, and the joins with
+  other keys in `crates/daemon/tests/lifecycle_cli.rs`.
+
 ### D52. The daemon serves sixteen connections, and its ceiling counts what could become resident
 
 - State: in force from the pull request that lands owner-queue row 301.
@@ -1156,8 +1211,8 @@ repository, on the evaluation host.
 - Known limits: a reader of the change holds that a second scan that passes proves nothing on the first one, since the
   documents may have been one end of the match; the choice was made with that known. Every document goes, also those
   without the value. A covered system message, a profile or a history that cannot be scanned by itself still costs the
-  whole message. The block of what is new since the last fold (m1) is not cut in this way. The user gets no notice; the
-  line stands in the prompt, where the agent reads it.
+  whole message, and D85 says what goes out then. The block of what is new since the last fold (m1) is not cut in this
+  way. The user gets no notice; the line stands in the prompt, where the agent reads it.
 - Evidence: `a_secret_of_the_history_stays_masked_beside_a_document_that_cannot_be_scanned` and
   `a_document_that_cannot_be_scanned_costs_no_other_section_of_m0` in `crates/daemon/src/transform.rs`, and the tests of
   `scannable_m0` in `crates/daemon/src/m0_compose.rs`.
@@ -1213,3 +1268,49 @@ repository, on the evaluation host.
 - Evidence: the tests under "a request that the daemon does not answer" in
   `packages/opencode-plugin/src/hooks/context/transform-session-client.test.ts`, and "over a slow or a lost daemon" in
   `packages/e2e-tests/tests/whole-history.test.ts`.
+
+### D85. A history that cannot be read is no answer, unless the conversation is too long to go out whole
+
+- State: in force from 2026-12-26, for OpenCode and Pi while Eidnara folds.
+- Choice: where an answer of the daemon covers messages, the plugin looks at the two texts that tell them (m0 and m1).
+  It declines the pass where one of them is the store's placeholder, has that in the place of each of its summaries, or
+  has its summaries begin and not end, as behind a mask that ran on. The request goes out with the harness's own
+  messages. In OpenCode what went out last stands in their place, with the new messages behind it, where the end of the
+  summaries has not moved since. At the second request in a row with the whole conversation the notice of D84 comes. A
+  summary call of the harness is always declined, since the harness keeps what comes of it.
+- Where the harness's own messages are too long: Pi compacts by itself behind a declined pass, with the last summaries
+  that could be read or with a model. OpenCode does not while Eidnara folds, and each prompt of the session would end in
+  the provider's error. So there the daemon's answer goes out as it is. The plugin chooses between the
+  three in the pass that has the answer: another one would take away the summary of a run that the daemon follows. That
+  is so where the measure of D84 says it, where the model has refused the latest request for its length, or where a
+  request over the limit made room (D79) and the answer that was counted had a fold. Without a fold what Eidnara puts
+  ahead can alone bring the count over the limit, so the harness's own messages are measured. It stays so until a
+  history can be read, the conversation has fewer messages than it had then, another model is asked, or a larger limit
+  is known. Then the whole is judged anew. What went out so is not sent again for a summary call.
+- The notice comes with the first such request, again behind each start of OpenCode, since the session stays in that
+  state, again where a later fold has taken more messages from the model, and again behind a request that had everything
+  in it. In a terminal that shows the session it names the prompt from which on the model has the messages, and what
+  helps. Where none shows it, the other terminals read that it is so of a conversation, with no word of the prompt, and
+  the first one that shows it later is told all.
+- Where the placeholder stands for all of m1, the notes in it did not go out. The daemon is told nothing of them, so it
+  gives them again when it next renders m1.
+- Reason: the model got one word in the place of all that was said, and nobody was told. While the whole conversation
+  fits, nothing has to be missing. Where it does not, a session that can no longer be used is worse than one that goes
+  on and says what it lacks.
+- Rejected: to scan the sections one by one, for the reason in D82. To leave a session that is too long to the
+  provider's error in OpenCode.
+- Known limits: a mask that begins and ends among the summaries, or that begins ahead of them, can take some of them and
+  leave the end of the block. Then the rest goes out as it is, and nobody is told. An edit that makes a message shorter
+  in its place is not noticed: shorter is a conversation with fewer messages. A conversation between 100 and some 147
+  percent of the window can be refused once before the answer without the history goes out. OpenCode's own `/compact` of a
+  session that is too long can be refused as well. The placeholder says nothing to the model of what it stands for.
+  While passes are declined, notes, hints and the memory
+  stay out, and the daemon renders the history anew at its next fold alone. A placeholder without a history, as where
+  Eidnara does not fold, goes out as before: no message is missing there. How often a store has such a history was not
+  counted.
+- Evidence: the tests under "an answer with a placeholder in the place of the history", and "goes out without the
+  history where no scan could read the summary that it made room by", in
+  `packages/opencode-plugin/src/hooks/context/transform-session-client.test.ts`, those of
+  `packages/opencode-plugin/src/hooks/context/history-blocks.test.ts`, "leaves Pi its own turns" in
+  `packages/pi-plugin/src/transform/pi-transform.test.ts` and "sends its own messages for a history that no scan could
+  read" in `packages/opencode-plugin/src/hooks/context/hook.test.ts`.

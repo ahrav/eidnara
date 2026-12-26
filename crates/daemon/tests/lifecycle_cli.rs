@@ -1400,9 +1400,9 @@ fn serve_unlaunched(data: &Path, digest: &str, credentials: Value) -> std::proce
 
 /// A start brings a harness to a daemon of its own inputs lock alone. A daemon of another build's generation, at the
 /// same version, answers `already_running`, keeps its selection byte for byte and gets no copy. So does one of this
-/// build that was started with a key that the session does not show, and one whose store cannot take the copy. Each
-/// answer has a warning that says why. The same envelope brings the harness to a daemon without a key, and with a key
-/// that the daemon does not have it is refused ahead of any copy.
+/// build that was started with a key that the session does not show, also where it shows another one, and one whose store
+/// cannot take the copy. Each answer has a warning that says why. The same envelope brings the harness to a daemon without
+/// a key.
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
 #[test]
 #[ignore = "requires EIDNARA_OPENCODE_CLOSURE_RUNTIME_ROOT; release qualification"]
@@ -1497,6 +1497,12 @@ fn a_join_brings_no_harness_to_a_daemon_of_another_inputs_lock() {
     assert_result(&started.json(), "start", true, "running", "started");
     let before = std::fs::read(selection_path(&data)).expect("active selection");
     assert_eq!(join(Some("harness_credentials_differ")), before);
+    let key = "another-owner-secret";
+    let mut with_another_key = envelope.clone();
+    with_another_key["credentials"] = serde_json::json!({KEY_NAME: key});
+    let joined = run_with_envelope(&data, &["start"], Some(&with_another_key)).json();
+    assert_result(&joined, "start", true, "running", "already_running");
+    assert_left_out(&joined, Some("harness_credentials_differ"));
     assert!(
         !copy.exists(),
         "nothing is copied for a session without the key"
@@ -1504,20 +1510,6 @@ fn a_join_brings_no_harness_to_a_daemon_of_another_inputs_lock() {
     stop();
 
     start_by_hand();
-    // A session with a key that the daemon does not have is refused, and nothing is copied for it.
-    let key = "another-owner-secret";
-    let mut with_a_key = envelope.clone();
-    with_a_key["credentials"] = serde_json::json!({KEY_NAME: key});
-    let refused = run_with_envelope(&data, &["start"], Some(&with_a_key));
-    assert_result(
-        &refused.json(),
-        "start",
-        false,
-        "running",
-        "harness_unavailable",
-    );
-    assert!(!copy.exists(), "nothing is copied for a refused session");
-
     let before = std::fs::read(selection_path(&data)).expect("active selection");
     std::fs::write(&copy, b"in the way of the copy").expect("a file at the name of the copy");
     assert_eq!(join(Some("harness_copy_unwritable")), before);
@@ -2181,14 +2173,16 @@ fn credentialed_start_and_restart_refuse_changed_or_merged_credentials() {
     );
     assert_eq!(daemon_id(&data), first_id);
 
+    let committed = std::fs::read(&selection).expect("the selection of the first start");
+    // A session with another key joins, and the daemon keeps the credentials that it was started with.
     let conflicting_start = run_with_envelope(&data, &["start"], Some(&changed_envelope));
-    assert_eq!(conflicting_start.code, 1);
+    assert_eq!(conflicting_start.code, 0);
     assert_result(
         &conflicting_start.json(),
         "start",
-        false,
+        true,
         "running",
-        "harness_unavailable",
+        "already_running",
     );
     assert_eq!(
         daemon_id(&data),
@@ -2238,18 +2232,24 @@ fn credentialed_start_and_restart_refuse_changed_or_merged_credentials() {
     );
 
     let additive_start = run_with_envelope(&data, &["start"], Some(&merged_envelope));
-    assert_eq!(additive_start.code, 1);
+    assert_eq!(additive_start.code, 0);
     assert_result(
         &additive_start.json(),
         "start",
-        false,
+        true,
         "running",
-        "harness_unavailable",
+        "already_running",
     );
     assert_eq!(
         daemon_id(&data),
         first_id,
         "start must not restart to merge an additional credential row"
+    );
+
+    assert_eq!(
+        std::fs::read(&selection).expect("the selection behind the joins"),
+        committed,
+        "a session that joins changes no credential of the daemon"
     );
 
     let selection_before_changed_restart =

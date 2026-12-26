@@ -20156,3 +20156,241 @@ async fn a_later_source_is_frozen_while_the_kernels_readers_are_held() {
     );
     holder.join().unwrap();
 }
+
+/// A daemon without a key cannot tell the key that a session shows from the one that was shown to the daemon before it.
+/// Of what waited at its start a session gets its own messages alone, and of what came since those of every session. A
+/// session that shows no key that the daemon lacks gets both, as where the daemon has the key.
+#[tokio::test]
+async fn what_waited_at_the_start_of_a_daemon_without_a_key_goes_to_its_own_session() {
+    use host_runtime::CredentialDifference::{AbsentOnHost, AbsentOnRoute};
+    const ASKED: &str = "anthropic";
+    let config = DaemonConfig {
+        model_chain: vec![format!("{ASKED}/claude-sonnet-5")],
+        ..capture_config()
+    };
+    let lacks = Some((ASKED, AbsentOnHost));
+    // Which session asks, whether one has said something since the start, and which of the two texts it gets.
+    for (difference, (channel, session), later, gets) in [
+        (lacks, (SECOND, "s2"), false, None),
+        (lacks, (SECOND, "s2"), true, Some(THURSDAY)),
+        (lacks, (FIRST, "s1"), false, Some(PNPM)),
+        (lacks, (FIRST, "s1"), true, Some(PNPM)),
+        (None, (SECOND, "s2"), true, Some(PNPM)),
+        (
+            Some((ASKED, AbsentOnRoute)),
+            (SECOND, "s2"),
+            true,
+            Some(PNPM),
+        ),
+        (
+            Some(("openai", AbsentOnHost)),
+            (SECOND, "s2"),
+            true,
+            Some(PNPM),
+        ),
+    ] {
+        let case = format!("{difference:?}, {session}, later {later}");
+        let (handler, store, _dir, project) = delivery_handler(config.clone()).await;
+        enqueue(&handler, FIRST, "s1", &[("m1", "user", PNPM)]).await;
+        store.restart_memory_capture_for_test();
+        if later {
+            enqueue(&handler, THIRD, "s3", &[("m3", "user", THURSDAY)]).await;
+        }
+        handler.bind_session(
+            test_route(channel),
+            kernel_route_fixtures::route_identity(&project, "pi", session),
+            Some(&difference.into_iter().collect()),
+            (
+                Arc::new(config.clone()),
+                kernel_routes::ProjectBinding::new(&project),
+            ),
+        );
+        let next = json!({"method": "memory.capture.next", "session_id": session, "model": "custom-native/model"});
+        let taken = body(
+            handler
+                .handle_native_capture_next(test_route(channel), &next)
+                .await,
+        );
+        let state = if gets.is_some() { "work" } else { "pending" };
+        assert_eq!(taken["state"], state, "{case}: {taken}");
+        let prompt = taken["prompt"].as_str().unwrap_or_default();
+        if let Some(text) = gets {
+            assert!(prompt.contains(text), "{case}: {prompt}");
+        }
+        if difference == lacks && session != "s1" {
+            assert!(!prompt.contains(PNPM), "{case}: {prompt}");
+        }
+        assert_eq!(
+            queue_counts(&store, &project).0,
+            1 + i64::from(later),
+            "{case}"
+        );
+    }
+}
+
+/// Before the user has named a model, messages wait for whichever it will be. A session with another key than the
+/// daemon leaves none there then, so the first session that asks the model sends nothing of it.
+#[tokio::test]
+async fn a_session_with_other_keys_leaves_nothing_for_a_model_that_is_named_later() {
+    use host_runtime::CredentialDifference::Differs;
+    const NAMED_LATER: &str = "openai";
+    let unnamed = DaemonConfig {
+        model_chain: Vec::new(),
+        ..capture_config()
+    };
+    let named = DaemonConfig {
+        model_chain: vec![format!("{NAMED_LATER}/gpt-test")],
+        ..unnamed.clone()
+    };
+    let (handler, store, _dir, project) = delivery_handler(unnamed.clone()).await;
+    let open = |channel, session, differences: &[&'static str], config: &DaemonConfig| {
+        handler.bind_session(
+            test_route(channel),
+            kernel_route_fixtures::route_identity(&project, "pi", session),
+            Some(&differences.iter().map(|name| (*name, Differs)).collect()),
+            (
+                Arc::new(config.clone()),
+                kernel_routes::ProjectBinding::new(&project),
+            ),
+        );
+    };
+    open(FIRST, "s1", &[NAMED_LATER], &unnamed);
+    open(SECOND, "s2", &[], &unnamed);
+    let offer = json!({
+        "method": "memory.capture",
+        "session_id": "s1",
+        "messages": [{"id": "m1", "role": "user", "text": PNPM}],
+    });
+    let offered = body(
+        handler
+            .handle_memory_capture(test_route(FIRST), &offer)
+            .await,
+    );
+    assert_eq!(offered["state"], "disabled", "{offered}");
+    enqueue(&handler, SECOND, "s2", &[("m2", "user", THURSDAY)]).await;
+    assert_eq!(queue_counts(&store, &project).0, 1);
+
+    open(THIRD, "s3", &[], &named);
+    let next = json!({"method": "memory.capture.next", "session_id": "s3", "model": "custom-native/model"});
+    let taken = body(
+        handler
+            .handle_native_capture_next(test_route(THIRD), &next)
+            .await,
+    );
+    assert_eq!(taken["state"], "work", "{taken}");
+    let prompt = taken["prompt"].as_str().unwrap();
+    assert!(
+        prompt.contains(THURSDAY) && !prompt.contains(PNPM),
+        "{prompt}"
+    );
+}
+
+/// A session with another key than the daemon, for a provider that the configuration asks, leaves its messages in no
+/// queue and takes nobody's from one, and its text is archived for no review. The user's switch for the project stands.
+/// A key that no configured model needs, one that the daemon has none of, and a session that shows none change nothing.
+#[tokio::test]
+async fn a_session_with_other_keys_gives_no_text_to_a_model_and_takes_none() {
+    use host_runtime::CredentialDifference::{self, AbsentOnHost, AbsentOnRoute, Differs};
+    const ASKED: &str = "anthropic";
+    let config = DaemonConfig {
+        model_chain: vec![format!("{ASKED}/claude-sonnet-5")],
+        source_capture_enabled: true,
+        contradiction_candidates_enabled: true,
+        memory_reviewer: crate::config::MemoryReviewerConfig {
+            enabled: true,
+            ..Default::default()
+        },
+        ..capture_config()
+    };
+    let cases: [(&'static str, CredentialDifference, bool); 4] = [
+        (ASKED, Differs, true),
+        (ASKED, AbsentOnHost, false),
+        (ASKED, AbsentOnRoute, false),
+        ("openai", Differs, false),
+    ];
+    for (provider, difference, apart) in cases {
+        let case = format!("{provider}: {difference:?}");
+        let (handler, store, _dir, project) = delivery_handler(config.clone()).await;
+        enqueue(&handler, FIRST, "s1", &[("m1", "user", PNPM)]).await;
+        handler.bind_session(
+            test_route(SECOND),
+            kernel_route_fixtures::route_identity(&project, "pi", "s2"),
+            Some(&std::collections::BTreeMap::from([(provider, difference)])),
+            (
+                Arc::new(config.clone()),
+                kernel_routes::ProjectBinding::new(&project),
+            ),
+        );
+
+        let next = json!({"method": "memory.capture.next", "session_id": "s2", "model": "custom-native/model"});
+        let taken = body(
+            handler
+                .handle_native_capture_next(test_route(SECOND), &next)
+                .await,
+        );
+        assert_eq!(
+            taken["state"],
+            if apart { "disabled" } else { "work" },
+            "{case}"
+        );
+        let offer = json!({
+            "method": "memory.capture",
+            "session_id": "s2",
+            "messages": [{"id": "m2", "role": "user", "text": THURSDAY}],
+        });
+        let offered = body(
+            handler
+                .handle_memory_capture(test_route(SECOND), &offer)
+                .await,
+        );
+        assert_eq!(
+            offered["state"],
+            if apart { "disabled" } else { "accepted" },
+            "{case}"
+        );
+        let queued = if apart { 1 } else { 2 };
+        assert_eq!(queue_counts(&store, &project).0, queued, "{case}");
+
+        // A pass of the session leaves neither an answer of its agent nor a failed command.
+        let binding = handler.bindings.lock().unwrap().by_route[&test_route(SECOND)]
+            .binding
+            .clone();
+        let said = [capture_ingress("m3", "assistant", ASSISTANT_NOTE, 1)];
+        let checkpoint = handler.capture_checkpoint(
+            Arc::clone(&store),
+            &binding,
+            &capture_transform_request(&said),
+            1,
+            &metered_decode::unbounded_reserve(),
+        );
+        assert_eq!(checkpoint.is_none(), apart, "{case}");
+        let failed = command_window("s2", &[failed_run("call-1", "cargo test -p api", 1_000)]);
+        let failure = handler.failure_checkpoint(&binding, &failed);
+        assert_eq!(failure.is_none(), apart, "{case}");
+
+        let mut bindings = handler.bindings.lock().unwrap();
+        let bound = &bindings.by_route[&test_route(SECOND)].binding.config;
+        let consents = [
+            bound.memory_auto_capture,
+            bound.source_capture_enabled,
+            bound.memory_reviewer.enabled,
+        ];
+        assert_eq!(consents, [!apart; 3], "{case}");
+        // The list of contradiction candidates is a read that no model sees.
+        assert!(bound.contradiction_candidates_enabled, "{case}");
+        assert!(bound.memory_enabled && bound.memory_auto_inject, "{case}");
+        let (_, switched) = &bindings.reviewed[&project];
+        let reviewed = if apart { "s3" } else { "s2" };
+        assert_eq!(switched.session, reviewed, "{case}");
+        // The handler of a test has a session of its own on the project, and it has the daemon's keys.
+        bindings.remove(&test_route(7));
+        // A review runs under the claims of a session with the daemon's keys, while one is open and after.
+        for closed in [None, Some(FIRST), Some(THIRD)] {
+            if let Some(channel) = closed {
+                bindings.remove(&test_route(channel));
+            }
+            let (_, binding) = bindings.review_roots()[project.as_path()];
+            assert_eq!(binding.session, reviewed, "{case}, {closed:?} closed");
+        }
+    }
+}

@@ -17,7 +17,7 @@ pub mod subprocess;
 pub mod supervisor;
 
 use std::collections::{BTreeMap, HashMap};
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::Duration;
 
 use crate::composite::{CompositeComponent, SecondaryComponent, ShutdownError};
@@ -46,6 +46,7 @@ pub struct ModelExecutionComponent {
     routes: Arc<Mutex<HashMap<RouteHandle, SessionKey>>>,
     route_fingerprints: Arc<Mutex<HashMap<RouteHandle, BTreeMap<String, String>>>>,
     credential_verifier: Option<Arc<CredentialVerifier>>,
+    first_claims: FirstClaims,
     source_health: SourceHealthCell,
     /// The selected profile source's owner, closed and joined with the runs at shutdown.
     aws_owner: Option<SourceOwner>,
@@ -72,6 +73,31 @@ impl ClaimTable {
             Harness::OpenCode => &self.opencode,
             Harness::Pi => &self.pi,
         }
+    }
+}
+
+/// The first claim that an accepted route of each harness made for each provider the host holds no credential for. It
+/// stands in the place of the host's own for as long as the host runs, so two routes with different credentials are
+/// told apart there as well.
+#[derive(Default)]
+struct FirstClaims(Mutex<HashMap<(Harness, &'static str), String>>);
+
+impl FirstClaims {
+    /// Whether the claim in `presented` for `provider` is the first one, which it is where none came before.
+    fn is_first(
+        &self,
+        harness: Harness,
+        provider: &'static str,
+        presented: &BTreeMap<String, String>,
+    ) -> bool {
+        let Some(claim) = presented.get(provider) else {
+            return false;
+        };
+        let mut first = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let first = first
+            .entry((harness, provider))
+            .or_insert_with(|| claim.clone());
+        source_claim::presented_claim_matches(first, presented, provider)
     }
 }
 
@@ -166,6 +192,7 @@ impl ModelExecutionComponent {
             routes: Arc::new(Mutex::new(HashMap::new())),
             route_fingerprints: Arc::new(Mutex::new(HashMap::new())),
             credential_verifier: None,
+            first_claims: FirstClaims::default(),
             source_health: SourceHealthCell::new(SourceObservation::unknown(SourceKind::None)),
             aws_owner: None,
             is_keyless: false,
@@ -200,6 +227,7 @@ impl ModelExecutionComponent {
                 aws_source,
                 claims: OnceLock::new(),
             })),
+            first_claims: FirstClaims::default(),
             aws_owner: None,
             is_keyless: false,
             state_root,
@@ -303,20 +331,27 @@ impl CompositeComponent for ModelExecutionComponent {
     }
 
     /// A component without a verifier was started without credentials, so the host lacks every credential that the
-    /// route claims.
+    /// route claims. Where the host lacks one and another route of the harness claimed another one first, the route reads
+    /// as one that differs from the host.
     fn credential_differences(&self, identity: &RouteIdentity) -> Option<CredentialDifferences> {
         let harness = Harness::parse(&identity.harness)?;
         let presented = &identity.credential_fingerprints;
-        match &self.credential_verifier {
-            Some(verifier) => verifier.differences(harness, presented),
-            None => Some(
-                EnvSnapshot::SUPPORTED_PROVIDERS
-                    .into_iter()
-                    .filter(|provider| presented.contains_key(*provider))
-                    .map(|provider| (provider, CredentialDifference::AbsentOnHost))
-                    .collect(),
-            ),
+        let mut differences: CredentialDifferences = match &self.credential_verifier {
+            Some(verifier) => verifier.differences(harness, presented)?,
+            None => EnvSnapshot::SUPPORTED_PROVIDERS
+                .into_iter()
+                .filter(|provider| presented.contains_key(*provider))
+                .map(|provider| (provider, CredentialDifference::AbsentOnHost))
+                .collect(),
+        };
+        for (provider, difference) in &mut differences {
+            if *difference == CredentialDifference::AbsentOnHost
+                && !self.first_claims.is_first(harness, provider, presented)
+            {
+                *difference = CredentialDifference::Differs;
+            }
         }
+        Some(differences)
     }
 
     fn harness_unavailable(&self, identity: &RouteIdentity) -> Option<RunnerQuestion> {

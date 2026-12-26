@@ -23,6 +23,7 @@ describe("the count of a request ahead of its answer", () => {
                     state: {
                         input: { path: "a.ts" },
                         output: "body",
+                        title: "what OpenCode shows of it",
                         metadata: { output: "body again" },
                         attachments: [{ type: "file", mime: "image/png", url: image }],
                     },
@@ -68,9 +69,10 @@ describe("the count of a request ahead of its answer", () => {
     it("counts every member of a tool call's arguments, whatever its name", () => {
         const args = {
             files: [{ id: "a.ts", data: "one", details: { snapshot: "two" } }],
+            title: "five",
             metadata: { type: "image", data: "three", url: "four" },
         };
-        const inArguments = Buffer.byteLength("a.tsonetwoimagethreefour");
+        const inArguments = Buffer.byteLength("a.tsonetwofiveimagethreefour");
         for (const call of [
             { type: "toolCall", arguments: args },
             { type: "tool", state: { input: args, metadata: args } },
