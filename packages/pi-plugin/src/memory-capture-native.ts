@@ -47,6 +47,8 @@ function isModelFailure(message: AssistantMessage): boolean {
     const reason = message.rawStopReason;
     if (reason && !FAULT_STOP.test(reason) && !ANSWER_STOP.test(reason)) return true;
     const errorMessage = (message.errorMessage ?? "").slice(0, MAX_SCAN_CHARS);
+    // The one failed response that is no fault of the endpoint's: a prompt that the model cannot take.
+    if (reason === "failed" && errorMessage.startsWith("invalid_prompt: ")) return true;
     return (
         !ENDPOINT_CODE.test(errorMessage) &&
         isContextOverflow({ ...message, errorMessage }) &&
