@@ -452,6 +452,7 @@ fn history_summarizer_bound() -> usize {
     let chunk_retry = object(&inventory!(memory_store::HistorySummarizerChunkRetry {
         chunk_start => INT;
         chunk_end => INT;
+        chunk_head => crate::wire::MAX_MID_BYTES * 6 + 2;
         failures => U32;
         overruns => U32;
         model_chain_digest => digest;
@@ -578,6 +579,7 @@ fn worst_case_history_summarizer() -> memory_store::HistorySummarizerDurableStat
         chunk_retry: Some(memory_store::HistorySummarizerChunkRetry {
             chunk_start: u64::MAX,
             chunk_end: u64::MAX,
+            chunk_head: Some("\u{1}".repeat(crate::wire::MAX_MID_BYTES)),
             failures: u32::MAX,
             overruns: u32::MAX,
             model_chain_digest: crate::history_summarizer::model_chain_digest(&[]),

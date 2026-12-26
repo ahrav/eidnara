@@ -51135,6 +51135,7 @@ mod tests {
             chunk_retry: Some(memory_store::HistorySummarizerChunkRetry {
                 chunk_start: 1,
                 chunk_end: 1,
+                chunk_head: None,
                 failures,
                 overruns: 0,
                 model_chain_digest: crate::history_summarizer::model_chain_digest(
@@ -51254,6 +51255,7 @@ mod tests {
             chunk_retry: Some(memory_store::HistorySummarizerChunkRetry {
                 chunk_start: 1,
                 chunk_end: 1,
+                chunk_head: None,
                 failures,
                 overruns: 0,
                 model_chain_digest: crate::history_summarizer::model_chain_digest(&[
@@ -51299,6 +51301,7 @@ mod tests {
         let before = |failures| memory_store::HistorySummarizerChunkRetry {
             chunk_start: 1,
             chunk_end: 1,
+            chunk_head: Some("m1".to_string()),
             failures,
             overruns: 0,
             model_chain_digest: history_summarizer::model_chain_digest(&chain),

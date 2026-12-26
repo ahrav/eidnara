@@ -1361,19 +1361,25 @@ mod request_loop {
     }
 
     /// A message that is longer than what a run is given stays in the request while that fits, so none of it goes
-    /// unread. At 95 percent of the limit the run reads its beginning, and the fold stands for the whole of it.
+    /// unread. At 95 percent of the limit the run reads its beginning, and the fold stands for the whole of it. One that
+    /// fits stays as well once four runs over it met their time limit, since a fifth would be paid for nothing.
     #[tokio::test(flavor = "current_thread")]
     async fn a_message_that_no_run_can_read_whole_is_folded_only_where_the_request_would_not_fit() {
         const LAST_RULE: &str = "The last rule of the user.";
         let chain = default_test_config().model_chain;
         // A run is given 32,000 tokens here, and half of that behind four failures.
-        for (words, failures, tokens, reads_last_rule) in [
-            (60, 0, 60_000, None),
-            (60, 0, 195_000, Some(false)),
-            (24, 0, 60_000, Some(true)),
-            (24, 4, 60_000, Some(true)),
+        for (words, (failures, overruns), tokens, reads_last_rule) in [
+            (60, (0, 0), 60_000, None),
+            (60, (0, 0), 195_000, Some(false)),
+            (24, (0, 0), 60_000, Some(true)),
+            (24, (4, 0), 60_000, Some(true)),
+            (24, (0, 3), 60_000, Some(true)),
+            (24, (0, 4), 60_000, None),
+            (24, (0, 4), 195_000, Some(false)),
         ] {
-            let case = format!("{words} words a part, {failures} failures, {tokens} tokens");
+            let case = format!(
+                "{words} words a part, {failures} failures, {overruns} overruns, {tokens} tokens"
+            );
             let producer = Arc::new(ProducerState::default());
             let (handler, store, _dir, _project) =
                 handler_with_store(Arc::clone(&producer), default_test_config());
@@ -1391,8 +1397,9 @@ mod request_loop {
             meta.history_summarizer.chunk_retry = Some(memory_store::HistorySummarizerChunkRetry {
                 chunk_start: 1,
                 chunk_end: 1,
+                chunk_head: None,
                 failures,
-                overruns: 0,
+                overruns,
                 model_chain_digest: history_summarizer::model_chain_digest(&chain),
                 token_budget: 32_000,
             });
@@ -1412,10 +1419,15 @@ mod request_loop {
                 assert_eq!(second["boundary"]["mid"], "user-row", "{case}: {second}");
                 continue;
             }
+            let expected = if overruns == 4 {
+                "assemble:OverrunLimit"
+            } else {
+                "assemble:OverBudget"
+            };
             for answer in [first, second] {
                 let no_fire = answer["history_summarizer"]["no_fire"].as_str();
                 assert!(
-                    no_fire.is_some_and(|reason| reason.starts_with("assemble:OverBudget")),
+                    no_fire.is_some_and(|reason| reason.starts_with(expected)),
                     "{case}: {answer}"
                 );
                 assert_eq!(answer["boundary"], Value::Null, "{case}");
@@ -1424,6 +1436,53 @@ mod request_loop {
                     "{case}"
                 );
             }
+        }
+    }
+
+    /// Four runs over one message met their time limit, and then the user goes back to another branch, which has another
+    /// message in its place. The session has held both. No run was made over that one, so one reads it.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_message_in_the_place_of_another_one_has_none_of_its_runs() {
+        let chain = default_test_config().model_chain;
+        for (counted, is_read) in [("user-row", false), ("other-row", true)] {
+            let producer = Arc::new(ProducerState::default());
+            let (handler, store, _dir, _project) =
+                handler_with_store(Arc::clone(&producer), default_test_config());
+            let mut long = user_row();
+            long["message"]["content"] = (0..WINDOW_CAP_BLOCKS)
+                .map(|part| json!({ "type": "text", "text": format!("Rule {part} of the user.") }))
+                .collect();
+            let mut other = long.clone();
+            other["id"] = json!("other-row");
+            for held in [&long, &other] {
+                let rows = std::slice::from_ref(held);
+                pass(&handler, &store, rows, &Value::Null).await;
+            }
+            for mid in ["user-row", "other-row"] {
+                assert!(identity_row(&store, mid).is_some(), "{mid}");
+            }
+            let loaded = store.load("ses").unwrap();
+            let mut meta = loaded.meta;
+            let count = memory_store::HistorySummarizerChunkRetry {
+                chunk_start: 1,
+                chunk_end: 1,
+                chunk_head: Some(counted.to_string()),
+                failures: 0,
+                overruns: 4,
+                model_chain_digest: history_summarizer::model_chain_digest(&chain),
+                token_budget: 32_000,
+            };
+            meta.history_summarizer.chunk_retry = Some(count.clone());
+            store
+                .commit("ses", loaded.row_version, &loaded.core, &meta)
+                .unwrap();
+
+            let back = pass_over(&handler, &store, &[long], &Value::Null, true).await;
+            let summarizer = &back["history_summarizer"];
+            assert_eq!(summarizer["fired"] == true, is_read, "{counted}: {back}");
+            assert_eq!(producer.prompts.lock().unwrap().len(), usize::from(is_read));
+            let kept = store.load("ses").unwrap().meta.history_summarizer;
+            assert_eq!(kept.chunk_retry, (!is_read).then_some(count), "{counted}");
         }
     }
 

@@ -6651,6 +6651,7 @@ fn apply_ingress_identities(
     let mut ordinals = projection.blocks.iter().map(|block| block.ordinal);
     let head = retry.and_then(|retry| ordinals.find(|at| *at >= retry.chunk_start));
     // The chunk's first block counts also where it stands behind the counted range: a host's compaction message has no block and can take the whole range.
+    // So does another message in the place of the one that the count began with, also one that the session has held before: a user can go back to another branch.
     // A re-adopted message inside the counted chunk, or one the session has not held before, changes the bytes a retry would send; its failure count no longer describes those bytes. No pass keeps the identity of the message that the turn can still be writing, so that one says nothing here.
     if let Some(retry) = &meta.history_summarizer.chunk_retry
         && projection.blocks.iter().any(|block| {
@@ -6660,6 +6661,12 @@ fn apply_ingress_identities(
                     .tail_re_adoptions
                     .iter()
                     .any(|re_adoption| re_adoption.mid == block.mid)
+                    || (!block.synthetic
+                        && block.ordinal == retry.chunk_start
+                        && retry
+                            .chunk_head
+                            .as_ref()
+                            .is_some_and(|counted| *counted != block.mid))
                     || (!block.synthetic
                         && provisional_tail_mid != Some(block.mid.as_str())
                         && identities.get(&block.mid).is_none()))
@@ -17265,6 +17272,7 @@ pub(crate) mod tests {
             Some(memory_store::HistorySummarizerChunkRetry {
                 chunk_start,
                 chunk_end,
+                chunk_head: None,
                 failures: 8,
                 overruns: 0,
                 model_chain_digest: crate::history_summarizer::model_chain_digest(&[
@@ -17328,6 +17336,19 @@ pub(crate) mod tests {
         let longer = project_messages(&longer.map(Arc::new)).unwrap();
         apply_ingress_identities(&mut appended, &mut window(), &longer, None, None, &none);
         assert_eq!(appended.history_summarizer.chunk_retry, retry(1, 2));
+
+        // Both messages have been held before, so the name alone tells that the count is another one's.
+        for (counted, is_kept) in [("covered", true), ("in its place before", false)] {
+            let mut named = before.meta.clone();
+            let count = retry(1, 2).map(|retry| memory_store::HistorySummarizerChunkRetry {
+                chunk_head: Some(counted.to_string()),
+                ..retry
+            });
+            named.history_summarizer.chunk_retry = count.clone();
+            apply_ingress_identities(&mut named, &mut window(), &longer, None, None, &none);
+            let kept = count.filter(|_| is_kept);
+            assert_eq!(named.history_summarizer.chunk_retry, kept, "{counted}");
+        }
 
         // No pass of a turn under way keeps an identity of the message it can still be writing.
         let mut mid_turn = before.meta.clone();

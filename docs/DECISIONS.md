@@ -1361,8 +1361,9 @@ repository, on the evaluation host.
   length; before, the front of its window was left out and nothing said so. A run reads no message in parts. Of one that
   is longer than what a run is given it reads the beginning, and the summary stands for the whole message, so the model
   never sees the rest again. A message that fills its window alone comes to that at 95 percent of the limit, and until
-  then nothing behind it is summarized either. A long one that others follow in its window comes to it with the first
-  run, as before. While the window ends early there is no
+  then nothing behind it is summarized either. One that fits, but that no model finished within its time in four runs,
+  is asked for no more until then, since each run is paid. A long one that others follow in its window comes to it with
+  the first run, as before. While the window ends early there is no
   search hint, no reminder to drop tool output and no `/eidnara-wrapup`. The bound says nothing of what the harness
   itself leaves out, or of the oldest summaries, which the history budget still drops. Since #1739 the daemon keeps
   the summary of OpenCode's own compaction where it is the first or second message of the window. That of an older one

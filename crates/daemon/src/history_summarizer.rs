@@ -434,10 +434,11 @@ pub fn abandon_with_detail(
     next
 }
 
-/// The count behind one more `fault` of the chunk `range` under `key`; a count kept for a chunk starting elsewhere, or under another chain or budget, starts over. The end is the failed firing's own, so a later re-adoption knows which messages the count describes.
+/// The count behind one more `fault` of the chunk `range` under `key`; a count kept for a chunk starting elsewhere, or under another chain or budget, starts over. The end is the failed firing's own, so a later re-adoption knows which messages the count describes. `head` is the message it began with, by which a pass knows that another one has come to its place.
 fn count_on_chunk(
     kept: Option<&HistorySummarizerChunkRetry>,
     range: &HistorySummarizerChunkRange,
+    head: Option<&str>,
     key: &HistorySummarizerRetryKey,
     fault: ChunkFault,
 ) -> HistorySummarizerChunkRetry {
@@ -447,6 +448,7 @@ fn count_on_chunk(
     HistorySummarizerChunkRetry {
         chunk_start: range.from_ordinal,
         chunk_end: range.to_ordinal,
+        chunk_head: head.map(str::to_owned),
         failures: failures.saturating_add(u32::from(fault == ChunkFault::Failed)),
         overruns: overruns.saturating_add(u32::from(fault == ChunkFault::Overran)),
         model_chain_digest: key.model_chain_digest.clone(),
@@ -688,7 +690,10 @@ fn counted_fault(
     selected
         .iter()
         .all(|message| stored.get(&message.mid) == Some(&message.block_identities))
-        .then(|| count_on_chunk(durable.chunk_retry.as_ref(), range, key, fault))
+        .then(|| {
+            let kept = durable.chunk_retry.as_ref();
+            count_on_chunk(kept, range, mids.first().copied(), key, fault)
+        })
 }
 
 #[cfg(test)]
@@ -3593,7 +3598,7 @@ mod tests {
             to_ordinal,
         };
         let key = retry_key(model_chain, token_budget);
-        let counted = count_on_chunk(current.chunk_retry.as_ref(), &range, &key, fault);
+        let counted = count_on_chunk(current.chunk_retry.as_ref(), &range, None, &key, fault);
         HistorySummarizerDurableState {
             chunk_retry: Some(counted),
             ..current.clone()
@@ -3669,6 +3674,7 @@ mod tests {
             Some(HistorySummarizerChunkRetry {
                 chunk_start: 5,
                 chunk_end: 7,
+                chunk_head: None,
                 failures: 2,
                 overruns: 0,
                 model_chain_digest: model_chain_digest(&chain),
@@ -3680,6 +3686,7 @@ mod tests {
             Some(HistorySummarizerChunkRetry {
                 chunk_start: 9,
                 chunk_end: 11,
+                chunk_head: None,
                 failures: 1,
                 overruns: 0,
                 model_chain_digest: model_chain_digest(&chain),
@@ -3693,6 +3700,7 @@ mod tests {
             Some(HistorySummarizerChunkRetry {
                 chunk_start: 5,
                 chunk_end: 7,
+                chunk_head: None,
                 failures: 1,
                 overruns: 0,
                 model_chain_digest: model_chain_digest(&other_chain),
@@ -3705,6 +3713,7 @@ mod tests {
             Some(HistorySummarizerChunkRetry {
                 chunk_start: 5,
                 chunk_end: 7,
+                chunk_head: None,
                 failures: 1,
                 overruns: 0,
                 model_chain_digest: model_chain_digest(&chain),
@@ -4850,6 +4859,7 @@ mod tests {
             chunk_retry: Some(HistorySummarizerChunkRetry {
                 chunk_start: 2,
                 chunk_end: 4,
+                chunk_head: None,
                 failures: 7,
                 overruns: 0,
                 model_chain_digest: model_chain_digest(&["prov/model".to_string()]),
@@ -4904,6 +4914,7 @@ mod tests {
             Some(HistorySummarizerChunkRetry {
                 chunk_start: 2,
                 chunk_end: 4,
+                chunk_head: None,
                 failures: 1,
                 overruns: 0,
                 model_chain_digest: model_chain_digest(&["prov/model".to_string()]),
@@ -5459,6 +5470,7 @@ mod tests {
                 assert_eq!(state.retry_key, None, "no firing is in flight");
                 let counted = state.chunk_retry.unwrap();
                 let key = retry_key(&["prov/model-a".to_string()], 8_000);
+                assert_eq!(counted.chunk_head.as_deref(), Some("m2"));
                 assert_eq!(counted.model_chain_digest, key.model_chain_digest);
                 assert_eq!(
                     (counted.chunk_start, counted.chunk_end, counted.token_budget),
@@ -10300,6 +10312,7 @@ mod tests {
         awaiting.chunk_retry = Some(HistorySummarizerChunkRetry {
             chunk_start: 1,
             chunk_end: 3,
+            chunk_head: None,
             failures: 8,
             overruns: 0,
             model_chain_digest: model_chain_digest(&["prov/model".to_string()]),
@@ -10327,6 +10340,7 @@ mod tests {
             Some(HistorySummarizerChunkRetry {
                 chunk_start: 1,
                 chunk_end: 3,
+                chunk_head: None,
                 failures: 8,
                 overruns: 0,
                 model_chain_digest: model_chain_digest(&["prov/model".to_string()]),

@@ -635,6 +635,9 @@ pub struct HistorySummarizerChunkRetry {
     /// The last ordinal the counted firing sent; a re-adoption past it leaves the count alone.
     #[serde(default)]
     pub chunk_end: u64,
+    /// The message that the counted firing began with. Another one can come to its place, as on another branch of the session, and has no such count. `None` in a count of an older build.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub chunk_head: Option<String>,
     pub failures: u32,
     /// The firings that ran into their time limit. They say that the chunk is too long for the model, or that the provider hangs, so they shorten the chunk and stand for no fault in its text.
     #[serde(default)]
@@ -28177,6 +28180,7 @@ mod tests {
                 chunk_retry: Some(HistorySummarizerChunkRetry {
                     chunk_start: 10,
                     chunk_end: 12,
+                    chunk_head: None,
                     failures: 3,
                     overruns: 0,
                     model_chain_digest: "chain".to_string(),
@@ -28324,6 +28328,7 @@ mod tests {
             Some(HistorySummarizerChunkRetry {
                 chunk_start: 10,
                 chunk_end: 12,
+                chunk_head: None,
                 failures: 3,
                 overruns: 0,
                 model_chain_digest: "chain".to_string(),
