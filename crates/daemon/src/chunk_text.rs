@@ -536,6 +536,10 @@ mod tests {
         let over = lift(1024 * 1024 + 1);
         let part = ("Lift it.".to_owned(), Some((&*over, "Lift it.".len())));
         assert_eq!(user_text_ranges("user", "m", &[part]), vec![0..8]);
+        let (long, parsed) = (lift(1024 * 1024 + 2), parses());
+        let part = ("Lift it.".to_owned(), Some((&*long, 1024 * 1024 + 1)));
+        assert!(user_text_ranges("user", "m", &[part]).is_empty());
+        assert_eq!(parses(), parsed);
     }
 
     proptest! {
