@@ -17,7 +17,7 @@ stopped, misled or wasted a step. `walk.md` is that record, one row a step.
   line by the contract's first two steps. `answers.ts` decodes an answer line by the rules for a client.
   `client.ts` stands at one gateway's pipes and keeps the client rules. `walk.ts` binds, finds and reads.
   `filter.ts` is the client as a program that speaks the contract on both sides, which the suite runs.
-  `lines.ts` sends a file of request lines one at a time. `launcher.sh` stands in a build's launcher and puts
+  `lines.ts` sends a file of request lines one at a time, `rebind.ts` binds again behind a refusal. `launcher.sh` stands in a build's launcher and puts
   `filter.ts` in the gateway's place.
 - `second/`: the second repository of the README's block, which takes both crates at the tag. `tests/suite.rs` is
   the README's block. `tests/through.rs`, `tests/varied.rs` and `tests/scripted.rs` run the release's cases through

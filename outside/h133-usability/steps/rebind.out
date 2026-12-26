@@ -1,0 +1,9 @@
+first Bind: {"kind":"refusal","refusal":"daemon_unreachable"}
+between: eidnara-host start -> status 0: {"schema":"eidnara.daemon/v1","command":"start","ok":true,"state":"running","reason":"started","remediation":n
+  gateway log: {"event":"answered","request_id":"c1","outcome":"daemon_unreachable","cause":"discovery_failed","duration_us":348,"wait_us":23}
+second Bind, same gateway: {"kind":"bound","version":1,"handle":"…","capabilities":[{"source":"memory","operations":["find","read"]}],"scope":{"workspace":"w","principal":"p"}}
+  gateway log: {"event":"answered","request_id":"c2","outcome":"bound","duration_us":2178,"wait_us":30}
+Find: {"kind":"found","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+  gateway log: {"event":"answered","request_id":"c3","outcome":"complete","duration_us":504,"wait_us":19}
+  gateway log: {"event":"input_ended"}
+gateway exit status: 0
