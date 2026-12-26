@@ -618,7 +618,7 @@ pub async fn run(
         let mut spawn_reply = Some(spawn_reply);
         // The child reports its pid immediately after `fork`, so this wait is bounded by process startup rather than the registry filesystem.
         // The timeout bounds pid reporting. A registrar whose job has not started reports no pid: its ends are taken back, which closes the channel once the child has forked.
-        let group_gone = match tokio::time::timeout(limits.termination_grace, &mut pid_reported)
+        let mut group_gone = match tokio::time::timeout(limits.termination_grace, &mut pid_reported)
             .await
         {
             // The reported PID identifies the group; killing it and waiting for members covers helpers, and reaping the settled spawn reply proves the leader itself exited — a queued SIGKILL alone does not.
@@ -659,15 +659,16 @@ pub async fn run(
                     _ => false,
                 }
             }
-            // Without a pid the child cannot be identified, so teardown stays unproven.
+            // Without a pid the child cannot be identified, so teardown stays unproven until the spawn's reply.
             Err(_) => false,
         };
+        let settlement_deadline = tokio::time::Instant::now() + limits.termination_grace;
         let mut registrar = registrar;
         // A registrar that settles within the grace yields an exact record verdict; one still
         // stalled has an unknown record fate, so the run conservatively reports the record
         // retained (when teardown is proven) and detaches best-effort removal.
         let record_retained =
-            match tokio::time::timeout(limits.termination_grace, &mut registrar).await {
+            match tokio::time::timeout_at(settlement_deadline, &mut registrar).await {
                 Ok(joined) => match joined.ok().and_then(Result::ok).flatten() {
                     Some(record) if group_gone => {
                         remove_record_bounded(record, limits.termination_grace).await
@@ -685,6 +686,13 @@ pub async fn run(
                     group_gone
                 }
             };
+        // A fork that was queued behind another run can have come since. What is left of the registrar's bound waits for its reply. The abort came ahead of the pid, so the barrier stayed closed and no record was published, and a spawn error means that the child is reaped. A child in the reply was killed ahead of its error; `kill_on_drop` covers it, and it proves nothing.
+        if let Some(reply) = &mut spawn_reply
+            && let Ok(settled) = tokio::time::timeout_at(settlement_deadline, reply).await
+        {
+            spawn_reply = None;
+            group_gone = matches!(settled, Ok(Err(_)));
+        }
         // The leader is reaped explicitly whenever the spawner eventually replies; `kill_on_drop` plus the runtime's orphan reaper only backstop a lost reply.
         if let Some(reply) = spawn_reply.take() {
             tokio::spawn(async move {
@@ -3962,6 +3970,42 @@ mod tests {
                     }
                 });
                 case(&held);
+            });
+        }
+
+        /// Rejects a cancelled run that settles its verdict at the first of its two waits: its fork comes in the second, and `spawn`'s answer then proves that nothing executed. A run whose fork comes in neither wait proves nothing, and rejects a verdict from the bound alone and a third wait.
+        #[test]
+        fn a_cancelled_run_whose_fork_comes_late() {
+            in_a_child_of("a_cancelled_run_whose_fork_comes_late", |runtime, data| {
+                behind_a_held_spawner(runtime, data, |held| {
+                    let rest = blocking_slots().try_acquire_many(BLOCKING_SLOTS as u32 - 1);
+                    let _rest = rest.expect("the held run has one slot");
+                    let (short, grace) = (SHORT * 2, SHORT * 10);
+                    let ended = runtime.block_on(async {
+                        let cancelled = CancellationToken::new();
+                        cancelled.cancel();
+                        let lost = run_marking(data, short, &cancelled);
+                        let lost = timeout(short * 3, lost)
+                            .await
+                            .expect("the verdict took a third grace");
+                        let lost = lost.expect("a cancelled run is a result");
+                        assert_eq!(lost.end, SubprocessEnd::TeardownUnconfirmed);
+                        let cancel = CancellationToken::new();
+                        let mut late = std::pin::pin!(run_marking(data, grace, &cancel));
+                        let pending = timeout(SHORT, &mut late).await;
+                        assert!(pending.is_err(), "the fork was not late");
+                        cancel.cancel();
+                        let pending = timeout(grace + SHORT, &mut late).await;
+                        assert!(pending.is_err(), "the run ended ahead of its fork");
+                        held.cancel();
+                        late.await
+                    });
+                    let result = ended.expect("a cancelled run is a result");
+                    assert_eq!(result.end, SubprocessEnd::Cancelled);
+                    assert!(!result.record_retained);
+                });
+                assert!(!has_a_child(), "the run's child is still at the spawner");
+                assert_eq!(executions(data), 0, "the cancelled run executed");
             });
         }
 
