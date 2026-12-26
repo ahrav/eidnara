@@ -435,12 +435,12 @@ the block; a new shell sets `contract` to the directory's path and defines `host
 
   The gateway writes its log on standard error as JSON lines: one for each answer, behind the answer, and one as it
   ends with status 0 or 1; where it fails while it serves, it ends with 3 and a plain line. The line of an answer holds
-  `event`, which reads `answered`, `request_id` where the request's line yielded one, `outcome`, `duration_us` and
-  `wait_us`. `outcome` is `bound` or the refusal word for a Bind, the refusal word or the coverage word of the source
+  at least `event`, which reads `answered`, `request_id` where the request's line yielded one, `outcome`, `duration_us`
+  and `wait_us`. `outcome` is `bound` or the refusal word for a Bind, the refusal word or the coverage word of the source
   `memory` for a Find (`denied` where the Find does not name `memory`), and the refusal word or the outcome word for a
   Read. The two times are in microseconds: `duration_us` from the gateway's take-up of the line to the end of the
   answer's write, `wait_us` from the gateway's read of the line's last byte to that take-up. The line of the end holds
-  `event` alone: `input_ended` with status 0, `daemon_lost` with status 1. It waits for no reader while
+  `event` alone: `input_ended` with status 0, `daemon_lost` with status 1. The gateway waits for no reader while
   it serves, so read the log while the gateway runs: a line that finds 1,024 waiting is dropped and counted in a
   `log_lines_dropped` line. At its end the gateway of this pinned build waits up to 100 ms for a reader of the lines that
   still wait, and one built from this checkout's source waits up to 2 s; what is left then is lost. Under a data root
@@ -604,7 +604,8 @@ let provider = BuildProvider::from_release(repository, &data).unwrap();
 let program = vec!["bun".into(), "run".into(), "/path/to/filter.ts".into()]; // your program and its own arguments
 let mut through = portable_conformance::ThroughProgram::new(provider, program, Vec::new(), data.clone()); // the last: a directory of yours for the named pipes
 let report = run_dir(&mut through, &fixtures, "the revision of your host");
-let mut provider = through.into_inner().unwrap();
+println!("{report:#?}");
+let mut provider = through.into_inner().unwrap(); // panics where a program that the last case left open ends wrongly: the daemon is stopped, and the data root stays for you to remove
 provider.stop().unwrap(); // a daemon that did not stop keeps its data root
 ```
 
@@ -619,7 +620,9 @@ whose first argument is `gateway` and whose second is not `--seed` through the p
 and the call's arguments behind the program's own, and hands every other call (`start`, `search status`,
 `gateway --seed`, `stop`) to that `eidnara-host` unchanged. There the program ends as a gateway ends, with 0 at the end
 of its input and 1 behind a lost daemon, and the launcher runs with the `env` of its `Launch` and the data root as its
-whole environment. A client in Rust that implements `CaseClient` runs through `ThroughClient`.
+whole environment. The `start_args` of that `Launch` are what follows `start` in this section's first block:
+`--payload-dir` and `--payload-manifest-digest`, each with its value. A client in Rust that implements `CaseClient` runs
+through `ThroughClient`.
 
 From the root of the `contract-release-1` checkout, not the second repository, run
 `cargo doc --locked -p portable-conformance --no-deps` and open `target/doc/portable_conformance/index.html`.
