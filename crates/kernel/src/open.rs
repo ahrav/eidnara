@@ -16,6 +16,7 @@ use super::schema::{
     kernel_schema_object_inventory,
 };
 use crate::commit_record::{COMMIT_RECORD_NAME, CommitRecord};
+use crate::durable_fs::sync_directory;
 use crate::pooled::{PooledConnection, SlotState};
 use crate::sqlite_runtime::{
     SqliteEngineIdentity, compute_marker_digest, evaluate_sqlite_runtime_gate,
@@ -1686,7 +1687,17 @@ pub(super) fn suffix_path(path: &Path, suffix: &str) -> PathBuf {
 /// `read_valid_restore_marker` compares the marker's `database_path` against
 /// the live path by value. The returned descriptor is the directory whose mode
 /// was set, so the caller can hold that directory rather than reopen the name.
+///
+/// Before it returns, and so before the store's first entry below the root, the
+/// holder of the root and of each ancestor made here is synced: a power cut keeps
+/// a name only once the directory that holds it is synced, and takes every synced
+/// file below a name it loses.
 fn prepare_root(root: &Path) -> Result<(PathBuf, File), KernelError> {
+    // The root is listed where it stands too: its maker may have ended before
+    // this sync.
+    let named: Vec<&Path> = std::iter::once(root)
+        .chain(root.ancestors().skip(1).take_while(|path| !path.exists()))
+        .collect();
     // Only the ancestors are created here. `create_dir_all` would create the
     // root itself under the process umask, and the owner-only creation in
     // `prepare_private_dir` would then find it already present.
@@ -1694,6 +1705,11 @@ fn prepare_root(root: &Path) -> Result<(PathBuf, File), KernelError> {
         fs::create_dir_all(parent).map_err(|_| KernelError::Io)?;
     }
     let directory = prepare_private_dir(root)?;
+    for holder in named.iter().rev().filter_map(|path| path.parent()) {
+        // The holder of a relative path's first component is the empty path.
+        let holder = File::open(Path::new(".").join(holder)).map_err(|_| KernelError::Io)?;
+        sync_directory(&holder).map_err(|_| KernelError::Io)?;
+    }
     let canonical = fs::canonicalize(root).map_err(|_| KernelError::Io)?;
     Ok((canonical, directory))
 }

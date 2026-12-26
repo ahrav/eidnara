@@ -638,8 +638,8 @@ fn open_or_create_managed_dir(
                     }
                     rustix::fs::fchmod(&fd, Mode::from_raw_mode(0o700))
                         .map_err(|e| io_err("fchmod_component", &walked, e))?;
-                    // Only the parent's fsync makes the new component's dirent durable; stores
-                    // under this directory fsync their own contents but never their ancestors.
+                    // Only the parent's fsync makes the new component's dirent durable; a store
+                    // under this directory fsyncs the holder of its own directory, and none above.
                     let parent = walked.parent().map(Path::to_path_buf).unwrap_or_default();
                     fsync(&current).map_err(|e| io_err("fsync_parent", &parent, e))?;
                 }

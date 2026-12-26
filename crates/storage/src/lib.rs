@@ -2038,7 +2038,9 @@ mod sqlite_backend {
     /// # Errors
     ///
     /// Returns [`StoreError::UnsupportedBackend`] for non-SQLite descriptors.
-    /// Returns [`StoreError::Io`] when the parent directory or file cannot be created, or when the copy
+    /// Returns [`StoreError::Io`] when the parent directory or file cannot be created; when the directory that
+    /// holds the parent directory's name, or that of an ancestor made here, cannot be opened or synced, and that
+    /// error names the directory and the call; or when the copy
     /// an existing file is inspected on is refused; that error names the file and the bytes the copy needed.
     /// Returns [`StoreError::Lease`] when lease acquisition fails, except ahead of the second inspection, where
     /// the refused copy's error is returned.
@@ -2077,7 +2079,31 @@ mod sqlite_backend {
             use std::os::unix::fs::DirBuilderExt;
             builder.mode(0o700);
         }
+        // The store's directory, and each ancestor this open makes. A power cut keeps a name only once
+        // the directory that holds it is synced, and takes every synced file below a name it loses. The
+        // store's directory is listed where it stands too: its maker may have ended before the sync.
+        // Other systems than Unix open no directory as a file.
+        #[cfg(unix)]
+        let named: Vec<&Path> = std::iter::once(parent.as_path())
+            .chain(parent.ancestors().skip(1).take_while(|path| !path.exists()))
+            .collect();
         builder.create(&parent).map_err(StoreError::Io)?;
+        #[cfg(unix)]
+        for holder in named.iter().rev().filter_map(|path| path.parent()) {
+            let failed = |call: &str, error: std::io::Error| {
+                StoreError::Io(std::io::Error::new(
+                    error.kind(),
+                    format!(
+                        "{call} of {}, whose sync keeps the store's directory: {error}",
+                        holder.display()
+                    ),
+                ))
+            };
+            std::fs::File::open(holder)
+                .map_err(|error| failed("open", error))?
+                .sync_all()
+                .map_err(|error| failed("sync", error))?;
+        }
 
         refuse_unfit_store_files(Path::new(&path))?;
         let db_file_name = Path::new(&path)
@@ -4331,6 +4357,44 @@ mod tests {
             "the lease was never raised by the foreign row"
         );
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// A store that stands is refused where the directory that holds its own cannot be opened for the sync, and the
+    /// error says so: a write answered there could go with the directory's name behind a power cut.
+    #[cfg(unix)]
+    #[test]
+    fn a_store_whose_holder_cannot_be_read_is_refused() {
+        use std::os::unix::fs::PermissionsExt;
+        let holder = tempfile::tempdir().expect("a directory");
+        let d = StorageDescriptor {
+            backend: StorageBackend::Sqlite {
+                path: (holder.path().join("module/store.db"))
+                    .to_string_lossy()
+                    .into_owned(),
+            },
+            ..tmp().1
+        };
+        drop(open_sqlite(&d, "").expect("first open"));
+        let mode = |mode| {
+            std::fs::set_permissions(holder.path(), std::fs::Permissions::from_mode(mode))
+                .expect("the holder's mode");
+        };
+        mode(0o300);
+        let read_all_the_same = std::fs::File::open(holder.path()).is_ok();
+        let refused = open_sqlite(&d, "").map(drop);
+        mode(0o700);
+        if read_all_the_same {
+            return; // Root reads a directory of any mode.
+        }
+        match refused {
+            Err(StoreError::Io(error)) => {
+                assert_eq!(error.kind(), std::io::ErrorKind::PermissionDenied);
+                let named = format!("open of {}, ", holder.path().display());
+                assert!(error.to_string().starts_with(&named), "{error}");
+            }
+            other => panic!("the open must be refused, got {other:?}"),
+        }
+        drop(open_sqlite(&d, "").expect("an open once the holder can be read"));
     }
 
     /// A relative database path is refused before any directory or file is created, since
