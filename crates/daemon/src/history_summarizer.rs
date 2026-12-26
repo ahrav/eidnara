@@ -61,9 +61,20 @@ pub(crate) fn active_backoff_until(
     summarizer: &HistorySummarizerDurableState,
     now_ms: i64,
 ) -> Option<i64> {
+    paused_backoff_until(summarizer, 0, now_ms)
+}
+
+/// The end of a wait of `pause_ms` that follows the stored cooldown, where it is later than `now_ms`. The hour bounds the stored end alone: one of a full hour holds with its pause, and one that reads as over brings no pause either.
+pub(crate) fn paused_backoff_until(
+    summarizer: &HistorySummarizerDurableState,
+    pause_ms: i64,
+    now_ms: i64,
+) -> Option<i64> {
     summarizer
         .failure_backoff_at_ms
-        .filter(|until| (1..=MAX_BACKOFF_MS).contains(&until.saturating_sub(now_ms)))
+        .filter(|until| until.saturating_sub(now_ms) <= MAX_BACKOFF_MS)
+        .map(|until| until.saturating_add(pause_ms))
+        .filter(|until| *until > now_ms)
 }
 
 const CHAIN_EXHAUSTED_PERMANENT_PREFIX: &str = "chain-exhausted-permanent:";
@@ -7242,6 +7253,26 @@ mod tests {
             "all-permanent chain exhaustion must be visible in durable state: {:?}",
             state.last_failure
         );
+    }
+
+    #[test]
+    fn a_pause_follows_a_stored_end_and_none_that_reads_as_over() {
+        let now = 10 * MAX_BACKOFF_MS;
+        let until = |end: i64, pause: i64| {
+            let summarizer = HistorySummarizerDurableState {
+                failure_backoff_at_ms: Some(end),
+                ..Default::default()
+            };
+            paused_backoff_until(&summarizer, pause, now)
+        };
+        assert_eq!(until(now + 1, 0), Some(now + 1));
+        assert_eq!(until(now, 0), None);
+        assert_eq!(until(now, 50), Some(now + 50));
+        assert_eq!(until(now - 49, 50), Some(now + 1));
+        assert_eq!(until(now - 50, 50), None);
+        let hour = now + MAX_BACKOFF_MS;
+        assert_eq!(until(hour, 50), Some(hour + 50));
+        assert_eq!(until(hour + 1, 50), None);
     }
 
     /// `retry_after_secs` is a floor input: a short value cannot shorten the

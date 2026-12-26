@@ -918,6 +918,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         onRefusedForLength: noticeRefusedForLength,
         onCompactionOver: rustTransform.compactionOver,
         onTurnOver: rustTransform.turnOver,
+        onPromptShown: rustTransform.promptShown,
         onNewestResponseRemoved: (sessionId: string, model) => {
             if (model) liveModelBySession.set(sessionId, model);
             else liveModelBySession.delete(sessionId);

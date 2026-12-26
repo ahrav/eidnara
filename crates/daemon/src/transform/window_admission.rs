@@ -209,12 +209,6 @@ async fn boundary_presence_head_sequence_and_duplicates_are_invalid_params() {
             body(&["m4"], anchor("m4", -max_safe - 1)),
         ),
         ("duplicate mid", body(&["m4", "m5", "m5"], anchor("m4", 2))),
-        ("declared newer than rendered", {
-            store
-                .append_history_segments(session(), &[segment(3, 5, 5)])
-                .unwrap();
-            body(&["m5", "m6"], anchor("m5", 3))
-        }),
     ];
     for (name, case) in cases {
         let (code, _) = error_frame(raw(&handler, with_base(case)).await);

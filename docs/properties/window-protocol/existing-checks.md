@@ -305,3 +305,13 @@ cap. No recorded run yet.
 | `a_fold_published_during_the_pass_of_a_window_that_a_suffix_follows_asks_for_the_whole` | `crates/daemon/src/transform/window_admission.rs` | WP-P02 | none | unaudited |
 | `a_fold_published_during_the_pass_behind_an_undo_of_its_end_is_removed` | `crates/daemon/src/transform/window_admission.rs` | WP-P02 | none | unaudited |
 | `a_window_that_a_suffix_follows_is_not_taken_for_the_whole_array` | `crates/daemon/src/transform/window_admission.rs` | WP-P02 | none | unaudited |
+
+## Dated note (2026-12-26, a stale pair)
+
+Row located by name at the head of the change that answers a stale pair as
+`Unknown`. It takes the two pairs that `impossible_declarations_are_invalid_params`
+held and that another consumer of the session can make stale. No recorded run yet.
+
+| Check | Location | Records | Recorded run | Status |
+| --- | --- | --- | --- | --- |
+| `a_pair_that_another_consumer_made_stale_is_unknown` | `crates/daemon/src/window_coverage/tests.rs` | WP-P01, WP-P02 | none | unaudited |

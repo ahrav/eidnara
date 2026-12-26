@@ -215,7 +215,7 @@ use classify::{
 use config::{ConfigCache, DaemonConfig, derive_history_summarizer_chunk_tokens};
 use healing::{SerializerProfile, tail_reclaim};
 use history_summarizer::{
-    HistorySummarizerProducerDriver, HoldsReservation, active_backoff_until,
+    HistorySummarizerProducerDriver, HoldsReservation, active_backoff_until, paused_backoff_until,
     reattach_history_summarizer_producer, run_history_summarizer_firing,
 };
 use history_summarizer_chunk::{
@@ -1311,6 +1311,8 @@ impl StateSyncSeedCoordinator {
 
 #[derive(Debug)]
 struct PendingTransformPage {
+    route: RouteHandle,
+    sequence: u64,
     transform_id: String,
     generation: u64,
     total: usize,
@@ -1382,6 +1384,7 @@ struct TransformPageCoordinator {
     completed_bytes: usize,
     max_completed_bytes: usize,
     next_completed_sequence: u64,
+    next_collection_sequence: u64,
 }
 
 impl Default for TransformPageCoordinator {
@@ -1395,6 +1398,7 @@ impl Default for TransformPageCoordinator {
             completed_bytes: 0,
             max_completed_bytes: TRANSFORM_PAGE_COMPLETED_BUDGET_BYTES,
             next_completed_sequence: 0,
+            next_collection_sequence: 0,
         }
     }
 }
@@ -1470,6 +1474,18 @@ impl TransformPageCoordinator {
             self.release_completed(completed);
         }
         staged_pages
+    }
+
+    /// Releases only the collecting phase; an unrelated completed response stays replayable.
+    fn discard_collecting(&mut self, session_id: &str) -> Option<usize> {
+        let TransformPagePhase::Collecting(pending) = &self.sessions.get(session_id)?.phase else {
+            return None;
+        };
+        let count = pending.pages.len();
+        let phase = self.take_phase(session_id);
+        self.release_phase(&phase);
+        self.remove_if_empty(session_id);
+        Some(count)
     }
 
     fn remove_if_empty(&mut self, session_id: &str) {
@@ -1667,6 +1683,7 @@ impl TransformPageCoordinator {
     fn stage(
         &mut self,
         session_id: &str,
+        route: RouteHandle,
         transform_id: String,
         generation: u64,
         page_index: usize,
@@ -1716,9 +1733,13 @@ impl TransformPageCoordinator {
                         inbound_bytes: page_bytes,
                     })
                 } else {
+                    let sequence = self.next_collection_sequence;
+                    self.next_collection_sequence += 1;
                     self.set_phase(
                         session_id,
                         TransformPagePhase::Collecting(PendingTransformPage {
+                            route,
+                            sequence,
                             transform_id,
                             generation,
                             total: page_total,
@@ -1747,11 +1768,16 @@ impl TransformPageCoordinator {
                 Err(TransformPageStageError::InProgress)
             }
             TransformPagePhase::Collecting(mut pending) => {
-                if pending.transform_id != transform_id
-                    || pending.generation != generation
-                    || pending.total != page_total
-                {
-                    self.release_phase(&TransformPagePhase::Collecting(pending));
+                let foreign = pending.route != route
+                    || pending.transform_id != transform_id
+                    || pending.generation != generation;
+                if foreign || pending.total != page_total {
+                    let phase = TransformPagePhase::Collecting(pending);
+                    if foreign && page_index != 0 {
+                        self.set_phase(session_id, phase);
+                    } else {
+                        self.release_phase(&phase);
+                    }
                     return Err(TransformPageStageError::AttemptMismatch);
                 }
                 if page_index < pending.next_index {
@@ -1912,6 +1938,11 @@ impl TransformRequest {
     fn serves_native(&self) -> bool {
         SerializerProfile::parse(&self.serializer_profile)
             .is_some_and(SerializerProfile::serves_native)
+    }
+
+    /// Whether the consumer keeps what no segment covers in its request: it serves its native messages, or ends its window ahead of its newest message.
+    fn keeps_unsummarized(&self) -> bool {
+        self.suffix_follows || self.serves_native()
     }
 
     /// As [`Self::execute_threshold_or`], computing the fallback only when the request omits its threshold.
@@ -5016,14 +5047,75 @@ impl HandlerCore {
         self.refresh_oldest_queued_at_ms();
     }
 
-    fn discard_transform_pages(&self, session_id: &str) {
-        self.transform_pages
-            .lock()
-            .expect("transform page mutex")
-            .discard(session_id);
-        self.refresh_oldest_queued_at_ms();
+    /// Discards only the collection a validation error positively identifies. Applying work and
+    /// retained replies belong to the request that reached those phases, not to a failed page.
+    fn discard_invalid_transform_page(&self, session_id: &str, route: RouteHandle, page: &Value) {
+        let Some(id) = page.get("transform_page_id").and_then(Value::as_str) else {
+            return;
+        };
+        let Some(generation) = page.get("transform_generation").and_then(Value::as_u64) else {
+            return;
+        };
+        let discarded = {
+            let mut pages = self.transform_pages.lock().expect("transform page mutex");
+            let owns = matches!(pages.sessions.get(session_id).map(|session| &session.phase),
+                Some(TransformPagePhase::Collecting(pending))
+                    if pending.route == route && pending.transform_id == id && pending.generation == generation);
+            owns && pages.discard_collecting(session_id).is_some()
+        };
+        if discarded {
+            self.refresh_oldest_queued_at_ms();
+        }
     }
 
+    /// Checks eligibility before the lane. After activation, `admitted` names what was seen then,
+    /// including an empty phase, so a pass cannot discard a collection that began while it waited.
+    fn check_unpaged_transform_pages(
+        &self,
+        session_id: &str,
+        route: RouteHandle,
+        admitted: Option<Option<u64>>,
+    ) -> Result<Option<u64>, PreparedOutcome> {
+        let (sequence, discarded) = {
+            // Binding changes release their lock before clearing transform pages.
+            let mut pages = self.transform_pages.lock().expect("transform page mutex");
+            let sequence = match pages.sessions.get(session_id).map(|entry| &entry.phase) {
+                None | Some(TransformPagePhase::Idle) => None,
+                Some(TransformPagePhase::Collecting(pending))
+                    if admitted.is_none_or(|seen| seen == Some(pending.sequence))
+                        && (pending.route == route
+                            || self
+                                .collector_now()
+                                .saturating_duration_since(pending.last_activity)
+                                >= TRANSFORM_PAGE_COLLECTOR_TTL
+                            || self
+                                .bindings
+                                .lock()
+                                .expect("bindings mutex")
+                                .get(&pending.route)
+                                .is_none_or(|bound| bound.session != session_id)) =>
+                {
+                    Some(pending.sequence)
+                }
+                _ => {
+                    return Err(PreparedOutcome::Error {
+                        code: "authority_transform_page_in_progress".to_string(),
+                        message: "transform is blocked until all transform pages arrive"
+                            .to_string(),
+                    });
+                }
+            };
+            let discarded = admitted.and_then(|_| pages.discard_collecting(session_id));
+            (sequence, discarded)
+        };
+        if let Some(staged_pages) = discarded {
+            self.log_transform_page_discard(session_id, staged_pages, "unpaged_pass");
+            self.refresh_oldest_queued_at_ms();
+        }
+        Ok(sequence)
+    }
+
+    #[cfg(test)]
     fn transform_page_in_progress(&self, session_id: &str) -> bool {
         self.transform_pages
             .lock()
@@ -6153,10 +6245,7 @@ impl HandlerCore {
         }
         // A consumer of native messages ends its window at the cap by itself and keeps what stands
         // behind it, so an archive would bound nothing there and only take messages away.
-        let is_bounded = parsed.suffix_follows
-            || SerializerProfile::parse(&parsed.serializer_profile)
-                .is_some_and(SerializerProfile::serves_native);
-        let archived = if is_bounded {
+        let archived = if parsed.keeps_unsummarized() {
             Ok(None)
         } else {
             history_summarizer_archive::archive_window(
@@ -6424,7 +6513,55 @@ impl HandlerCore {
                 ..not_fired
             });
         };
-        if active_backoff_until(&loaded.meta.history_summarizer, loaded_at).is_some() {
+        let summarizer = &loaded.meta.history_summarizer;
+        let is_exhausted = summarizer.chunk_retry.is_some()
+            && history_summarizer_chunk::next_chunk_start(
+                &parsed.messages,
+                last_history_segment_end_ordinal,
+            )
+            .is_some_and(|start| {
+                history_summarizer_chunk::chunk_failures(
+                    summarizer.chunk_retry.as_ref(),
+                    start,
+                    &cfg.model_chain,
+                    derive_history_summarizer_chunk_tokens(
+                        cfg.history_summarizer_context_limit_tokens,
+                    ),
+                ) >= history_summarizer_chunk::PLACEHOLDER_AFTER_FAILURES
+            });
+        // The 95 percent are of the hard limit, the predicate the scheduler uses. A hard limit
+        // below the smallest plausible one falls back to the soft limit.
+        let hard_limit =
+            transform::effective_hard_context_limit_tokens(parsed.geometry.as_ref(), context_limit);
+        // A limit with no input count is not a count. Zero is what a missing field decodes as, and
+        // what Pi sends when the provider counted no input. A stored count stands in for this request.
+        let counted_input = |usage: &memory_store::ModuleUsage| {
+            (usage.current_total_input_tokens > 0)
+                .then_some(usage.current_total_input_tokens as f64)
+        };
+        let counted = parsed
+            .usage
+            .as_ref()
+            .and_then(counted_input)
+            .or_else(|| loaded.meta.last_usage.as_ref().and_then(counted_input));
+        let hard_wall_percentage = match counted {
+            Some(tokens) if hard_limit > 0.0 => tokens / hard_limit * 100.0,
+            _ => usage_percentage,
+        };
+        let at_emergency_wall = hard_wall_percentage >= scheduler::EMERGENCY_PERCENTAGE;
+        let usage_known = counted.is_some();
+        // No count, now or stored: the note follows the eighth failure.
+        // A known count below the wall never brings it.
+        let note_due = at_emergency_wall || (is_exhausted && !usage_known);
+        let pause = if is_exhausted && parsed.keeps_unsummarized() && !note_due {
+            history_summarizer_chunk::EXHAUSTED_CHUNK_PAUSE_MS
+        } else {
+            0
+        };
+        let placeholder_allowed = !parsed.keeps_unsummarized() || note_due;
+        // The note calls no model, so a live model cooldown does not hold it up.
+        let cooling = paused_backoff_until(summarizer, pause, loaded_at).is_some();
+        if cooling && !(is_exhausted && placeholder_allowed) {
             if !blocked("backoff") {
                 self.record_no_fire(&store, &parsed.session_id, &loaded, "backoff");
             }
@@ -6483,6 +6620,9 @@ impl HandlerCore {
                 fold_is_only_reclaim,
                 failure_backoff_at_ms: now + HISTORY_SUMMARIZER_FAILURE_BACKOFF_MS,
                 min_chunk_tokens: DEFAULT_HISTORY_SUMMARIZER_MIN_CHUNK_TOKENS,
+                // The note takes messages out of the request, so it waits for the hard wall, or for
+                // the eighth failure where no count of the request is known.
+                placeholder_allowed,
             },
             now,
         );
@@ -6515,6 +6655,17 @@ impl HandlerCore {
                 });
             }
         };
+        // Assembly can choose another chunk than the early check. A cooldown still blocks a model call.
+        if cooling && firing.placeholder_output.is_none() {
+            if !blocked("backoff") {
+                self.record_no_fire(&store, &parsed.session_id, &loaded, "backoff");
+            }
+            return PreparedHistorySummarizerAction::Complete(HistorySummarizerDiagnostics {
+                reason: trigger_reason,
+                no_fire: Some("backoff".to_string()),
+                ..not_fired
+            });
+        }
         let diagnostics = HistorySummarizerDiagnostics {
             fired: true,
             reason: trigger_reason,
@@ -6699,6 +6850,7 @@ impl HandlerCore {
                 fold_is_only_reclaim: true,
                 failure_backoff_at_ms: now + HISTORY_SUMMARIZER_FAILURE_BACKOFF_MS,
                 min_chunk_tokens: DEFAULT_HISTORY_SUMMARIZER_MIN_CHUNK_TOKENS,
+                placeholder_allowed: !parsed.keeps_unsummarized(),
             },
             now,
         );
@@ -9743,26 +9895,18 @@ impl HandlerCore {
             Ok(admission) => admission,
             Err(outcome) => return outcome,
         };
-        let page_refused = || {
-            (page_apply.is_none() && self.transform_page_in_progress(&binding.session)).then(|| {
-                PreparedOutcome::Error {
-                    code: "authority_transform_page_in_progress".to_string(),
-                    message: "transform is blocked until all transform pages arrive".to_string(),
-                }
-            })
+        let collection = if page_apply.is_none() {
+            match self.check_unpaged_transform_pages(&binding.session, channel, None) {
+                Ok(sequence) => Some(sequence),
+                Err(refused) => return refused,
+            }
+        } else {
+            None
         };
-        // Refused before the lane, so an unpaged pass never waits behind an applying page.
-        if let Some(refused) = page_refused() {
-            return refused;
-        }
         let Some(lane) = self.transform_session_lanes.join(&parsed.session_id) else {
             return respond_transform(&parsed, transform::TransformResponse::session_busy(), None);
         };
         let lane = lane.activate().await;
-        // Checked again: a page stream may have started staging while this pass waited.
-        if let Some(refused) = page_refused() {
-            return refused;
-        }
         apply_claude_code_config_controls(&mut parsed, &binding.config, Some(serializer_profile));
         parsed
             .prompt_surface_tool_descriptions
@@ -9780,6 +9924,12 @@ impl HandlerCore {
                     "prompt_surface tool_descriptions.{tool_id} must not be empty"
                 ));
             }
+        }
+        if let Some(seen) = collection
+            && let Err(refused) =
+                self.check_unpaged_transform_pages(&binding.session, channel, Some(seen))
+        {
+            return refused;
         }
         let requested_prompt_surface = PromptSurfaceSelection {
             model_key: parsed
@@ -11804,46 +11954,48 @@ impl HandlerCore {
             Ok(binding) => binding,
             Err(outcome) => return outcome,
         };
+        let discard_invalid =
+            || self.discard_invalid_transform_page(&binding.session, channel, &request);
         if present != TRANSFORM_PAGE_FIELDS.len() {
-            self.discard_transform_pages(&binding.session);
+            discard_invalid();
             return invalid_params_error("transform page envelope must be all-or-none");
         }
         let transform_id = match request.get("transform_page_id").and_then(Value::as_str) {
             Some(id) if !id.is_empty() && id.len() <= TRANSFORM_PAGE_MAX_ID_BYTES => id.to_string(),
             _ => {
-                self.discard_transform_pages(&binding.session);
+                discard_invalid();
                 return invalid_params_error(format!(
                     "transform_page_id must contain 1..={TRANSFORM_PAGE_MAX_ID_BYTES} bytes"
                 ));
             }
         };
         let Some(generation) = request.get("transform_generation").and_then(Value::as_u64) else {
-            self.discard_transform_pages(&binding.session);
+            discard_invalid();
             return invalid_params_error("transform_generation must be an unsigned integer");
         };
         let Some(page_index) = request.get("transform_page_index").and_then(Value::as_u64) else {
-            self.discard_transform_pages(&binding.session);
+            discard_invalid();
             return invalid_params_error("transform_page_index must be an unsigned integer");
         };
         let Some(page_total) = request.get("transform_page_total").and_then(Value::as_u64) else {
-            self.discard_transform_pages(&binding.session);
+            discard_invalid();
             return invalid_params_error("transform_page_total must be an unsigned integer");
         };
         let Some(page_complete) = request
             .get("transform_page_complete")
             .and_then(Value::as_bool)
         else {
-            self.discard_transform_pages(&binding.session);
+            discard_invalid();
             return invalid_params_error("transform_page_complete must be a boolean");
         };
         let Some(page_digest) = request.get("transform_page_digest").and_then(Value::as_str) else {
-            self.discard_transform_pages(&binding.session);
+            discard_invalid();
             return invalid_params_error("transform_page_digest must be a string");
         };
         let page_index = usize::try_from(page_index).unwrap_or(usize::MAX);
         let page_total = usize::try_from(page_total).unwrap_or(usize::MAX);
         if page_total == 0 || page_index >= page_total {
-            self.discard_transform_pages(&binding.session);
+            discard_invalid();
             return transform_page_error(
                 lane,
                 "protocol_mismatch",
@@ -11851,7 +12003,7 @@ impl HandlerCore {
             );
         }
         if page_complete != (page_index + 1 == page_total) {
-            self.discard_transform_pages(&binding.session);
+            discard_invalid();
             return transform_page_error(
                 lane,
                 "protocol_mismatch",
@@ -11869,7 +12021,7 @@ impl HandlerCore {
                 })
             })
         {
-            self.discard_transform_pages(&binding.session);
+            discard_invalid();
             return transform_page_error(
                 lane,
                 "protocol_mismatch",
@@ -11877,7 +12029,7 @@ impl HandlerCore {
             );
         }
         if transform_page_content_digest(&request) != page_digest {
-            self.discard_transform_pages(&binding.session);
+            discard_invalid();
             return transform_page_error(
                 lane,
                 "digest_mismatch",
@@ -11888,12 +12040,12 @@ impl HandlerCore {
         let page_bytes = match serde_json::to_vec(&request) {
             Ok(bytes) => bytes.len(),
             Err(error) => {
-                self.discard_transform_pages(&binding.session);
+                discard_invalid();
                 return invalid_params_error(error.to_string());
             }
         };
         if page_bytes > TRANSFORM_PAGE_MAX_BYTES {
-            self.discard_transform_pages(&binding.session);
+            discard_invalid();
             return transform_page_error(
                 lane,
                 "buffer_overflow",
@@ -11937,6 +12089,7 @@ impl HandlerCore {
             let mut transforms = self.transform_pages.lock().expect("transform page mutex");
             transforms.stage(
                 &binding.session,
+                channel,
                 transform_id,
                 generation,
                 page_index,
@@ -21080,6 +21233,7 @@ mod tests {
                         fold_is_only_reclaim: false,
                         failure_backoff_at_ms: 0,
                         min_chunk_tokens: 512,
+                        placeholder_allowed: true,
                     },
                     0,
                 )
@@ -30976,6 +31130,7 @@ mod tests {
             let staged = pages
                 .stage(
                     "collecting-session",
+                    test_route(7),
                     "transform-1".to_string(),
                     1,
                     0,
@@ -30992,6 +31147,7 @@ mod tests {
             let applying = pages
                 .stage(
                     "completed-session",
+                    test_route(7),
                     "completed".to_string(),
                     1,
                     0,
@@ -38881,6 +39037,7 @@ mod tests {
         let staged = pages
             .stage(
                 "ses-a",
+                test_route(7),
                 "t-1".to_string(),
                 1,
                 0,
@@ -38909,6 +39066,7 @@ mod tests {
         let stage_first = |pages: &mut TransformPageCoordinator, session: &str, id: &str| {
             pages.stage(
                 session,
+                test_route(7),
                 id.to_string(),
                 1,
                 0,
@@ -38947,6 +39105,7 @@ mod tests {
             let action = pages
                 .stage(
                     session,
+                    test_route(7),
                     "t".to_string(),
                     1,
                     0,
@@ -39003,6 +39162,7 @@ mod tests {
         pages
             .stage(
                 "ses-a",
+                test_route(7),
                 "t".to_string(),
                 1,
                 0,
@@ -39037,6 +39197,7 @@ mod tests {
         pages
             .stage(
                 "ses-a",
+                test_route(7),
                 "t".to_string(),
                 1,
                 0,
@@ -39063,6 +39224,7 @@ mod tests {
         pages
             .stage(
                 "ses-a",
+                test_route(7),
                 "t".to_string(),
                 1,
                 0,
@@ -39199,6 +39361,7 @@ mod tests {
         pages
             .stage(
                 "ses-a",
+                test_route(7),
                 "t".to_string(),
                 1,
                 0,
@@ -39226,6 +39389,7 @@ mod tests {
         pages
             .stage(
                 "ses-b",
+                test_route(7),
                 "t".to_string(),
                 1,
                 0,
@@ -45824,6 +45988,7 @@ mod tests {
             pages
                 .stage(
                     session_id,
+                    test_route(7),
                     "t".to_string(),
                     1,
                     0,
@@ -50937,6 +51102,10 @@ mod tests {
     }
 
     async fn fire_and_settle(handler: &Handler, store: &MemoryStore, messages: &[IngressMessage]) {
+        fire_request_and_settle(handler, store, &request(messages.to_vec())).await;
+    }
+
+    async fn fire_request_and_settle(handler: &Handler, store: &MemoryStore, request: &Value) {
         let deadline = std::time::Instant::now() + TEST_WAIT_BUDGET;
         loop {
             let firing_seq = match store.load("ses") {
@@ -50948,7 +51117,7 @@ mod tests {
             };
             let remaining = deadline.saturating_duration_since(std::time::Instant::now());
             let response =
-                tokio::time::timeout(remaining, call_transform(handler, messages.to_vec()))
+                tokio::time::timeout(remaining, call_transform_request(handler, request.clone()))
                     .await
                     .expect("the transform answered within the wait budget");
             if response["history_summarizer"]["fired"] == true {
@@ -51073,6 +51242,236 @@ mod tests {
         let placeholder =
             |segment: &StoredHistorySegment| segment.title.starts_with("Unsummarized");
         assert!(!segments.iter().any(placeholder), "{segments:?}");
+    }
+
+    /// A request of `tokens` in 50,000 whose consumer keeps what no segment covers.
+    fn kept_request(messages: Vec<IngressMessage>, tokens: u64) -> Value {
+        let mut request = request_with_usage(messages, tokens, 50_000);
+        request["suffix_follows"] = json!(true);
+        request
+    }
+
+    /// Where the consumer keeps what no summary covers, the note takes messages out of the request, so it waits until the request is full.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_chunk_that_always_fails_stays_in_the_request_until_the_request_is_full() {
+        let producer = Arc::new(ProducerState::default());
+        *producer.refused_chunk.lock().unwrap() =
+            Some((1, "opencode provider reported an error (status 400)"));
+        let (handler, store, _dir, _project) =
+            handler_with_store(Arc::clone(&producer), default_test_config());
+        let tries = history_summarizer_chunk::PLACEHOLDER_AFTER_FAILURES as usize;
+        let calls = || producer.prompts.lock().unwrap().len();
+        for number in 1..=tries {
+            fire_request_and_settle(&handler, &store, &kept_request(big_messages(), 45_000)).await;
+            assert_eq!(calls(), number, "each try calls a model");
+        }
+
+        // The usual minute is over, and the longer wait is not.
+        expire_history_summarizer_backoff(&store);
+        let waiting = call_transform_request(&handler, kept_request(big_messages(), 45_000)).await;
+        assert_eq!(waiting["history_summarizer"]["no_fire"], "backoff");
+        let loaded = store.load("ses").unwrap();
+        let mut meta = loaded.meta;
+        meta.history_summarizer.failure_backoff_at_ms =
+            Some(now_ms() - history_summarizer_chunk::EXHAUSTED_CHUNK_PAUSE_MS - 1);
+        store
+            .commit("ses", loaded.row_version, &loaded.core, &meta)
+            .unwrap();
+        let fired = meta.history_summarizer.firing_seq;
+        let again = call_transform_request(&handler, kept_request(big_messages(), 45_000)).await;
+        assert_eq!(again["history_summarizer"]["fired"], true, "{again}");
+        wait_for_history_summarizer_state(&store, |state| {
+            state.firing_seq > fired && state.state == HistorySummarizerPhase::Idle
+        })
+        .await;
+        assert_eq!(calls(), tries + 1, "one more try behind the longer wait");
+        assert_eq!(store.load_history_segments("ses").unwrap(), []);
+
+        fire_request_and_settle(&handler, &store, &kept_request(big_messages(), 48_000)).await;
+        let segments = store.load_history_segments("ses").unwrap();
+        let title = segments.first().map(|note| note.title.as_str());
+        assert!(
+            title.is_some_and(|title| title.starts_with("Unsummarized messages 1-")),
+            "{title:?}"
+        );
+        assert_eq!(calls(), tries + 1, "the note calls no model");
+    }
+
+    /// 78,000 of 80,000 soft and 100,000 hard is under 95 percent of the hard limit, so the messages stay.
+    /// At 95,000 of the hard limit the note is published even while the model cooldown is still live.
+    #[tokio::test(flavor = "current_thread")]
+    async fn the_note_uses_the_hard_limit_and_does_not_wait_out_a_model_cooldown() {
+        let producer = Arc::new(ProducerState::default());
+        *producer.refused_chunk.lock().unwrap() =
+            Some((1, "opencode provider reported an error (status 400)"));
+        let (handler, store, _dir, _project) =
+            handler_with_store(Arc::clone(&producer), default_test_config());
+        let tries = history_summarizer_chunk::PLACEHOLDER_AFTER_FAILURES as usize;
+        let calls = || producer.prompts.lock().unwrap().len();
+        for _ in 0..tries {
+            fire_request_and_settle(&handler, &store, &kept_request(big_messages(), 45_000)).await;
+        }
+        assert_eq!(calls(), tries);
+        let with_limits = |tokens: u64| {
+            let mut request = kept_request(big_messages(), tokens);
+            request["usage"]["context_limit_tokens"] = json!(80_000);
+            request["geometry"] = json!({
+                "usable_soft": 80_000,
+                "usable_hard": 100_000,
+                "derivation": "test"
+            });
+            request
+        };
+        let below = call_transform_request(&handler, with_limits(78_000)).await;
+        assert_eq!(below["history_summarizer"]["no_fire"], "backoff", "{below}");
+        assert_eq!(store.load_history_segments("ses").unwrap(), []);
+        assert_eq!(calls(), tries, "a count under the hard wall calls no model");
+
+        let at_wall = call_transform_request(&handler, with_limits(95_000)).await;
+        assert_eq!(at_wall["history_summarizer"]["fired"], true, "{at_wall}");
+        wait_for_history_summarizer_state(&store, |state| {
+            state.state == HistorySummarizerPhase::Idle
+        })
+        .await;
+        let title = store
+            .load_history_segments("ses")
+            .unwrap()
+            .first()
+            .map(|note| note.title.clone());
+        assert!(
+            title
+                .as_deref()
+                .is_some_and(|title| title.starts_with("Unsummarized messages 1-")),
+            "{title:?}"
+        );
+        assert_eq!(calls(), tries, "the note at the hard wall calls no model");
+    }
+
+    /// No count of the request, now or stored: the note follows the eighth failure and calls no model.
+    #[tokio::test(flavor = "current_thread")]
+    async fn the_note_follows_the_eighth_failure_where_no_count_is_known() {
+        let producer = Arc::new(ProducerState::default());
+        *producer.refused_chunk.lock().unwrap() =
+            Some((1, "opencode provider reported an error (status 400)"));
+        let (handler, store, _dir, _project) =
+            handler_with_store(Arc::clone(&producer), default_test_config());
+        let tries = history_summarizer_chunk::PLACEHOLDER_AFTER_FAILURES as usize;
+        let calls = || producer.prompts.lock().unwrap().len();
+        let uncounted = || {
+            let mut request = kept_request(big_messages(), 0);
+            request.as_object_mut().unwrap().remove("usage");
+            request
+        };
+        for _ in 0..tries {
+            fire_request_and_settle(&handler, &store, &uncounted()).await;
+        }
+        assert_eq!(calls(), tries, "each failure was a model call");
+        assert!(
+            store
+                .load("ses")
+                .unwrap()
+                .meta
+                .last_usage
+                .as_ref()
+                .is_none_or(|usage| !usage.is_non_zero()),
+            "the session stored no count"
+        );
+        let noted = call_transform_request(&handler, uncounted()).await;
+        assert_eq!(noted["history_summarizer"]["fired"], true, "{noted}");
+        wait_for_history_summarizer_state(&store, |state| {
+            state.state == HistorySummarizerPhase::Idle
+        })
+        .await;
+        let title = store
+            .load_history_segments("ses")
+            .unwrap()
+            .first()
+            .map(|note| note.title.clone());
+        assert!(
+            title
+                .as_deref()
+                .is_some_and(|title| title.starts_with("Unsummarized messages 1-")),
+            "{title:?}"
+        );
+        assert_eq!(calls(), tries, "the note calls no model");
+    }
+
+    /// A limit with the input count at zero is not a count, so the note follows the eighth failure.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_limit_without_a_count_does_not_hold_the_note_back() {
+        let producer = Arc::new(ProducerState::default());
+        *producer.refused_chunk.lock().unwrap() =
+            Some((1, "opencode provider reported an error (status 400)"));
+        let (handler, store, _dir, _project) =
+            handler_with_store(Arc::clone(&producer), default_test_config());
+        let tries = history_summarizer_chunk::PLACEHOLDER_AFTER_FAILURES as usize;
+        let calls = || producer.prompts.lock().unwrap().len();
+        let uncounted = || {
+            let mut request = kept_request(big_messages(), 0);
+            request.as_object_mut().unwrap().remove("usage");
+            request
+        };
+        for _ in 0..tries {
+            fire_request_and_settle(&handler, &store, &uncounted()).await;
+        }
+        let mut limit_only = kept_request(big_messages(), 0);
+        limit_only["usage"]["context_limit_tokens"] = json!(80_000);
+        limit_only["geometry"] = json!({
+            "usable_soft": 80_000,
+            "usable_hard": 100_000,
+            "derivation": "test"
+        });
+        let noted = call_transform_request(&handler, limit_only).await;
+        assert_eq!(noted["history_summarizer"]["fired"], true, "{noted}");
+        assert_eq!(calls(), tries, "a limit without a count calls no model");
+    }
+
+    /// A later request that brings a limit and no input count leaves the stored count where it was.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_limit_without_a_count_does_not_replace_a_stored_count() {
+        let producer = Arc::new(ProducerState::default());
+        *producer.refused_chunk.lock().unwrap() =
+            Some((1, "opencode provider reported an error (status 400)"));
+        let (handler, store, _dir, _project) =
+            handler_with_store(Arc::clone(&producer), default_test_config());
+        fire_request_and_settle(&handler, &store, &kept_request(big_messages(), 50_000)).await;
+        let mut limit_only = kept_request(big_messages(), 0);
+        limit_only["usage"]["context_limit_tokens"] = json!(80_000);
+        call_transform_request(&handler, limit_only).await;
+        let stored = store
+            .load("ses")
+            .unwrap()
+            .meta
+            .last_usage
+            .map(|usage| usage.current_total_input_tokens);
+        assert_eq!(stored, Some(50_000));
+    }
+
+    /// The count is of one first message. Where another stands first, before any summary, the longer wait is not for that part.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_chunk_that_begins_elsewhere_waits_no_longer_than_the_usual_minute() {
+        let producer = Arc::new(ProducerState::default());
+        *producer.refused_chunk.lock().unwrap() =
+            Some((2, "opencode provider reported an error (status 400)"));
+        let (handler, store, _dir, _project) =
+            handler_with_store(Arc::clone(&producer), default_test_config());
+        let mut led = vec![wire_with_role("lead", 1, "system", "identity lead")];
+        led.extend(big_messages_from(2));
+        for _ in 0..history_summarizer_chunk::PLACEHOLDER_AFTER_FAILURES {
+            fire_request_and_settle(&handler, &store, &kept_request(led.clone(), 45_000)).await;
+        }
+        expire_history_summarizer_backoff(&store);
+        let waiting = call_transform_request(&handler, kept_request(led.clone(), 45_000)).await;
+        assert_eq!(waiting["history_summarizer"]["no_fire"], "backoff");
+
+        // Without the system message and the first ten, the same messages count from one again.
+        let mut rest = led.split_off(11);
+        for (message, ordinal) in rest.iter_mut().zip(1..) {
+            message.ordinal = ordinal;
+        }
+        fire_request_and_settle(&handler, &store, &kept_request(rest, 45_000)).await;
+        let segments = store.load_history_segments("ses").unwrap();
+        assert_eq!(segments.first().map(|first| first.start_message), Some(1));
     }
 
     /// `eidnara doctor` reads the last failed run of each harness from this report.

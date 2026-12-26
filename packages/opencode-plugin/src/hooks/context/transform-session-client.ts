@@ -730,14 +730,20 @@ interface DeliveryPlan {
     outcome: TransformPassOutcome;
 }
 
+/**
+ * A turn that is over by now has sent no request with these notes, so nothing more is told of them. A note of which
+ * the daemon hears nothing is given again.
+ */
 async function deliverTransformNotes(
     moduleClient: RustModeModuleClient,
     plan: DeliveryPlan,
+    turn: AbortSignal | undefined,
 ): Promise<void> {
     for (const disposition of ["nack", "ack"] as const) {
         const errors: unknown[] = [];
         for (const id of plan.attempted) {
             if (plan.applied.has(id) !== (disposition === "ack")) continue;
+            if (turn?.aborted) return;
             const method = `transform.${disposition}` as const;
             try {
                 await moduleClient.call({
@@ -745,8 +751,10 @@ async function deliverTransformNotes(
                     projectRoot: plan.projectRoot,
                     method,
                     body: { method, session_id: plan.sessionId, transform_pass_id: id },
+                    ...(turn ? { signal: turn } : {}),
                 });
             } catch (error) {
+                if (turn?.aborted) return;
                 errors.push(error);
             }
         }
@@ -770,6 +778,8 @@ export interface TransformHostView {
      * when a slot may return `id`. Lookups scan hosts that omit `holds`.
      */
     holds?(id: string): boolean;
+    /** Told of the newest page of anchors, newest first, each time that a pass asks for them, also of an empty one. */
+    listed?(anchors: readonly TransformBoundary[]): void;
 }
 
 /** What the adapter computed for one pass after the window was captured. */
@@ -1684,6 +1694,7 @@ export function createTransformSessionClient(
                 const page = parseAnchorPage(reply, before);
                 if (!page)
                     throw new PassDeclined(sessionId, "discovery_declined", "malformed page");
+                if (before === undefined) host.listed?.(page);
                 const last = page.at(-1);
                 if (!last) return { boundary: null, index: 0 };
                 // Both paths declare the held anchor latest in the host, the newest by sequence
@@ -2320,7 +2331,9 @@ export function createTransformSessionClient(
             return execute(sessionId, source, lease)
                 .finally(lease.release.bind(lease))
                 .then(async (plan) => {
-                    await deliverTransformNotes(options.moduleClient, plan);
+                    await deliverTransformNotes(options.moduleClient, plan, source.turn).catch(
+                        () => undefined,
+                    );
                     return plan.outcome;
                 });
         },

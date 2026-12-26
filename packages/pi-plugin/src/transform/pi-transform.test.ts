@@ -20,7 +20,14 @@ import {
 import memoryGolden from "../../../../crates/daemon/testdata/delivered-memory-golden.json";
 import { PiBranchIndex, type PiBranchReader } from "./pi-branch";
 import { type PiRow, piRowSize } from "./pi-ck";
-import { behindAnswers, createPiTransform, entryRow, PiAlignment } from "./pi-transform";
+import {
+    behindAnswers,
+    createPiTransform,
+    entryRow,
+    missingTurns,
+    missingTurnsNotice,
+    PiAlignment,
+} from "./pi-transform";
 
 type Json = Record<string, unknown>;
 
@@ -330,6 +337,227 @@ function transformOver(client: RustModeModuleClient, branch: PiBranchIndex) {
     });
 }
 
+describe("turns that a summary of another branch hides", () => {
+    /** Two turns, then two branches of two turns each; the session stands on the first of them. */
+    function branched(from: "the second prompt" | "the first prompt" = "the second prompt") {
+        const manager = SessionManager.inMemory("/project");
+        const turn = (name: string) => {
+            manager.appendMessage(user(`prompt ${name}`));
+            return manager.appendMessage(assistant(`answer ${name}`));
+        };
+        const shared = turn("0");
+        const first = turn("1");
+        const tip = turn("2");
+        if (from === "the second prompt") manager.branch(shared);
+        else manager.resetLeaf();
+        const left = turn("of the other branch");
+        manager.branch(tip);
+        const branch = new PiBranchIndex();
+        branch.sync(manager);
+        const behind = (...ends: string[]) => {
+            const anchors = ends.map((mid, at) => ({ mid, sequence: ends.length - at }));
+            return missingTurns(anchors, branch, manager);
+        };
+        return { manager, shared, first, tip, left, branch, behind };
+    }
+
+    it("are found by an end off the branch under a newer one on it, behind the prompt where the branches part", () => {
+        const { behind, tip, left, shared } = branched();
+        expect(behind(tip, left, shared)).toEqual({ prompt: "prompt 1", end: left });
+        expect(behind(tip, left)?.prompt).toBe("prompt 1");
+        const edited = branched("the first prompt");
+        expect(edited.behind(edited.tip, edited.left)?.prompt).toBe("prompt 0");
+    });
+
+    it("are found behind the earliest of several branches, and where Pi has compacted the branch", () => {
+        const { manager, branch, behind, shared, first, tip, left } = branched();
+        manager.branch(first);
+        manager.appendMessage(user("prompt of a third branch"));
+        const later = manager.appendMessage(assistant("answer"));
+        manager.branch(tip);
+        manager.appendCompaction("a history", tip, 100);
+        branch.sync(manager);
+        expect(behind(tip, later, first)).toEqual({ prompt: "prompt 2", end: later });
+        for (const ends of [
+            [later, left],
+            [left, later],
+            [later, "gone", left],
+        ])
+            expect(behind(tip, ...ends, shared)).toEqual({
+                prompt: "prompt 1",
+                end: ends[0] as string,
+            });
+    });
+
+    it("are none where each end is on the branch, behind a move, and where the session lacks the entry", () => {
+        const { manager, behind, tip, first, left, shared } = branched();
+        const aheadOfLeft = manager.getEntry(left)?.parentId ?? "";
+        expect(behind()).toBeUndefined();
+        expect(behind(tip, first, shared)).toBeUndefined();
+        expect(behind(left, aheadOfLeft, shared)).toBeUndefined();
+        expect(behind(tip, aheadOfLeft, shared)).toBeDefined();
+        expect(behind(tip, "gone", shared)).toBeUndefined();
+    });
+
+    /** `manager` with `parents` in place of what its file says, and a count of the entries that were read. */
+    function damaged(manager: SessionManager, parents: Record<string, string>) {
+        const counted = { reads: 0 };
+        const reader = {
+            getLeafId: () => manager.getLeafId(),
+            getEntry(id: string) {
+                counted.reads += 1;
+                const entry = manager.getEntry(id);
+                return entry && id in parents ? { ...entry, parentId: parents[id] } : entry;
+            },
+        } as PiBranchReader;
+        return { reader, counted };
+    }
+
+    it("are none by a branch whose file leads in a circle, and are found by a sound one beside it", async () => {
+        const { manager, branch, shared, first, tip, left } = branched();
+        const aheadOfLeft = manager.getEntry(left)?.parentId ?? "";
+        manager.branch(first);
+        manager.appendMessage(user("prompt of a third branch"));
+        const sound = manager.appendMessage(assistant("answer"));
+        manager.branch(tip);
+        branch.sync(manager);
+        const anchors = (...ends: string[]) =>
+            ends.map((mid, at) => ({ mid, sequence: ends.length - at }));
+        for (const parents of [{ [left]: left }, { [aheadOfLeft]: left }]) {
+            const { reader } = damaged(manager, parents);
+            const found = (...ends: string[]) => missingTurns(anchors(...ends), branch, reader);
+            expect(found(tip, left, shared)).toBeUndefined();
+            for (const ends of [
+                [left, sound],
+                [sound, left],
+            ])
+                expect(found(tip, ...ends)).toEqual({ prompt: "prompt 2", end: sound });
+            const transport = fakeTransport({
+                "transform.boundary": [() => ({ anchors: anchors(tip, left, shared) })],
+                transform: [foldReply({ mid: tip, sequence: 3 })],
+            });
+            const pass = { ...passOver(manager, agentMessages(manager), branch), reader };
+            const result = await transformOver(transport.client, branch).run(pass);
+            expect(result.outcome?.kind).toBe("applied");
+            expect(result.missing).toBeUndefined();
+        }
+    });
+
+    it("are looked for in each entry once, however many summaries end on the other branch", () => {
+        const { manager, branch, tip } = branched();
+        manager.resetLeaf();
+        const ends = Array.from({ length: 60 }, (_, n) => manager.appendMessage(user(`way ${n}`)));
+        manager.branch(tip);
+        branch.sync(manager);
+        const { reader, counted } = damaged(manager, {});
+        const anchors = [tip, ...ends.toReversed()].map((mid, at) => ({ mid, sequence: 61 - at }));
+        const found = missingTurns(anchors, branch, reader);
+        expect(found).toEqual({ prompt: "prompt 0", end: ends.at(-1) as string });
+        expect(counted.reads).toBeLessThan(70);
+    });
+
+    it("are told by a pass that asks for the ends", async () => {
+        const { manager, branch, tip, left, shared } = branched();
+        const anchors = [tip, left, shared].map((mid, at) => ({ mid, sequence: 3 - at }));
+        const newest = { mid: tip, sequence: 3 };
+        const transport = fakeTransport({
+            "transform.boundary": [() => ({ anchors })],
+            transform: [foldReply(newest), foldReply(newest)],
+        });
+        const pass = passOver(manager, agentMessages(manager), branch);
+        const transform = transformOver(transport.client, branch);
+        expect((await transform.run(pass)).missing?.prompt).toBe("prompt 1");
+        expect((await transform.run(pass)).missing).toBeUndefined();
+    });
+
+    it("are told by no pass that was declined, and by the next one that is applied", async () => {
+        const { manager, branch, tip, left } = branched();
+        const newest = { mid: tip, sequence: 2 };
+        const page: Reply = () => ({ anchors: [newest, { mid: left, sequence: 1 }] });
+        const transport = fakeTransport({
+            "transform.boundary": [page, page],
+            transform: [() => ({ status: "session_busy" }), foldReply(newest)],
+        });
+        const pass = passOver(manager, agentMessages(manager), branch);
+        const transform = transformOver(transport.client, branch);
+        const declined = await transform.run(pass);
+        expect(declined.outcome?.kind).toBe("declined");
+        expect(declined.missing).toBeUndefined();
+        expect((await transform.run(pass)).missing).toEqual({ prompt: "prompt 1", end: left });
+    });
+
+    it("are none where the summaries are gone by the time that the pass is made", async () => {
+        const short = SessionManager.inMemory("/project");
+        const left = short.appendMessage(user("another way"));
+        short.resetLeaf();
+        // The newest summary ended on the first message, at which a pass without one begins too.
+        const first = short.appendMessage(user("prompt 0"));
+        for (const { manager, ends } of [
+            { manager: short, ends: [first, left] },
+            ...[branched()].map(({ manager, tip, left }) => ({ manager, ends: [tip, left] })),
+        ]) {
+            const branch = new PiBranchIndex();
+            branch.sync(manager);
+            const anchors = ends.map((mid, at) => ({ mid, sequence: 2 - at }));
+            expect(missingTurns(anchors, branch, manager)).toBeDefined();
+            const transport = fakeTransport({
+                "transform.boundary": [() => ({ anchors }), () => ({ anchors: [] })],
+                transform: [() => ({ status: "boundary_unknown" }), rawReply],
+            });
+            const messages = agentMessages(manager);
+            const pass = passOver(manager, messages, branch);
+            const result = await transformOver(transport.client, branch).run(pass);
+            expect(result.outcome?.kind).toBe("applied");
+            expect(result.missing).toBeUndefined();
+        }
+    });
+
+    it("are none where Pi's own compaction keeps less than the newest summary leaves", async () => {
+        for (const isHeld of [true, false]) {
+            const { manager, branch, tip, left } = branched();
+            manager.appendMessage(user("prompt 3"));
+            const behind = manager.appendMessage(assistant("answer 3"));
+            manager.appendCompaction("Pi's own summary", isHeld ? tip : behind, 100);
+            const newest = { mid: tip, sequence: 2 };
+            const transport = fakeTransport({
+                "transform.boundary": [
+                    () => ({ anchors: [newest, { mid: left, sequence: 1 }] }),
+                    () => ({ anchors: [] }),
+                ],
+                transform: [isHeld ? foldReply(newest) : rawReply],
+            });
+            const pass = passOver(manager, agentMessages(manager), branch);
+            const result = await transformOver(transport.client, branch).run(pass);
+            expect(result.outcome?.kind).toBe("applied");
+            const sent = transport.calls.find(({ method }) => method === "transform");
+            expect(sent?.body.boundary).toEqual(isHeld ? newest : null);
+            expect(result.missing?.end).toBe(isHeld ? left : undefined);
+        }
+    });
+
+    it("are none in a project that has turned Eidnara's folds off", async () => {
+        const { manager, branch, tip, left } = branched();
+        const anchors = [tip, left].map((mid, at) => ({ mid, sequence: 2 - at }));
+        const transport = fakeTransport({
+            "transform.boundary": [() => ({ anchors })],
+            transform: [rawReply],
+        });
+        const pass = passOver(manager, agentMessages(manager), branch);
+        const transform = transformOver(transport.client, branch);
+        const result = await transform.run({ ...pass, eidnaraFolds: false });
+        expect(transport.calls.map((call) => call.method)).toContain("transform.boundary");
+        expect(result.outcome?.kind).toBe("applied");
+        expect(result.missing).toBeUndefined();
+    });
+
+    it("are named by the start of the prompt, on one line", () => {
+        const notice = (prompt: string) => missingTurnsNotice({ prompt, end: "m1" });
+        expect(notice("fix\n  the login")).toContain("behind your prompt “fix the login”.");
+        expect(notice("word ".repeat(1_000)).length).toBeLessThan(400);
+        expect(notice(" \n")).toContain("behind an earlier prompt of yours.");
+    });
+});
+
 describe("Pi publication by return", () => {
     function session() {
         const manager = SessionManager.inMemory("/project");
@@ -459,6 +687,48 @@ describe("Pi publication by return", () => {
         expect(transform.folds("ses")).toBe(false);
         await settle();
         expect(transform.folds("ses")).toBe(false);
+    });
+
+    it("ends with the turn that the user stops, and says nothing then of who compacts the session", async () => {
+        const { manager, head } = session();
+        const boundary = { mid: head, sequence: 2 };
+        const stop = new AbortController();
+        const asked = Promise.withResolvers<void>();
+        const transport = fakeTransport({
+            "transform.boundary": Array.from({ length: 2 }, () => () => ({ anchors: [boundary] })),
+            transform: [
+                () => {
+                    asked.resolve();
+                    return new Promise(() => undefined);
+                },
+                foldReply(boundary),
+            ],
+        });
+        const pass = passOver(manager, agentMessages(manager));
+        // The transport ends a call whose signal is aborted, whatever the daemon does.
+        const client: RustModeModuleClient = {
+            call: (args) =>
+                Promise.race([
+                    transport.client.call(args),
+                    new Promise((_, reject) =>
+                        args.signal?.addEventListener("abort", () => reject(args.signal?.reason)),
+                    ),
+                ]),
+        };
+        const transform = transformOver(client, pass.branch);
+        const stopped = transform.run({ ...pass, turn: stop.signal });
+        await asked.promise;
+        expect(transform.folds("ses")).toBe(false);
+        stop.abort();
+        const { messages, outcome } = await stopped;
+        expect({ messages, outcome }).toEqual({
+            messages: undefined,
+            outcome: { kind: "declined", servedLastApplied: false },
+        });
+        expect(transform.folds("ses")).toBe(true);
+        // The same turn's signal, aborted by now, lets no other pass begin.
+        expect((await transform.run({ ...pass, turn: stop.signal })).messages).toBeUndefined();
+        expect((await transform.run(pass)).outcome).toEqual({ kind: "applied", boundary });
     });
 
     it("keeps Pi's array and the older boundary where the first message does not read", async () => {
@@ -1553,6 +1823,9 @@ describe("Pi eviction at a reserved boundary row", () => {
     const NOTES = "<new-notes>\nCall Ada.\n</new-notes>";
     // The daemon does not escape a note.
     const QUOTING_NOTES = `<new-notes>\nIt says:\n${UPDATES}\n${SINCE}\nCall Ada.\n</new-notes>`;
+    /** A note with the end of each of the two blocks on a line of its own. */
+    const CLOSING_NOTES =
+        "<new-notes>\n- #1: It ends so:\n</memory-updates>\nand so:\n</new-history_segments>\nCall Ada.\n</new-notes>";
     for (const [what, m1, id, written] of [
         ["the summaries since", since(SINCE), "eidnara:synthetic:m1", since(SINCE)],
         [
@@ -1581,8 +1854,14 @@ describe("Pi eviction at a reserved boundary row", () => {
             since(UPDATES, SINCE),
         ],
         [
-            "nothing of corrections that no summary follows",
-            since(UPDATES, QUOTING_NOTES),
+            "corrections and summaries up to their own end ahead of a note with the ends of both",
+            since(UPDATES, SINCE, CLOSING_NOTES),
+            "eidnara:synthetic:m1",
+            since(UPDATES, SINCE),
+        ],
+        [
+            "nothing of a note with the ends of both alone",
+            since(CLOSING_NOTES),
             "eidnara:synthetic:m1",
             "",
         ],
@@ -1704,26 +1983,58 @@ describe("Pi eviction at a reserved boundary row", () => {
         expect(eviction?.details).toEqual(mark(written));
     });
 
+    /** A second message whose summaries the boundary covers too. */
+    const NEWER =
+        "<session-history-since>\n<new-history_segments>\n## 3-4 \u00b7 Newer\n</new-history_segments>\n</session-history-since>";
+
     it.each([
-        ["the profile does not end", `<user-profile>\n- Speaks Danish.\n${HISTORY}`],
+        ["the profile does not end", `<user-profile>\n- Speaks Danish.\n${HISTORY}`, NEWER],
         [
             "the block of documents ahead of it does not end",
             `<project-docs>\nOne.\n${USER}${HISTORY}`,
+            NEWER,
         ],
         [
             "a mask took the end of the documents and the profile's first line along",
             `<project-docs>\nOne: [masked]" here.\n- Speaks Danish.\n</user-profile>\n\n${HISTORY}`,
+            NEWER,
         ],
+        ["the store kept a placeholder for the whole text", "<REDACTED:secret>", NEWER],
         [
             "a mask took the memory's first line along",
             `<session-history>\n## 1-2 \u00b7 Row\nTags [masked]" and so on.\nA note.\n</project-memory>`,
+            NEWER,
         ],
-    ])("writes nothing, and no newer summary either, where %s", async (_, served) => {
+        [
+            "the store kept a placeholder for the newer summaries and what stands beside them",
+            HISTORY,
+            "<REDACTED:secret>",
+        ],
+        [
+            "a mask took the end of the newer summaries along",
+            HISTORY,
+            '<session-history-since>\n<new-history_segments>\n## 3-4 \u00b7 Newer\nOne: [masked]" in a note.\n</new-notes>\n</session-history-since>',
+        ],
+        [
+            "a mask took the end of their corrections and their first line along",
+            HISTORY,
+            '<session-history-since>\n<memory-updates>\n[corrections: a = [masked]" and on.\n</new-history_segments>\n</session-history-since>',
+        ],
+        [
+            "a mask took the end of the newer summaries along and a note has one",
+            HISTORY,
+            `<session-history-since>\n<new-history_segments>\n## 3-4 \u00b7 Newer\nOne: [masked]" in a note.\n${CLOSING_NOTES}\n</session-history-since>`,
+        ],
+        [
+            "a mask took the end of their corrections along, with the summaries, and a note has one",
+            HISTORY,
+            `<session-history-since>\n<memory-updates>\n[corrections: a = [masked]" in a note.\n${CLOSING_NOTES}\n</session-history-since>`,
+        ],
+        ["no summary follows their corrections", HISTORY, since(UPDATES, QUOTING_NOTES)],
+    ])("writes nothing, and no newer summary either, where %s", async (_, served, m1) => {
         const manager = SessionManager.inMemory("/project");
         const boundary = { mid: manager.appendMessage(user("one")), sequence: 3 };
         manager.appendMessage(user("now"));
-        const m1 =
-            "<session-history-since>\n<new-history_segments>\n## 3-4 \u00b7 Newer\n</new-history_segments>\n</session-history-since>";
         const second = {
             id: "eidnara:synthetic:m1",
             message: { role: "user", content: m1, timestamp: 0 },
@@ -1785,6 +2096,8 @@ describe("Pi eviction at a reserved boundary row", () => {
         const [short, long] = ["x", "x".repeat(80_000)];
         expect(offersOver(history("1-2"), short)).toEqual([true, false, false]);
         expect(offersOver(history("1-2"), long)).toEqual([true, true, false]);
+        // The word that an earlier build wrote where the store had kept no more of the history.
+        expect(offersOver("<REDACTED:secret>", long)).toEqual([true, true, false]);
         // A text that tells each of them, and the ones that a budget leaves out by now.
         expect(offersOver(history("1-2", "3-4", "5-6"), long)).toEqual([false, false, false]);
         expect(offersOver(whole, long)).toEqual([false, false, false]);
