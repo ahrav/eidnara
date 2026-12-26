@@ -2051,6 +2051,12 @@ fn spawn_failures_name_their_cause_on_stderr() {
         "the closed reason vocabulary cannot carry the spawn failure, so stderr must: {:?}",
         failed.stderr
     );
+    let refused = run_with_refused_standard_error(&data, &["start", "--payload-dir", payload_arg]);
+    assert_eq!(
+        (refused.code, refused.stdout),
+        (failed.code, failed.stdout),
+        "the whole answer is the same where standard error refuses the cause"
+    );
     assert_eq!(
         run(&data, &["probe"]).json()["state"],
         "stopped",
