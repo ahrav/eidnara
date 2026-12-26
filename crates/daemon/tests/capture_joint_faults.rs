@@ -1,7 +1,8 @@
-//! The capture queue at the joint of five changes that landed as one set on 26 December 2026: the ninth recorded
+//! The capture queue at the joint of the changes that landed as one set on 26 December 2026: the ninth recorded
 //! failure that abandons a source (#1680), a provider's status that counts as no failure (#1664), the retry's wait
-//! held to 128 s against the clock (#1679, #1667), the route opened with memory off (#1696) and the correction that
-//! outlives a late extraction (#1678).
+//! held to 128 s against the clock (#1679, #1667) and the route opened with memory off (#1696). The set's fifth
+//! change, the correction that outlives a late extraction (#1678), left the default branch again the same evening;
+//! no test here rests on it.
 //!
 //! The tests of the outside seat `outside-attack-faults` (h145) of the portable memory interface campaign. Each puts
 //! one daemon and the fixture host through a pair of faults that no one of those changes owned, prints what the queue
