@@ -24,12 +24,14 @@ and output were compared line for line with those of the default branch at `6137
 | 6 | `row6-gates-text-and-string-ends.patch`: row 5, and a string's end is read behind three backslashes and before a scalar | 80,560 | 80,560 | 0 | 10 |
 | 7 | `row7-section-over-a-string-is-left.patch`: row 6, and a quoted section that holds a member's separator behind a quote of the other kind is left as written | 20,160 | 20,160 | 0 | not run |
 | 8 | `row8-quoted-name-opens-no-value.patch`: row 6, and a quote behind the colon opens no value where the same quote stands directly ahead of the field's name | 0 | 0 | 0 | 10 |
+| 9 | `row9-quoted-name-before-a-blank-opens-no-value.patch`: row 8, where a blank or the text's end follows that quote | 0 | 0 | 0 | 10 |
 
 Rows 3 and 4 need a run in the value and leave a chosen value's record broken. Row 7 leaves a
 quoted value that is itself a serialized record (`password: '{"a":"b"}'`), which the default
 branch replaces. Row 8 leaves a value written directly behind a quoted name
 (`echo 'password: 'VALUE`), which the default branch replaces, and reads one name only
-(`'db password: '` still runs on).
+(`'db password: '` still runs on). Row 9 gives the same output as row 8 on every layout of the
+grammar and replaces that value as the default branch does; the name of several words stays.
 
 The ignored test `a_value_that_ends_its_string_is_replaced_and_its_record_stays_whole` of the
-generator fails at rows 1 to 5 (at row 4 on the chosen value alone) and passes at rows 6, 7 and 8.
+generator fails at rows 1 to 5 (at row 4 on the chosen value alone) and passes at rows 6 to 9.

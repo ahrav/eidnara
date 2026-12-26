@@ -1,8 +1,8 @@
 diff --git a/crates/secret-scanner/src/evaluator.rs b/crates/secret-scanner/src/evaluator.rs
-index 1fa2e3f27..996631397 100644
+index 1fa2e3f27..4942ea5bf 100644
 --- a/crates/secret-scanner/src/evaluator.rs
 +++ b/crates/secret-scanner/src/evaluator.rs
-@@ -2446,6 +2446,53 @@ fn mid_line_value_end(word: &[u8]) -> Option<usize> {
+@@ -2446,6 +2446,62 @@ fn mid_line_value_end(word: &[u8]) -> Option<usize> {
      (!text.contains(&other_kind)).then_some(quote_len + text.len() + quote_len)
  }
  
@@ -53,10 +53,19 @@ index 1fa2e3f27..996631397 100644
 +    }
 +}
 +
++/// A number, `true`, `false`, or `null`: what a serialized record writes behind a string and a
++/// comma beside a quote or an opening bracket.
++fn opens_a_json_scalar(text: &[u8]) -> bool {
++    matches!(text, [b'0'..=b'9', ..] | [b'-', b'0'..=b'9', ..])
++        || [&b"true"[..], b"false", b"null"]
++            .iter()
++            .any(|word| text.starts_with(word))
++}
++
  /// A working value: 12 spares the type names of 10 and 11 characters that a user writes in a
  /// sentence.
  const MIN_MIXED_RUN_BYTES: usize = 12;
-@@ -2766,6 +2813,11 @@ impl CredentialForm {
+@@ -2766,6 +2822,11 @@ impl CredentialForm {
              return Ok(None);
          }
          if self == Self::FieldValue {
@@ -68,7 +77,7 @@ index 1fa2e3f27..996631397 100644
              let plain = &input.as_bytes()[word.plain_start..word.end];
              if plain.len() > reader.allowance {
                  return Err(Abort::Work);
-@@ -2784,6 +2836,14 @@ impl CredentialForm {
+@@ -2784,6 +2845,14 @@ impl CredentialForm {
                      ..word
                  }));
              }
@@ -83,7 +92,7 @@ index 1fa2e3f27..996631397 100644
          }
          Ok(Some(word))
      }
-@@ -2992,7 +3052,7 @@ fn string_closing_quote(head: &[u8]) -> Option<usize> {
+@@ -2992,7 +3061,7 @@ fn string_closing_quote(head: &[u8]) -> Option<usize> {
          }
          let run = std::mem::take(&mut backslashes);
          let closes = match byte {
@@ -92,7 +101,7 @@ index 1fa2e3f27..996631397 100644
              b'\'' => run.is_multiple_of(2),
              _ => false,
          };
-@@ -3004,14 +3064,25 @@ fn string_closing_quote(head: &[u8]) -> Option<usize> {
+@@ -3004,14 +3073,25 @@ fn string_closing_quote(head: &[u8]) -> Option<usize> {
              .iter()
              .take_while(|next| matches!(next, b',' | b';' | b':' | b')' | b']' | b'}'))
              .count();
@@ -123,16 +132,3 @@ index 1fa2e3f27..996631397 100644
          }
      }
      None
-@@ -4325,3 +4396,12 @@ mod tests {
-         }
-     }
- }
-+
-+/// A number, `true`, `false`, or `null`: what a serialized record writes behind a string and a
-+/// comma beside a quote or an opening bracket.
-+fn opens_a_json_scalar(text: &[u8]) -> bool {
-+    matches!(text, [b'0'..=b'9', ..] | [b'-', b'0'..=b'9', ..])
-+        || [&b"true"[..], b"false", b"null"]
-+            .iter()
-+            .any(|word| text.starts_with(word))
-+}

@@ -1,0 +1,141 @@
+diff --git a/crates/secret-scanner/src/evaluator.rs b/crates/secret-scanner/src/evaluator.rs
+index 1fa2e3f27..bc8b7c3d1 100644
+--- a/crates/secret-scanner/src/evaluator.rs
++++ b/crates/secret-scanner/src/evaluator.rs
+@@ -2446,6 +2446,71 @@ fn mid_line_value_end(word: &[u8]) -> Option<usize> {
+     (!text.contains(&other_kind)).then_some(quote_len + text.len() + quote_len)
+ }
+ 
++/// Where the value of a field's `word` ends when the word ends its line or holds a serialized
++/// line break, or `None` where the word whole is the value. A bare value ends at the first
++/// quote that closes a string around it or at its first serialized line break, and a quoted
++/// section ends with its quote unless it holds a quote of the other kind, so the rest of a
++/// serialized record stays as written.
++fn line_end_value_end(word: &[u8]) -> Option<usize> {
++    let ValueText { text, quote, .. } = value_text(word);
++    let end = if quote == Quote::Bare {
++        // A line break of text serialized more than once stands behind a run of backslashes,
++        // and the run stays with it.
++        let line = (0..word.len())
++            .find(|&at| opens_a_serialized_line_break(&word[at..]))
++            .map_or(word.len(), |at| {
++                at - word[..at]
++                    .iter()
++                    .rev()
++                    .take_while(|byte| **byte == b'\\')
++                    .count()
++            });
++        let head = &word[..line];
++        string_closing_quote(head).unwrap_or(head.len())
++    } else {
++        let other_kind = if word[0] == b'\'' { b'"' } else { b'\'' };
++        if text.contains(&other_kind) {
++            return None;
++        }
++        let quote_len = if word[0] == b'\\' { 2 } else { 1 };
++        quote_len + text.len() + quote_len
++    };
++    (0 < end && end < word.len()).then_some(end)
++}
++
++/// Whether the field's name stands in quotes together with its colon, as in `'password: ' first`:
++/// the same quote stands directly ahead of the name, and a blank or the text's end follows the
++/// quote behind the colon, which then closes the quoted name and opens no value. A value written
++/// directly behind that quote, as in `'password: 'VALUE`, is read as before.
++fn name_stands_in_quotes(input: &str, key: Option<TextSpan>, word_start: usize) -> bool {
++    let Some(key) = key else {
++        return false;
++    };
++    let bytes = input.as_bytes();
++    let ahead = &bytes[..key.start()];
++    let closes = |quote_len: usize| {
++        input[word_start + quote_len..]
++            .chars()
++            .next()
++            .is_none_or(is_blank)
++    };
++    match &bytes[word_start..] {
++        [b'\'', ..] => ahead.ends_with(b"'") && closes(1),
++        [b'"', ..] => ahead.ends_with(b"\"") && closes(1),
++        [b'\\', b'"', ..] => ahead.ends_with(b"\\\"") && closes(2),
++        _ => false,
++    }
++}
++
++/// A number, `true`, `false`, or `null`: what a serialized record writes behind a string and a
++/// comma beside a quote or an opening bracket.
++fn opens_a_json_scalar(text: &[u8]) -> bool {
++    matches!(text, [b'0'..=b'9', ..] | [b'-', b'0'..=b'9', ..])
++        || [&b"true"[..], b"false", b"null"]
++            .iter()
++            .any(|word| text.starts_with(word))
++}
++
+ /// A working value: 12 spares the type names of 10 and 11 characters that a user writes in a
+ /// sentence.
+ const MIN_MIXED_RUN_BYTES: usize = 12;
+@@ -2766,6 +2831,9 @@ impl CredentialForm {
+             return Ok(None);
+         }
+         if self == Self::FieldValue {
++            if build == Build::Current && name_stands_in_quotes(input, spans.key, word.start) {
++                return Ok(None);
++            }
+             let plain = &input.as_bytes()[word.plain_start..word.end];
+             if plain.len() > reader.allowance {
+                 return Err(Abort::Work);
+@@ -2784,6 +2852,14 @@ impl CredentialForm {
+                     ..word
+                 }));
+             }
++            if build == Build::Current
++                && let Some(len) = line_end_value_end(&input.as_bytes()[word.start..word.end])
++            {
++                return Ok(Some(Word {
++                    value_end: word.start + len,
++                    ..word
++                }));
++            }
+         }
+         Ok(Some(word))
+     }
+@@ -2992,7 +3068,7 @@ fn string_closing_quote(head: &[u8]) -> Option<usize> {
+         }
+         let run = std::mem::take(&mut backslashes);
+         let closes = match byte {
+-            b'"' => run.is_multiple_of(2) || run % 4 == 1,
++            b'"' => true,
+             b'\'' => run.is_multiple_of(2),
+             _ => false,
+         };
+@@ -3004,14 +3080,25 @@ fn string_closing_quote(head: &[u8]) -> Option<usize> {
+             .iter()
+             .take_while(|next| matches!(next, b',' | b';' | b':' | b')' | b']' | b'}'))
+             .count();
++        let behind = &after[punctuation..];
++        let serialized_quote = behind
++            .iter()
++            .find(|next| **next != b'\\')
++            .is_some_and(|next| *next == b'"' && behind[0] == b'\\');
+         let structure = after.is_empty()
+             || (punctuation > 0
+-                && matches!(
+-                    &after[punctuation..],
+-                    [] | [b'"' | b'\'' | b'{' | b'[', ..] | [b'\\', b'"', ..]
+-                ));
++                && (serialized_quote
++                    || matches!(behind, [] | [b'"' | b'\'' | b'{' | b'[', ..])
++                    || opens_a_json_scalar(behind)));
+         if structure {
+-            return Some(at - usize::from(run % 4 == 1 && *byte == b'"'));
++            // The backslashes of a serialized quote stay with it: one where the text is
++            // serialized once, the whole run where it is serialized more often.
++            let kept = match (*byte, run % 4) {
++                (b'"', 1) => 1,
++                (b'"', 3) => run,
++                _ => 0,
++            };
++            return Some(at - kept);
+         }
+     }
+     None
