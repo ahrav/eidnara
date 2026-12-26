@@ -426,17 +426,18 @@ async fn the_query_is_embedded_by_the_lane_before_the_scan_and_the_lane_degrades
     assert_eq!(terminal(&answer), "lane_unavailable");
     assert_eq!(answer["reason"], "embedding_failed");
 
+    // Behind half of the 4,000 ms budget and ahead of three quarters, so a share of three quarters takes this vector. The scan has the 2 s behind the share.
     let slow = Arc::new(ScriptedEmbedder {
         outcome: Ok(vec![1.0; 8]),
         calls: AtomicUsize::new(0),
-        delay: Duration::from_millis(400),
+        delay: Duration::from_millis(2_500),
     });
     daemon
         .handler()
         .set_query_embedder_for_test(Some(Arc::clone(&slow) as Arc<dyn QueryEmbedder>));
-    let mut lapsing = request(&project, "id:rule explicit contract");
-    lapsing["remaining_ms"] = json!(200);
-    let (outcome, units) = daemon.outcome_observed(lapsing.clone(), false).await;
+    let mut outlasted = request(&project, "id:rule explicit contract");
+    outlasted["remaining_ms"] = json!(4_000);
+    let (outcome, units) = daemon.outcome_observed(outlasted, false).await;
     let answer = body(outcome);
     assert_eq!(answer["kind"], "fused", "{answer}");
     assert_eq!(answer["degraded"], true);
@@ -482,6 +483,8 @@ async fn the_query_is_embedded_by_the_lane_before_the_scan_and_the_lane_degrades
         assert_eq!(units, 1);
     }
 
+    let mut lapsing = request(&project, "id:rule explicit contract");
+    lapsing["remaining_ms"] = json!(200);
     for outcome in [Ok(vec![1.0; 8]), Err(EmbedFailure::Faulted)] {
         let unyielding = Arc::new(UnyieldingEmbedder {
             outcome,
