@@ -676,8 +676,9 @@ fn store_open_error_is_live_lease(error: &MemoryStoreError) -> bool {
 
 /// Whether a later attempt may open the memory store behind `error`: another process holds its lease, the operating
 /// system refused a call on the store or its lease, or the engine failed. The engine's errors arrive as words, so a
-/// store that is damaged behind its header is among them, and so is a file system that takes no log of the engine's. An I/O error with no number of the operating system's is one
-/// the code made of what it read.
+/// store that is damaged behind its header is among them, and so are a file system that takes no log of the engine's
+/// and a file whose mode cannot be narrowed. An I/O error with no number of the operating system's is one the code made
+/// of what it read.
 fn store_open_error_may_pass(error: &MemoryStoreError) -> bool {
     let MemoryStoreError::Store(error) = error else {
         return false;

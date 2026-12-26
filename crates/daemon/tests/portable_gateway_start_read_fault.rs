@@ -315,7 +315,8 @@ fn serves_behind_a_failed_read(file: &str, attempt: &str, opened: &str) {
     assert!((1.25..60.0).contains(&seconds), "{last}");
 }
 
-/// The control: the same start with the reads watched and none failed serves the memory at once.
+/// The control: the same start with the reads watched and none failed serves the memory, and its log has no line of an
+/// open.
 #[test]
 fn a_start_whose_reads_are_watched_and_not_failed_serves() {
     for file in [KERNEL_FILE, CACHE_FILE] {

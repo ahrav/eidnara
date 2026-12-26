@@ -8267,7 +8267,7 @@ fn is_no_database(path: &str) -> bool {
             .try_exists()
             .unwrap_or(true)
     });
-    let head = || -> std::io::Result<Vec<u8>> {
+    let read_head = || -> std::io::Result<Vec<u8>> {
         let file = open_no_follow(Path::new(path))?;
         let mut head = Vec::with_capacity(SQLITE_HEADER.len());
         if file.metadata()?.is_file() {
@@ -8276,7 +8276,7 @@ fn is_no_database(path: &str) -> bool {
         }
         Ok(head)
     };
-    !restorable && head().is_ok_and(|head| head.len() > 1 && head != SQLITE_HEADER)
+    !restorable && read_head().is_ok_and(|head| head.len() > 1 && head != SQLITE_HEADER)
 }
 
 impl MemoryStore {

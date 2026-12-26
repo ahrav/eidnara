@@ -606,6 +606,27 @@ fn a_store_whose_header_cannot_be_read_is_not_refused_as_no_database() {
     MemoryStore::open(&descriptor).expect("the store opens once its file can be read");
 }
 
+/// The look at the header waits on no FIFO at the store's path, so the open's own refusal of it is the answer.
+#[test]
+fn a_fifo_at_the_stores_path_is_refused_without_waiting_on_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let descriptor = MemoryStore::test_descriptor(dir.path(), "eidnara-test");
+    let made = std::process::Command::new("mkfifo")
+        .arg(dir.path().join("memory.sqlite"))
+        .status();
+    assert!(made.expect("mkfifo runs").success());
+    let (answer, answered) = std::sync::mpsc::channel();
+    std::thread::spawn(move || answer.send(MemoryStore::open(&descriptor).map(drop)));
+    let refused = answered
+        .recv_timeout(std::time::Duration::from_secs(20))
+        .expect("the open waits on no FIFO");
+    assert!(
+        matches!(&refused, Err(MemoryStoreError::Store(StoreError::Baseline(cause)))
+            if cause.ends_with("is not a regular file")),
+        "{refused:?}"
+    );
+}
+
 /// A journal can restore the first page as a log can, so a file beside one is left to the engine, whose words for it
 /// are those of a failed call.
 #[test]
