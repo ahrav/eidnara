@@ -68,6 +68,7 @@ function harness(overrides: {
     const directories: string[] = [];
     const disposed: string[] = [];
     const cleanup: string[] = [];
+    const sessions = new Map<string, string>();
     const client = {
         config: {
             get: async (input: { query: { directory: string } }) => {
@@ -91,7 +92,9 @@ function harness(overrides: {
                     permission: [{ permission: "*", pattern: "*", action: "deny" }],
                 });
                 overrides.onCreate?.(directory);
-                return { data: { id: `native-child-${directories.length}` } };
+                const id = `native-child-${directories.length}`;
+                sessions.set(id, directory);
+                return { data: { id } };
             },
             prompt: async (input: {
                 query: { directory: string };
@@ -137,11 +140,12 @@ function harness(overrides: {
                     },
                 };
             },
-            abort: async () => {
+            abort: async (input: { path: { id: string }; query: { directory: string } }) => {
+                expect(sessions.get(input.path.id)).toBe(input.query.directory);
                 cleanup.push("abort");
             },
-            delete: async (input: { query: { directory: string } }) => {
-                expect(directories).toContain(input.query.directory);
+            delete: async (input: { path: { id: string }; query: { directory: string } }) => {
+                expect(sessions.get(input.path.id)).toBe(input.query.directory);
                 cleanup.push("delete");
                 await overrides.delete?.(input.query.directory);
             },
@@ -815,12 +819,12 @@ describe("OpenCode native memory capture executor", () => {
 // interface campaign. The daemon erases a queued statement at a model failure of its ninth dispatch, so
 // a fault of the endpoint reported as `model_failed` costs the user the statement they typed.
 describe("OpenCode native memory capture executor at an endpoint at fault", () => {
-    const reported = async (overrides: Parameters<typeof harness>[0], maxDurationMs = 90000) => {
+    const reported = async (overrides: Parameters<typeof harness>[0]) => {
         const h = harness(overrides);
         lastClient = h.client;
         try {
             await openCodeMemoryCaptureExecutor(h.client as never, PLUGIN)(
-                { ...work, maxDurationMs },
+                work,
                 new AbortController().signal,
             );
         } catch (error) {
@@ -851,18 +855,6 @@ describe("OpenCode native memory capture executor at an endpoint at fault", () =
     // with nothing while it does, as it answers nothing for a stream that stalls: no answer of the model's
     // was seen when the executor's own bound ends the call.
     it("reports a prompt that OpenCode does not answer inside the time limit as provider_unavailable", async () => {
-        expect(await reported({ answerGate: new Promise(() => {}) }, 50)).toBe(
-            "provider_unavailable",
-        );
-    });
-
-    // Without `throwOnError` the SDK's client returns the error of a status and throws nothing.
-    it("reports a status of OpenCode's own server as provider_unavailable", async () => {
-        const error = { name: "UnknownError", data: { message: "Internal server error" } };
-        expect(await reported({ answered: { error, response: {} } })).toBe("provider_unavailable");
-    });
-
-    it("aborts the session of a prompt that its own time limit ends", async () => {
         const h = harness({ answerGate: new Promise(() => {}) });
         lastClient = h.client;
         const executor = openCodeMemoryCaptureExecutor(h.client as never, PLUGIN);
@@ -870,6 +862,12 @@ describe("OpenCode native memory capture executor at an endpoint at fault", () =
             executor({ ...work, maxDurationMs: 50 }, new AbortController().signal),
         ).rejects.toMatchObject({ code: "provider_unavailable" });
         expect(h.cleanup).toEqual(["abort", "delete"]);
+    });
+
+    // Without `throwOnError` the SDK's client returns the error of a status and throws nothing.
+    it("reports a status of OpenCode's own server as provider_unavailable", async () => {
+        const error = { name: "UnknownError", data: { message: "Internal server error" } };
+        expect(await reported({ answered: { error, response: {} } })).toBe("provider_unavailable");
     });
 
     it("reports a prompt whose call throws as provider_unavailable", async () => {

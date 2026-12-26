@@ -61,11 +61,17 @@ const CUT_ANSWER = '{"version":1,"decisions":[{"message_id":"m1","memories":[{"c
 
 const servers: net.Server[] = [];
 const sockets: net.Socket[] = [];
+/** The peers of the running test that no request has reached. */
+const unreached = new Set<string>();
 afterEach(async () => {
     for (const socket of sockets.splice(0)) socket.destroy();
     await Promise.all(
         servers.splice(0).map((server) => new Promise((resolve) => server.close(resolve))),
     );
+    // A call that fails ahead of its request gets the same word as most faults of an endpoint.
+    const left = [...unreached];
+    unreached.clear();
+    expect(left).toEqual([]);
 });
 
 /** A local peer that reads one whole request and then answers as `fault` does. */
@@ -82,6 +88,7 @@ async function peer(fault: Fault): Promise<string> {
             const length = Number(/content-length: (\d+)/i.exec(request)?.[1] ?? 0);
             if (request.length - head - 4 < length) return;
             served = true;
+            unreached.delete(url);
             fault(socket);
         });
     });
@@ -89,7 +96,6 @@ async function peer(fault: Fault): Promise<string> {
     await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
     return `http://127.0.0.1:${(server.address() as net.AddressInfo).port}`;
 }
-
 /** An Anthropic error answer: the status line and the error's type and message. */
 function anthropicError(status: string, type: string, message: string): Fault {
     const body = JSON.stringify({ type: "error", error: { type, message } });
