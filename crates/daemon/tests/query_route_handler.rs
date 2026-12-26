@@ -1232,7 +1232,7 @@ async fn a_search_answers_its_other_lanes_where_the_embedding_call_outlives_its_
         let entries = answer["entries"].as_array().unwrap();
         for entry in entries {
             assert_eq!(entry["canonical"]["decision_object_id"], "rule", "{answer}");
-            assert!(entry["lanes"]["dense"].is_null(), "{answer}");
+            assert!(entry["lanes"].get("dense").is_none(), "{answer}");
         }
         for lane in ["exact", "lexical"] {
             assert!(
