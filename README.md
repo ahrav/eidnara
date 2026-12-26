@@ -713,6 +713,9 @@ accounts. A Pi Antigravity choice is saved as `google/...` and needs a Google cr
 On public evaluation data the extraction costs about 0.05 USD per user turn with a large model, and the sorting
 about 0.002 USD per session. Neither an opening attempt nor a first request guarantees that new memory is available.
 
+Pi and OpenCode leave these calls out of their session totals. Check your provider's usage or billing records for
+charges to each account.
+
 In OpenCode each extraction runs in a session of its own, without your standing instructions and your MCP servers; a
 server that another plugin adds can still start. OpenCode before 1.19.1 can publish a session by itself
 (`"share": "auto"`). Eidnara turns that off for these sessions, and extracts nothing where another plugin turns it on
