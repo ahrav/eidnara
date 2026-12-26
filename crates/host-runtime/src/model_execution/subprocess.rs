@@ -27,6 +27,7 @@ use super::backend::{
     BackendError, BackendEvent, BackendTerminal, EXIT_STATUS_DETAIL, ErrorClass, EventSink,
     HARNESS_UNAVAILABLE_DETAIL, Harness, SinkStatus, TIMED_OUT_DETAIL,
 };
+use super::network::NetworkSettings;
 
 /// Every child environment excludes the host launch-identity variables.
 /// A harness child inheriting these variables could reconnect to the daemon as the supervised module.
@@ -43,6 +44,9 @@ pub const HOST_LAUNCH_IDENTITY_VARS: [&str; 2] = [
 #[derive(Clone)]
 pub struct EnvSnapshot {
     vars: Arc<[(OsString, OsString)]>,
+    /// The user's network settings, which go to a child beside its credential row and decide
+    /// nothing about it.
+    network: Arc<NetworkSettings>,
 }
 
 /// This cap rejects credential values larger than 16 KiB.
@@ -192,14 +196,29 @@ impl EnvSnapshot {
             })
             .collect::<Vec<_>>()
             .into();
-        Self { vars }
+        Self {
+            vars,
+            network: Arc::default(),
+        }
+    }
+
+    /// The snapshot with the network settings that [`Self::network`] gives.
+    #[must_use]
+    pub fn with_network(mut self, network: Arc<NetworkSettings>) -> Self {
+        self.network = network;
+        self
+    }
+
+    /// The network settings every model child gets, whatever its provider.
+    pub fn network(&self) -> &NetworkSettings {
+        &self.network
     }
 
     pub fn vars(&self) -> &[(OsString, OsString)] {
         &self.vars
     }
 
-    /// No ambient loader, proxy, cloud-chain, package manager, HOME/XDG, PATH, or unrelated provider variable survives.
+    /// No ambient loader, proxy, cloud-chain, package manager, HOME/XDG, PATH, or unrelated provider variable survives. A proxy that the user set is in [`Self::network`].
     pub fn provider_row(
         &self,
         harness: &str,

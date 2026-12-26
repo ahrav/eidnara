@@ -1303,6 +1303,215 @@ fn a_join_stands_without_a_harness_it_cannot_copy() {
     janitor.active = false;
 }
 
+/// A start hands the daemon the address of the user's Bedrock gateway, and a join changes nothing of it. The status
+/// shows its host, and nothing that the commands print or the daemon logs holds the password in it.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_start_takes_the_users_bedrock_address_and_a_join_keeps_it() {
+    require_debug_build();
+    let root = tempfile::tempdir().expect("root");
+    let data = root.path().join("data");
+    let payload = root.path().join("payload");
+    write_payload(&payload);
+    let payload_arg = payload.to_str().expect("payload path");
+    let key = "owner-secret";
+    let envelope = |address: &str| {
+        serde_json::json!({
+            "schema": 2,
+            "credentials": {"OPENAI_API_KEY": key},
+            "bedrock": {"endpoint": address, "force_http1": true},
+        })
+    };
+    let mut janitor = DaemonJanitor {
+        root: data.clone(),
+        active: false,
+    };
+    let refused = run_with_envelope(
+        &data,
+        &["start", "--payload-dir", payload_arg],
+        Some(&envelope("https://user:hunter-two@gw\u{0}.corp")),
+    );
+    assert_eq!(refused.code, 1);
+    assert_eq!(refused.json()["reason"], "internal_error");
+    let started = run_with_envelope(
+        &data,
+        &["start", "--payload-dir", payload_arg],
+        Some(&envelope("https://user:hunter-two@gw.corp:8443/v1")),
+    );
+    janitor.active = true;
+    assert_eq!(
+        started.code, 0,
+        "start failed: {} {}",
+        started.stdout, started.stderr
+    );
+    let joined = run_with_envelope(
+        &data,
+        &["start"],
+        Some(&envelope("https://user:hunter-three@other.corp")),
+    );
+    assert_result(&joined.json(), "start", true, "running", "already_running");
+
+    let publication = host_runtime::runtime_dir_path(Some(&data))
+        .expect("runtime dir")
+        .join(host_runtime::CONNECTION_FILE_NAME);
+    let client = host_runtime::Client::connect(&publication)
+        .await
+        .expect("published daemon authenticates");
+    let deadline = tokio::time::Instant::now() + BUDGET;
+    let metrics = loop {
+        let status = client.host_status().await.expect("host status");
+        let model = &status.metrics["components"]["model_execution"]["metrics"];
+        if !model.is_null() {
+            assert_eq!(model["bedrock_endpoint"], "https://gw.corp:8443");
+            break status.metrics.to_string();
+        }
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "the host never reported its model execution"
+        );
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    };
+    drop(client);
+    let stopped = run(&data, &["stop"]);
+    assert_eq!(stopped.code, 0);
+    janitor.active = false;
+    let log = std::fs::read_to_string(coordination_dir(&data).join("eidnara.log")).expect("log");
+    let told = [&refused, &started, &joined, &stopped]
+        .map(|out| format!("{}{}", out.stdout, out.stderr))
+        .concat();
+    for text in [metrics, log, told] {
+        assert!(!text.contains("hunter"), "{text}");
+    }
+}
+
+/// A start hands the daemon the user's proxy and a copy of their certificates, and neither a join nor a second daemon that
+/// finds the place taken changes them. No output, no log and no status answer holds the password of the proxy's address.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_start_takes_the_users_network_settings_and_a_join_changes_none() {
+    use host_runtime::generation::{CurrentProfile, GenerationStore};
+
+    require_debug_build();
+    let root = tempfile::tempdir().expect("root");
+    let data = root.path().join("data");
+    let payload = root.path().join("payload");
+    write_payload(&payload);
+    let payload_arg = payload.to_str().expect("payload path");
+    let corp = root.path().join("corp.pem");
+    let made = rcgen::generate_simple_self_signed(vec!["corp".to_owned()]).expect("certificate");
+    std::fs::write(&corp, made.cert.pem()).expect("certificate file");
+    let key = "owner-secret";
+    let envelope = |proxy: &str, file: &Path| {
+        serde_json::json!({
+            "schema": 2,
+            "credentials": {"OPENAI_API_KEY": key},
+            "network": {
+                "variables": {"HTTPS_PROXY": proxy, "no_proxy": "intern.corp"},
+                "extra_ca_file": file,
+                "left_out": {"HTTP_PROXY": "value_too_long"},
+            }
+        })
+    };
+    let mut janitor = DaemonJanitor {
+        root: data.clone(),
+        active: false,
+    };
+    let first = envelope("http://user:hunter-two@proxy.corp", &corp);
+    let started = run_with_envelope(
+        &data,
+        &["start", "--payload-dir", payload_arg],
+        Some(&first),
+    );
+    janitor.active = true;
+    assert_eq!(
+        started.code, 0,
+        "start failed: {} {}",
+        started.stdout, started.stderr
+    );
+    let copies = || -> Vec<(PathBuf, Vec<u8>)> {
+        std::fs::read_dir(data.join("eidnara/harness-closures"))
+            .expect("closure root")
+            .map(|entry| entry.expect("entry").path())
+            .filter(|path| path.to_string_lossy().contains("/extra-ca"))
+            .map(|path| (path.clone(), std::fs::read(path).expect("a copy")))
+            .collect()
+    };
+    let copied = copies();
+    assert_eq!(copied.len(), 1, "one copy of the certificates");
+
+    // A broken address and a file that is gone, by a harness that joins.
+    let second = envelope("user:hunter-three@", &root.path().join("gone.pem"));
+    let joined = run_with_envelope(&data, &["start"], Some(&second));
+    assert_result(&joined.json(), "start", true, "running", "already_running");
+    assert_eq!(copies(), copied, "the same copy");
+
+    // A second daemon has read certificates of its own before it finds the place taken.
+    let store = GenerationStore::open_probe(Some(&data)).expect("store");
+    let Ok(CurrentProfile::Current(digest)) = store.expect("a staged generation").read_current()
+    else {
+        panic!("the start selected no generation");
+    };
+    let made = rcgen::generate_simple_self_signed(vec!["late".to_owned()]).expect("certificate");
+    let late = root.path().join("late.pem");
+    std::fs::write(&late, made.cert.pem()).expect("certificate file");
+    let late = serde_json::json!({
+        "schema": 3,
+        "data_dir": data,
+        "payload_manifest_digest": digest,
+        "network": {"extra_ca_file": late},
+    });
+    let refused = run_with_envelope(&data, &["serve"], Some(&late));
+    let taken = "another eidnara-host instance holds the lock";
+    assert!(refused.stderr.contains(taken), "{}", refused.stderr);
+    assert_eq!(copies(), copied, "the copy of the daemon that runs");
+
+    let publication = host_runtime::runtime_dir_path(Some(&data))
+        .expect("runtime dir")
+        .join(host_runtime::CONNECTION_FILE_NAME);
+    let client = host_runtime::Client::connect(&publication)
+        .await
+        .expect("published daemon authenticates");
+    let deadline = tokio::time::Instant::now() + BUDGET;
+    let metrics = loop {
+        let status = client.host_status().await.expect("host status");
+        let network = &status.metrics["components"]["model_execution"]["metrics"]["network"];
+        if !network.is_null() {
+            assert_eq!(
+                *network,
+                serde_json::json!({
+                    "taken": ["HTTPS_PROXY", "no_proxy", "NODE_EXTRA_CA_CERTS"],
+                    "left_out": {"HTTP_PROXY": "value_too_long"},
+                })
+            );
+            break status.metrics.to_string();
+        }
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "the host never named its network settings"
+        );
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    };
+    drop(client);
+    let stopped = run(&data, &["stop"]);
+    assert_eq!(stopped.code, 0);
+    // The next daemon has no such setting, so no child reads the copy any more.
+    let bare = serde_json::json!({"schema": 2, "credentials": {"OPENAI_API_KEY": key}});
+    let next = run_with_envelope(&data, &["start", "--payload-dir", payload_arg], Some(&bare));
+    assert_result(&next.json(), "start", true, "running", "started");
+    assert!(copies().is_empty());
+    assert_eq!(run(&data, &["stop"]).code, 0);
+    janitor.active = false;
+    let log = std::fs::read_to_string(coordination_dir(&data).join("eidnara.log")).expect("log");
+    let told = [&started, &joined, &stopped]
+        .map(|out| format!("{}{}", out.stdout, out.stderr))
+        .concat();
+    for text in [metrics, log, told] {
+        for value in ["hunter", "proxy.corp", "intern.corp"] {
+            assert!(!text.contains(value), "{value} in {text}");
+        }
+    }
+}
+
 /// A closure root that the release qualification names in the environment.
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
 fn named_closure_root(name: &str) -> PathBuf {
@@ -1748,6 +1957,453 @@ fn pi_and_opencode_share_a_daemon_in_either_start_order() {
         let stopped = run(&data, &["stop"]);
         assert_eq!(stopped.code, 0);
         janitor.active = false;
+    }
+}
+
+/// A local port that keeps the first line of each request that comes in and refuses it, so nothing leaves the machine.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+struct Door {
+    address: String,
+    lines: std::sync::mpsc::Receiver<String>,
+}
+
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+const REFUSED: &[u8] = b"HTTP/1.1 403 Forbidden\r\ncontent-length: 0\r\nconnection: close\r\n\r\n";
+
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+const DOOR_DRAIN: &str = "drain test door";
+
+/// The first line of a request, once its head is read.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+fn first_line(request: &mut impl std::io::BufRead) -> Option<String> {
+    let mut first = None;
+    loop {
+        let mut line = String::new();
+        match request.read_line(&mut line) {
+            Ok(read) if read > 0 && !line.trim_end().is_empty() => {
+                first.get_or_insert_with(|| line.trim_end().to_owned());
+            }
+            _ => return first,
+        }
+    }
+}
+
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+fn door() -> Door {
+    use std::io::BufReader;
+    let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).expect("a local port");
+    let address = listener.local_addr().expect("its address").to_string();
+    let (told, lines) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        for stream in listener.incoming().flatten() {
+            // A client can open a connection and send nothing yet, and the next one waits behind it.
+            let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
+            let mut request = BufReader::new(stream);
+            let Some(first) = first_line(&mut request) else {
+                continue;
+            };
+            // Told ahead of the answer: a caller that has it can end.
+            let drained = first == DOOR_DRAIN;
+            if told.send(first).is_err() || drained {
+                return;
+            }
+            let _ = request.get_mut().write_all(REFUSED);
+        }
+    });
+    Door { address, lines }
+}
+
+/// With the child reaped, a last connection to a sequential `door()` comes behind its queued requests.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+fn drain_door(door: Door) -> Vec<String> {
+    let address = door.address.parse().expect("door address");
+    let mut signal =
+        std::net::TcpStream::connect_timeout(&address, BUDGET).expect("door drain connects");
+    write!(signal, "{DOOR_DRAIN}\r\n\r\n").expect("door drain writes");
+    let deadline = Instant::now() + BUDGET;
+    let mut lines = Vec::new();
+    loop {
+        let line = door
+            .lines
+            .recv_timeout(deadline.saturating_duration_since(Instant::now()))
+            .expect("door drain reaches the end of its requests");
+        if line == DOOR_DRAIN {
+            return lines;
+        }
+        lines.push(line);
+    }
+}
+
+/// A company's proxy: it ends the encrypted connection to Anthropic itself, under an authority of its own, whose
+/// certificate stands beside it as PEM. It keeps the first line of each request, those inside such a connection among
+/// them, and refuses them all.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+fn opening_door() -> (Door, String) {
+    use std::io::BufReader;
+    use std::sync::Arc;
+    const HOST: &str = "api.anthropic.com";
+    let named = |name: &str, alternatives: Vec<String>| {
+        let mut params = rcgen::CertificateParams::new(alternatives).expect("parameters");
+        // Two certificates of one name would read as one that signed itself.
+        params.distinguished_name = rcgen::DistinguishedName::new();
+        params
+            .distinguished_name
+            .push(rcgen::DnType::CommonName, name);
+        params
+    };
+    let mut params = named("Corp authority", Vec::new());
+    params.is_ca = rcgen::IsCa::Ca(rcgen::BasicConstraints::Unconstrained);
+    params.key_usages = vec![rcgen::KeyUsagePurpose::KeyCertSign];
+    let key = rcgen::KeyPair::generate().expect("the authority's key");
+    let authority = rcgen::CertifiedIssuer::self_signed(params, key).expect("the authority");
+    let leaf_key = rcgen::KeyPair::generate().expect("the leaf's key");
+    let leaf = named(HOST, vec![HOST.to_owned()])
+        .signed_by(&leaf_key, &authority)
+        .expect("the leaf");
+    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let config = rustls::ServerConfig::builder_with_provider(provider)
+        .with_safe_default_protocol_versions()
+        .expect("protocol versions")
+        .with_no_client_auth()
+        .with_single_cert(
+            vec![leaf.der().clone()],
+            rustls::pki_types::PrivateKeyDer::try_from(leaf_key.serialize_der()).expect("a key"),
+        )
+        .expect("the proxy's certificate");
+    let config = Arc::new(config);
+    let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).expect("a local port");
+    let address = listener.local_addr().expect("its address").to_string();
+    let (told, lines) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        for mut stream in listener.incoming().flatten() {
+            let (told, config) = (told.clone(), Arc::clone(&config));
+            std::thread::spawn(move || {
+                let _ = stream.set_read_timeout(Some(Duration::from_secs(10)));
+                let Some(line) = first_line(&mut BufReader::new(&stream)) else {
+                    return;
+                };
+                let opens = line.starts_with(&format!("CONNECT {HOST}:443 "));
+                let _ = told.send(line);
+                if !opens {
+                    let _ = stream.write_all(REFUSED);
+                    return;
+                }
+                let _ = stream.write_all(b"HTTP/1.1 200 OK\r\n\r\n");
+                let mut inside = rustls::ServerConnection::new(config).expect("a connection");
+                let mut request = BufReader::new(rustls::Stream::new(&mut inside, &mut stream));
+                // A client that does not trust the authority ends the handshake.
+                if let Some(line) = first_line(&mut request) {
+                    let _ = told.send(line);
+                    let _ = request.get_mut().write_all(REFUSED);
+                }
+            });
+        }
+    });
+    let pem = AsRef::<rcgen::Certificate>::as_ref(&authority).pem();
+    (Door { address, lines }, pem)
+}
+
+/// The envelope of a Pi session without credentials, over the pinned bytes.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+fn pi_envelope() -> Value {
+    let install = named_closure_root("EIDNARA_PI_CLOSURE_INSTALL_ROOT");
+    let runtime = named_closure_root("EIDNARA_PI_CLOSURE_RUNTIME_ROOT");
+    let (pi, _) = locked_pi_and_another(&install);
+    let digest = pi["closure"]["sha256"].as_str().expect("closure digest");
+    require_sources(digest, "pi-install", &install);
+    require_sources(digest, "runtime", &runtime);
+    serde_json::json!({
+        "schema": 2,
+        "pi": {
+            "manifest_sha256": digest,
+            "source_roots": {"pi-install": install, "runtime": runtime}
+        }
+    })
+}
+
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+enum AfterWitness {
+    LeaveRunning,
+    CancelAndWait,
+}
+
+/// Has the daemon under `data` call `model`, a provider and a name, for a session of `harness` that holds the daemon's
+/// own `credentials`. Waits for a request that begins with `wanted` at `door`, then settles the run if requested.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+fn await_model_call(
+    data: &Path,
+    harness: &str,
+    model: (&str, &str),
+    credentials: &Value,
+    door: &Door,
+    wanted: &str,
+    after_witness: AfterWitness,
+) {
+    use host_runtime::model_execution::subprocess::EnvSnapshot;
+    use std::ffi::OsString;
+    let publication = host_runtime::runtime_dir_path(Some(data))
+        .expect("runtime dir")
+        .join(host_runtime::CONNECTION_FILE_NAME);
+    let connection = host_runtime::read_connection_file(&publication).expect("connection file");
+    let key: [u8; 32] = connection.key.as_slice().try_into().expect("a whole key");
+    let rows = credentials.as_object().expect("credential rows");
+    let rows = rows.iter().map(|(name, value)| {
+        let value = value.as_str().expect("a text");
+        (OsString::from(name), OsString::from(value))
+    });
+    let (provider, name) = model;
+    let claim = EnvSnapshot::capture_from(rows)
+        .expect("credential snapshot")
+        .source_claim(&key, harness, provider, None)
+        .expect("the claim of the session");
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .expect("client runtime");
+    runtime.block_on(async {
+        let client = host_runtime::Client::connect(&publication)
+            .await
+            .expect("published daemon authenticates");
+        let mut identity = support::direct_host::identity(data, harness, "called");
+        identity
+            .credential_fingerprints
+            .insert(provider.to_owned(), claim);
+        let target = host_runtime::RouteTarget {
+            module_id: "model_execution".to_owned(),
+            kind: host_runtime::TargetKind::ManagementSurface,
+        };
+        let route = client
+            .open_route(target, identity)
+            .await
+            .expect("model_execution route opens");
+        let mut body = support::direct_host::send_body("a call that comes in at a local port");
+        body["params"]["model"] = serde_json::json!({"provider": provider, "model": name});
+        let sent = support::direct_host::request_json(&client, route, body).await;
+        let run_id = sent["run_id"].as_str().expect("the model call's run id");
+        let deadline = tokio::time::Instant::now() + 2 * BUDGET;
+        let mut others = Vec::new();
+        loop {
+            match door.lines.try_recv() {
+                Ok(line) if line.starts_with(wanted) => break,
+                Ok(line) => others.push(line),
+                Err(_) => tokio::time::sleep(Duration::from_millis(50)).await,
+            }
+            assert!(
+                tokio::time::Instant::now() < deadline,
+                "no request of {harness} begins with {wanted:?}: {others:?}"
+            );
+        }
+        if matches!(after_witness, AfterWitness::CancelAndWait) {
+            let run = |method| serde_json::json!({"method": method, "params": {"run_id": run_id}});
+            let cancelled =
+                support::direct_host::request_json(&client, route, run("run.cancel")).await;
+            assert_eq!(cancelled["ok"], true);
+            let status =
+                support::direct_host::request_json(&client, route, run("run.status")).await;
+            assert_eq!(status["run_id"], run_id);
+            assert!(
+                matches!(
+                    status["state"].as_str(),
+                    Some("cancelled" | "failed" | "completed")
+                ),
+                "{status}"
+            );
+        }
+        client.close().await.expect("client closes");
+    });
+}
+
+/// A daemon that `first` starts and `second` joins, each envelope with the same credentials.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+fn started_and_joined(root: &Path, first: &Value, second: &Value) -> (PathBuf, DaemonJanitor) {
+    let data = root.join("data");
+    let payload = root.join("payload");
+    write_payload(&payload);
+    let payload_arg = payload.to_str().expect("payload path");
+    let mut janitor = DaemonJanitor {
+        root: data.clone(),
+        active: false,
+    };
+    let started = run_with_envelope(&data, &["start", "--payload-dir", payload_arg], Some(first));
+    janitor.active = true;
+    assert_eq!(
+        started.code, 0,
+        "start failed: {} {}",
+        started.stdout, started.stderr
+    );
+    let joined = run_with_envelope(&data, &["start"], Some(second));
+    assert_result(&joined.json(), "start", true, "running", "already_running");
+    (data, janitor)
+}
+
+/// A Bedrock call of Pi comes in at the address that the daemon was started with: where Pi started it, and where Pi
+/// joined a daemon that OpenCode had started and brought itself along. The address of the session that joins gets none.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[test]
+#[ignore = "requires EIDNARA_PI_CLOSURE_INSTALL_ROOT, EIDNARA_PI_CLOSURE_RUNTIME_ROOT and \
+            EIDNARA_OPENCODE_CLOSURE_RUNTIME_ROOT; release qualification"]
+fn a_bedrock_call_of_pi_comes_in_at_the_address_of_the_daemons_start() {
+    require_debug_build();
+    let (id, key) = ("made-id", "made-key");
+    let credentials = serde_json::json!({
+        "AWS_ACCESS_KEY_ID": id,
+        "AWS_SECRET_ACCESS_KEY": key,
+        "AWS_REGION": "us-east-1"
+    });
+    let model = (
+        "amazon-bedrock",
+        "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+    );
+    let with_pi = pi_envelope();
+    for first in [&with_pi, &opencode_envelope()] {
+        let (started, joined) = (door(), door());
+        let to = |harness: &Value, door: &Door| {
+            let mut envelope = harness.clone();
+            envelope["credentials"] = credentials.clone();
+            envelope["bedrock"] = serde_json::json!({
+                "endpoint": format!("http://{}", door.address),
+                "force_http1": true
+            });
+            envelope
+        };
+        let root = tempfile::tempdir().expect("root");
+        let (data, mut janitor) =
+            started_and_joined(root.path(), &to(first, &started), &to(&with_pi, &joined));
+        await_model_call(
+            &data,
+            "pi",
+            model,
+            &credentials,
+            &started,
+            "POST /model/",
+            AfterWitness::LeaveRunning,
+        );
+        assert_eq!(
+            joined.lines.try_recv().ok(),
+            None,
+            "the address of the join"
+        );
+        let stopped = run(&data, &["stop"]);
+        assert_eq!(stopped.code, 0);
+        janitor.active = false;
+    }
+}
+
+/// Each harness's provider CONNECT reaches the proxy of the daemon's starter in both start orders.
+/// After the run settles, neither retry nor a queued observation can hide a request to the join proxy.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[test]
+#[ignore = "requires EIDNARA_PI_CLOSURE_INSTALL_ROOT, EIDNARA_PI_CLOSURE_RUNTIME_ROOT and \
+            EIDNARA_OPENCODE_CLOSURE_RUNTIME_ROOT; release qualification"]
+fn a_model_call_goes_through_the_proxy_of_the_daemons_start() {
+    require_debug_build();
+    let key = "made-key";
+    let credentials = serde_json::json!({"ANTHROPIC_API_KEY": key});
+    let model = ("anthropic", "claude-haiku-4-5");
+    let (with_pi, with_opencode) = (pi_envelope(), opencode_envelope());
+    let through = |harness: &Value, door: &Door| {
+        let mut envelope = harness.clone();
+        envelope["credentials"] = credentials.clone();
+        let proxy = format!("http://{}", door.address);
+        envelope["network"] = serde_json::json!({"variables": {"HTTPS_PROXY": proxy}});
+        envelope
+    };
+    for (starter, first, second) in [
+        ("pi", &with_pi, &with_opencode),
+        ("opencode", &with_opencode, &with_pi),
+    ] {
+        for harness in ["pi", "opencode"] {
+            // One child per daemon and listener pair: a Pi retry cannot witness OpenCode's call.
+            let (started, joined) = (door(), door());
+            let root = tempfile::tempdir().expect("root");
+            let (data, mut janitor) = started_and_joined(
+                root.path(),
+                &through(first, &started),
+                &through(second, &joined),
+            );
+            // OpenCode can ask for its list of models first.
+            let wanted = "CONNECT api.anthropic.com:443 ";
+            await_model_call(
+                &data,
+                harness,
+                model,
+                &credentials,
+                &started,
+                wanted,
+                AfterWitness::CancelAndWait,
+            );
+            let stopped = run(&data, &["stop"]);
+            assert_eq!(stopped.code, 0, "{starter} start, {harness} call");
+            assert_result(&stopped.json(), "stop", true, "stopped", "stopped");
+            janitor.active = false;
+            let _ = drain_door(started);
+            let other = drain_door(joined);
+            assert!(
+                other.is_empty(),
+                "{starter} start, {harness} call touched the join proxy: {other:?}"
+            );
+        }
+    }
+}
+
+/// Behind a company's proxy that opens the encrypted connection, a model call of either harness comes through where the
+/// daemon was started with that authority's certificate, and ends at the handshake where it was started without.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[test]
+#[ignore = "requires EIDNARA_PI_CLOSURE_INSTALL_ROOT, EIDNARA_PI_CLOSURE_RUNTIME_ROOT and \
+            EIDNARA_OPENCODE_CLOSURE_RUNTIME_ROOT; release qualification"]
+fn a_model_call_trusts_the_certificates_of_the_daemons_start() {
+    require_debug_build();
+    let key = "made-key";
+    let credentials = serde_json::json!({"ANTHROPIC_API_KEY": key});
+    let model = ("anthropic", "claude-haiku-4-5");
+    for (harness, mut envelope) in [("pi", pi_envelope()), ("opencode", opencode_envelope())] {
+        for trusts in [true, false] {
+            // A door and a daemon for each: a call that is tried again would else be taken for the next one's.
+            let (door, authority) = opening_door();
+            let root = tempfile::tempdir().expect("root");
+            let corp = root.path().join("corp.pem");
+            std::fs::write(&corp, authority).expect("certificate file");
+            let proxy = format!("http://{}", door.address);
+            envelope["credentials"] = credentials.clone();
+            envelope["network"] = serde_json::json!({"variables": {"HTTPS_PROXY": proxy}});
+            if trusts {
+                envelope["network"]["extra_ca_file"] = serde_json::json!(corp);
+            }
+            let (data, mut janitor) = started_and_joined(root.path(), &envelope, &envelope);
+            if trusts {
+                let wanted = "POST /v1/messages";
+                await_model_call(
+                    &data,
+                    harness,
+                    model,
+                    &credentials,
+                    &door,
+                    wanted,
+                    AfterWitness::LeaveRunning,
+                );
+            } else {
+                let wanted = "CONNECT api.anthropic.com:443 ";
+                await_model_call(
+                    &data,
+                    harness,
+                    model,
+                    &credentials,
+                    &door,
+                    wanted,
+                    AfterWitness::LeaveRunning,
+                );
+                let end = Instant::now() + Duration::from_secs(10);
+                while let Ok(line) = door
+                    .lines
+                    .recv_timeout(end.saturating_duration_since(Instant::now()))
+                {
+                    assert!(line.starts_with("CONNECT "), "{harness}: {line:?}");
+                }
+            }
+            assert_eq!(run(&data, &["stop"]).code, 0);
+            janitor.active = false;
+        }
     }
 }
 

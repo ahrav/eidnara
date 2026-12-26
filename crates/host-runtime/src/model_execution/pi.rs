@@ -20,8 +20,10 @@ use super::backend::{
     ContextCapabilities, ErrorClass, EventSink, FinishReason, Harness, LlmExecutionBackend,
     PI_CONTEXT_CAPABILITIES,
 };
+use super::bedrock::BedrockSettings;
 use super::config::MAX_PI_PROVIDER_EXTENSIONS;
 use super::protocol;
+use super::source_claim::PROFILE_PROVIDER;
 use super::subprocess::group_registry::StateRoot;
 use super::subprocess::{
     self, EnvSnapshot, PrivateDir, ProbeSignal, StdoutFilter, SubprocessLimits, SubprocessSpec,
@@ -77,6 +79,7 @@ pub struct PiBackend {
     limits: SubprocessLimits,
     env: EnvSnapshot,
     aws: Option<AwsDispatch>,
+    bedrock: BedrockSettings,
     state_root: StateRoot,
     temperature_refusals: Arc<TemperatureRefusals>,
 }
@@ -129,6 +132,7 @@ impl PiBackend {
             limits,
             env,
             aws: None,
+            bedrock: BedrockSettings::default(),
             state_root,
             temperature_refusals: Arc::default(),
         }
@@ -138,6 +142,13 @@ impl PiBackend {
     #[must_use]
     pub fn with_aws_source(mut self, aws: Option<AwsDispatch>) -> Self {
         self.aws = aws;
+        self
+    }
+
+    /// Has Bedrock runs reach Bedrock as the user's own Pi does.
+    #[must_use]
+    pub fn with_bedrock(mut self, bedrock: BedrockSettings) -> Self {
+        self.bedrock = bedrock;
         self
     }
 }
@@ -174,6 +185,7 @@ impl LlmExecutionBackend for PiBackend {
                 limits,
                 env,
                 aws: self.aws.clone(),
+                bedrock: self.bedrock.clone(),
                 state_root,
                 temperature_refusals: Arc::clone(&self.temperature_refusals),
                 deadline: None,
@@ -246,6 +258,7 @@ struct PiRun {
     limits: SubprocessLimits,
     env: EnvSnapshot,
     aws: Option<AwsDispatch>,
+    bedrock: BedrockSettings,
     state_root: StateRoot,
     temperature_refusals: Arc<TemperatureRefusals>,
     /// The retry shares the first attempt's wall-clock budget, so it carries an absolute end instant rather than a duration that setup time would escape.
@@ -367,6 +380,7 @@ async fn run_pi(
         mut limits,
         env,
         aws,
+        bedrock,
         state_root,
         temperature_refusals: _,
         deadline,
@@ -545,6 +559,9 @@ async fn run_pi(
         args.push(OsString::from(level.clone()));
     }
 
+    if request.provider == PROFILE_PROVIDER {
+        child_env.extend(bedrock.child_env());
+    }
     child_env.push((OsString::from(EIDNARA_PI_SUBAGENT_ENV), OsString::from("1")));
     child_env.push((
         OsString::from(MODEL_EXECUTION_MAX_OUTPUT_TOKENS_ENV),
