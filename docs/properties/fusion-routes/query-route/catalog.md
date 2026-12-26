@@ -797,8 +797,8 @@ lane `undeclared`); a request over the probe bound and one
 cancelled before its embedding step starts make no embedding call; no producer
 runs when the lane is unavailable; a prose query the lexical lane refuses is
 served by a ready dense lane alone, `degraded`, and is `no_lane` only when
-every declared lane fails; a live row without a vector leaves the lane
-`incomplete` with reason
+every declared lane fails, which includes a dense lane that is `slow`; a live
+row without a vector leaves the lane `incomplete` with reason
 `coverage_shortfall` and a `max_rows` of one leaves it `row_bound`, both
 degraded; a NaN tolerance is refused at installation; a budget that has lapsed
 when the wait for the embedding ends is `deadline` even when the embedder also
