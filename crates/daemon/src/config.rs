@@ -1125,11 +1125,12 @@ impl ConfigCache {
             let whole = tier.warning.is_none() && tier.value.as_ref().is_some_and(Value::is_object);
             let document = held.as_ref().filter(|held| held.value.is_some());
             let stands_in = document.is_some_and(|held| held.path == tier.path);
+            let file = tier.path.file_name().unwrap_or_default().display();
             if !rejections.is_empty() && !whole && !stands_in {
                 effective.memory_enabled = false;
                 effective.auto_promote = false;
                 warnings.push(format!(
-                    "the {name} tier gives no JSON object and may hold an opt-out; memory is off for every session bound before it reads"
+                    "the {name} tier ({file}) gives no JSON object and may hold an opt-out; memory is off for every session bound before it reads"
                 ));
             }
             if rejections.is_empty() {
@@ -1141,7 +1142,6 @@ impl ConfigCache {
                 }
                 (true, None) => format!("no admitted document of the {name} tier is held, so the file applies without its history_summarizer and compaction blocks"),
                 _ if !whole && !stands_in => {
-                    let file = tier.path.file_name().unwrap_or_default().display();
                     format!("the last admitted document of the {name} tier stays in effect, and no whole version of {file} is held, so a portable binding made under this configuration reaches no memory until it ends")
                 }
                 _ => format!("the last admitted document of the {name} tier stays in effect"),
@@ -4799,13 +4799,16 @@ mod tests {
             effective.admission,
             ConfigAdmission::Unresolved { .. }
         ));
-        let off = |tier: &str| {
+        let off = |tier: &str, file: &str| {
             format!(
-                "the {tier} tier gives no JSON object and may hold an opt-out; memory is off for every session bound before it reads"
+                "the {tier} tier ({file}) gives no JSON object and may hold an opt-out; memory is off for every session bound before it reads"
             )
         };
         assert_eq!(warnings.len(), 5, "{warnings:?}");
-        assert_eq!(warnings[..2], [off("user"), off("project")]);
+        assert_eq!(
+            warnings[..2],
+            [off("user", "user.jsonc"), off("project", "eidnara.jsonc")]
+        );
         assert!(
             warnings[2].starts_with(&format!(
                 "config file {} is not valid JSONC (",
@@ -4848,7 +4851,7 @@ mod tests {
             "the unreadable project tier keeps the configuration unresolved"
         );
         assert_eq!(repaired_warnings.len(), 3, "{repaired_warnings:?}");
-        assert_eq!(repaired_warnings[0], off("project"));
+        assert_eq!(repaired_warnings[0], off("project", "eidnara.jsonc"));
         assert!(repaired_warnings[1].contains("could not be read"));
 
         // A missing tier is an ordinary absent tier and warns about nothing.
@@ -4861,7 +4864,7 @@ mod tests {
         assert!(silent.is_empty(), "{silent:?}");
     }
 
-    /// The warnings identify the refused config file by its project-relative path, and the one on memory by its tier, because the daemon log outlives the project binding.
+    /// The warnings identify the refused config file by its project-relative path, and the one on memory by its name, because the daemon log outlives the project binding.
     #[test]
     fn a_refused_project_file_is_named_without_the_projects_directory() {
         for name in ["eidnara.jsonc", "eidnara.json"] {
@@ -4869,7 +4872,9 @@ mod tests {
             let file = project.path().join(".eidnara").join(name);
             std::fs::create_dir(file.parent().unwrap()).unwrap();
             let mut cache = ConfigCache::default();
-            let off = "the project tier gives no JSON object and may hold an opt-out; memory is off for every session bound before it reads";
+            let off = format!(
+                "the project tier ({name}) gives no JSON object and may hold an opt-out; memory is off for every session bound before it reads"
+            );
             let mut refused_with = |fault: &str| {
                 let refusal = format!(
                     "config file .eidnara/{name} of the bound project {fault}; ignoring it"
@@ -4878,7 +4883,7 @@ mod tests {
                     "configuration unresolved ({refusal}); no admitted document of the project tier is held, so its settings outside memory stand at their defaults; no session newly takes Eidnara's folding"
                 );
                 let (_, warnings) = cache.effective_with_warnings(None, project.path());
-                assert_eq!(warnings, [off.to_owned(), refusal, unresolved]);
+                assert_eq!(warnings, [off.clone(), refusal, unresolved]);
             };
             std::fs::write(&file, "{\n  memory: 1 }").unwrap();
             refused_with("is not valid JSONC (key must be a string at line 2 column 3)");
@@ -6779,8 +6784,9 @@ mod memory_switch {
                 } else {
                     project.join(".eidnara/eidnara.jsonc")
                 };
+                let name = file.file_name().unwrap().display();
                 let off = format!(
-                    "the {tier} tier gives no JSON object and may hold an opt-out; memory is off for every session bound before it reads"
+                    "the {tier} tier ({name}) gives no JSON object and may hold an opt-out; memory is off for every session bound before it reads"
                 );
                 let load = |cache: &mut ConfigCache| {
                     let (config, warnings) = cache.effective_with_warnings(Some(&user), &project);
