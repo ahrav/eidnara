@@ -437,7 +437,7 @@ async fn status_fails_on_a_latched_artifact_store_with_the_remedy_of_a_restart()
     );
 }
 
-/// I1: an open store and no latch add no check, so `status` prints what `probe` prints, byte for byte, for a healthy
+/// I1: a daemon that serves has no check added, so `status` prints what `probe` prints, byte for byte, for a healthy
 /// daemon, for each recorded block whose readiness reason is a warning of another kind, for a block that lacks the
 /// member, as a daemon of an earlier version sends it, and for an unavailable kernel, whose block carries no facts. A
 /// query that reads a missing member as latched, or as no usable reply, fails here.
