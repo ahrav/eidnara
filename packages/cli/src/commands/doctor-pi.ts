@@ -28,6 +28,7 @@ import { ConfigParseError, parseJsoncObject, writeEmptyUserConfig } from "../lib
 import { EXCLUDE_SESSION_RECORDS } from "../lib/log-records";
 import { readLogTailLines } from "../lib/log-tail";
 import { bundleIssueReport } from "../lib/logs-pi";
+import { describeMemoryOff, writesMemoryOff } from "../lib/memory-switch";
 import { describePastedText } from "../lib/pasted-text";
 import {
     getEidnaraLogPath,
@@ -357,6 +358,7 @@ async function runHealthChecks(options: {
             "No user Eidnara config path: HOME and XDG_CONFIG_HOME are unset or not absolute",
         );
     }
+    const memoryOffIn: string[] = [];
     for (const [label, base, required] of [
         ...(userConfigBase === undefined ? [] : [["user", userConfigBase, true] as const]),
         ["project", eidnaraProjectConfigBasePath(options.cwd), false] as const,
@@ -378,7 +380,7 @@ async function runHealthChecks(options: {
             const { rawText, rejections } = readTierFile(path, label);
             if (rejections.length > 0) throw new Error(rejections.join("; "));
             text = rawText;
-            parseJsoncObject(text);
+            if (writesMemoryOff(parseJsoncObject(text).plain)) memoryOffIn.push(path);
             add(results, "pass", `${label} ${fileName} is valid JSONC: ${path}`);
         } catch (error) {
             const reason =
@@ -449,6 +451,8 @@ async function runHealthChecks(options: {
             ? "doctor found no entry in Pi's user settings that loads Eidnara"
             : undefined;
     add(results, "info", describePastedText(loadedConfig, inPi));
+    const memoryOff = describeMemoryOff(loadedConfig?.config.memory?.enabled, memoryOffIn);
+    if (memoryOff !== undefined) add(results, "info", memoryOff);
     if (loading.length > 1) {
         add(
             results,

@@ -47,6 +47,7 @@ import { confirmPublicIssue, publicIssueArguments, readReport, titleOf } from ".
 import { parseJsoncObject } from "../lib/jsonc-config";
 import { EXCLUDE_SESSION_RECORDS } from "../lib/log-records";
 import { bundleIssueReport } from "../lib/logs-opencode";
+import { describeMemoryOff, writesMemoryOff } from "../lib/memory-switch";
 import { detectOpenCodeInstallations } from "../lib/opencode-detect";
 import {
     describeOpenCodeInstallations,
@@ -531,6 +532,7 @@ export async function runDoctor(
         warn(`No eidnara.jsonc found — using defaults`);
         log.info("  Run 'setup' to create one with model recommendations");
     }
+    const memoryOffIn: string[] = [];
     for (const tier of eidnaraConfigTiers) {
         const fileName = basename(tier.path);
         pass(`Eidnara ${tier.label} config: ${shownFilePath(tier.path)}`);
@@ -542,7 +544,9 @@ export async function runDoctor(
                 configPath: tier.path,
                 isProjectConfig: tier.isProjectConfig,
             }).text;
-            parseJsoncObject(substituted);
+            if (writesMemoryOff(parseJsoncObject(substituted).plain)) {
+                memoryOffIn.push(shownFilePath(tier.path));
+            }
             pass(`Eidnara ${tier.label} ${fileName} parses as valid JSONC`);
         } catch (err) {
             fail(
@@ -711,6 +715,8 @@ export async function runDoctor(
             ? "a conflict named above turns Eidnara off"
             : undefined;
     log.info(describePastedText(loaded, inOpenCode));
+    const memoryOff = describeMemoryOff(loaded?.config.memory?.enabled, memoryOffIn);
+    if (memoryOff !== undefined) log.info(memoryOff);
 
     if (userPathsAvailable && paths.tuiConfigFormat === "none") {
         fail(
