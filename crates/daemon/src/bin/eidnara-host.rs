@@ -2933,6 +2933,23 @@ fn emit(result: DaemonResult) -> i32 {
     }
 }
 
+/// The line of `--version` with the SHA-256 of the program file that runs, read at this call, and the command's status.
+fn program_sum() -> (String, i32) {
+    use sha2::Digest as _;
+
+    let mut hasher = sha2::Sha256::new();
+    let read = std::env::current_exe()
+        .and_then(std::fs::File::open)
+        .and_then(|mut file| std::io::copy(&mut file, &mut hasher));
+    match read {
+        Ok(_) => (format!("sha256: {:x}\n", hasher.finalize()), 0),
+        Err(error) => {
+            errln!("eidnara-host: the program file could not be read: {error}");
+            (String::new(), 1)
+        }
+    }
+}
+
 fn real_main() -> i32 {
     spawn::ignore_sigxfsz();
     let args: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();
@@ -2950,12 +2967,15 @@ fn real_main() -> i32 {
     };
     match command {
         Command::Version => {
-            println!(
-                "eidnara-host {} ({})",
+            let (sum, status) = program_sum();
+            // One write, so a reader that takes the first line alone breaks no pipe under the second.
+            let lines = format!(
+                "eidnara-host {} ({})\n{sum}",
                 release_contract::RELEASE_VERSION,
                 release_contract::DAEMON_VERSION
             );
-            0
+            print!("{lines}");
+            status
         }
         Command::Help => i32::from(writeln!(std::io::stdout(), "{USAGE}").is_err()),
         Command::ReleaseInfo => {

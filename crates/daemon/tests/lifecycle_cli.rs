@@ -273,14 +273,36 @@ fn version_and_release_info_are_side_effect_free() {
 
     let version = run(&data, &["--version"]);
     assert_eq!(version.code, 0);
-    assert_eq!(
-        version.stdout,
-        format!(
-            "eidnara-host {} ({})\n",
-            daemon::release_contract::RELEASE_VERSION,
-            daemon::release_contract::DAEMON_VERSION
-        )
+    let release = format!(
+        "eidnara-host {} ({})\n",
+        daemon::release_contract::RELEASE_VERSION,
+        daemon::release_contract::DAEMON_VERSION
     );
+    let program = std::fs::read(BIN).expect("the program file");
+    let sum = |bytes: &[u8]| format!("{release}sha256: {}\n", sha256_hex(bytes));
+    assert_eq!(version.stdout, sum(&program));
+
+    // A copy with one more byte at its end is the same build and another program file.
+    #[cfg(target_os = "linux")]
+    {
+        let copy = root.path().join("copy");
+        let longer = [&program[..], b"\n"].concat();
+        std::fs::write(&copy, &longer).expect("a longer copy");
+        let version_of_copy = |mode| {
+            std::fs::set_permissions(&copy, std::fs::Permissions::from_mode(mode)).expect("mode");
+            let asked = Command::new(&copy).arg("--version").output();
+            asked.expect("the copy runs")
+        };
+        let printed = version_of_copy(0o700);
+        assert_eq!(String::from_utf8_lossy(&printed.stdout), sum(&longer));
+        // The superuser reads a file of any mode.
+        if !rustix::process::geteuid().is_root() {
+            let unread = version_of_copy(0o100);
+            assert_eq!(unread.status.code(), Some(1), "{unread:?}");
+            assert_eq!(String::from_utf8_lossy(&unread.stdout), release);
+            assert_eq!(String::from_utf8_lossy(&unread.stderr).lines().count(), 1);
+        }
+    }
 
     let info = run(&data, &["release-info"]);
     assert_eq!(info.code, 0);
