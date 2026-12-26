@@ -109,7 +109,16 @@ async fn fail_the_next_call(daemon: &KernelDaemon) {
 /// The stored rows of the domain `memory` whose text holds `statement`. The statement's record of the domain
 /// `user-statements`, which a capture writes beside its memory, is not counted.
 async fn stored_of(daemon: &KernelDaemon, statement: &str) -> usize {
-    let read = daemon.read("explicit_search", None, None).await;
+    rows_of(daemon, "explicit_search", statement).await
+}
+
+/// The rows [`stored_of`] counts that the next session is given unasked.
+async fn delivered_of(daemon: &KernelDaemon, statement: &str) -> usize {
+    rows_of(daemon, "auto_inject", statement).await
+}
+
+async fn rows_of(daemon: &KernelDaemon, surface: &str, statement: &str) -> usize {
+    let read = daemon.read(surface, None, None).await;
     read["rows"]
         .as_array()
         .unwrap_or_else(|| panic!("the read answers rows: {read}"))
@@ -403,7 +412,43 @@ async fn a_correction_outlives_the_late_extraction_behind_a_clock_set_back() {
         (0, 1),
         "the correction alone is served"
     );
+    assert_eq!(delivered_of(&daemon, CORRECTION).await, 1);
     assert_drained(&daemon, 2).await;
+    daemon.shutdown().await;
+}
+
+/// The correction is stored under the user's label for explicit search alone, as a request of its own turn. A rule
+/// over the statements that are delivered unasked takes the replacement.
+#[tokio::test]
+async fn a_correction_kept_for_search_alone_is_a_later_statement() {
+    if ran_in_a_child("a_correction_kept_for_search_alone_is_a_later_statement") {
+        return;
+    }
+    let daemon = start().await;
+    let opencode = (bind_opencode(&daemon).await, SECOND);
+    offer_on(&daemon, PI_SESSION, ("typed-1", "user", FIRST)).await;
+    offer_on(&daemon, opencode, ("typed-2", "user", CORRECTION)).await;
+    extract_on(&daemon, opencode, |_| json!({"lifetime": "request"})).await;
+    assert_eq!(
+        (
+            stored_of(&daemon, CORRECTION).await,
+            delivered_of(&daemon, CORRECTION).await
+        ),
+        (1, 0),
+        "the correction is stored for search alone"
+    );
+    let prompt = extract_on(&daemon, PI_SESSION, replaces).await;
+    assert_eq!(
+        prompt["existing_memories"][0]["can_replace"], false,
+        "{prompt}"
+    );
+    assert_eq!(
+        (
+            stored_of(&daemon, FIRST).await,
+            stored_of(&daemon, CORRECTION).await
+        ),
+        (0, 1)
+    );
     daemon.shutdown().await;
 }
 
