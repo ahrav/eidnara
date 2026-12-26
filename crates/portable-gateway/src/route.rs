@@ -44,9 +44,9 @@ const NOT_DISPATCHED: [&str; 3] = [
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Unreachable {
     /// The connect failed with `setup_failed`, which the internal client makes behind the daemon's authentication:
-    /// as a rule, a running daemon that gave the connect no connection, in release 1 because every connection of
-    /// the daemon is in use or its rings' charge is not yet refunded; the client also makes the code for some local
-    /// setup failures, which read as busy too. A route's open, as Bind and the seeding function make it, tries the
+    /// as a rule, a running daemon that gave the connect no connection because every connection of
+    /// the daemon is in use and none came back within the second for which it waits; the client also makes the code
+    /// for some local setup failures, which read as busy too. A route's open, as Bind and the seeding function make it, tries the
     /// connect again inside [`BUSY_WINDOW`].
     Busy,
     /// Every other failure: no daemon answered at the connection file, the connect failed with another code, known
@@ -87,7 +87,8 @@ pub(crate) type NotOpened = (Refusal, Option<Cause>);
 
 /// The time from the first connect of a route's open within which a further connect may start after one that
 /// failed with [`Unreachable::Busy`], attempts and pauses both counted. An attempt that starts inside it runs to its
-/// own answer.
+/// own answer. A daemon that has no connection to give waits a second for one before it says so, longer than this, so
+/// a second attempt follows a connect that failed at once, for a fault of this process.
 pub const BUSY_WINDOW: Duration = Duration::from_millis(60);
 
 /// The pause between two connects of one route's open.

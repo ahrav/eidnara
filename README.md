@@ -122,9 +122,8 @@ sessions, and a long session keeps working inside its context window.
 The native payload targets Linux x64 with glibc 2.28 or newer and kernel 4.18 or newer. Node.js 24.15 or newer is
 required.
 
-The daemon serves sixteen terminals at once, and several sessions in one OpenCode count as one. A summary needs a place
-too, so keep fifteen open at most: with sixteen open no session gets a new summary. A seventeenth runs without Eidnara
-and says so.
+The daemon serves sixteen terminals at once, and several sessions in one OpenCode count as one. A seventeenth runs
+without Eidnara and says so.
 
 In a container the daemon and its store are inside it, under `$XDG_DATA_HOME`, which is `~/.local/share` where it is not
 set. A container that is removed or built anew takes the memory with it, so keep that directory on a volume that the
@@ -163,9 +162,6 @@ model's window.
   Set the same ones for every terminal, in your shell's profile. In place of AWS keys that expire set `AWS_PROFILE` to
   an SSO or a role profile, which the daemon renews, and leave `AWS_REGION` set. It takes none with
   `credential_process`.
-- **You open several projects in one OpenCode.** They share one table of context limits. If a project's own
-  `opencode.json` sets a model or its limits, a session can be folded too late. Put these into the global
-  `opencode.json`, or open that project in an OpenCode of its own.
 
 ## Install
 
