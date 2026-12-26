@@ -44,17 +44,19 @@ const isReason = (reason: unknown): reason is string =>
 /**
  * Whether pi-ai's `error` event is the model's failure: the provider stopped a completed answer, or the prompt was
  * over the model's window or the size of a request. `model_failed` is the word by which the daemon can make a later
- * extraction smaller. `status` is the last one that the adapter reported, and an adapter can report none.
+ * extraction smaller. `reported` is the last status that the adapter gave.
  *
  * A stop reason decides first, then a 413 or a 429, then the text. A text that names the window tells it, whatever
  * code or throttle's words stand beside it. pi-ai's own test knows more providers' texts. It also takes words that
  * count tokens, by which a throttle and a used-up quota are told as well, so those count with a 400 alone.
  */
-function isModelFailure(message: AssistantMessage, status: number | undefined): boolean {
+function isModelFailure(message: AssistantMessage, reported: number | undefined): boolean {
     const reason = message.rawStopReason;
     if (isReason(reason) && !FAULT_STOP.test(reason) && !ANSWER_STOP.test(reason)) return true;
     // The Pi Messages adapter passes its peer's text on as it is.
     const text = typeof message.errorMessage === "string" ? message.errorMessage : "";
+    // An extension's adapter can give no status. The SDKs and pi-ai write it ahead of the text.
+    const status = reported ?? Number(/^(?:[\w -]+ API error \()?(\d{3})\b/.exec(text)?.[1]);
     if (status === 413 || status === 429) return status === 413;
     return (
         namesWindow(text) ||

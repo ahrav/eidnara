@@ -242,7 +242,9 @@ const WINDOW_PATTERNS = [
     ...OVERFLOW_PATTERNS.filter((pattern) => pattern !== COUNTED_LIMIT),
     /prompt(?: token count of [\d,]+)? exceeds the limit of \d+/i, // GitHub Copilot
     // z.ai, LiteLLM, Together AI, DashScope, Anthropic and Cohere
-    /prompt (?:too long|exceeds max length)|context window exceeded|longer than the model'?s context length|range of input length should be|exceed context limit|size limit exceeded by \d+ tokens/i,
+    /prompt (?:too long|exceeds max length)|context window exceeded|longer than the model'?s context length|range of input length should be|exceed context limit|size limit exceeded by \d+ tokens|tokens in the prompt cannot exceed \d+/i,
+    // LiteLLM, Poolside, DS4, OpenCode Go and Anthropic
+    /maximum (?:context|allowed input) length|configured context size is|decoded body exceeds \d+ bytes|request_too_large/i,
 ];
 
 /**

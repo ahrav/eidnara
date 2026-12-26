@@ -438,13 +438,27 @@ it.each([
         "The input (12000 tokens) is longer than the model's context length (8192 tokens). See the page on rate limits.",
         "model_failed",
     ],
-    // pi-ai's test alone knows these two.
     [
         "DS4's window",
-        "Prompt has 230000 tokens, but the configured context size is 200000 tokens",
+        "Prompt has 230000 tokens, but the configured context size is 200000 tokens. See the page on rate limits.",
         "model_failed",
     ],
-    ["a 413 at the head", "413: Request too large", "model_failed"],
+    [
+        "LiteLLM's other text",
+        "Requested token count exceeds the model's maximum context length of 131072 tokens. See the page on rate limits.",
+        "model_failed",
+    ],
+    [
+        "Cohere's older text",
+        "too many tokens: total number of tokens in the prompt cannot exceed 4081 - received 4292.",
+        "model_failed",
+    ],
+    // The status stands ahead of the text.
+    ["a 413 beside a page's name", "413: See the page on rate limits.", "model_failed"],
+    ["a 413 behind an adapter's name", "Mistral API error (413): Too many tokens", "model_failed"],
+    ["a 400 at the head", "400: Too many tokens", "model_failed"],
+    ["a 429 beside a window", `429: ${OVERFLOW}`, "provider_unavailable"],
+    ["a 429 inside a window's text", `${OVERFLOW} (429)`, "model_failed"],
     ["a 413's words", "request entity too large", "model_failed"],
     ["a count of tokens", "Too many tokens", "provider_unavailable"],
     ["a used-up count", "Token limit exceeded", "provider_unavailable"],
