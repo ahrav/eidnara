@@ -1153,6 +1153,21 @@ Release 1 pins one build of this product. That build's gateway serves:
   that times its Bind from the line it sends counts that resolution too, and bounds its wait above the window by
   more than that resolution plus the longest of these.
 
+## What the default branch's build serves
+
+The pinned build of release 1 serves nothing that this section lists. A build of a later commit of the default branch
+serves each item that this document holds at that commit, and an item that replaces a statement of the section above
+says so.
+
+- The host command's `start` and `restart` name on standard error the cause of each refusal with the reason
+  `native_payload_invalid`. Where they name no payload, under a data root whose current payload is whole and was
+  staged by a build whose `release/host-release.json` or locked inputs are not the launcher's own, they answer the
+  reason `native_payload_missing` and the remediation `install_native_payload`, and name that cause on standard error.
+  The pinned build answers `native_payload_invalid` and `reinstall_eidnara` there, and names a cause only for a
+  `--payload-dir` without its digest. `eidnara-host --version` prints a second line: `sha256:`, a space, and the
+  SHA-256 of the program file that ran, in 64 lowercase hexadecimal digits. It says nothing of the daemon that runs.
+  The pinned build prints the first line alone.
+
 ## Deployment
 
 - How a gateway is started, and how it is given its data root and its scan bound, is no part of the contract:

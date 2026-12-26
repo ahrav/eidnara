@@ -460,7 +460,9 @@ Each step runs only behind the success of the one before it, so a file with anot
 again. To replace a build that ran, run `host stop`, see `host status` read `stopped`, and only then remove the directory,
 which holds the data root and its memories too, or name another one. `host` works from any directory of the shell that ran
 the block; a new shell sets `contract` to the directory's path and defines `host` again, and for a `host start` it sets
-`digest` again in that directory, as the block does.
+`digest` again in that directory, as the block does. `host --version` tells which build you typed: the pinned build of
+release 1 prints one line, and a build of this checkout's source prints a second with the SHA-256 of its program file;
+neither says which build the running daemon is.
 
 - **Data root.** `XDG_DATA_HOME` names it as an absolute path of at most 84 bytes. Give the build a root of its own and
   never one whose plugins run the product: memory there is reached through the installed product's own
@@ -473,8 +475,13 @@ the block; a new shell sets `contract` to the directory's path and defines `host
   line on standard error names the directory or the link. There is no daemon log then, since nothing was created. Bring
   that directory under the rule and run `host start` again. Where you may not open such a directory, or something else
   about it cannot be read, a fresh install can answer the state `wedged`: check the directories above the root against
-  the rule first. A `start` that names no payload, under a data root that holds none, answers the remediation
-  `install_native_payload`: give it the first block's `--payload-dir` with its digest.
+  the rule first. A `start` that names no payload answers the remediation `install_native_payload` under a data root
+  that holds no payload. Under a root whose current payload another build installed and this build does not start, as
+  the pinned build's and this checkout's are to each other, a build of this checkout's source answers the same, with
+  the reason `native_payload_missing` and one line on standard error that names the cause, and the pinned build of
+  release 1 answers `native_payload_invalid` with `reinstall_eidnara` and no line. In both cases nothing is to be
+  installed again and no root removed: give the `start` its own build's `--payload-dir` with that payload's digest,
+  the first block's for the pinned build, which makes that payload the root's current one.
 - **The gateway.** `host gateway` serves one binding on standard input and output, and `--scan-bound <rows>` sets its scan
   bound, the most records holding a term of the query that one Find counts; without the option it is 131,072. Its exit
   status is 0 at the end of its input, 1 after it answered a request during which the daemon was lost, 2 for arguments it does
@@ -543,8 +550,12 @@ answers with that reason, which for a large store can be minutes. Where it answe
 `store_unavailable` or `store_unsupported` a second time, stop sending it: run `host stop`, run `host start` with its
 arguments again, and send the statement as before. Where it then answers the same reason, the restart has not helped: the
 daemon's log, `$contract/data/.eidnara-coordination/eidnara.log`, has the cause and the store's file in its
-`store open failed` line, and for a foreign or damaged store the way on. Once the statement has
-printed the `object_id` and the `revision`, run the client:
+`store open failed` line, and for a foreign or damaged store the way on. Sent while no daemon runs under the data
+root, as behind a `host stop` or a refused `start`, the statement answers
+`seeding rejected (seeding_publication_foreign); nothing was written`, under which a build of this checkout's source
+says in a second line that no daemon runs and the pinned build of release 1 says nothing more: run `host status`, and
+where it reads `stopped`, run `host start` with its arguments again and send the statement again; where it reads
+`wedged`, see "Stopping" above. Once the statement has printed the `object_id` and the `revision`, run the client:
 
 ```bash
 XDG_DATA_HOME="$contract/data" "$contract/build/reference_client" ws-1 harbor "$contract/build/payload/bin/eidnara-host" gateway
