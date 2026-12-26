@@ -772,17 +772,35 @@ pub(crate) fn worker_descriptor(
 /// backing charge is treated as retained by the peer.
 const PEER_RELEASE_GRACE: Duration = Duration::from_secs(2);
 
-/// Whether the peer releases both rings within `grace`.
+/// Whether the peer releases both rings within `grace`. End-of-file stays once a doorbell reads it, so the
+/// two are waited for in turn under the one deadline.
 fn await_peer_release(doorbells: &[UnixStream; 2], grace: Duration) -> bool {
     let deadline = StdInstant::now() + grace;
+    doorbells
+        .iter()
+        .all(|doorbell| doorbell_reaches_eof(doorbell, deadline))
+}
+
+/// Whether `doorbell` reads end-of-file by `deadline`. Between two looks the thread parks until the
+/// doorbell is readable. A queued wake token makes it readable as end-of-file does, and the look behind
+/// the wake consumes the token.
+fn doorbell_reaches_eof(doorbell: &UnixStream, deadline: StdInstant) -> bool {
+    use rustix::event::{PollFd, PollFlags, Timespec, poll};
     loop {
-        if peer_released(doorbells) {
+        if doorbell_at_eof(doorbell) {
             return true;
         }
-        if StdInstant::now() >= deadline {
+        let left = deadline.saturating_duration_since(StdInstant::now());
+        if left.is_zero() {
             return false;
         }
-        std::thread::sleep(Duration::from_millis(10));
+        let timeout = Timespec {
+            tv_sec: left.as_secs().try_into().unwrap_or(i64::MAX),
+            tv_nsec: left.subsec_nanos().into(),
+        };
+        if poll(&mut [PollFd::new(doorbell, PollFlags::IN)], Some(&timeout)).is_err() {
+            std::thread::sleep(left.min(Duration::from_millis(10)));
+        }
     }
 }
 
@@ -4560,6 +4578,37 @@ mod tests {
         // end as `ECONNRESET` on the first read and end-of-file on the next.
         drop(peer);
         assert!(doorbell_at_eof(&data_doorbells(&rings).unwrap()[0]));
+    }
+
+    /// The wait for a peer's release parks until a doorbell is readable, so the waiting thread gives the
+    /// processor up once or twice for a peer that lets go 300 ms into the wait. A wait that looks at the
+    /// doorbells every 10 ms gives it up at each look, some thirty times, and fails.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn the_wait_for_a_peers_release_parks_until_a_doorbell_is_readable() {
+        fn voluntary_switches() -> u64 {
+            let status = std::fs::read_to_string("/proc/thread-self/status").unwrap();
+            let row = status
+                .lines()
+                .find(|row| row.starts_with("voluntary_ctxt_switches:"))
+                .unwrap();
+            row.split_whitespace().nth(1).unwrap().parse().unwrap()
+        }
+        let rings = DuplexRing::create(&ring_profile()).unwrap();
+        let doorbells = data_doorbells(&rings).unwrap();
+        let ends = (
+            rings.first.attachment().unwrap(),
+            rings.second.attachment().unwrap(),
+        );
+        let peer = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(300));
+            drop(ends);
+        });
+        let before = voluntary_switches();
+        assert!(await_peer_release(&doorbells, Duration::from_secs(30)));
+        let parked = voluntary_switches() - before;
+        peer.join().unwrap();
+        assert!(parked <= 3, "the waiting thread parked {parked} times");
     }
 
     #[tokio::test]
