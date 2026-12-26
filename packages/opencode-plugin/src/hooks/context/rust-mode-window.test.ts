@@ -624,14 +624,14 @@ describe("boundary discovery", () => {
             },
             transform: (body, index) => {
                 if (index === 1)
-                    throw new HostCallError("terminal", "too long", "transform_failed");
+                    throw new HostCallError("not_sent", "too long", "frame_body_too_large");
                 return keepAll(body, index === 2 ? { mid: "m-3", sequence: 1 } : null);
             },
         });
         const transform = createRustModeTransform(makeDeps(), { moduleClient: client });
         for (const count of [3, 3, 3, 3, 2])
             await transform.run(sessionId, { messages: hostArray(sessionId, count) });
-        // The first pass is answered and the second is refused. The walk of the third fails, so nothing goes out. The
+        // The first pass is answered and the second does not fit. The walk of the third fails, so nothing goes out. The
         // fourth is answered. The fifth lacks the message of that boundary, and its walk has a second again.
         expect(bodies).toHaveLength(4);
         expect(timeouts).toHaveLength(4);

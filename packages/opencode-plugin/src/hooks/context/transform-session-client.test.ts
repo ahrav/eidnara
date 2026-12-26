@@ -340,7 +340,7 @@ describe("transform session client over plain data", () => {
     it("sends no boundary again behind such a request whose answer says nothing of what is in use", async () => {
         const unknown: Reply = () => ({ status: "boundary_unknown" });
         const unreadable: Reply = (body) => ({ ...(foldReply(null)(body) as object), boundary: 7 });
-        for (const [name, answer] of Object.entries({ lost, unknown, unreadable })) {
+        for (const [name, answer] of Object.entries({ lost, refused, unknown, unreadable })) {
             const host = plainHost(6);
             const transport = fakeTransport({
                 "transform.boundary": [nothingFolded],
@@ -378,16 +378,20 @@ describe("transform session client over plain data", () => {
 
     it("walks the anchors where a request from the first message on does not fit", async () => {
         const long = "word ".repeat(40_000);
-        for (const isRefused of [true, false]) {
+        const oversized: Reply = () => {
+            throw new HostCallError("not_sent", "the frame is too long", "frame_body_too_large");
+        };
+        for (const answers of [[refused, refused], [refused, lost, refused], [oversized], [lost]]) {
+            const isRefused = answers.length > 1 || answers[0] === oversized;
+            const nulls = [null, ...answers.map(() => null)];
             const host = plainHost(6);
             const transport = fakeTransport({
                 "transform.boundary": [nothingFolded, () => ({ anchors: ENDS })],
-                transform: [foldReply(null), isRefused ? refused : lost, foldReply(ENDS[0])],
+                transform: [foldReply(null), ...answers, foldReply(ENDS[0])],
             });
             const client = createTransformSessionClient({ moduleClient: transport.client });
             const admission = new TransformCaptureAdmission({ maxPasses: 4, maxBytes: 600_000 });
-            await pass(client, admission, host);
-            await pass(client, admission, host);
+            for (const _ of nulls) await pass(client, admission, host);
             if (!isRefused) {
                 // The answer was lost, and by now the array holds more than a pass may.
                 (host.values[0] as { text: string }).text = long;
@@ -396,11 +400,35 @@ describe("transform session client over plain data", () => {
             }
             expect((await pass(client, admission, host)).kind).toBe("applied");
             expect(requestsOf(transport.calls)).toEqual({
-                boundaries: [null, null, ENDS[0]],
+                boundaries: [...nulls, ENDS[0]],
                 newest: ["m4", "m5", "m6"],
                 walks: 2,
             });
         }
+    });
+
+    it("takes a request that was stopped ahead of its send for none that was refused", async () => {
+        const host = plainHost(6);
+        const turn = new AbortController();
+        const stopped: Reply = () => {
+            turn.abort();
+            throw new HostCallError("not_sent", "the call was aborted", "aborted");
+        };
+        const transport = fakeTransport({
+            "transform.boundary": [nothingFolded],
+            transform: [foldReply(null), stopped, foldReply(ENDS[0])],
+        });
+        const client = createTransformSessionClient({ moduleClient: transport.client });
+        const admission = new TransformCaptureAdmission();
+        await pass(client, admission, host);
+        const admitted = admission.admit("ses");
+        if (!("lease" in admitted)) throw new Error("admission declined");
+        await client.run("ses", admitted.lease, { ...source(host), turn: turn.signal });
+        await pass(client, admission, host);
+        expect(requestsOf(transport.calls)).toMatchObject({
+            boundaries: [null, null, null],
+            walks: 1,
+        });
     });
 
     it("goes on from no boundary that it did not declare last, whatever became of the answer", async () => {
@@ -1636,15 +1664,9 @@ describe("a request that would pass the model's limit", () => {
             throw new Error("the connection is gone");
         };
         const host = edgeHost(LIMIT - 200);
-        const { send, told, asked, discoveries } = edge(
-            host,
-            [whole(BUSY), lost, whole(BUSY)],
-            [over, over],
-        );
+        const { send, told, asked } = edge(host, [whole(BUSY), lost, whole(BUSY)], [over, over]);
         expect((await send()).kind).toBe("declined");
         expect(asked()).toEqual(["pass", "look", AHEAD]);
-        // The lost answer can have put a fold to use, so the next request asks.
-        discoveries.push(() => ({ anchors: [] }));
         // Nothing was put in the place of the array, so nothing else tells this try from a new request.
         expect((await send()).kind).toBe("applied");
         expect(asked()).toEqual(["pass", "look", AHEAD, "pass"]);
