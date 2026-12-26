@@ -2403,13 +2403,16 @@ mod tests {
     fn a_prune_expires_the_256_oldest_sources_and_the_enqueue_takes_a_freed_place() {
         let dir = tempfile::tempdir().unwrap();
         let store = MemoryStore::open_for_test(dir.path(), "capture");
+        let now = 2_000 + WEEK_MS;
+        let last_prune = now + 2 * HOUR_MS;
+        let retry_at = last_prune + 60_000;
         store
-            .execute_tag_sql_for_test(
+            .execute_tag_sql_for_test(&format!(
                 "WITH RECURSIVE n(at) AS (SELECT 1024 UNION ALL SELECT at-1 FROM n WHERE at>1)
                  INSERT INTO memory_capture_jobs(job_id,project,harness,session_id,message_id,role,text,created_at_ms,attempts,last_error,retry_at_ms)
                  SELECT 'job-'||at,'/project',iif(at%2,'pi','opencode'),'other','native-'||at,'user','A project fact.',at,
-                        iif(at%3,0,1),iif(at%3,NULL,'provider_unavailable'),iif(at%3,0,612062000) FROM n",
-            )
+                        iif(at%3,0,1),iif(at%3,NULL,'provider_unavailable'),iif(at%3,0,{retry_at}) FROM n"
+            ))
             .unwrap();
         let offer = |message_id: &str, now_ms: i64| {
             let source = CaptureSource {
@@ -2430,14 +2433,13 @@ mod tests {
                 })
                 .unwrap()
         };
-        let now = 2_000 + WEEK_MS;
         assert_eq!(offer("later-1", now), CaptureEnqueue::Full);
         assert_eq!(waiting(), (1, 1024));
         accepted(offer("later-2", now + HOUR_MS));
         assert_eq!(waiting(), (257, 768));
         accepted(offer("later-3", now + HOUR_MS + 1));
         assert_eq!(waiting(), (257, 768));
-        accepted(offer("later-4", now + 2 * HOUR_MS));
+        accepted(offer("later-4", last_prune));
         assert_eq!(waiting(), (513, 512));
     }
 
