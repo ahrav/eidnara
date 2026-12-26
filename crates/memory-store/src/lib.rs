@@ -4427,7 +4427,269 @@ impl DurableWriteFamily {
             Self::ContradictionCandidates => "contradiction_candidates",
         }
     }
+
+    /// The tables this family's writes leave rows in, each with every end those rows have. A
+    /// table of this store with a `session_id` column names `session.delete`, and no other
+    /// does: `MemoryStore::delete_session` deletes by that column.
+    pub const fn rows(self) -> &'static [FamilyRows] {
+        use FamilyRows::{All, Kernel, Kind};
+        match self {
+            Self::CacheState => &[
+                All("cache_state", BY_SESSION),
+                All("pass_trace", BY_SESSION),
+                All(
+                    "transform_session_roots",
+                    &[
+                        RowEnd::Clock("prune_transform_session_roots"),
+                        RowEnd::Call("session.delete"),
+                    ],
+                ),
+                All("block_identities", BY_SESSION_OR_RECOMP),
+                All("covered_system_messages", BY_SESSION_OR_RECOMP),
+                All("overlay_frontiers", BY_SESSION),
+                All("tags", BY_SESSION),
+                All("temporal_marks", BY_SESSION),
+                All("user_hints", BY_SESSION),
+                All("channel1_appends", BY_SESSION),
+            ],
+            Self::TransformDiagnostics => &[All("pass_trace", BY_SESSION)],
+            Self::TransformOverlays => &[
+                All("channel1_appends", BY_SESSION),
+                All("user_hints", BY_SESSION),
+            ],
+            Self::CommandLedgers => &[
+                All("reduce_command_ledger", BY_SESSION),
+                All("pending_agent_drops", CONSUMED_DROPS),
+                All("recomp_commands", BY_SESSION),
+                All("wrapup_commands", BY_SESSION),
+                All("memory_classifier_receipts", STORE_ONLY),
+                All("memory_classifier_attempts", STORE_ONLY),
+            ],
+            Self::Notes => &[
+                Kind("notes", "session notes", BY_SESSION),
+                Kind("notes", "project notes", STORE_ONLY),
+                All("note_deliveries", BY_SESSION),
+                All("changefeed", STORE_ONLY),
+            ],
+            Self::NoteEvaluationLedgers => &[
+                All("note_eval_claims", LEDGER_COLLECTION),
+                All("note_eval_acquisitions", LEDGER_COLLECTION),
+            ],
+            Self::HistorySegments => &[All("history_segments", BY_SESSION_OR_RECOMP)],
+            Self::ChunkTranscripts => &[
+                All("chunk_transcripts", TRANSCRIPT_ENDS),
+                All("chunk_transcript_totals", BY_SESSION),
+            ],
+            Self::Tags => &[All("tags", BY_SESSION)],
+            Self::HistorySummarizerSideChannels => &[
+                All(
+                    "history_summarizer_side_channel_outbox",
+                    &[
+                        RowEnd::Delivered("drain_history_summarizer_side_channels"),
+                        RowEnd::Call("session.delete"),
+                        RowEnd::Call("session.recomp"),
+                    ],
+                ),
+                All(
+                    "history_summarizer_pending_publications",
+                    BY_SESSION_OR_RECOMP,
+                ),
+                All("history_segment_events", BY_SESSION_OR_RECOMP),
+                All("primer_candidates", BY_SESSION_OR_RECOMP),
+                All("user_memory_candidates", BY_SESSION_OR_RECOMP),
+            ],
+            Self::WorkspaceProfileMemory => &[
+                All("workspaces", STATE_SYNC),
+                All("workspace_members", STATE_SYNC),
+            ],
+            Self::AuthorityRoutes => &[All("authority_route_bindings", STORE_ONLY)],
+            Self::AuthorityControl => &[All("authority", STORE_ONLY)],
+            Self::AuthoritySeedRows => &[
+                All(
+                    "authority_seed_rows",
+                    &[RowEnd::Displaced("authority_begin_prepare")],
+                ),
+                Kind(
+                    "notes",
+                    "seeded session notes",
+                    &[
+                        RowEnd::Displaced("authority_begin_prepare"),
+                        RowEnd::Call("session.delete"),
+                    ],
+                ),
+                Kind(
+                    "notes",
+                    "seeded project notes",
+                    &[RowEnd::Displaced("authority_begin_prepare")],
+                ),
+                All("changefeed", STORE_ONLY),
+                All("cache_state", BY_SESSION),
+                All("history_segments", BY_SESSION_OR_RECOMP),
+                All("pending_agent_drops", CONSUMED_DROPS),
+                All("user_hints", BY_SESSION),
+                All("workspaces", STATE_SYNC),
+                All("workspace_members", STATE_SYNC),
+                All("user_memories", STATE_SYNC),
+            ],
+            Self::FacadeMutationLedger => &[All(
+                "facade_mutation_ledger",
+                &[RowEnd::Displaced("with_facade_command")],
+            )],
+            Self::LineageCopies => &[
+                All("cache_state", BY_SESSION),
+                All("pass_trace", BY_SESSION),
+                Kind("notes", "session notes", BY_SESSION),
+                All("changefeed", STORE_ONLY),
+                All("history_segments", BY_SESSION_OR_RECOMP),
+                All("chunk_transcripts", TRANSCRIPT_ENDS),
+                All("chunk_transcript_totals", BY_SESSION),
+                All("block_identities", BY_SESSION_OR_RECOMP),
+                All("tags", BY_SESSION),
+                All("temporal_marks", BY_SESSION),
+                All("user_hints", BY_SESSION),
+                All("channel1_appends", BY_SESSION),
+                All("overlay_frontiers", BY_SESSION),
+            ],
+            Self::KernelCommitEnvelope => &[
+                Kernel("commit_log", STORE_ONLY),
+                Kernel("change_event", STORE_ONLY),
+                Kernel("operation_receipts", STORE_ONLY),
+                Kernel("object_registry", STORE_ONLY),
+                Kernel("outbox", &[RowEnd::Delivered("prune_outbox")]),
+            ],
+            Self::KernelDomainsRegistry => &[Kernel("domains", STORE_ONLY)],
+            Self::KernelStaging => &[
+                Kernel(
+                    "extraction_runs",
+                    &[RowEnd::Clock("delete_aged_staging_runs")],
+                ),
+                Kernel("candidates", &[RowEnd::Clock("delete_aged_staging_runs")]),
+            ],
+            Self::KernelAlignmentProjection => &[
+                Kernel(
+                    "alignment_projection",
+                    &[RowEnd::Displaced("replace_alignment_projection")],
+                ),
+                Kernel("alignment_projection_state", STORE_ONLY),
+            ],
+            Self::KernelConsumerControl => &[
+                Kernel(
+                    "outbox_consumers",
+                    &[RowEnd::Call("deregister_outbox_consumer")],
+                ),
+                Kernel("consumer_abandonments", STORE_ONLY),
+            ],
+            Self::RedactionReceipts => &[
+                All("scan_batches", WITH_OWNER),
+                All("scan_owner_scopes", WITH_OWNER),
+                All("scan_domain_owners", WITH_OWNER),
+                All("field_scans", WITH_OWNER),
+                All("scan_owner_copies", WITH_OWNER),
+                All("scan_detections", WITH_OWNER),
+            ],
+            Self::MemoryReviewerJobs => &[
+                All("memory_reviewer_jobs", REVIEWER_RETIREMENT),
+                All("memory_reviewer_receipts", REVIEWER_RETIREMENT),
+                All("memory_reviewer_attempts", REVIEWER_RETIREMENT),
+                All("memory_reviewer_frozen_selections", REVIEWER_RETIREMENT),
+                All("memory_reviewer_selection_cursors", STORE_ONLY),
+                All("memory_reviewer_metadata_totals", STORE_ONLY),
+                All("memory_reviewer_retired_generation", STORE_ONLY),
+                All("memory_reviewer_store_identity", STORE_ONLY),
+            ],
+            Self::MemoryCapture => &[All(
+                "memory_capture_jobs",
+                &[
+                    RowEnd::Clock("prune_terminal_captures"),
+                    RowEnd::Call("session.delete"),
+                ],
+            )],
+            Self::ContradictionCandidates => &[
+                All("contradiction_candidates", CANDIDATE_REPLACEMENT),
+                All("contradiction_candidate_totals", CANDIDATE_REPLACEMENT),
+            ],
+        }
+    }
 }
+
+/// What ends a row of a durable-write family. [`DurableWriteFamily::rows`] names every end of
+/// every table a family writes, so a family added later does not compile until it says how long
+/// its rows stand.
+#[doc(hidden)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RowEnd {
+    /// The named sweep deletes the row once it is older than the sweep's bound.
+    Clock(&'static str),
+    /// The named call of a client deletes the row.
+    Call(&'static str),
+    /// The row is work that waits: the named function deletes it once the work is done.
+    Delivered(&'static str),
+    /// The row goes with the last row it describes.
+    WithOwner,
+    /// The named write replaces the row or pushes it past a cap: the rows written last stay.
+    Displaced(&'static str),
+    /// Nothing but the removal of the store's files.
+    StoreRemoval,
+}
+
+/// The rows a family leaves in one table, with every end they have.
+#[doc(hidden)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FamilyRows {
+    /// The rows of a table of this store.
+    All(&'static str, &'static [RowEnd]),
+    /// One kind of rows of a table of this store, where the kinds differ in their end.
+    Kind(&'static str, &'static str, &'static [RowEnd]),
+    /// The rows of a table of the Kernel store, whose schema the kernel crate owns.
+    Kernel(&'static str, &'static [RowEnd]),
+}
+
+impl FamilyRows {
+    pub const fn table(self) -> &'static str {
+        match self {
+            Self::All(table, _) | Self::Kind(table, _, _) | Self::Kernel(table, _) => table,
+        }
+    }
+
+    /// The kind of rows, empty where the family's rows of the table have one end.
+    pub const fn kind(self) -> &'static str {
+        match self {
+            Self::Kind(_, kind, _) => kind,
+            Self::All(..) | Self::Kernel(..) => "",
+        }
+    }
+
+    pub const fn ends(self) -> &'static [RowEnd] {
+        match self {
+            Self::All(_, ends) | Self::Kind(_, _, ends) | Self::Kernel(_, ends) => ends,
+        }
+    }
+
+    pub const fn is_kernel(self) -> bool {
+        matches!(self, Self::Kernel(..))
+    }
+}
+
+const BY_SESSION: &[RowEnd] = &[RowEnd::Call("session.delete")];
+const BY_SESSION_OR_RECOMP: &[RowEnd] = &[
+    RowEnd::Call("session.delete"),
+    RowEnd::Call("session.recomp"),
+];
+const STORE_ONLY: &[RowEnd] = &[RowEnd::StoreRemoval];
+const WITH_OWNER: &[RowEnd] = &[RowEnd::WithOwner];
+const TRANSCRIPT_ENDS: &[RowEnd] = &[
+    RowEnd::Displaced("evict_chunk_transcripts_tx"),
+    RowEnd::Call("session.delete"),
+    RowEnd::Call("session.recomp"),
+];
+const CONSUMED_DROPS: &[RowEnd] = &[
+    RowEnd::Delivered("commit_transform"),
+    RowEnd::Call("session.delete"),
+];
+const REVIEWER_RETIREMENT: &[RowEnd] = &[RowEnd::Clock("retire_settled_memory_reviewer_jobs")];
+const LEDGER_COLLECTION: &[RowEnd] = &[RowEnd::Clock("collect_ledgers_tx")];
+const CANDIDATE_REPLACEMENT: &[RowEnd] = &[RowEnd::Displaced("replace_candidates_for_descriptor")];
+const STATE_SYNC: &[RowEnd] = &[RowEnd::Displaced("apply_authority_state_sync")];
 
 #[doc(hidden)]
 #[cfg(any(test, feature = "test-support"))]
@@ -20250,6 +20512,8 @@ mod tests {
     use super::*;
     use storage::StorageBackend;
 
+    mod row_ends;
+
     fn descriptor(dir: &std::path::Path) -> StorageDescriptor {
         MemoryStore::test_descriptor(dir, "eidnara-test")
     }
@@ -25706,6 +25970,83 @@ mod tests {
         assert_eq!(seen_families.len(), DurableWriteFamily::ALL.len());
     }
 
+    /// Every table of a new store is named by a family with an end. A table that
+    /// `delete_session` reaches names `session.delete` and no other table does, and the families
+    /// that name one kind of rows of one table name the same ends. It fails a table added with no
+    /// family to say how long its rows stand, and a `session_id` column added or dropped beside a
+    /// declaration that says otherwise.
+    #[test]
+    fn every_table_names_what_ends_its_rows() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = MemoryStore::open(&descriptor(dir.path())).unwrap();
+        let tables: Vec<(String, bool)> = store
+            .inner
+            .with_conn(|conn| {
+                conn.prepare(
+                    "SELECT tables.name, EXISTS(SELECT 1 FROM pragma_table_info(tables.name)
+                                          WHERE name = 'session_id')
+                       FROM sqlite_master AS tables
+                      WHERE tables.type = 'table' AND tables.name NOT LIKE 'sqlite_%'",
+                )?
+                .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
+                .collect()
+            })
+            .unwrap();
+        let mut named: BTreeMap<(&str, &str), &[RowEnd]> = BTreeMap::new();
+        for family in DurableWriteFamily::ALL {
+            assert!(!family.rows().is_empty(), "{family:?} names no table");
+            for rows in family.rows() {
+                assert!(
+                    !rows.ends().is_empty(),
+                    "{family:?} names no end for {}",
+                    rows.table()
+                );
+                if rows.is_kernel() {
+                    continue;
+                }
+                let known = named
+                    .entry((rows.table(), rows.kind()))
+                    .or_insert(rows.ends());
+                assert_eq!(
+                    *known,
+                    rows.ends(),
+                    "{family:?} names other ends for {} {}",
+                    rows.table(),
+                    rows.kind()
+                );
+            }
+        }
+        for (table, by_session) in &tables {
+            if storage::INFRASTRUCTURE_TABLES
+                .iter()
+                .any(|infrastructure| infrastructure.eq_ignore_ascii_case(table))
+            {
+                continue;
+            }
+            let kinds: Vec<&[RowEnd]> = named
+                .iter()
+                .filter(|((name, _), _)| name == table)
+                .map(|(_, ends)| *ends)
+                .collect();
+            assert!(
+                !kinds.is_empty(),
+                "no family names what ends the rows of {table}"
+            );
+            assert_eq!(
+                kinds
+                    .iter()
+                    .any(|ends| ends.contains(&RowEnd::Call("session.delete"))),
+                *by_session,
+                "{table}: `delete_session` deletes by the `session_id` column"
+            );
+        }
+        for (table, _) in named.keys() {
+            assert!(
+                tables.iter().any(|(name, _)| name == table),
+                "{table} is no table of this store"
+            );
+        }
+    }
     #[test]
     fn double_open_same_path_is_rejected_by_lease() {
         let dir = tempfile::tempdir().unwrap();
