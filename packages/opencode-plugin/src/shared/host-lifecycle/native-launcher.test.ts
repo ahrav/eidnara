@@ -6,12 +6,20 @@ import {
     existsSync,
     mkdtempSync,
     openSync,
+    readFileSync,
     rmSync,
     writeFileSync,
 } from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { NativeLaunchError, runNativeLifecycle } from "./native-launcher";
+import {
+    NativeLaunchError,
+    type NativeNetworkSettings,
+    type NativeStartupEnvelope,
+    runNativeLifecycle,
+    withNetworkSettings,
+} from "./native-launcher";
+import { networkSettings } from "./network-settings";
 
 const SECRET = "hunter2-credential-canary";
 
@@ -508,6 +516,103 @@ describe("native launcher output handling (U3 scenario 17)", () => {
         }
         expect(error).toBeInstanceOf(NativeLaunchError);
         expect(error?.code).toBe("usage_error");
+    });
+
+    test("network settings that do not fit beside the rest are left out by name", () => {
+        const network: NativeNetworkSettings = {
+            variables: { HTTPS_PROXY: "http://proxy.corp", NO_PROXY: "x".repeat(4_096) },
+            extra_ca_file: "/etc/corp.pem",
+            left_out: { ALL_PROXY: "value_too_long" },
+        };
+        const withKey = (length: number): NativeStartupEnvelope => {
+            const key = "k".repeat(length);
+            return { schema: 2, credentials: { OPENAI_API_KEY: key } };
+        };
+        const cap = 64 * 1024;
+        const size = (envelope: object) => Buffer.byteLength(JSON.stringify(envelope));
+        // The longest key beside which `added` still fits.
+        const longest = (added: NativeNetworkSettings) =>
+            cap - size({ ...withKey(0), network: added });
+        const named: NativeNetworkSettings = {
+            left_out: {
+                ALL_PROXY: "value_too_long",
+                HTTPS_PROXY: "no_room",
+                NO_PROXY: "no_room",
+                NODE_EXTRA_CA_CERTS: "no_room",
+            },
+        };
+
+        expect(withNetworkSettings(withKey(1), undefined)).toEqual(withKey(1));
+        for (const [length, expected] of [
+            [longest(network), network],
+            [longest(network) + 1, named],
+            [longest(named), named],
+        ] as const) {
+            const envelope = withNetworkSettings(withKey(length), network);
+            expect(envelope).toEqual({ ...withKey(length), network: expected });
+            expect(size(envelope)).toBeLessThanOrEqual(cap);
+        }
+        // Where the names alone do not fit, the start goes as it would without them.
+        expect(withNetworkSettings(withKey(longest(named) + 1), network)).toEqual(
+            withKey(longest(named) + 1),
+        );
+    });
+
+    test("maximum-size bypass lists reach the launcher or are left out by name", async () => {
+        const variables = {
+            NO_PROXY: "é".repeat(8_192),
+            no_proxy: "x".repeat(16_384),
+            HTTPS_PROXY: "http://one.proxy.invalid:3128",
+            http_proxy: "http://two.proxy.invalid:3128",
+        };
+        const extra_ca_file = "/fixtures/extra-ca.pem";
+        const network = networkSettings({ ...variables, NODE_EXTRA_CA_CERTS: extra_ca_file });
+        expect(network).toEqual({ variables, extra_ca_file });
+        if (!network) throw new Error("the fixture must have network settings");
+        const withPadding = (length: number): NativeStartupEnvelope => ({
+            schema: 2,
+            credentials: {
+                OPENAI_API_KEY: "a".repeat(16_384),
+                ANTHROPIC_API_KEY: "b".repeat(length),
+            },
+        });
+        const cap = 64 * 1024;
+        const room = cap - Buffer.byteLength(JSON.stringify({ ...withPadding(0), network }));
+        expect(room).toBeGreaterThan(0);
+        expect(room + 1).toBeLessThanOrEqual(16_384);
+
+        const input = path.join(dir, "network-envelope-input");
+        const binary = scriptBinary(
+            dir,
+            `cat > '${input}'\necho '${successfulResultJson("start")}'`,
+        );
+        const named: NativeNetworkSettings = {
+            left_out: {
+                NO_PROXY: "no_room",
+                no_proxy: "no_room",
+                HTTPS_PROXY: "no_room",
+                http_proxy: "no_room",
+                NODE_EXTRA_CA_CERTS: "no_room",
+            },
+        };
+        for (const [length, expected] of [
+            [room, network],
+            [room + 1, named],
+        ] as const) {
+            const envelope = withNetworkSettings(withPadding(length), network);
+            const result = await runNativeLifecycle(
+                { kind: "test-binary", path: binary },
+                { command: "start", dataRoot: dir, deadlineMs: 10_000, envelope },
+            );
+            expect(result.ok).toBe(true);
+            const bytes = readFileSync(input);
+            if (length === room) expect(bytes.byteLength).toBe(cap);
+            else expect(bytes.byteLength).toBeLessThan(cap);
+            expect(JSON.parse(bytes.toString("utf8"))).toEqual({
+                ...withPadding(length),
+                network: expected,
+            });
+        }
     });
 
     test("an envelope over the native 64 KiB cap is rejected before a child is spawned", async () => {

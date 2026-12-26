@@ -3,7 +3,7 @@
 mod support;
 
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::{Arc, Condvar, Mutex};
+use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use std::time::Duration;
 
 use host_runtime::{HostError, HostHandler};
@@ -23,6 +23,23 @@ struct DelayedRouteGoneHandler {
     route_gone_started: Arc<AtomicBool>,
     route_gone_release: Arc<(Mutex<bool>, Condvar)>,
     shutdown_calls: Arc<AtomicUsize>,
+}
+
+/// Lets the `route_gone` callback go, at the latest where the test ends: the drop of its runtime waits for the callback, so a failed assertion would not end the test.
+struct RouteGoneRelease(Arc<(Mutex<bool>, Condvar)>);
+
+impl RouteGoneRelease {
+    fn open(&self) {
+        let (released, ready) = &*self.0;
+        *released.lock().unwrap_or_else(PoisonError::into_inner) = true;
+        ready.notify_all();
+    }
+}
+
+impl Drop for RouteGoneRelease {
+    fn drop(&mut self) {
+        self.open();
+    }
 }
 
 impl HostHandler for DelayedRouteGoneHandler {
@@ -1177,12 +1194,12 @@ async fn delayed_lifecycle_callback_runs_shutdown_once_before_successor_starts()
     let handler = TestHandler::new();
     handler.block_shutdown();
     let route_gone_started = Arc::new(AtomicBool::new(false));
-    let route_gone_release = Arc::new((Mutex::new(false), Condvar::new()));
+    let route_gone_release = RouteGoneRelease(Arc::new((Mutex::new(false), Condvar::new())));
     let shutdown_calls = Arc::new(AtomicUsize::new(0));
     let runtime_handler = DelayedRouteGoneHandler {
         inner: handler.clone(),
         route_gone_started: Arc::clone(&route_gone_started),
-        route_gone_release: Arc::clone(&route_gone_release),
+        route_gone_release: Arc::clone(&route_gone_release.0),
         shutdown_calls: Arc::clone(&shutdown_calls),
     };
     let shutdown = host_runtime::CancellationToken::new();
@@ -1230,9 +1247,11 @@ async fn delayed_lifecycle_callback_runs_shutdown_once_before_successor_starts()
         .await
         .expect("run returns after the lifecycle-chain wait")
         .expect("run task joins");
+    // Two watches end at about the same time, that of the callback and that of the shutdown, which waits for it. Under load either is the first, and its words stand.
     assert!(
         matches!(result, Err(HostError::LifecycleFatal(ref message))
-            if message.contains("route_gone")),
+            if message.contains("route_gone callback deadline expired")
+                || message.contains("lifecycle callback did not stop before handler shutdown")),
         "the delayed callback must fail shutdown, got {result:?}"
     );
     assert!(
@@ -1255,11 +1274,7 @@ async fn delayed_lifecycle_callback_runs_shutdown_once_before_successor_starts()
         "the reaper must retain the lock after run returns"
     );
 
-    {
-        let (lock, ready) = &*route_gone_release;
-        *lock.lock().expect("route-gone release lock") = true;
-        ready.notify_all();
-    }
+    route_gone_release.open();
     let deadline = tokio::time::Instant::now() + BUDGET;
     while shutdown_calls.load(Ordering::SeqCst) == 0 {
         assert!(
@@ -1638,6 +1653,76 @@ async fn an_abandoned_failed_start_keeps_the_lock_behind_a_shutdown_callback_tha
         assert_eq!(state, host_runtime::LifecycleState::Stopping);
         tokio::time::sleep(Duration::from_millis(10)).await;
     }
+}
+
+/// A run dropped while it waits to write the running record again hands its initialized handler to the startup cleanup's task.
+/// That task runs the shutdown callback once and then releases the lock, so a successor starts on the same root.
+#[tokio::test]
+async fn a_run_dropped_at_the_running_records_retry_runs_the_shutdown_callback_and_frees_the_lock()
+{
+    let data_root = tempfile::tempdir().expect("temp root");
+    let handler = TestHandler::new();
+    let record = data_root
+        .path()
+        .join("eidnara/run")
+        .join(host_runtime::LIFECYCLE_RECORD_NAME);
+    // The starting record stands before the initialization starts. A directory under its name then fails each write of the running record.
+    let record_in_init = record.clone();
+    handler.hold_init(move || {
+        std::fs::remove_file(&record_in_init).expect("remove the starting record");
+        std::fs::create_dir(&record_in_init).expect("a directory at the record's name");
+    });
+    handler.block_shutdown();
+    let (entered, running) = tokio::sync::oneshot::channel();
+    handler.hold_shutdown(move || entered.send(()).expect("the test waits for the callback"));
+    let config = host_runtime::HostConfig {
+        data_dir: Some(data_root.path().to_path_buf()),
+        ..Default::default()
+    };
+    let shutdown_calls = Arc::new(AtomicUsize::new(0));
+    let runtime_handler = DelayedRouteGoneHandler {
+        inner: handler.clone(),
+        route_gone_started: Arc::default(),
+        route_gone_release: Arc::default(),
+        shutdown_calls: Arc::clone(&shutdown_calls),
+    };
+    let task = tokio::spawn(host_runtime::run(
+        runtime_handler,
+        config,
+        host_runtime::CancellationToken::new(),
+    ));
+    let publication = support::connection_file(data_root.path());
+    let deadline = tokio::time::Instant::now() + BUDGET;
+    while !publication.exists() {
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "the run publishes ahead of the running record"
+        );
+        tokio::time::sleep(Duration::from_millis(1)).await;
+    }
+    task.abort();
+    assert!(
+        task.await.is_err_and(|end| end.is_cancelled()),
+        "the run was dropped while it waited to write the running record"
+    );
+    std::fs::remove_dir(&record).expect("remove the directory");
+
+    assert!(
+        tokio::time::timeout(BUDGET, running).await.is_ok(),
+        "the cleanup of the dropped run never ran the shutdown callback: {:?}",
+        handler.events()
+    );
+    let successor =
+        assert_lock_released_only_after_shutdown_callback(&handler, data_root.path()).await;
+    let events = handler.events();
+    let shutdowns = events.iter().filter(|event| **event == Event::Shutdown);
+    assert_eq!(shutdowns.count(), 1, "the callback completes once");
+    assert_eq!(
+        shutdown_calls.load(Ordering::SeqCst),
+        1,
+        "the callback is entered once"
+    );
+    successor.shutdown_gracefully().await;
 }
 
 /// The startup's cleanup joins an initialization that missed its deadline ahead of the shutdown callback.

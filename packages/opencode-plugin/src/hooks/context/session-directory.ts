@@ -25,6 +25,8 @@ export interface SessionDirectoryDeps {
     directory?: string;
     /** Caches each session's first resolved route root so later daemon calls use the same root. */
     sessionDirectoryBySession?: Map<string, string>;
+    /** The directory that a record of OpenCode's named; see `recordSession`. */
+    namedDirectoryBySession?: Map<string, string>;
     /** The maximum attempt count denotes a completed read; failures carry the earliest retry time. */
     sessionMetadataReadStateBySession?: Map<string, SessionMetadataReadState>;
     /** Tracks sessions whose directory response has a non-empty string `parentID`. */

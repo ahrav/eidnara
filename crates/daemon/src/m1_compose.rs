@@ -15,6 +15,7 @@ use crate::m0_compose::trim_user_profile_to_budget;
 use crate::memory_render::{
     M1_PLACEHOLDER, assemble_m1, render_new_history_segments, render_user_profile_block,
 };
+use crate::served_text::served;
 
 /// The m1 row cap when the request carries no plausible hard geometry, as the specification
 /// sets for the default geometry.
@@ -167,15 +168,9 @@ fn render_note_delta(notes: &[StoredNote]) -> String {
     }
     let mut lines = vec!["<new-notes>".to_string()];
     for note in notes {
-        let condition = note
-            .ready_reason
-            .as_deref()
-            .or(note.surface_condition.as_deref())
-            .unwrap_or("Condition satisfied");
-        lines.push(format!(
-            "- #{}: {}\n  Condition: {}",
-            note.id, note.content, condition
-        ));
+        let mut line = format!("- #{}: {}", note.id, served(&note.content));
+        crate::append_note_condition_lines(&mut line, note, true);
+        lines.push(line);
     }
     lines.push("</new-notes>".to_string());
     lines.join("\n")

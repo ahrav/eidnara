@@ -3,9 +3,10 @@
 //!
 //! The daemon's standard output and standard error are one file on the data volume itself,
 //! `<data root>/.eidnara-coordination/eidnara.log`. A report drops a line that the log refuses, and the task that
-//! reports goes on to its next step. Each test of the full volume but the ignored one starts the host once with the log
-//! taking its writes and once with the log refusing them, and holds the second arm to what the first answers. The last
-//! three tests run under a file-size limit, which `prlimit` sets: a daemon whose log stands past the limit, a `start`
+//! reports goes on to its next step. Each test of the full volume but the ignored one and the one of a new log starts the
+//! host once with the log taking its writes and once with the log refusing them, and holds the second arm to what the
+//! first answers. The test of a new log refuses a start the one call that would make it. The last three tests run under
+//! a file-size limit, which `prlimit` sets: a daemon whose log stands past the limit, a `start`
 //! whose staged payload the limit refuses, and a running daemon whose limit refuses an artifact's payload.
 //!
 //! The fault of the full volume is made by `strace`, which must be installed and allowed to trace: it refuses the calls
@@ -28,7 +29,7 @@
 
 mod support;
 
-use std::os::unix::fs::PermissionsExt as _;
+use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _};
 use std::path::PathBuf;
 use std::process::{Child, Command, ExitStatus, Stdio};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -846,12 +847,51 @@ fn a_commit_met_by_a_full_volume_is_reported_and_nothing_acknowledged_is_lost() 
     }
 }
 
+/// A start that finds its log full and can make no new one, as on a volume that the log has filled, goes on in the full
+/// log at its old place.
+///
+/// `strace` follows the start alone. The start's first open of the log's path finds the log full, and the second, which
+/// would make the new one, is refused with `ENOSPC`. This rejects a start that ends with that refusal, and one that goes
+/// on and leaves no log at the path.
+#[test]
+fn a_start_that_finds_its_log_full_and_can_make_no_new_one_goes_on_in_it() {
+    let mut host = seeded_and_stopped();
+    let log = host.log();
+    let file = std::fs::OpenOptions::new().write(true).open(&log);
+    let resized = file.and_then(|file| file.set_len(LOG_PAST_THE_LIMIT));
+    resized.expect("the log grows");
+    let inode = || std::fs::metadata(&log).expect("the log").ino();
+    let full = inode();
+    let trace = host.scratch.path().join("start.trace");
+    let mut start = Command::new(strace());
+    start.args(["-qq", "-e", "trace=openat"]);
+    start.args(["-e", "inject=openat:error=ENOSPC:when=2"]);
+    start.arg("-P").arg(&log).arg("-o").arg(&trace);
+    start.arg(BIN).args(host.start_args()).stdin(Stdio::null());
+    host.environment(&mut start);
+    host.running = true;
+    let output = start.output().expect("strace runs the start");
+    let record: Value = serde_json::from_slice(&output.stdout).unwrap_or(Value::Null);
+    let opens = std::fs::read_to_string(&trace).expect("the trace");
+    assert_eq!(
+        (output.status.code(), &record["state"]),
+        (Some(0), &Value::from("running")),
+        "start answered {record} behind {opens}"
+    );
+    assert_eq!(opens.matches("(INJECTED)").count(), 1, "{opens}");
+    assert_eq!(inode(), full, "another log is at the path");
+    assert!(!log.with_extension("log.1").exists());
+    host.stop();
+}
+
 /// A file-size limit in bytes that every store and every ring's memory file of the host stands under.
 const FILE_SIZE_LIMIT: u64 = 157_286_400;
 const LOG_PAST_THE_LIMIT: u64 = 209_715_200;
 
 /// A daemon that inherits a file-size limit its log stands past drops each log line and serves a Find and a plugin's
 /// gated reads behind two later commits, and its search lifecycle reads its word.
+///
+/// A directory at the place of the older log keeps the start from setting the full one aside.
 ///
 /// The kernel sends `SIGXFSZ` with each refused line, and the signal's default action ends the process. This rejects a
 /// host that leaves the default, or that ignores the signal in the gateway alone or in the launcher ahead of the
@@ -870,6 +910,7 @@ fn a_daemon_started_with_its_log_past_a_file_size_limit_serves_a_find_and_a_plug
     let resized = file.and_then(|file| file.set_len(LOG_PAST_THE_LIMIT));
     resized.expect("the log grows");
     std::fs::rename(&grown, &log).expect("the grown log takes the log's place");
+    std::fs::create_dir(log.with_extension("log.1")).expect("the older log's place is taken");
     let (status, record) = host.start_under_a_file_size_limit(FILE_SIZE_LIMIT);
     assert_eq!(
         (status.code(), &record["state"]),

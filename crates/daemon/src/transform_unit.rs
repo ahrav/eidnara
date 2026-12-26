@@ -312,6 +312,25 @@ impl Drop for SessionPass {
     }
 }
 
+#[cfg(any(test, feature = "test-support"))]
+impl crate::Handler {
+    /// [`crate::Handler::dispatch_value_for_test_observed`] for a request that `cancel` can cancel at any time.
+    pub async fn dispatch_value_for_test_cancellable(
+        &self,
+        route: host_runtime::RouteHandle,
+        request: serde_json::Value,
+        cancel: CancellationToken,
+    ) -> (PreparedOutcome, usize) {
+        let runner = DetachedRunner {
+            cancel,
+            ..Default::default()
+        };
+        let units = Arc::clone(&runner.units);
+        let outcome = self.dispatch_value_on(route, request, runner).await;
+        (outcome, units.load(std::sync::atomic::Ordering::SeqCst))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::sync::Arc;

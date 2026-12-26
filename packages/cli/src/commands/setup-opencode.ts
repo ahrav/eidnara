@@ -57,6 +57,7 @@ import { keepResearcher, pickResearcher, standingResearcher } from "../lib/stand
 import {
     assertUserConfigUnchanged,
     editedText,
+    oversizeOf,
     takeUserConfig,
     type UserConfig,
     writeUserConfig,
@@ -72,7 +73,7 @@ export const QUALIFIED_OPENCODE_VERSION: string = productionInputs.harnesses.ope
 
 /** Doctor's failure and setup's warning for an OpenCode `version` other than the pinned release. */
 export function unpinnedOpenCodeMessage(version: string): string {
-    return `OpenCode ${version} is not OpenCode ${QUALIFIED_OPENCODE_VERSION}, the release the daemon's harness closure pins; the daemon runs OpenCode model calls only with that release's binary. Install opencode-ai@${QUALIFIED_OPENCODE_VERSION} with npm, then run \`eidnara daemon stop\` if a daemon is running so the plugin starts one with it.`;
+    return `OpenCode ${version} is not OpenCode ${QUALIFIED_OPENCODE_VERSION}, the release the daemon's harness closure pins; the daemon runs OpenCode model calls only with that release's binary. Install opencode-ai@${QUALIFIED_OPENCODE_VERSION} with npm, and open OpenCode again.`;
 }
 
 function resolveWriterModes(
@@ -661,7 +662,7 @@ export async function runSetup(
 
     // From the text and not from the loaders, which give no chain for a file with a key that they do not know.
     const existingChain = normalizeSummarizerChain(user.document.history_summarizer);
-    const summarizer = await pickSummarizer(io, allModels, existingChain, true);
+    const summarizer = await pickSummarizer(io, allModels, existingChain, "opencode");
     if (summarizer === undefined) return 1;
     const summarizerModel = summarizer.kind === "model" ? summarizer.model : null;
     const pastedText = await askPastedText(
@@ -718,12 +719,14 @@ export async function runSetup(
     const omoRepairReachable = enabled && omoReachableWhenEnabled;
     log.info(`Fold authority: ${describeFoldAuthority(authority)}`);
     const projectAdmission = loadProjectTierAdmission(process.cwd());
+    // The text was parsed above without the look at its size that the loaders take at a file.
     const rejection =
-        authority.kind === "unresolved"
+        oversizeOf(paths.eidnaraConfig, proposal) ??
+        (authority.kind === "unresolved"
             ? `the proposed user Eidnara config does not load: ${authority.reason}`
             : projectAdmission.status === "unresolved"
               ? `the project Eidnara config does not load: ${projectAdmission.reason}`
-              : null;
+              : null);
     if (rejection !== null || authority.kind === "unresolved") {
         log.error(`Setup edits no host setting because ${rejection}`);
         io.outro("Setup stopped — fix the Eidnara config and rerun setup.");

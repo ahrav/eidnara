@@ -36,6 +36,8 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime};
 
+use host_runtime::model_execution::subprocess::canonical_provider;
+use host_runtime::{CredentialDifference, CredentialDifferences};
 use serde_json::Value;
 
 /// `DEFAULT_EXECUTE_THRESHOLD_PERCENTAGE` must equal the TypeScript config schema's default, because the daemon reads config without the plugin.
@@ -177,7 +179,7 @@ pub struct MemoryReviewerConfig {
 pub struct StatementReadingConfig {
     /// Whether capture reads a user message that reaches it whole for its standing statements, in a request of its own before the message is extracted. User-only: the request sends the message's redacted text to the configured model, under the same consent as extraction (`memory.auto_capture`).
     pub enabled: bool,
-    /// The `provider/model` a reading request names; absent, the model that extracts the message.
+    /// The `provider/model` a reading request names; absent, the model that an extraction issued in place of the reading would name.
     pub model: Option<String>,
     /// Whether a user message that got a statement reading gets one more request, its change reading, which shows the message beside the statements the project delivers and names the words that replace or narrow one of them. It takes effect only with `enabled`.
     pub changes: bool,
@@ -250,6 +252,9 @@ pub struct DaemonConfig {
     pub memory_numbered_block: bool,
     /// Only the user can grant consent. Consent covers unattended extraction from completed conversation text, the pasted blocks `memory_pasted_text` stores, and a Pi session's named-file records. It also covers a primary Pi session's failed-command records when `memory_enabled`, `auto_promote`, and `source_capture_enabled` are all true, and the background model calls that judge stored lasting statements as standing or episode once a capture queue is drained (`block_order`).
     pub memory_auto_capture: bool,
+    /// Whether a route gets, of the messages that waited when the daemon was started, those of its own session alone. No
+    /// file sets this: a bind does ([`Self::shows_a_key_the_daemon_lacks`]).
+    pub capture_keeps_to_session: bool,
     /// User-only consent to store fenced blocks of a user message, each with the paragraph before it, as project memories for explicit search, at most four a message (`memory_capture::native::pasted_text`). The daemon selects and copies the redacted text itself, with no additional model call and no model's judgement of the copy when it is stored: the message still goes through the ordinary extraction call, and the memories that call returns do not decide this one, so a request in the message not to keep it does not apply to the copy. Capture does not read this field of a route's saved settings. It asks for the key as the user tier stands (`ConfigCache::pasted_text_enabled`) once for each submission of an extraction answer, before the submission's plans are frozen, and again each time a plan is published: the capture queue is shared by the sessions of a project and harness, so one value decides for every route, whichever session sent the message and whenever a route was bound. After the user turns the key off no route freezes or writes a pasted block; a message queued while the key was off stores its block when the key is on as its extraction answer is submitted. Turning the key off erases no stored memory. The blocks are found in the redacted text the queue holds, where a redaction placeholder at the start of a line outside a block is a line that makes the message store none. A memory review selects no such memory and names none as contesting a statement; during the review of another memory the review model can be shown an excerpt of one and can then read it whole. Session deletion leaves the memory in place as it leaves any captured memory, and it has no retention deadline. The key acts only where `memory_enabled`, `auto_promote`, and `memory_auto_capture` permit capture.
     pub memory_pasted_text: bool,
     /// User-only consent to retain the exact bytes of message text and tool results as
@@ -323,6 +328,7 @@ impl Default for DaemonConfig {
             memory_auto_inject: true,
             memory_numbered_block: NUMBERED_BLOCK,
             memory_auto_capture: true,
+            capture_keeps_to_session: false,
             memory_pasted_text: false,
             source_capture_enabled: false,
             contradiction_candidates_enabled: false,
@@ -363,7 +369,84 @@ pub struct ResolvedCacheTtl {
     pub provenance: CacheTtlProvenance,
 }
 
+/// Whether one of `models` is of a provider for which `differences` has this `difference`.
+fn any_differs<'a>(
+    mut models: impl Iterator<Item = &'a str>,
+    harness: &str,
+    differences: &CredentialDifferences,
+    difference: CredentialDifference,
+) -> bool {
+    models.any(|model| {
+        model
+            .split_once('/')
+            .and_then(|(provider, _)| canonical_provider(harness, provider).ok())
+            .is_some_and(|provider| differences.get(provider) == Some(&difference))
+    })
+}
+
 impl DaemonConfig {
+    /// Whether this configuration asks a model of a provider for which a session of `harness` has other credentials than
+    /// the daemon: the summarizer chain, and the models of the statement reading and of the reviewer where those are on.
+    /// A session that claims no credential for a provider does not count as having another one. Neither does one with the
+    /// first credential that a session of its harness showed where the daemon has none: the host tells every session with
+    /// another one that it differs. While the chain names no model, captured text waits for the one that the user names
+    /// later, whose provider nobody knows yet, so another credential for any provider counts.
+    pub fn asks_under_other_keys(
+        &self,
+        harness: &str,
+        differences: &CredentialDifferences,
+    ) -> bool {
+        if self.model_chain.is_empty() {
+            return differences
+                .values()
+                .any(|difference| *difference == CredentialDifference::Differs);
+        }
+        let reviewer = &self.memory_reviewer;
+        let reviews = [
+            reviewer.model.as_deref(),
+            reviewer.stage1_model.as_deref(),
+            reviewer.classifier.as_deref(),
+        ];
+        let models = self
+            .capture_models()
+            .chain(reviews.into_iter().flatten().filter(|_| reviewer.enabled));
+        any_differs(models, harness, differences, CredentialDifference::Differs)
+    }
+
+    /// Whether the text of a captured message goes to a model of a provider for which a session of `harness` shows a
+    /// credential and the daemon has none. The models of a review read no such text. No daemon can tell such a credential
+    /// from the one before its start, so what waited then goes to its own session alone, whose whole conversation the
+    /// harness sends under the credential that is there.
+    pub fn shows_a_key_the_daemon_lacks(
+        &self,
+        harness: &str,
+        differences: &CredentialDifferences,
+    ) -> bool {
+        any_differs(
+            self.capture_models(),
+            harness,
+            differences,
+            CredentialDifference::AbsentOnHost,
+        )
+    }
+
+    /// The models that read a captured message: the summarizer chain, and the one of the statement reading where that
+    /// is on.
+    fn capture_models(&self) -> impl Iterator<Item = &str> {
+        let reading = &self.statement_reading;
+        let chain = self.model_chain.iter().map(String::as_str);
+        chain.chain(reading.model.as_deref().filter(|_| reading.enabled))
+    }
+
+    /// Takes back each consent under which text of a session is kept for a model that another session can ask: capture
+    /// with its named files and failed commands, the sources that a review reads and that candidates are made of, and the
+    /// review. The list of candidates stays as the user has it, since it sends nothing to a model.
+    pub(crate) fn keep_text_from_models(&mut self) {
+        self.memory_auto_capture = false;
+        self.source_capture_enabled = false;
+        self.memory_reviewer.enabled = false;
+    }
+
     /// The `provider/model` a review request names while the switch is on: the reviewer's own model, or the first model of the History Summarizer's chain. `None` with the switch off or with no model configured, which leaves the worker with nothing to dispatch for the project.
     pub fn memory_reviewer_model(&self) -> Option<&str> {
         if !self.memory_reviewer.enabled || self.admission != ConfigAdmission::Admitted {
@@ -763,6 +846,7 @@ impl MergedConfig {
             memory_auto_inject: _,
             memory_numbered_block: _,
             memory_auto_capture: _,
+            capture_keeps_to_session: _,
             memory_pasted_text: _,
             source_capture_enabled: _,
             contradiction_candidates_enabled: _,
@@ -1125,11 +1209,12 @@ impl ConfigCache {
             let whole = tier.warning.is_none() && tier.value.as_ref().is_some_and(Value::is_object);
             let document = held.as_ref().filter(|held| held.value.is_some());
             let stands_in = document.is_some_and(|held| held.path == tier.path);
+            let file = tier.path.file_name().unwrap_or_default().display();
             if !rejections.is_empty() && !whole && !stands_in {
                 effective.memory_enabled = false;
                 effective.auto_promote = false;
                 warnings.push(format!(
-                    "the {name} tier gives no JSON object and may hold an opt-out; memory is off for every session bound before it reads"
+                    "the {name} tier ({file}) gives no JSON object and may hold an opt-out; memory is off for every session bound before it reads"
                 ));
             }
             if rejections.is_empty() {
@@ -1141,7 +1226,6 @@ impl ConfigCache {
                 }
                 (true, None) => format!("no admitted document of the {name} tier is held, so the file applies without its history_summarizer and compaction blocks"),
                 _ if !whole && !stands_in => {
-                    let file = tier.path.file_name().unwrap_or_default().display();
                     format!("the last admitted document of the {name} tier stays in effect, and no whole version of {file} is held, so a portable binding made under this configuration reaches no memory until it ends")
                 }
                 _ => format!("the last admitted document of the {name} tier stays in effect"),
@@ -1951,7 +2035,7 @@ fn apply_key(
                         cfg.statement_reading.model = model.map(ToOwned::to_owned);
                     }
                     _ => warnings.push(format!(
-                        "ignoring {pointer}: expected a literal provider/model of at most 512 bytes without control characters or {{env:}} or {{file:}} references; readings use the model that extracts the message"
+                        "ignoring {pointer}: expected a literal provider/model of at most 512 bytes without control characters or {{env:}} or {{file:}} references; a reading names the model that an extraction issued in its place would name"
                     )),
                 }
             }
@@ -2558,6 +2642,22 @@ impl crate::Handler {
             .expect("the handler is not shared yet")
             .tier_reader = Arc::new(|project_root, held| {
             project_root.and_then(|root| read_tier(Some(root), held))
+        });
+        self
+    }
+
+    /// A route's configuration loads the user tier under `config_home` in place of the environment's, so a test that needs one changes no environment that another thread reads. As [`Self::without_user_tier_for_test`] otherwise.
+    pub fn with_user_tier_in_for_test(mut self, config_home: &Path) -> Self {
+        let base = config_home.join("eidnara/eidnara");
+        Arc::get_mut(&mut self.core)
+            .expect("the handler is not shared yet")
+            .tier_reader = Arc::new(move |project_root, held| match project_root {
+            Some(_) => read_tier(project_root, held),
+            None => Some(read_discovered(
+                None,
+                discover_user_tier(base.clone()),
+                held,
+            )),
         });
         self
     }
@@ -4799,13 +4899,16 @@ mod tests {
             effective.admission,
             ConfigAdmission::Unresolved { .. }
         ));
-        let off = |tier: &str| {
+        let off = |tier: &str, file: &str| {
             format!(
-                "the {tier} tier gives no JSON object and may hold an opt-out; memory is off for every session bound before it reads"
+                "the {tier} tier ({file}) gives no JSON object and may hold an opt-out; memory is off for every session bound before it reads"
             )
         };
         assert_eq!(warnings.len(), 5, "{warnings:?}");
-        assert_eq!(warnings[..2], [off("user"), off("project")]);
+        assert_eq!(
+            warnings[..2],
+            [off("user", "user.jsonc"), off("project", "eidnara.jsonc")]
+        );
         assert!(
             warnings[2].starts_with(&format!(
                 "config file {} is not valid JSONC (",
@@ -4848,7 +4951,7 @@ mod tests {
             "the unreadable project tier keeps the configuration unresolved"
         );
         assert_eq!(repaired_warnings.len(), 3, "{repaired_warnings:?}");
-        assert_eq!(repaired_warnings[0], off("project"));
+        assert_eq!(repaired_warnings[0], off("project", "eidnara.jsonc"));
         assert!(repaired_warnings[1].contains("could not be read"));
 
         // A missing tier is an ordinary absent tier and warns about nothing.
@@ -4861,7 +4964,7 @@ mod tests {
         assert!(silent.is_empty(), "{silent:?}");
     }
 
-    /// The warnings identify the refused config file by its project-relative path, and the one on memory by its tier, because the daemon log outlives the project binding.
+    /// The warnings identify the refused config file by its project-relative path, and the one on memory by its name, because the daemon log outlives the project binding.
     #[test]
     fn a_refused_project_file_is_named_without_the_projects_directory() {
         for name in ["eidnara.jsonc", "eidnara.json"] {
@@ -4869,7 +4972,9 @@ mod tests {
             let file = project.path().join(".eidnara").join(name);
             std::fs::create_dir(file.parent().unwrap()).unwrap();
             let mut cache = ConfigCache::default();
-            let off = "the project tier gives no JSON object and may hold an opt-out; memory is off for every session bound before it reads";
+            let off = format!(
+                "the project tier ({name}) gives no JSON object and may hold an opt-out; memory is off for every session bound before it reads"
+            );
             let mut refused_with = |fault: &str| {
                 let refusal = format!(
                     "config file .eidnara/{name} of the bound project {fault}; ignoring it"
@@ -4878,7 +4983,7 @@ mod tests {
                     "configuration unresolved ({refusal}); no admitted document of the project tier is held, so its settings outside memory stand at their defaults; no session newly takes Eidnara's folding"
                 );
                 let (_, warnings) = cache.effective_with_warnings(None, project.path());
-                assert_eq!(warnings, [off.to_owned(), refusal, unresolved]);
+                assert_eq!(warnings, [off.clone(), refusal, unresolved]);
             };
             std::fs::write(&file, "{\n  memory: 1 }").unwrap();
             refused_with("is not valid JSONC (key must be a string at line 2 column 3)");
@@ -5492,6 +5597,7 @@ mod memory_switch {
     const OFF_REJECTED: &str =
         r#"{ "memory": { "enabled": false }, "compaction": { "modle": 1 } }"#;
     const ON_REJECTED: &str = r#"{ "memory": { "enabled": true }, "compaction": { "modle": 1 } }"#;
+    const REJECTED: &str = r#"{ "compaction": { "modle": 1 } }"#;
 
     #[test]
     fn memory_reads_off_wherever_a_parsed_tier_does_not_leave_it_on() {
@@ -5504,7 +5610,14 @@ mod memory_switch {
         };
         let user = |text, on, admitted, warned| load(Some(text), None, on, admitted, warned);
         let project = |text, on, admitted, warned| load(None, Some(text), on, admitted, warned);
-        let rows: [(&str, &[Load]); 18] = [
+        let rows: [(&str, &[Load]); 19] = [
+            (
+                "a first load, as behind a restart, of a rejected file that names no switch, in the user's tier and then in the project's",
+                &[
+                    user(REJECTED, true, false, &[]),
+                    project(REJECTED, true, false, &[]),
+                ],
+            ),
             (
                 "a string in the user's tier, then a true in the project's",
                 &[
@@ -6779,8 +6892,9 @@ mod memory_switch {
                 } else {
                     project.join(".eidnara/eidnara.jsonc")
                 };
+                let name = file.file_name().unwrap().display();
                 let off = format!(
-                    "the {tier} tier gives no JSON object and may hold an opt-out; memory is off for every session bound before it reads"
+                    "the {tier} tier ({name}) gives no JSON object and may hold an opt-out; memory is off for every session bound before it reads"
                 );
                 let load = |cache: &mut ConfigCache| {
                     let (config, warnings) = cache.effective_with_warnings(Some(&user), &project);
@@ -7080,7 +7194,7 @@ mod verifier_parity {
         assert!(warnings.is_empty(), "{warnings:?}");
 
         // A model a capture work item cannot name leaves the reading on the
-        // model that extracts the message.
+        // model that an extraction issued in its place would name.
         for model in [
             "{env:READER}".to_owned(),
             "{file:reader.txt}".to_owned(),
@@ -8373,5 +8487,90 @@ mod interleaved_loads {
             config.execute_threshold_percentage, 65.0,
             "the broken file recovered to the document that was removed"
         );
+    }
+
+    /// Each model that the configuration asks counts, by the provider that the harness means, and a model of a setting
+    /// that is off does not. Without a model that sorts messages each provider counts, whatever else is asked.
+    #[test]
+    fn other_keys_count_for_each_provider_that_a_configuration_asks() {
+        let with = |change: &dyn Fn(&mut DaemonConfig)| {
+            let mut config = DaemonConfig {
+                model_chain: vec!["anthropic/one".into(), "google-antigravity/two".into()],
+                ..DaemonConfig::default()
+            };
+            change(&mut config);
+            config
+        };
+        let reading = |config: &mut DaemonConfig| {
+            config.statement_reading.model = Some("openai/reads".into());
+        };
+        let reviewer = |config: &mut DaemonConfig| {
+            config.memory_reviewer.model = Some("anthropic/reviews".into());
+            config.memory_reviewer.stage1_model = Some("amazon-bedrock/small".into());
+            config.memory_reviewer.classifier = Some("typesafe/jev-latest".into());
+        };
+        // The last column says whether the text of a captured message goes to the provider as well.
+        let cases: [(DaemonConfig, &str, &str, bool, bool); 11] = [
+            (with(&|_| {}), "pi", "anthropic", true, true),
+            (with(&|_| {}), "pi", "google", true, true),
+            // OpenCode has no provider of this name, so the daemon compares no credential for the models of that provider.
+            (with(&|_| {}), "opencode", "google", false, false),
+            (with(&|_| {}), "pi", "openai", false, false),
+            (with(&reading), "pi", "openai", false, false),
+            (
+                with(&|config| {
+                    reading(config);
+                    config.statement_reading.enabled = true;
+                }),
+                "pi",
+                "openai",
+                true,
+                true,
+            ),
+            (with(&reviewer), "pi", "amazon-bedrock", false, false),
+            (
+                with(&|config| {
+                    reviewer(config);
+                    config.memory_reviewer.enabled = true;
+                }),
+                "pi",
+                "amazon-bedrock",
+                true,
+                false,
+            ),
+            (DaemonConfig::default(), "pi", "anthropic", true, false),
+            (DaemonConfig::default(), "opencode", "openai", true, false),
+            (
+                with(&|config| {
+                    config.model_chain.clear();
+                    reviewer(config);
+                    config.memory_reviewer.enabled = true;
+                }),
+                "pi",
+                "openai",
+                true,
+                false,
+            ),
+        ];
+        for (config, harness, provider, asked, reads_capture) in cases {
+            for (difference, other) in [
+                (CredentialDifference::Differs, true),
+                (CredentialDifference::AbsentOnHost, false),
+                (CredentialDifference::AbsentOnRoute, false),
+            ] {
+                let differences = CredentialDifferences::from([(provider, difference)]);
+                let case = format!("{harness}, {provider}, {difference:?}");
+                assert_eq!(
+                    config.asks_under_other_keys(harness, &differences),
+                    asked && other,
+                    "{case}"
+                );
+                assert_eq!(
+                    config.shows_a_key_the_daemon_lacks(harness, &differences),
+                    reads_capture && difference == CredentialDifference::AbsentOnHost,
+                    "{case}"
+                );
+            }
+        }
     }
 }

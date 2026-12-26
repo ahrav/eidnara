@@ -50,23 +50,18 @@ threads-required = 'num-test-threads'
 filter = 'binary_id(daemon::portable_gateway) & test(/^(draws|race)::/)'
 slow-timeout = { period = "60s", terminate-after = 3 }
 
-# The commands of this test are each held to one second, the bound the ticket of the refused root states, and a spawned
-# run takes longer than that under the full run's load.
+# The timed commands of these two tests are held to one second, each of them in the first, by the bound the ticket of
+# the refused root states, and one of three in the second. A spawned run takes longer than that under the full run's
+# load.
 [[profile.default.overrides]]
-filter = 'binary(lifecycle_cli) & test(=a_data_root_too_long_for_the_setup_socket_is_refused_before_anything_is_written)'
+filter = 'binary(lifecycle_cli) & (test(=a_data_root_too_long_for_the_setup_socket_is_refused_before_anything_is_written) | test(=a_full_standard_error_that_nobody_reads_withholds_no_result))'
 threads-required = 'num-test-threads'
 
-# These two tests read the last lines of the gateway's log, the first in each of 40 runs, and the gateway gives its log's
-# writer 100 ms at its exit, which a loaded runner can outlast; each also holds the client to a wall-clock bound. The
-# override leaves once the exit waits for that writer and the bounds are shown to hold beside the full run.
+# Each of these two tests holds the reference client to a wall-clock bound, the first over 40 runs, and reads the last
+# lines of the gateway's log, which the client cuts where its gateway takes past 2 s to exit. The override leaves once
+# both are shown to hold beside the full run.
 [[profile.default.overrides]]
 filter = 'binary(portable_build) & (test(=the_reference_clients_gateway_logs_a_refused_bind_and_the_end_of_its_input) | test(=the_reference_client_completes_bind_find_and_read_and_fails_with_no_daemon))'
-threads-required = 'num-test-threads'
-
-# This test reads the last lines of the log of each of its gateways, which the same 100 ms can lose. The override leaves
-# with #1671.
-[[profile.default.overrides]]
-filter = 'binary_id(daemon::portable_gateway) & test(=process::a_bind_that_found_no_daemon_logs_the_cause_in_each_of_six_situations)'
 threads-required = 'num-test-threads'
 
 # These two tests stop gateways inside a window of about one millisecond, at instants timed from Binds of the same run,

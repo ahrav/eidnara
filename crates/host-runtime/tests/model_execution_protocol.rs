@@ -15,8 +15,9 @@ use host_runtime::model_execution::backend::{
 use host_runtime::model_execution::protocol::{self, Request};
 use host_runtime::model_execution::subprocess::EnvSnapshot;
 use host_runtime::model_execution::{ModelExecutionComponent, config};
-use host_runtime::{BindOutcome, CompositeComponent, RouteHandle, RouteIdentity};
+use host_runtime::{BindOutcome, CompositeComponent, RouteHandle, RouteIdentity, RunnerQuestion};
 
+use support::local_embeddings::REFUSED_SESSION;
 use support::model_execution::{
     ScriptedBackend, call, drain_subscribe, open_model_execution_route, send_call, send_params,
     start_model_execution_host,
@@ -544,6 +545,46 @@ async fn health_reports_unavailable_when_no_harness_can_run() {
     );
 }
 
+/// A probe that outlasts the budget reads as unavailable for its own harness and leaves the other's answer standing.
+/// The clock is real, so the case takes the budget's five seconds.
+#[tokio::test]
+async fn health_stays_ready_while_the_closure_of_one_harness_still_opens() {
+    struct Opening {
+        held: std::sync::Mutex<std::sync::mpsc::Receiver<()>>,
+    }
+    impl LlmExecutionBackend for Opening {
+        fn execute(
+            &self,
+            _request: BackendRequest,
+            _events: EventSink,
+            _cancel: CancellationToken,
+        ) -> BackendFuture {
+            unreachable!("health never executes a run")
+        }
+        fn unavailable_reason(&self, harness: Harness) -> Option<&'static str> {
+            if harness == Harness::Pi {
+                // Ends when the test drops the sender.
+                let _ = self.held.lock().expect("held").recv();
+            }
+            None
+        }
+    }
+    let (release, held) = std::sync::mpsc::channel();
+    let component = ModelExecutionComponent::new(
+        Arc::new(Opening {
+            held: std::sync::Mutex::new(held),
+        }),
+        support::model_execution::state_root(),
+    );
+    let report = component.health().await;
+    drop(release);
+    assert_eq!(report.status, host_runtime::HealthStatus::Ok);
+    assert_eq!(
+        report.metrics.expect("model_execution reports metrics")["model_execution_state"],
+        "ready"
+    );
+}
+
 #[tokio::test]
 async fn health_counts_an_attached_profile_owner_as_a_runnable_credential() {
     use host_runtime::model_execution::aws_profile::{GraphIdentity, RootIdentity};
@@ -758,11 +799,39 @@ async fn credential_snapshot_must_match_before_backend_spawn() {
     let fingerprint = env
         .source_claim(&key, "opencode", "anthropic", None)
         .expect("fingerprint");
-    let mut fingerprints = serde_json::Map::new();
-    fingerprints.insert(
-        "anthropic".to_owned(),
-        serde_json::Value::String(fingerprint),
-    );
+    let route_with = |claim: String| {
+        serde_json::Map::from_iter([("anthropic".to_owned(), serde_json::Value::String(claim))])
+    };
+
+    let other_claim = EnvSnapshot::capture_from(vec![(
+        OsString::from("ANTHROPIC_API_KEY"),
+        OsString::from("another-secret"),
+    )])
+    .expect("credential snapshot")
+    .source_claim(&key, "opencode", "anthropic", None)
+    .expect("fingerprint");
+    let (other_ch, other_ep) = client
+        .route_open_target_with_fingerprints(
+            "management_surface",
+            "model_execution",
+            support::model_execution::ROOT,
+            "opencode",
+            "other",
+            route_with(other_claim),
+        )
+        .await
+        .expect("a route with another key opens");
+    let refused = call(
+        &mut client,
+        other_ch,
+        other_ep,
+        "session.send",
+        send_params("prompt", None, "anthropic/model"),
+    )
+    .await;
+    assert_eq!(refused.error_code(), "harness_unavailable");
+    assert_eq!(backend.starts(), 0, "another key must reach no backend");
+
     let (good_ch, good_ep) = client
         .route_open_target_with_fingerprints(
             "management_surface",
@@ -770,7 +839,7 @@ async fn credential_snapshot_must_match_before_backend_spawn() {
             support::model_execution::ROOT,
             "opencode",
             "good",
-            fingerprints,
+            route_with(fingerprint),
         )
         .await
         .expect("credential-bound route");
@@ -788,6 +857,253 @@ async fn credential_snapshot_must_match_before_backend_spawn() {
         tokio::time::sleep(Duration::from_millis(5)).await;
     }
     assert_eq!(backend.starts(), 1);
+    drop(client);
+    host.shutdown().await.expect("host shutdown");
+}
+
+/// The answer to a route names each provider whose credentials are not the same on both sides, on the route that a
+/// harness opens first and with no model call. An empty object says that they were compared and are the same; no
+/// member says that nothing was compared.
+#[tokio::test]
+async fn a_route_answer_names_the_providers_whose_credentials_differ() {
+    let keys = |names: &[&str]| {
+        EnvSnapshot::capture_from(
+            names
+                .iter()
+                .map(|name| (OsString::from(name), OsString::from("frozen-secret"))),
+        )
+        .expect("credential snapshot")
+    };
+    let held = keys(&["ANTHROPIC_API_KEY", "OPENAI_API_KEY"]);
+    let component = |env: Option<EnvSnapshot>| {
+        let backend = ScriptedBackend::completing("out") as Arc<_>;
+        let state_root = support::model_execution::state_root();
+        match env {
+            Some(env) => {
+                ModelExecutionComponent::new_with_credentials(backend, env, None, state_root)
+            }
+            None => ModelExecutionComponent::new(backend, state_root),
+        }
+    };
+    // The harness, whether the daemon has credentials, what the route claims, and what the answer says.
+    let (own, other) = (Some(true), Some(false));
+    let cases = [
+        ("pi", true, [own, None, own], Some(serde_json::json!({}))),
+        (
+            "opencode",
+            true,
+            [other, own, None],
+            Some(serde_json::json!({
+                "anthropic": "differs", "google": "absent_on_host", "openai": "absent_on_route",
+            })),
+        ),
+        (
+            "opencode",
+            true,
+            [None; 3],
+            Some(serde_json::json!({
+                "anthropic": "absent_on_route", "openai": "absent_on_route",
+            })),
+        ),
+        (
+            "pi",
+            false,
+            [own, None, None],
+            Some(serde_json::json!({"anthropic": "absent_on_host"})),
+        ),
+        ("pi", false, [None; 3], Some(serde_json::json!({}))),
+        ("cli", true, [None; 3], None),
+    ];
+    for (index, (harness, credentialed, claimed, expected)) in cases.into_iter().enumerate() {
+        let host = start_model_execution_host(component(credentialed.then(|| held.clone()))).await;
+        let mut client = host.client().await;
+        let key: [u8; 32] = host.info.key.clone().try_into().expect("32-byte key");
+        let presenter = keys(&["ANTHROPIC_API_KEY", "GEMINI_API_KEY", "OPENAI_API_KEY"]);
+        let claims = ["anthropic", "google", "openai"]
+            .into_iter()
+            .zip(claimed)
+            .filter_map(|(provider, own)| {
+                let claim = if own? {
+                    presenter
+                        .source_claim(&key, harness, provider, None)
+                        .expect("fingerprint")
+                } else {
+                    "0".repeat(64)
+                };
+                Some((provider.to_owned(), serde_json::Value::String(claim)))
+            })
+            .collect();
+        let answer = client
+            .route_open_answer(
+                "tool_provider",
+                "context",
+                support::model_execution::ROOT,
+                harness,
+                "first",
+                claims,
+            )
+            .await
+            .expect("the route binds whatever its credentials are");
+        assert_eq!(
+            answer.get("credential_differences"),
+            expected.as_ref(),
+            "case {index}"
+        );
+        drop(client);
+        host.shutdown().await.expect("host shutdown");
+    }
+}
+
+/// A host without a credential for a provider goes by the first claim that a route of each harness makes for it. A route
+/// that claims the same is told that the host has none; any other claim differs, as from a host that has one. A route
+/// that claims none sets nothing.
+#[tokio::test]
+async fn a_host_without_a_credential_tells_two_claims_of_one_harness_apart() {
+    let held = EnvSnapshot::capture_from([(
+        OsString::from("OPENAI_API_KEY"),
+        OsString::from("frozen-secret"),
+    )])
+    .expect("credential snapshot");
+    let backend = || ScriptedBackend::completing("out") as Arc<dyn LlmExecutionBackend>;
+    let state_root = support::model_execution::state_root;
+    let (absent, differs) = (Some("absent_on_host"), Some("differs"));
+    for (host_has, component) in [
+        (
+            "nothing",
+            ModelExecutionComponent::new(backend(), state_root()),
+        ),
+        (
+            "a key for another provider",
+            ModelExecutionComponent::new_with_credentials(backend(), held, None, state_root()),
+        ),
+    ] {
+        let host = start_model_execution_host(component).await;
+        let mut client = host.client().await;
+        // What each route claims for the provider, in their order, and what it is told.
+        for (index, (harness, claimed, expected)) in [
+            ("pi", Some("1"), absent),
+            ("pi", Some("2"), differs),
+            ("pi", None, None),
+            ("pi", Some("1"), absent),
+            ("opencode", None, None),
+            ("opencode", Some("2"), absent),
+            ("opencode", Some("1"), differs),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let claims = claimed.map(|digit| ("anthropic".to_owned(), digit.repeat(64).into()));
+            let answer = client
+                .route_open_answer(
+                    "tool_provider",
+                    "context",
+                    support::model_execution::ROOT,
+                    harness,
+                    &format!("session-{index}"),
+                    claims.into_iter().collect(),
+                )
+                .await
+                .expect("the route binds whatever its credentials are");
+            assert_eq!(
+                answer["credential_differences"]["anthropic"].as_str(),
+                expected,
+                "the host has {host_has}, route {index}"
+            );
+        }
+        drop(client);
+        host.shutdown().await.expect("host shutdown");
+    }
+}
+
+/// A route that was refused leaves the place of the first claim to the next one.
+#[tokio::test]
+async fn a_refused_route_sets_no_first_claim() {
+    let backend = ScriptedBackend::completing("out") as Arc<dyn LlmExecutionBackend>;
+    let state_root = support::model_execution::state_root();
+    let host = start_model_execution_host(ModelExecutionComponent::new(backend, state_root)).await;
+    let mut client = host.client().await;
+    for (session, claimed, expected) in [
+        (REFUSED_SESSION, "1", Err("bind_rejected")),
+        ("second", "2", Ok(Some("absent_on_host"))),
+        ("third", "1", Ok(Some("differs"))),
+    ] {
+        let claim = ("anthropic".to_owned(), claimed.repeat(64).into());
+        let answer = client
+            .route_open_answer(
+                "tool_provider",
+                "context",
+                support::model_execution::ROOT,
+                "pi",
+                session,
+                [claim].into_iter().collect(),
+            )
+            .await;
+        let told = answer
+            .as_ref()
+            .map(|answer| answer["credential_differences"]["anthropic"].as_str())
+            .map_err(String::as_str);
+        assert_eq!(told, expected, "{session}");
+    }
+    drop(client);
+    host.shutdown().await.expect("host shutdown");
+}
+
+/// The answer to a `route.open` names the reason of a harness that the host has no runner for. One that is there and
+/// broken is for the call to find out, since a bind opens no runner.
+#[tokio::test]
+async fn a_route_answer_names_the_harness_without_a_runner_and_no_broken_one() {
+    struct BrokenOpenCodeAndNoPi;
+    impl LlmExecutionBackend for BrokenOpenCodeAndNoPi {
+        fn execute(
+            &self,
+            _request: BackendRequest,
+            _events: EventSink,
+            _cancel: CancellationToken,
+        ) -> BackendFuture {
+            unreachable!("a bind runs no model")
+        }
+        fn unavailable_reason(&self, _harness: Harness) -> Option<&'static str> {
+            Some("closure_incomplete")
+        }
+        fn missing_runner(&self, harness: Harness) -> Option<RunnerQuestion> {
+            if harness != Harness::Pi {
+                return None;
+            }
+            Some(Box::new(|| Some("descriptor_absent")))
+        }
+    }
+    let host = start_model_execution_host(ModelExecutionComponent::new(
+        Arc::new(BrokenOpenCodeAndNoPi),
+        support::model_execution::state_root(),
+    ))
+    .await;
+    let mut client = host.client().await;
+    for (harness, expected) in [
+        ("pi", Some("descriptor_absent")),
+        ("opencode", None),
+        ("cli", None),
+    ] {
+        let (kind, module) = ("tool_provider", "context");
+        let root = support::model_execution::ROOT;
+        let answer = if expected.is_some() {
+            client
+                .route_open_without_runner(kind, module, root, harness)
+                .await
+        } else {
+            let none = serde_json::Map::new();
+            client
+                .route_open_answer(kind, module, root, harness, "first", none)
+                .await
+        };
+        let answer = answer.expect("the route binds without a runner too");
+        assert_eq!(
+            answer
+                .get("harness_unavailable")
+                .and_then(serde_json::Value::as_str),
+            expected,
+            "{harness}"
+        );
+    }
     drop(client);
     host.shutdown().await.expect("host shutdown");
 }

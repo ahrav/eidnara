@@ -1,4 +1,5 @@
 import hostRelease from "../../../../../release/host-release.json";
+import { FAILING_REASONS, NON_FAILING_REASONS } from "./daemon-reasons";
 
 /**
  * The literal unions of `release/host-release.json`, written out once so a
@@ -25,6 +26,7 @@ export const DAEMON_STATES = [
 export const CHECK_IDS = [
     "artifact.bootstrap",
     "artifact.current_generation",
+    "artifact.harness_copy",
     "artifact.input_qualification",
     "artifact.native_payload",
     "compatibility.control",
@@ -73,61 +75,7 @@ export const REMEDIATIONS = [
     "wait_and_retry",
 ] as const;
 
-/** `cli.reasons.failing_by_precedence[].id`, in precedence order */
-export const FAILING_REASONS = [
-    "internal_error",
-    "no_data_dir",
-    "data_dir_too_long",
-    "data_dir_insecure",
-    "unsupported_filesystem",
-    "unsupported_platform",
-    "unsupported_install_layout",
-    "unsupported_state_schema",
-    "native_payload_invalid",
-    "native_payload_missing",
-    "insufficient_storage",
-    "native_probe_unavailable",
-    "wedged",
-    "publication_invalid",
-    "publication_stale",
-    "publication_missing",
-    "authentication_failed",
-    "connections_full",
-    "unsupported_proof_version",
-    "incompatible_control",
-    "incompatible_daemon",
-    "incompatible_module",
-    "incompatible_epochs",
-    "shutdown_timeout",
-    "startup_timeout",
-    "lifecycle_busy",
-    "storage_unavailable",
-    "kernel_unavailable",
-    "kernel_ingestion_fail_closed",
-    "storage_starting",
-    "kernel_starting",
-    "local_embeddings_degraded",
-    "local_embeddings_starting",
-    "harness_unavailable",
-    "stopping",
-    "starting",
-    "not_running",
-] as const;
-
-/** `cli.reasons.non_failing` */
-export const NON_FAILING_REASONS = [
-    "already_running",
-    "already_stopped",
-    "healthy",
-    "host_status_unobserved",
-    "kernel_capacity_warn",
-    "kernel_commit_refused_for_storage",
-    "kernel_lagging",
-    "no_required_consumer",
-    "started",
-    "stopped",
-    "local_embeddings_unsupported",
-] as const;
+export { FAILING_REASONS, NON_FAILING_REASONS };
 
 /** `cli.readiness_states.transport` */
 export const TRANSPORT_READINESS_STATES = ["ready", "starting", "unavailable"] as const;

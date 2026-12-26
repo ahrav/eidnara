@@ -12,13 +12,15 @@ import {
 } from "node:fs";
 import os, { tmpdir } from "node:os";
 import { join } from "node:path";
-
 import { loadPluginConfigDetailed } from "@eidnara/opencode/config";
 import { EidnaraConfigSchema } from "@eidnara/opencode/config/schema/eidnara";
+import { shownSettings } from "@eidnara/opencode/config/schema/shown-settings";
 import * as hostLifecycle from "@eidnara/opencode/shared/host-lifecycle";
+import { plain } from "@eidnara/opencode/testing/plain";
 import { loadPiConfig } from "@eidnara/pi/config";
 import { parse as parseJsonc } from "comment-json";
 import productionInputs from "../../../../release/production-inputs.lock.json";
+import { NO_SETTINGS } from "../lib/configuration-tier";
 import type { PiDiagnosticReport } from "../lib/diagnostics-pi";
 import { installedPiPackage, PI_MINIMUM_VERSION } from "../lib/pi-helpers";
 import type { PromptIO, PromptSpinner, SelectOption } from "../lib/prompts";
@@ -821,6 +823,10 @@ describe("Pi doctor", () => {
         const agentDir = setEnv(root, cwd);
         writeHealthyFiles(agentDir, cwd);
         writeFileSync(
+            join(root, ".config", "eidnara", "eidnara.jsonc"),
+            JSON.stringify({ history_summarizer: { model: "anthropic/claude-haiku-4-5" } }),
+        );
+        writeFileSync(
             join(tmpdir(), "eidnara.log"),
             `token=abc123\nUser path ${root}/secret with sk-12345678901234567890\n`,
         );
@@ -831,8 +837,14 @@ describe("Pi doctor", () => {
             logged.push(...args);
         };
         const prompts = new MockPrompts({
-            texts: ["Bug title", `Failure in ${root}`],
+            texts: ["# Bug title", `Failure in ${os.homedir()}/notes`],
+            // A report on all sessions, which can tell of the summarizer.
+            confirms: [true],
         });
+        const failed = {
+            model_chain_digest: "0a".repeat(32),
+            models: [{ position: 1, cause: "refused" }],
+        };
         const diagnosticReport: PiDiagnosticReport = {
             timestamp: "2026-04-28T12:34:56.000Z",
             platform: "darwin",
@@ -856,11 +868,13 @@ describe("Pi doctor", () => {
             userConfig: {
                 path: join(root, ".config", "eidnara", "eidnara.jsonc"),
                 exists: true,
+                shown: NO_SETTINGS,
                 flags: { enabled: true },
             },
             projectConfig: {
                 path: join(cwd, ".eidnara", "eidnara.jsonc"),
                 exists: true,
+                shown: NO_SETTINGS,
                 flags: { enabled: true },
             },
             loadedConfigPaths: ["<HOME>/.config/eidnara/eidnara.jsonc"],
@@ -888,6 +902,12 @@ describe("Pi doctor", () => {
             const code = await runDoctor({
                 ...options,
                 issue: true,
+                daemonStorage: async () => ({
+                    status: "fail",
+                    reason: "storage_unavailable",
+                    message: "",
+                    summarizerFailures: { pi: failed },
+                }),
                 deps: {
                     ...options.deps,
                     collectDiagnostics: async () => diagnosticReport,
@@ -912,10 +932,15 @@ describe("Pi doctor", () => {
         expect(existsSync(reportPath)).toBe(true);
         const report = readFileSync(reportPath, "utf-8");
         expect(report).toContain("[pi] Bug title");
-        expect(report).toContain("<HOME>");
-        expect(report).not.toContain(root);
-        expect(report).not.toContain("abc123");
-        expect(report).not.toContain("sk-12345678901234567890");
+        expect(report).toContain("Failure in ~/notes");
+        for (const text of [root, "abc123", ["sk-", "12345678901234567890"].join("")])
+            expect(report).not.toContain(text);
+        expect(report).toContain("- storage: fail (storage_unavailable)\n");
+        expect(report).toContain("- model 1 of the summarizer: anthropic, claude-haiku-4-5\n");
+        expect(report).toContain("- last failed summary, model 1: refused\n");
+        expect(report).toContain(
+            "- that summary had other models than the configuration has now\n",
+        );
     });
 
     it("filters the log to a lone discovered session without showing the picker", async () => {
@@ -957,11 +982,13 @@ describe("Pi doctor", () => {
             userConfig: {
                 path: join(root, ".config", "eidnara", "eidnara.jsonc"),
                 exists: true,
+                shown: NO_SETTINGS,
                 flags: {},
             },
             projectConfig: {
                 path: join(cwd, ".eidnara", "eidnara.jsonc"),
                 exists: true,
+                shown: NO_SETTINGS,
                 flags: {},
             },
             loadedConfigPaths: [],
@@ -995,8 +1022,8 @@ describe("Pi doctor", () => {
         }
 
         const report = readFileSync(join(cwd, "eidnara-pi-issue-20260428-123456.md"), "utf-8");
-        expect(report).toContain("line from the only session");
-        expect(report).not.toContain("line from an older session");
+        expect(report).toContain("- lines read from its end: 2\n");
+        expect(report).toContain("- 1 lines of free text, ");
     });
 
     it.each([
@@ -1042,11 +1069,13 @@ describe("Pi doctor", () => {
             userConfig: {
                 path: join(root, ".config", "eidnara", "eidnara.jsonc"),
                 exists: true,
+                shown: NO_SETTINGS,
                 flags: {},
             },
             projectConfig: {
                 path: join(cwd, ".eidnara", "eidnara.jsonc"),
                 exists: true,
+                shown: NO_SETTINGS,
                 flags: {},
             },
             loadedConfigPaths: [],
@@ -1074,9 +1103,8 @@ describe("Pi doctor", () => {
         }
 
         const report = readFileSync(join(cwd, "eidnara-pi-issue-20260428-123456.md"), "utf-8");
-        expect(report).not.toContain("tagged line");
-        expect(report).not.toContain("untagged startup line");
-        expect(report).toContain("<no log output>");
+        expect(report).toContain("- lines read from its end: 2\n");
+        expect(report).toContain("- 0 lines of free text, ");
     });
 
     it("collects diagnostics from the selected session's directory when it differs from cwd", async () => {
@@ -1117,12 +1145,14 @@ describe("Pi doctor", () => {
             userConfig: {
                 path: join(root, ".config", "eidnara", "eidnara.jsonc"),
                 exists: true,
+                shown: NO_SETTINGS,
                 flags: {},
             },
             projectConfig: {
                 path: join(directory, ".eidnara", "eidnara.jsonc"),
                 exists: true,
-                flags: { marker: directory === cwd ? "from-cwd" : "from-other-project" },
+                shown: shownSettings({ protected_tags: directory === cwd ? 7 : 8 }),
+                flags: {},
             },
             loadedConfigPaths: [],
             loadWarnings: [],
@@ -1167,8 +1197,7 @@ describe("Pi doctor", () => {
 
         expect(collected).toEqual([cwd, otherProject]);
         const report = readFileSync(join(cwd, "eidnara-pi-issue-20260428-123456.md"), "utf-8");
-        expect(report).toContain("from-other-project");
-        expect(report).not.toContain("from-cwd");
+        expect(report).toContain("## Project configuration\n- `protected_tags`: 8\n");
     });
 
     it("keeps the cwd report for a session labelled with a raw slug and sanitizes the spinner line", async () => {
@@ -1213,6 +1242,7 @@ describe("Pi doctor", () => {
             projectConfig: {
                 path: join(directory, ".eidnara", "eidnara.jsonc"),
                 exists: true,
+                shown: NO_SETTINGS,
                 flags: {},
             },
             loadedConfigPaths: [],
@@ -1316,6 +1346,7 @@ describe("Pi doctor", () => {
             projectConfig: {
                 path: join(cwd, ".eidnara", "eidnara.jsonc"),
                 exists: true,
+                shown: NO_SETTINGS,
                 flags: {},
             },
             loadedConfigPaths: [],
@@ -1364,12 +1395,12 @@ describe("Pi doctor", () => {
         const cwd = makeTempRoot("eidnara-pi-doctor-cwd-");
         const agentDir = setEnv(root, cwd);
         writeHealthyFiles(agentDir, cwd);
-        const ghCalls: Array<{ command: string; args: readonly string[] }> = [];
+        const ghCalls: Array<{ command: string; args: readonly string[]; input: unknown }> = [];
         const probes: string[][] = [];
         const originalConsoleLog = console.log;
         console.log = () => {};
         const prompts = new MockPrompts({
-            texts: [`Crash in ${root}/private token=abc123`, "Description"],
+            texts: [`Crash in ${join(os.homedir(), "private")} token=abc123`, "Description"],
             confirms: [false, true],
         });
         const diagnosticReport: PiDiagnosticReport = {
@@ -1395,11 +1426,13 @@ describe("Pi doctor", () => {
             userConfig: {
                 path: join(root, ".config", "eidnara", "eidnara.jsonc"),
                 exists: true,
+                shown: NO_SETTINGS,
                 flags: {},
             },
             projectConfig: {
                 path: join(cwd, ".eidnara", "eidnara.jsonc"),
                 exists: true,
+                shown: NO_SETTINGS,
                 flags: {},
             },
             loadedConfigPaths: [],
@@ -1426,8 +1459,12 @@ describe("Pi doctor", () => {
                         probes.push([...args]);
                         return "";
                     }) as never,
-                    spawnSync: ((command: string, args: readonly string[]) => {
-                        ghCalls.push({ command, args });
+                    spawnSync: ((
+                        command: string,
+                        args: readonly string[],
+                        { input }: { input?: unknown },
+                    ) => {
+                        ghCalls.push({ command, args, input });
                         return { status: 0, stdout: "https://github.com/x/1", stderr: "" };
                     }) as never,
                 },
@@ -1448,18 +1485,167 @@ describe("Pi doctor", () => {
         ]);
         const titleArg = ghCalls[0]?.args[ghCalls[0].args.indexOf("--title") + 1] ?? "";
         expect(titleArg).toStartWith("[pi] Crash in ");
-        expect(titleArg).not.toContain(root);
+        expect(titleArg).not.toContain(os.homedir());
         expect(titleArg).not.toContain("abc123");
         const question = prompts.asked.at(-1);
         expect(question?.defaultYes).toBe(false);
         expect(question?.message).toContain("as a public issue on GitHub under your name.");
-        expect(question?.message).toContain("you may not be able to delete it yourself.");
-        // The file that the question names is the one that is posted, and it is masked.
-        const report = String(ghCalls[0]?.args.at(-1));
-        expect(question?.message).toContain(`the report at ${report} as`);
+        expect(question?.message).toContain(
+            "You may not be able to delete it yourself. Read the report. Eidnara hides what looks like a secret and cannot know all of them.",
+        );
+        // What the file holds that the question names is what is posted, and it is masked.
+        const [, report = ""] = question?.message.match(/the report at (.+?) as a public/) ?? [];
         const body = readFileSync(report, "utf-8");
+        expect(ghCalls[0]?.args.slice(-2)).toEqual(["--body-file", "-"]);
+        expect(String(ghCalls[0]?.input)).toBe(body);
         expect(body).toContain("[pi] Crash in ");
         expect(body).not.toContain("abc123");
+    });
+
+    it("posts the title that the file holds, and prints no other for a post by hand", async () => {
+        const root = makeTempRoot();
+        const cwd = makeTempRoot("eidnara-pi-doctor-cwd-");
+        writeHealthyFiles(setEnv(root, cwd), cwd);
+        const EDITED = "## Title\nCrash & more\n\n## Description\nIt stops\n";
+        const calls: { readonly title: string | undefined; readonly input: string }[] = [];
+        const printed: string[] = [];
+        const originalConsoleLog = console.log;
+        console.log = (text: unknown) => void printed.push(String(text));
+        /** `answers` holds the answer to each question, and what the user writes into the file ahead of it. */
+        const run = async (
+            status: number | undefined,
+            answers: { readonly write?: string; readonly yes: boolean }[],
+        ) => {
+            printed.length = 0;
+            calls.length = 0;
+            const prompts = new MockPrompts({ texts: ["Crash at redwing", "It stops"] });
+            prompts.confirm = async (message) => {
+                const [, report] = message.match(/the report at (.+?) as a public/) ?? [];
+                if (report === undefined) return false;
+                const answer = answers.shift();
+                if (answer?.write !== undefined) writeFileSync(report, answer.write);
+                return answer?.yes ?? false;
+            };
+            const { deps, ...options } = baseOptions(root, cwd, prompts);
+            const code = await runDoctor({
+                ...options,
+                issue: true,
+                deps: {
+                    ...deps,
+                    reportDirectory: () => makeTempRoot(),
+                    ...(status === undefined ? {} : { execFileSync: (() => "") as never }),
+                    spawnSync: ((
+                        _command: string,
+                        args: readonly string[],
+                        { input }: { input?: unknown },
+                    ) => {
+                        calls.push({
+                            title: args[args.indexOf("--title") + 1],
+                            input: String(input),
+                        });
+                        return { status, stdout: "", stderr: "" };
+                    }) as never,
+                },
+            });
+            expect([code, answers]).toEqual([0, []]);
+            return printed.join("\n");
+        };
+        try {
+            const twice = () => [{ write: EDITED, yes: true }, { yes: true }];
+            const posted = { title: "Crash & more", input: EDITED };
+            expect(await run(0, twice())).toBe("");
+            expect(calls).toEqual([posted]);
+            // `gh` fails, or the user changes the file and says no.
+            expect(`${await run(1, twice())}\n`).toBe(EDITED);
+            expect(calls).toEqual([posted]);
+            expect(`${await run(0, [{ write: EDITED, yes: false }])}\n`).toBe(EDITED);
+            expect(calls).toEqual([]);
+            // Where there is no `gh`, nobody was asked about the file.
+            expect(await run(undefined, [])).toStartWith("## Title\n[pi] Crash at redwing\n");
+            expect(await run(0, [{ yes: true }])).toBe("");
+            expect(calls[0]?.title).toBe("[pi] Crash at redwing");
+        } finally {
+            console.log = originalConsoleLog;
+        }
+    });
+
+    it("tells of the checkout of the selected session in each part of the report", async () => {
+        const root = makeTempRoot();
+        const cwd = makeTempRoot("eidnara-pi-doctor-cwd-");
+        const other = makeTempRoot("eidnara-pi-doctor-other-");
+        const agentDir = setEnv(root, cwd);
+        writeHealthyFiles(agentDir, cwd);
+        writeFileSync(
+            join(root, ".config", "eidnara", "eidnara.jsonc"),
+            JSON.stringify({
+                history_summarizer: { model: "anthropic/claude-haiku-4-5" },
+                host: { connection_file: join(root, "connection.json") },
+            }),
+        );
+        // The selected session began below the root of its checkout, whose configuration does not load.
+        const below = join(other, "packages", "one");
+        mkdirSync(join(other, ".git"));
+        mkdirSync(below, { recursive: true });
+        mkdirSync(join(other, ".eidnara"));
+        writeFileSync(
+            join(other, ".eidnara", "eidnara.jsonc"),
+            plain(`{"acme_key¦":1,"protected_tags":8}`),
+        );
+        for (const [name, directory] of [
+            ["a_mine", cwd],
+            ["b_other", below],
+        ] as const) {
+            const sessions = join(agentDir, "sessions", `--${name}--`);
+            mkdirSync(sessions, { recursive: true });
+            writeFileSync(
+                join(sessions, `2026-04-28T12-00-00-000Z_${name}.jsonl`),
+                `${JSON.stringify({ type: "session", id: name, cwd: directory })}\n`,
+            );
+        }
+        const originalConsoleLog = console.log;
+        console.log = () => {};
+        let observed = 0;
+        const reportOn = async (id: string) => {
+            const prompts = new MockPrompts({ texts: ["Title", `In ${cwd} and ${below}`] });
+            prompts.selectOne = async (_message, choices) =>
+                choices.find(({ label, value }) => value.includes(id) || label.includes(id))
+                    ?.value ?? "no such session";
+            const { deps, ...options } = baseOptions(root, cwd, prompts);
+            expect(
+                await runDoctor({
+                    ...options,
+                    deps: { ...deps, reportDirectory: () => makeTempRoot() },
+                    issue: true,
+                    daemonStorage: async () => {
+                        observed += 1;
+                        return { status: "pass", reason: "healthy", message: "" };
+                    },
+                }),
+            ).toBe(0);
+            const path = prompts.messages.join("\n").match(/Report written to (.+)/)?.[1] ?? "";
+            return readFileSync(path, "utf-8");
+        };
+        try {
+            const mine = await reportOn("mine");
+            expect(mine).toContain("## Project configuration\n- `enabled`: true\n");
+            expect(mine).toContain(
+                "## Daemon\n- storage: info\n- model 1 of the summarizer: anthropic, claude-haiku-4-5\n",
+            );
+            expect(observed).toBe(0);
+
+            const others = await reportOn("other");
+            expect(others).toContain(
+                "## Project configuration\n- `protected_tags`: 8\n- keys that the schema does not know: 1\n",
+            );
+            expect(others).toContain(
+                "## Daemon\n- storage: pass (healthy)\n- models of the summarizer: the configuration cannot be read\n",
+            );
+            expect(observed).toBe(1);
+            // Where the report was asked for is hidden as well.
+            expect(others).toContain("In [project] and [project 2]/packages/one\n");
+        } finally {
+            console.log = originalConsoleLog;
+        }
     });
 
     it("reports user-level Pi paths as unavailable without a home and still checks the project", async () => {
@@ -1614,7 +1800,7 @@ describe("Pi doctor", () => {
             });
         };
         const need = productionInputs.harness_runtimes.node;
-        const lost = "A daemon that this Pi starts folds no history of Pi sessions.";
+        const lost = "Without a copy from before the daemon folds no history of Pi sessions.";
 
         const same = await run(need);
         expect(same.output).toContain(
@@ -1626,9 +1812,7 @@ describe("Pi doctor", () => {
         const warning =
             `WARN Pi runs on Node.js 22.19.0, and the daemon's own Pi calls need Node.js ${need} from nodejs.org. ${lost} ` +
             `Let Pi's launcher run Node.js ${need} (where it finds node on PATH, put that one first)`;
-        expect(other.output).toContain(
-            `${warning}, close every harness, run \`eidnara daemon stop\`, and start Pi first.\n`,
-        );
+        expect(other.output).toContain(`${warning}, and open Pi again.\n`);
         expect(other.code).toBe(same.code);
 
         writeFileSync(

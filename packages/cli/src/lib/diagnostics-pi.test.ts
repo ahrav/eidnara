@@ -3,6 +3,7 @@ import { execFileSync } from "node:child_process";
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir, userInfo } from "node:os";
 import { join } from "node:path";
+import { NO_SETTINGS } from "./configuration-tier";
 import {
     collectDiagnostics,
     type PiDiagnosticReport,
@@ -379,9 +380,10 @@ describe("renderDiagnosticsMarkdown", () => {
                 path: "/x/u.jsonc",
                 exists: true,
                 parseError: "bad\n## Log (last",
+                shown: NO_SETTINGS,
                 flags: {},
             },
-            projectConfig: { path: "/x/p.jsonc", exists: false, flags: {} },
+            projectConfig: { path: "/x/p.jsonc", exists: false, shown: NO_SETTINGS, flags: {} },
             loadedConfigPaths: [],
             loadWarnings: ["model key\n## Log (last\nunknown", "lone\r## Log (last"],
             conflicts: { knownConflicts: [], otherPiExtensions: [] },
@@ -420,8 +422,8 @@ describe("renderDiagnosticsMarkdown", () => {
                 packages: [],
             },
             configPaths: { agentDir: "/x", userConfig: "/x/u.jsonc", projectConfig: "/x/p.jsonc" },
-            userConfig: { path: "/x/u.jsonc", exists: false, flags: {} },
-            projectConfig: { path: "/x/p.jsonc", exists: false, flags: {} },
+            userConfig: { path: "/x/u.jsonc", exists: false, shown: NO_SETTINGS, flags: {} },
+            projectConfig: { path: "/x/p.jsonc", exists: false, shown: NO_SETTINGS, flags: {} },
             loadedConfigPaths: [],
             loadWarnings: [],
             conflicts: { knownConflicts: [], otherPiExtensions: [] },

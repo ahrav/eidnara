@@ -1,4 +1,5 @@
 import { describe, expect, setSystemTime, test } from "bun:test";
+import { HostCallError } from "../../shared/host-client/errors";
 import { KernelClient } from "../../shared/kernel-client";
 import { MemoryInputError, renderAntiMemoryContent } from "../../shared/kernel-client/anti-memory";
 import { FakeKernel, FakeKernelTransport } from "../../shared/kernel-client-testing/fake-kernel";
@@ -115,6 +116,46 @@ describe("executeEidnaraMemory", () => {
         expect(kernel.liveRows()).toHaveLength(1);
     });
 
+    test("a redelivered archive whose receipt check is refused does not call the memory missing", async () => {
+        const { kernel, transport, client } = harness();
+        kernel.seedDecision({ object_id: "mem_a", decision_kind: "NAMING", summary: "A." });
+        const archive = (objectId: string, call: string) =>
+            run(client, "archive", { objectId }, call);
+        expect(JSON.parse(await archive("mem_a", "call-archive"))).toMatchObject({
+            outcome: "applied",
+        });
+        // A route whose memory is off serves no row and refuses the commit ahead of the receipt lookup. Where the
+        // check's first send is lost, the client gives that refusal of its reissue as an unknown outcome. Neither
+        // answer tells of the target.
+        const send = transport.call.bind(transport);
+        let lose = false;
+        transport.call = async (args) => {
+            if (lose && args.method === "kernel.commit") {
+                lose = false;
+                throw new HostCallError("outcome_unknown", "dropped", "connection_dropped");
+            }
+            return send(args);
+        };
+        for (const [lost, key] of [
+            [false, "invalid:admission_policy"],
+            [true, "unavailable:outcome_unknown"],
+        ] as const) {
+            lose = lost;
+            kernel.nextCommitState = { kind: "invalid", reason: "admission_policy" };
+            expect(await archive("mem_a", "call-archive")).toBe(
+                `Error: The daemon did not answer whether mem_a is there or was archived by an earlier delivery of this call (${key}).`,
+            );
+            expect<unknown>([lose, kernel.nextCommitState]).toEqual([false, null]);
+        }
+        // With the check answered the same delivery replays, and a memory that never was is missing.
+        expect(JSON.parse(await archive("mem_a", "call-archive"))).toMatchObject({
+            outcome: "already applied",
+        });
+        await expect(archive("mem_never", "call-other")).rejects.toThrow(
+            "memory not found or not visible from this project: mem_never",
+        );
+    });
+
     test("a redelivered merge lists every retired target alongside the survivor", async () => {
         const { kernel, client } = harness();
         kernel.seedDecision({ object_id: "mem_a", decision_kind: "NAMING", summary: "A." });
@@ -139,6 +180,70 @@ describe("executeEidnaraMemory", () => {
             objects: first.objects,
         });
         expect(kernel.liveRows()).toHaveLength(1);
+    });
+
+    test("a redelivered write whose stored text is masked names the memory that it wrote", async () => {
+        const secret = ["passphrase", ": ", "'blue horse nine'"].join("");
+        const masked = ["passphrase", ": ", "<PASSPHRASE_REDACTED>"].join("");
+        const cases: {
+            action: "revise" | "merge";
+            targets: string[];
+            args: EidnaraMemoryArgs;
+        }[] = [
+            // The request states the text, so the comparison with the stored row declines.
+            {
+                action: "revise",
+                targets: ["mem_a"],
+                args: { objectId: "mem_a", content: secret },
+            },
+            // The request inherits the masked text, so the digest of the rebuilt request declines.
+            {
+                action: "revise",
+                targets: ["mem_a"],
+                args: { objectId: "mem_a", reason: "clarified" },
+            },
+            {
+                action: "merge",
+                targets: ["mem_a", "mem_b"],
+                args: { objectIds: ["mem_a", "mem_b"], category: "NAMING", content: secret },
+            },
+        ];
+        for (const { action, targets, args } of cases) {
+            const { kernel, client } = harness();
+            for (const objectId of targets) {
+                kernel.seedDecision({
+                    object_id: objectId,
+                    decision_kind: "NAMING",
+                    summary: secret,
+                });
+            }
+            const first = JSON.parse(await run(client, action, args, "call-masked")) as CommitReply;
+            expect(first.outcome).toBe("applied");
+            const stored = kernel.objects.get(first.objectId)?.decision;
+            if (!stored) throw new Error("the write stored no decision");
+            stored.payload = { ...stored.payload, summary: masked };
+            await expect(run(client, action, args, "call-masked")).rejects.toThrow(
+                `memory not found or not visible from this project: ${targets.join(", ")}. A call with this tool-call id has already written ${first.objectId}.`,
+            );
+            expect(kernel.liveRows()).toHaveLength(1);
+        }
+    });
+
+    test("a refusal names no earlier write where a target is still served", async () => {
+        const { kernel, client } = harness();
+        for (const objectId of ["mem_a", "mem_b"]) {
+            kernel.seedDecision({
+                object_id: objectId,
+                decision_kind: "NAMING",
+                summary: objectId,
+            });
+        }
+        await run(client, "revise", { objectId: "mem_a", content: "A2." }, "call-spent");
+        const merge = { objectIds: ["mem_a", "mem_b"], category: "NAMING", content: "A and B." };
+        const refused = await run(client, "merge", merge, "call-spent").catch(
+            (error: Error) => error.message,
+        );
+        expect(refused).toBe("memory not found or not visible from this project: mem_a");
     });
 
     test("a first row whose bounded view still overflows is bounded until it fits the response budget", async () => {
@@ -252,6 +357,30 @@ describe("executeEidnaraMemory", () => {
         }
     });
 
+    test("a create with a generated expiry whose stored text is masked names the memory that it wrote", async () => {
+        const { kernel, client } = harness();
+        const args: EidnaraMemoryArgs = { category: "REJECTED_APPROACH", antiMemory: ANTI_MEMORY };
+        try {
+            setSystemTime(new Date("2026-01-01T12:00:00Z"));
+            const first = JSON.parse(
+                await run(client, "create", args, "call-anti-masked"),
+            ) as CommitReply;
+            const stored = kernel.objects.get(first.objectId)?.decision;
+            if (!stored) throw new Error("the write stored no decision");
+            stored.payload = {
+                ...stored.payload,
+                summary: stored.payload.summary.replace("Redis", "<PASSPHRASE_REDACTED>"),
+            };
+            setSystemTime(new Date("2026-01-03T12:00:00Z"));
+            expect(await run(client, "create", args, "call-anti-masked")).toStartWith(
+                `Error: The operation key was reused with a different request digest. A call with this tool-call id has already written ${first.objectId}.`,
+            );
+            expect(kernel.liveRows()).toHaveLength(1);
+        } finally {
+            setSystemTime();
+        }
+    });
+
     test("a null reason on revise inherits the predecessor's rationale", async () => {
         const { kernel, client } = harness();
         kernel.seedDecision({
@@ -334,7 +463,9 @@ describe("executeEidnaraMemory", () => {
             { category: "REJECTED_APPROACH", antiMemory: ANTI_MEMORY, reason: "same" },
             "call-shared-identity",
         );
-        expect(text).toBe("Error: The operation key was reused with a different request digest.");
+        expect(text).toStartWith(
+            `Error: The operation key was reused with a different request digest. A call with this tool-call id has already written ${revised.objectId}.`,
+        );
         expect(kernel.liveRows()).toHaveLength(1);
     });
 

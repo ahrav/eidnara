@@ -1,6 +1,7 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import { ConnectionFileError } from "../host-client/connection-file";
 import { HostCallError } from "../host-client/errors";
+import * as logger from "../logger";
 import {
     ConnectionIdentityChangedError,
     type DecisionSpecInput,
@@ -278,6 +279,33 @@ describe("KernelClient transport mapping", () => {
         expect(JSON.stringify(bodies[0])).toBe(JSON.stringify(bodies[1]));
     });
 
+    test("an admission_policy refusal settles a first send and leaves a reissued write outcome_unknown", async () => {
+        // A route whose memory is off refuses ahead of the receipt lookup, so a refusal behind an ambiguous send says nothing of that send.
+        const refused = { state: { kind: "invalid", reason: "admission_policy" } };
+        // A `not_found` comes from inside the commit's transaction, behind the receipt lookup, so behind a reissue it
+        // still settles the write. A busy store and a conflict behind a reissue are returned as they came, as before.
+        const missing = { state: { kind: "invalid", reason: "not_found" } };
+        const busy = { state: { kind: "unavailable", reason: "store_busy" } };
+        const advanced = { state: { kind: "conflict", reason: "known_as_of_advanced" } };
+        const lost = () => new HostCallError("outcome_unknown", "dropped", "connection_dropped");
+        const unbound = new HostCallError("terminal", "no binding", "route_unbound");
+        const unknown = { kind: "unavailable", reason: "outcome_unknown" };
+        for (const [replies, state] of [
+            [[refused], refused.state],
+            [[unbound, refused], refused.state],
+            [[lost(), refused], unknown],
+            [[lost(), unbound, refused], unknown],
+            [[lost(), missing], missing.state],
+            [[lost(), busy], busy.state],
+            [[lost(), advanced], advanced.state],
+        ] as const) {
+            const transport = new FakeTransport().queue(...replies);
+            const result = await client(transport).create(spec, intent);
+            expect(result.state).toEqual(state as typeof result.state);
+            expect(transport.bodies("kernel.commit")).toHaveLength(replies.length);
+        }
+    });
+
     test("an already-expired deadline is cancelled before any transport call", async () => {
         const transport = new FakeTransport().queue(commitReply(5, false, "decision-object-1"));
         const result = await client(transport).create(spec, { ...intent, deadlineMs: 0 });
@@ -475,6 +503,25 @@ describe("KernelClient transport mapping", () => {
             const transport = new FakeTransport().queue(error);
             const result = await client(transport).read({ surface: "auto_inject" });
             expect(result.state).toEqual({ kind: "invalid", reason: "internal" });
+        }
+    });
+
+    test("the log line of an internal fault shows the daemon's answer with its secrets masked", async () => {
+        const made = ["made", "up", "value"].join("-");
+        const assignment = ["password", "=", made].join("");
+        const warn = spyOn(logger.sessionLog, "warn").mockImplementation(() => {});
+        try {
+            const transport = new FakeTransport().queue(
+                new HostCallError("terminal", `refused, ${assignment}`, "bad_request"),
+            );
+            await client(transport).read({ surface: "auto_inject" });
+            expect(warn.mock.calls.length).toBe(1);
+            const [session, line] = warn.mock.calls[0];
+            expect(session).toBe(SESSION);
+            expect(line).toContain("(terminal/bad_request): refused, ");
+            expect(line).not.toContain(made);
+        } finally {
+            warn.mockRestore();
         }
     });
 
