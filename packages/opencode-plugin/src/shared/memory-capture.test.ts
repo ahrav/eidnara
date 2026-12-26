@@ -107,8 +107,8 @@ describe("memory capture checkpoint", () => {
         ]);
     });
 
-    it("leaves out a text or a fragment of U+0085 and blanks alone, which the daemon refuses as empty", () => {
-        for (const text of ["\u0085", " \u0085\n"])
+    it("leaves out a text or a fragment of characters alone that the daemon's trim or JavaScript's takes", () => {
+        for (const text of ["\u0085", " \u0085\n", "\u0085\ufeff"])
             expect([...captureFragments({ ...message, text })]).toEqual([]);
         const long = `${"x".repeat(16 * 1024)}\u0085 `;
         expect([...captureFragments({ ...message, text: long })].map(({ text }) => text)).toEqual([

@@ -25,7 +25,8 @@ const BATCH_BYTES = 64 * 1024;
 const BATCH_MESSAGES = 32;
 const ACK_CACHE_ENTRIES = 8192;
 
-/** Whether the daemon reads `text` as empty: its `trim` takes U+0085, which JavaScript's keeps. */
+/** Whether each character of `text` is one that the daemon's `trim` or JavaScript's takes. U+0085
+ * is the daemon's alone, which refuses a text that its own `trim` empties; U+FEFF is JavaScript's. */
 const blank = (text: string) => !/[^\s\u0085]/.test(text);
 
 /** The start of a character at `at`, else the nearest one before it, or behind it for `step` 1. */
