@@ -491,7 +491,7 @@ async fn a_refused_text_typed_behind_an_outage_holds_back_no_text_that_waited_th
 }
 
 /// The three texts of pair 1 again, where the daemon is started behind every second request, as a daemon is that a
-/// user starts again when memory does not come.
+/// user starts again when memory does not come, and behind every third.
 #[tokio::test]
 async fn a_text_the_provider_refuses_by_a_status_holds_back_no_other_text_across_starts() {
     if ran_in_a_child(
@@ -499,22 +499,24 @@ async fn a_text_the_provider_refuses_by_a_status_holds_back_no_other_text_across
     ) {
         return;
     }
-    let run = Run {
-        starts_every: Some(2),
-        drains: 24,
-        ..Run::default()
-    };
-    let cost = drained_against(refuses_the_second, run).await;
-    print_cost(
-        "a start of the daemon behind every second request, 24 drains:",
-        &cost,
-    );
-    assert_eq!(
-        [cost.stored[0], cost.stored[2]],
-        [1, 1],
-        "the first and the third text are stored behind {} calls:\n{}",
-        cost.calls,
-        cost.table
+    let mut held = Vec::new();
+    for every in [3, 2] {
+        let run = Run {
+            starts_every: Some(every),
+            drains: 24,
+            ..Run::default()
+        };
+        let cost = drained_against(refuses_the_second, run).await;
+        let title = format!("a start of the daemon behind every {every} requests, 24 drains:");
+        print_cost(&title, &cost);
+        if [cost.stored[0], cost.stored[2]] != [1, 1] {
+            held.push(format!("{title} stored {:?}\n{}", cost.stored, cost.table));
+        }
+    }
+    assert!(
+        held.is_empty(),
+        "the first and the third text are stored:\n{}",
+        held.join("\n")
     );
 }
 
@@ -603,6 +605,43 @@ async fn a_refused_text_with_one_recorded_failure_holds_back_no_text_behind_it()
     );
 }
 
+/// The three texts of pair 1, where the first answer that the third text gets alone is cut in its stream, one
+/// recorded failure, and the model answers it whole from then on. The refused second text stands ahead of it in the
+/// queue with no recorded failure. A queue that keeps the three in one batch never asks the third alone, so this run
+/// is for a queue that does.
+#[tokio::test]
+async fn a_text_with_one_cut_answer_is_asked_again_behind_a_refused_text() {
+    if ran_in_a_child("a_text_with_one_cut_answer_is_asked_again_behind_a_refused_text") {
+        return;
+    }
+    let cut = std::cell::Cell::new(false);
+    let third_cut_once = |call, shown: &[(String, String)]| {
+        let alone = matches!(shown, [(_, text)] if text == RULE_C);
+        if alone && !cut.replace(true) {
+            Some("model_failed")
+        } else {
+            refuses_the_second(call, shown)
+        }
+    };
+    let run = Run {
+        drains: 48,
+        ..Run::default()
+    };
+    let cost = drained_against(third_cut_once, run).await;
+    print_cost(
+        "the second text refused by a status, the third's first answer alone cut, 48 drains:",
+        &cost,
+    );
+    assert_eq!(
+        [cost.stored[0], cost.stored[2]],
+        [1, 1],
+        "the first and the third text are stored behind {} calls:\n{}{}",
+        cost.calls,
+        cost.first_requests,
+        cost.table
+    );
+}
+
 const SECOND_MODEL: &str = "test/second";
 /// A user's file that names a second model for the summarizer chain.
 const TWO_MODELS: &str =
@@ -623,16 +662,23 @@ async fn a_model_of_the_chain_that_cannot_be_reached_holds_back_no_text_the_firs
         return;
     }
     let mut held = Vec::new();
-    for (texts, typed_at) in [(3, [0, 0, 0]), (2, [0, 0, u32::MAX])] {
+    for (texts, typed_at, pace_ms) in [
+        (3, [0, 0, 0], None),
+        (2, [0, 0, u32::MAX], None),
+        (2, [0, 0, u32::MAX], Some(20_000)),
+    ] {
         let run = Run {
             typed_at,
             drains: 48,
             unreachable: &[SECOND_MODEL],
+            pace_ms,
             ..Run::default()
         };
         let cost = drained_against(refuses_the_second, run).await;
-        let title =
-            format!("a chain of two models, the second out of reach, {texts} texts, 48 drains:");
+        let pace = pace_ms.map_or(String::new(), |pace| format!(" {} s apart", pace / 1000));
+        let title = format!(
+            "a chain of two models, the second out of reach, {texts} texts, 48 drains{pace}:"
+        );
         print_cost(&title, &cost);
         if cost.stored[0] != 1 || (texts == 3 && cost.stored[2] != 1) {
             held.push(format!(
