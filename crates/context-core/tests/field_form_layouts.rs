@@ -833,6 +833,45 @@ fn a_value_that_ends_its_string_is_replaced_and_its_record_stays_whole() {
     );
 }
 
+/// A value directly behind the colon, with no blank, is read by no rule on the default branch:
+/// `password:VALUE` is stored as written. The test takes the layouts with that separator in
+/// which the value is bare or in quotes and words follow it or it ends its string, and asks
+/// that a value with a run be replaced and its record whole, and that the record of a chosen
+/// value be whole. It says nothing of whether a chosen value is replaced there.
+#[test]
+#[ignore = "fails on the default branch: a value with no blank behind the colon is read by no rule"]
+fn a_value_with_no_blank_behind_the_colon_is_replaced_and_its_record_stays_whole() {
+    let specs: Vec<Spec> = specs(false)
+        .into_iter()
+        .filter(|spec| {
+            let tail = spec.field.tail;
+            matches!(spec.role(), FIELD..FIELD_SPLIT)
+                && (WORDS_FOLLOW.contains(&tail) || ENDS_ITS_STRING.contains(&tail))
+                && SEPS[spec.field.sep as usize] == ":"
+                && matches!(
+                    WRAPS[spec.field.wrap as usize],
+                    "bare" | "single" | "double"
+                )
+                && !spec.members.contains(&NAME_IN_SINGLE)
+        })
+        .collect();
+    let started = Instant::now();
+    let tally = census(&specs, &issued_values(12));
+    let chosen = census(&specs, &chosen_values());
+    println!("{}", summary(&tally, started.elapsed().as_secs_f64()));
+    let lines: String = report(&tally)
+        .lines()
+        .filter(|line| !line.starts_with("coarse\tnone\t"))
+        .take(12)
+        .map(|line| format!("{line}\n"))
+        .collect();
+    assert_eq!(
+        (tally.f1, tally.f4, chosen.f4),
+        (0, 0, 0),
+        "the first classes that fail:\n{lines}"
+    );
+}
+
 #[test]
 #[ignore = "the census of the whole grammar; run it with --ignored --nocapture"]
 fn census_of_every_layout_of_the_grammar() {

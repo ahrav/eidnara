@@ -20,3 +20,7 @@ Census of the generator's grammar, one run a value kind on an x86_64 host, again
 
 On the branch without the line-end row the same form breaks 1,349,672 records (722,652 without
 it): a value with no blank at its line's end takes the record's rest as every other does there.
+
+The ignored test `a_value_with_no_blank_behind_the_colon_is_replaced_and_its_record_stays_whole`
+of the generator (35,118 layouts) fails on the branch, where 35,114 values stay in clear, and
+passes with the patch; the generator's two other tests pass with it as well.
