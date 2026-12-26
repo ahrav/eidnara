@@ -549,8 +549,10 @@ pub async fn run(
         pid_reported_send,
     ))));
     let unstarted_ends = Arc::clone(&registrar_ends);
-    // The registrar takes a bounded blocking slot like every other filesystem job, so a run that gives up on a stalled publication cannot leave an unaccounted blocking task behind.
+    let mut spawn_reply = queue_spawn(command, pid_report_write, exec_barrier_read)?;
+    // The handshake's clock starts once the spawn is queued, so a spawner thread that starts late costs the registrar none of its time.
     let handshake_deadline = tokio::time::Instant::now() + limits.termination_grace;
+    // The registrar takes a bounded blocking slot like every other filesystem job, so a run that gives up on a stalled publication cannot leave an unaccounted blocking task behind.
     let registrar = off_runtime(move || {
         if tokio::time::Instant::now() >= handshake_deadline {
             return None;
@@ -583,7 +585,6 @@ pub async fn run(
         Some(record)
     });
 
-    let mut spawn_reply = queue_spawn(command, pid_report_write, exec_barrier_read)?;
     let handshake_abort = abort_registration.clone();
     // The registrar runs as a task of its own: tokio panics in it when the system refuses the pool its first thread, and the queued job then keeps its ends.
     let mut registrar_job = tokio::spawn(registrar);
