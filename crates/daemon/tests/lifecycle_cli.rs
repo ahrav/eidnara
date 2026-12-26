@@ -2353,7 +2353,12 @@ fn a_full_standard_error_that_nobody_reads_withholds_no_result() {
 
     let (_unread, mut writer) = std::io::pipe().expect("a pipe");
     fcntl_setfl(&writer, OFlags::NONBLOCK).expect("a writer that does not wait");
-    while writer.write(&[b'.'; 4096]).is_ok() {}
+    let refused = loop {
+        if let Err(error) = writer.write(&[b'.'; 4096]) {
+            break error;
+        }
+    };
+    assert_eq!(refused.kind(), std::io::ErrorKind::WouldBlock, "{refused}");
     fcntl_setfl(&writer, OFlags::empty()).expect("a writer that waits");
     let stop = || {
         let began = Instant::now();
