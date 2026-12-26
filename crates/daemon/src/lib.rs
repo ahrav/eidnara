@@ -48523,20 +48523,31 @@ mod tests {
     async fn a_retained_reserved_firing_is_recovered_behind_a_backoff_end_stored_a_day_ahead() {
         let producer = Arc::new(ProducerState::default());
         let (handler, store, _dir, _project) = handler_with_store(producer, default_test_config());
+        let messages = big_messages();
         seed_history_summarizer_phase(&store, HistorySummarizerPhase::Publishing);
         seed_retained_reservation(&store);
         store_history_summarizer_backoff(&store, now_ms() + 86_400_000);
+        let seeded = store.load("ses").unwrap().meta.history_summarizer;
 
-        let recovering = call_transform(&handler, big_messages()).await;
+        let asked_at = now_ms();
+        let recovering = call_transform(&handler, messages.clone()).await;
         assert_eq!(recovering["history_summarizer"]["no_fire"], "recovering");
         wait_for_reattach_to_finish(&handler).await;
         let retained = store.load("ses").unwrap().meta.history_summarizer;
-        assert!(
-            retained
-                .failure_backoff_at_ms
-                .is_some_and(|until| until <= now_ms() + 60_000),
-            "the recovery stored an end of its own"
+        assert_eq!(retained.state, HistorySummarizerPhase::Publishing);
+        assert_eq!(
+            retained.memory_reviewer_reservation,
+            seeded.memory_reviewer_reservation
         );
+        let until = retained.failure_backoff_at_ms.unwrap();
+        assert!(
+            (asked_at + 60_000..=now_ms() + 60_000).contains(&until),
+            "the recovery stored an end of its own: {until}"
+        );
+
+        let backed_off = call_transform(&handler, messages).await;
+        assert_eq!(backed_off["history_summarizer"]["no_fire"], "backoff");
+        assert!(handler.reattaching_sessions.lock().unwrap().is_empty());
     }
 
     #[tokio::test(flavor = "current_thread")]
