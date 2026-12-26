@@ -8,6 +8,7 @@ use serde_json::{Value, json};
 use super::harness::{
     Site, Table, Who, assert_missing, content, ended, found, provenance_members, real_build, set,
 };
+use super::support::applied::applied_messages;
 use super::support::direct_host::request_json;
 
 const NAMES: [&str; 9] = [
@@ -289,11 +290,11 @@ impl<'a> Session<'a> {
         assert_eq!(processed["state"], "processed", "{processed}");
     }
 
-    /// The answer to a pass of one user message, for which the daemon read the project's memory. The profile
-    /// `owned-llmrunner` queues no source for capture.
+    /// The answer to a pass of one user message, for which the daemon read the project's memory and whose recipe a
+    /// client can apply, with that message in its result. The profile `owned-llmrunner` queues no source for capture.
     async fn pass(&self) -> Value {
-        let content =
-            json!([{"kind": {"type": "text", "text": "Please tidy the README headings."}}]);
+        let asked = "Please tidy the README headings.";
+        let content = json!([{"kind": {"type": "text", "text": asked}}]);
         let request = json!({
             "kind": "transform",
             "boundary": null,
@@ -303,12 +304,14 @@ impl<'a> Session<'a> {
             "render_config": "config-1",
             "messages": [{"mid": "m-1", "ordinal": 1, "ck": {"role": "user", "content": content}}],
         });
-        let answer = self.send(request).await;
+        let answer = self.send(request.clone()).await;
         assert_eq!(
             (&answer["status"], &answer["project_memory"]["kind"]),
             (&json!("ok"), &json!("canonical")),
             "{answer}"
         );
+        let served = applied_messages(&request, &answer);
+        assert!(json!(served).to_string().contains(asked), "{answer}");
         answer
     }
 }
