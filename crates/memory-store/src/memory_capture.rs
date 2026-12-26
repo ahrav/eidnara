@@ -789,10 +789,10 @@ impl MemoryStore {
     }
 
     /// Failures retain the source and any frozen output for later recovery.
-    /// A `model_failure` is counted against the source: every
-    /// [`MAX_CAPTURE_FAILURES`]th pauses it, and the
-    /// [`MAX_CAPTURE_ATTEMPTS`]th abandons it. Any other failure counts
-    /// nothing against it.
+    /// A `model_failure` is counted against a source that holds no frozen plan:
+    /// every [`MAX_CAPTURE_FAILURES`]th pauses it, and the
+    /// [`MAX_CAPTURE_ATTEMPTS`]th abandons it. One reported for a source that
+    /// holds a plan changes nothing. Any other failure counts nothing against it.
     /// The caller supplies a closed error code, never a provider error body.
     /// Abandonment releases the text but keeps identity and error for status.
     pub fn fail_memory_capture(
@@ -806,7 +806,7 @@ impl MemoryStore {
         valid_error_code(code)?;
         prepared_write(row, row.job_id)?.execute(&self.inner, |tx| {
             let tx = tx.tx();
-            let changed = tx.execute("UPDATE memory_capture_jobs SET last_error=?3,retry_at_ms=?4,failures=failures+?5 WHERE project=?1 AND job_id=?2 AND rowid=?6 AND commit_seq IS NULL AND abandoned_at_ms IS NULL",params![row.project,row.job_id,code,retry_at_ms, i64::from(model_failure),row.rowid])?;
+            let changed = tx.execute("UPDATE memory_capture_jobs SET last_error=?3,retry_at_ms=?4,failures=failures+?5 WHERE project=?1 AND job_id=?2 AND rowid=?6 AND commit_seq IS NULL AND abandoned_at_ms IS NULL AND (?5=0 OR prepared_json IS NULL)",params![row.project,row.job_id,code,retry_at_ms, i64::from(model_failure),row.rowid])?;
             if model_failure && changed == 1 {
                 let abandoned = tx.execute("UPDATE memory_capture_jobs SET abandoned_at_ms=?3,text='' WHERE project=?1 AND job_id=?2 AND commit_seq IS NULL AND abandoned_at_ms IS NULL AND prepared_json IS NULL AND failures>=?4",params![row.project,row.job_id,now_ms,MAX_CAPTURE_ATTEMPTS])?;
                 if abandoned == 1 {
@@ -1933,8 +1933,9 @@ mod tests {
 
     /// Eight dispatches end with no recorded failure, two of them with no word of
     /// their end, and the ninth records one: the source keeps its text. Each
-    /// further failure is recorded behind an open of the store, and the ninth
-    /// recorded one abandons the source.
+    /// further failure is recorded behind an open of the store. Two more dispatches
+    /// that record none leave the count at eight, and the ninth recorded failure
+    /// abandons the source.
     #[test]
     fn the_ninth_recorded_failure_abandons_a_source_and_other_dispatches_spend_none() {
         let dir = tempfile::tempdir().unwrap();
@@ -1962,6 +1963,16 @@ mod tests {
             }
         }
         for failure in 1..=9 {
+            if failure == 9 {
+                for (dispatches, code) in [(17, "provider_unavailable"), (18, "cancelled")] {
+                    assert!(store.begin_memory_capture_attempt(row, 0).unwrap());
+                    store.fail_memory_capture(row, code, 0, false, 50).unwrap();
+                    let queued = store
+                        .pending_memory_captures("/project", "pi", 100)
+                        .unwrap();
+                    assert_eq!((queued[0].attempts, queued[0].failures), (dispatches, 8));
+                }
+            }
             assert!(
                 store.begin_memory_capture_attempt(row, 0).unwrap(),
                 "the source still waits ahead of recorded failure {failure}"
@@ -1994,6 +2005,54 @@ mod tests {
         }
         let status = store.memory_capture_status("/project").unwrap();
         assert_eq!((status.pending, status.failed), (0, 1));
+    }
+
+    /// A model failure reported behind the freeze of a source's plan changes
+    /// nothing of the source. Counted there, it would pass the third with no
+    /// pause, and the conflict that releases the plan would keep the charge.
+    #[test]
+    fn a_model_failure_behind_a_frozen_plan_is_not_counted() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = MemoryStore::open_for_test(dir.path(), "capture");
+        let id = accepted(
+            store
+                .enqueue_memory_capture(source("Keep this project fact."), 0)
+                .unwrap(),
+        );
+        let row = store.capture_row_for_test("/project", &id);
+        let fail = |code, model_failure| {
+            store
+                .fail_memory_capture(row, code, 0, model_failure, 50)
+                .unwrap();
+        };
+        let state = || -> (u32, i64, Option<String>) {
+            store
+                .inner
+                .with_conn(|conn| {
+                    conn.query_row(
+                        "SELECT failures,paused_until_ms,last_error FROM memory_capture_jobs",
+                        [],
+                        |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+                    )
+                })
+                .unwrap()
+        };
+        for _ in 0..2 {
+            assert!(store.begin_memory_capture_attempt(row, 0).unwrap());
+            fail("model_failed", true);
+        }
+        assert!(store.begin_memory_capture_attempt(row, 0).unwrap());
+        assert!(store.prepare_memory_capture(row, "[]").unwrap().is_some());
+        fail("output_limit", true);
+        assert_eq!(state(), (2, 0, None), "the freeze cleared the error word");
+        fail("kernel_write_failed", false);
+        assert_eq!(state(), (2, 0, Some("kernel_write_failed".to_owned())));
+
+        let released = store.retry_memory_capture_reconciliation(row, ("[]", 3), 0, 60);
+        assert_eq!(released.unwrap(), CaptureRefusal::Retried);
+        fail("model_failed", true);
+        let paused_until = 50 + CAPTURE_FAILURE_PAUSE_MS;
+        assert_eq!(state(), (3, paused_until, Some("model_failed".to_owned())));
     }
 
     /// An outage takes a source past nine dispatches with no failure recorded. The
