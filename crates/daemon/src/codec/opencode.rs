@@ -123,9 +123,10 @@ fn is_left_out(message: &Value) -> bool {
 
 /// The id of a line that OpenCode wrote for the model in the user's place, such as the one that says
 /// the user ran a command: a user message whose parts are all synthetic text. A message with no
-/// `info.id` is none, since Eidnara's own synthetic messages reach OpenCode without one.
+/// `info.id` is none, whatever id stands beside its parts, since Eidnara's own synthetic messages
+/// reach OpenCode without one.
 fn host_line_id(message: &Value) -> Option<&str> {
-    let info = message_info(message);
+    let info = message.get("info")?;
     let id = own_id(info).filter(|id| !id.starts_with(RESERVED_ID_PREFIX))?;
     let parts = message.get("parts").and_then(Value::as_array)?;
     let is_text = |part: &Value| part.get("type").and_then(Value::as_str) == Some("text");
@@ -1958,6 +1959,14 @@ pub(crate) mod tests {
                     row["info"].as_object_mut().unwrap().remove("id");
                 }),
             ),
+            (
+                "an id and a role beside the parts, and no info",
+                changed(&|row| {
+                    let info = row.as_object_mut().unwrap().remove("info").unwrap();
+                    row["id"] = info["id"].clone();
+                    row["role"] = info["role"].clone();
+                }),
+            ),
             ("a reserved id", line("eidnara_m0")),
             (
                 "an assistant's synthetic text",
@@ -1966,6 +1975,8 @@ pub(crate) mod tests {
         ] {
             let next = text("u", "user");
             assert_eq!(restored(&[row, next.clone()], &[&next]), ["u"], "{case}");
+            let both = restored(&[line("l"), next.clone()], &[&next]);
+            assert_eq!(both, ["l", "u"], "a line ahead of the same message");
         }
     }
 

@@ -7,7 +7,9 @@ use std::time::{Duration, Instant};
 use host_runtime::TargetKind;
 use memory_store::MemoryStore;
 use serde_json::{Value, json};
-use support::direct_host::{BUDGET, FixtureProcess, Launch, request_json, wait_for_store};
+use support::direct_host::{
+    BUDGET, FixtureProcess, Launch, request_json, wait_for_store, write_summarizer_user_tier,
+};
 use support::eval_surface::{block_on, tail};
 
 const SESSION: &str = "crash-cut-session";
@@ -74,13 +76,7 @@ fn a_process_killed_between_commit_and_promotion_keeps_the_commit_and_forgets_th
     block_on(async {
         let root = tempfile::tempdir().unwrap();
         let marker = root.path().join("halted-before-promotion");
-        let config_home = root.path().join("config-home");
-        std::fs::create_dir_all(config_home.join("eidnara")).unwrap();
-        std::fs::write(
-            config_home.join("eidnara").join("eidnara.jsonc"),
-            r#"{ "history_summarizer": { "model": "test/model" } }"#,
-        )
-        .unwrap();
+        let config_home = write_summarizer_user_tier(root.path());
         let mut halted = Launch::at(root.path().to_path_buf())
             .config_home(&config_home)
             .env(

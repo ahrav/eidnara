@@ -356,13 +356,11 @@ fn source_and_retained_hash_mismatches_fail_closed() {
         b"export const answer = 41",
     )
     .expect("mutate source");
-    assert_eq!(
-        store
-            .materialize(&bad_source, &BTreeSet::new())
-            .expect_err("source hash mismatch")
-            .detail(),
-        "source node bytes diverge from manifest"
-    );
+    let unfit = store
+        .materialize(&bad_source, &BTreeSet::new())
+        .expect_err("source hash mismatch");
+    assert_eq!(unfit.detail(), "source node bytes diverge from manifest");
+    assert!(unfit.is_of_source());
 
     std::fs::write(
         bad_source.source_roots["install"].join("node_modules/pi/dist/helper.js"),
@@ -1889,7 +1887,87 @@ fn prune_continues_past_an_unremovable_entry() {
     );
 }
 
-/// A crash between `rename_no_replace` and the store fsync can leave a promoted digest
+/// A link at the name of a digest is no closure. `materialize` puts the copy in its place, and what the link names is
+/// neither read nor changed, whether it is there or not.
+#[test]
+fn a_link_at_the_name_of_a_digest_is_replaced_by_materialize() {
+    let (temp, _source, candidate) = setup();
+    let store_root = temp.path().join("closures");
+    let store = HarnessClosureStore::open(&store_root).expect("store");
+    let digest = manifest_digest(&candidate.manifest).expect("digest");
+    let target = temp.path().join("elsewhere");
+    std::fs::create_dir(&target).expect("the link's target");
+    std::fs::write(target.join("kept"), b"kept").expect("a file in it");
+    let entry = store_root.join(&digest);
+    for target in [&target, &temp.path().join("missing")] {
+        std::os::unix::fs::symlink(target, &entry).expect("a link at the name");
+        store.validate(&digest).expect_err("a link is no closure");
+        store
+            .materialize(&candidate, &BTreeSet::from([digest.clone()]))
+            .expect_err("a digest in use is not replaced");
+        assert!(
+            std::fs::symlink_metadata(&entry)
+                .expect("the link")
+                .is_symlink()
+        );
+        store
+            .materialize(&candidate, &BTreeSet::new())
+            .expect("the copy takes the name");
+        assert!(
+            std::fs::symlink_metadata(&entry)
+                .expect("the closure")
+                .is_dir()
+        );
+        store.validate(&digest).expect("the closure validates");
+        std::fs::remove_dir_all(&entry).expect("the closure goes");
+        let names = std::fs::read_dir(&store_root).expect("store");
+        assert_eq!(names.count(), 0, "no temporary stays");
+    }
+    let kept = std::fs::read(target.join("kept")).expect("the target");
+    assert_eq!(kept, b"kept");
+}
+
+/// A copy does not wait for the disk, so a power failure can leave each of its names without its bytes, with zeros in
+/// their place, or not at all. Each such copy fails its check, and the next one that is made takes its place.
+#[test]
+fn a_copy_that_a_power_failure_tore_is_found_and_made_anew() {
+    let (temp, _source, candidate) = setup();
+    let store_root = temp.path().join("closures");
+    let store = HarnessClosureStore::open(&store_root).expect("store");
+    let digest = manifest_digest(&candidate.manifest).expect("digest");
+    let copy = store_root.join(&digest);
+    let manifest = copy.join("manifest.json");
+    let file = copy.join("files/node_modules/pi/dist/helper.js");
+    let zeros = vec![0; b"export const answer = 42".len()];
+    type Tear<'a> = &'a dyn Fn() -> std::io::Result<()>;
+    let tears: [(&str, Tear); 6] = [
+        ("a file without its bytes", &|| std::fs::write(&file, b"")),
+        ("a file of zeros", &|| std::fs::write(&file, &zeros)),
+        ("a file that is missing", &|| std::fs::remove_file(&file)),
+        ("a directory without its entries", &|| {
+            std::fs::remove_dir_all(copy.join("files/node_modules/pi/dist"))
+        }),
+        ("a manifest without its bytes", &|| {
+            std::fs::write(&manifest, b"")
+        }),
+        ("a manifest that is missing", &|| {
+            std::fs::remove_file(&manifest)
+        }),
+    ];
+    for (torn, tear) in tears {
+        store
+            .materialize(&candidate, &BTreeSet::new())
+            .expect("a copy");
+        tear().expect("the power goes");
+        assert!(store.validate(&digest).is_err(), "{torn}");
+        store
+            .materialize(&candidate, &BTreeSet::new())
+            .unwrap_or_else(|error| panic!("{torn}: {error}"));
+        store.validate(&digest).expect("the copy is whole");
+    }
+}
+
+/// A power failure behind `rename_no_replace` and ahead of the disk can leave a promoted digest
 /// missing nested entries. Under `transaction.lock` nothing else owns it, so `materialize`
 /// removes the torn occupant and restages instead of wedging the digest.
 #[test]
@@ -1990,8 +2068,8 @@ fn a_corrupted_protected_closure_is_refused_and_repaired_once_unprotected() {
         store
             .materialize(&candidate, &BTreeSet::from([digest.clone()]))
             .err()
-            .map(|error| error.detail()),
-        Some("corrupt digest target is protected")
+            .map(|error| (error.detail(), error.is_of_source())),
+        Some(("corrupt digest target is protected", false))
     );
     assert_eq!(
         std::fs::read(&helper).expect("helper survives"),

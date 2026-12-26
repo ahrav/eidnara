@@ -45,8 +45,8 @@ impl HostHandler for BudgetHandler {
         vec![self.handler.resources()]
     }
 
-    fn install_connection_key(&self, key: [u8; 32]) {
-        self.handler.install_connection_key(key);
+    fn install_connection_key(&self, key: [u8; 32], daemon_id: [u8; 16]) {
+        self.handler.install_connection_key(key, daemon_id);
     }
 
     async fn initialize(&self, init: HostInit) -> Result<(), InitError> {

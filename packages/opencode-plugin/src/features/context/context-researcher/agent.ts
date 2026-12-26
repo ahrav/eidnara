@@ -31,6 +31,10 @@ export async function runContextResearcher(deps: {
 }): Promise<string | null> {
     const fallbackModels = resolveFallbackChain(deps.config.fallback_models);
     let agentSessionId: string | null = null;
+    const logFailure = (message: string, error: unknown): void => {
+        if (deps.sessionId) sessionLog(deps.sessionId, message, error);
+        else log(`[eidnara] ${message}`, error);
+    };
     try {
         const createResponse = await createChildSession({
             client: deps.client,
@@ -100,16 +104,12 @@ export async function runContextResearcher(deps: {
         }
         return context_researcherRun.validated;
     } catch (error) {
-        if (deps.sessionId) {
-            sessionLog(deps.sessionId, "context_researcher failed:", error);
-        } else {
-            log("[eidnara] context_researcher failed:", error);
-        }
+        logFailure("context_researcher failed:", error);
         return null;
     } finally {
         if (agentSessionId && !shouldKeepSubagents()) {
             await deleteChildSession(deps.client, agentSessionId).catch((error: unknown) => {
-                log("[eidnara] failed to delete context_researcher child session:", error);
+                logFailure("failed to delete context_researcher child session:", error);
             });
         }
     }

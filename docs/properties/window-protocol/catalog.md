@@ -2042,3 +2042,11 @@ resolve as a revert, or the newest stored segment ends outside it, the daemon
 answers `boundary_unknown` and writes nothing
 (`crates/daemon/src/transform.rs#leaves_absence_open`). The checks are listed in
 the note of the same date in [existing-checks.md](existing-checks.md).
+
+## Dated note (2026-12-26, a stale pair)
+
+The clause of WP-P02 that made a declared row newer than rendered
+`invalid_params`, and the clause of WP-P01 that made a mismatched pair so, are
+invalidated: another consumer's reset can give the sequence away, and both are
+`Unknown` (`crates/daemon/src/window_coverage.rs#resolve`). A window that does
+not start at the declared mid stays `invalid_params`.

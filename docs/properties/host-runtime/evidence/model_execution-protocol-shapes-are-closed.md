@@ -49,9 +49,9 @@ in `0.0..=2.0`, and positive-signed (`protocol.rs:263-269`, range at
 
 Bind. `Harness::parse` accepts only `"opencode"` and `"pi"`
 (`backend.rs:19-25`). `ModelExecutionComponent::bind` rejects anything else with
-`invalid_identity` (`mod.rs:275-280`).
+`invalid_identity` (`mod.rs:343-348`).
 
-Handler order. `handle` parses at `mod.rs:320-323` and returns the error
+Handler order. `handle` parses at `mod.rs:388-391` and returns the error
 before any `supervisor` call. The only allocation before the parse is a
 resident scratch reservation (`:314`), an RAII local that drops on return.
 
@@ -125,7 +125,7 @@ would close what remains:
    `tests/model_execution_protocol.rs:216-220` uses
    an empty array, which fails for arity reasons under either decoder.
 2. A per-case assertion in the host-level test that the resident scratch at
-   `mod.rs:314` is released, if a metric for it exists; today the test checks
+   `mod.rs:382` is released, if a metric for it exists; today the test checks
    only the supervisor's metrics.
 
 ## Investigation log
@@ -147,12 +147,12 @@ would close what remains:
 
 ### Q: Does a rejected request leave any supervisor state?
 
-- Sources examined: `mod.rs:306-323`; `tests/model_execution_protocol.rs:1271-1310` (`malformed_requests_over_the_host_create_no_run_state`).
-- Findings: the parse at `mod.rs:320` precedes every `self.supervisor` call,
+- Sources examined: `mod.rs:374-391`; `tests/model_execution_protocol.rs:1271-1310` (`malformed_requests_over_the_host_create_no_run_state`).
+- Findings: the parse at `mod.rs:388` precedes every `self.supervisor` call,
   so a `schema_violation` return cannot have admitted, subscribed, or
   cancelled anything. The host-level test confirms `metrics()` is unchanged
   and no backend started.
-- Missing evidence: none for the supervisor. The resident scratch at `mod.rs:314` is
+- Missing evidence: none for the supervisor. The resident scratch at `mod.rs:382` is
   a host-side budget the test does not observe.
 - Conclusion: resolved for the supervisor; the scratch release is an RAII
   drop and is not separately asserted.

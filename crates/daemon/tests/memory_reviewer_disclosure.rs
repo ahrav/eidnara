@@ -948,7 +948,14 @@ async fn provider_failure_and_a_mismatched_model_end_the_attempt_without_a_secon
     let allowance = usize::try_from(MEMORY_REVIEWER_MAX_ATTEMPTS).unwrap();
     for index in 2..allowance {
         let mut peer = Peer::start().await;
-        let server = peer.serve(no_wait(), |_| answer(MODEL));
+        // A provider can answer an alias under its dated snapshot, which is the model that was asked for.
+        let snapshot = format!("{MODEL}-20251001");
+        let model = if index == 2 {
+            snapshot
+        } else {
+            MODEL.to_string()
+        };
+        let server = peer.serve(no_wait(), move |_| answer(&model));
         let disclosed = attempt(
             &fixture,
             &peer,

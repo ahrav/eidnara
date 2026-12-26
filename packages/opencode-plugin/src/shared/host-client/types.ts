@@ -22,6 +22,14 @@ export type ModelExecutionProvider = "anthropic" | "google" | "openai" | "amazon
 /** Partial because `docs/host-wire-protocol.md` reads an absent provider as no claim, not a denied one. */
 export type CredentialFingerprints = Readonly<Partial<Record<ModelExecutionProvider, string>>>;
 
+/** How the credential that a route claims for a provider differs from the host's credential. */
+export type CredentialDifference = "differs" | "absent_on_host" | "absent_on_route";
+
+/** The providers for which a route and the host do not hold the same credential. An empty object means that no provider differs. */
+export type CredentialDifferences = Readonly<
+    Partial<Record<ModelExecutionProvider, CredentialDifference>>
+>;
+
 /** `RouteTarget` serializes with `kind` as its snake_case tag. */
 export type RouteTarget =
     | { kind: "tool_provider"; module_id: string }

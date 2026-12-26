@@ -17,8 +17,11 @@
 
 import { relative } from "node:path";
 import hostRelease from "../../../../../release/host-release.json";
+import type { ShownEndpoint } from "../bedrock";
 import type { AuthenticatedPeer, CatalogEntry } from "../host-client";
+import type { NetworkReport } from "../network-report";
 import type { OpenFilesShortage } from "../open-files";
+import { hasParentPathComponent } from "../path-spelling";
 import { isHeldStrictly } from "../safe-ancestor";
 import { DISPLAY_UNSAFE, shellQuote } from "../shell-quote";
 import type { AwsCredentialsHealth } from "../source-health";
@@ -70,8 +73,10 @@ import {
     type DataRootResolution,
     lifecycleDirPath,
     resolveLifecycleDataRoot,
+    rootFaultOf,
     runtimeDirPath,
 } from "./paths";
+import { startingEnvironment } from "./starting-environment";
 
 /** Managed Eidnara demand waits at most this long for storage (R11). */
 export const STORAGE_HARD_BUDGET_MS = 5_000;
@@ -99,6 +104,10 @@ export interface CompatibilitySnapshot {
     epochs: ObservedEpochs;
     /** Last stage reached by the ordered authenticated compatibility probe. */
     evaluatedThrough?: CompatibilityStage;
+    /** The names of the user's network settings that the daemon has, where it told them. */
+    network?: NetworkReport;
+    /** Where the daemon's Bedrock calls through Pi go, where it told that. */
+    bedrock_endpoint?: ShownEndpoint;
 }
 
 export interface ObservationalHealth extends CompatibilitySnapshot {
@@ -180,13 +189,16 @@ export class WaiterDetachedError extends Error {
      * deadline and must not arm the transport-wide connect backoff.
      */
     readonly code?: string;
+    /** The caller waited for a managed startup. */
+    readonly isOfStartup: boolean;
 
     /** `message` names what the caller waited for where that is no managed startup. */
     constructor(
         readonly cause_kind: "aborted" | "deadline",
-        message = `managed startup waiter detached: ${cause_kind}`,
+        message?: string,
     ) {
-        super(message);
+        super(message ?? `managed startup waiter detached: ${cause_kind}`);
+        this.isOfStartup = message === undefined;
         this.name = "WaiterDetachedError";
         if (cause_kind === "deadline") {
             this.code = "ETIMEDOUT";
@@ -196,6 +208,8 @@ export class WaiterDetachedError extends Error {
 
 export interface LifecyclePolicyOptions {
     env?: Record<string, string | undefined>;
+    /** What the process was started with, asked at each start of the daemon; by default `startingEnvironment`. */
+    startedEnvironment?: () => Readonly<Record<string, string | undefined>>;
     /** The managed factory's selection for this attempt, including a failed initial lookup. */
     resolvedRoot?: DataRootResolution;
     /**
@@ -375,7 +389,9 @@ function normalizedEnvelope(envelope: NativeStartupEnvelope | undefined): {
 }
 
 /**
- * Only demands with the same envelope identity may share a result. On a running daemon, native `start` returns `harness_unavailable` when the envelope changes the direct API key set or replaces a harness digest. When the envelope adds a harness, `start` returns `already_running` and the daemon retains its running selection.
+ * Only demands with the same envelope identity may share a result. Native `start` checks the managed payload digest
+ * before adding a runner: `native_payload_invalid` refuses a different running payload. An admitted join reports
+ * `already_running` even if it cannot add a missing runner or has other credentials, since the daemon retains its own.
  * Keys are normalized so wire-identical envelopes coalesce however their callers built the object.
  */
 function envelopeIdentity(envelope: NativeStartupEnvelope | undefined): string {
@@ -413,11 +429,26 @@ export interface DemandStartOutcome {
 }
 
 /**
- * The served daemon runs with an otherwise empty environment and resolves the user-tier
- * `eidnara.jsonc` only from these two variables, so the launcher forwards them (absolute
- * values only) or the daemon never sees user configuration such as the history summarizer model.
+ * The zone that a value of `TZ` names, or `undefined` where the daemon is to take the machine's. A leading colon and the
+ * directory of a zone file say nothing of the zone. Any other path names a file that every project's daemon would read, and
+ * an empty value would be read as UTC.
  */
-function configLocationEnv(env: Record<string, string | undefined>): Record<string, string> {
+export function zoneName(value: string | undefined): string | undefined {
+    const name = value
+        ?.replace(/^:/, "")
+        .replace(/^\/(?:.*\/)?zoneinfo\/(?:(?:posix|right)\/)?/, "");
+    return !name || name.startsWith("/") || name.includes("..") ? undefined : name;
+}
+
+/**
+ * The served daemon runs with an otherwise empty environment. The two path names of `env` locate the
+ * user-tier `eidnara.jsonc` and pass only when absolute. The zone, by which the guidance date is told, is
+ * that of `started`: the daemon serves every project, so what one of them has set since does not count.
+ */
+export function configLocationEnv(
+    env: Readonly<Record<string, string | undefined>>,
+    started: Readonly<Record<string, string | undefined>>,
+): Record<string, string> {
     const forwarded: Record<string, string> = {};
     for (const name of ["XDG_CONFIG_HOME", "HOME"] as const) {
         const value = env[name];
@@ -425,18 +456,21 @@ function configLocationEnv(env: Record<string, string | undefined>): Record<stri
             forwarded[name] = value;
         }
     }
+    const zone = zoneName(started.TZ);
+    if (zone !== undefined) forwarded.TZ = zone;
     return forwarded;
 }
 
 /**
  * What stands in the way of a start, as the step that refused it knew it: how the directories are right, and a
  * command that shows where one is not. This function reads no file. The text holds paths as they are, so
- * whoever shows the text escapes it.
+ * whoever shows the text escapes it. For a root that was refused as its links were followed, `refusedAt` is where.
  */
 export function startObstacle(
     reason: string,
     dataRoot: string,
     staging?: StagingFault,
+    refusedAt?: StagingFault,
 ): string | undefined {
     const look = (...paths: string[]): string =>
         paths.some((at) => DISPLAY_UNSAFE.test(at))
@@ -449,10 +483,26 @@ export function startObstacle(
                 ? "Above the first one named eidnara or .eidnara-coordination the"
                 : "The"
         } group may write too if its id is your user id and you are not root.`;
-    const cure =
-        staging?.cure === undefined || DISPLAY_UNSAFE.test(staging.directory)
+    const cureOf = (fault: StagingFault | undefined): string =>
+        fault?.cure === undefined || DISPLAY_UNSAFE.test(fault.directory)
             ? ""
-            : ` \`${staging.cure} ${shellQuote(staging.directory)}\` takes that away.`;
+            : ` \`${fault.cure} ${shellQuote(fault.directory)}\` takes that away.`;
+    const cure = cureOf(staging);
+    const links =
+        "followed only where it belongs to you or to root and lies in a directory that only its owner can write, so not in /tmp itself, and on the way to it no group may write.";
+    if (reason === "data_dir_insecure" && refusedAt !== undefined) {
+        const { directory, fault } = refusedAt;
+        const command = cureOf(refusedAt);
+        const at = directory === dataRoot ? shellQuote(dataRoot) : `at ${shellQuote(directory)}`;
+        // A path can be long, and a toast shows the beginning alone. So each stands once, the directory in its command
+        // where there is one, and the command that looks comes last.
+        const refusal = command
+            ? `Eidnara refuses its data root: there is a directory on the way, and ${fault}.${command}`
+            : `Eidnara refuses its data root ${at}: ${fault}.`;
+        // A name that is wrong as it is spelled has nothing behind it to look at.
+        if (dataRoot.includes("\uFFFD") || hasParentPathComponent(dataRoot)) return refusal;
+        return `${refusal} A link on the way must lie in a directory that only its owner can write, so not in /tmp itself. ${look(dataRoot)}`;
+    }
     if (staging !== undefined && (reason === "native_payload_invalid" || reason === "wedged")) {
         const cannot = reason === "wedged" ? "use" : "put its launcher into";
         return `Eidnara cannot ${cannot} ${shellQuote(staging.directory)}: ${staging.fault}.${cure} ${look(staging.directory)} Eidnara's directories are right where they belong to you, you can write them, and nobody else can open or write them.`;
@@ -460,7 +510,7 @@ export function startObstacle(
     if (reason === "data_dir_insecure" && staging !== undefined)
         return `Eidnara cannot use ${shellQuote(staging.directory)}: ${staging.fault}.${cure} ${look(staging.directory)} It and each directory above it must be a directory and no link, ${owned(staging.directory)}`;
     if (reason === "data_dir_insecure")
-        return `Eidnara refuses its data root ${shellQuote(dataRoot)} or a directory above it. ${look(dataRoot)} Where a group may write one and must not, \`chmod g-w <directory>\` takes that away. Each must ${owned(dataRoot)} That does not hold for a directory with an access list of its own, which \`getfacl\` shows. A symbolic link among them is followed only where it belongs to you or to root and lies in a directory that only its owner can write, so not in /tmp itself, and on the way to it no group may write.`;
+        return `Eidnara refuses its data root ${shellQuote(dataRoot)} or a directory above it. ${look(dataRoot)} Where a group may write one and must not, \`chmod g-w <directory>\` takes that away. Each must ${owned(dataRoot)} That does not hold for a directory with an access list of its own, which \`getfacl\` shows. A symbolic link among them is ${links}`;
     if (reason === "wedged") {
         const own = [coordinationDirPath, lifecycleDirPath, runtimeDirPath];
         const three = own.map((at) => at(dataRoot));
@@ -473,8 +523,18 @@ export function startObstacle(
     return undefined;
 }
 
+/** {@link startObstacle} for a root that the environment names and that was refused before anything looked behind it. */
+export function refusedRootObstacle(
+    resolution: DataRootResolution | undefined,
+): string | undefined {
+    if (resolution === undefined || resolution.ok || !("root" in resolution)) return undefined;
+    const refusedAt = rootFaultOf(resolution);
+    return refusedAt && startObstacle(resolution.reason, resolution.root, undefined, refusedAt);
+}
+
 export class HostLifecyclePolicy {
     private readonly env: Record<string, string | undefined>;
+    private readonly startedEnvironment: () => Readonly<Record<string, string | undefined>>;
     private readonly resolvedRoot: DataRootResolution | undefined;
     private readonly launchTarget: NativeLaunchTarget | null;
     private readonly bootstrapFailure: LifecycleFailureReason | undefined;
@@ -512,6 +572,7 @@ export class HostLifecyclePolicy {
 
     constructor(options: LifecyclePolicyOptions = {}) {
         this.env = options.env ?? process.env;
+        this.startedEnvironment = options.startedEnvironment ?? startingEnvironment;
         this.resolvedRoot = options.resolvedRoot;
         this.launchTarget = options.launchTarget ?? null;
         this.bootstrapFailure = options.bootstrapFailure;
@@ -578,7 +639,8 @@ export class HostLifecyclePolicy {
     /** What the step that refused a start knew beside the reason, for the user. It can name a path, so no result carries it. */
     obstacle(result: DaemonResultV1): string | undefined {
         const data = this.resolvedRoot ?? resolveLifecycleDataRoot(this.env);
-        if (result.ok || !data.ok) return undefined;
+        if (result.ok) return undefined;
+        if (!data.ok) return refusedRootObstacle(data);
         return startObstacle(
             result.reason,
             data.root,
@@ -1017,7 +1079,7 @@ export class HostLifecyclePolicy {
                     command: command as NativeLifecycleCommand,
                     deadlineMs,
                     dataRoot: preflight.root,
-                    env: configLocationEnv(this.env),
+                    env: configLocationEnv(this.env, this.startedEnvironment()),
                     ...(payloadDir !== undefined && command !== "stop" ? { payloadDir } : {}),
                     ...(command !== "stop" && this.payloadManifestDigest !== undefined
                         ? { payloadManifestDigest: this.payloadManifestDigest }
@@ -1091,7 +1153,7 @@ export class HostLifecyclePolicy {
                 command: "probe",
                 deadlineMs: preflight.deadlineMs,
                 dataRoot: preflight.root,
-                env: configLocationEnv(this.env),
+                env: configLocationEnv(this.env, this.startedEnvironment()),
             });
             const relabeled = this.relabel(native, "status", command);
             if (
@@ -1245,6 +1307,10 @@ export class HostLifecyclePolicy {
                 ok,
                 reason: verdict.ok ? result.reason : verdict.reason,
                 remediation: verdict.ok ? result.remediation : remediationForReason(verdict.reason),
+                ...(snapshot.network === undefined ? {} : { network: snapshot.network }),
+                ...(snapshot.bedrock_endpoint === undefined
+                    ? {}
+                    : { bedrock_endpoint: snapshot.bedrock_endpoint }),
                 checks: [...checksById.values()].sort((left, right) =>
                     left.id.localeCompare(right.id),
                 ),

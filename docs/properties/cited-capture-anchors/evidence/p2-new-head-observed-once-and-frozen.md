@@ -10,8 +10,8 @@ that each anchor's oid equals its plan's frozen head.
 
 ## Evidence trail
 
-`accept_native_output` (`crates/daemon/src/memory_capture/native.rs:1195`)
-parses the submission's output, then calls `observe_head` once (`:1376`)
+`accept_native_output` (`crates/daemon/src/memory_capture/native.rs:1285`)
+parses the submission's output, then calls `observe_head` once (`:1466`)
 on the binding's canonical project root before the loop that
 builds and freezes one `PreparedCapture` per job. Each plan carries the
 same `head` value (`crates/daemon/src/memory_capture.rs:2349`), serialized
@@ -30,7 +30,7 @@ digest is the SHA-256 of the frozen text
 (`crates/daemon/src/memory_capture.rs:6149`), so the receipt covers the head.
 
 The observation runs inside the `kernel_routes::blocking` hop of the submit
-handler (`crates/daemon/src/memory_capture/native.rs:541`), before `publish`
+handler (`crates/daemon/src/memory_capture/native.rs:631`), before `publish`
 takes the capture commit gate.
 
 A plan frozen with a `head` field is refused by a daemon built before the
@@ -57,7 +57,7 @@ store trigger, so both frozen plans stay readable; a new commit on the
 checked-out branch; a retry while the trigger still refuses completion, after
 which both plans still hold the submit-time head; then the trigger dropped and
 a drain that publishes the frozen plans. `a_submission_freezes_one_checkout_head_in_every_plan_and_a_retry_keeps_it`
-(`crates/daemon/src/lib.rs:26396`) does this for a repository with
+(`crates/daemon/src/lib.rs:26400`) does this for a repository with
 commits, a detached HEAD, an unborn HEAD, a plain directory, and a
 repository declaring SHA-256. The head-observation tests freeze a HEAD
 commit stored whole, as an offset delta, and as an id delta in a pack

@@ -74,8 +74,10 @@ pub enum InvalidReason {
     /// A plugin route asserted a source or sensitivity class above the one
     /// the daemon derives.
     ClassOverDeclared,
-    /// Kernel input validation or admission policy rejected the request.
+    /// Kernel input validation rejected the request.
     InvalidInput,
+    /// The Kernel's admission policy or a check of the daemon's own refused the content, or `kernel.commit` came, as a
+    /// commit or a preview, on a route of another harness than `cli` whose memory is off. The answer does not tell which.
     AdmissionPolicy,
     /// The named object does not exist, is not live, or is not scoped to the
     /// bound project.

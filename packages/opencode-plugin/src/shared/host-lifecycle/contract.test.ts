@@ -128,6 +128,29 @@ describe("parseDaemonResult", () => {
             expect(() => parsed(bad)).toThrow(ContractViolation);
     });
 
+    test("accepts the shown form of the Bedrock address and refuses one that can hold a key", () => {
+        const parse = (value: unknown) =>
+            parseDaemonResult(JSON.stringify(validResult({ bedrock_endpoint: value })));
+        for (const told of ["https://gw.corp:8443", null]) {
+            expect(parse(told).bedrock_endpoint).toBe(told);
+        }
+        expect("bedrock_endpoint" in parseDaemonResult(JSON.stringify(validResult()))).toBe(false);
+        for (const bad of ["https://user:canary@gw.corp", { address: "https://gw.corp" }]) {
+            expect(() => parse(bad)).toThrow(ContractViolation);
+        }
+    });
+
+    test("accepts the names of the daemon's network settings and refuses anything beside them", () => {
+        const network = { taken: ["HTTPS_PROXY"], left_out: { NO_PROXY: "value_too_long" } };
+        const parse = (value: unknown) =>
+            parseDaemonResult(JSON.stringify(validResult({ network: value }))).network;
+        expect(parse(network)).toEqual(network as never);
+        expect(parseDaemonResult(JSON.stringify(validResult())).network).toBeUndefined();
+        for (const bad of [null, { ...network, taken: ["http://user:canary@proxy"] }]) {
+            expect(() => parse(bad)).toThrow(ContractViolation);
+        }
+    });
+
     test("normalizes the native shared-memory readiness name", () => {
         const parsed = parseDaemonResult(
             JSON.stringify(
@@ -928,9 +951,8 @@ describe("reason vocabulary pins", () => {
         expect(harnessRemediationFor("provider_unsupported")).toBeNull();
         expect(harnessRemediationFor("auth_mechanism_unsupported")).toBeNull();
         expect(harnessRemediationFor("descriptor_absent")).toBe("restart_with_supported_harness");
-        expect(harnessRemediationFor("credential_snapshot_mismatch")).toBe(
-            "restart_with_supported_harness",
-        );
+        // No harness is at fault here, and the notice of a route's differences has the steps.
+        expect(harnessRemediationFor("credential_snapshot_mismatch")).toBeNull();
         expect(() => harnessRemediationFor("novel_reason")).toThrow(ContractViolation);
     });
 });

@@ -5,10 +5,13 @@ Eidnara continuously turns project history, context, and artifacts into a truste
 It runs beside a coding agent as a local daemon and a harness plugin. The agent keeps what a user told it across
 sessions, and a long session keeps working inside its context window.
 
+[Install](#install) says how to try it, and [Taking Eidnara out](#taking-eidnara-out) how to be rid of it again.
+
 ## What it does
 
-- **Project memory.** After each turn the plugin has the summarizer model extract what the user stated: standing
-  rules and open work. In a Pi session working in the project's root, the daemon also records the project files
+- **Project memory.** After turns the plugin uses the summarizer chain to extract what the user stated: standing
+  rules and open work. Pi also tries eligible text already queued when a TUI or RPC session opens. In a Pi session
+  working in the project's root, the daemon also records the project files
   that a user message named and the agent then opened with `read` or named in a `bash` command: paths of at most
   256 bytes of ASCII letters, digits and `._-/+@`, up to eight from one model request and 64 a session. Once this is
   saved in the background, a later session of the same project may start with those statements, word for word, and a
@@ -81,21 +84,38 @@ sessions, and a long session keeps working inside its context window.
   drops spent tool output with `eidnara_reduce`. Setting `compaction.enabled` to `false` stops Eidnara's folding and
   leaves the memory layer on; the harness's own compaction then runs as its settings stand, and
   [Turning Eidnara off](#turning-eidnara-off) lists the settings Eidnara changes.
+  The summaries have a limit of their own: 15 percent of what a session may fill before Eidnara folds it, some 19,500
+  tokens of a window of 200,000 (`history_budget_percentage`). In a very long session the older ones get shorter, and
+  then the oldest leave the request, the one of your first task among them. They stay in the store, but in Pi and
+  OpenCode the agent cannot look them up: `eidnara_search` reads the project's memory there and no summary. Beside a
+  message of yours that shares words with one of the newest 100, Eidnara can put up to three short pieces of them.
+  Repeat in a message what must still hold.
   Where the next request would pass the model's limit while a summary is being made, it waits for that summary, for 90
-  seconds at most. A notice says so, and Escape ends the wait.
-  Where eight tries that begin at the same message bring no usable summary, a note takes the place of the first
-  messages there and says which ones were not summarized. The later tries take in less where they can, and what stands
-  behind the note goes to the summarizer next. A try that fails for an outage, a key or the name of a model is not
-  counted, and neither is one that the provider rejects for another reason than its length.
+  seconds at most. A notice says so, and Escape ends the wait. A return to a long branch can bring that wait too, since
+  an edit takes away the summaries of what stood behind it.
+  Where Eidnara's daemon does not answer, a request goes out as the harness has it, without memory and summaries. One
+  whose text is well over what the model takes waits for the daemon first, in the same way; both waits together take 90
+  seconds at most. Where the daemon does not come back in that time, no request waits again until it has answered one.
+  Where eight tries that begin at the same message bring no usable summary, the messages stay in the request until the
+  provider counts it at 95 percent of the model's limit. Then a note takes the place of the first ones and says which were
+  not summarized. Where no count of the request is known, the note comes with the next try. A wrapup writes no note. The
+  later tries take in less where they can, and what stands behind the note goes to the summarizer next. A try that
+  fails for an outage, a key or the name of a model is not counted, and neither is one that the provider rejects for
+  another reason than its length.
   Eidnara counts pictures by their size in bytes. A request that passes its limit goes out without memory and
-  summaries, or, in OpenCode, it can go out in the form that Eidnara sent last. No notice says so. The part of the
-  conversation that is not summarized yet counts, its text as well, and other requests that are under way share the
-  limit. A later request can have both back, and a new session has.
+  summaries, or, in OpenCode, it can go out in the form that Eidnara sent last. The part of the conversation that is
+  not summarized yet counts, its text as well, and other requests that are under way share the limit. A later request
+  can have both back, and a new session has. Where Eidnara leaves two requests in a row as they are, for this reason or
+  another, though it has met a summary of the session since the harness was started, a notice says so once.
   While Eidnara folds a Pi session, `/compact` removes the turns that are already folded or is cancelled, and
   instructions typed after it are not used. A warning then says so where Pi has an interface; its print and JSON
   modes show none. No warning comes where Pi refuses the command ("Nothing to compact", "Already compacted"),
   where it is interrupted, or where Pi compacts by itself and uses the instructions, as it can after a request
   Eidnara could not fold.
+  You can go back ahead of a compaction that OpenCode or Pi made itself, with `/undo` or in Pi's tree. Where Eidnara had
+  summarized since then, the agent can go on with the harness's own summary in place of the messages ahead of the
+  compaction, and nothing says so. For all of them take `/fork` and choose the last prompt from before the compaction:
+  the new session has everything that stood ahead of that prompt. This helps behind an `/undo` as well.
 - **One local store.** The daemon, `eidnara-host`, keeps everything under the user's data directory on the machine.
   Text is redacted for secrets before it is stored. Eidnara's model calls go through the harness's own provider and
   credentials. No command erases one saved statement or the memory of one project: a mark can take a memory out of the
@@ -104,13 +124,18 @@ sessions, and a long session keeps working inside its context window.
   transcripts and any backup of yours are outside the store.
   On Pi a fold is also written into Pi's own session file: the summarized history and the project documents of the
   session-start message, without the project memory. `/share`, `/export` and `/bug` carry that text with the session.
-  They can also carry what Eidnara's commands answered in it: after `/eidnara-memory-mark list` that is how each listed
-  memory starts, even where the exported page does not show it.
+  They can also carry what Eidnara's commands answered in it. For `/eidnara-memory-mark list`, the Pi terminal shows
+  the rows but stores only a notice in their place. In print mode (`pi -p`) the list goes to stderr, and in RPC mode
+  it goes to a notification; neither adds an entry to the session. With `--mode json` the event carries the rows,
+  which also remain in the session. A list that an earlier version kept is still in its session.
   While the daemon is down, or a request goes out that it could not serve, the agent of a folded Pi session has that
   text and no project memory, and a rule given early in the session can be missing until the next request the daemon
   serves. A fold that an earlier version of Eidnara wrote holds the project memory of that day as well: while it is the
   session's latest, the agent has that memory at such a time and Pi's own compaction can read it, and the file keeps it
-  also behind a later fold.
+  also behind a later fold. Such a fold can also lack the newest summaries, so at such a time the agent does not have
+  those turns. Eidnara writes it once more with every summary that the daemon still serves, behind an answer, once some
+  20,000 tokens of text stand behind it, or else with the next fold. A session that went to another branch before that,
+  and a session file whose store is gone, do not get them back.
 
 ## Supported harnesses and platform
 
@@ -122,9 +147,8 @@ sessions, and a long session keeps working inside its context window.
 The native payload targets Linux x64 with glibc 2.28 or newer and kernel 4.18 or newer. Node.js 24.15 or newer is
 required.
 
-The daemon serves sixteen terminals at once, and several sessions in one OpenCode count as one. A summary needs a place
-too, so keep fifteen open at most: with sixteen open no session gets a new summary. A seventeenth runs without Eidnara
-and says so.
+The daemon serves sixteen terminals at once, and several sessions in one OpenCode count as one. A seventeenth runs
+without Eidnara and says so.
 
 In a container the daemon and its store are inside it, under `$XDG_DATA_HOME`, which is `~/.local/share` where it is not
 set. A container that is removed or built anew takes the memory with it, so keep that directory on a volume that the
@@ -148,24 +172,20 @@ neither may exist yet. Then set the variable in your shell's profile and open th
 
 ### What to look at before the first session
 
-One daemon serves all your OpenCode and Pi sessions. The session that starts it gives it one harness, its release and
-its keys, and it keeps these until `eidnara daemon stop`. In the cases below this release does less than the rest of
-this page says, or nothing. "No summaries" means that history is not folded and new statements are not sorted; stored
-memory and the tools still work. No notice comes then. Once a summary was tried and failed, `/eidnara-status` names
-the failure. Setup turns OpenCode's own compaction off, so a long OpenCode session without summaries can fill the
-model's window.
+One daemon can serve your OpenCode and Pi sessions. The session that starts it gives it its keys, and it keeps these
+until `eidnara daemon stop`. Check this condition before you join it from another session:
 
-- **You use OpenCode and Pi.** The harness whose session started the daemon gets summaries, the other gets none. Open
-  the one with your long sessions first. To change over, close both, run `eidnara daemon stop`, and open the other one.
-- **Your terminals have different keys.** Eidnara is off in a session whose `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`,
-  `OPENAI_API_KEY` or AWS profile is not the daemon's; one key more or one fewer counts too. With other AWS keys in the
-  environment it is on, but a Bedrock model makes no summaries, and a renewed `AWS_SESSION_TOKEN` counts as other keys.
-  Set the same ones for every terminal, in your shell's profile. In place of AWS keys that expire set `AWS_PROFILE` to
-  an SSO or a role profile, which the daemon renews, and leave `AWS_REGION` set. It takes none with
-  `credential_process`.
-- **You open several projects in one OpenCode.** They share one table of context limits. If a project's own
-  `opencode.json` sets a model or its limits, a session can be folded too late. Put these into the global
-  `opencode.json`, or open that project in an OpenCode of its own.
+- **Your harnesses have different Eidnara payloads.** A managed start with a different payload is refused with
+  `native_payload_invalid`. Eidnara is off in that session. Install the same Eidnara release for both harnesses, run
+  `eidnara daemon stop`, and open the harness again. Upgrading just Pi or OpenCode is not an Eidnara payload change.
+
+A daemon from before 26 December 2026 can lose turns when you go back to an earlier prompt in Pi and return. If you
+work on behind `/tree` until Eidnara has made a summary there, and then return, the agent can miss turns of the branch
+that you return to. This can also happen with a nearly empty context, once a long stretch stands behind the newest
+summary. Pi still shows these turns, and nothing says that the agent does not have them. Update, or take `/fork` in
+place of `/tree` for a second try that can grow long: it makes a session of its own, and `/resume` brings the first one
+back. A session that has already lost turns heals by the update alone where it comes before your next request. Later, go
+back to a prompt from before the missing turns. That leaves what came after this prompt behind.
 
 ## Install
 
@@ -237,7 +257,8 @@ and the new one started before you open the harness, where it was started. For a
 new build does not know that release, the command answers `harness_unavailable` and the old daemon runs on. For a new
 build of Eidnara, pack the tarballs again, and remove `node_modules` and `package-lock.json` in the install directory
 before `npm install`. Two builds can have the same version, and while either of the two is there npm can leave you the
-old packages with no error.
+old packages with no error. If the install breaks off, run `npm install` again before you open OpenCode: where Eidnara
+folds, setup has turned OpenCode's own compaction off, and without the package nothing folds a long session.
 
 For Pi, register the installed package by its path and let `doctor` write the user configuration. The file it writes
 names no setting, and it does not ask for a summarizer. `eidnara setup --harness pi` does. Until that model is set, a
@@ -280,13 +301,31 @@ harness that it has run model calls with, until a release of Eidnara pins others
 
 The gateway of the [portable contract](docs/portable-contract.md), `eidnara-host gateway`, connects to a daemon that
 runs and never starts one. On a machine where a harness runs the product, let the harness make the first start. A
-running daemon keeps the harness closures it started with, and a daemon started by hand, as `eidnara daemon start`
-starts one, holds none. A later session of a harness the daemon does not hold, with the same API keys and AWS
-profile, joins it with the product on, and that harness's daemon-side model calls stay off until the daemon is
-stopped and a session of that harness starts it. A session with other API keys or another AWS profile is refused
-with `harness_unavailable` and runs with the product off until the daemon is stopped.
-Behind an upgrade of Pi the daemon goes on with the release that it started with, also through
+daemon started by hand, as `eidnara daemon start` starts one, holds no harness and makes no model calls. A later
+session of a harness the running daemon does not hold joins it if the start passes admission. It brings the harness
+where it shows each API key and the AWS profile that the daemon was started with: the start copies and verifies the
+runner, or takes a copy from before. Without them, and where the runner cannot be copied, the join still succeeds, and
+the session runs without that harness's daemon-side model calls. A notice says why.
+A managed start names its Eidnara payload digest: a different payload is refused with `native_payload_invalid` before
+checking whether a runner can be added, and the session runs with Eidnara off. Install the same Eidnara release for both
+harnesses and run `eidnara daemon stop`.
+Behind an upgrade of Pi alone the daemon goes on with the release that it holds, also through
 `eidnara daemon restart`, until it is stopped and a Pi session starts it.
+
+A session with other API keys or another AWS profile than the daemon's joins it as well. It has its passes, the
+project's memory and its memory tools. What it does not have, while it runs under those other keys, is what needs a model
+of a provider for which its credentials are not the daemon's: such a model folds no history for it, and no message,
+named file or failed command of it is kept to be learned from, since another session of the project could send that
+under its own key. A notice says so once. A daemon that has no key for the provider, as one that you started yourself
+without it, folds no history with it either. It goes by the first key that a session of the harness shows it then: that
+session and each later one with the same key have their messages learned from as usual. Which providers count is what
+your configuration asks: the summarizer chain, and the models of the memory reviewer and of the statement reading where
+those are on. Until you name a summarizer model each provider counts, since messages wait for that model.
+AWS keys in the environment count too, and a renewed `AWS_SESSION_TOKEN` makes them other keys. So where your
+configuration asks a Bedrock model, a session opened behind the renewal folds no history with it and leaves no message
+to be learned from, until the daemon is started with the new ones. In place of keys that expire set `AWS_PROFILE` to an
+SSO or a role profile, which the daemon renews, and leave `AWS_REGION` set. It takes none with `credential_process`.
+
 The daemon reads `memory.enabled` when a gateway binds, from the user configuration of the environment the daemon was
 started with and from the project's own, so a gateway bound before the key was set to `false` serves the project's
 memory until it ends: when its host closes its input or, once the daemon is stopped, at its next Find or Read that
@@ -296,14 +335,18 @@ version of it serves none of the project's memory until it ends, also where the 
 
 The daemon crate's test target [`portable_isolation`](crates/daemon/tests/portable_isolation.rs), whose head says how to
 set it up, runs six isolation cases against the gateway and a daemon (two users, two overlapping teams, two
-organizations, a shared project, a revoked membership and identical names), with each answer that is not yet
-isolation's held in a [registry](crates/daemon/tests/portable_isolation/findings.tsv):
+organizations, a shared project, a revoked membership and identical names), with each answer that is not the one
+isolation requires, less those that the run's tables mark `same` by a sentence of the contract, held in a
+[registry](crates/daemon/tests/portable_isolation/findings.tsv):
 `cargo +1.98 nextest run --profile ci -p daemon --all-features --locked --test portable_isolation --success-output final`.
 
 What a fresh install does:
 
 - Memory is on. A later session can receive a statement once background capture has saved it, if its block
-  [takes it](#what-it-does). Capture waits for a summarizer model. A rule typed as a plain paragraph counts beside other text, such as a task, a list or a code fence, with an empty line between. The common exception is a line of yours that ends in a colon anywhere above it: the rule is then kept for search at most. A list item, a quoted line, and a sentence that touches a code fence or a file that Pi puts into the prompt from its command line are kept for search at most: one that the summarizer model says repeats a stored fact can be left to that fact. They are not delivered as statements of their own and replace no earlier one. Paste other people's prose inside a code fence: without one the summarizer model can take it for your own words, and it is then delivered as yours and can replace a rule of yours. When Pi's adapter pairs an `/eidnara-aug` send as typed, it offers only the prompt for capture, so a rule typed there alone can count as your own.
+  [takes it](#what-it-does). With capture on and a summarizer configured, opening a Pi TUI or RPC session tries
+  text already queued for the project and due to be read. Text that never reached the queue is not read by the
+  opening polls. Work in backoff can wait longer, and the first request does not wait for a read or its memory.
+  A rule typed as a plain paragraph counts beside other text, such as a task, a list or a code fence, with an empty line between. The common exception is a line of yours that ends in a colon anywhere above it: the rule is then kept for search at most. A list item, a quoted line, and a sentence that touches a code fence or a file that Pi puts into the prompt from its command line are kept for search at most: one that the summarizer model says repeats a stored fact can be left to that fact. They are not delivered as statements of their own and replace no earlier one. Paste other people's prose inside a code fence: without one the summarizer model can take it for your own words, and it is then delivered as yours and can replace a rule of yours. When Pi's adapter pairs an `/eidnara-aug` send as typed, it offers only the prompt for capture, so a rule typed there alone can count as your own.
 - A Pi session whose project root, as Pi resolves it from the working directory, is the home directory has a
   project only when the user configuration sets `"allow_home_project": true`; a project configuration cannot set
   it. Without a project, Pi skips its own turn checkpoint and memory extraction for the session, and its
@@ -315,14 +358,36 @@ What a fresh install does:
   file, once per process; a host with no TUI has the warning in the plugin log alone, and a memory command typed there is answered the same way. A headless run of one of those commands prints why it did not run and exits 1.
 - Memory extraction reads captured turns with the summarizer model alone. Until one is configured, captured turns
   wait in the queue, where a later turn can drop one that waited over seven days; the status names `eidnara setup`.
+  A later session of the same project and harness sends what waits, under the key or the sign-in that this session has;
+  one whose key is not the daemon's sends nothing of it. So what you typed under the first account and what still waits
+  can be sent with the second one: Eidnara does not keep two accounts apart in one project folder.
+  The daemon compares the keys when a session opens, for the models that your configuration names at that time. So
+  before you name a model of another provider or turn the review on, know that what was kept until then can be sent to
+  it under the key of any session of the project. What it compares are `ANTHROPIC_API_KEY`, `GEMINI_API_KEY` and
+  `OPENAI_API_KEY`, and the AWS profile or the AWS keys. A key of any other provider is not compared, and neither is a
+  sign-in of a harness: two sessions of one project with two of these can send each other's messages. Two accounts that
+  must not see each other's text need a store each: open the harness with another `XDG_DATA_HOME` for each, and with no
+  `host.connection_file` that names one daemon for both. OpenCode's sign-in lies in that directory; for Pi set another
+  `PI_CODING_AGENT_DIR` as well.
+  A daemon that has no key of the model's provider is stricter with a session that shows it one: of the messages that
+  waited when the daemon was started, it gives that session its own alone, and the others wait until you open their
+  session again. One that has the key gives out what waits as said above. So start a daemon that `host.connection_file`
+  names with the key that your sessions have. Or take that setting out and let Eidnara start the daemon: that one has the
+  store under the `XDG_DATA_HOME` of the harness, and what the other one stored stays where it is.
+  Either way a daemon works with one key for each provider, in all your projects: with another key for each project, it
+  learns from the messages of the sessions with one of them alone. Use one key for all, or give each key a store of its
+  own, as two accounts have it above.
 - Context management starts once a summarizer model is configured (`history_summarizer.model`, which
   `eidnara setup` asks for). Until then the harness keeps its own compaction.
 - The daemon takes model credentials from the environment of the harness that starts it and keeps them until it stops.
-  After you change a key, close every harness, run `eidnara daemon stop`, and start the harness with the new key.
-  Until then the daemon's model calls are refused: history is not folded and statements are not sorted. A login of the
-  harness does not serve for these calls, so a model for them is written `openai/...` and not `openai-codex/...`. With
-  `AWS_PROFILE` set, the daemon renews the credentials by itself, and the profile must resolve from the same `HOME`.
-  When it does not, the daemon stays off and `eidnara daemon start` reports `harness_unavailable`.
+  After you change a key, close every harness, run `eidnara daemon stop`, and start the harness with the new key. A
+  daemon that `host.connection_file` names is restarted where it was started. Until then the daemon refuses the calls
+  of the models that need the key, and the session saves no memories by itself. A session that joins such a daemon says
+  so once, with the steps, where the key is one that a model of your configuration needs: the OpenCode TUI and Pi show
+  it, and a headless run writes it to the plugin log alone. A login of the harness does not serve for these calls, so a
+  model for them is written `openai/...` and not `openai-codex/...`. With `AWS_PROFILE` set, the daemon renews the
+  credentials by itself, and the profile must resolve from the same `HOME`. When it does not, the daemon stays off and
+  `eidnara daemon start` reports `harness_unavailable`.
 - When the last try to summarize a session failed, because of a key, the name of the model, or anything else,
   `/eidnara-status` names each model, the reason and what to do; Pi's status dialog does so for the first model and
   names the others with the reason, and the OpenCode sidebar names the first model and the reason. The line goes when a
@@ -330,9 +395,30 @@ What a fresh install does:
   way. `eidnara doctor` tells the same of the last run of all sessions of a harness, from the daemon's start on; it does
   not ask a daemon that `host.connection_file` names. It names no model where your model chain has changed since that
   run.
-- The daemon's model calls take no proxy and no company certificate from your environment (`HTTPS_PROXY`, `NO_PROXY`,
-  `NODE_EXTRA_CA_CERTS`). Where the provider can be reached only through one, they fail with the same effect, while the
-  harness itself goes on answering.
+- The daemon passes the starter's network settings to the harnesses that make its model calls: `HTTPS_PROXY`,
+  `HTTP_PROXY`, `ALL_PROXY` and `NO_PROXY`, in both cases, and a copy of the certificates from `NODE_EXTRA_CA_CERTS`.
+  For Pi, `httpProxy` of your own Pi settings counts too. The daemon keeps the settings until it stops; a session that
+  joins does not replace them. The model client and its bypass list decide whether a call uses a proxy. With only
+  `ALL_PROXY` (or `all_proxy`), Pi's own Bedrock and Codex calls use it, but its other model calls do not. Set
+  `HTTPS_PROXY` for those calls. A proxy that opens the traffic by a certificate of its own, as many companies run
+  one, can read the text of calls that use it. Where one side has a proxy or certificate setting and the other has
+  none, the OpenCode TUI or Pi says once what can follow for the calls. It does not find two different
+  proxies. After a change, or where you leave the network that needs the proxy, close every harness, run
+  `eidnara daemon stop`, and start the harness again. A certificate file that is missing, larger than 512 KiB or
+  without a certificate stops no start: the OpenCode TUI or Pi says so once, and the calls trust the usual roots alone.
+  `eidnara daemon doctor` names the settings of the daemon and this terminal, never a value. A proxy's password goes
+  to the proxy as it does from your harness, in the clear where its address begins with `http://`.
+  Write the scheme on a proxy address that holds a login. One without it is refused, and no call is made.
+- The Bedrock calls that the daemon makes through Pi go to `AWS_ENDPOINT_URL_BEDROCK_RUNTIME`, else `AWS_ENDPOINT_URL`,
+  of the harness that started the daemon, unless `AWS_IGNORE_CONFIGURED_ENDPOINT_URLS` was `true` there, and speak
+  HTTP/1.1 where `AWS_BEDROCK_FORCE_HTTP1` was `1`. A Pi that joins later with another address folds through the first
+  one, and says so once where the host is another. After a change, close every harness, run `eidnara daemon stop`, and
+  start again. `eidnara daemon doctor` names the host in use, and never the rest of the address, which can hold a key.
+  An `endpoint_url` in the AWS config file, which your Pi follows too, does not reach the daemon: set one of the two
+  variables. With `AWS_PROFILE`, a profile that has this option or `services` keeps the daemon off.
+- When the daemon has no copy of the pinned release of your harness and gets none from your installation, it makes no
+  model calls for that harness: it folds no history and sorts no memories. The OpenCode TUI and Pi say so once, with the
+  steps; a headless run writes it to the plugin log alone.
 - When the memory store does not open, the daemon still runs and Eidnara is off. The OpenCode TUI and Pi show one
   notice naming `storage_unavailable`; a headless run writes it only to the plugin log, whose path `eidnara doctor`
   prints. `eidnara doctor` fails on the managed daemon's `readiness.storage` check when that daemon answers. For the
@@ -399,11 +485,13 @@ the block; a new shell sets `contract` to the directory's path and defines `host
   exits 0 at the end of its input. Start such a gateway anew.
 
   The gateway writes its log on standard error as JSON lines: one for each answer, behind the answer, and one as it
-  ends with status 0 or 1; where it fails while it serves, it ends with 3 and a plain line. It waits for no reader, so
-  read the log while the gateway runs: a line that finds 1,024 waiting is dropped and counted in a `log_lines_dropped`
-  line, and what still waits 100 ms behind the end is lost. Under a data root that is no absolute path, or that the check
-  at its start finds refused, one plain line ahead of them says so. The reference client leaves the line of each answer
-  the gateway gave it on its own standard error. On the line of a request that the gateway refused with
+  ends with status 0 or 1; where it fails while it serves, it ends with 3 and a plain line. It waits for no reader while
+  it serves, so read the log while the gateway runs: a line that finds 1,024 waiting is dropped and counted in a
+  `log_lines_dropped` line. At its end the gateway of this pinned build waits up to 100 ms for a reader of the lines that
+  still wait, and one built from this checkout's source waits up to 2 s; what is left then is lost. Under a data root
+  that is no absolute path, or that the check at its start finds refused, one plain line ahead of them says so. The
+  reference client leaves the line of each answer the gateway gave it on its own standard error. On the line of a
+  request that the gateway refused with
   `malformed_request`, `fault` names the rule that the request broke and, where there is one, the member: correct the
   request there; no start helps. On the line of a Bind refused with `daemon_unreachable`, `cause` is one word for the step
   that failed. It is no proof of the daemon's state; the usual case behind each word is:
@@ -557,6 +645,26 @@ starts with, since environment overrides such as `OPENCODE_DISABLE_PRUNE` apply.
 managed, organization, remote, or launch-flag configs, can set the same keys. The oh-my-opencode hooks live in
 oh-my-opencode's own config files, which that command does not read.
 
+### Taking Eidnara out
+
+1. Let the running turn end, close every OpenCode and Pi, and run `eidnara daemon stop` with the `HOME` and
+   `XDG_DATA_HOME` that the harness has. That stops the daemon that a harness started. One that
+   `host.connection_file` names is stopped where it was started.
+2. For Pi, run `pi remove` with the full path of the package, the second line that `pi list` shows for it. Where the
+   directory is gone, `pi list` has the first line alone, a path that starts from Pi's directory, `~/.pi/agent`: write
+   it out in full. If you set `PI_CODING_AGENT_DIR` for Pi, set it for both commands too, and the path starts from the
+   directory that it names. An entry in a project's own settings goes with `pi remove -l`, run in that project, and its
+   path starts from the project's `.pi`. Eidnara changed no setting of Pi's own compaction.
+3. For OpenCode, delete the entry that names `@eidnara/opencode` in `opencode.json(c)`, the one in `tui.json(c)`, and
+   any in another config of yours, such as a project's. In `opencode.json(c)` also delete `auto` and `prune` under
+   `compaction` where they are `false` and you had not set them yourself. Setup writes them for Eidnara, and while
+   `auto` is `false` OpenCode compacts no session by itself. The list above names what else Eidnara can have changed.
+4. Delete the directory that you installed into. What Eidnara stored stays until you delete it, as the next section
+   says.
+
+If that directory is gone already, do steps 2 and 3 all the same, and restart the machine. The daemon that a harness
+started runs on from its own copy until then, and nothing starts it again.
+
 ### Removing what Eidnara stored
 
 Turning Eidnara off deletes nothing. To delete all that it stored, close every harness, run `eidnara daemon stop` with
@@ -602,7 +710,7 @@ change:
 | `memory.injection_budget_tokens` | `4000` | the block's token budget, from 500 to 20,000 inclusive; a number outside that range uses the default |
 | `memory.auto_search.enabled` | `true` | while Eidnara manages the context window, a search hint that can stand beside an eligible user message that matches this session's own folded history; there is none before the first fold |
 | `compaction.enabled` | `true` | Eidnara's management of the context window |
-| `history_summarizer.module_model` | unset | the model the daemon summarizes history with |
+| `history_summarizer.model` | unset | the model `eidnara setup` asks for; the effective chain is used for history folding, extraction and sorting, with `history_summarizer.module_model` taking precedence when set |
 
 Keys marked user-only in the schema are read from the user file alone.
 
@@ -625,19 +733,37 @@ instructions carry no authority from the user. Each file's text is normalized (a
 `\r\n` folded to `\n`, each line's trailing spaces and tabs and the file's trailing newlines trimmed) and then
 XML-escaped. A top-level entry is read on every supported kernel, and an entry with a directory component is read
 where the `openat2` call succeeds. A file over 256 KiB is skipped, and so is a file that would take the block past
-128 KiB; later files in the list are still tried. That cap counts the rendered block's bytes and not model tokens, so
-a long file can cost more input than the whole memory budget. A user config `"project_docs": { "files": [] }` leaves
-the block out. An existing session gets the frame line at its next composition of the session-start message: the start
-of a new session or a session's next HARD fold. The daemon reads `project_docs.files` when a session's route binds, so
-an edited or emptied list reaches an open session after its harness process restarts, at its next composition.
+128 KiB; later files in the list are still tried. The block's cap counts its rendered bytes and not model tokens, so a
+long file can cost more input than the whole memory budget. The daemon stores no session-start message that is over
+512 KiB, and none that it cannot check for secrets. Where the message without the documents passes both, all of them are
+left out, and a line in their place says so and why. One value in a file can be the cause that reads like that of a
+secret and is longer than 32 KiB, such as an embedded certificate. So can a quotation mark that is never closed, since
+the value then runs on into what follows, the history too. The documents come back when the message passes with them: to
+close the quotation mark or to shorten the value can be enough. A changed file is read at the next composition. The
+daemon's log names the session and the kind of the failure. Where the message cannot be checked without the documents
+either, one placeholder stands for all of it, and one that is too long without them too fails as before. If the
+placeholder stands for a history, the harness sends the conversation as it has it, without Eidnara's summaries and
+memory. Pi compacts by itself where that is too long. OpenCode does not where Eidnara folds, so the model gets the
+placeholder and your latest messages there. A notice says so with the first such request, again behind each start of
+OpenCode, and again each time that a fold leaves the model fewer of your messages. In a terminal that shows the session
+it names the prompt from which on the model has them: tell it what it needs from before, or go on in a new session.
+A user config `"project_docs": { "files": [] }` leaves the block out. An existing session gets the frame line at its
+next composition of the session-start message: the start of a new session or a session's next HARD fold. The daemon
+reads `project_docs.files` when a session's route binds, so an edited or emptied list reaches an open session after its
+harness process restarts, at its next composition.
 
 A session starts without the `<project-memory>` block when the memory store opens but this build cannot use the Kernel
-store (one of another baseline, or a foreign or corrupt one); context management keeps running. The first request that
-goes without the block for it brings a notice naming `kernel_unavailable: store_unsupported`: in the OpenCode TUI at
-once, one for each plugin instance, and in Pi with a UI at the end of the turn, one per process. The plugin log has it
-too, and a headless run has it there alone; with `memory.auto_inject.enabled` off there is no notice. The daemon log,
+store (one of another baseline, or a foreign or corrupt one), or that store could not be opened or read (as with a
+`kernel.sqlite` that the daemon may not read, or one that stays locked); context management keeps running. The first
+request that goes without the block for it brings a notice naming `kernel_unavailable: store_unsupported` in the first
+case and `kernel_unavailable: store_unavailable` in the second: in the OpenCode TUI at once, one for each reason and
+plugin instance, and in Pi with a UI at the end of the turn, one for each reason per load of the plugin. The plugin log
+has it too, and a headless run has it there alone; with `memory.auto_inject.enabled` off there is no notice.
+`eidnara daemon doctor` shows the store's state. Where the store did not open, the daemon log,
 `$XDG_DATA_HOME/.eidnara-coordination/eidnara.log`, or `eidnara.log.1` beside it where a later start found that log
-full, has the cause in its `kernel store open failed` line. Section 5 of
+full, has the cause in its `kernel store open failed` line. For `store_unavailable`, repair that cause and run
+`eidnara daemon restart`, since the daemon does not try the open again by itself. A single failed read of an open store
+can bring the same notice, writes no such line, and can pass by the next request. For `store_unsupported`, section 5 of
 [`docs/memory-reviewer-operations.md`](docs/memory-reviewer-operations.md) describes backup, restore, and how to begin
 again with an empty store.
 
@@ -666,12 +792,19 @@ next message, and a long session can need a second try. `/eidnara-flush` says wh
 
 | Call | When | Model |
 |---|---|---|
-| Memory extraction | after a turn, in the background | the summarizer chain |
-| Standing or remark sorting | when the capture queue drains, in the background; up to 40 statements a call | the same |
-| History summarization | when a session's history is folded | `history_summarizer.module_model` |
+| Memory extraction | in the background after turns; Pi also tries queued, due text when a TUI or RPC session opens | the summarizer chain |
+| Standing or remark sorting | when a poll finds the capture queue drained, in the background; up to 40 statements a call | the same |
+| History summarization | when a session's history is folded | the same |
+
+The daemon folds and sorts with its own credentials. For OpenAI capture, Pi uses its ChatGPT login if the model is
+available there with that login, otherwise its OpenAI key where the model is listed; a refused request does not switch
+accounts. A Pi Antigravity choice is saved as `google/...` and needs a Google credential, not an Antigravity login.
 
 On public evaluation data the extraction costs about 0.05 USD per user turn with a large model, and the sorting
-about 0.002 USD per session. Both run after the agent's reply.
+about 0.002 USD per session. Neither an opening attempt nor a first request guarantees that new memory is available.
+
+Pi and OpenCode leave these calls out of their session totals. Check your provider's usage or billing records for
+charges to each account.
 
 In OpenCode each extraction runs in a session of its own, without your standing instructions and your MCP servers; a
 server that another plugin adds can still start. OpenCode before 1.19.1 can publish a session by itself
@@ -692,6 +825,11 @@ Pi 0.80.2. Eidnara has changed since, and the figures were not measured again on
   stood in the histories already.
 - A pasted log with a sentence that names an identifier is the main loss: the turn is stored for 11% of such
   probes.
+
+The commit of contract release 1 was measured in another way, live and three times, on five projects of many sessions
+each: the agent followed what the user had asked for in an earlier session in 67, 67 and 77 of 100 cases. Pi alone did
+not run beside it. In two earlier runs of the same kind, over all their projects, Pi alone followed 33 and 37 of 100.
+None of these sessions was long enough for a summary, so the figure says nothing about folded history.
 
 `memory.pasted_text.enabled` is off by default. `eidnara setup` asks whether to turn it on, once and only with a
 summarizer configured ([the CLI's README](packages/cli/README.md#setup) lists when else it does not ask); Enter means

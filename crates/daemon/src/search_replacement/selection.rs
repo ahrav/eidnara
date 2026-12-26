@@ -1480,6 +1480,12 @@ mod tests {
                 ProjectionError::CorruptRow,
             )),
             BuildError::Projection(SearchProjectionError::Connection("lost".to_owned())),
+            BuildError::Projection(SearchProjectionError::Store(
+                storage::StoreError::OtherBaseline {
+                    path: PathBuf::from("/search.sqlite"),
+                    cause: "defined otherwise: 1 (kv)".to_owned(),
+                },
+            )),
             BuildError::FamilyPrefix("canonical prefix inventory mismatch"),
         ] {
             assert!(damages_family(&damaged), "{damaged:?}");

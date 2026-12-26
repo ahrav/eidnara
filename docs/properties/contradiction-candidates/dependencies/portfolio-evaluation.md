@@ -277,7 +277,7 @@ production caller.` Update the index row.
 
 R3. `p5dep-baseline-digest-change-closes-the-activation-gate`: replace
 `open(file) is Ok ⇔ marker(file) == baseline_digest()` with
-`marker(file) != baseline_digest() ⇒ open refused as StoreError::Baseline
+`marker(file) != baseline_digest() ⇒ open refused as StoreError::OtherBaseline
 with bytes unchanged; open Ok ⇒ marker(file) == baseline_digest()`.
 
 R4. `p5dep-response-never-waits-on-the-capture-job`: Guarantee: replace

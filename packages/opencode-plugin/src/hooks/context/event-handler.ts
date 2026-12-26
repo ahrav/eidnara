@@ -2,7 +2,7 @@ import { detectOverflow, type OverflowDetection } from "../../features/context/o
 import { clearWorkMetricsCarry, clearWorkMetricsCarryIfFolded } from "../../plugin/rpc-handlers";
 import { clearSidebarSnapshotCache } from "../../plugin/sidebar-snapshot-cache";
 import type { BoundedSessionMap } from "../../shared/bounded-session-map";
-import { log, sessionLog } from "../../shared/logger";
+import { log, logFact, sessionLog } from "../../shared/logger";
 import { type ModelLimits, refreshModelLimitsAfterAuthOnce } from "../../shared/models-dev-cache";
 import { isRecord } from "../../shared/record-type-guard";
 import { removeCompactionMarkerForSession } from "./compaction-marker-manager";
@@ -71,6 +71,8 @@ export interface EventHandlerDeps {
     onCompactionOver?: (sessionId: string) => void;
     /** The session's turn is over, or the user stopped it. */
     onTurnOver?: (sessionId: string) => void;
+    /** Called with each message of the user that OpenCode reports, ahead of what it reports of the turn behind it. */
+    onPromptShown?: (sessionId: string, messageId: string) => void;
     /** Fires when a message at or after the newest usage response is removed; `model` is the newest remaining persisted response's model, or `undefined` when none remains. */
     onNewestResponseRemoved?: (
         sessionId: string,
@@ -130,6 +132,7 @@ function invalidateOnOverflow(
         sessionId,
         `overflow detected via ${via}: reportedLimit=${detection.reportedLimit ?? "unknown"} provenance=${detection.reportedLimitProvenance ?? "n/a"} pattern=${detection.matchedPattern ?? "n/a"}`,
     );
+    logFact("overflow", { reported_limit: detection.reportedLimit }, sessionId);
     deps.onSessionCacheInvalidated?.(sessionId);
     // The summary of a compaction is no request of the conversation. A fork copies messages with their
     // times, so one that is older than its session by the clock is taken for a copy.
@@ -241,6 +244,9 @@ export function createEventHandler(deps: EventHandlerDeps) {
                 }
                 return;
             }
+
+            if (updated.role === "user" && updated.messageID)
+                deps.onPromptShown?.(updated.sessionID, updated.messageID);
 
             // Streaming, edited, or retried messages of any role carry stale cached token estimates; a missing message ID widens the invalidation to the whole session.
             invalidateTrueRawTokenCache({

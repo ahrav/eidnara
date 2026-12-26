@@ -5,25 +5,14 @@ import {
     type AwsSourceSelection,
     selectAwsSource,
 } from "../host-client/aws-source";
+import { logFact } from "../logger";
 import { readRegularFileSync } from "../regular-file";
-import { isDaemonReason, remediationForReason } from "./contract";
+import { isPersistentStartRefusal, RETRIED_TIMEOUT_REASONS } from "./contract";
 
-/**
- * A start that ran out of its budget and a compatibility probe that missed the policy budget after a successful start are both retried by the next demand.
- */
-const RETRIED_TIMEOUT_REASONS: ReadonlySet<string> = new Set([
-    "startup_timeout",
-    "native_probe_unavailable",
-]);
 const REPEATED_TIMEOUT_ANNOUNCE_COUNT = 3;
 
 const AWS_CONFIG_MAX_BYTES = 256 * 1024;
 const AWS_MAX_PROFILES = 5;
-
-export function isPersistentStartRefusal(reason: string): boolean {
-    if (RETRIED_TIMEOUT_REASONS.has(reason)) return false;
-    return !(isDaemonReason(reason) && remediationForReason(reason) === "wait_and_retry");
-}
 
 const trimBlank = (text: string): string => text.replace(/^[ \t]+|[ \t]+$/g, "");
 
@@ -115,7 +104,7 @@ function harnessHint(env: Readonly<Record<string, string | undefined>>): string 
         selection = selectAwsSource(env);
     } catch (error) {
         return error instanceof AwsSourceError
-            ? `The AWS source selection is not admissible (${error.field}: ${error.code}); AWS_PROFILE needs AWS_REGION and an absolute HOME.`
+            ? `The AWS source selection is not admissible (${error.field}: ${error.code}). ${error.field === "AWS_REGION" ? "Set AWS_REGION" : "Correct it"}, or unset AWS_PROFILE.`
             : "";
     }
     if (selection.mode !== "profile") return "";
@@ -163,6 +152,22 @@ export const KERNEL_UNSUPPORTED_NOTICE =
     "https://github.com/ahrav/eidnara/blob/main/docs/memory-reviewer-operations.md describes backup, restore, " +
     "and how to begin again with an empty store.";
 
+/** The notice for a Kernel store that did not open for a reason that can pass, or for a read of an open one that gave the same answer. */
+export const KERNEL_UNAVAILABLE_NOTICE =
+    "Eidnara's project memory is off: the daemon runs, but the Kernel store that holds stored statements " +
+    "could not be opened or read (kernel_unavailable: store_unavailable), so this session goes on without " +
+    "them. `eidnara daemon doctor` shows the store's state. Where the store did not open, the `kernel store " +
+    "open failed` line in <data home>/.eidnara-coordination/eidnara.log has the cause; once that is " +
+    "repaired, run `eidnara daemon restart`.";
+
+/** Why the daemon composed no project memory where the user can do something about its Kernel store. */
+export type KernelStoreRefusal = "store_unsupported" | "store_unavailable";
+
+export const KERNEL_NOTICES: Readonly<Record<KernelStoreRefusal, string>> = {
+    store_unsupported: KERNEL_UNSUPPORTED_NOTICE,
+    store_unavailable: KERNEL_UNAVAILABLE_NOTICE,
+};
+
 /**
  * The advice for a start that a running daemon refused because the daemon is not confirmed as this
  * install's, as after an upgrade without `eidnara daemon stop`. Returns `undefined` for every other refusal.
@@ -202,7 +207,8 @@ export function managedStartNotice(
             : reason === "unsupported_install_layout"
               ? "The daemon payload has to lie in the node_modules directory that Eidnara is installed in; install the tarballs of the release into one directory, as the README describes."
               : suggested;
-    return [lead, obstacle, hint, START_NOTICE_REMEDY].filter(Boolean).join(" ");
+    // An obstacle holds paths, which can be long. A toast shows the beginning alone, so the step stands ahead of it.
+    return [lead, hint, obstacle, START_NOTICE_REMEDY].filter(Boolean).join(" ");
 }
 
 /**
@@ -219,7 +225,9 @@ export function createStartRefusalAnnouncer(
     const pending: [string, string][] = [];
     let deliver: ((notice: string, logged: string) => void) | undefined;
     let storageAnnounced = false;
-    let kernelAnnounced = false;
+    // Apart from the start's reasons, which are strings of the daemon's.
+    const kernelAnnounced = new Set<KernelStoreRefusal>();
+    let networkAnnounced = false;
     // A listener that throws or rejects costs its notice and nothing else: a rejection nobody catches
     // would end the harness, and a throw would fail the daemon demand that raised the notice.
     const hand = (listener: NonNullable<typeof deliver>, notice: string, logged: string): void => {
@@ -252,6 +260,7 @@ export function createStartRefusalAnnouncer(
                 return;
             }
             announced.add(reason);
+            logFact("start_refused", { reason });
             const advice = adviceBeside(reason, remediation, obstacle);
             const notice = (known?: string): string =>
                 managedStartNotice(reason, advice, env(), attempts, state, known);
@@ -263,10 +272,15 @@ export function createStartRefusalAnnouncer(
             storageAnnounced = true;
             emit(STORAGE_UNAVAILABLE_NOTICE);
         },
-        kernelUnsupported(): void {
-            if (kernelAnnounced) return;
-            kernelAnnounced = true;
-            emit(KERNEL_UNSUPPORTED_NOTICE);
+        kernelRefused(refusal: KernelStoreRefusal): void {
+            if (kernelAnnounced.has(refusal)) return;
+            kernelAnnounced.add(refusal);
+            emit(KERNEL_NOTICES[refusal]);
+        },
+        network(notice: string): void {
+            if (networkAnnounced) return;
+            networkAnnounced = true;
+            emit(notice);
         },
         listen(listener: NonNullable<typeof deliver>): void {
             deliver = listener;

@@ -9,12 +9,7 @@ import { ensurePiPackageEntry, previewPiPackageEntry } from "../adapters/pi";
 import type { PluginEntryResult } from "../adapters/types";
 import { type AgentBlockKind, pruneInvalidAgentFields } from "../lib/agent-config";
 import { projectModeWarning, readEidnaraModes } from "../lib/eidnara-modes";
-import {
-    isSameModel,
-    pickSummarizer,
-    pickSummarizerModel,
-    type SummarizerChoice,
-} from "../lib/model-picker";
+import { isSameModel, pickSummarizer } from "../lib/model-picker";
 import { askPastedText, setPastedText } from "../lib/pasted-text";
 import { getPiAgentDir, getPiUserExtensionsPath, getSharedUserConfigPath } from "../lib/paths";
 import {
@@ -30,6 +25,7 @@ import { keepResearcher, pickResearcher, standingResearcher } from "../lib/stand
 import {
     assertUserConfigUnchanged,
     editedText,
+    oversizeOf,
     takeUserConfig,
     type UserConfig,
     writeUserConfig,
@@ -94,8 +90,8 @@ function sharedModelRef(ref: string): string {
     return resolveModelRefForPi(canonical) === resolveModelRefForPi(ref) ? canonical : ref;
 }
 
-/** Says whether it wrote: where no value differs from the file, nothing is written. */
-export function writeEidnaraConfig(
+/** Returns the exact text setup would write to `configPath`. */
+export function proposeEidnaraConfig(
     configPath: string,
     options: {
         /** `undefined` leaves the summarizer block as found. */
@@ -110,10 +106,8 @@ export function writeEidnaraConfig(
         onInvalidAgentFields?: (kind: AgentBlockKind, fields: string[]) => void;
         /** The file as it was taken, to edit in place; without it the file is read. */
         user?: UserConfig;
-        /** The user configuration that counts at the write; without it `configPath`. */
-        currentPath?: () => string | undefined;
     },
-): boolean {
+): string {
     const user = options.user ?? takeUserConfig(configPath);
     const config = user.document;
     const reportInvalid = (kind: AgentBlockKind, block: Record<string, unknown>) => {
@@ -163,8 +157,7 @@ export function writeEidnaraConfig(
         reportInvalid("context-researcher", compactObject(context_researcher));
         config.context_researcher = context_researcher;
     }
-    const currentPath = options.currentPath ?? (() => configPath);
-    return writeUserConfig(user, editedText(user), currentPath());
+    return editedText(user);
 }
 
 /**
@@ -191,17 +184,6 @@ async function pickCopilotThinkingLevel(
         { label: "high — best quality, slowest", value: "high" },
         { label: "off — no thinking, fastest (not recommended)", value: "off" },
     ]);
-}
-
-/** Setup for Pi writes a model, so without a chain to keep it asks for one straight away. */
-async function pickPiSummarizer(
-    prompts: PromptIO,
-    allModels: string[],
-    existingChain: readonly string[],
-): Promise<SummarizerChoice | undefined> {
-    if (existingChain.length > 0) return pickSummarizer(prompts, allModels, existingChain, false);
-    const model = await pickSummarizerModel(prompts, allModels);
-    return model === undefined ? undefined : { kind: "model", model };
 }
 
 export async function runSetup(options: RunSetupOptions = {}): Promise<number> {
@@ -309,7 +291,7 @@ export async function runSetup(options: RunSetupOptions = {}): Promise<number> {
 
     // From the text and not from the loaders, which give no chain for a file with a key that they do not know.
     const existingChain = normalizeSummarizerChain(user.document.history_summarizer);
-    const summarizer = await pickPiSummarizer(prompts, allModels, existingChain);
+    const summarizer = await pickSummarizer(prompts, allModels, existingChain, "pi");
     if (summarizer === undefined) return 1;
     const history_summarizerModel = summarizer.kind === "model" ? summarizer.model : undefined;
     const pastedText = await askPastedText(
@@ -366,6 +348,21 @@ export async function runSetup(options: RunSetupOptions = {}): Promise<number> {
 
     let registration: PluginEntryResult | undefined;
     try {
+        const proposal = proposeEidnaraConfig(configPath, {
+            history_summarizerModel,
+            pastedText,
+            context_researcherKept: researcher.kind === "keep",
+            context_researcherEnabled: researcher.kind === "model",
+            context_researcherModel,
+            context_researcherThinkingLevel,
+            onInvalidAgentFields: (kind, fields) =>
+                prompts.log.warn(
+                    `Dropped invalid ${kind} field${fields.length > 1 ? "s" : ""} ${fields.join(", ")} from ${configPath}; the plugin would otherwise ignore the whole ${kind} block.`,
+                ),
+            user,
+        });
+        const oversize = oversizeOf(configPath, proposal);
+        if (oversize !== undefined) throw new Error(`${oversize}. Shorten it, then rerun setup.`);
         if (dryRun) {
             prompts.log.message(`[dry-run] would write Eidnara config to ${configPath}`);
         } else {
@@ -375,20 +372,7 @@ export async function runSetup(options: RunSetupOptions = {}): Promise<number> {
                 if (!registration.ok) throw new Error(registration.message);
                 prompts.log.success(registration.message);
             }
-            const written = writeEidnaraConfig(configPath, {
-                history_summarizerModel,
-                pastedText,
-                context_researcherKept: researcher.kind === "keep",
-                context_researcherEnabled: researcher.kind === "model",
-                context_researcherModel,
-                context_researcherThinkingLevel,
-                onInvalidAgentFields: (kind, fields) =>
-                    prompts.log.warn(
-                        `Dropped invalid ${kind} field${fields.length > 1 ? "s" : ""} ${fields.join(", ")} from ${configPath}; the plugin would otherwise ignore the whole ${kind} block.`,
-                    ),
-                user,
-                currentPath: env.paths.getPiUserConfigPath,
-            });
+            const written = writeUserConfig(user, proposal, env.paths.getPiUserConfigPath());
             if (written) prompts.log.success(`Config written to ${configPath}`);
             else prompts.log.info(`${configPath} holds your answers already and stays as it is.`);
         }
