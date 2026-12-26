@@ -653,8 +653,12 @@ fn replaces_the_first(_: &str, offered: &Value) -> Value {
     json!({"replaces": first["id"]})
 }
 
+/// The end of a call that the harness never reports: its process ended, and the daemon was started while the call
+/// was out.
+const UNREPORTED: &str = "no word";
+
 /// A statement is stored, and the user types a correction of it in Pi. `outage` calls for the correction's
-/// extraction end as `word`, a call that reached no provider or one the harness cancelled, each behind the backoff
+/// extraction end as `word`, a call that reached no provider, one the harness cancelled or one it never reported, each behind the backoff
 /// of the one before. The next call is answered: the model
 /// names the stored statement as the one the correction replaces. While that call is out, the user corrects the
 /// same statement in an OpenCode session of the project, which OpenCode extracts and stores, so the statement Pi's
@@ -662,7 +666,7 @@ fn replaces_the_first(_: &str, offered: &Value) -> Value {
 ///
 /// Returns how many stored memories hold the Pi correction, the calls of the model that showed it, and the queue.
 async fn a_correction_whose_target_moves_behind(outage: u32, word: &str) -> (usize, u32, String) {
-    let daemon = start(None).await;
+    let mut daemon = start(None).await;
     offer(&daemon, "typed-1", FIRST).await;
     let stored = extract_on(&daemon, (PI, SESSION), |_, _| json!({})).await;
     assert_eq!(stored["state"], "processed", "{stored}");
@@ -674,8 +678,13 @@ async fn a_correction_whose_target_moves_behind(outage: u32, word: &str) -> (usi
         let work = next(&daemon).await;
         assert_eq!(work["state"], "work", "{work}");
         calls += 1;
-        let failed = report(&daemon, &work, word).await;
-        assert_eq!(failed["state"], "pending", "{failed}");
+        if word == UNREPORTED {
+            // Nobody reports the call: the daemon is started while it is out, which drops its lease.
+            daemon = start(Some(daemon.shutdown_keeping_data().await)).await;
+        } else {
+            let failed = report(&daemon, &work, word).await;
+            assert_eq!(failed["state"], "pending", "{failed}");
+        }
         kernel::test_clock::step(PAST_THE_BACKOFF_MS);
     }
     let work = next(&daemon).await;
@@ -729,7 +738,7 @@ async fn a_correction_whose_target_moves_behind(outage: u32, word: &str) -> (usi
 /// with seven calls ahead that reached no provider. Such a call counts no failure against the source, yet each is a
 /// dispatch, and a conflict met at nine dispatches abandons the source: behind eight such calls, 255 s of backoff,
 /// the first answer of the model is the last. Eight calls that the harness cancelled, as a session that closes
-/// during its call does, spend the same.
+/// during its call does, spend the same, and so do eight that it never reported.
 #[tokio::test]
 async fn a_correction_whose_target_moves_behind_an_outage_is_extracted_again() {
     if ran_in_a_child("a_correction_whose_target_moves_behind_an_outage_is_extracted_again") {
@@ -741,6 +750,7 @@ async fn a_correction_whose_target_moves_behind_an_outage_is_extracted_again() {
         (7, "provider_unavailable", true),
         (8, "provider_unavailable", false),
         (8, "cancelled", false),
+        (8, UNREPORTED, false),
     ] {
         let (stored, calls, trail) = a_correction_whose_target_moves_behind(outage, word).await;
         println!(
