@@ -162,7 +162,7 @@ const CLIP_MARKER: &str = "…";
 /// An excerpt outcome fits here: two excerpts of at most the claim-value bound, and 96 bytes for the status, a 20-digit size, and the labels.
 const OUTCOME_CAPACITY: usize = 2 * crate::history_summarizer_citations::CLAIM_VALUE_MAX_BYTES + 96;
 
-/// Outputs of at most this many bytes reach the summarizer whole. The limit is a quarter of [`crate::config::MIN_HISTORY_SUMMARIZER_CHUNK_TOKENS`], the smallest chunk budget configuration derives. Each encoded token holds at least one byte, so a whole output's text costs at most a quarter of any configured chunk budget. A retried firing can run under a smaller budget ([`crate::history_summarizer_chunk::SHRINK_CHUNK_AFTER_FAILURES`]); there, as for any message whose parts outgrow the budget, [`crate::history_summarizer_chunk::presented_input`] cuts the text and withdraws each alias it cuts. The limit is the same under every summarizer configuration, so a result's digest stays valid in the boundary's per-block digest cache when the configuration changes.
+/// Outputs of at most this many bytes reach the summarizer whole. The limit is a quarter of [`crate::config::MIN_HISTORY_SUMMARIZER_CHUNK_TOKENS`], the smallest chunk budget configuration derives. Each encoded token holds at least one byte, so a whole output's text costs at most a quarter of any configured chunk budget. A retried firing can run under a smaller budget ([`crate::history_summarizer_chunk::SHRINK_CHUNK_AFTER_FAILURES`]); there, as for any message whose parts outgrow the budget, [`crate::history_summarizer_chunk::presented_chunk`] leaves commands and addresses out, cuts what is still too long, and withdraws each alias it cuts. The limit is the same under every summarizer configuration, so a result's digest stays valid in the boundary's per-block digest cache when the configuration changes.
 pub(crate) const WHOLE_OUTPUT_MAX_BYTES: usize =
     crate::config::MIN_HISTORY_SUMMARIZER_CHUNK_TOKENS / WHOLE_OUTPUTS_PER_SMALLEST_CHUNK;
 const WHOLE_OUTPUTS_PER_SMALLEST_CHUNK: usize = 4;
@@ -439,13 +439,22 @@ where
     pairs
 }
 
-/// Formats the call half of a result digest, using just `tool_name` for an unpaired result.
-pub(crate) fn call_summary(pairs: &ToolPairs<'_>, id: &str, tool_name: &str) -> String {
-    let (name, input) = pairs
+/// The name and the input of the call that a result answers, or just `tool_name` for an unpaired result.
+pub(crate) fn answered_call<'a>(
+    pairs: &ToolPairs<'a>,
+    id: &str,
+    tool_name: &'a str,
+) -> (&'a str, &'a Value) {
+    pairs
         .calls_by_result
         .get(id)
         .copied()
-        .unwrap_or((tool_name, &Value::Null));
+        .unwrap_or((tool_name, &Value::Null))
+}
+
+/// Formats the call half of a result digest.
+pub(crate) fn call_summary(pairs: &ToolPairs<'_>, id: &str, tool_name: &str) -> String {
+    let (name, input) = answered_call(pairs, id, tool_name);
     crate::history_summarizer_chunk::format_answered_call(name, input)
 }
 

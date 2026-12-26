@@ -205,7 +205,13 @@ path is not shown, a `…` stands behind it. One that does not read as a web
 address, or holds an `@`, as it is or as `%40`, also encoded again, is not
 shown. A command or a `url` that is longer than a scan reads is not shown
 either, and a longer description is one mark. A call's summary on a message
-without the result shows neither, since the digest that follows does. The
+without the result shows neither, since the digest that follows does. Where
+the text of a chunk is over the budget of its prompt with commands and
+addresses, `presented_chunk` renders it without them before
+`presented_input` cuts it. `stored_chunk_transcript` does the same where the
+transcript is over the bound of a stored field, which the store checks only
+once the model has answered. Each of the two decides for its own text, so a
+stored transcript can show commands that the prompt left out. The
 summary's whitespace runs collapse to single spaces, as normalized message text
 does, so a description or argument holding a newline stays on the summary's
 transcript line.
@@ -233,8 +239,9 @@ and `digest` render the rest:
   run that ran into its time limit, halves its
   budget, down to a sixteenth (500 tokens for the smallest chunk), and one
   message may hold several results; when a message's parts outgrow the
-  firing budget, `presented_input` cuts the text and withdraws every alias
-  the cut reaches, as it does for any oversized message.
+  firing budget, `presented_chunk` leaves commands and addresses out, and
+  where that is not enough `presented_input` cuts the text and withdraws every
+  alias the cut reaches, as it does for any oversized message.
   The limit reads the smallest budget, so a result's digest is the same
   under every summarizer configuration and the boundary's per-block digest
   cache stays valid when the configuration changes.
@@ -259,7 +266,8 @@ and `digest` render the rest:
   the kernel writes durable text and where evaluator cassettes record a
   frame.
 - The transcript the store keeps for a chunk is the chunk's text with each
-  tool result rendered by `stored_output_outcome`
+  tool result rendered by `stored_output_outcome`, and without commands and
+  addresses where it is over the bound of a stored field with them
   (`stored_chunk_transcript`). The durable secret scan reads the output as
   the tool printed it, and the digest renders the scanned text with the
   printed output's `bytes` and its whole or excerpt form. The scan runs

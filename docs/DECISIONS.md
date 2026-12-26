@@ -1648,9 +1648,12 @@ repository, on the evaluation host.
 
   A second agent's sessions, 11,176 calls, gave 3.1 % for nothing and 95.8 % for the first 140 with the last 60. With
   shorter commands the cost is lower. Whoever finds the calls too many turns the one number in `extract_command`.
+- A range that is over its bound with commands and addresses is rendered without them: the prompt where it is over its
+  budget, and the stored transcript where it is over the 512 KiB of a stored field. This is for one message, or one call
+  with its result, that is alone too long, since a chunk ends ahead of anything else that does not fit. None of the
+  16,944 that were counted was near it. A transcript that is over the bound without them too is refused as before.
 - Rejected: the end of a command beside its start. At equal length the start alone shows as many of the steps of a
-  command. To leave the commands out of a chunk that is over its budget: words behind an earlier result can be cut
-  sooner there, and none of 16,944 messages and calls with their results had any.
+  command.
 - A command is shown up to its first `<<`. The text of a heredoc can be a secret that has no name and no form, and the
   scan does not find it there. In the part of a command that is shown, a secret without a name or a known form is shown.
   A web address with a `<<` in its word, or right ahead of a heredoc, is judged with it, so it ends the text itself.
