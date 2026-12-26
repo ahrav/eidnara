@@ -54,14 +54,14 @@ with the dense lane `unavailable` and `degraded` true where another lane serves
 and the scan ends inside the budget, any reason but `slow` taken from the
 lane's typed refusal; inference whose failure the handler sees before the share
 ends, including an artifact the backend declares unusable, or a stored vector
-that fails the generation's layout, ends the request as `lane_unavailable` with reason
-`embedding_failed` or `dense_corruption` and is never a degraded success; a
-failure seen later leaves the `slow` answer as it is and can change the lane's
-state for later requests alone; a query vector outside the
-generation's shape degrades the lane as `query_shape`.
+that fails the generation's layout, ends the request as `lane_unavailable` with
+reason `embedding_failed` or `dense_corruption` and is never a degraded success;
+a failure seen later leaves the `slow` answer as it is and can change the lane's
+state for later requests alone; a query vector outside the generation's shape
+degrades the lane as `query_shape`.
 The exhaustive f32 oracle is the first producer behind `DenseProducer`; the
-dense limits are absent until RP2.9 approves them, which leaves the lane
-undeclared.
+production limit set, which the host binary installs at startup, declares the
+dense lane, and a limit set without dense limits leaves it undeclared.
 
 Parent Q4 decisions recorded here: the remaining-duration request field is
 `remaining_ms`, a positive integer of milliseconds, clamped to a route-supplied
@@ -75,9 +75,11 @@ tracked primitive.
 
 Each record carries its own reachability label and the evidence for it; a
 later ticket that gives a record a production caller relabels that record
-alone. The route records are `test-only` because the route is reachable
-through the handler's dispatch only after `Handler::set_query_route_limits`
-installs an approved limit set, and no production caller installs one yet.
+alone. The route is reachable through the handler's dispatch only after
+`Handler::set_query_route_limits` installs an approved limit set, which the host
+binary does at startup. The first record and the two dense records carry a label
+read against that caller; the other route records still carry the `test-only` of
+the time before it.
 Observation points: `crates/daemon/src/request_budget.rs`,
 `SearchProjection::read_under` in `crates/daemon/src/search_projection.rs`,
 `SqliteStore::with_conn_interruptible` in `crates/storage/src/lib.rs`, the
@@ -108,8 +110,8 @@ judge is refused before any request instead of on every request.
 | [route-healthy-authorized-query-completes-fused](#route-healthy-authorized-query-completes-fused) | liveness | test-only | always | active | medium |
 | [route-required-context-failure-is-typed-and-terminal](#route-required-context-failure-is-typed-and-terminal) | safety | test-only | always | active | medium |
 | [route-rollback-disables-without-mutating-canonical-truth](#route-rollback-disables-without-mutating-canonical-truth) | safety | test-only | always | active | high |
-| [route-query-embedding-completes-before-blocking-scan](#route-query-embedding-completes-before-blocking-scan) | safety | test-only | always | active | medium |
-| [route-dense-unavailable-degrades-typed-within-deadline](#route-dense-unavailable-degrades-typed-within-deadline) | safety | test-only | always | active | high |
+| [route-query-embedding-completes-before-blocking-scan](#route-query-embedding-completes-before-blocking-scan) | safety | explicit-config-only | always | active | medium |
+| [route-dense-unavailable-degrades-typed-within-deadline](#route-dense-unavailable-degrades-typed-within-deadline) | safety | explicit-config-only | always | active | high |
 
 ## Records
 
@@ -687,8 +689,8 @@ are removed, once answering inside its share and once outlasting it.
 Confidence: high - [evidence](evidence/route-rollback-disables-without-mutating-canonical-truth.md).
 For a request that arrives while the route is disabled, the path returns before
 the budget is derived or the pin is taken; limits removed during the embedding
-wait are seen behind it, before the scan is submitted. `kernel_route_scope` acquires the store handle, which reads the store's phase
-and no canonical row.
+wait are seen behind it, before the scan is submitted. `kernel_route_scope`
+acquires the store handle, which reads the store's phase and no canonical row.
 Existing check: `crates/daemon/tests/search_replacement/disable.rs` family
 disable tests, status unaudited.
 Impact: A rollback that mutated canonical rows to match a projection would be
@@ -698,7 +700,12 @@ Open questions: None.
 ### route-query-embedding-completes-before-blocking-scan
 
 Type: safety
-Reachability: test-only
+Reachability: explicit-config-only - the host binary installs the production
+limit set, which declares the dense lane, with no `#[cfg]` attribute
+(`crates/daemon/src/bin/eidnara_host/serve.rs:1420-1422`), but a search reaches
+the embedding only where a family is selected and the lane is ready. A selected
+family needs the search index's two admission records, which a standard
+installation does not hold (`docs/DECISIONS.md`, D60).
 Status: active
 Exercised: yes - `crates/daemon/tests/query_route_handler.rs`
 `the_query_is_embedded_by_the_lane_before_the_scan_and_the_lane_degrades_typed`
@@ -745,7 +752,9 @@ Open questions: None.
 ### route-dense-unavailable-degrades-typed-within-deadline
 
 Type: safety
-Reachability: test-only
+Reachability: explicit-config-only - as
+`route-query-embedding-completes-before-blocking-scan`: the same embedding step
+of the same request.
 Status: active
 Exercised: yes - `crates/daemon/tests/query_route_dense.rs`
 `an_unavailable_embedding_lane_degrades_to_a_nonempty_exact_and_lexical_answer`,
@@ -781,8 +790,9 @@ one of the two lanes serves; a budget that has lapsed when the wait ends, or
 that lapses in the scan, is still `deadline`; a request without prose outside its
 selector mentions is never embedded and leaves a ready dense lane `undeclared`;
 inference whose failure the handler sees before the share ends, including an
-artifact the backend declares unusable, a stored vector that fails the layout, and a lane-level
-cancellation end the request as their own typed outcomes, never as a degraded success.
+artifact the backend declares unusable, a stored vector that fails the layout,
+and a lane-level cancellation end the request as their own typed outcomes, never
+as a degraded success.
 Check: `always` - for each unavailability reason the answer is `fused`,
 `degraded`, nonempty, carries no dense contribution, and the budget is not
 exhausted; a wrong-shaped query vector degrades the lane as `query_shape` while

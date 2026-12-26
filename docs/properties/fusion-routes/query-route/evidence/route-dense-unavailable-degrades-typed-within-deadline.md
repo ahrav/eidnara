@@ -113,7 +113,8 @@ The embedding's share of the request's budget ends while the native call runs.
 ### Q: What does `busy` mean once queries wait for the inference slot?
 
 A full queue. The query waits asynchronously for the slot, and is refused as
-`LaneBusy` when `max_waiting_queries` queries already wait, which maps to the dense lane's `busy` reason
+`LaneBusy` when `max_waiting_queries` queries already wait, which maps to the
+dense lane's `busy` reason
 (`crates/daemon/src/query_route.rs#embed_refusal`). The component also ends a wait
 as `LaneBusy` at the deadline it is given
 (`crates/host-runtime/src/local_embeddings/mod.rs#embed_query`), but the route
