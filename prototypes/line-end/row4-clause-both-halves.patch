@@ -1,0 +1,60 @@
+diff --git a/crates/secret-scanner/src/evaluator.rs b/crates/secret-scanner/src/evaluator.rs
+index 1fa2e3f27..b9a9ba7d2 100644
+--- a/crates/secret-scanner/src/evaluator.rs
++++ b/crates/secret-scanner/src/evaluator.rs
+@@ -2446,6 +2446,40 @@ fn mid_line_value_end(word: &[u8]) -> Option<usize> {
+     (!text.contains(&other_kind)).then_some(quote_len + text.len() + quote_len)
+ }
+ 
++/// Variant "run and section": both halves of the mid-line clause, read where the word ends its
++/// line as well. `None` leaves the word whole, as before.
++fn line_end_value_end(word: &[u8]) -> Option<usize> {
++    let ValueText { text, quote, .. } = value_text(word);
++    if !holds_a_mixed_run(text) {
++        return None;
++    }
++    if quote != Quote::Bare {
++        let other_kind = if word[0] == b'\'' { b'"' } else { b'\'' };
++        let quote_len = if word[0] == b'\\' { 2 } else { 1 };
++        let end = quote_len + text.len() + quote_len;
++        return (!text.contains(&other_kind) && end < word.len()).then_some(end);
++    }
++    let run = first_mixed_run(word)?;
++    if word[..run.start]
++        .iter()
++        .filter(|byte| **byte == b'"')
++        .count()
++        >= 2
++    {
++        return None;
++    }
++    let quote = run.end
++        + word[run.end..]
++            .iter()
++            .position(|byte| matches!(byte, b'"' | b'\''))?;
++    let backslashes = word[run.end..quote]
++        .iter()
++        .rev()
++        .take_while(|byte| **byte == b'\\')
++        .count();
++    Some(quote - backslashes)
++}
++
+ /// A working value: 12 spares the type names of 10 and 11 characters that a user writes in a
+ /// sentence.
+ const MIN_MIXED_RUN_BYTES: usize = 12;
+@@ -2784,6 +2818,14 @@ impl CredentialForm {
+                     ..word
+                 }));
+             }
++            if build == Build::Current
++                && let Some(len) = line_end_value_end(&input.as_bytes()[word.start..word.end])
++            {
++                return Ok(Some(Word {
++                    value_end: word.start + len,
++                    ..word
++                }));
++            }
+         }
+         Ok(Some(word))
+     }

@@ -622,18 +622,33 @@ impl Tally {
     }
 }
 
-fn census(specs: &[Spec]) -> Tally {
+/// The value a service issues and the second value of the same kind.
+fn issued_values(length: usize) -> [String; 2] {
+    let issued = [UPPER, LOWER, DIGITS];
+    [generated(1, length, &issued), generated(2, length, &issued)]
+}
+
+/// A value a person chooses, seven characters with a symbol, and the second issued value.
+fn chosen_values() -> [String; 2] {
+    let [_, second] = issued_values(12);
+    let chosen = [UPPER, LOWER, DIGITS, "!", LOWER, LOWER, DIGITS];
+    [generated(3, 7, &chosen), second]
+}
+
+/// The values of the census, as the environment asks for them.
+fn census_values() -> [String; 2] {
     let length = std::env::var("FIELD_LAYOUTS_VALUE_BYTES")
         .ok()
         .and_then(|bytes| bytes.parse().ok())
         .unwrap_or(12);
-    let issued = [UPPER, LOWER, DIGITS];
-    let planted = match std::env::var("FIELD_LAYOUTS_VALUE").as_deref() {
-        Ok("chosen") => generated(3, 7, &[UPPER, LOWER, DIGITS, "!", LOWER, LOWER, DIGITS]),
-        _ => generated(1, length, &issued),
-    };
-    let second = generated(2, length, &issued);
-    assert!(!planted.contains(&second) && !second.contains(&planted));
+    match std::env::var("FIELD_LAYOUTS_VALUE").as_deref() {
+        Ok("chosen") => chosen_values(),
+        _ => issued_values(length),
+    }
+}
+
+fn census(specs: &[Spec], [planted, second]: &[String; 2]) -> Tally {
+    assert!(!planted.contains(second.as_str()) && !second.contains(planted.as_str()));
     let values = [planted.as_str(), second.as_str()];
     let next = AtomicUsize::new(0);
     let workers = std::thread::available_parallelism().map_or(1, usize::from);
@@ -759,7 +774,7 @@ fn a_value_that_words_follow_is_replaced_and_its_record_stays_whole() {
         })
         .collect();
     let started = Instant::now();
-    let tally = census(&specs);
+    let tally = census(&specs, &issued_values(12));
     println!("{}", summary(&tally, started.elapsed().as_secs_f64()));
     let replaced = |class: &Class| {
         class.role != FIELD_SPLIT && !matches!(WRAPS[class.wrap as usize], "backquote" | "paren")
@@ -781,7 +796,9 @@ fn a_value_that_words_follow_is_replaced_and_its_record_stays_whole() {
 /// a line break behind that string, and its word then holds the string's closing quote and
 /// what follows it. The value is replaced and the record stays whole: the mark ends ahead of
 /// the quote that closes the string, or ahead of the line break. A rule that reports the word
-/// whole fails here, and so does one that leaves the value. The apostrophe behind a quoted
+/// whole fails here, and so does one that leaves the value. A chosen value with no run goes
+/// through the same layouts and is held to the whole record alone, since a compact record puts
+/// it mid-line: a rule that asks for a run in the value fails there. The apostrophe behind a quoted
 /// name beside the value is left out: its section runs on to the next apostrophe.
 #[test]
 #[ignore = "fails on the default branch: at a line's end the word goes whole, with the record's rest"]
@@ -800,7 +817,8 @@ fn a_value_that_ends_its_string_is_replaced_and_its_record_stays_whole() {
         })
         .collect();
     let started = Instant::now();
-    let tally = census(&specs);
+    let tally = census(&specs, &issued_values(12));
+    let chosen = census(&specs, &chosen_values());
     println!("{}", summary(&tally, started.elapsed().as_secs_f64()));
     let lines: String = report(&tally)
         .lines()
@@ -809,8 +827,8 @@ fn a_value_that_ends_its_string_is_replaced_and_its_record_stays_whole() {
         .map(|line| format!("{line}\n"))
         .collect();
     assert_eq!(
-        (tally.f1, tally.f4),
-        (0, 0),
+        (tally.f1, tally.f4, chosen.f4),
+        (0, 0, 0),
         "the first classes that fail:\n{lines}"
     );
 }
@@ -819,7 +837,7 @@ fn a_value_that_ends_its_string_is_replaced_and_its_record_stays_whole() {
 #[ignore = "the census of the whole grammar; run it with --ignored --nocapture"]
 fn census_of_every_layout_of_the_grammar() {
     let started = Instant::now();
-    let tally = census(&specs(true));
+    let tally = census(&specs(true), &census_values());
     println!("{}", summary(&tally, started.elapsed().as_secs_f64()));
     if let Ok(path) = std::env::var("FIELD_LAYOUTS_REPORT") {
         std::fs::write(path, report(&tally)).unwrap();
