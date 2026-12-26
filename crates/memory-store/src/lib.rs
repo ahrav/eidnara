@@ -1912,6 +1912,10 @@ pub struct LineageDescentRequest<'a> {
     pub compaction_observed: bool,
     pub anchor: Option<&'a LineageAnchor>,
     pub now_ms: i64,
+    /// Whether the caller's build knows the shape of a conversation's stored frozen set. Of a
+    /// conversation for which it answers `false` nothing is copied and nothing is fenced: the
+    /// descent writes nothing and ends in [`MemoryStoreError::UnknownFrozenSetShape`].
+    pub knows_shape: &'a dyn Fn(&CoreState, &ModuleMeta) -> bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -2892,10 +2896,21 @@ pub struct HistorySegmentEdge {
     pub end_message_id: String,
 }
 
+/// What tells the shape of a session's stored frozen set, without the bytes of its units. A
+/// session with no row has the default one.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct FrozenSetOutline {
+    pub initialized: bool,
+    pub bootstrap_seed_fold_pending: bool,
+    pub has_pending_changes: bool,
+    pub unit_keys: Vec<String>,
+}
+
 /// What anchor resolution reads for one pass, in one read transaction, by
 /// [`MemoryStore::coverage_snapshot`].
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct CoverageSnapshot {
+    pub frozen_set: std::sync::Arc<FrozenSetOutline>,
     /// The session row's CAS version; `None` when the session has no row.
     pub row_version: Option<u64>,
     /// `meta.ordinal_continuation_base`.
@@ -6971,6 +6986,9 @@ pub enum MemoryStoreError {
     AuthorityFeedHeadAdvanced { captured: i64, found: i64 },
     #[error("serde: {0}")]
     Serde(String),
+    /// See [`LineageDescentRequest::knows_shape`].
+    #[error("the lineage's earlier conversation has a stored frozen set of an unknown shape")]
+    UnknownFrozenSetShape,
     #[error("memory content already exists as ID {id}")]
     MemoryDuplicateContent { id: i64 },
     #[error(
@@ -7271,6 +7289,7 @@ enum LineageDescentTxnOutcome {
     CasConflict(u64),
     Invalid(String),
     Serde(String),
+    UnknownShape,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -7364,6 +7383,7 @@ struct CoverageScalars {
     coverage: Option<i64>,
     continuation_base: Option<u64>,
     reconcile_pending: bool,
+    frozen_set: std::sync::Arc<FrozenSetOutline>,
 }
 
 enum SessionCore {
@@ -7398,11 +7418,12 @@ impl RowMemo {
     /// Heap and inline bytes the memo holds; strings and vectors count their capacity.
     fn retained_bytes(&self) -> usize {
         let core = self.core.as_ref().map_or(0, Self::core_bytes);
-        let coverage = self
-            .coverage
-            .as_ref()
-            .and_then(|coverage| coverage.boundary_id.as_ref())
-            .map_or(0, String::capacity);
+        let coverage = self.coverage.as_ref().map_or(0, |coverage| {
+            let keys = &coverage.frozen_set.unit_keys;
+            coverage.boundary_id.as_ref().map_or(0, String::capacity)
+                + keys.capacity() * std::mem::size_of::<String>()
+                + keys.iter().map(String::capacity).sum::<usize>()
+        });
         let meta = self.meta.as_ref().map_or(0, String::capacity);
         let fold = self.fold.as_ref().map_or(0, |fold| {
             fold.eidnara_folds.as_ref().map_or(0, String::capacity)
@@ -13064,6 +13085,7 @@ impl MemoryStore {
                 row_version,
                 continuation_base,
                 rendered,
+                frozen_set,
             } = rendered_coverage_tx(conn, session_id, &self.row_memo)?;
             let newest = history_segment_edge_tx(conn, session_id, EdgeAt::Newest)?;
             #[cfg(any(test, feature = "test-support"))]
@@ -13110,6 +13132,7 @@ impl MemoryStore {
                 _ => None,
             };
             Ok(CoverageSnapshot {
+                frozen_set,
                 row_version,
                 continuation_base,
                 newest,
@@ -13746,6 +13769,26 @@ impl MemoryStore {
                 Ok(meta) => meta,
                 Err(error) => return Ok(LineageDescentTxnOutcome::Serde(error.to_string())),
             };
+            let mut known = (request.knows_shape)(&source_core, &source_meta);
+            if known && source_key != request.prior_key {
+                // The descent also fences the edge's own prior conversation, whose row it rewrites.
+                let prior_row = tx
+                    .query_row(CACHE_STATE_FULL_SELECT, params![request.prior_key], |row| {
+                        Ok((row.get::<_, String>(1)?, row.get::<_, String>(2)?))
+                    })
+                    .optional()?;
+                if let Some((core_json, meta_json)) = prior_row {
+                    let decoded = serde_json::from_str(&core_json)
+                        .and_then(|core| Ok((core, serde_json::from_str(&meta_json)?)));
+                    known = match decoded {
+                        Ok((core, meta)) => (request.knows_shape)(&core, &meta),
+                        Err(error) => return Ok(LineageDescentTxnOutcome::Serde(error.to_string())),
+                    };
+                }
+            }
+            if !known {
+                return Ok(LineageDescentTxnOutcome::UnknownShape);
+            }
             let prior_last = source_meta.newest_live_ordinal;
             if prior_last == 0 {
                 target_meta.lineage_descent_target_key = request.target_key.to_string();
@@ -14265,6 +14308,7 @@ impl MemoryStore {
                 "lineage descent validation failed: {detail}"
             ))),
             LineageDescentTxnOutcome::Serde(error) => Err(MemoryStoreError::Serde(error)),
+            LineageDescentTxnOutcome::UnknownShape => Err(MemoryStoreError::UnknownFrozenSetShape),
         }
     }
 
@@ -18947,6 +18991,7 @@ struct RenderedCoverage {
     row_version: Option<u64>,
     continuation_base: Option<u64>,
     rendered: Option<HistorySegmentEdge>,
+    frozen_set: std::sync::Arc<FrozenSetOutline>,
 }
 
 fn coverage_scalars_tx(
@@ -18983,7 +19028,12 @@ fn coverage_scalars_tx(
             "SELECT row_version, json_extract(core_state, '$.boundary_id'),
                     json_extract(meta, '$.coverage_ordinal'),
                     json_extract(meta, '$.ordinal_continuation_base'),
-                    json_extract(core_state, '$.reconcile_pending')
+                    json_extract(core_state, '$.reconcile_pending'),
+                    json_extract(meta, '$.initialized'),
+                    json_extract(meta, '$.bootstrap_seed_fold_pending'),
+                    json_array_length(core_state, '$.pending_changes'),
+                    (SELECT json_group_array(value ->> '$.key')
+                       FROM json_each(core_state, '$.frozen_units'))
                FROM cache_state WHERE session_id = ?1",
         )?
         .query_row(params![session_id], |row| {
@@ -19001,6 +19051,22 @@ fn coverage_scalars_tx(
                         .map(|base| unsigned(3, base))
                         .transpose()?,
                     reconcile_pending: row.get::<_, Option<bool>>(4)?.unwrap_or(false),
+                    frozen_set: std::sync::Arc::new(FrozenSetOutline {
+                        initialized: row.get::<_, Option<bool>>(5)?.unwrap_or(false),
+                        bootstrap_seed_fold_pending: row
+                            .get::<_, Option<bool>>(6)?
+                            .unwrap_or(false),
+                        has_pending_changes: row.get::<_, Option<i64>>(7)?.unwrap_or(0) > 0,
+                        unit_keys: serde_json::from_str(&row.get::<_, String>(8)?).map_err(
+                            |error| {
+                                rusqlite::Error::FromSqlConversionFailure(
+                                    8,
+                                    rusqlite::types::Type::Text,
+                                    Box::new(error),
+                                )
+                            },
+                        )?,
+                    }),
                 },
             ))
         })
@@ -19026,6 +19092,7 @@ fn rendered_coverage_tx(
         coverage,
         continuation_base: base,
         reconcile_pending,
+        frozen_set,
     } = scalars;
     let rendered = match (boundary_id, coverage) {
         (Some(boundary_id), Some(coverage)) if !boundary_id.is_empty() => {
@@ -19049,6 +19116,7 @@ fn rendered_coverage_tx(
         row_version: Some(row_version),
         continuation_base: base,
         rendered,
+        frozen_set,
     })
 }
 
@@ -20709,6 +20777,7 @@ mod tests {
             coverage: Some(2),
             continuation_base: None,
             reconcile_pending: false,
+            frozen_set: Default::default(),
         };
         let mut memo = RowMemo::default();
         memo.record("ses", 3, |memo| memo.coverage = Some(scalars.clone()));
@@ -27962,6 +28031,7 @@ mod tests {
                         compaction_observed: true,
                         anchor: Some(&anchor),
                         now_ms: 10,
+                        knows_shape: &|_, _| true,
                     })
                     .unwrap();
                 assert_eq!(outcome.disposition, LineageDescentDisposition::Descended);
@@ -36220,6 +36290,7 @@ mod lineage_descent_tests {
                 compaction_observed: true,
                 anchor: Some(&anchor),
                 now_ms: 10,
+                knows_shape: &|_, _| true,
             })
             .unwrap();
         assert_eq!(outcome.disposition, LineageDescentDisposition::Descended);
@@ -36267,6 +36338,7 @@ mod lineage_descent_tests {
                 compaction_observed: true,
                 anchor: Some(&anchor),
                 now_ms: 10,
+                knows_shape: &|_, _| true,
             })
             .unwrap();
         let target = store.load("B").unwrap().meta.history_summarizer;
@@ -36580,6 +36652,7 @@ mod lineage_descent_tests {
                     compaction_observed: true,
                     anchor: Some(&anchor),
                     now_ms: 10,
+                    knows_shape: &|_, _| true,
                 })
                 .unwrap();
             report("lineage descent copy", started);
@@ -36787,6 +36860,7 @@ mod lineage_descent_tests {
                 compaction_observed: true,
                 anchor: Some(&anchor),
                 now_ms: 10,
+                knows_shape: &|_, _| true,
             })
             .unwrap();
         let owners = |session: &str| {
@@ -36946,6 +37020,7 @@ mod lineage_descent_tests {
                 compaction_observed: true,
                 anchor: Some(&anchor),
                 now_ms: 10,
+                knows_shape: &|_, _| true,
             })
             .unwrap();
         let expected = store.all_block_identities_for_test("A");
@@ -37286,6 +37361,7 @@ mod lineage_descent_tests {
                 compaction_observed: true,
                 anchor: Some(&anchor),
                 now_ms: 10,
+                knows_shape: &|_, _| true,
             })
             .unwrap();
         assert_eq!(outcome.disposition, LineageDescentDisposition::Descended);
@@ -37360,6 +37436,7 @@ mod lineage_descent_tests {
                 compaction_observed: true,
                 anchor: Some(&anchor),
                 now_ms: 10,
+                knows_shape: &|_, _| true,
             })
             .unwrap_err();
         assert!(
@@ -37398,6 +37475,7 @@ mod lineage_descent_tests {
                 compaction_observed: true,
                 anchor: Some(&anchor),
                 now_ms: 10,
+                knows_shape: &|_, _| true,
             })
             .unwrap_err();
         assert!(
@@ -37497,6 +37575,7 @@ mod lineage_descent_tests {
                 compaction_observed: true,
                 anchor: Some(&anchor),
                 now_ms: 10,
+                knows_shape: &|_, _| true,
             })
             .unwrap();
         assert_eq!(outcome.disposition, LineageDescentDisposition::Descended);
@@ -37607,6 +37686,7 @@ mod lineage_descent_tests {
                 compaction_observed: true,
                 anchor: Some(&anchor),
                 now_ms: 11,
+                knows_shape: &|_, _| true,
             })
             .unwrap();
         assert_eq!(replay.disposition, LineageDescentDisposition::Replay);
@@ -37643,6 +37723,7 @@ mod lineage_descent_tests {
                 compaction_observed: true,
                 anchor: Some(&anchor),
                 now_ms: 1,
+                knows_shape: &|_, _| true,
             })
             .unwrap();
         store
@@ -37675,6 +37756,7 @@ mod lineage_descent_tests {
                 compaction_observed: true,
                 anchor: Some(&anchor),
                 now_ms: 2,
+                knows_shape: &|_, _| true,
             })
             .unwrap();
         assert_eq!(c.source_key.as_deref(), Some("B"));
@@ -37725,6 +37807,7 @@ mod lineage_descent_tests {
                 compaction_observed: true,
                 anchor: Some(&anchor),
                 now_ms: 3,
+                knows_shape: &|_, _| true,
             })
             .unwrap();
         assert_eq!(e.source_key.as_deref(), Some("A"));
@@ -37756,6 +37839,7 @@ mod lineage_descent_tests {
                 compaction_observed: true,
                 anchor: Some(&anchor),
                 now_ms: 1,
+                knows_shape: &|_, _| true,
             })
             .unwrap();
         assert_eq!(
@@ -37793,6 +37877,7 @@ mod lineage_descent_tests {
                 compaction_observed: true,
                 anchor: Some(&anchor),
                 now_ms: 1,
+                knows_shape: &|_, _| true,
             })
             .unwrap();
         assert_eq!(
@@ -37824,6 +37909,7 @@ mod lineage_descent_tests {
                 compaction_observed: true,
                 anchor: None,
                 now_ms: 2,
+                knows_shape: &|_, _| true,
             })
             .unwrap();
         assert_eq!(
@@ -37845,6 +37931,7 @@ mod lineage_descent_tests {
                 compaction_observed: false,
                 anchor: Some(&anchor),
                 now_ms: 3,
+                knows_shape: &|_, _| true,
             })
             .unwrap();
         assert_eq!(
@@ -37872,6 +37959,7 @@ mod lineage_descent_tests {
                 compaction_observed: true,
                 anchor: Some(&anchor),
                 now_ms: 4,
+                knows_shape: &|_, _| true,
             })
             .unwrap();
         assert_eq!(
@@ -37904,6 +37992,7 @@ mod lineage_descent_tests {
                 compaction_observed: true,
                 anchor: Some(&anchor),
                 now_ms: 5,
+                knows_shape: &|_, _| true,
             })
             .unwrap();
         assert_eq!(
@@ -37937,6 +38026,7 @@ mod lineage_descent_tests {
                 compaction_observed: true,
                 anchor: Some(&anchor),
                 now_ms: 1,
+                knows_shape: &|_, _| true,
             })
             .unwrap_err();
         assert!(matches!(
@@ -37966,6 +38056,7 @@ mod lineage_descent_tests {
                 compaction_observed: true,
                 anchor: Some(&anchor),
                 now_ms: 2,
+                knows_shape: &|_, _| true,
             })
             .unwrap();
         assert_eq!(retry.disposition, LineageDescentDisposition::Descended);
@@ -38005,6 +38096,7 @@ mod lineage_descent_tests {
                 compaction_observed: true,
                 anchor: Some(&anchor),
                 now_ms: 1,
+                knows_shape: &|_, _| true,
             })
             .unwrap_err();
         assert!(
