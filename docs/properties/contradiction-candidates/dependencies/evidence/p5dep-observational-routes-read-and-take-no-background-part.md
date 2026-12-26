@@ -36,9 +36,8 @@ boundaries; lifecycle.
   and read depend on `ReviewScope { kernel, ledger, project }` only.
 - Tests: `crates/daemon/tests/memory_reviewer_wire.rs:260`
   `an_observational_route_reads_the_same_outcomes_as_an_ordinary_route`;
-  `crates/daemon/src/lib.rs:39752`
-  `an_observational_binding_reads_its_project_and_takes_no_part_in_background_work`
-  (doc at `:39750`: alone on a dormant MODULE project it enrolls the project in
+  `crates/daemon/src/lib.rs#an_observational_binding_reads_its_project_and_takes_no_part_in_background_work`
+  (its doc: alone on a dormant MODULE project it enrolls the project in
   no worker, scheduler, or maintenance view; beside a live harness it neither
   replaces nor changes the views, whichever closes first).
 
@@ -74,4 +73,5 @@ observers are filtered before that selection.
   work reads. This pass did not enumerate every `by_route` reader.
 - Missing evidence: a full caller audit.
 - Conclusion: partial; the claim stands as documented and tested at
-  `lib.rs:39752` for the three named views.
+  `an_observational_binding_reads_its_project_and_takes_no_part_in_background_work`
+  for the three named views.
