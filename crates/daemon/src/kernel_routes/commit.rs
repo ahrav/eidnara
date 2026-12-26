@@ -48,9 +48,8 @@
 //! or an inserted row id under a verifier prefix answers `invalid_input`; a nonexistent,
 //! retired, uncited, or foreign evidence id answers `not_found`; an asserted
 //! class above the derivation answers `class_over_declared`; a Kernel admission refusal, a
-//! reporter taint other than `user_inferred` on a decision the user stated or approved, or a
-//! route of another harness than `cli` whose memory is off, answers
-//! `admission_policy`; an identity reused with different bytes answers `operation_key_reused`. Each
+//! reporter taint other than `user_inferred` on a decision the user stated or approved, or a route
+//! of another harness than `cli` whose memory is off answers `admission_policy`; an identity reused with different bytes answers `operation_key_reused`. Each
 //! refusal writes nothing, and a preview answers the same name its commit would.
 //!
 //! This route is the validator for plugin-written disputes. Other callers of

@@ -13,7 +13,7 @@ boundaries; lifecycle.
 
 ## Evidence trail
 
-- `crates/daemon/src/lib.rs:283-286` `SessionBinding::is_observational()`:
+- `crates/daemon/src/lib.rs#is_observational`, a method of `SessionBinding`:
   `self.harness == OBSERVATIONAL_HARNESS`; doc: "authorizes and resolves its
   project like any route and is excluded from every background view".
 - `lib.rs:296-297` `OBSERVATIONAL_HARNESS = "cli"`; "`harness` is scoping
