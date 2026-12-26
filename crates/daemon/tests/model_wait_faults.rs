@@ -1708,13 +1708,24 @@ async fn reviewed_session(
     root: &std::path::Path,
     session: &str,
 ) -> (FixtureProcess, Client, ClientRoute) {
-    let config_home = root.join("config-home");
-    std::fs::create_dir_all(config_home.join("eidnara")).expect("user tier directory");
-    std::fs::write(
-        config_home.join("eidnara").join("eidnara.jsonc"),
+    reviewed_session_with(
+        root,
+        session,
         r#"{ "history_summarizer": { "model": "test/model" }, "memory_reviewer": { "enabled": true } }"#,
     )
-    .expect("user tier");
+    .await
+}
+
+/// [`reviewed_session`] under `user_tier` as the user's configuration file.
+async fn reviewed_session_with(
+    root: &std::path::Path,
+    session: &str,
+    user_tier: &str,
+) -> (FixtureProcess, Client, ClientRoute) {
+    let config_home = root.join("config-home");
+    std::fs::create_dir_all(config_home.join("eidnara")).expect("user tier directory");
+    std::fs::write(config_home.join("eidnara").join("eidnara.jsonc"), user_tier)
+        .expect("user tier");
     let stderr = std::fs::File::create(root.join("fixture-stderr.log")).expect("a log file");
     let fixture = support::direct_host::Launch::at(root.to_path_buf())
         .config_home(&config_home)
