@@ -1,0 +1,1712 @@
+//! One fold of the History Summarizer with what it depends on faulted: a model child that is ended,
+//! stalled, answers late, twice or cut short, the daemon ended and started again on the same data
+//! root, and a store write refused between two steps of a firing. Each test starts the direct-host
+//! fixture's daemon process on a data root of its own with a model child of its own
+//! (`EIDNARA_FIXTURE_SUMMARIZER_COMMAND`), drives a Pi session through `transform` passes and holds
+//! every answer to the bound of D78 in `docs/DECISIONS.md`: "a message that the model had before is
+//! in the request behind it, or under a summary".
+//!
+//! The daemon runs on the real clock, so a failed run rests for its sixty seconds here as well.
+#![cfg(unix)]
+#![forbid(unsafe_code)]
+
+mod support;
+
+use std::collections::BTreeSet;
+use std::os::unix::fs::PermissionsExt;
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
+
+use host_runtime::{Client, ClientRoute, TargetKind};
+use serde_json::{Value, json};
+use support::direct_host::{FixtureProcess, Launch, request_json, wait_for_store};
+
+/// The model child. It reads the fixture's `{"system", "prompt", "max_output_tokens"}` on its
+/// standard input and answers by the first line of `$H130_CHILD_DIR/mode`:
+/// `good` one segment over the presented ordinals; `twice` that document two times; `cut` its
+/// first half; `garbage` a text that is no document; `empty` nothing; `fail` half a document and
+/// exit status 1; `die` SIGKILL to itself; `stall` no answer; `late N` the document behind N
+/// seconds; `hold` the document once `$H130_CHILD_DIR/release` stands. Each call is one line of
+/// `$H130_CHILD_DIR/calls`: its number, the mode, the first and last presented ordinal and the
+/// bytes of the prompt.
+const MODEL_CHILD: &str = r#"#!/bin/bash
+dir="$H130_CHILD_DIR"
+request=$(cat)
+read -r mode argument < "$dir/mode" 2>/dev/null || mode=good
+prompt=$(jq -r .prompt <<<"$request")
+presented=$(awk '/<new_messages>/{inside=1;next} /<\/new_messages>/{exit} inside' <<<"$prompt" | grep -oE '^\[[0-9]+(-[0-9]+)?\] [UA]:' | grep -oE '[0-9]+(-[0-9]+)?')
+first=$(head -1 <<<"$presented" | cut -d- -f1)
+last=$(tail -1 <<<"$presented" | grep -oE '[0-9]+$')
+(
+  flock 9
+  number=$(( $(wc -l < "$dir/calls" 2>/dev/null || echo 0) + 1 ))
+  echo "$number $mode $first $last ${#prompt} $(date +%s) $$" >> "$dir/calls"
+) 9> "$dir/calls.lock"
+middle=$(( (first + last) / 2 ))
+turns=$(awk '/<new_messages>/{inside=1;next} /<\/new_messages>/{exit} inside' <<<"$prompt" | grep -oE 'Turn [0-9]+:' | grep -oE '[0-9]+' | tr '\n' ' ')
+segment() {
+  printf '<history_segment start="%s" end="%s" title="messages %s to %s" episode_type="feature" importance="50"><p1>Messages %s to %s, turns=[%s]</p1><p2>Messages %s to %s, turns=[%s]</p2><p3>turns=[%s]</p3><p4 /></history_segment>' "$1" "$2" "$1" "$2" "$1" "$2" "$turns" "$1" "$2" "$turns" "$turns"
+}
+segments() {
+  printf '<output><history_segments>'
+  for range in "$@"; do segment "${range%%:*}" "${range##*:}"; done
+  printf '</history_segments>'
+}
+meta() {
+  printf '<meta><unprocessed_from>%s</unprocessed_from></meta></output>' "$1"
+}
+document="$(segments "$first:$last")$(meta $((last + 1)))"
+case "$mode" in
+  good) printf '%s' "$document" ;;
+  twice) printf '%s%s' "$document" "$document" ;;
+  cut) printf '%s' "${document:0:$(( ${#document} / 2 ))}" ;;
+  garbage) printf 'I am sorry, I cannot help with that.' ;;
+  empty) ;;
+  fail) printf '%s' "${document:0:$(( ${#document} / 2 ))}"; exit 1 ;;
+  die) kill -9 $$ ;;
+  stall) sleep 100000 ;;
+  late) sleep "$argument"; printf '%s' "$document" ;;
+  hold) while [ ! -e "$dir/release" ]; do sleep 0.05; done; printf '%s' "$document" ;;
+  holdbad) while [ ! -e "$dir/release" ]; do sleep 0.05; done; printf 'I am sorry, I cannot help with that.' ;;
+  beyond) printf '%s' "$(segments "$first:$((last + 6))")$(meta $((last + 7)))" ;;
+  before) printf '%s' "$(segments "$((first > 3 ? first - 3 : 0)):$last")$(meta $((last + 1)))" ;;
+  gap) printf '%s' "$(segments "$first:$((middle - 1))" "$((middle + 2)):$last")$(meta $((last + 1)))" ;;
+  overlap) printf '%s' "$(segments "$first:$middle" "$middle:$last")$(meta $((last + 1)))" ;;
+  reversed) printf '%s' "$(segments "$((middle + 1)):$last" "$first:$middle")$(meta $((last + 1)))" ;;
+  short) printf '%s' "$(segments "$first:$middle")$(meta $((last + 1)))" ;;
+  early) printf '%s' "$(segments "$first:$last")$(meta $((middle + 1)))" ;;
+  past) printf '%s' "$(segments "$first:$last")$(meta 1000000)" ;;
+  nothing) printf '%s' "$(segments)$(meta $((last + 1)))" ;;
+  nometa) printf '<output><history_segments>%s</history_segments></output>' "$(segment "$first" "$last")" ;;
+  inside) printf '%s' "$(segments "$((first + 4)):$last")$(meta $((last + 1)))" ;;
+  backward) printf '%s' "$(segments "$last:$first")$(meta $((last + 1)))" ;;
+  fenced) printf '```xml\n%s\n```\n' "$document" ;;
+  preamble) printf 'Here is the summary of the messages:\n\n%s' "$document" ;;
+  trailing) printf '%s\n\nLet me know if you need anything else.' "$document" ;;
+  thinking) printf '<thinking>The messages cover handler updates.</thinking>\n%s' "$document" ;;
+  *) printf '%s' "$document" ;;
+esac
+"#;
+
+fn assistant(id: String, content: Value, stop_reason: &str, timestamp: u64) -> Value {
+    json!({
+        "id": id,
+        "message": {
+            "role": "assistant",
+            "content": content,
+            "api": "fixture",
+            "provider": "fixture",
+            "model": "deterministic",
+            "usage": {
+                "input": 1000, "output": 50, "cacheRead": 0, "cacheWrite": 0, "totalTokens": 1050,
+                "cost": {"input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0, "total": 0}
+            },
+            "stopReason": stop_reason,
+            "timestamp": timestamp,
+        }
+    })
+}
+
+/// The four rows of one turn of a Pi session: a prompt, a tool call, its result and an answer.
+fn turn_rows(turn: usize) -> Vec<Value> {
+    let stamp = 1_700_000_000_000_u64 + (turn as u64) * 1_000;
+    let call = format!("call-{turn}");
+    let path = format!("src/module/file_{turn}.rs");
+    vec![
+        json!({
+            "id": format!("t{turn}-user"),
+            "message": {
+                "role": "user",
+                "content": format!("Turn {turn}: update the handler in {path} and keep its interface."),
+                "timestamp": stamp,
+            }
+        }),
+        assistant(
+            format!("t{turn}-call"),
+            json!([
+                {"type": "text", "text": format!("Reading {path} before the edit.")},
+                {"type": "toolCall", "id": call, "name": "read", "arguments": {"path": path}}
+            ]),
+            "toolUse",
+            stamp + 1,
+        ),
+        json!({
+            "id": format!("t{turn}-result"),
+            "message": {
+                "role": "toolResult",
+                "toolCallId": call,
+                "toolName": "read",
+                "content": [{"type": "text", "text": format!("fn handler_{turn}() {{}}\n").repeat(240)}],
+                "isError": false,
+                "timestamp": stamp + 2,
+            }
+        }),
+        assistant(
+            format!("t{turn}-reply"),
+            json!([{"type": "text", "text": format!("Updated handler_{turn}; the interface of {path} is unchanged.")}]),
+            "stop",
+            stamp + 3,
+        ),
+    ]
+}
+
+fn session_rows(turns: usize) -> Vec<Value> {
+    (0..turns).flat_map(turn_rows).collect()
+}
+
+/// One data root with its model child's directory. The daemon on it can be ended and started again.
+struct Root {
+    dir: tempfile::TempDir,
+}
+
+impl Root {
+    fn new() -> Self {
+        // Under `H130_ROOTS` where that is set, so a run that is ended from outside leaves its roots in one place.
+        let base = std::env::var_os("H130_ROOTS").map_or_else(std::env::temp_dir, PathBuf::from);
+        let dir = tempfile::Builder::new()
+            .prefix("h130-")
+            .tempdir_in(base)
+            .expect("state root");
+        std::fs::create_dir_all(dir.path().join("project")).expect("project root");
+        let child = dir.path().join("child");
+        std::fs::create_dir_all(&child).expect("model child directory");
+        let script = child.join("model-child.sh");
+        std::fs::write(&script, MODEL_CHILD).expect("model child script");
+        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).expect("mode");
+        std::fs::write(child.join("calls"), "").expect("calls file");
+        let config = dir.path().join("config-home").join("eidnara");
+        std::fs::create_dir_all(&config).expect("user tier directory");
+        std::fs::write(
+            config.join("eidnara.jsonc"),
+            r#"{ "history_summarizer": { "model": "test/model" } }"#,
+        )
+        .expect("user tier");
+        let root = Self { dir };
+        root.mode("good");
+        root
+    }
+
+    fn child(&self) -> PathBuf {
+        self.dir.path().join("child")
+    }
+
+    /// What the model child does from its next call on.
+    fn mode(&self, mode: &str) {
+        let staged = self.child().join("mode.next");
+        std::fs::write(&staged, format!("{mode}\n")).expect("mode file");
+        std::fs::rename(staged, self.child().join("mode")).expect("mode file in place");
+    }
+
+    /// The model child's calls so far, one line each.
+    fn calls(&self) -> Vec<String> {
+        std::fs::read_to_string(self.child().join("calls"))
+            .expect("calls file")
+            .lines()
+            .map(str::to_owned)
+            .collect()
+    }
+
+    fn start(&self) -> FixtureProcess {
+        let child = self.child();
+        Launch::at(self.dir.path().to_path_buf())
+            .config_home(&self.dir.path().join("config-home"))
+            .env(
+                "EIDNARA_FIXTURE_SUMMARIZER_COMMAND",
+                child.join("model-child.sh").to_str().expect("path"),
+            )
+            .env("H130_CHILD_DIR", child.to_str().expect("path"))
+            .start()
+    }
+
+    fn store_path(&self) -> PathBuf {
+        let descriptor = daemon::managed_store_descriptor(self.dir.path()).expect("descriptor");
+        let storage::StorageBackend::Sqlite { path } = &descriptor.backend else {
+            panic!("the fixture store is SQLite");
+        };
+        path.clone().into()
+    }
+}
+
+const SESSION: &str = "fold-faults";
+const LIMIT: u64 = 200_000;
+
+/// A client of one daemon process for the session.
+struct Seat {
+    client: Client,
+    route: ClientRoute,
+    passes: usize,
+}
+
+impl Seat {
+    async fn open(fixture: &FixtureProcess) -> Self {
+        let client = fixture.client().await;
+        let route = fixture
+            .open_route(&client, "context", TargetKind::ToolProvider, SESSION)
+            .await;
+        wait_for_store(&client, route, SESSION).await;
+        Self {
+            client,
+            route,
+            passes: 0,
+        }
+    }
+
+    /// One pass over `rows` at `percent` of the model's window. It names no earlier output, so
+    /// every `keep` of the answer addresses `rows`.
+    async fn pass(&mut self, rows: &[Value], percent: u64) -> Value {
+        self.passes += 1;
+        let body = json!({
+            "kind": "transform",
+            "boundary": null,
+            "base_revision": format!("fold-faults-{}", self.passes),
+            "session_id": SESSION,
+            "serializer_profile": "pi",
+            "render_config": "fold-faults-config",
+            "native_messages": rows,
+            "usage": {
+                "current_total_input_tokens": LIMIT * percent / 100,
+                "context_limit_tokens": LIMIT,
+            },
+        });
+        let response = request_json(&self.client, self.route, body).await;
+        assert_eq!(response["status"], "ok", "{}", brief(&response));
+        response
+    }
+
+    async fn status(&self) -> Value {
+        request_json(
+            &self.client,
+            self.route,
+            json!({"kind": "status", "session_id": SESSION}),
+        )
+        .await
+    }
+
+    /// Whether the daemon follows a run of the session, by `session.status`, which begins no pass.
+    async fn run_alive(&self) -> Value {
+        let status = request_json(
+            &self.client,
+            self.route,
+            json!({"method": "session.status", "session_id": SESSION}),
+        )
+        .await;
+        status["history_summarizer"]["run_alive"].clone()
+    }
+
+    /// Waits until the daemon follows no run of the session, for `within` at most.
+    async fn run_ended(&self, within: Duration) -> bool {
+        let deadline = Instant::now() + within;
+        loop {
+            if self.run_alive().await == false {
+                return true;
+            }
+            if Instant::now() > deadline {
+                return false;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    }
+
+    async fn close(self) {
+        self.client.close().await.expect("client closes");
+    }
+}
+
+fn brief(value: &Value) -> String {
+    let mut value = value.clone();
+    if value.get("operations").is_some() {
+        value["operations"] = json!("...");
+    }
+    if value.get("timings").is_some() {
+        value["timings"] = json!("...");
+    }
+    value.to_string().chars().take(1500).collect()
+}
+
+/// The summarizer's stored state as the route's `status` tells it, in the members that a fault moves.
+fn summarizer(status: &Value) -> String {
+    let state = &status["history_summarizer"];
+    let now_ms = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .expect("clock")
+        .as_millis() as i64;
+    let rests = state["failure_backoff_at_ms"]
+        .as_i64()
+        .map(|at| format!("{}s", (at - now_ms) / 1000));
+    let failure: Option<String> = state["last_failure"]
+        .as_str()
+        .map(|text| text.chars().take(140).collect());
+    format!(
+        "{} seq={} range={} retry={} refusals={} rests={:?} firings={} published={} rejected={} failure={:?}",
+        state["state"].as_str().unwrap_or("?"),
+        state["firing_seq"],
+        state["chunk_range"],
+        state["chunk_retry"],
+        state["consecutive_refusals"],
+        rests,
+        state["counters"]["firings"],
+        state["counters"]["published"],
+        state["counters"]["validation_rejected"],
+        failure,
+    )
+}
+
+/// What one answer serves: the ordinals that its summaries stand for and the rows it keeps.
+#[derive(Debug)]
+struct Served {
+    /// The ranges of the summaries, in the order of the text.
+    summarized: Vec<(u64, u64)>,
+    /// The ranges that a note says were not summarized.
+    noted: Vec<(u64, u64)>,
+    /// The turns whose prompts the model child was shown for the summaries, as it wrote them down.
+    turns: BTreeSet<u64>,
+    /// The ids of the session's rows in the answer.
+    rows: BTreeSet<String>,
+}
+
+fn ranges_behind<'a>(text: &'a str, opens: &'a str) -> impl Iterator<Item = (u64, u64)> + 'a {
+    text.match_indices(opens).filter_map(move |(at, _)| {
+        let rest = &text[at + opens.len()..];
+        let end = rest.find(|c: char| !(c.is_ascii_digit() || c == '-'))?;
+        let (start, last) = rest[..end]
+            .split_once('-')
+            .unwrap_or((&rest[..end], &rest[..end]));
+        Some((start.parse().ok()?, last.parse().ok()?))
+    })
+}
+
+fn served(rows: &[Value], response: &Value) -> Served {
+    let mut served = Served {
+        summarized: Vec::new(),
+        noted: Vec::new(),
+        turns: BTreeSet::new(),
+        rows: BTreeSet::new(),
+    };
+    for operation in response["operations"].as_array().expect("operations") {
+        match operation["op"].as_str().expect("op") {
+            "keep" => {
+                assert_eq!(operation["source"], "input", "{operation}");
+                let start = operation["start"].as_u64().expect("start") as usize;
+                let count = operation["count"].as_u64().expect("count") as usize;
+                for row in &rows[start..start + count] {
+                    served
+                        .rows
+                        .insert(row["id"].as_str().expect("id").to_owned());
+                }
+            }
+            "insert" => {
+                for value in operation["values"].as_array().expect("values") {
+                    let id = value["id"].as_str().expect("id");
+                    if id.starts_with("eidnara:synthetic") {
+                        let text = value["message"].to_string();
+                        served.summarized.extend(ranges_behind(&text, "## "));
+                        served.noted.extend(
+                            ranges_behind(&text, "Messages ")
+                                .filter(|_| text.contains("were not summarized")),
+                        );
+                        for (at, _) in text.match_indices("turns=[") {
+                            let list = &text[at + 7..];
+                            let list = &list[..list.find(']').unwrap_or(0)];
+                            served.turns.extend(
+                                list.split_whitespace()
+                                    .filter_map(|turn| turn.parse::<u64>().ok()),
+                            );
+                        }
+                    } else {
+                        served.rows.insert(id.to_owned());
+                    }
+                }
+            }
+            other => panic!("an operation of another kind: {other}"),
+        }
+    }
+    served
+}
+
+/// The prompts and the answers of the session that the answer neither keeps nor has under a
+/// summary, by their ordinal: the bound of D78. A row's ordinal is its place in the session,
+/// counted from one. A tool's result is left out of the count: the daemon drops old tool output by
+/// a rule of its own, with the call, and keeps the text of the message that called.
+fn lost(rows: &[Value], served: &Served) -> Vec<u64> {
+    (1..=rows.len() as u64)
+        .filter(|ordinal| {
+            let row = &rows[*ordinal as usize - 1];
+            let id = row["id"].as_str().expect("id");
+            row["message"]["role"] != "toolResult"
+                && !served.rows.contains(id)
+                && !served
+                    .summarized
+                    .iter()
+                    .any(|(start, end)| (*start..=*end).contains(ordinal))
+        })
+        .collect()
+}
+
+/// A line of the test's record, on its output and in `$H130_RECORD_DIR/<test>.log` where that is set.
+fn record(test: &str, started: Instant, line: &str) {
+    let line = format!("[{test} +{:>4}s] {line}", started.elapsed().as_secs());
+    println!("{line}");
+    if let Some(dir) = std::env::var_os("H130_RECORD_DIR") {
+        use std::io::Write;
+        let path = Path::new(&dir).join(format!("{test}.log"));
+        let mut file = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(path)
+            .expect("record file");
+        writeln!(file, "{line}").expect("record line");
+    }
+}
+
+/// One pass, held to the bound, with a line of the record.
+async fn held_pass(
+    test: &str,
+    started: Instant,
+    root: &Root,
+    seat: &mut Seat,
+    rows: &[Value],
+    percent: u64,
+) -> Served {
+    let response = seat.pass(rows, percent).await;
+    let served = served(rows, &response);
+    let status = seat.status().await;
+    record(
+        test,
+        started,
+        &format!(
+            "pass {} rows={} fired={} started={} no_fire={} summarized={:?} noted={:?} kept_rows={} model_calls={} state={}",
+            seat.passes,
+            rows.len(),
+            response["history_summarizer"]["fired"],
+            response["history_summarizer"]["started"],
+            response["history_summarizer"]["no_fire"],
+            served.summarized,
+            served.noted,
+            served.rows.len(),
+            root.calls().len(),
+            summarizer(&status),
+        ),
+    );
+    let lost = lost(rows, &served);
+    assert!(
+        lost.is_empty(),
+        "{test}: the answer of pass {} neither keeps nor summarizes the messages {lost:?}",
+        seat.passes
+    );
+    served
+}
+
+/// Waits for the run of the session to end and records how it stands.
+async fn settled(test: &str, started: Instant, root: &Root, seat: &Seat, within: Duration) {
+    let ended = seat.run_ended(within).await;
+    let status = seat.status().await;
+    record(
+        test,
+        started,
+        &format!(
+            "run ended={ended} model_calls={} state={}",
+            root.calls().len(),
+            summarizer(&status)
+        ),
+    );
+}
+
+const REST: Duration = Duration::from_secs(62);
+
+/// The control: a model child that answers folds the session to its protected tail, and no pass
+/// loses a message.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_model_child_that_answers_folds_the_session() {
+    let (test, started) = ("healthy", Instant::now());
+    let root = Root::new();
+    let fixture = root.start();
+    let mut seat = Seat::open(&fixture).await;
+    let rows = session_rows(30);
+    let mut last = None;
+    for _ in 0..6 {
+        let served = held_pass(test, started, &root, &mut seat, &rows, 70).await;
+        settled(test, started, &root, &seat, Duration::from_secs(20)).await;
+        last = Some(served);
+    }
+    let last = last.expect("a pass");
+    assert!(
+        !last.summarized.is_empty(),
+        "the session was folded: {last:?}"
+    );
+    assert!(last.noted.is_empty(), "no note stands: {last:?}");
+    record(test, started, &format!("calls: {:?}", root.calls()));
+    seat.close().await;
+    fixture.shutdown();
+}
+
+fn env_count(name: &str, default: usize) -> usize {
+    std::env::var(name)
+        .ok()
+        .and_then(|value| value.parse().ok())
+        .unwrap_or(default)
+}
+
+/// Passes at 70 percent, one behind each rest of a failed run, until `rounds` are made or a note
+/// stands. Returns what the last pass served.
+async fn passes_behind_rests(
+    test: &str,
+    started: Instant,
+    root: &Root,
+    seat: &mut Seat,
+    rows: &[Value],
+    rounds: usize,
+    until_note: bool,
+) -> Served {
+    let mut last = None;
+    for round in 0..rounds {
+        let served = held_pass(test, started, root, seat, rows, 70).await;
+        settled(test, started, root, seat, Duration::from_secs(30)).await;
+        let noted = !served.noted.is_empty();
+        last = Some(served);
+        if (until_note && noted) || round + 1 == rounds {
+            break;
+        }
+        tokio::time::sleep(REST).await;
+    }
+    last.expect("a pass")
+}
+
+/// A model child whose answer is no document that the daemon can read: each run is a failure of
+/// the chunk, and behind eight the note stands. The record tells how many calls of the model it
+/// took, what each was sent and what the note stands over, and what a model child that answers
+/// again makes of the rest.
+async fn unusable_answers(mode: &str) {
+    let (test, started) = (format!("unusable-{mode}"), Instant::now());
+    let test = test.as_str();
+    let root = Root::new();
+    let fixture = root.start();
+    let mut seat = Seat::open(&fixture).await;
+    let rows = session_rows(40);
+    root.mode(mode);
+    let rounds = env_count("H130_UNUSABLE_ROUNDS", 11);
+    let faulted = passes_behind_rests(test, started, &root, &mut seat, &rows, rounds, true).await;
+    record(test, started, &format!("under the fault: {faulted:?}"));
+    record(
+        test,
+        started,
+        &format!("calls under the fault: {:?}", root.calls()),
+    );
+    root.mode("good");
+    tokio::time::sleep(REST).await;
+    let healed = passes_behind_rests(test, started, &root, &mut seat, &rows, 4, false).await;
+    record(
+        test,
+        started,
+        &format!(
+            "behind the fault: summarized={:?} noted={:?}",
+            healed.summarized, healed.noted
+        ),
+    );
+    record(test, started, &format!("calls: {:?}", root.calls()));
+    seat.close().await;
+    fixture.shutdown();
+    assert!(
+        healed.noted.is_empty(),
+        "{test}: behind {} s of answers that say nothing of the text, a note stands for good over the messages {:?}, and the model child that answers again has folded what follows them: {:?}",
+        started.elapsed().as_secs(),
+        healed.noted,
+        healed.summarized
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "fourteen minutes: nine runs, each behind the rest of a failed one"]
+async fn a_document_that_stands_twice_in_the_answer() {
+    unusable_answers("twice").await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "fourteen minutes: nine runs, each behind the rest of a failed one"]
+async fn a_document_that_is_cut_in_its_middle() {
+    unusable_answers("cut").await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "fourteen minutes: nine runs, each behind the rest of a failed one"]
+async fn an_answer_that_is_no_document() {
+    unusable_answers("garbage").await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "fourteen minutes: nine runs, each behind the rest of a failed one"]
+async fn an_answer_of_no_text() {
+    unusable_answers("empty").await;
+}
+
+/// A model child that is ended: with exit status 1 behind half a document, or by SIGKILL.
+async fn ended_child(mode: &str) {
+    let (test, started) = (format!("ended-{mode}"), Instant::now());
+    let test = test.as_str();
+    let root = Root::new();
+    let fixture = root.start();
+    let mut seat = Seat::open(&fixture).await;
+    let rows = session_rows(40);
+    root.mode(mode);
+    let rounds = env_count("H130_ENDED_ROUNDS", 5);
+    let faulted = passes_behind_rests(test, started, &root, &mut seat, &rows, rounds, true).await;
+    record(test, started, &format!("under the fault: {faulted:?}"));
+    root.mode("good");
+    tokio::time::sleep(REST).await;
+    let healed = passes_behind_rests(test, started, &root, &mut seat, &rows, 3, false).await;
+    record(
+        test,
+        started,
+        &format!(
+            "behind the fault: summarized={:?} noted={:?}",
+            healed.summarized, healed.noted
+        ),
+    );
+    record(test, started, &format!("calls: {:?}", root.calls()));
+    assert!(
+        healed.noted.is_empty(),
+        "{test}: a note stands for a child that was ended: {healed:?}"
+    );
+    seat.close().await;
+    fixture.shutdown();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "eight minutes: five runs, each behind the rest of a failed one"]
+async fn a_model_child_that_exits_with_a_failure_behind_half_an_answer() {
+    ended_child("fail").await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "eight minutes: five runs, each behind the rest of a failed one"]
+async fn a_model_child_that_is_killed() {
+    ended_child("die").await;
+}
+
+/// Waits until the model child has been called `calls` times.
+async fn child_called(root: &Root, calls: usize) {
+    let deadline = Instant::now() + Duration::from_secs(30);
+    while root.calls().len() < calls {
+        assert!(Instant::now() < deadline, "the model child was not called");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+}
+
+fn alive(pid: &str) -> bool {
+    Path::new("/proc").join(pid).exists()
+}
+
+/// A model child that never answers. Each run ends at its time limit of ten minutes; the record
+/// tells what the next one is sent and whether the child of the run that ended is gone.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "twelve minutes a run: the time limit of a run is ten minutes and its second look one more"]
+async fn a_model_child_that_never_answers() {
+    let (test, started) = ("stall", Instant::now());
+    let root = Root::new();
+    let fixture = root.start();
+    let mut seat = Seat::open(&fixture).await;
+    let rows = session_rows(40);
+    root.mode("stall");
+    let runs = env_count("H130_STALL_RUNS", 2);
+    for run in 1..=runs {
+        held_pass(test, started, &root, &mut seat, &rows, 70).await;
+        child_called(&root, run).await;
+        let call = root.calls().pop().expect("a call");
+        let pid = call.rsplit(' ').next().expect("pid").to_owned();
+        record(
+            test,
+            started,
+            &format!("run {run} call: {call} child_alive={}", alive(&pid)),
+        );
+        // The user works on: a pass a minute while the run is alive.
+        let limit = Instant::now() + Duration::from_secs(800);
+        while seat.run_alive().await != false {
+            assert!(
+                Instant::now() < limit,
+                "the run outlived its time limit by far"
+            );
+            tokio::time::sleep(Duration::from_secs(60)).await;
+            if seat.run_alive().await != false {
+                held_pass(test, started, &root, &mut seat, &rows, 70).await;
+            }
+        }
+        settled(test, started, &root, &seat, Duration::from_secs(5)).await;
+        record(
+            test,
+            started,
+            &format!("run {run} ended: child_alive={}", alive(&pid)),
+        );
+        tokio::time::sleep(REST).await;
+    }
+    root.mode("good");
+    let healed = passes_behind_rests(test, started, &root, &mut seat, &rows, 3, false).await;
+    record(
+        test,
+        started,
+        &format!(
+            "behind the fault: summarized={:?} noted={:?}",
+            healed.summarized, healed.noted
+        ),
+    );
+    record(test, started, &format!("calls: {:?}", root.calls()));
+    assert!(
+        healed.noted.is_empty(),
+        "a note stands for a child that never answered: {healed:?}"
+    );
+    seat.close().await;
+    fixture.shutdown();
+}
+
+/// The daemon is ended (SIGKILL) while the model child of a run works, and started again on the
+/// same data root.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "six minutes: a run behind each restart rests for one"]
+async fn the_daemon_is_ended_while_the_model_child_works() {
+    let (test, started) = ("daemon-ended", Instant::now());
+    let root = Root::new();
+    let rows = session_rows(40);
+    let kills = env_count("H130_DAEMON_KILLS", 3);
+    for kill in 1..=kills {
+        root.mode("hold");
+        let mut fixture = root.start();
+        let mut seat = Seat::open(&fixture).await;
+        let mut called = root.calls().len();
+        // Behind a restart the run of the daemon before rests first.
+        for _ in 0..4 {
+            held_pass(test, started, &root, &mut seat, &rows, 70).await;
+            tokio::time::sleep(Duration::from_secs(2)).await;
+            if root.calls().len() > called {
+                break;
+            }
+            settled(test, started, &root, &seat, Duration::from_secs(5)).await;
+            tokio::time::sleep(REST).await;
+        }
+        called += 1;
+        assert_eq!(
+            root.calls().len(),
+            called,
+            "kill {kill}: the model child works"
+        );
+        let status = seat.status().await;
+        record(
+            test,
+            started,
+            &format!(
+                "kill {kill}: the child works, state={}",
+                summarizer(&status)
+            ),
+        );
+        fixture.kill();
+        drop(seat);
+        drop(fixture);
+        record(test, started, &format!("kill {kill}: the daemon is ended"));
+    }
+    std::fs::write(root.child().join("release"), "").expect("release");
+    root.mode("good");
+    let fixture = root.start();
+    let mut seat = Seat::open(&fixture).await;
+    let healed = passes_behind_rests(test, started, &root, &mut seat, &rows, 4, false).await;
+    record(
+        test,
+        started,
+        &format!(
+            "behind the fault: summarized={:?} noted={:?}",
+            healed.summarized, healed.noted
+        ),
+    );
+    record(test, started, &format!("calls: {:?}", root.calls()));
+    assert!(
+        !healed.summarized.is_empty(),
+        "the session folds again: {healed:?}"
+    );
+    seat.close().await;
+    fixture.shutdown();
+}
+
+/// Another connection holds the store's write lock while the model child answers, so the write of
+/// the firing's next state is refused (`SQLITE_BUSY` behind the store's five seconds). `mode` is
+/// `hold` for an answer that is a document and `holdbad` for one that is none.
+async fn store_refuses_the_write_behind_the_answer(mode: &str) {
+    let (test, started) = (format!("store-locked-{mode}"), Instant::now());
+    let test = test.as_str();
+    let root = Root::new();
+    let fixture = root.start();
+    let mut seat = Seat::open(&fixture).await;
+    let rows = session_rows(40);
+    let rounds = env_count("H130_LOCK_ROUNDS", 3);
+    for round in 1..=rounds {
+        let _ = std::fs::remove_file(root.child().join("release"));
+        root.mode(mode);
+        let called = root.calls().len();
+        for _ in 0..3 {
+            held_pass(test, started, &root, &mut seat, &rows, 70).await;
+            tokio::time::sleep(Duration::from_secs(2)).await;
+            if root.calls().len() > called {
+                break;
+            }
+            settled(test, started, &root, &seat, Duration::from_secs(5)).await;
+            tokio::time::sleep(REST).await;
+        }
+        if root.calls().len() == called {
+            record(
+                test,
+                started,
+                &format!("round {round}: nothing is left to fold"),
+            );
+            break;
+        }
+        let lock = rusqlite::Connection::open(root.store_path()).expect("store opens");
+        lock.execute_batch("BEGIN IMMEDIATE")
+            .expect("the write lock");
+        std::fs::write(root.child().join("release"), "").expect("release");
+        tokio::time::sleep(Duration::from_secs(9)).await;
+        let status = seat.status().await;
+        record(
+            test,
+            started,
+            &format!(
+                "round {round}: behind the refused write run_alive={} state={}",
+                seat.run_alive().await,
+                summarizer(&status)
+            ),
+        );
+        lock.execute_batch("ROLLBACK")
+            .expect("the lock is given up");
+        drop(lock);
+        held_pass(test, started, &root, &mut seat, &rows, 70).await;
+        settled(test, started, &root, &seat, Duration::from_secs(30)).await;
+        tokio::time::sleep(REST).await;
+    }
+    root.mode("good");
+    let healed = passes_behind_rests(test, started, &root, &mut seat, &rows, 4, false).await;
+    record(
+        test,
+        started,
+        &format!(
+            "behind the fault: summarized={:?} noted={:?}",
+            healed.summarized, healed.noted
+        ),
+    );
+    record(test, started, &format!("calls: {:?}", root.calls()));
+    seat.close().await;
+    let output = fixture.shutdown();
+    for line in output
+        .stderr
+        .lines()
+        .filter(|line| line.contains("history_summarizer"))
+    {
+        record(
+            test,
+            started,
+            &format!("daemon: {}", line.chars().take(400).collect::<String>()),
+        );
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "five minutes"]
+async fn the_store_refuses_the_write_behind_a_document() {
+    store_refuses_the_write_behind_the_answer("hold").await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "five minutes"]
+async fn the_store_refuses_the_write_behind_an_answer_that_is_no_document() {
+    store_refuses_the_write_behind_the_answer("holdbad").await;
+}
+
+/// A model child that answers behind `seconds` while the session goes on: a pass each second, each
+/// with one turn more.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "two minutes"]
+async fn an_answer_that_comes_late_into_a_session_that_grew() {
+    let (test, started) = ("late-grown", Instant::now());
+    let root = Root::new();
+    let fixture = root.start();
+    let mut seat = Seat::open(&fixture).await;
+    let mut turns = 40;
+    root.mode("late 6");
+    for round in 1..=env_count("H130_LATE_ROUNDS", 3) {
+        held_pass(test, started, &root, &mut seat, &session_rows(turns), 70).await;
+        for _ in 0..8 {
+            tokio::time::sleep(Duration::from_secs(1)).await;
+            turns += 1;
+            held_pass(test, started, &root, &mut seat, &session_rows(turns), 70).await;
+        }
+        settled(test, started, &root, &seat, Duration::from_secs(30)).await;
+        record(
+            test,
+            started,
+            &format!("round {round} calls: {:?}", root.calls()),
+        );
+    }
+    root.mode("good");
+    let rows = session_rows(turns);
+    let healed = passes_behind_rests(test, started, &root, &mut seat, &rows, 3, false).await;
+    record(
+        test,
+        started,
+        &format!(
+            "behind the fault: summarized={:?} noted={:?}",
+            healed.summarized, healed.noted
+        ),
+    );
+    record(test, started, &format!("calls: {:?}", root.calls()));
+    assert!(
+        !healed.summarized.is_empty(),
+        "the session is folded: {healed:?}"
+    );
+    seat.close().await;
+    fixture.shutdown();
+}
+
+/// The rows of a session that was cut behind its turn `kept` and went another way from there.
+fn branched_rows(kept: usize, branch: usize, turns: usize) -> Vec<Value> {
+    let mut rows = session_rows(kept);
+    for turn in 0..turns {
+        rows.extend(turn_rows(branch * 1000 + turn));
+    }
+    rows
+}
+
+/// A model child that answers behind six seconds, while the user goes back to an early turn of the
+/// session and on from there (a cut), in each round anew. Each answer stands over messages that
+/// are gone.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "eighteen minutes: the rest behind each further refusal doubles"]
+async fn an_answer_that_comes_late_into_a_session_that_was_cut() {
+    let (test, started) = ("late-cut", Instant::now());
+    let root = Root::new();
+    let fixture = root.start();
+    let mut seat = Seat::open(&fixture).await;
+    root.mode("late 6");
+    let rounds = env_count("H130_CUT_ROUNDS", 6);
+    let mut rows = session_rows(40);
+    for round in 1..=rounds {
+        let called = root.calls().len();
+        for _ in 0..12 {
+            held_pass(test, started, &root, &mut seat, &rows, 70).await;
+            tokio::time::sleep(Duration::from_secs(2)).await;
+            if root.calls().len() > called {
+                break;
+            }
+            settled(test, started, &root, &seat, Duration::from_secs(5)).await;
+            tokio::time::sleep(Duration::from_secs(30)).await;
+        }
+        record(
+            test,
+            started,
+            &format!(
+                "round {round}: model_calls={} (was {called})",
+                root.calls().len()
+            ),
+        );
+        // The cut: the session keeps its first three turns and goes another way.
+        rows = branched_rows(3, round, 40);
+        held_pass(test, started, &root, &mut seat, &rows, 70).await;
+        settled(test, started, &root, &seat, Duration::from_secs(30)).await;
+    }
+    root.mode("good");
+    let healed = passes_behind_rests(test, started, &root, &mut seat, &rows, 4, false).await;
+    record(
+        test,
+        started,
+        &format!(
+            "behind the fault: summarized={:?} noted={:?}",
+            healed.summarized, healed.noted
+        ),
+    );
+    record(test, started, &format!("calls: {:?}", root.calls()));
+    seat.close().await;
+    fixture.shutdown();
+}
+
+/// A model child whose document names other messages than it was shown: more, fewer, the same
+/// twice, or in another order. The first chunk of the session is folded by a document that fits;
+/// the second run gets the document of `mode`. The record tells whether the daemon stored it, and
+/// every pass is held to the bound.
+async fn wrong_ranges(mode: &str) -> (bool, Vec<(u64, u64)>, Vec<String>) {
+    let (test, started) = (format!("ranges-{mode}"), Instant::now());
+    let test = test.as_str();
+    let root = Root::new();
+    let fixture = root.start();
+    let mut seat = Seat::open(&fixture).await;
+    let rows = session_rows(40);
+    held_pass(test, started, &root, &mut seat, &rows, 70).await;
+    settled(test, started, &root, &seat, Duration::from_secs(30)).await;
+    root.mode(mode);
+    held_pass(test, started, &root, &mut seat, &rows, 70).await;
+    settled(test, started, &root, &seat, Duration::from_secs(30)).await;
+    let status = seat.status().await;
+    let stored = status["history_summarizer"]["counters"]["published"] == 2;
+    root.mode("good");
+    let served = held_pass(test, started, &root, &mut seat, &rows, 50).await;
+    let calls = root.calls();
+    record(
+        test,
+        started,
+        &format!(
+            "stored={stored} summarized={:?} calls={calls:?}",
+            served.summarized
+        ),
+    );
+    seat.close().await;
+    fixture.shutdown();
+    let segments = stored_ranges(&root);
+    record(test, started, &format!("stored segments: {segments:?}"));
+    (stored, segments, calls)
+}
+
+/// The ranges of the summaries in the store of a daemon that has ended, in the order of their sequence.
+fn stored_ranges(root: &Root) -> Vec<(u64, u64)> {
+    let descriptor = daemon::managed_store_descriptor(root.dir.path()).expect("descriptor");
+    memory_store::MemoryStore::open(&descriptor)
+        .expect("the store opens")
+        .load_history_segments(SESSION)
+        .expect("segments")
+        .iter()
+        .map(|segment| (segment.start_message as u64, segment.end_message as u64))
+        .collect()
+}
+
+/// The ordinals that the second call of the model child was shown.
+fn shown(calls: &[String]) -> (u64, u64) {
+    let mut fields = calls[1].split(' ').skip(2);
+    let first = fields.next().expect("first").parse().expect("ordinal");
+    let last = fields.next().expect("last").parse().expect("ordinal");
+    (first, last)
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_document_over_other_messages_than_the_child_was_shown_is_not_stored() {
+    let mut stored = Vec::new();
+    for mode in [
+        "beyond", "before", "gap", "overlap", "reversed", "short", "early", "past", "nothing",
+        "nometa", "inside", "backward",
+    ] {
+        let (was_stored, segments, calls) = wrong_ranges(mode).await;
+        let (first, last) = shown(&calls);
+        // What the stored summaries stand for behind the first chunk.
+        let behind: Vec<(u64, u64)> = segments
+            .iter()
+            .copied()
+            .filter(|(start, _)| *start >= first)
+            .collect();
+        let whole = behind.first().is_some_and(|(start, _)| *start == first)
+            && behind.windows(2).all(|pair| pair[0].1 + 1 == pair[1].0)
+            && behind.last().is_some_and(|(_, end)| *end <= last);
+        println!(
+            "RANGES {mode}: shown {first}-{last} stored={was_stored} behind={behind:?} whole={whole}"
+        );
+        if was_stored && !whole {
+            stored.push(format!("{mode}: shown {first}-{last}, served {behind:?}"));
+        }
+    }
+    assert!(
+        stored.is_empty(),
+        "summaries stand for messages that the model child was not shown, or leave some out: {stored:#?}"
+    );
+}
+
+/// The turn of a prompt's row, by its id `t<turn>-user`.
+fn prompt_turn(row: &Value) -> Option<u64> {
+    row["id"]
+        .as_str()?
+        .strip_prefix('t')?
+        .strip_suffix("-user")?
+        .parse()
+        .ok()
+}
+
+/// The turns whose prompt the answer neither keeps nor has under a summary of a model child that
+/// was shown it, nor under a note. The summaries are read by what the model child wrote down, so a
+/// summary of other messages at the same ordinals does not count.
+fn lost_turns(rows: &[Value], served: &Served) -> Vec<u64> {
+    rows.iter()
+        .enumerate()
+        .filter_map(|(index, row)| {
+            let turn = prompt_turn(row)?;
+            let ordinal = index as u64 + 1;
+            let noted = served
+                .noted
+                .iter()
+                .any(|(start, end)| (*start..=*end).contains(&ordinal));
+            let kept = served.rows.contains(row["id"].as_str()?);
+            (!kept && !noted && !served.turns.contains(&turn)).then_some(turn)
+        })
+        .collect()
+}
+
+/// The turns under the answer's summaries that the session does not hold: messages that a cut
+/// took away.
+fn gone_turns(rows: &[Value], served: &Served) -> Vec<u64> {
+    let held: BTreeSet<u64> = rows.iter().filter_map(prompt_turn).collect();
+    served.turns.difference(&held).copied().collect()
+}
+
+/// A small generator of its own, so a seed tells the whole run.
+struct Dice(u64);
+
+impl Dice {
+    fn roll(&mut self, sides: u64) -> u64 {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        self.0 % sides
+    }
+}
+
+/// The session of a walk: its turns in their order, and the daemon with a client of it.
+struct Walk {
+    test: String,
+    started: Instant,
+    root: Root,
+    fixture: Option<FixtureProcess>,
+    seat: Option<Seat>,
+    turns: Vec<usize>,
+    branch: usize,
+    next_turn: usize,
+    /// The boundary that the daemon's last answer named, as a plugin keeps it: `None` while it is not known.
+    boundary: Option<Value>,
+    violations: Vec<String>,
+}
+
+impl Walk {
+    fn rows(&self) -> Vec<Value> {
+        self.turns.iter().copied().flat_map(turn_rows).collect()
+    }
+
+    fn grow(&mut self, turns: u64) {
+        for _ in 0..turns {
+            self.turns.push(self.branch * 1000 + self.next_turn);
+            self.next_turn += 1;
+        }
+    }
+
+    fn note(&self, line: &str) {
+        record(&self.test, self.started, line);
+    }
+
+    /// The newest history segment whose end message the session holds, with that message's place,
+    /// as a plugin finds it by `transform.boundary` (section 7.10.2 of the wire protocol); `null`
+    /// and the session's first message where it holds none. `None` where the daemon declines.
+    async fn discover(&self, rows: &[Value]) -> Option<(Value, usize)> {
+        let seat = self.seat.as_ref().expect("a client");
+        let body = json!({"method": "transform.boundary", "session_id": SESSION});
+        let page = support::direct_host::try_request_json(&seat.client, seat.route, body)
+            .await
+            .ok()?;
+        for anchor in page["anchors"].as_array()? {
+            let held = rows.iter().position(|row| row["id"] == anchor["mid"]);
+            if let Some(index) = held {
+                return Some((anchor.clone(), index));
+            }
+        }
+        Some((Value::Null, 0))
+    }
+
+    /// One pass at `percent`, sent as a plugin sends it: the window starts at the boundary that the
+    /// last answer named, or at one that a discovery finds where that is not known or its message is
+    /// gone, and a `boundary_unknown` gets one discovery and one more try. An answer is held to the
+    /// bound by what the model child wrote into its summaries; a pass that the daemon refuses is
+    /// recorded and breaks nothing.
+    async fn pass(&mut self, percent: u64) -> Option<Value> {
+        let rows = self.rows();
+        let place = |anchor: &Value| rows.iter().position(|row| row["id"] == anchor["mid"]);
+        let mut declared = match self.boundary.clone() {
+            Some(Value::Null) => (Value::Null, 0),
+            Some(anchor) => match place(&anchor) {
+                Some(index) => (anchor, index),
+                None => self.discover(&rows).await?,
+            },
+            None => self.discover(&rows).await?,
+        };
+        let mut answer = None;
+        for attempt in 0..2 {
+            let seat = self.seat.as_mut().expect("a client");
+            seat.passes += 1;
+            let body = json!({
+                "kind": "transform",
+                "boundary": declared.0,
+                "base_revision": format!("walk-{}", seat.passes),
+                "session_id": SESSION,
+                "serializer_profile": "pi",
+                "render_config": "fold-faults-config",
+                "native_messages": rows[declared.1..],
+                "usage": {"current_total_input_tokens": LIMIT * percent / 100, "context_limit_tokens": LIMIT},
+            });
+            let tried =
+                support::direct_host::try_request_json(&seat.client, seat.route, body).await;
+            match tried {
+                Ok(response) if response["status"] == "boundary_unknown" && attempt == 0 => {
+                    self.note(&format!(
+                        "pass at {percent}: boundary_unknown for {}",
+                        declared.0
+                    ));
+                    declared = self.discover(&rows).await?;
+                }
+                tried => {
+                    answer = Some(tried);
+                    break;
+                }
+            }
+        }
+        let window = &rows[declared.1..];
+        let response = match answer.expect("an answer") {
+            Ok(response) if response["status"] == "ok" => response,
+            Ok(response) => {
+                self.note(&format!("pass at {percent}: answered {}", brief(&response)));
+                return None;
+            }
+            Err(error) => {
+                self.note(&format!("pass at {percent}: refused: {error}"));
+                return None;
+            }
+        };
+        self.boundary = response.get("boundary").cloned();
+        let served = served(window, &response);
+        let (lost, gone) = (lost_turns(&rows, &served), gone_turns(&rows, &served));
+        let status = self.seat.as_ref().expect("a client").status().await;
+        self.note(&format!(
+            "pass at {percent}: boundary={} window_from={} action={} reconcile_pending={} names={} turns={} fired={} no_fire={} summarized={:?} noted={:?} under_summaries={} kept_rows={} model_calls={} state={}",
+            declared.0,
+            declared.1,
+            response["action"],
+            response["reconcile_pending"],
+            response["boundary"],
+            self.turns.len(),
+            response["history_summarizer"]["fired"],
+            response["history_summarizer"]["no_fire"],
+            served.summarized,
+            served.noted,
+            served.turns.len(),
+            served.rows.len(),
+            self.root.calls().len(),
+            summarizer(&status),
+        ));
+        if !lost.is_empty() {
+            let line = format!(
+                "VIOLATION lost: the answer neither keeps nor summarizes the prompts of the turns {lost:?}"
+            );
+            self.note(&line);
+            self.violations.push(line);
+        }
+        if !gone.is_empty() {
+            let line = format!(
+                "VIOLATION gone: summaries of the answer stand for the turns {gone:?}, which the session does not hold"
+            );
+            self.note(&line);
+            self.violations.push(line);
+        }
+        Some(response)
+    }
+
+    async fn restart(&mut self) {
+        if let Some(mut fixture) = self.fixture.take() {
+            fixture.kill();
+        }
+        self.seat = None;
+        let fixture = self.root.start();
+        self.seat = Some(Seat::open(&fixture).await);
+        self.fixture = Some(fixture);
+    }
+}
+
+const WALK_MODES: [&str; 12] = [
+    "good", "good", "good", "good", "late 3", "late 8", "garbage", "fail", "twice", "hold", "cut",
+    "die",
+];
+
+/// A walk of `seed` for `budget`: passes over a session that grows and is cut, a model child that
+/// changes its way, the daemon ended and started again, the store's write lock held. Then the
+/// faults end, and the session has to fold again. Returns what broke.
+async fn walk(seed: u64, budget: Duration, cuts: usize) -> Vec<String> {
+    let mut dice = Dice(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1);
+    let root = Root::new();
+    let fixture = root.start();
+    let seat = Seat::open(&fixture).await;
+    let mut walk = Walk {
+        test: format!("walk-{seed}"),
+        started: Instant::now(),
+        root,
+        fixture: Some(fixture),
+        seat: Some(seat),
+        turns: Vec::new(),
+        branch: 0,
+        next_turn: 0,
+        boundary: None,
+        violations: Vec::new(),
+    };
+    walk.grow(30 + dice.roll(20));
+    let release = walk.root.child().join("release");
+    while walk.started.elapsed() < budget {
+        match dice.roll(20) {
+            0..=6 => {
+                walk.grow(dice.roll(3));
+                walk.pass(70).await;
+            }
+            7 | 8 => {
+                walk.pass(96).await;
+            }
+            9 | 10 => {
+                let mode = WALK_MODES[dice.roll(WALK_MODES.len() as u64) as usize];
+                walk.root.mode(mode);
+                walk.note(&format!("the model child: {mode}"));
+            }
+            11 if cuts == 0 => {}
+            11 => {
+                let kept = 1 + dice.roll(walk.turns.len() as u64) as usize;
+                walk.turns.truncate(kept);
+                walk.branch += 1;
+                walk.next_turn = 0;
+                walk.grow(1 + dice.roll(30));
+                walk.note(&format!(
+                    "cut: {kept} turns kept, {} turns now",
+                    walk.turns.len()
+                ));
+                if cuts == 2 {
+                    // Two passes below the summarizer's threshold: the second removes what the cut took away.
+                    walk.pass(50).await;
+                    walk.pass(50).await;
+                }
+            }
+            12 => {
+                walk.note("the daemon is ended and started again");
+                walk.restart().await;
+            }
+            13 => {
+                let seconds = 6 + dice.roll(3);
+                let lock = rusqlite::Connection::open(walk.root.store_path()).expect("store opens");
+                if lock.execute_batch("BEGIN IMMEDIATE").is_ok() {
+                    walk.note(&format!("the store's write lock is held for {seconds} s"));
+                    if dice.roll(2) == 0 {
+                        walk.pass(70).await;
+                    }
+                    tokio::time::sleep(Duration::from_secs(seconds)).await;
+                    let _ = lock.execute_batch("ROLLBACK");
+                }
+            }
+            14..=16 => tokio::time::sleep(Duration::from_millis(200 + dice.roll(3000))).await,
+            17 => {
+                walk.note("a rest of 61 s");
+                tokio::time::sleep(Duration::from_secs(61)).await;
+            }
+            _ => {
+                if release.exists() {
+                    let _ = std::fs::remove_file(&release);
+                } else {
+                    std::fs::write(&release, "").expect("release");
+                }
+            }
+        }
+    }
+    // The faults end.
+    std::fs::write(&release, "").expect("release");
+    walk.root.mode("good");
+    walk.note("the faults end");
+    let mut folded = false;
+    for _ in 0..12 {
+        let Some(response) = walk.pass(70).await else {
+            tokio::time::sleep(Duration::from_secs(5)).await;
+            continue;
+        };
+        let seat = walk.seat.as_ref().expect("a client");
+        seat.run_ended(Duration::from_secs(30)).await;
+        let no_fire = response["history_summarizer"]["no_fire"]
+            .as_str()
+            .unwrap_or("");
+        if no_fire.starts_with("trigger_false") {
+            folded = true;
+            break;
+        }
+        if response["history_summarizer"]["fired"] != true {
+            tokio::time::sleep(REST).await;
+        }
+    }
+    walk.pass(70).await;
+    if !folded {
+        let line = "VIOLATION stuck: behind the faults the session does not fold to its end in twelve passes".to_owned();
+        walk.note(&line);
+        walk.violations.push(line);
+    }
+    walk.note(&format!("calls: {}", walk.root.calls().len()));
+    if let Some(seat) = walk.seat.take() {
+        let _ = seat.client.close().await;
+    }
+    if let Some(fixture) = walk.fixture.take() {
+        let output = fixture.shutdown();
+        for line in output
+            .stderr
+            .lines()
+            .filter(|line| line.contains("panicked"))
+        {
+            let line = format!(
+                "VIOLATION panic: {}",
+                line.chars().take(300).collect::<String>()
+            );
+            walk.note(&line);
+            walk.violations.push(line);
+        }
+    }
+    walk.violations
+}
+
+/// The walks of `H130_WALK_SEEDS` seeds from `H130_WALK_FIRST_SEED` on, each for `H130_WALK_SECONDS`.
+/// `H130_WALK_CUTS` is 0 for a session that is never cut, 1 for cuts as they come, and 2 for cuts with
+/// two passes below the summarizer's threshold behind each.
+#[tokio::test(flavor = "multi_thread", worker_threads = 8)]
+#[ignore = "as long as H130_WALK_SECONDS says, and the rests behind it"]
+async fn walks_of_faults_lose_no_message_and_end_in_a_folded_session() {
+    let first = env_count("H130_WALK_FIRST_SEED", 1) as u64;
+    let seeds = env_count("H130_WALK_SEEDS", 2) as u64;
+    let budget = Duration::from_secs(env_count("H130_WALK_SECONDS", 60) as u64);
+    let cuts = env_count("H130_WALK_CUTS", 1);
+    let walks: Vec<_> = (first..first + seeds)
+        .map(|seed| tokio::spawn(async move { (seed, walk(seed, budget, cuts).await) }))
+        .collect();
+    let mut broken = Vec::new();
+    for walk in walks {
+        let (seed, violations) = walk.await.expect("the walk ends");
+        if !violations.is_empty() {
+            broken.push(format!("seed {seed}: {violations:#?}"));
+        }
+    }
+    assert!(broken.is_empty(), "{}", broken.join("\n"));
+}
+
+/// A document with words around it, as a model writes one that was asked for a document alone.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_document_with_words_around_it() {
+    for mode in ["fenced", "preamble", "trailing", "thinking"] {
+        let (stored, segments, calls) = wrong_ranges(mode).await;
+        assert!(stored, "{mode}: the document is stored");
+        assert_eq!(segments.last().copied(), Some(shown(&calls)), "{mode}");
+    }
+}
+
+/// A model child that answers with no text for `H130_HOUR_ROUNDS` passes, one behind each rest. The
+/// record tells the calls of the model and the notes by the minute.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "a minute a pass, as many as H130_HOUR_ROUNDS says"]
+async fn passes_under_answers_of_no_text() {
+    let (test, started) = ("hour-empty", Instant::now());
+    let root = Root::new();
+    let fixture = root.start();
+    let mut seat = Seat::open(&fixture).await;
+    let rows = session_rows(env_count("H130_HOUR_TURNS", 120));
+    root.mode("empty");
+    let rounds = env_count("H130_HOUR_ROUNDS", 2);
+    let faulted = passes_behind_rests(test, started, &root, &mut seat, &rows, rounds, false).await;
+    record(
+        test,
+        started,
+        &format!(
+            "under the fault for {} s: model_calls={} noted={:?} summarized={:?}",
+            started.elapsed().as_secs(),
+            root.calls().len(),
+            faulted.noted,
+            faulted.summarized
+        ),
+    );
+    record(test, started, &format!("calls: {:?}", root.calls()));
+    seat.close().await;
+    fixture.shutdown();
+    record(
+        test,
+        started,
+        &format!("stored segments: {:?}", stored_ranges(&root)),
+    );
+}
+
+/// The time limit of a run, as the daemon's own client of the model tells it. `README.md` and the
+/// change that ended "a series of paid summaries that are thrown away" say that a run which met
+/// its time limit halves the next one; `history_summarizer::chunk_fault` is what counts it. Here
+/// the daemon's producer waits for a run that the model never answers, as a firing does: one wait
+/// under the limit and, where that says `TimedOut`, a second look. The limit is one second in the
+/// place of ten minutes and of the second look's one minute; the client and the host are the ones
+/// that the daemon runs.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_run_that_meets_its_time_limit_is_counted_against_its_chunk() {
+    use daemon::history_summarizer::{ChunkFault, chunk_fault};
+    use daemon::history_summarizer_producer::{
+        HistorySummarizerProducer, HistorySummarizerProducerConfig, HistorySummarizerProducerError,
+    };
+
+    let root = Root::new();
+    let fixture = root.start();
+    let limit = Duration::from_millis(env_count("H130_LIMIT_MS", 1000) as u64);
+    let rounds = env_count("H130_LIMIT_ROUNDS", 24);
+    // The host is busy, as under a build: one spinning thread a processor, unless `H130_LIMIT_BUSY` says another number.
+    let busy = env_count(
+        "H130_LIMIT_BUSY",
+        std::thread::available_parallelism().map_or(8, |cores| cores.get()),
+    );
+    let done = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let spinners: Vec<_> = (0..busy)
+        .map(|_| {
+            let done = std::sync::Arc::clone(&done);
+            std::thread::spawn(move || {
+                while !done.load(std::sync::atomic::Ordering::Relaxed) {
+                    std::hint::spin_loop();
+                }
+            })
+        })
+        .collect();
+    let mut uncounted = Vec::new();
+    for round in 0..rounds {
+        assert_eq!(
+            fixture.control(round as u64 + 1, "block-next-call")["ok"],
+            true
+        );
+        let mut producer = HistorySummarizerProducer::connect(HistorySummarizerProducerConfig {
+            await_timeout: limit,
+            ..HistorySummarizerProducerConfig::new(
+                fixture.connection_file(),
+                root.dir.path().join("project"),
+                "pi",
+            )
+        })
+        .await
+        .expect("the producer connects");
+        let session = format!("eidnara-history_summarizer:time-limit:{round}");
+        let run = producer
+            .start(
+                &session,
+                "system",
+                "a prompt that no model answers",
+                "test/model",
+            )
+            .await
+            .expect("the run starts");
+        let first = producer
+            .await_output(&run.run_id)
+            .await
+            .expect_err("the model never answers");
+        let (ended, fault) = match first {
+            HistorySummarizerProducerError::TimedOut => {
+                let second = producer
+                    .redrain_output_with_timeout(&run.run_id, limit)
+                    .await
+                    .expect_err("the model never answers");
+                (format!("TimedOut, then: {second}"), chunk_fault(&second))
+            }
+            first => (format!("{first}"), chunk_fault(&first)),
+        };
+        let _ = producer.cancel(&run.run_id).await;
+        let _ = producer.close().await;
+        println!("LIMIT round {round}: fault={fault:?} ended by: {ended}");
+        if fault != Some(ChunkFault::Overran) {
+            uncounted.push(format!("round {round}: {fault:?} for: {ended}"));
+        }
+    }
+    done.store(true, std::sync::atomic::Ordering::Relaxed);
+    for spinner in spinners {
+        spinner.join().expect("a spinning thread ends");
+    }
+    fixture.shutdown();
+    println!(
+        "LIMIT {} of {rounds} runs that met their time limit were not counted, with {busy} busy threads",
+        uncounted.len()
+    );
+    assert!(
+        uncounted.is_empty(),
+        "{} of {rounds} runs that met their time limit are not counted as overruns, so the next run is sent the same text: {uncounted:#?}",
+        uncounted.len()
+    );
+}
+
+/// A walk that begins with a session of `turns` turns and a model child that answers.
+async fn begun_walk(test: &str, turns: u64) -> Walk {
+    let root = Root::new();
+    let fixture = root.start();
+    let seat = Seat::open(&fixture).await;
+    let mut walk = Walk {
+        test: test.to_owned(),
+        started: Instant::now(),
+        root,
+        fixture: Some(fixture),
+        seat: Some(seat),
+        turns: Vec::new(),
+        branch: 0,
+        next_turn: 0,
+        boundary: None,
+        violations: Vec::new(),
+    };
+    walk.grow(turns);
+    walk
+}
+
+impl Walk {
+    /// Passes at `percent` until one fires no run, each behind the end of the run before it.
+    async fn fold_to_the_end(&mut self, percent: u64) {
+        for _ in 0..12 {
+            let response = self.pass(percent).await.expect("an answer");
+            self.seat
+                .as_ref()
+                .expect("a client")
+                .run_ended(Duration::from_secs(30))
+                .await;
+            if response["history_summarizer"]["fired"] != true {
+                return;
+            }
+        }
+        panic!("{}: the session does not fold to its end", self.test);
+    }
+
+    async fn end(mut self) -> Vec<String> {
+        if let Some(seat) = self.seat.take() {
+            let _ = seat.client.close().await;
+        }
+        if let Some(fixture) = self.fixture.take() {
+            fixture.shutdown();
+        }
+        self.violations
+    }
+}
+
+/// The user goes back into the folded part of a session and the session goes on from there with
+/// more messages than its newest summary stood for, as when a return to a long branch follows an
+/// edit of an early prompt, or as when the daemon was away while the user worked on. The plugin
+/// finds its boundary gone and declares the newest summary whose end message it still holds
+/// (section 7.10.2); the daemon answers that pass as a revert and is to remove the history behind
+/// that summary in a later pass (section 7.10.4). No model is at fault here: the model child
+/// answers each run at once.
+async fn cut_inside_summaries(test: &str, percent: u64) -> String {
+    let mut walk = begun_walk(test, 40).await;
+    walk.fold_to_the_end(70).await;
+    // The cut: 30 of the 40 turns stay, and 20 turns of another branch follow them.
+    walk.turns.truncate(30);
+    walk.branch = 1;
+    walk.next_turn = 0;
+    walk.grow(20);
+    walk.note("cut: 30 turns kept, 20 turns of another branch behind them");
+    for _ in 0..4 {
+        walk.pass(percent).await.expect("an answer");
+        walk.seat
+            .as_ref()
+            .expect("a client")
+            .run_ended(Duration::from_secs(30))
+            .await;
+    }
+    // The first pass behind the cut may serve the summaries as they stood: the daemon defers.
+    let later: Vec<&String> = walk
+        .violations
+        .iter()
+        .skip_while(|line| line.contains("VIOLATION gone"))
+        .collect();
+    let broken = format!("{later:#?}");
+    walk.end().await;
+    broken
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_session_that_was_cut_inside_its_summaries_and_went_on_loses_no_prompt() {
+    // Below the summarizer's threshold the pass behind the cut begins no run, and the next one removes the summaries of what is gone.
+    let quiet = cut_inside_summaries("cut-inside-summaries-quiet", 50).await;
+    assert_eq!(quiet, "[]", "with no run of the summarizer behind the cut");
+    // Above it the pass behind the cut begins a run, and its summary is stored behind the ones that are to go.
+    let broken = cut_inside_summaries("cut-inside-summaries", 70).await;
+    assert!(
+        broken == "[]",
+        "behind a cut inside the summaries, and a run of the summarizer that the first pass behind it began, the session's requests leave prompts out and hold summaries of messages that are gone: {broken}"
+    );
+}
