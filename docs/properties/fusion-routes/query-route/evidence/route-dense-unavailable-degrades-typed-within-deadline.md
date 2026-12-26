@@ -27,6 +27,9 @@ Repository: `eidnara`; base `rp27/u3b-query-route` at
   `InferenceError::Artifact` as `busy`, which is also what that call returns
   for a lane that turned failing or disabled under it and for an artifact the
   backend declared unusable.
+- `slow` comes from the route and not from the lane: the wait for the embedding
+  ended at its share, half of what was left of the request's budget, before the
+  lane answered (`crates/daemon/src/query_route.rs:2503`).
 - `crates/daemon/src/query_route.rs` `has_prose` and the handler's embedding
   gate: a request whose text outside its selector mentions analyzes to no
   lexical atom (none, whitespace, or punctuation alone) is not embedded
@@ -39,21 +42,22 @@ Repository: `eidnara`; base `rp27/u3b-query-route` at
   `a_ready_dense_lane_serves_alone_when_the_lexical_lane_refuses_the_prose`,
   and `a_coverage_shortfall_and_a_row_bound_leave_the_dense_lane_incomplete`.
 - `crates/daemon/tests/query_route_handler.rs`
-  `a_selector_only_request_is_never_embedded_and_leaves_the_dense_lane_undeclared`
+  `a_selector_only_request_is_never_embedded_and_leaves_the_dense_lane_undeclared`,
+  `an_artifact_fault_during_inference_is_embedding_failed_and_the_lane_is_disabled_after`,
   and
-  `an_artifact_fault_during_inference_is_embedding_failed_and_the_lane_is_disabled_after`.
+  `a_search_answers_its_other_lanes_where_the_embedding_call_outlives_its_budget`.
 
 ## Failure scenario
 
-A busy lane is reported as the caller's deadline, or a corrupt vector is
-ranked and served as a degraded success. An inference that declares its
-artifact unusable is reported as `busy`, so the disabled lane counts as
-saturation. A selector-only lookup is embedded and scanned, so a ranking over
-selector syntax is fused into a direct answer.
+A busy lane, or one whose call returns late, is reported as the caller's
+deadline, or a corrupt vector is ranked and served as a degraded success. An
+inference that declares its artifact unusable is reported as `busy`, so the
+disabled lane counts as saturation. A selector-only lookup is embedded and
+scanned, so a ranking over selector syntax is fused into a direct answer.
 
 ## Timing windows and dependencies
 
-None.
+The embedding's share of the request's budget ends while the native call runs.
 
 ## What a test must construct
 
@@ -61,6 +65,8 @@ None.
 - A zero-norm stored vector encoded at the generation's dimension.
 - A daemon engine scripted to fail one inference with
   `InferenceError::Artifact`.
+- The daemon's engine holding one call past the request's budget, with a memory
+  stored that the exact and lexical lanes serve.
 - A selector-only request against a ready lane, and through the handler a
   counting embedder.
 
@@ -103,14 +109,15 @@ None.
 
 ### Q: What does `busy` mean once queries wait for the inference slot?
 
-The route awaits the embedding in place under the request budget and drops the
-wait on cancellation (`crates/daemon/src/query_route.rs:1981-1983`). The query
-waits asynchronously for the slot ahead of background texts; it is refused as
-`LaneBusy` when `max_waiting_queries` queries already wait, which maps to the
-dense lane's `busy` reason (`query_route.rs:865-872`). The component also ends a
-wait as `LaneBusy` at the deadline it is given
-(`crates/host-runtime/src/local_embeddings/mod.rs:511-543`), but the route passes
-the request deadline itself, so a wait that reaches it ends the request as
-`deadline` (`query_route.rs:1984-1987`). That matches this record's "never as
-`deadline`" clause only for the full-queue case; the deadline case is the
-request's own exhaustion, not a lane degradation.
+A full queue. The query waits asynchronously for the slot ahead of background
+texts; it is refused as `LaneBusy` when `max_waiting_queries` queries already
+wait, which maps to the dense lane's `busy` reason
+(`crates/daemon/src/query_route.rs#embed_refusal`). The component also ends a wait
+as `LaneBusy` at the deadline it is given
+(`crates/host-runtime/src/local_embeddings/mod.rs#embed_query`), but the route
+passes the request deadline and ends its own wait earlier, at the embedding's share
+of the budget, or on cancellation (`crates/daemon/src/query_route.rs:2489-2494`).
+A query still waiting at the share, for the slot or for its own native call, is
+`slow`, and the exact and lexical lanes answer. Only a budget that has lapsed by
+the time the wait ends is `deadline` (`crates/daemon/src/query_route.rs:2495-2499`):
+that is the request's own exhaustion, not a lane degradation.

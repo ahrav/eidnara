@@ -85,8 +85,9 @@ instead of interpreting an arbitrary harness timeout as a successful join.
 
 ### Q: Does a query keep one budget and its ownership through native work?
 
-The fused route awaits the in-process embedding under its request budget and
-submits no scan unit before it settles (`crates/daemon/src/query_route.rs:1974-1999`).
+The fused route awaits the in-process embedding for at most half of what is left
+of its request budget and submits no scan unit before that wait ends
+(`crates/daemon/src/query_route.rs:2490-2542`).
 `LocalEmbeddingsComponent::embed_query` ends its wait at the request deadline and
 leaves the queue (`crates/host-runtime/src/local_embeddings/mod.rs:527-559`); a
 started native call keeps its grant, admission permit, and input charge in the
