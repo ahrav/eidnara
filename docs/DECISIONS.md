@@ -903,9 +903,9 @@ repository, on the evaluation host.
 
 - State: in force with the pull request for the owner-queue row that names this entry.
 - Choice: six rules more in the scanner's overlay, and no change to one that stands there. They read `passphrase`,
-  `passcode` and `passwd` behind `=`, behind a colon at the end of a line (a generated value also ahead of more text),
-  as an option, in quotes and as digits, and `pwd` as the last word of a longer name (`DB_PWD`) and as a property of a
-  connection string (`;Pwd=`).
+  `passcode` and `passwd` behind `=`, behind a colon at the end of a line (since version 15 also ahead of more text,
+  see below), as an option, in quotes and as digits, and `pwd` as the last word of a longer name (`DB_PWD`) and as a
+  property of a connection string (`;Pwd=`).
 - Reason: the scanner knew no such name, so `GPG_PASSPHRASE=…` in a message was stored as typed and could come back in
   a later session. A word more in the key gate would have changed the old rules and their preselection. The rules are
   new instead, so `scan_earlier` leaves them out and still makes the scan of version 11 (D44). The version of the
@@ -957,13 +957,18 @@ repository, on the evaluation host.
   (`--passphrase 'gentle winter morning'`) and behind the colon of a name that ends in `pwd`
   (`db_pwd: 'gentle winter morning'`), since letters alone are taken for a stand-in there. Of a value with no quotes
   and a blank in it behind `;Pwd=`, the first word alone is masked, and of one in several pieces, quoted or not, a part
-  can stay. Digits in a list stay, as in `passcode: [314159, 271828]`. So does a value behind `pwd` alone. In a sentence
-  and with no quotes around it a value stays too, but for two kinds: 4 digits or more, which stay behind `_pwd` alone,
-  and a word that holds a run of 12 or more letters, digits, `_`, `+`, `/` and `=` with both cases and a digit in it and
-  has no comma, semicolon or closing bracket behind it. Of such a word the part behind the first quote after that run
-  stays, and with two double quotes ahead of the run the word stays whole. So does the value of such a key in
-  a JSON object that is stored as an object, whose keys `context-core` judges
-  by its own words. A literal in code that a user pastes is masked, such as `passphrase: 'top secret'` in a sample.
+  can stay. Digits in a list stay, as in `passcode: [314159, 271828]`. So does a value behind `pwd` alone. In a
+  sentence a value with no quotes around it stays too, and behind `_pwd` also one in quotes, but for two kinds: 4
+  digits or more, which stay behind `_pwd` alone, and since version 15 a word that holds a run of 12 or more letters,
+  digits, `_`, `+`, `/` and `=` with both cases and a digit in it. Such a word stays where a gate of the overlay
+  spares it: with no quotes around it a comma, a semicolon or a closing bracket behind it or a symbol such as `*` or
+  `@` ahead of it, and in any form a URL, a reference, a word such as `example` in it, or a path that begins
+  with `./`, `../` or `~/`, or with `/` where it ends in a short lower-case extension. Behind `_pwd` a quote of the
+  other kind in the quotes spares it too. Of such a
+  word the part behind the first quote after that run stays, and with two double quotes ahead of the run the word
+  stays whole. So does the value of such a key in a JSON object that is stored as an object, whose keys `context-core`
+  judges by its own words. A literal in code that a user pastes is masked, such as `passphrase: 'top secret'` in a
+  sample.
 - Evidence: `a_passphrase_a_passcode_and_a_pwd_are_redacted` in
   `crates/context-core/src/redaction/credential_form_tests.rs`. In 2.2 GB of source code, 1,692 lines hold one of the
   names; the new patterns take 10 values in quotes there, all samples or test data, and the numbers of tokenizer

@@ -95,7 +95,7 @@ pub(crate) fn skip_open_values(
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Build {
     Current,
-    /// The build before this one, whose scanner had version 11: without [`RULES_THIS_BUILD_ADDS`],
+    /// The build with scanner version 11, whose replays are recognized: without [`RULES_THIS_BUILD_ADDS`],
     /// with the edges that the corpus gives a token, with the words around a token asked for by
     /// each rule that mirrors the corpus, and with a field's value left where more text follows it
     /// on its line.
@@ -2409,7 +2409,8 @@ fn ends_its_line(reader: &mut WordReader<'_>) -> Result<bool, Abort> {
 /// holds a quote of the other kind, or with no section and has two double quotes ahead of the run.
 /// An apostrophe behind the name opens a section that runs over the end of a serialized string to
 /// the next apostrophe, and two double quotes can close one string and open the next. Each byte is
-/// read a bounded number of times, and `read_word` has charged it.
+/// read a bounded number of times, and `read_word` has charged it. A section in backquotes has an end
+/// here, and `admitted_text` leaves it as a command.
 fn mid_line_value_end(word: &[u8]) -> Option<usize> {
     let ValueText { text, quote, .. } = value_text(word);
     mixed_run_start(text)?;
@@ -2419,8 +2420,8 @@ fn mid_line_value_end(word: &[u8]) -> Option<usize> {
             return None;
         }
         let closing = value.iter().position(|byte| matches!(byte, b'"' | b'\''));
-        return Some(closing.map_or(word.len(), |quote| {
-            ahead.len() + trim_end(&value[..quote], |byte| byte == b'\\').len()
+        return Some(closing.map_or(word.len(), |at| {
+            ahead.len() + trim_end(&value[..at], |byte| byte == b'\\').len()
         }));
     }
     let other_kind = if word[0] == b'\'' { b'"' } else { b'\'' };
@@ -2690,6 +2691,8 @@ impl CredentialForm {
         };
         let value = TextSpan::new(input, word.start, word.value_end)?;
         Ok(Some(CandidateSpans {
+            // The match ends with the word that was read, also where a part of it is the value: a
+            // window that cuts the word then leaves the finding to the next one.
             full: TextSpan::new(input, spans.full.start(), word.end.max(spans.full.end()))?,
             value,
             reported: value,

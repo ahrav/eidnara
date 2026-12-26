@@ -1269,8 +1269,8 @@ mod tests {
         ["ya29.", "a0AfH6SMBq7Zt3Kp1Lm9"].concat()
     }
 
-    /// A message the build before this one queued, whose rules left a vendor's token or a field's
-    /// value in its text or took a part of it, is offered again after the upgrade: it is a replay
+    /// A message that a build with scanner version 11 queued, whose rules left a vendor's token or a
+    /// field's value in its text or took a part of it, is offered again after the upgrade: it is a replay
     /// of that build's job, waiting or done. Without that job the message is stored under the id of
     /// the text this build leaves, and no digest of the token is.
     #[test]

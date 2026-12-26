@@ -239,7 +239,8 @@ rules:
 # string around the value (an unescaped quote, or a double quote behind 1, 5, 9, and so on
 # backslashes, at the end of the word, or before `,`, `;`,
 # `:`, or closing brackets that the end of the word, another quote, or an opening `{` or `[` follows), with the
-# `,`, `;`, surplus closing brackets, closing backquotes, and one unpaired final backslash that end it taken off. The rest of the word is replaced with the
+# `,`, `;`, surplus closing brackets, closing backquotes, and one unpaired final backslash that end it taken off, and then one
+# quote (`'`, `"`, or `\"`) that begins it. The rest of the word is replaced with the
 # value, except where the field rule reports a part of the word (the table above), and
 # decides nothing. A text of blanks and serialized breaks alone is empty. A word
 # whose text is one of these stand-ins is left as written, whole:
