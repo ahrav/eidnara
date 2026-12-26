@@ -547,7 +547,8 @@ fn search_lifecycle(operation: &SearchOperation) -> i32 {
 
 /// Executes the serving gateway's binary again with mimalloc's huge-page advice off: the advice is given ahead of
 /// `main`, and with it the gateway's few small allocations fault whole huge pages. The process id, the standard streams
-/// and the arguments stay. It returns where the variable is already set, by this function or by the host, and where the
+/// and the arguments stay, and so does the process's name, since the binary runs by its path and not by
+/// `/proc/self/exe`. It returns where the variable is already set, by this function or by the host, and where the
 /// second run cannot start; the process then serves as it started. The variable turns huge pages off for the whole
 /// process and for each program it starts, so no command that starts a daemon may run under it.
 fn rerun_on_small_pages() {
@@ -564,7 +565,8 @@ fn rerun_on_small_pages() {
         again.arg0(name);
     }
     let _ = again.args(args).env(ALLOW_HUGE_PAGES, "0").exec();
-    // `exec` puts `SIGPIPE` back to its default, so a write to a closed output would end the process unanswered.
+    // The run failed. The library's `exec` had set `SIGPIPE` to its default ahead of the call, and with that a write
+    // to a closed output would end the process by the signal.
     spawn::ignore_sigpipe();
 }
 
