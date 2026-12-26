@@ -82,10 +82,19 @@ fn fixture_block(key: &str) -> Value {
     block
 }
 
-/// A host whose only work is to report one kernel block as the `context` component's health, `start_delay` behind
+/// The context component's metrics that the test host keyed `key` reports: the key itself where it is a JSON object
+/// with a `kernel` member, and otherwise an open store beside the block of [`fixture_block`].
+fn context_metrics(key: &str) -> Value {
+    match serde_json::from_str::<Value>(key) {
+        Ok(metrics) if metrics.get("kernel").is_some() => metrics,
+        _ => serde_json::json!({"storage_state": "ready", "kernel": fixture_block(key)}),
+    }
+}
+
+/// A host whose only work is to report `metrics` as the `context` component's health, `start_delay` behind
 /// taking its root.
 struct BlockHost {
-    block: Value,
+    metrics: Value,
     start_delay: Duration,
 }
 
@@ -132,7 +141,7 @@ impl HostHandler for BlockHost {
             detail: None,
             metrics: Some(serde_json::json!({"components": {"context": {
                 "status": "ok",
-                "metrics": {"storage_state": "ready", "kernel": self.block},
+                "metrics": self.metrics,
             }}})),
         }
     }
@@ -151,7 +160,7 @@ fn status_query_test_host_reexecuted_by_the_parent() {
         host_runtime::hold_host_status_for_test();
     }
     let handler = BlockHost {
-        block: fixture_block(&key),
+        metrics: context_metrics(&key),
         start_delay: if key == STARTS_SLOWLY {
             SLOW_START
         } else {
@@ -250,8 +259,7 @@ impl TestHost {
             if let Ok(client) = host_runtime::Client::connect(&publication).await {
                 let ready = key == HOLDS_STATUS
                     || client.host_status().await.is_ok_and(|status| {
-                        status.metrics["components"]["context"]["metrics"]["kernel"]
-                            == fixture_block(key)
+                        status.metrics["components"]["context"]["metrics"] == context_metrics(key)
                     });
                 let _ = client.close().await;
                 if ready {
@@ -1402,4 +1410,89 @@ async fn status_warns_of_a_refused_commit_and_leaves_the_latchs_result() {
         );
     }
     assert_eq!(status_of(&latched).await, latch_alone);
+}
+
+/// `status` reads the first store's state and the Kernel store's reason from the one reply it asks for. A first store
+/// that did not open fails the result, ahead of a latched artifact store, whose check stands beside it; one that is
+/// opening warns; a Kernel store this build cannot use fails it. An open store, a reply with no `storage_state`, as an
+/// earlier version's daemon may send, and a Kernel store that is unavailable for a cause that can pass leave the
+/// answer of a daemon that serves. The table names each row that differs, so a `status` that adds a check to every
+/// reply, reads a missing state as `unavailable`, or fails on every unavailable kernel block shows as those rows alone.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn status_reads_the_stores_state_beside_the_kernel_block() {
+    let healthy = fixture_block("healthy");
+    let latched = fixture_block("kernel_ingestion_fail_closed");
+    let store_unavailable = fixture_block("kernel_unavailable");
+    assert_eq!(store_unavailable["unavailable_reason"], "store_unavailable");
+    let mut store_unsupported = store_unavailable.clone();
+    store_unsupported["unavailable_reason"] = "store_unsupported".into();
+
+    let check = |id: &str, status: &str, reason: &str, remediation: Option<&str>| serde_json::json!({"id": id, "status": status, "reason": reason, "remediation": remediation});
+    let inspect = Some("inspect_storage");
+    let did_not_open = check("readiness.storage", "fail", "storage_unavailable", inspect);
+    let opening = check(
+        "readiness.storage",
+        "warn",
+        "storage_starting",
+        Some("wait_and_retry"),
+    );
+    let latch = check(
+        "readiness.kernel",
+        "fail",
+        "kernel_ingestion_fail_closed",
+        Some("run_daemon_restart"),
+    );
+    let unusable = check("readiness.kernel", "fail", "kernel_unavailable", inspect);
+    let serves = (0, "healthy", None);
+    let no_store = (1, "storage_unavailable", inspect);
+    let no_kernel = (1, "kernel_unavailable", inspect);
+    // The reply's `storage_state` and kernel block; the exit code, reason and remedy; the checks behind the lifecycle's.
+    let rows = [
+        (
+            Some("unavailable"),
+            &healthy,
+            no_store,
+            vec![did_not_open.clone()],
+        ),
+        (Some("starting"), &healthy, serves, vec![opening]),
+        (Some("ready"), &healthy, serves, vec![]),
+        (None, &healthy, serves, vec![]),
+        (
+            Some("unavailable"),
+            &latched,
+            no_store,
+            vec![latch, did_not_open],
+        ),
+        (Some("ready"), &store_unsupported, no_kernel, vec![unusable]),
+        (Some("ready"), &store_unavailable, serves, vec![]),
+    ];
+    let mut differing = Vec::new();
+    for (row, (storage_state, kernel, (exit, reason, remediation), added)) in (1..).zip(rows) {
+        let mut metrics = serde_json::json!({"kernel": kernel});
+        if let Some(state) = storage_state {
+            metrics["storage_state"] = state.into();
+        }
+        let host = TestHost::start(&metrics.to_string()).await;
+        let (code, result, _) = host.run("status");
+        let mut checks = vec![
+            check("lifecycle.fences", "pass", "healthy", None),
+            check("lifecycle.publication", "pass", "healthy", None),
+        ];
+        checks.extend(added);
+        let expected = serde_json::json!([exit, exit == 0, "running", reason, remediation, checks]);
+        let answered = serde_json::json!([
+            code,
+            result["ok"],
+            result["state"],
+            result["reason"],
+            result["remediation"],
+            result["checks"],
+        ]);
+        if answered != expected {
+            differing.push(format!(
+                "row {row}: answered {answered}, expected {expected}"
+            ));
+        }
+    }
+    assert!(differing.is_empty(), "{}", differing.join("\n"));
 }

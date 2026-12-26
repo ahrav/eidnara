@@ -4306,3 +4306,111 @@ async fn a_start_raises_a_low_limit_on_open_files_and_says_where_it_may_not() {
         janitor.active = false;
     }
 }
+
+/// The memory store's baseline before #1242, byte for byte: the one `crates/memory-store/baseline.sql` of the
+/// default branch held up to `aa24ff383` (24 November 2026), and so the baseline of a store that build wrote.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+const BASELINE_OF_AN_EARLIER_BUILD: &str =
+    include_str!("../../memory-store/tests/fixtures/prior_baseline.sql");
+
+/// A data root whose `eidnara/context/store.db` a build of another baseline wrote: the open refuses the store and
+/// leaves its bytes, the daemon runs on with no store, and every Find through it answers `unavailable`. An operator
+/// sees it where the portable contract says: in `status`, which fails with `storage_unavailable`, and in the log's
+/// line, which names the store's file.
+///
+/// Fails a `status` that asks the running daemon for the artifact store's latch alone, and one whose query got no
+/// reply, which warns of that instead.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[test]
+fn status_does_not_answer_healthy_for_a_daemon_that_refused_a_store_another_build_wrote() {
+    use std::os::unix::fs::DirBuilderExt as _;
+    use support::gateway_process::{GatewayProcess, bind, find, gateway_command, handle_of};
+
+    require_debug_build();
+    let root = tempfile::tempdir().expect("root");
+    let data = root.path().join("data");
+    let payload = root.path().join("payload");
+    write_payload(&payload);
+    let payload_arg = payload.to_str().expect("payload path");
+
+    // The store as the earlier build left it at a clean stop: its main file alone.
+    let context = data.join("eidnara").join("context");
+    std::fs::DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(&context)
+        .expect("the store's directory");
+    let descriptor = daemon::managed_store_descriptor(&data).expect("the store's descriptor");
+    drop(
+        storage::open_sqlite(&descriptor, BASELINE_OF_AN_EARLIER_BUILD)
+            .expect("the earlier build's store is laid down"),
+    );
+    let store = context.join("store.db");
+    let before = std::fs::read(&store).expect("the earlier build's store");
+
+    let mut janitor = DaemonJanitor {
+        root: data.clone(),
+        active: false,
+    };
+    let out = run(&data, &["start", "--payload-dir", payload_arg]);
+    janitor.active = true;
+    assert_eq!(out.code, 0, "start failed: {} {}", out.stdout, out.stderr);
+
+    // The refusal stands: the log holds its line, and the store holds the bytes the earlier build left.
+    let log = coordination_dir(&data).join("eidnara.log");
+    let deadline = Instant::now() + BUDGET;
+    let refusal = loop {
+        let text = std::fs::read_to_string(&log).unwrap_or_default();
+        if let Some(line) = text.lines().find(|line| line.contains("store open failed")) {
+            break line.to_owned();
+        }
+        assert!(
+            Instant::now() < deadline,
+            "the daemon logged no refusal of the store: {text}"
+        );
+        std::thread::sleep(Duration::from_millis(20));
+    };
+    assert!(
+        refusal.contains("database does not match the baseline")
+            && refusal.contains(store.to_str().expect("the store's path")),
+        "the refusal is the baseline's and names the store: {}",
+        &refusal[..refusal.len().min(200)]
+    );
+    assert_eq!(
+        std::fs::read(&store).expect("the store"),
+        before,
+        "the refused store changed"
+    );
+
+    // What a caller meets: a Bind is bound, and its Find answers that the memory could not be searched.
+    let mut command = gateway_command(&data, &[]);
+    command.env("EIDNARA_HOST_TEST_PHASE_CAP_MS", PHASE_CAP_MS);
+    let mut gateway = GatewayProcess::spawn(command);
+    let handle = handle_of(&gateway.exchange(&bind("b-1", "ws-h101")), "b-1");
+    let found = gateway.exchange(&find("f-1", &handle, "anything"));
+    assert_eq!(
+        found["sources"],
+        serde_json::json!([{"source": "memory", "outcome": "unavailable"}]),
+        "{found}"
+    );
+    let (code, _, stderr) = gateway.finish();
+    assert_eq!(code, 0, "{stderr}");
+
+    // The daemon answers `host.status` from its last health sample, which can be of the moment ahead of the refusal.
+    let deadline = Instant::now() + BUDGET;
+    let out = loop {
+        let out = run(&data, &["status"]);
+        if out.code != 0 || Instant::now() >= deadline {
+            break out;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    };
+    let status = out.json();
+    let stopped = run(&data, &["stop"]);
+    janitor.active = stopped.code != 0;
+    assert_eq!(
+        (out.code, &status["ok"], &status["reason"]),
+        (1, &Value::from(false), &Value::from("storage_unavailable")),
+        "status answers a daemon that refused its store in another way: {status}"
+    );
+}
