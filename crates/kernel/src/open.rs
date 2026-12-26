@@ -334,6 +334,14 @@ impl KernelStore {
         Self::open_supported(root, super::cas::DEFAULT_ARTIFACT_CAP, Some(&mut hook))
     }
 
+    /// Has `prepare` run once on the read-only connection of this thread's next classification of an existing store, by
+    /// an open or by [`store_refused_by_its_record`], ahead of the connection's first statement on the store. It stays
+    /// set until then; the check of a cut first open for an unused store runs without it.
+    #[cfg(feature = "test-support")]
+    pub fn before_next_classification_for_test(prepare: impl FnOnce(&Connection) + 'static) {
+        BEFORE_CLASSIFICATION.set(Some(Box::new(prepare)));
+    }
+
     #[cfg(feature = "test-support")]
     pub fn open_with_engine_identity_for_test(
         root: impl AsRef<Path>,
@@ -1293,7 +1301,21 @@ fn classify_existing_family(path: &Path) -> Result<OpenIdentity, KernelError> {
         return Err(KernelError::Inconclusive);
     }
     let mut conn = open_for_classification(path, OpenFlags::empty())?;
+    #[cfg(feature = "test-support")]
+    if let Some(prepare) = BEFORE_CLASSIFICATION.take() {
+        prepare(&conn);
+    }
     classify_open_kernel(&mut conn, expected_identity()?)
+}
+
+#[cfg(feature = "test-support")]
+type BeforeClassification = Box<dyn FnOnce(&Connection)>;
+
+#[cfg(feature = "test-support")]
+thread_local! {
+    /// What [`KernelStore::before_next_classification_for_test`] left for [`classify_existing_family`].
+    static BEFORE_CLASSIFICATION: std::cell::Cell<Option<BeforeClassification>> =
+        const { std::cell::Cell::new(None) };
 }
 
 /// A read-only connection to a family whose identity is not yet known; `flags` adds to the read-only open's own.
