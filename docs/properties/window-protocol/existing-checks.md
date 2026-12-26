@@ -303,4 +303,5 @@ cap. No recorded run yet.
 | "ends its window behind every answer to a call of the window, also past a row between them" | `packages/pi-plugin/src/transform/pi-transform.test.ts` | WP-P01 (tool pairing) | none | unaudited |
 | `a_window_that_a_suffix_follows_takes_no_fold_for_undone` | `crates/daemon/src/transform/window_admission.rs` | WP-P02 | none | unaudited |
 | `a_fold_published_during_the_pass_of_a_window_that_a_suffix_follows_asks_for_the_whole` | `crates/daemon/src/transform/window_admission.rs` | WP-P02 | none | unaudited |
+| `a_fold_published_during_the_pass_behind_an_undo_of_its_end_is_removed` | `crates/daemon/src/transform/window_admission.rs` | WP-P02 | none | unaudited |
 | `a_window_that_a_suffix_follows_is_not_taken_for_the_whole_array` | `crates/daemon/src/transform/window_admission.rs` | WP-P02 | none | unaudited |

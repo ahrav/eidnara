@@ -2016,7 +2016,7 @@ pub enum TransformError {
     ReductionConflict,
     #[error("{0}")]
     CoverageGap(String),
-    /// More rows landed above the folded sequence mid-pass than m1 reads, or the pass dropped rows whose end message had moved; retried like a CAS conflict.
+    /// More rows landed above the folded sequence mid-pass than m1 reads, or one that ends outside the window, or the pass dropped rows whose end message had moved; retried like a CAS conflict.
     #[error(
         "history_segment set moved under the pass: more new rows than the m1 row cap, or rows that no longer stood in the window"
     )]
@@ -2975,12 +2975,24 @@ fn holds_fold_end(req: &TransformIngress<'_>, live: &[&FlatBlock], id: &str) -> 
 /// The answer to a pass whose fold would end on a block that the window does not hold. A run can
 /// publish that fold behind [`leaves_absence_open`] and ahead of the read that the pass composes from,
 /// and its last message can stand in the suffix. So the consumer is asked for its whole array, as it
-/// is for a fold that was there before. In a window that no suffix follows, `fault` says what is wrong.
-fn absent_fold_end(req: &TransformIngress<'_>, fault: String) -> TransformError {
+/// is for a fold that was there before. In a window that no suffix follows, the message is gone, as
+/// behind an undo of what the run has read. Every publication moves the row version past `loaded`, so
+/// the pass begins anew then and finds the fold as one that was there before. Where nothing has moved,
+/// `fault` says what is wrong.
+fn absent_fold_end(
+    store: &MemoryStore,
+    req: &TransformIngress<'_>,
+    loaded: Option<u64>,
+    fault: String,
+) -> TransformError {
     if req.suffix_follows {
         return TransformError::BoundaryUnknown;
     }
-    TransformError::BoundaryNotPresent(fault)
+    match store.load_fold_authority(&req.session_id) {
+        Ok(record) if record.row_version != loaded => TransformError::HistorySegmentSetMoved,
+        Ok(_) => TransformError::BoundaryNotPresent(fault),
+        Err(error) => error.into(),
+    }
 }
 
 /// A segment end the host evicted. An empty id or a bare mid is a publisher-vocabulary error,
@@ -5271,7 +5283,7 @@ fn apply_once(
                              must be the flat block id (`<mid>#<index>`) of the last covered \
                              block; check the publisher's end_message_id"
                             );
-                            return Err(absent_fold_end(req, fault));
+                            return Err(absent_fold_end(store, req, loaded.row_version, fault));
                         }
                     }
                 }
@@ -5456,7 +5468,7 @@ fn apply_once(
                               must be the flat block id (`<mid>#<index>`) of the last covered \
                               block; check the publisher's end_message_id"
                             );
-                            return Err(absent_fold_end(req, fault));
+                            return Err(absent_fold_end(store, req, loaded.row_version, fault));
                         }
                     }
 
@@ -5559,7 +5571,7 @@ fn apply_once(
                          live block carries that id; the anchor must be the flat block id \
                          (`<mid>#<index>`) of the last covered block"
                         );
-                        return Err(absent_fold_end(req, fault));
+                        return Err(absent_fold_end(store, req, loaded.row_version, fault));
                     }
                     core.step(PassInput {
                         proposed: cache_stability::Action::Soft,

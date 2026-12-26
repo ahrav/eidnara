@@ -1602,6 +1602,39 @@ async fn a_fold_published_during_the_pass_of_a_window_that_a_suffix_follows_asks
     }
 }
 
+/// A run can publish what it has read while the pass behind an undo of that is under way. The fold ends
+/// on a message that is gone, so the pass begins anew, removes it and serves what the user has now.
+#[tokio::test(flavor = "current_thread")]
+async fn a_fold_published_during_the_pass_behind_an_undo_of_its_end_is_removed() {
+    for budget in [None, Some(1.0)] {
+        let (handler, store, _dir) = folded_as("undone-published-late").await;
+        store.arm_soft_refresh(session()).unwrap();
+        let before = store.load_history_segments(session()).unwrap();
+        let hook_store = Arc::clone(&store);
+        install_transform_attempt_hook("fold_compose:undone-published-late", move || {
+            let id = "undone-published-late";
+            hook_store
+                .append_history_segments(id, &[segment(3, 5, 8)])
+                .unwrap();
+            // A publication moves the row in the same write.
+            let loaded = hook_store.load(id).unwrap();
+            hook_store
+                .commit(id, loaded.row_version, &loaded.core, &loaded.meta)
+                .unwrap();
+        });
+        let mut window = body(&["m4", "m5", "m6", "n7"], anchor("m4", 2));
+        if let Some(budget) = budget {
+            window["history_budget_tokens"] = json!(budget);
+        }
+        let served = call(&handler, window).await;
+        assert_eq!(served["status"], "ok", "{budget:?}: {served}");
+        assert_eq!(served_mids(&served), ["m5", "m6", "n7"], "{budget:?}");
+        assert_eq!(served["boundary"], anchor("m4", 2), "{budget:?}");
+        let after = store.load_history_segments(session()).unwrap();
+        assert_eq!(after, before, "{budget:?}");
+    }
+}
+
 /// A fold that is not in use yet is found by the id of its last message and covers by number. Where
 /// the consumer's array begins at another message than the one that the fold was numbered from, it
 /// is dropped, and each message of the window is served.
