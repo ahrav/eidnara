@@ -1742,7 +1742,10 @@ mod tests {
     }
 
     /// Each window holds 1 MiB of retained bytes of its own, and the 64 KiB
-    /// source-text bound applies to the extraction window alone.
+    /// source-text bound applies to the extraction window alone. A window ends at
+    /// the first row that overruns a bound: a short row behind that one would fit and
+    /// is left for a later call, so a window hands out no row ahead of one of its own
+    /// that arrived before it.
     #[test]
     fn each_drain_window_spends_its_own_byte_budget() {
         let dir = tempfile::tempdir().unwrap();
@@ -1778,6 +1781,24 @@ mod tests {
                     .unwrap(),
             ));
         }
+        // Behind the third plan and the fifth source, which overrun, a plan and a source
+        // short enough for what the rows ahead of those leave of each bound.
+        let short = "A short fact.";
+        assert!(retained + short.len() + "[]".len() <= MAX_CAPTURE_BATCH_RETAINED_BYTES);
+        assert!(4 * source_text.len() + short.len() <= MAX_CAPTURE_SOURCE_BYTES);
+        assert!(5 * source_text.len() > MAX_CAPTURE_SOURCE_BYTES);
+        for (index, prepared) in [(9, true), (10, false)] {
+            let id = accepted(
+                store
+                    .enqueue_memory_capture(numbered_source(index, short), 3)
+                    .unwrap(),
+            );
+            if prepared {
+                let row = store.capture_row_for_test("/project", &id);
+                assert!(store.begin_memory_capture_attempt(row, 0).unwrap());
+                assert!(store.prepare_memory_capture(row, "[]").unwrap().is_some());
+            }
+        }
         let jobs = store.pending_memory_captures("/project", "pi", 10).unwrap();
         let ids = |prepared: bool| -> Vec<&str> {
             jobs.iter()
@@ -1788,7 +1809,7 @@ mod tests {
         assert_eq!(
             ids(true),
             plans[..2],
-            "the plan window stops at its retained-byte bound"
+            "the plan window stops at its retained-byte bound, ahead of a short plan that would fit"
         );
         assert!(
             jobs.iter()
@@ -1801,7 +1822,8 @@ mod tests {
         assert_eq!(
             ids(false),
             sources[..4],
-            "the extraction window holds 64 KiB of source text whatever the plan window retained"
+            "the extraction window holds 64 KiB of source text whatever the plan window retained, \
+             and stops ahead of a short source that would fit"
         );
     }
 
