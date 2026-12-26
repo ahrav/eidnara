@@ -2554,6 +2554,8 @@ async fn calls_that_begin_while_others_end_on_the_daemons_one_connection_are_ans
     );
     let calls = env_count("H135_CHURN_CALLS", 240) as u64;
     let waves = env_count("H135_CHURN_WAVES", 6) as u64;
+    // With `H135_CHURN_BUSY=1` the host's processors are busy throughout.
+    let _busy = (env_count("H135_CHURN_BUSY", 0) == 1).then(Busy::start);
     let mut ends: std::collections::BTreeMap<String, usize> = Default::default();
     for wave in 0..waves {
         let flight: Vec<_> = (0..calls / waves)
