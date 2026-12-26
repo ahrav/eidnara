@@ -439,16 +439,18 @@ async fn status_fails_on_a_latched_artifact_store_with_the_remedy_of_a_restart()
     );
 }
 
-/// I1: a daemon that serves has no check added, so `status` prints what `probe` prints, byte for byte, for a healthy
-/// daemon, for each recorded block whose readiness reason is a warning of another kind, for a block that lacks the
-/// member, as a daemon of an earlier version sends it, and for an unavailable kernel, whose block carries no facts. A
-/// query that reads a missing member as latched, or as no usable reply, fails here.
+/// I1: where the reply gives no readiness finding `status` answers the result that `probe` answers, compared as parsed
+/// JSON: for the healthy block, for each recorded block whose readiness reason is a warning of another kind, for a block
+/// that lacks the member, as a daemon of an earlier version sends it, and for a Kernel store unavailable with the reason
+/// `store_unavailable`, whose block carries no facts. A query that reads a missing member as latched, or as no usable
+/// reply, fails here.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn status_of_a_daemon_with_no_latch_prints_what_probe_prints() {
+async fn status_with_no_readiness_finding_answers_what_probe_answers() {
     for key in [
         "healthy",
         "kernel_lagging",
         "kernel_capacity_warn_artifact",
+        "kernel_capacity_warn_core_file",
         "no_required_consumer",
         "healthy-before-the-member",
         "kernel_unavailable",
@@ -499,7 +501,7 @@ async fn status_reports_a_daemon_that_does_not_answer_and_probe_does_not_ask() {
 /// completes the connect, whose own handshake timeout equals the bound, so it does not judge the bound over the
 /// call; here the test's own client connected to the same host first, so the wait is the query's over its call. A
 /// deadline that covers the connect alone waits out the client's 30 s request timeout, a longer bound waits longer,
-/// and a failed call read as a reply with no latch prints no check: each fails here.
+/// and a failed call read as a reply with no readiness finding prints no check: each fails here.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn status_reports_a_daemon_that_authenticates_and_then_holds_the_status_request() {
     let host = TestHost::start(HOLDS_STATUS).await;
@@ -1417,7 +1419,7 @@ async fn status_warns_of_a_refused_commit_and_leaves_the_latchs_result() {
 /// `status` reads the first store's state and the Kernel store's reason from the daemon's reply. A first store
 /// that did not open fails the result, ahead of a latched artifact store, whose check stands beside it; one that is
 /// opening warns; a Kernel store this build cannot use fails it. An open store, a reply with no `storage_state`, as an
-/// earlier version's daemon may send, and a Kernel store that is unavailable for a cause that can pass leave the
+/// earlier version's daemon may send, and a Kernel store unavailable with the reason `store_unavailable` leave the
 /// answer of a daemon that serves. The table names each row that differs, so a `status` that adds a check to every
 /// reply, reads a missing state as `unavailable`, or fails on every unavailable kernel block shows as those rows alone.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
