@@ -783,7 +783,8 @@ fn await_peer_release(doorbells: &[UnixStream; 2], grace: Duration) -> bool {
 
 /// Whether `doorbell` reads end-of-file by `deadline`. Between two looks the thread parks until the
 /// doorbell is readable. A queued wake token makes it readable as end-of-file does, and the look behind
-/// the wake consumes the token.
+/// the wake consumes the token. A `poll` that fails is followed by a look after 10 ms at the most, so a
+/// repeated failure does not spin.
 fn doorbell_reaches_eof(doorbell: &UnixStream, deadline: StdInstant) -> bool {
     use rustix::event::{PollFd, PollFlags, Timespec, poll};
     loop {
@@ -4582,7 +4583,8 @@ mod tests {
 
     /// The wait for a peer's release parks until a doorbell is readable, so the waiting thread gives the
     /// processor up once or twice for a peer that lets go 300 ms into the wait. A wait that looks at the
-    /// doorbells every 10 ms gives it up at each look, some thirty times, and fails.
+    /// doorbells every 10 ms gives it up at each look, some thirty times, and fails, and so does a wait that
+    /// spins, which never gives it up.
     #[cfg(target_os = "linux")]
     #[test]
     fn the_wait_for_a_peers_release_parks_until_a_doorbell_is_readable() {
@@ -4608,7 +4610,10 @@ mod tests {
         assert!(await_peer_release(&doorbells, Duration::from_secs(30)));
         let parked = voluntary_switches() - before;
         peer.join().unwrap();
-        assert!(parked <= 3, "the waiting thread parked {parked} times");
+        assert!(
+            (1..=3).contains(&parked),
+            "the waiting thread parked {parked} times"
+        );
     }
 
     #[tokio::test]
