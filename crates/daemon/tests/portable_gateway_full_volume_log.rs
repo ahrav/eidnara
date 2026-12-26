@@ -554,6 +554,8 @@ fn start_on_a_kernel_store_that_refuses_writes(refuse_log: bool) -> Arm {
             std::thread::sleep(Duration::from_millis(250));
         }
     }
+    // The pauses between the tries are a quarter of a second, a half and one: later attempts meet the fault too.
+    std::thread::sleep(Duration::from_secs(2));
     let tried = "unavailable/store_starting";
     let arm = store_and_find(host, trace, tried, Duration::from_secs(15), "open");
     if refuse_log {
