@@ -2222,6 +2222,7 @@ fn a_stall_retirement_writes_one_line_and_another_corrupt_close_writes_none() {
     let mut lines = Vec::new();
     for line in std::io::BufReader::new(child.stderr.take().unwrap()).lines() {
         let line = line.expect("the child's standard error reads to its last report");
+        let line = (line.split_once("Z ")).map_or(line.clone(), |(_, text)| text.to_owned());
         lines.push(line);
         if lines.last().is_some_and(|line| line == STALL_CHILD_END) {
             break;

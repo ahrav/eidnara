@@ -650,7 +650,7 @@ pub struct ConfigCache {
     /// The file of each opt-out that a load read and gave up, where its last read of the tier found no file there, and when that lookup ended. A save may have moved the file aside, so until [`REMOVAL_WAIT`] is over, every load that misses the file has memory off ([`Self::misses_given_up`]). It holds the file's path and no document, so it admits nothing and no broken file recovers to it.
     given_up: Vec<(PathBuf, Instant)>,
     merged: Option<MergedConfig>,
-    /// The log's line on the user's file, without its time; empty ahead of the first. A document that a load read ahead of the one admitted since, or that stands in for its missing file, leaves it. In the cache the routes' loads share, it is the line last written.
+    /// The log's line on the user's file, without its time; empty ahead of the first. A read ahead of the one admitted since, and a document that stands in for its missing file, leave it. In the cache the routes' loads share, it is the line last written.
     user_line: String,
 }
 
@@ -1086,14 +1086,13 @@ impl ConfigCache {
         effective
     }
 
-    /// Writes the line on the user's file that a daemon's start owes, unless a route's load wrote one first. The file is read into a cache of its own: a document admitted here would stand in for a file that breaks ahead of the first route.
+    /// Writes the line on the user's file that a daemon's start owes, unless a route's load wrote one first. It admits nothing: a document admitted at the start would stand in for a file that breaks ahead of the first route.
     pub fn report_user_file(cache: &Mutex<Self>) {
-        let mut own = Self::default();
-        let (load, user, _) = own.begin_load();
-        own.admit_user(load, read_tier(None, &user).as_ref());
+        let read = read_tier(None, &Arc::default());
+        let tier = read.map(|(_, tier)| tier).unwrap_or_default();
         let mut cache = cache.lock().expect("config mutex");
         if cache.user_line.is_empty() {
-            cache.user_line = own.user_line;
+            cache.user_line = tier.user_line(None);
             host_runtime::stderr_line(cache.user_line.clone());
         }
     }
@@ -1248,7 +1247,7 @@ impl ConfigCache {
         let admits =
             (self.admitted_user.as_ref()).is_none_or(|held| held.gives_way_to(load, &tier));
         let refused = tier.warning.is_some() || !rejections.is_empty();
-        if refused || admits {
+        if admits {
             let held = self.admitted_user.as_ref().filter(|_| refused);
             self.user_line = tier.user_line(held.map(|held| &*held.tier));
         }
@@ -1381,7 +1380,7 @@ impl ConfigCache {
             }
             let whole = tier.warning.is_none() && tier.value.as_ref().is_some_and(Value::is_object);
             let document = held.as_ref().filter(|held| held.value.is_some());
-            let unread = tier.may_hold_an_opt_out(held.as_deref());
+            let unread = !rejections.is_empty() && tier.may_hold_an_opt_out(held.as_deref());
             let file = tier.path.file_name().unwrap_or_default().display();
             if unread {
                 effective.memory_enabled = false;
@@ -7337,9 +7336,7 @@ mod memory_switch {
             std::fs::create_dir(home.path().join("eidnara")).unwrap();
             let mut cache = ConfigCache::default();
             let mut load = || cache.effective_for_env(home.path().to_str(), None, project.path());
-            if files.is_empty() {
-                load();
-            }
+            load();
             for (extension, text) in files {
                 std::fs::write(file(extension), text).unwrap();
                 load();
@@ -8797,7 +8794,7 @@ mod interleaved_loads {
         }
     }
 
-    /// Two loads of the user's file are in flight. The one that began last reads the file ahead of the edit that turns memory off and is admitted last, so the edit is the document it must not replace. A cache that takes a higher load number for a later read puts the replaced document back.
+    /// Two loads of the user's file are in flight. The one that began last reads the file ahead of the edit that turns memory off and is admitted last, so the edit is the document it must not replace, nor the log's line on it, also where it read a version cut short. A cache that takes a higher load number for a later read puts the replaced document back.
     #[test]
     fn a_user_load_that_began_later_and_read_earlier_puts_back_no_replaced_document() {
         let fixture = Fixture::new();
@@ -8806,9 +8803,15 @@ mod interleaved_loads {
         let (first, ..) = cache.begin_load();
         let (second, ..) = cache.begin_load();
         let replaced = read();
+        std::fs::write(&fixture.user, BROKEN).unwrap();
+        let cut = read();
         edit(&fixture.user, MEMORY_OFF);
         cache.admit_user(first, Some(&read()));
-        cache.admit_user(second, Some(&replaced));
+        for ahead_of_the_edit in [replaced, cut] {
+            cache.admit_user(second, Some(&ahead_of_the_edit));
+            let off = " was read whole and turns memory off";
+            assert!(cache.user_line.ends_with(off), "{}", cache.user_line);
+        }
         drop(cache);
 
         std::fs::write(&fixture.user, BROKEN).unwrap();

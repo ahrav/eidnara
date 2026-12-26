@@ -1121,7 +1121,8 @@ async fn stop_succeeds_beside_a_stopped_peer_with_unread_answers() {
     let log = coordination_dir(&janitor.root).join("eidnara.log");
     let retired = || {
         let log = std::fs::read_to_string(&log).expect("the daemon's log");
-        log.lines().filter(|line| *line == STALL_LINE).count()
+        let texts = log.lines().filter_map(support::log_time::text_of);
+        texts.filter(|text| *text == STALL_LINE).count()
     };
     assert_eq!(retired(), 0, "the peer stands until the stop");
 
