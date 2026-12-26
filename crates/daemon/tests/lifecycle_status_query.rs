@@ -1422,12 +1422,12 @@ async fn status_warns_of_a_refused_commit_and_leaves_the_latchs_result() {
 async fn status_reads_the_stores_state_beside_the_kernel_block() {
     let healthy = fixture_block("healthy");
     let latched = fixture_block("kernel_ingestion_fail_closed");
-    let store_unavailable = fixture_block("kernel_unavailable");
+    let mut store_unavailable = fixture_block("kernel_unavailable");
     assert_eq!(store_unavailable["unavailable_reason"], "store_unavailable");
+    // An open that failed publishes its block ahead of any sample, so the two blocks differ in the reason alone.
+    store_unavailable["sampled_at_ms"] = Value::Null;
     let mut store_unsupported = store_unavailable.clone();
     store_unsupported["unavailable_reason"] = "store_unsupported".into();
-    // A refused open publishes its block ahead of any sample.
-    store_unsupported["sampled_at_ms"] = Value::Null;
 
     let check = |id: &str, status: &str, reason: &str, remediation: Option<&str>| serde_json::json!({"id": id, "status": status, "reason": reason, "remediation": remediation});
     let inspect = Some("inspect_storage");
@@ -1456,17 +1456,28 @@ async fn status_reads_the_stores_state_beside_the_kernel_block() {
             no_store,
             vec![did_not_open.clone()],
         ),
-        (Some("starting"), &healthy, serves, vec![opening]),
+        (Some("starting"), &healthy, serves, vec![opening.clone()]),
         (Some("ready"), &healthy, serves, vec![]),
         (None, &healthy, serves, vec![]),
         (
             Some("unavailable"),
             &latched,
             no_store,
-            vec![latch, did_not_open],
+            vec![latch.clone(), did_not_open],
         ),
         (Some("ready"), &store_unsupported, no_kernel, vec![unusable]),
         (Some("ready"), &store_unavailable, serves, vec![]),
+        // The opening store's warning is found first and leaves the result to the latch's failure.
+        (
+            Some("starting"),
+            &latched,
+            (
+                1,
+                "kernel_ingestion_fail_closed",
+                Some("run_daemon_restart"),
+            ),
+            vec![latch, opening],
+        ),
     ];
     let mut differing = Vec::new();
     for (row, (storage_state, kernel, (exit, reason, remediation), added)) in (1..).zip(rows) {
