@@ -31768,7 +31768,8 @@ mod tests {
 
     /// A completed paged pass is answered again on the route that completed it alone. A route of
     /// the session whose memory is off gets no byte of an answer that holds memory, and a consumer
-    /// that reconnects on a new route starts the pass anew, which stores nothing more.
+    /// that reconnects on a new route starts the pass anew, which stores nothing more where the
+    /// completed pass left the session settled. The new route reuses the channel at a later epoch.
     #[tokio::test(flavor = "current_thread")]
     async fn a_completed_paged_pass_is_answered_again_on_its_own_route_alone() {
         const PROFILE: &str = "Prefers short commit subjects.";
@@ -31789,8 +31790,11 @@ mod tests {
                     Ok(())
                 })
                 .unwrap();
-            let (completing, memory_off, reconnected) =
-                (test_route(7), test_route(8), test_route(9));
+            let (completing, memory_off) = (test_route(7), test_route(8));
+            let reconnected = RouteHandle {
+                epoch: 2,
+                ..completing
+            };
             let mut off = binding(project.to_str().unwrap(), "ses");
             off.config.memory_enabled = false;
             handler.bind_route(memory_off, off);

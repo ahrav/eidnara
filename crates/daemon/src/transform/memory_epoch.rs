@@ -22,7 +22,9 @@ const WINDOW: [&str; 4] = ["system", "u2", "u3", "u4"];
 const SYSTEM: &str = "Obey the house rules.";
 /// What the segment that ends on each of the first three messages of [`WINDOW`] says.
 const SUMMARIES: [&str; 3] = ["Laid the base.", "Built the walls.", "Raised the roof."];
-const NOTE: &str = "Call Ada.";
+/// It quotes the tag that opens its own block.
+const NOTE: &str = "Call Ada about <new-notes>.";
+const DOCUMENT: &str = "Two storeys and a cellar.";
 const NATIVE: [&str; 2] = ["pi", "opencode-aisdk"];
 type Outcome<'a> = (&'a str, Option<&'a str>, Option<&'a str>);
 const HARD_EPOCH: Outcome<'_> = ("HARD", Some("project_memory_epoch"), None);
@@ -165,9 +167,13 @@ impl Session {
     }
 
     /// A folding session over `WINDOW` with memory in both units: m0 holds `FIRST`, `PROFILE` and
-    /// two summaries, and m1 a third summary, a newer profile line and a note.
+    /// two summaries beside `DOCUMENT`, and m1 a third summary, a newer profile line and a note.
     fn folded(profile: &'static str) -> Self {
         let mut s = Self::new(profile, true);
+        let documents = s._dir.path().join("project");
+        std::fs::create_dir(&documents).unwrap();
+        std::fs::write(documents.join("ARCHITECTURE.md"), DOCUMENT).unwrap();
+        s.ctx.project_directory = String::leak(documents.to_str().unwrap().to_owned());
         let segment = |seq: usize| {
             let end = seq as i64;
             comp(end, end, end, WINDOW[seq - 1], SUMMARIES[seq - 1])
@@ -210,7 +216,7 @@ impl Session {
         assert!(s.store.arm_soft_refresh("epoch").unwrap());
         let soft = s.pass_over(&WINDOW, 150_000, false);
         assert_eq!(soft.action, "SOFT", "{profile}");
-        for text in MEMORIES.iter().chain(&SUMMARIES).chain(&[NOTE]) {
+        for text in MEMORIES.iter().chain(&SUMMARIES).chain(&[NOTE, DOCUMENT]) {
             assert!(served(&soft).contains(text), "{profile} {text}");
         }
         s
@@ -726,14 +732,15 @@ fn a_session_of_another_profile_with_no_readable_inventory_serves_the_roots_it_m
     }
 }
 
-/// Asserts that `answer` holds no memory and names none, and holds each summary and the note once.
+/// Asserts that `answer` holds no memory and names none, and holds each summary, the note and the
+/// document once.
 fn assert_history_without_memory(answer: &TransformResponse, case: &str) {
     let bytes = served(answer);
     for memory in MEMORIES {
         assert!(!bytes.contains(memory), "{case}: {memory}");
     }
     assert_eq!(answer.project_memory, None, "{case}");
-    for text in SUMMARIES.iter().chain(&[NOTE]) {
+    for text in SUMMARIES.iter().chain(&[NOTE, DOCUMENT]) {
         assert_eq!(bytes.matches(text).count(), 1, "{case}: {text}");
     }
 }
@@ -774,7 +781,8 @@ fn a_pass_with_memory_off_that_defers_serves_no_memory() {
         let answer = subagent.pass_over(&WINDOW, 1_000, true);
         assert_eq!(outcome(&answer), DEFERRED, "{profile}");
         let bytes = served(&answer);
-        assert!(!MEMORIES.iter().any(|memory| bytes.contains(memory)));
+        let mut units = MEMORIES.iter().chain(&SUMMARIES);
+        assert!(!units.any(|text| bytes.contains(text)), "{profile}");
         assert_eq!(answer.project_memory, None, "{profile}");
 
         // The control: with no failing anchor the first pass rebuilds.
@@ -783,6 +791,38 @@ fn a_pass_with_memory_off_that_defers_serves_no_memory() {
         let rebuilt = control.pass_over(&WINDOW, 1_000, false);
         assert_eq!(outcome(&rebuilt), HARD_EPOCH, "{profile}");
         assert_history_without_memory(&rebuilt, profile);
+        // With nothing owed, a pass that defers serves the stored pair: a summary waits for its fold.
+        let late = comp(4, 4, 4, "u4", "Hung the door.");
+        control
+            .store
+            .append_history_segments("epoch", &[late])
+            .unwrap();
+        let steady = control.pass_over(&WINDOW, 1_000, false);
+        assert_eq!(steady.action, "SOFT+", "{profile}");
+        assert_eq!(served(&steady), served(&rebuilt), "{profile}");
+    }
+}
+
+#[test]
+fn a_raw_window_served_with_memory_off_names_no_composition() {
+    for profile in NATIVE {
+        let mut s = Session::folded(profile);
+        s.turn_memory_off();
+        // A lineage switch whose window holds no summary's end is served as it came.
+        let mut switched = req("epoch", s.cfg, vec![item("foreign", 90, "live prompt")]);
+        switched.serializer_profile = profile.to_string();
+        switched.lineage_switched = true;
+        switched.descent_edge_id = 1;
+        switched.prior_conversation_key = "prior".to_string();
+        switched.prior_epoch = 1;
+        switched.new_epoch = 2;
+        switched.constituents = vec![("prior".to_string(), "epoch".to_string(), 2)];
+        for pass in 1..=2 {
+            let answer = transform(&s.store, &switched, &s.ctx).unwrap();
+            assert_eq!(answer.action, "PASSTHROUGH", "{profile} pass {pass}");
+            assert_eq!(answer.project_memory, None, "{profile} pass {pass}");
+        }
+        assert!(s.meta().project_memory.is_some(), "{profile}");
     }
 }
 

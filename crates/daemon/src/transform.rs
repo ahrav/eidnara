@@ -2452,6 +2452,10 @@ fn apply_once_with_estimator(
                 }
                 output.response.cache_ttl =
                     response_marker_ttl(req, &ctx.cache_ttl, ctx.cache_ttl_provenance);
+                if !ctx.memory_enabled {
+                    // The composition of an m0 that this route is not served.
+                    output.response.project_memory = None;
+                }
                 // The boundary as the store holds it after the commit. Publishers only append
                 // segments; `session.recomp` is the one writer outside the session's lane that
                 // moves `core.boundary_id`, and a reset read here answers `null`, which is the
@@ -5063,7 +5067,8 @@ fn apply_once(
     #[cfg(test)]
     run_transform_attempt_hook(&format!("fold_compose:{}", req.session_id));
 
-    // What the rebuild of m0 and the m0 of one answer compose from, but for the covered system messages.
+    // What the rebuild of m0 and the m0 of one answer compose from. Each sets the covered system messages and
+    // the legacy sequences itself, which a pass can change in between.
     let m0_inputs = crate::m0_compose::M0ComposeInputs {
         session_id: &req.session_id,
         project_path: ctx.project_path,
@@ -5744,9 +5749,9 @@ fn apply_once(
     };
 
     // A pass that defers leaves the rebuild that turning memory off owes to the first pass that does not.
-    // Until then each answer gets the pair which that rebuild freezes: an m0 composed without memory, which
-    // holds each summary of m1 too, and the notes of m1, whose rest is the user's profile. The stored pair
-    // is put back once the answer is built, and no document read for the answer goes to source capture.
+    // Until then each answer gets an m0 composed without memory from every stored summary, and of the stored
+    // m1 the notes: its summaries stand in that m0, and the rest is the user's profile. The stored pair is
+    // put back once the answer is built, and no document read for the answer goes to source capture.
     let mut held = Vec::new();
     if memory_disable_due(&loaded.meta, ctx)
         && !req.is_subagent
@@ -5762,13 +5767,13 @@ fn apply_once(
         };
         let m0 = compose_m0_for_context(store, &inputs, estimate_tokens, ctx)?.m0_bytes;
         for unit in &mut core.frozen_units {
-            let served = match unit.key.as_str() {
-                // No commit bounds this text, so one too long to scan is a placeholder here.
-                "m0" => context_core::redaction::redact_durable_text(&m0).text,
+            let text = match unit.key.as_str() {
+                // No commit bounds this text, and the swap below passes over one that is too long for the store.
+                "m0" => crate::served_text::served(&m0).into_owned(),
                 "m1" => crate::m1_compose::notes_of(&unit.frozen_payload).to_string(),
                 _ => continue,
             };
-            let payload = std::mem::replace(&mut unit.frozen_payload, served);
+            let payload = std::mem::replace(&mut unit.frozen_payload, text);
             held.push((unit.key.clone(), payload));
         }
     }
@@ -5954,6 +5959,7 @@ fn apply_once(
         messages: wire_messages,
         timings: build_timings,
     } = built_output;
+    // Last in, first out: `composed` can hold a text of the answer.
     put_back_payloads(&mut core, composed);
     put_back_payloads(&mut core, held);
     #[cfg(test)]
@@ -6169,7 +6175,7 @@ fn apply_once(
             surface_state,
             committed: commit_required,
             boundary: None,
-            project_memory: meta.project_memory.clone().filter(|_| ctx.memory_enabled),
+            project_memory: meta.project_memory.clone(),
             project_memory_epoch: None,
             lineage_switch_consumed_id: lineage_state.acknowledge_edge,
             lineage_descent_disposition: lineage_state.disposition.map(str::to_string),
