@@ -868,20 +868,46 @@ repository, on the evaluation host.
   scanner rises with them: it stands beside each stored text and in the approval of a memory reviewer, and one version
   would else name two sets of rules. `PWD` alone is the working directory of a shell and stays. So does a value that
   begins as a path does.
-- Known limits: what is stored already stays so in the store. The running build masks it in three places: in a page of
-  `kernel.read`, in what `eidnara_search` finds in the history and the notes, and in a text that a pass composes anew
-  for a session. These places give it as it is stored: the `read` action of `eidnara_note`, the page of history
-  segments of `session.status`, the note that an evaluator claims, `mirror.pull`, the hint of the automatic search, and
-  a block or a to-do list that a session holds since the build before and that a pass sends on unchanged; Pi can write
-  such a block into its session file. So do the prompts that quote stored text: the summarizer's, which holds earlier
-  segments and memories, that of the capture, that of the call that sorts statements, and that of the memory
-  classifier. A message that an older build queued goes to the extractor as it was stored. A page of `kernel.read` for a
-  query tests the masked text and ranks by it, so its rows, their order, its length and its end say nothing about a
-  masked secret. It scans each decision ahead of the test, whatever the query, and remembers what it found, so a guess
-  that is right takes the walk no longer than one that is wrong. The first page behind a start pays for these scans.
-  `eidnara_search` ranks by the masked title. It gets at most 100 segments and 100 notes, chosen by the stored text, so
-  where that many newer ones match inside a secret alone, an older match is not found. A message or an artifact
-  that the build with version 13 stored with such a name in it is not recognized when it is offered again:
+- Rule for each place that gives stored text out: a stored field is masked whole, by itself, ahead of every cut, count,
+  comparison and join. A cut can take away the quote or the name that tells a secret, a count or a comparison tells what
+  a mark hides, and a mark that is set first can hide a larger secret around it. The limits of bytes that a read has are
+  the exception: they end it ahead of the mask and go by the stored length, so a longer secret can keep an older row out
+  of a read. Two texts that differ in a secret look alike when they are masked. So a text with a mark in it is neither a
+  place nor a key: which claim is live and which item is open is asked of the stored texts, and a correction whose span
+  holds a mark goes to the line behind its row. Where fields are put out as one text, a secret can reach over the joint:
+  `served_parts` judges the whole as it is stored and sets the marks behind that, and a finished block is scanned once
+  more. A field whose own scan fails is shown as one placeholder and is not searched, and it takes no other field with
+  it. Where the scan of the whole fails, all the parts in that join are left out of the search and of the hint. The body
+  of a hint holds a memory's text and its short form one behind the other, and both can be the same text. The scan of
+  the finished hint can then take the end of the one and the start of the other for a secret and set a mark there.
+- Known limits: what is stored already stays so in the store. The running build masks it wherever it gives it out,
+  by one module (`crates/daemon/src/served_text.rs`): in a page of `kernel.read`, in what `eidnara_search` finds, in
+  the notes that `eidnara_note` reads, in the answer that it or `session.wrapup` gives again to a command that is
+  sent twice, in the page of history segments of `session.status`, in the note that an evaluator claims, in
+  `mirror.pull`, where a note whose check was compiled from a masked text comes without the check and its hash,
+  in the hint of the automatic search, in each block and to-do list that a session holds, and in the
+  prompts that quote stored text: the summarizer's, that of the capture, that of the call that sorts statements, and
+  that of the memory classifier. So behind such an upgrade a block with an old secret in it changes once, and the
+  provider reads the request anew from there. These still give what is stored: a message that an older build queued,
+  which goes to the extractor; the compiled check and the manifest of a note that an evaluator claims, since their
+  hash holds for these bytes; a block or a to-do list of a session whose scan fails; the error text of a failed
+  summary, which is no text of the user; and a hint that an older build cut between the name of a secret and the
+  secret. What a harness has written into its own files stays there, such as a block in a session file of Pi. A page
+  of `kernel.read` for a query tests the masked text and ranks by it, so within its limits of stored bytes its rows,
+  their order, its length and its end say nothing about a masked secret. It scans each decision ahead of the test,
+  whatever the query, and remembers what it found, so a guess that is right takes the walk no longer than one that is
+  wrong. The first page behind a start pays for these scans. In a rationale that is a JSON object each string is scanned
+  by itself, and the value of a member once more behind its name, since `{"passcode": 4321}` tells its secret by the
+  name alone; a mask there is a string. An element of an array has no name ahead of it, there or in the scan of a
+  commit, so `{"passcode": [4321]}` stays.
+  `eidnara_search` looks through the masked text of each row, so its hits, their order and its end say nothing about a
+  masked secret, and a word of a placeholder is found. The search for the automatic hint, and the list of memories that
+  the capture offers to its model, match, rank and cut by the masked text of each candidate too, so among the rows that
+  their reads bring a hidden word neither wins a place nor takes one. The words of a placeholder count for nothing in
+  that search, and where the capture judges whether two statements speak of one thing: each hides a password, and that
+  relates them in nothing. The first search of a session behind a start scans all its rows.
+  A message or an artifact that the build with version 13 stored with such a name in it is not recognized when it is
+  offered again:
   `scan_earlier` makes the scan of version 11. A passphrase of several plain words with no quotes behind a colon stays,
   as a password does there: `passphrase: ask Bob for it` has the same form. One in quotes stays behind an option
   (`--passphrase 'gentle winter morning'`) and behind the colon of a name that ends in `pwd`

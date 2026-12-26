@@ -1,4 +1,5 @@
 use std::cmp::Reverse;
+use std::ops::Range;
 
 use secret_scanner::{Finding, RuleSource};
 
@@ -74,7 +75,7 @@ const KEYED_PRECEDENCE: u8 = 0;
 const PROVIDER_PRECEDENCE: u8 = 1;
 const GENERIC_PRECEDENCE: u8 = 2;
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub(super) struct Replacement {
     start: usize,
     end: usize,
@@ -82,6 +83,26 @@ pub(super) struct Replacement {
     specificity: u8,
     secret_type: String,
     replacement: String,
+}
+
+impl Replacement {
+    /// The part of the span inside `range`, counted from its start; `None` where they share nothing.
+    pub(super) fn within(&self, range: &Range<usize>) -> Option<Self> {
+        let (start, end) = (self.start.max(range.start), self.end.min(range.end));
+        (start < end).then(|| Self {
+            start: start - range.start,
+            end: end - range.start,
+            ..self.clone()
+        })
+    }
+
+    pub(super) fn moved(self, to: impl Fn(usize) -> usize) -> Self {
+        Self {
+            start: to(self.start),
+            end: to(self.end),
+            ..self
+        }
+    }
 }
 
 /// Describes each finding in `input` as a replacement positioned at `base +
@@ -487,7 +508,7 @@ mod tests {
     /// hard-codes, or redacted text reads as unredacted.
     #[test]
     fn every_replacement_is_a_recognized_redaction_token() {
-        use super::super::contains_redaction_token;
+        use super::super::{contains_redaction_token, without_redaction_tokens};
 
         for name in overlay_rule_names() {
             let key = KEYED_RULE_IDS.contains(&name).then_some("password");
@@ -497,6 +518,7 @@ mod tests {
                 "{name}: {} is not recognized as a redaction token",
                 replacement.replacement
             );
+            assert_eq!(without_redaction_tokens(&replacement.replacement), " ");
         }
         let generic = describe("age-secret-key", RuleSource::Upstream, None, 0, 4).unwrap();
         assert!(contains_redaction_token(&generic.replacement));
