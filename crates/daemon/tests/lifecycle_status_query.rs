@@ -34,6 +34,9 @@ const HOLDS_STATUS: &str = "holds-host-status";
 const UNSUPPORTED_AND_LATCHED: &str = "unsupported-version-and-latched";
 /// The key of a test host that reports the healthy block and holds its root for [`SLOW_START`] before it publishes.
 const STARTS_SLOWLY: &str = "starts-slowly";
+/// The key of a test host whose health names no component, which is what a host answers ahead of its first health
+/// sample.
+const NAMES_NO_COMPONENT: &str = "names-no-component";
 const SLOW_START: Duration = Duration::from_secs(2);
 /// The arguments under which this binary runs as a test host.
 const HOST_ARGS: [&str; 4] = [
@@ -83,8 +86,12 @@ fn fixture_block(key: &str) -> Value {
 }
 
 /// The context component's metrics that the test host keyed `key` reports: an open store beside the block of
-/// [`fixture_block`], and a JSON object that is no kernel block, having no `kernel_state`, as it stands.
+/// [`fixture_block`], a JSON object that is no kernel block, having no `kernel_state`, as it stands, and none where the
+/// host names no component.
 fn context_metrics(key: &str) -> Value {
+    if key == NAMES_NO_COMPONENT {
+        return Value::Null;
+    }
     let value = fixture_block(key);
     if value.get("kernel_state").is_some() {
         serde_json::json!({"storage_state": "ready", "kernel": value})
@@ -93,8 +100,8 @@ fn context_metrics(key: &str) -> Value {
     }
 }
 
-/// A host whose only work is to report `metrics` as the `context` component's health, `start_delay` behind
-/// taking its root.
+/// A host whose only work is to report `metrics` as the `context` component's health, or no component where `metrics`
+/// is null, `start_delay` behind taking its root.
 struct BlockHost {
     metrics: Value,
     start_delay: Duration,
@@ -138,13 +145,14 @@ impl HostHandler for BlockHost {
     async fn route_gone(&self, _route: RouteHandle) {}
 
     async fn health(&self) -> HealthReport {
+        let components = match &self.metrics {
+            Value::Null => serde_json::json!({}),
+            metrics => serde_json::json!({"context": {"status": "ok", "metrics": metrics}}),
+        };
         HealthReport {
             status: HealthStatus::Ok,
             detail: None,
-            metrics: Some(serde_json::json!({"components": {"context": {
-                "status": "ok",
-                "metrics": self.metrics,
-            }}})),
+            metrics: Some(serde_json::json!({"components": components})),
         }
     }
 
@@ -441,9 +449,9 @@ async fn status_fails_on_a_latched_artifact_store_with_the_remedy_of_a_restart()
 
 /// I1: where the reply gives no readiness finding `status` answers the result that `probe` answers, compared as parsed
 /// JSON: for the healthy block, for each recorded block whose readiness reason is a warning of another kind, for a block
-/// that lacks the member, as a daemon of an earlier version sends it, and for a Kernel store unavailable with the reason
-/// `store_unavailable`, whose block carries no facts. A query that reads a missing member as latched, or as no usable
-/// reply, fails here.
+/// that lacks the member, as a daemon of an earlier version sends it, for a Kernel store unavailable with the reason
+/// `store_unavailable`, whose block carries no facts, and for a reply that names no component. A query that reads a
+/// missing member as latched, or a reply with nothing of the context component as no usable reply, fails here.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn status_with_no_readiness_finding_answers_what_probe_answers() {
     for key in [
@@ -454,6 +462,7 @@ async fn status_with_no_readiness_finding_answers_what_probe_answers() {
         "no_required_consumer",
         "healthy-before-the-member",
         "kernel_unavailable",
+        NAMES_NO_COMPONENT,
     ] {
         let host = TestHost::start(key).await;
         let (status_code, status, _) = host.run("status");
