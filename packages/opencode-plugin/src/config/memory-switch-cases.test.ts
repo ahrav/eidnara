@@ -8,7 +8,7 @@ describe("memory switch cases", () => {
         expect(misread(loadPluginConfigDetailed)).toEqual([]);
     });
 
-    it("the record holds every state of the table, and every named difference is one", () => {
+    it("the record holds every state of the table, and every named difference is one and says why", () => {
         expect([...daemonReads.keys()]).toEqual(states.map(({ name }) => name));
         const named = PLUGIN_DIFFERS.flatMap(({ rows }) => rows);
         expect(named.filter((name, at) => named.indexOf(name) !== at)).toEqual([]);
@@ -26,5 +26,8 @@ describe("memory switch cases", () => {
             }),
         );
         expect(stale).toEqual([]);
+        // An entry says why its difference stands.
+        const unreasoned = PLUGIN_DIFFERS.filter(({ why }) => why.trim() === "");
+        expect(unreasoned.flatMap(({ rows }) => rows)).toEqual([]);
     });
 });
