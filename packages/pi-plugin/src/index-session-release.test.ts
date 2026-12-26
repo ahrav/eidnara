@@ -3392,8 +3392,9 @@ describe("Pi daemon transport across runtime teardown", () => {
      * row an id in the order the messages arrive. `attempts` counts the calls since the last `turn`
      * began, and `offers` holds the ids of each one that was accepted. `lost` fails the next call
      * alone. A call that holds the entry `refused` names fails with its code, as the daemon's does:
-     * a full queue and a failed store are answers, and keep what stood ahead of the entry. `turn`
-     * types one statement and ends its run with one answer.
+     * a full queue, a failed store and a refusal for the project are answers, and keep what stood
+     * ahead of the entry; the store refuses for the project by session, so what it keeps there it
+     * held before. `turn` types one statement and ends its run with one answer.
      */
     async function queueingSession(branch: unknown[], stored: string[] = []) {
         const daemon = {
@@ -3418,7 +3419,7 @@ describe("Pi daemon transport across runtime teardown", () => {
                     daemon.rows.push(...taken.filter((id) => !daemon.rows.includes(id)));
                 if (refused && ids.includes(refused.id)) {
                     const { id, code } = refused;
-                    if (code !== "store_failed" && code !== "queue_full")
+                    if (!["store_failed", "queue_full", "project_mismatch"].includes(code))
                         throw Object.assign(new Error("refused"), { code });
                     const accepted = ids.slice(0, ids.indexOf(id));
                     keep(accepted);
@@ -3450,6 +3451,14 @@ describe("Pi daemon transport across runtime teardown", () => {
         return { daemon, call, registrations, ctx, turn };
     }
 
+    /** A user entry that the session's file dates `age` milliseconds back. */
+    function aged(id: string, age: number) {
+        const entry = userEntry(id, `Statement ${id}.`);
+        entry.message.timestamp -= age;
+        entry.timestamp = new Date(entry.message.timestamp).toISOString();
+        return entry;
+    }
+
     it.each([
         1, 2,
     ])("queues the statements in typed order behind a daemon away for %i of the session's turns", async (away) => {
@@ -3478,6 +3487,36 @@ describe("Pi daemon transport across runtime teardown", () => {
             // The run's end stored its leaf, so the next turn sends its own two messages alone.
             await turn("next");
             expect(daemon.offers).toEqual([["next"], ["next-answer"]]);
+        } finally {
+            call.mockRestore();
+        }
+    });
+
+    it("offers nothing ahead of a later model call of a run, which no new statement precedes", async () => {
+        const branch: unknown[] = [];
+        const { daemon, call, registrations, ctx, turn } = await queueingSession(branch);
+        try {
+            // The stored leaf stands directly behind the new statement.
+            await turn("first");
+            daemon.offers.splice(0);
+            const context = handlerOf(registrations, "context");
+            await handlerOf(registrations, "input")(
+                { type: "input", text: "Typed.", source: "interactive" },
+                ctx,
+            );
+            branch.push(userEntry("typed", "Typed."));
+            await context({ type: "context", messages: [] }, ctx);
+            // Two steps: the second model call reads the mark at the statement, which has its
+            // receipt, and the third reads it at the first step, which no offer has sent.
+            for (const id of ["step-1", "step-2"]) {
+                const step = userEntry(id, `Answer ${id}.`);
+                step.message.role = "assistant";
+                branch.push(step);
+                await context({ type: "context", messages: [] }, ctx);
+            }
+            // The switch waits for the early offers and runs no checkpoint.
+            await handlerOf(registrations, "session_before_switch")({}, ctx);
+            expect(daemon.offers).toEqual([["typed"]]);
         } finally {
             call.mockRestore();
         }
@@ -3541,11 +3580,12 @@ describe("Pi daemon transport across runtime teardown", () => {
     });
 
     it("queues what a resumed session's file holds of the last 48 hours ahead of its first statement", async () => {
-        const aged = userEntry("aged", "A statement of two days ago.");
-        aged.message.timestamp -= 2 * DAY_MS + 60_000;
-        aged.timestamp = new Date(aged.message.timestamp).toISOString();
+        // A minute on each side of the bound.
+        const older = aged("older", 2 * DAY_MS + 60_000);
+        const younger = aged("younger", 2 * DAY_MS - 60_000);
         const branch = [
-            aged,
+            older,
+            younger,
             userEntry("stored", "A statement the daemon took."),
             userEntry("untaken", "A statement typed while no daemon ran."),
         ];
@@ -3555,8 +3595,28 @@ describe("Pi daemon transport across runtime teardown", () => {
         try {
             await handlerOf(registrations, "session_start")({ reason: "resume" }, ctx);
             await turn("new");
-            expect(daemon.offers).toEqual([["stored", "untaken", "new"], ["new-answer"]]);
-            expect(daemon.rows).toEqual(["stored", "untaken", "new", "new-answer"]);
+            expect(daemon.offers).toEqual([
+                ["younger", "stored", "untaken", "new"],
+                ["new-answer"],
+            ]);
+            expect(daemon.rows).toEqual(["stored", "younger", "untaken", "new", "new-answer"]);
+        } finally {
+            call.mockRestore();
+        }
+    });
+
+    it("offers no entry of a resumed session that stands ahead of one older than 48 hours, where the run's end reads none", async () => {
+        // A clock that stepped back leaves a recent entry ahead of an old one.
+        const branch = [
+            userEntry("ahead", "A statement ahead of one of two days ago."),
+            aged("older", 2 * DAY_MS + 60_000),
+            userEntry("untaken", "A statement typed while no daemon ran."),
+        ];
+        const { daemon, call, registrations, ctx, turn } = await queueingSession(branch);
+        try {
+            await handlerOf(registrations, "session_start")({ reason: "resume" }, ctx);
+            await turn("new");
+            expect(daemon.rows).toEqual(["untaken", "new", "new-answer"]);
         } finally {
             call.mockRestore();
         }
@@ -3623,6 +3683,49 @@ describe("Pi daemon transport across runtime teardown", () => {
         }
     });
 
+    it("offers a waiting entry as this process paired it where its record could not be written", async () => {
+        const { offered, call } = captureCalls();
+        let away = true;
+        call.mockImplementation(async (input) => {
+            if (input.method !== "memory.capture") return { state: "ready" };
+            if (away) throw new Error("no daemon runs");
+            offered.push(...JSON.parse(JSON.stringify(input.body)).messages);
+            return { state: "accepted" };
+        });
+        try {
+            const branch: unknown[] = [];
+            const { registrations } = await typingExtension(branch);
+            // No record reaches the branch, so the pairing alone holds what the user typed.
+            (registrations.pi as unknown as Record<string, unknown>).appendEntry = () => {
+                throw new Error("EIO");
+            };
+            const ctx = captureContext({ model: { provider: "openai", id: "test" }, branch });
+            const input = handlerOf(registrations, "input");
+            const context = handlerOf(registrations, "context");
+            await input({ type: "input", text: "/release v1", source: "interactive" }, ctx);
+            branch.push(userEntry("expanded", "The template's body."));
+            await context({ type: "context", messages: [] }, ctx);
+            await handlerOf(registrations, "agent_end")({}, ctx);
+            away = false;
+            await input({ type: "input", text: "Typed.", source: "interactive" }, ctx);
+            branch.push(userEntry("typed", "Typed."));
+            await context({ type: "context", messages: [] }, ctx);
+            // The switch waits for the early offer and runs no checkpoint.
+            await handlerOf(registrations, "session_before_switch")({}, ctx);
+            const expected = [
+                { id: "expanded", role: "user", text: "/release v1" },
+                { id: "typed", role: "user", text: "Typed." },
+            ];
+            expect(offered).toEqual(expected);
+            // The run's end has no other text for the entry either.
+            await handlerOf(registrations, "agent_end")({}, ctx);
+            await __test.settleMemoryCapture();
+            expect(offered).toEqual(expected);
+        } finally {
+            call.mockRestore();
+        }
+    });
+
     it("sends no message older than 48 hours behind a longer outage", async () => {
         const branch: ReturnType<typeof userEntry>[] = [];
         const { daemon, call, turn } = await queueingSession(branch);
@@ -3651,6 +3754,7 @@ describe("Pi daemon transport across runtime teardown", () => {
         { code: "store_failed", kept: ["ahead"], alone: [] },
         { code: "store_unavailable", kept: [], alone: [] },
         { code: "queue_full", kept: ["ahead"], alone: [] },
+        { code: "project_mismatch", kept: ["ahead"], alone: [] },
     ])("queues $alone alone behind an entry the daemon refuses with $code, and the rest in order once it takes the entry", async ({
         code,
         kept,
@@ -3678,6 +3782,116 @@ describe("Pi daemon transport across runtime teardown", () => {
             expect(daemon.rows.slice(2)).toEqual([...kept, ...alone, ...rest, "fourth-answer"]);
         } finally {
             logged.mockRestore();
+            call.mockRestore();
+        }
+    });
+
+    it("sends a statement that nothing waits ahead of once ahead of its model call, where the daemon refuses it with invalid_params", async () => {
+        const { daemon, call, turn } = await queueingSession([]);
+        try {
+            await turn("first");
+            daemon.refused = { id: "second", code: "invalid_params" };
+            await turn("second");
+            const asked = call.mock.calls.flatMap(([input]) =>
+                input.method === "memory.capture"
+                    ? [(input.body as { messages: { id: string }[] }).messages.map(({ id }) => id)]
+                    : [],
+            );
+            // Each turn's early offer asks once, and its run's end once.
+            expect(asked).toEqual([
+                ["first"],
+                ["first-answer"],
+                ["second"],
+                ["second", "second-answer"],
+            ]);
+        } finally {
+            call.mockRestore();
+        }
+    });
+
+    it("waits at the run's end for a steer's offer in flight behind an earlier offer that has ended", async () => {
+        // The first call waits until the steer's offer is chained behind it, the second until the
+        // run's end has begun.
+        const gates = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+        const entered = Promise.withResolvers<void>();
+        const calls: string[][] = [];
+        const { call } = captureCalls();
+        call.mockImplementation(async (input) => {
+            if (input.method !== "memory.capture") return { state: "ready" };
+            const { messages } = input.body as { messages: { id: string }[] };
+            const gate = gates[calls.length];
+            calls.push(messages.map(({ id }) => id));
+            if (calls.length === 2) entered.resolve();
+            await gate?.promise;
+            return { state: "accepted" };
+        });
+        try {
+            const branch: unknown[] = [];
+            const { registrations } = await typingExtension(branch);
+            const ctx = captureContext({ model: { provider: "openai", id: "test" }, branch });
+            for (const id of ["first", "steer"]) {
+                const text = `Statement ${id}.`;
+                await handlerOf(registrations, "input")(
+                    { type: "input", text, source: "interactive" },
+                    ctx,
+                );
+                branch.push(userEntry(id, text));
+                await handlerOf(registrations, "context")({ type: "context", messages: [] }, ctx);
+            }
+            gates[0]?.resolve();
+            // The second call has begun, so the first offer has ended and its clean-up has run:
+            // the session's entry is the steer's offer.
+            await entered.promise;
+            const ended = handlerOf(registrations, "agent_end")({}, ctx);
+            // A run's end that does not wait sends the steer a second time within this pause.
+            await Bun.sleep(10);
+            gates[1]?.resolve();
+            await ended;
+            await __test.settleMemoryCapture();
+            expect(calls).toEqual([["first"], ["steer"]]);
+        } finally {
+            call.mockRestore();
+        }
+    });
+
+    it("waits for the lone call of an offer that gave up the order before a switch closes the session's routes", async () => {
+        const held = Promise.withResolvers<void>();
+        const entered = Promise.withResolvers<void>();
+        const { offered, call } = captureCalls();
+        call.mockImplementation(async (input) => {
+            if (input.method !== "memory.capture") return { state: "ready" };
+            const { messages } = JSON.parse(JSON.stringify(input.body));
+            if (messages.some(({ id }: { id: string }) => id === "refused"))
+                throw Object.assign(new Error("refused"), { code: "invalid_params" });
+            entered.resolve();
+            await held.promise;
+            offered.push(...messages);
+            return { state: "accepted" };
+        });
+        const closeSession = spyOn(HostModuleTransport.prototype, "closeSession");
+        try {
+            const branch: unknown[] = [userEntry("refused", "An entry the daemon refuses.")];
+            const { registrations } = await typingExtension(branch);
+            const ctx = captureContext({ model: { provider: "openai", id: "test" }, branch });
+            await handlerOf(registrations, "input")(
+                { type: "input", text: "Typed.", source: "interactive" },
+                ctx,
+            );
+            branch.push(userEntry("typed", "Typed."));
+            await handlerOf(registrations, "context")({ type: "context", messages: [] }, ctx);
+            await entered.promise;
+            const switching = handlerOf(registrations, "session_before_switch")(
+                { reason: "new" },
+                ctx,
+            );
+            await Bun.sleep(10);
+            expect(closeSession).not.toHaveBeenCalled();
+            held.resolve();
+            await switching;
+            expect(closeSession).toHaveBeenCalled();
+            expect(offered).toEqual([{ id: "typed", role: "user", text: "Typed." }]);
+        } finally {
+            closeSession.mockRestore();
             call.mockRestore();
         }
     });
