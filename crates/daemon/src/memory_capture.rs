@@ -2298,11 +2298,14 @@ impl CaptureCheckpoint {
                 ..
             } = &pin;
             let (memo, session, epoch) = (Arc::clone(memo), session.clone(), *epoch);
-            let _gate = commit_gate.lock().unwrap_or_else(PoisonError::into_inner);
-            if !memo
-                .lock()
-                .expect("capture memo mutex")
-                .matches(&session, epoch)
+            let deleted = commit_gate.lock().unwrap_or_else(PoisonError::into_inner);
+            // The epoch ends what was handed off ahead of a deletion, and the id what a session that stayed open sends
+            // behind it. Its passes offer the same again, at the price of their copies.
+            if deleted.contains(&session)
+                || !memo
+                    .lock()
+                    .expect("capture memo mutex")
+                    .matches(&session, epoch)
             {
                 return 0;
             }
@@ -2750,12 +2753,29 @@ impl HandlerCore {
         .unwrap_or_else(|_| respond(json!({"state":"store_failed"})))
     }
 
+    /// What the user's file says of capture now, for a status that they asked for. Capture takes nothing of a session that
+    /// was deleted, whatever the file says, so there is no word then. The look can wait for a disk, and the gate for a
+    /// writer, so both run off the workers.
+    pub(crate) async fn look_for_a_status(&self, request: &Value) -> Option<CaptureWord> {
+        let session = request.get("session_id").and_then(Value::as_str);
+        let session = session.unwrap_or_default().to_owned();
+        let consent = self.capture_consent.clone();
+        let gate = Arc::clone(&self.capture_commit_gate);
+        let look = move || {
+            let looked = consent.word();
+            let deleted = gate.lock().unwrap_or_else(PoisonError::into_inner);
+            (!deleted.contains(&session)).then_some(looked)
+        };
+        let looked = kernel_routes::blocking(look).await;
+        looked.unwrap_or(Some(CaptureWord::Unanswered))
+    }
+
     /// `capture` of `session.status`. It is `"off"` where capture takes nothing of this session at the wish of the user: by
     /// the last look at the user's own file, which each call of capture takes and each status that a user asks for, or by
     /// what the bind turned off. A project's file that says no behind the bind stops none of these calls. It is `"on"` where
     /// `looked`, the look of this status, has found a yes, and `"unanswered"` where the file gave none in time. A status that
-    /// took no look says neither. A session with other keys than the daemon's has capture off by no wish of anybody, and the
-    /// others read what waits, so nothing is said of it.
+    /// took no look says neither, and neither does one of a deleted session. A session with other keys than the daemon's has
+    /// capture off by no wish of anybody, and the others read what waits, so nothing is said of it.
     pub(crate) fn capture_says(
         looked: Option<CaptureWord>,
         store: &MemoryStore,

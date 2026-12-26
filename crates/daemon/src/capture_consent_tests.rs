@@ -629,6 +629,26 @@ async fn a_status_tells_a_change_of_the_users_file_ahead_of_the_next_message() {
     }
 }
 
+/// Capture takes nothing of a session that was deleted, so its status calls capture on no more, also in a harness that has
+/// it open still. It can say that it is off.
+#[tokio::test]
+async fn a_status_of_a_deleted_session_does_not_call_capture_on() {
+    let (handler, _store, _dir, _project) = capturing().await;
+    let ask = async |request: Value| {
+        tool_body(
+            handler
+                .dispatch_value_for_test(test_route(7), request)
+                .await,
+        )
+    };
+    let status = json!({"method": "session.status", "session_id": "ses", "looks": true});
+    assert_eq!(ask(status.clone()).await["capture"], "on");
+    ask(json!({"method": "session.delete", "session_id": "ses"})).await;
+    assert_eq!(ask(status.clone()).await.get("capture"), None);
+    handler.capture_yeses.store(0, SeqCst);
+    assert_eq!(ask(status).await["capture"], "off");
+}
+
 /// A harness asks the status for its own purposes too, some of them each second. No look at the user's file comes with that,
 /// and nothing is written: the status goes by the last no, and says nothing of a yes.
 #[tokio::test]
@@ -719,6 +739,39 @@ async fn a_store_that_does_not_keep_the_mark_is_no_wish_of_the_users() {
     tokio::time::sleep(Duration::from_millis(5)).await;
     let first = said("first", Some(now_ms()));
     assert_eq!(offer(&handler, &[first]).await, ("accepted".to_owned(), 1));
+}
+
+/// A session that was deleted stays open and goes on, so its passes hold what its agent said. Nothing of that waits for a
+/// model while the daemon knows of the deletion. Another session, and one that comes back once the daemon knows of none,
+/// are captured.
+#[tokio::test]
+async fn a_pass_of_a_deleted_session_stores_nothing_for_capture() {
+    let (handler, store, _dir, project) = capturing().await;
+    let reply = [capture_ingress("m1", "assistant", "Use port 4321.", 1)];
+    let request = capture_transform_request(&reply);
+    let pass = async |session: &str| {
+        let binding = SessionBinding {
+            session: session.to_owned(),
+            ..capture_binding(&project, "pi")
+        };
+        handler
+            .checkpoint_transform_sources(Arc::clone(&store), &binding, &request, 1)
+            .await
+    };
+    let pending = || {
+        let status = store.memory_capture_status(&capture_key(&project));
+        status.unwrap().pending
+    };
+    assert_eq!((pass("ses").await, pending()), (1, 1));
+    let delete = json!({"method": "session.delete", "session_id": "ses"});
+    let deleted = handler.dispatch_value_for_test(test_route(7), delete).await;
+    assert_eq!(tool_body(deleted)["ok"], true);
+    for _ in 0..2 {
+        assert_eq!((pass("ses").await, pending()), (0, 0));
+    }
+    assert_eq!((pass("another").await, pending()), (1, 1));
+    *handler.capture_commit_gate.lock().unwrap() = Default::default();
+    assert_eq!((pass("ses").await, pending()), (1, 2));
 }
 
 /// The route was opened with three models of three providers, and the user has taken two of them out since. What waits in
