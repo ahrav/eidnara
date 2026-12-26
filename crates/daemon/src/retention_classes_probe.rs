@@ -991,3 +991,34 @@ fn steady(store: &KernelStore) {
     store.acknowledge_outbox(CONSUMER, tip, now_ms()).unwrap();
     store.prune_outbox().unwrap();
 }
+
+/// What the store keeps where source capture is off, as it is by default: each memory, and of its source
+/// the words the memory quotes.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore = "measurement"]
+async fn retention_uncaptured_probe() {
+    let (handler, dir, project) = capture_handler(citing_config(false), true).await;
+    crate::memory_capture::head_fixtures::repository(&project, 1);
+    let (_, made) = corpus();
+    bind_pi(&handler, &project, citing_config(false));
+    let users = made.iter().filter(|m| m.quote.is_some()).count();
+    capture_memories(&handler, &made, 0..users).await;
+    let store = kernel_store(&handler);
+    steady(&store);
+    print_state("uncaptured", &handler, dir.path(), &made);
+    let decisions = captured_decisions(dir.path());
+    let kept: usize = decisions
+        .values()
+        .map(|decision| {
+            decision.rationale["quote"]
+                .as_str()
+                .unwrap_or_default()
+                .len()
+        })
+        .sum();
+    println!(
+        "H148 [uncaptured] {} memories keep {kept} bytes of quotation in their own rationale",
+        decisions.len()
+    );
+    snapshot(dir.path(), "uncaptured");
+}

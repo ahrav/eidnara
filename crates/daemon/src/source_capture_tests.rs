@@ -4992,6 +4992,95 @@ async fn a_command_lines_own_id_skips_the_wait_and_a_native_id_does_not() {
     settle(&handler).await;
 }
 
+/// A cited source released to a reference alone keeps its live row, its digest and length, and its citation,
+/// and a read of it says that its bytes were released; a restore of a backup taken behind the release passes.
+/// A release that only marked the row would leave the 26 bytes on disk, and one that retired the row would
+/// break the citation. The digest is the SHA-256 of the message's text as written here.
+#[tokio::test]
+async fn a_released_source_keeps_its_row_and_its_citation_and_gives_up_its_bytes() {
+    let (handler, dir, project) = capture_handler(citing_config(true), true).await;
+    publish_cited_sources(&handler, &project).await;
+    assert_eq!(
+        capture_quotes(&handler, &CITED_SOURCES[..1], &CITED_QUOTES[..1]).await,
+        "processed"
+    );
+    let cited = captured_decisions(dir.path())["pi-one"].events[0]
+        .1
+        .clone()
+        .unwrap();
+    let store = kernel_store(&handler);
+    // `printf '%s' 'Use port 4321 for staging.' | sha256sum`
+    let handle = ArtifactHandle {
+        digest: "563e2a240608026d44ab9b93057d5928fc9ab84bf6e9565e04532e18f074e416".to_owned(),
+        evidence_id: cited.clone(),
+    };
+    assert_eq!(
+        store.read_artifact(&handle).unwrap(),
+        b"Use port 4321 for staging."
+    );
+    let intent = kernel::CommitIntent {
+        producer: "release-test".into(),
+        operation_key: "release".into(),
+        request_digest: "2".repeat(64),
+        actor: "test".into(),
+        cause: "release".into(),
+    };
+    let released = store
+        .release_artifact_bytes(intent.clone(), &[cited.as_str()])
+        .unwrap();
+    assert_eq!(released.len(), 1);
+    assert_eq!(released[0].digest, handle.digest);
+    assert_eq!((released[0].byte_length, released[0].bytes_freed), (26, 26));
+    assert_eq!(
+        store.read_artifact(&handle).unwrap_err().kind(),
+        kernel::ArtifactErrorKind::BytesReleased
+    );
+    assert_eq!(store.artifact_byte_length(&handle).unwrap(), Some(26));
+    let (class, live): (String, bool) = kernel_db(dir.path())
+        .query_row(
+            "SELECT retention_class,invalidated_commit_seq IS NULL FROM evidence_meta WHERE evidence_id=?1",
+            [&cited],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .unwrap();
+    assert_eq!((class.as_str(), live), ("reference", true));
+    assert_eq!(
+        captured_decisions(dir.path())["pi-one"].events,
+        vec![(
+            crate::memory_capture::CITATION_EVENT_KIND.to_owned(),
+            Some(cited.clone())
+        )]
+    );
+    // A repeat replays the commit and finds no object left to remove.
+    let again = store
+        .release_artifact_bytes(intent, &[cited.as_str()])
+        .unwrap();
+    assert_eq!((again[0].byte_length, again[0].bytes_freed), (26, 0));
+
+    let backups = dir.path().join("backups");
+    std::fs::create_dir_all(&backups).unwrap();
+    std::fs::set_permissions(
+        &backups,
+        <std::fs::Permissions as std::os::unix::fs::PermissionsExt>::from_mode(0o700),
+    )
+    .unwrap();
+    let backup = store
+        .backup(kernel::BackupRequest {
+            destination_directory: backups,
+            deadline: Instant::now() + Duration::from_secs(30),
+            capture_pin_expires_at: None,
+        })
+        .unwrap();
+    assert_eq!(
+        store.restore(&backup.destination_path).unwrap(),
+        backup.captured_commit_seq
+    );
+    assert_eq!(
+        store.read_artifact(&handle).unwrap_err().kind(),
+        kernel::ArtifactErrorKind::BytesReleased
+    );
+}
+
 /// The outside seat h148's measurement of retention classes; it stands on that seat's branch alone.
 #[path = "retention_classes_probe.rs"]
 mod retention_classes_probe;

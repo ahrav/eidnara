@@ -1297,7 +1297,8 @@ struct RequiredArtifact {
 struct StagedContents {
     /// Every artifact the backup's live evidence references. Evidence a purge or
     /// deletion invalidated is excluded, so a backup that carries its own purge
-    /// history is not held to bytes that history removed. Two live rows
+    /// history is not held to bytes that history removed, and a row held as a
+    /// reference alone asks for no object. Two live rows
     /// recording different lengths for one digest appear as two entries, so the
     /// length check refuses the pair.
     required_artifacts: Vec<RequiredArtifact>,
@@ -1313,10 +1314,12 @@ fn staged_contents(path: &Path) -> Result<StagedContents, KernelError> {
     .map_err(|_| KernelError::InvalidRestore)?;
     apply_preclassification_profile(&connection).map_err(|_| KernelError::InvalidRestore)?;
     let mut statement = connection
-        .prepare(
+        .prepare(&format!(
             "SELECT DISTINCT artifact_digest,byte_length FROM evidence_meta
-             WHERE invalidated_commit_seq IS NULL ORDER BY artifact_digest",
-        )
+             WHERE invalidated_commit_seq IS NULL AND retention_class<>'{}'
+             ORDER BY artifact_digest",
+            super::cas::REFERENCE_RETENTION_CLASS
+        ))
         .map_err(|_| KernelError::InvalidRestore)?;
     let required_artifacts = statement
         .query_map([], |row| {
