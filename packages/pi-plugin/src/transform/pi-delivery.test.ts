@@ -11,9 +11,11 @@ import { HostModuleTransport } from "@eidnara/opencode/hooks/context/module-tran
 import { defaultTransformCaptureAdmission } from "@eidnara/opencode/hooks/context/transform-capture";
 import { OVER_LIMIT_NOTICE } from "@eidnara/opencode/hooks/context/transform-session-client";
 import { HALF_CAP_BLOCKS } from "@eidnara/opencode/hooks/context/window-cap";
+import { HostCallError } from "@eidnara/opencode/shared/host-client";
 import {
     KERNEL_UNAVAILABLE_NOTICE,
     KERNEL_UNSUPPORTED_NOTICE,
+    SESSION_STATE_UNSUPPORTED_NOTICE,
 } from "@eidnara/opencode/shared/host-lifecycle/start-notice";
 import * as loggerModule from "@eidnara/opencode/shared/logger";
 
@@ -680,6 +682,36 @@ describe("Pi context handler in compaction-off mode", () => {
             await harness.session.prompt("the store could not be read");
             await harness.session.prompt("and still cannot");
             expect(shown()).toEqual([KERNEL_UNAVAILABLE_NOTICE]);
+        } finally {
+            call.mockRestore();
+        }
+    });
+
+    it("queues one notice for a session whose stored state the daemon does not know, and none for another failure", async () => {
+        writeUserConfig(CHAIN);
+        let code = "transform_failed";
+        const { call } = daemon(() => {
+            throw new HostCallError("terminal", "refused", code);
+        });
+        const shown = (): string[] => {
+            const notices: string[] = [];
+            const ui = { notify: (notice: string) => notices.push(notice) };
+            showPendingStartNotices({ hasUI: true, ui } as never);
+            return notices.filter((notice) => notice.includes("session_state_unsupported"));
+        };
+        try {
+            harness = await createTestAgentSession({
+                cwd: root,
+                extensionFactories: [eidnaraPiExtension],
+            });
+            await harness.session.prompt("the pass fails");
+            expect(shown()).toEqual([]);
+            code = "session_state_unsupported";
+            await harness.session.prompt("the state is refused");
+            await harness.session.prompt("and stays so");
+            expect(shown()).toEqual([SESSION_STATE_UNSUPPORTED_NOTICE]);
+            await harness.session.prompt("once is enough");
+            expect(shown()).toEqual([]);
         } finally {
             call.mockRestore();
         }

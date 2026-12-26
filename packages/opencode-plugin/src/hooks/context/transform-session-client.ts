@@ -10,6 +10,7 @@
 
 import { randomUUID } from "node:crypto";
 
+import { isHostCallError } from "../../shared/host-client";
 import type { KernelStoreRefusal } from "../../shared/host-lifecycle/start-notice";
 import type { PASS_DECLINE_REASONS } from "../../shared/log-facts";
 import { logFact, sessionLog } from "../../shared/logger";
@@ -932,6 +933,8 @@ export type TransformPassOutcome =
           readonly servedLastApplied: boolean;
           /** What Eidnara adds does not fit the model's window. */
           readonly overLimit?: true;
+          /** The daemon's build does not know the session's stored state, and refused the pass for it. */
+          readonly sessionStateUnsupported?: true;
       };
 
 export interface TransformSessionClient {
@@ -2318,6 +2321,9 @@ export function createTransformSessionClient(
                 !source.summarizes &&
                 deliveries.attempted.size === 0
                     ? { overLimit: true as const }
+                    : {}),
+                ...(isHostCallError(error) && error.code === "session_state_unsupported"
+                    ? { sessionStateUnsupported: true as const }
                     : {}),
             };
             finishPass(false);

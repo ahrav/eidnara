@@ -70,7 +70,7 @@ pub use connection_file::{
 };
 #[cfg(feature = "test-support")]
 pub use control::host_status_response_json;
-pub use control::MAX_FAILED_MODELS;
+pub use control::{MAX_FAILED_MODELS, MAX_UNSUPPORTED_SESSIONS};
 pub use frame_channel::DirectWrite;
 pub use handler::{
     BindOutcome, BlockingWorkFailed, CancelSignal, CredentialDifference, CredentialDifferences,

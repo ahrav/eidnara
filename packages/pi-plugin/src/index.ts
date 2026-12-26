@@ -1078,6 +1078,8 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                     warnFailed(sessionId, "notice not shown:", error);
                 }
             }
+            if (outcome?.kind === "declined" && outcome.sessionStateUnsupported)
+                startRefusals.sessionStateUnsupported(sessionId);
             if (result.missing && ctx.hasUI) tellMissingTurns(ctx, result.missing);
             if (!result.messages) return undefined;
             // These messages have no project memory; the notice shows at the turn's end.

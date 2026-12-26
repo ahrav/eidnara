@@ -932,11 +932,24 @@ fn sanitize_context_metrics(
     {
         sanitized_metrics.insert(SUMMARIZER_FAILURES_KEY.to_owned(), failures);
     }
+    if let Some(sessions) = metrics
+        .and_then(|metrics| metrics.get(UNSUPPORTED_SESSIONS_KEY))
+        .filter(|value| {
+            value
+                .as_u64()
+                .is_some_and(|count| count <= MAX_UNSUPPORTED_SESSIONS as u64)
+        })
+    {
+        sanitized_metrics.insert(UNSUPPORTED_SESSIONS_KEY.to_owned(), sessions.clone());
+    }
 }
 
 pub(crate) const SUMMARIZER_FAILURES_KEY: &str = "summarizer_failures";
 /// The most models of one run in `summarizer_failures`.
 pub const MAX_FAILED_MODELS: usize = 4;
+pub(crate) const UNSUPPORTED_SESSIONS_KEY: &str = "session_state_unsupported_sessions";
+/// The most sessions that `session_state_unsupported_sessions` tells apart (`docs/host-wire-protocol.md`, Section 7.6).
+pub const MAX_UNSUPPORTED_SESSIONS: usize = 1024;
 /// The largest place in a chain that every consumer reads exactly, 2^53 - 1.
 const MAX_MODEL_POSITION: u64 = 9_007_199_254_740_991;
 /// The causes that the wire contract names (`docs/host-wire-protocol.md`, `metrics.summarizer_failures`).
@@ -1663,6 +1676,38 @@ mod tests {
             serde_json::from_str(include_str!("../../daemon/assets/summarizer-causes.json"))
                 .unwrap();
         assert_eq!(causes, SUMMARIZER_FAILURE_CAUSES);
+    }
+
+    #[test]
+    fn host_status_keeps_a_count_of_unsupported_sessions_within_its_bound_alone() {
+        let count = |sessions: serde_json::Value| {
+            let report = crate::handler::HealthReport {
+                status: crate::handler::HealthStatus::Ok,
+                detail: None,
+                metrics: Some(serde_json::json!({"components": {"context": {
+                    "status": "ok",
+                    "metrics": {"session_state_unsupported_sessions": sessions},
+                }}})),
+            };
+            let shared_memory = serde_json::json!({"state": "healthy"});
+            let response = host_status_response_json(&report, shared_memory, None);
+            let response: serde_json::Value = serde_json::from_slice(&response).unwrap();
+            response["metrics"]["components"]["context"]["metrics"]
+                .get("session_state_unsupported_sessions")
+                .cloned()
+        };
+        for kept in [0, 1, 1_024] {
+            assert_eq!(count(kept.into()), Some(kept.into()));
+        }
+        for dropped in [
+            1_025.into(),
+            (-1).into(),
+            1.5.into(),
+            "ses-1".into(),
+            serde_json::Value::Null,
+        ] {
+            assert_eq!(count(dropped), None);
+        }
     }
 
     #[test]

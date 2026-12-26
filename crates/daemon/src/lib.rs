@@ -3051,6 +3051,9 @@ pub struct HandlerCore {
     memory_reviewer_acceptance_record: Arc<Mutex<Option<projection_lifecycle::HeldRecord>>>,
     source_health: Mutex<Option<host_runtime::model_execution::source_health::SourceHealthCell>>,
     summarizer_failures: summarizer_failures::SummarizerFailures,
+    /// The sessions whose passes were refused with `session_state_unsupported` since the daemon's start, at most
+    /// [`host_runtime::MAX_UNSUPPORTED_SESSIONS`]. Health reports how many they are and names none.
+    session_state_unsupported: Mutex<HashSet<String>>,
     memory_reviewer_permits: Arc<memory_reviewer::coordinator::InvestigationPermits>,
     /// Where review runs park classifier requests for the harness; the worker and the `memory.review.classify` handlers share it.
     review_classifiers: Arc<memory_reviewer::classifier::ClassifierExchange>,
@@ -4111,6 +4114,7 @@ impl Handler {
             memory_reviewer_acceptance_record: Arc::default(),
             source_health: Mutex::new(None),
             summarizer_failures: Default::default(),
+            session_state_unsupported: Default::default(),
             memory_reviewer_permits: Arc::default(),
             review_classifiers: Arc::default(),
             pending_storage: Mutex::new(None),
@@ -4717,6 +4721,7 @@ impl Handler {
             memory_reviewer_acceptance_record: Arc::default(),
             source_health: Mutex::new(None),
             summarizer_failures: Default::default(),
+            session_state_unsupported: Default::default(),
             memory_reviewer_permits: Arc::default(),
             review_classifiers: Arc::default(),
             pending_storage: Mutex::new(None),
@@ -10724,7 +10729,22 @@ impl HandlerCore {
             .promote_derived(session_id, env.snapshot_generation, accepted);
     }
 
-    fn reject_transform(env: &PassEnv, error: crate::transform::TransformError) -> PreparedOutcome {
+    /// A session beyond the bound is not told apart from the others, so the count stays there.
+    fn count_unsupported_session(&self, session: &str) {
+        let mut told = self
+            .session_state_unsupported
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if told.len() < host_runtime::MAX_UNSUPPORTED_SESSIONS {
+            told.insert(session.to_owned());
+        }
+    }
+
+    fn reject_transform(
+        &self,
+        env: &PassEnv,
+        error: crate::transform::TransformError,
+    ) -> PreparedOutcome {
         // The receipt lands before the reject breadcrumb, as a received pass's did.
         env.receipt.write_now();
         if let transform::TransformError::BoundaryUnknown
@@ -10732,12 +10752,15 @@ impl HandlerCore {
         {
             return window_refusal(&env.parsed, error);
         }
+        if let transform::TransformError::SessionStateUnsupported = error {
+            self.count_unsupported_session(&env.parsed.session_id);
+        }
         let message = error.to_string();
         let _ = env
             .store
             .trace_pass_rejected(&env.parsed.session_id, &message, now_ms());
         PreparedOutcome::Error {
-            code: "transform_failed".to_string(),
+            code: error.code().to_string(),
             message,
         }
     }
@@ -10757,7 +10780,7 @@ impl HandlerCore {
         let first_run_reads = project_docs::take_reads(env.document_reads.as_deref());
         pass.result = self
             .run_transform(env, PassState::Reload, derived.as_ref())
-            .map_err(|error| Self::reject_transform(env, error))?;
+            .map_err(|error| self.reject_transform(env, error))?;
         project_docs::restore_reads(env.document_reads.as_deref(), first_run_reads);
         pass.native_attached = false;
         drop(derived);
@@ -10828,7 +10851,7 @@ impl HandlerCore {
         } = start;
         let result = self
             .run_transform(env, PassState::from(&pass_load), derived.as_ref())
-            .map_err(|error| Self::reject_transform(env, error))?;
+            .map_err(|error| self.reject_transform(env, error))?;
         drop(derived);
         // Dropping the load makes `Reload` the only state a rerun can name.
         drop(pass_load);
@@ -14571,6 +14594,15 @@ impl CompositeComponent for Handler {
         if let Some(failures) = self.summarizer_failures.to_json() {
             metrics.insert("summarizer_failures".to_owned(), failures);
         }
+        let unsupported = self
+            .session_state_unsupported
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .len();
+        metrics.insert(
+            "session_state_unsupported_sessions".to_owned(),
+            unsupported.into(),
+        );
         metrics.insert(
             "epochs".to_owned(),
             json!({
@@ -33981,6 +34013,95 @@ mod tests {
             pass_state_load > 0.0,
             "the bucket wraps the read: {pass_state_load}"
         );
+    }
+
+    fn unsupported_sessions(report: &HealthReport) -> u64 {
+        report.metrics.as_ref().unwrap()["session_state_unsupported_sessions"]
+            .as_u64()
+            .expect("the count")
+    }
+
+    /// Gives the stored frozen set of `ses` one more unit, under `key`, as another build can write one.
+    async fn with_foreign_unit(handler: &Handler, store: &MemoryStore, key: &str) {
+        let served = call_transform(handler, vec![ck("m1", 1, "turn 1")]).await;
+        assert_eq!(served["status"], "ok", "{served}");
+        let mut loaded = store.load("ses").unwrap();
+        let mut unit = loaded.core.frozen_units[0].clone();
+        unit.key = key.to_owned();
+        loaded.core.frozen_units.push(unit);
+        store
+            .commit("ses", loaded.row_version, &loaded.core, &loaded.meta)
+            .unwrap();
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_stored_frozen_set_of_an_unknown_shape_refuses_each_pass_and_counts_its_session_once()
+    {
+        for switched in [false, true] {
+            let (handler, store, _dir, _project) =
+                handler_with_store(Arc::new(ProducerState::default()), default_test_config());
+            with_foreign_unit(&handler, &store, "of-a-newer-build").await;
+            let stored = store.load("ses").unwrap().core;
+            assert_eq!(unsupported_sessions(&handler.health().await), 0);
+            for pass in 1..=2 {
+                let mut body = request(vec![ck("m1", 1, "turn 1"), ck("m2", 2, "turn 2")]);
+                if switched {
+                    body["lineage_switched"] = json!(true);
+                    body["descent_edge_id"] = json!(101);
+                    body["prior_conversation_key"] = json!("prior");
+                    body["prior_epoch"] = json!(0);
+                    body["new_epoch"] = json!(1);
+                    body["constituents"] = json!([["prior", "ses", 1]]);
+                }
+                let (code, _) = error_frame(call_transform_outcome(&handler, body).await);
+                assert_eq!(code, "session_state_unsupported", "switched: {switched}");
+                let after = store.load("ses").unwrap();
+                assert_eq!(after.core, stored, "switched: {switched}");
+                if switched {
+                    assert_eq!(
+                        after.meta.lineage_descent_edge_id, 101,
+                        "the switch is recorded"
+                    );
+                }
+                let trace = store.load_pass_trace("ses").unwrap().unwrap();
+                assert_eq!(trace.reject_count, pass);
+                assert_eq!(unsupported_sessions(&handler.health().await), 1);
+            }
+        }
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_historical_unit_under_compaction_off_stays_transform_failed() {
+        let config = DaemonConfig {
+            compaction_enabled: false,
+            ..default_test_config()
+        };
+        let route_config = config.clone();
+        let (handler, store, _dir, project) =
+            handler_with_store(Arc::new(ProducerState::default()), config);
+        let mut route = binding(project.to_str().unwrap(), "ses");
+        route.config = route_config;
+        handler.bind_route(test_route(7), route);
+        with_foreign_unit(&handler, &store, "strip:m1").await;
+        let body = request(vec![ck("m1", 1, "turn 1")]);
+        let (code, message) = error_frame(call_transform_outcome(&handler, body).await);
+        assert_eq!(code, "transform_failed", "{message}");
+        assert!(message.contains("historical mutation units"), "{message}");
+        for message in ["compaction-off m0 missing", "compaction-off m1 missing"] {
+            let error = transform::TransformError::UnknownShape(message);
+            assert_eq!(error.code(), "transform_failed");
+        }
+        assert_eq!(unsupported_sessions(&handler.health().await), 0);
+    }
+
+    #[tokio::test]
+    async fn the_count_of_unsupported_sessions_stays_at_its_bound() {
+        let handler = Handler::new();
+        for session in 0..1_030 {
+            handler.count_unsupported_session(&format!("ses-{session}"));
+            let count = unsupported_sessions(&handler.health().await);
+            assert_eq!(count, (session + 1).min(1_024));
+        }
     }
 
     /// The durable history_summarizer phase decides `history_summarizer_active` when no live run is

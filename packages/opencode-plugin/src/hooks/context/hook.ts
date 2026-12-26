@@ -18,7 +18,11 @@ import { projectConfigDisabled } from "../../shared/conflict-detector";
 import type { PluginFoldAuthority } from "../../shared/fold-authority-status";
 import { caughtField } from "../../shared/guarded-read";
 import { isHostCallError } from "../../shared/host-client/errors";
-import type { KernelStoreRefusal } from "../../shared/host-lifecycle/start-notice";
+import {
+    KERNEL_NOTICES,
+    type KernelStoreRefusal,
+    SESSION_STATE_UNSUPPORTED_NOTICE,
+} from "../../shared/host-lifecycle/start-notice";
 import { errorFields } from "../../shared/log-facts";
 import { flushLogger, log, logFact, sessionLog } from "../../shared/logger";
 import {
@@ -70,7 +74,7 @@ import { createRustModeTransform } from "./opencode-transform-adapter";
 import { findLastAssistantModelFromOpenCodeDb } from "./read-session-db";
 import { createRefusals } from "./refusals";
 import { SUMMARY_WAIT_NOTICES, type SummaryWait } from "./request-ahead";
-import { showHostToast, showKernelRefusal } from "./send-session-notification";
+import { showHostToast, showLongNotice } from "./send-session-notification";
 import { resolveSessionDirectory, type SessionDirectoryResolver } from "./session-directory";
 import { createSystemPromptHashHandler } from "./system-prompt-hash";
 import type { MessageLike } from "./tag-content-primitives";
@@ -881,8 +885,16 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     const noticeKernelRefusal = (refusal: KernelStoreRefusal): void => {
         if (kernelNoticesShown.has(refusal)) return;
         kernelNoticesShown.add(refusal);
-        void showKernelRefusal(deps.client, refusal).then((shown) => {
+        void showLongNotice(deps.client, KERNEL_NOTICES[refusal]).then((shown) => {
             if (!shown) kernelNoticesShown.delete(refusal);
+        });
+    };
+    const unsupportedStateNoticed = new BoundedSessionMap<true>(MAX_LIVE_USAGE_SESSIONS);
+    const noticeUnsupportedState = (sessionId: string): void => {
+        if (unsupportedStateNoticed.has(sessionId)) return;
+        unsupportedStateNoticed.set(sessionId, true);
+        void showLongNotice(deps.client, SESSION_STATE_UNSUPPORTED_NOTICE).then((shown) => {
+            if (!shown) unsupportedStateNoticed.delete(sessionId);
         });
     };
     const messagesTransform = async (
@@ -899,6 +911,8 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         if (outcome?.kind === "applied" && outcome.kernelStoreRefused)
             noticeKernelRefusal(outcome.kernelStoreRefused);
         if (outcome?.kind === "declined" && outcome.overLimit) noticeOverLimit(sessionId);
+        if (outcome?.kind === "declined" && outcome.sessionStateUnsupported)
+            noticeUnsupportedState(sessionId);
     };
 
     const eventHandler = createEventHandler({
@@ -932,6 +946,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             }
             rustTransform.clearSession(sessionId);
             overLimitNoticed.delete(sessionId);
+            unsupportedStateNoticed.delete(sessionId);
             refusalNoticed.delete(sessionId);
             commandLifetimes.end(sessionId);
             dropWaitingAnswers(sessionId);

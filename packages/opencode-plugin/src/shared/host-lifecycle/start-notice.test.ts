@@ -19,6 +19,8 @@ import {
     KERNEL_UNAVAILABLE_NOTICE,
     KERNEL_UNSUPPORTED_NOTICE,
     managedStartNotice,
+    NAMED_DAEMON_OF_ANOTHER_BUILD_NOTICE,
+    SESSION_STATE_UNSUPPORTED_NOTICE,
     STORAGE_UNAVAILABLE_NOTICE,
 } from "./start-notice";
 
@@ -568,6 +570,27 @@ describe("managed start notice", () => {
         );
         expect(seen[1]).toContain("run `eidnara daemon restart`");
         expect(seen[1]).not.toContain("empty store");
+    });
+
+    it("announces a named daemon of another build once", () => {
+        const announcer = createStartRefusalAnnouncer(() => ({}));
+        const seen: string[] = [];
+        announcer.listen((notice) => seen.push(notice));
+        announcer.foreignDaemon();
+        announcer.foreignDaemon();
+        expect(seen).toEqual([NAMED_DAEMON_OF_ANOTHER_BUILD_NOTICE]);
+        expect(seen[0]).toContain("host.connection_file names is of another build");
+    });
+
+    it("announces a session whose stored state the daemon does not know once for each session", () => {
+        const announcer = createStartRefusalAnnouncer(() => ({}));
+        const seen: string[] = [];
+        announcer.sessionStateUnsupported("a");
+        announcer.listen((notice) => seen.push(notice));
+        for (const session of ["a", "b", "a", "b"]) announcer.sessionStateUnsupported(session);
+        expect(seen).toEqual([SESSION_STATE_UNSUPPORTED_NOTICE, SESSION_STATE_UNSUPPORTED_NOTICE]);
+        expect(seen[0]).toContain("(session_state_unsupported)");
+        expect(seen[0]).toContain("Run that build's daemon, or begin a new session.");
     });
 
     it("announces a Kernel notice beside a start refusal of the same reason, in either order", () => {

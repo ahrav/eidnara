@@ -842,6 +842,8 @@ is outside the shape below, and a consumer reads such an object as absent.
 | `model_chain_digest` | string | the SHA-256, in lowercase hexadecimal, of the chain's model references as one JSON array of strings without spaces. A consumer names a model from the chain that it is configured with only where that chain has this digest |
 | `models` | array | one to four objects, each with exactly `position`, an integer from 1 to 2^53 - 1 that is the model's place in the chain and larger than the one before it, and `cause`, one of the causes of `history_summarizer.model_failures` above |
 
+The `context` component MAY also carry `metrics.session_state_unsupported_sessions`, an unsigned integer beside `storage_state`: the number of distinct sessions of which the daemon has refused a pass with `session_state_unsupported` (Section 7.10.4) since it started. The daemon tells at most 1,024 such sessions apart, so 1,024 means 1,024 or more. The count is held in memory alone and names no session. A value that is not an integer from 0 to 1,024 is dropped, and an absent member means unknown, never zero.
+
 The `model_execution` component MAY also carry a sanitized
 `metrics.aws_credentials` object: the host's cached observation of the
 selected AWS credential source, read from a shared cell with no credential
@@ -3791,9 +3793,10 @@ Errors, each an application `Error` (Section 10.2) with a stable `code` and a hu
 | `route_unbound`, `session_mismatch`, `store_unavailable` | route and store preconditions |
 | `authority_transform_page_in_progress` | an unpaged pass while a page series of its session is applying, another bound route has a live collection, or a different collection is present when the waiting pass activates |
 | `transform_failed` | the pass itself failed; the message names the failure |
+| `session_state_unsupported` | the session's stored frozen set has a shape that this build does not know, as a newer build can write it; the pass is refused and leaves the stored set as it is |
 | `transform_output_too_large` | the reconstructed output would exceed the wire body cap |
 
-A body that fails decoding receives `bad_request` whatever else it carries. A consumer that receives any error code above serves its raw array for that pass.
+A body that fails decoding receives `bad_request` whatever else it carries. A consumer that receives any error code above serves its raw array for that pass, or its last applied output with the messages appended since, where it holds one.
 
 #### 7.10.5 The response and recipe coordinates
 

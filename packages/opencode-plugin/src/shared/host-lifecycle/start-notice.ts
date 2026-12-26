@@ -251,6 +251,7 @@ export function createStartRefusalAnnouncer(
     let foreignDaemonAnnounced = false;
     // Apart from the start's reasons, which are strings of the daemon's.
     const kernelAnnounced = new Set<KernelStoreRefusal>();
+    const sessionsAnnounced = new Set<string>();
     // A listener that throws or rejects costs its notice and nothing else: a rejection nobody catches
     // would end the harness, and a throw would fail the daemon demand that raised the notice.
     const hand = (listener: NonNullable<typeof deliver>, notice: string, logged: string): void => {
@@ -304,6 +305,12 @@ export function createStartRefusalAnnouncer(
             if (kernelAnnounced.has(refusal)) return;
             kernelAnnounced.add(refusal);
             emit(KERNEL_NOTICES[refusal]);
+        },
+        /** Each session is told once, whatever other sessions were. */
+        sessionStateUnsupported(sessionId: string): void {
+            if (sessionsAnnounced.has(sessionId)) return;
+            sessionsAnnounced.add(sessionId);
+            emit(SESSION_STATE_UNSUPPORTED_NOTICE);
         },
         listen(listener: NonNullable<typeof deliver>): void {
             deliver = listener;
