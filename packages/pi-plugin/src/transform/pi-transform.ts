@@ -1,6 +1,11 @@
 import { createHash } from "node:crypto";
 import type { CompactionEntry, SessionEntry } from "@earendil-works/pi-coding-agent";
 import { shownPlainText } from "@eidnara/opencode/config/schema/eidnara";
+import {
+    behindBlock,
+    lacksHistory,
+    summariesSince,
+} from "@eidnara/opencode/hooks/context/history-blocks";
 import type { SummaryWait } from "@eidnara/opencode/hooks/context/request-ahead";
 import {
     defaultTransformCaptureAdmission,
@@ -287,28 +292,6 @@ function withoutMemoryBlock(m0: string): string | undefined {
     return m0.startsWith("<project-memory>\n") ? "" : undefined;
 }
 
-/** What the store keeps of a text on which its scan for secrets gave up. The daemon serves that. */
-const isPlaceholder = (text: string): boolean => /^<REDACTED:\w+>$/.test(text);
-
-/**
- * The place behind the block `tag` that begins at `from` in `text`, and behind the `gap` that follows
- * it: `from` where none begins there, -1 where it does not end. A closing tag counts only where
- * `isNext` takes what stands behind it for what the daemon puts there.
- */
-function behindBlock(
-    text: string,
-    tag: string,
-    from: number,
-    gap: "\n" | "\n\n",
-    isNext: (at: number) => boolean = () => true,
-): number {
-    if (!text.startsWith(`<${tag}>\n`, from)) return from;
-    const close = `\n</${tag}>${gap}`;
-    const end = text.indexOf(close, from);
-    const at = end + close.length;
-    return end < 0 || !isNext(at) ? -1 : at;
-}
-
 /**
  * An m0 text without the `<user-profile>` block, or `undefined` where the block or the documents
  * ahead of it do not end. The wire document gives the block its place: at the start, or right behind
@@ -329,38 +312,12 @@ function withoutProfile(m0: string): string | undefined {
  * when it compacts by itself; the two hold what the user said in other sessions. Where the latest
  * compaction is one that this wrote, a declined pass therefore sends neither. A text that is the
  * memory block alone leaves nothing to write, and `undefined` says that a profile or a memory cannot
- * be told from the rest, or that m0 is a placeholder. Pi would drop the folded turns for that one word.
+ * be told from the rest, or that m0 lacks its history. Pi would drop the folded turns for what is left.
  */
 function historyOf(m0: string): string | undefined {
-    if (isPlaceholder(m0)) return undefined;
+    if (lacksHistory(m0)) return undefined;
     const withoutMemory = withoutMemoryBlock(m0);
     return withoutMemory === undefined ? undefined : withoutProfile(withoutMemory);
-}
-
-/**
- * What an eviction writes of an m1 text, the message behind m0: the summaries that came since m0 was rendered, which the
- * boundary covers as well, and ahead of them what they correct in m0. A changed user profile and the notes, which can
- * follow, are no summary of this session and stay out. The wire document gives each block its place, and one is read at
- * its own alone: a note can hold any text, these tags among it, while the daemon escapes what stands in the two blocks.
- * `undefined` says that summaries can be there that this text does not tell: m1 is a placeholder, or a mask has taken the
- * end of one of the two along. A closing tag in a note is told from the block's own by what follows it, so a note that
- * quotes that as well still passes for the end of a block that has lost its own.
- */
-function summariesSince(m1: string): string | undefined {
-    if (isPlaceholder(m1)) return undefined;
-    const wrapper = "<session-history-since>\n";
-    if (!m1.startsWith(wrapper)) return "";
-    const last = "</session-history-since>";
-    const opens = (tag: string, at: number) => m1.startsWith(`<${tag}>\n`, at);
-    const from = behindBlock(m1, "memory-updates", wrapper.length, "\n", (at) =>
-        opens("new-history_segments", at),
-    );
-    const isBehindSummaries = (at: number) =>
-        opens("new-user-profile", at) || opens("new-notes", at) || m1.slice(at) === last;
-    const end =
-        from < 0 ? -1 : behindBlock(m1, "new-history_segments", from, "\n", isBehindSummaries);
-    if (end < 0) return undefined;
-    return end > from ? `${m1.slice(0, end)}${last}` : "";
 }
 
 /**
@@ -607,6 +564,10 @@ export function createPiTransform(options: PiTransformOptions) {
                 : {}),
             restStart: (index) => behindAnswers(inputs.messages, index),
             idOf: (value) => (value as PiRow).id,
+            textAhead: (value) =>
+                (value as PiRow).id.startsWith(`${PI_RESERVED_ID_PREFIX}synthetic:`)
+                    ? textOf((value as PiRow).message)
+                    : undefined,
             liveWindow: (start, end) => rows(start, end, false),
             contextLimit: () => inputs.contextLimit,
             ...(inputs.routed

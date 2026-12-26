@@ -977,6 +977,69 @@ describe("a request that would pass the model's limit", () => {
         }
     });
 
+    /** The daemon has the summary of the messages up to m8, and no scan could read it. */
+    const unread: Reply = (body) => {
+        const reply = folded(body) as { operations: unknown[] };
+        const value = { id: "eidnara:synthetic:m0", text: "<REDACTED:secret>" };
+        return { ...reply, operations: [{ op: "insert", values: [value] }, reply.operations[1]] };
+    };
+    /** A harness that makes no room by itself behind a refusal. */
+    const stays: Partial<TransformPassSource> = {
+        textAhead: (value) => {
+            const { id, text } = value as { id: string; text: string };
+            return id.startsWith("eidnara:") ? text : undefined;
+        },
+        isRefused: () => false,
+        longestInput: () => LIMIT,
+        measure: () => () => ({ bytes: 1, blocks: 1 }),
+    };
+
+    it("goes out without the history where no scan could read the summary that it made room by", async () => {
+        for (const [summarizer, looks] of [
+            [BUSY, [over]],
+            [IDLE, []],
+        ] as const) {
+            const host = edgeHost(LIMIT - 200);
+            const { send, told, asked } = edge(host, [whole(summarizer), unread], [...looks]);
+            const outcome = await send(stays);
+            expect(outcome).toMatchObject({ kind: "applied", isWithoutHistory: true });
+            expect(host.published.map(ids)).toEqual([FOLDED]);
+            expect(asked()).toEqual(["pass", ...looks.map(() => "look"), AHEAD]);
+            expect(told).toEqual(looks.map(() => "begins"));
+        }
+    });
+
+    it("goes out without it behind the time of the wait as well, once the answer is there", async () => {
+        const host = edgeHost(LIMIT - 200);
+        const wait = { forMs: 50, everyMs: 0, lastMs: 0 };
+        const { send, asked } = edge(host, [whole(BUSY), unread], [over], wait);
+        const outcome = await send({
+            ...stays,
+            isRefused() {
+                const until = performance.now() + 60;
+                while (performance.now() < until);
+                return false;
+            },
+        });
+        expect(outcome).toMatchObject({ kind: "applied", isWithoutHistory: true });
+        expect(host.published.map(ids)).toEqual([FOLDED]);
+        expect(asked()).toEqual(["pass", "look", AHEAD]);
+    });
+
+    it("takes no count for the length of the harness's messages that the daemon's own block brought over the limit", async () => {
+        // The block has 1,000 of the 9,800 counted, and each new thousand is some 700 for sure.
+        for (const [added, kind] of [
+            [1, "declined"],
+            [3, "applied"],
+        ] as const) {
+            const host = edgeHost(LIMIT - 200, added);
+            const { send, asked } = edge(host, [withBlock(IDLE, THOUSAND), unread]);
+            expect([added, (await send(stays)).kind]).toEqual([added, kind]);
+            expect(host.published).toHaveLength(kind === "applied" ? 1 : 0);
+            expect(asked()).toHaveLength(2);
+        }
+    });
+
     it("gives the daemon the count where no run is alive, and waits for the one that it begins by it", async () => {
         const host = edgeHost(LIMIT - 200);
         const { send, told, asked } = edge(
@@ -2244,6 +2307,311 @@ describe("a request that the daemon does not answer", () => {
     });
 });
 
+describe("an answer with a placeholder in the place of the history", () => {
+    const PLACEHOLDER = "<REDACTED:secret>";
+    const ESCAPED = "&lt;REDACTED:secret&gt;";
+    const LIMIT = 1_000;
+    const FIRST = { mid: "m2", sequence: 1 };
+    const AT = { mid: "m4", sequence: 2 };
+    /** The history with the summaries since, in the place of all messages ahead of `boundary`. */
+    const answer =
+        (texts: string[], boundary: { mid: string; sequence: number } | null = AT): Reply =>
+        (body) => {
+            const window = body.native_messages as { id: string }[];
+            const start = Math.max(
+                0,
+                window.findIndex(({ id }) => id === boundary?.mid),
+            );
+            const reply = foldReply(boundary)(body) as { operations: Record<string, unknown>[] };
+            const values = texts.map((text, at) => ({ id: `eidnara:synthetic:m${at}`, text }));
+            reply.operations = [
+                { op: "insert", values },
+                { op: "keep", source: "input", start, count: window.length - start },
+            ];
+            return reply;
+        };
+    const unread = answer([PLACEHOLDER]);
+    /** The same with other members beside it. */
+    const unreadWith =
+        (members: Record<string, unknown>, texts = [PLACEHOLDER]): Reply =>
+        (body) => ({ ...(answer(texts)(body) as Record<string, unknown>), ...members });
+    const gone: Reply = () => {
+        throw new Error("the daemon is gone");
+    };
+    /** What a harness has that makes no room behind a refusal. */
+    const stays = { isRefused: () => false };
+
+    /** A host of messages of 100 tokens each, and the passes that go out for it. */
+    function talk(count: number, answers: Reply[]) {
+        const host = plainHost(count);
+        /** The last one has `last` times the length of the others. */
+        const say = (upTo: number, last = 1): void => {
+            host.values = Array.from({ length: upTo }, (_, at) => ({
+                id: `m${at + 1}`,
+                text: "abcd ".repeat(at === upTo - 1 ? 100 * last : 100),
+            }));
+        };
+        say(count);
+        const { client: moduleClient, calls } = fakeTransport({
+            "transform.boundary": Array.from({ length: 9 }, () => () => ({ anchors: [] })),
+            transform: answers,
+            "transform.ack": Array.from({ length: 9 }, () => () => ({ ok: true })),
+            "transform.nack": Array.from({ length: 9 }, () => () => ({ ok: true })),
+        });
+        const client = createTransformSessionClient({ moduleClient });
+        const admission = new TransformCaptureAdmission();
+        return {
+            say,
+            passes: () => calls.filter(({ method }) => method === "transform").length,
+            /** What the daemon was told of its notes. */
+            receipts: () =>
+                calls.flatMap(({ method, body }) =>
+                    /ack$/.test(method) ? [[method, body.transform_pass_id]] : [],
+                ),
+            sent: () => ids(host.published.at(-1) ?? []),
+            published: () => host.published.length,
+            async send(changes: Partial<TransformPassSource> = {}): Promise<TransformPassOutcome> {
+                const admitted = admission.admit("ses");
+                if (!("lease" in admitted)) throw new Error("admission declined");
+                const outcome = await client.run("ses", admitted.lease, {
+                    ...source(host),
+                    measure: () => () => ({ bytes: 1, blocks: 1 }),
+                    requestTokensAt: () => undefined,
+                    longestInput: () => LIMIT,
+                    textAhead: (value) => {
+                        const { id, text } = value as { id: string; text: string };
+                        return id.startsWith("eidnara:") ? text : undefined;
+                    },
+                    ...stays,
+                    ...changes,
+                });
+                expect(admission.chargedBytes).toBe(0);
+                return outcome;
+            },
+        };
+    }
+
+    it("leaves the array of the harness as it is, and says so of the second one in a row", async () => {
+        const row = (range: string, text: string) => `## ${range} · A title\n${text}`;
+        const unreadRows = [row("1-2", ESCAPED), row("3-3", ESCAPED)].join("\n\n");
+        for (const reply of [
+            unread,
+            answer(["summary", PLACEHOLDER]),
+            answer([`<session-history>\n${unreadRows}\n</session-history>\n\nthe memory`]),
+        ]) {
+            const { send, say, published, passes } = talk(6, [reply, reply]);
+            const declined = { kind: "declined", servedLastApplied: false } as const;
+            expect(await send()).toEqual(declined);
+            say(7);
+            expect(await send()).toEqual({ ...declined, isBareAgain: true });
+            expect(published()).toBe(0);
+            expect(passes()).toBe(2);
+        }
+    });
+
+    it("takes the word for a history in no other place", async () => {
+        const { send, say, published } = talk(6, [
+            // Without a fold every message of the session goes out.
+            answer([PLACEHOLDER], null),
+            // Another program folds the session, so Eidnara's summaries are none that it misses.
+            unreadWith({ history_summarizer: { fired: false, no_fire: "native_authority" } }),
+        ]);
+        for (const count of [6, 7]) {
+            say(count);
+            const outcome = await send();
+            expect(outcome.kind).toBe("applied");
+            expect(outcome).not.toHaveProperty("isWithoutHistory");
+        }
+        expect(published()).toBe(2);
+    });
+
+    it("puts what it served last there, while the model takes that", async () => {
+        const told = answer(["summary"], FIRST);
+        const { send, say, sent, passes } = talk(6, [told, told, unread, unread]);
+        expect((await send()).kind).toBe("applied");
+        say(7);
+        expect((await send()).kind).toBe("applied");
+        say(12);
+        expect(await send()).toEqual({ kind: "declined", servedLastApplied: true });
+        expect(sent().slice(0, 3)).toEqual(["eidnara:synthetic:m0", "m2", "m3"]);
+        say(13);
+        // The request that the model refused is the one with the older summaries.
+        const refused = await send({ isRefused: () => true });
+        expect(refused).toMatchObject({ kind: "applied", isWithoutHistory: true });
+        expect(sent().slice(0, 2)).toEqual(["eidnara:synthetic:m0", "m4"]);
+        expect(passes()).toBe(4);
+    });
+
+    it("goes out without the history where the whole is too long, until it is shorter or the history is back", async () => {
+        const { send, say, sent, passes } = talk(11, [
+            // Another pass would take away the summary of the run that the daemon follows.
+            unreadWith({ history_summarizer: { fired: false, no_fire: "reattaching" } }),
+            ...Array.from({ length: 3 }, () => unread),
+            gone,
+            ...Array.from({ length: 6 }, () => unread),
+            answer(["summary"]),
+            unread,
+        ]);
+        const without = { kind: "applied", isWithoutHistory: true };
+        expect(await send()).toMatchObject(without);
+        expect(sent().slice(0, 2)).toEqual(["eidnara:synthetic:m0", "m4"]);
+        expect(passes()).toBe(1);
+        // Nothing says of the next one that it is too long.
+        say(12);
+        expect(await send({ longestInput: () => undefined })).toMatchObject(without);
+        say(13);
+        expect(await send({ longestInput: () => undefined })).toMatchObject(without);
+        // The harness keeps what comes of its own summary, so that gets the whole, also from a lost daemon.
+        const own = { kind: "declined", servedLastApplied: false };
+        // It has fewer messages, and that says nothing of the next request.
+        say(9);
+        expect(await send({ summarizes: true })).toEqual(own);
+        say(13);
+        expect(await send({ summarizes: true })).toEqual(own);
+        expect(await send({ longestInput: () => undefined })).toMatchObject(without);
+        // Another model takes more.
+        expect(await send({ longestInput: () => 100 * LIMIT })).toEqual(own);
+        expect(await send()).toMatchObject(without);
+        // The user has gone back.
+        say(6);
+        expect((await send()).kind).toBe("declined");
+        say(12);
+        const again = await send({ longestInput: () => undefined });
+        expect(again).toEqual({ ...own, isBareAgain: true });
+        expect(await send()).toMatchObject(without);
+        expect(passes()).toBe(11);
+        say(13);
+        expect(await send()).not.toHaveProperty("isWithoutHistory");
+        say(14);
+        expect(await send({ longestInput: () => undefined })).toEqual({
+            kind: "declined",
+            servedLastApplied: true,
+        });
+    });
+
+    it("keeps the harness's own summary from it also behind a history that came back and did not go out", async () => {
+        const { send, say } = talk(11, [unread, unread, answer(["summary"]), gone]);
+        const longest = { longestInput: () => undefined };
+        expect(await send()).toMatchObject({ isWithoutHistory: true });
+        say(12);
+        expect(await send(longest)).toMatchObject({ isWithoutHistory: true });
+        say(13);
+        const refused = { ...longest, publicationRejection: () => "the array is sealed" };
+        expect((await send(refused)).kind).toBe("declined");
+        // What went out last is still the one with the placeholder.
+        expect(await send({ summarizes: true })).toEqual({
+            kind: "declined",
+            servedLastApplied: false,
+        });
+    });
+
+    it("goes out without it where the model has refused the whole", async () => {
+        const { send, say, passes } = talk(6, [unread, unread]);
+        expect((await send()).kind).toBe("declined");
+        say(7);
+        expect(await send({ isRefused: () => true })).toMatchObject({ isWithoutHistory: true });
+        expect(passes()).toBe(2);
+    });
+
+    it("judges the whole anew for another model, and once the limit of the same one is known", async () => {
+        const without = { kind: "applied", isWithoutHistory: true };
+        const own = { kind: "declined", servedLastApplied: false };
+        for (const [other, isLong] of [
+            [{ askedModel: () => "one/large", longestInput: () => 100 * LIMIT }, false],
+            [{ askedModel: () => "one/large", longestInput: () => undefined }, false],
+            [{ longestInput: () => 100 * LIMIT }, false],
+            [{ longestInput: () => LIMIT }, true],
+            [{}, true],
+        ] as [Partial<TransformPassSource>, boolean][]) {
+            // The refusal alone says of the first one that it is too long.
+            const small = { askedModel: () => "one/small", longestInput: () => undefined };
+            const { send, say, published } = talk(11, [unread, unread, unread, gone, unread]);
+            expect(await send({ ...small, isRefused: () => true })).toMatchObject(without);
+            say(12);
+            expect(await send(small)).toMatchObject(without);
+            say(13);
+            if (isLong) expect(await send({ ...small, ...other })).toMatchObject(without);
+            else expect(await send({ ...small, ...other })).toEqual(own);
+            // What went out without the history stands in for a lost daemon only where that is so still.
+            say(14);
+            expect(await send({ ...small, ...other })).toEqual({
+                kind: "declined",
+                servedLastApplied: isLong,
+                ...(isLong ? { isWithoutHistory: true } : { isBareAgain: true }),
+            });
+            // The first model has not refused the whole since.
+            say(15);
+            const back = await send(small);
+            expect(back).toMatchObject(isLong ? without : { ...own, isBareAgain: true });
+            expect(published()).toBe(isLong ? 5 : 2);
+        }
+    });
+
+    it("measures a conversation anew that was shorter in between, however many messages it has again", async () => {
+        // The shorter one is met by an answer, and by a daemon that is lost.
+        for (const between of [unread, gone]) {
+            const { send, say, published } = talk(8, [unread, between, unread, unread]);
+            say(8, 9);
+            expect(await send()).toMatchObject({ kind: "applied", isWithoutHistory: true });
+            for (const count of [7, 8]) {
+                say(count);
+                const outcome = await send();
+                expect(outcome).toMatchObject({ kind: "declined", servedLastApplied: false });
+            }
+            expect(published()).toBe(1);
+            say(8, 9);
+            expect(await send()).toMatchObject({ kind: "applied", isWithoutHistory: true });
+        }
+    });
+
+    it("leaves what went out last to the harness's own summary where the answer without the history did not go out", async () => {
+        const told = answer(["summary"], FIRST);
+        const { send, say } = talk(6, [told, told, unread, gone]);
+        expect((await send()).kind).toBe("applied");
+        say(7);
+        expect((await send()).kind).toBe("applied");
+        say(8);
+        const refused = {
+            isRefused: () => true,
+            publicationRejection: () => "the array is sealed",
+        };
+        expect((await send(refused)).kind).toBe("declined");
+        expect(await send({ summarizes: true })).toEqual({
+            kind: "declined",
+            servedLastApplied: true,
+        });
+    });
+
+    it("says nothing to the daemon of the notes in a message that the placeholder stands for", async () => {
+        const notes = { note_deliveries: [{ transform_pass_id: "pass-1" }] };
+        const refused = { isRefused: () => true };
+        for (const [texts, changes, receipts] of [
+            [["summary", PLACEHOLDER], refused, []],
+            [["summary", PLACEHOLDER], {}, []],
+            [[PLACEHOLDER, "the notes"], refused, [["transform.ack", "pass-1"]]],
+            [[PLACEHOLDER, "the notes"], {}, [["transform.nack", "pass-1"]]],
+            [["summary", "the notes"], {}, [["transform.ack", "pass-1"]]],
+        ] as [string[], Partial<TransformPassSource>, string[][]][]) {
+            const told = talk(6, [unreadWith(notes, texts)]);
+            await told.send(changes);
+            expect([texts, told.receipts()]).toEqual([texts, receipts]);
+        }
+    });
+
+    it("never goes out so for a summary of the harness, nor where the harness makes room itself", async () => {
+        for (const changes of [
+            { summarizes: true, isRefused: () => true },
+            { isRefused: undefined, failOpen: false },
+            { measure: () => undefined, isRefused: () => true },
+        ]) {
+            const { send, published, passes } = talk(11, [unread]);
+            expect((await send(changes)).kind).toBe("declined");
+            expect(published()).toBe(0);
+            expect(passes()).toBe(1);
+        }
+    });
+});
+
 describe("transform session client over a host longer than the window cap", () => {
     /** A source whose every slot is one CK block. */
     function sizedSource(host: PlainHost): TransformPassSource {
@@ -2479,6 +2847,7 @@ function runtimeSpecifiers(path: string): { static: string[]; dynamic: string[] 
 /** Every module the client reaches at runtime, relative to `src/`; a new edge fails until reviewed. */
 const CLIENT_MODULES = [
     "hooks/context/edit-recipe.ts",
+    "hooks/context/history-blocks.ts",
     "hooks/context/invocation-budget.ts",
     "hooks/context/module-transport.ts",
     "hooks/context/module-wire.ts",

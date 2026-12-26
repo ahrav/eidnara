@@ -723,7 +723,12 @@ secret and is longer than 32 KiB, such as an embedded certificate. So can a quot
 the value then runs on into what follows, the history too. The documents come back when the message passes with them: to
 close the quotation mark or to shorten the value can be enough. A changed file is read at the next composition. The
 daemon's log names the session and the kind of the failure. Where the message cannot be checked without the documents
-either, the model gets one placeholder for all of it, and one that is too long without them too fails as before.
+either, one placeholder stands for all of it, and one that is too long without them too fails as before. If the
+placeholder stands for a history, the harness sends the conversation as it has it, without Eidnara's summaries and
+memory. Pi compacts by itself where that is too long. OpenCode does not where Eidnara folds, so the model gets the
+placeholder and your latest messages there. A notice says so with the first such request, again behind each start of
+OpenCode, and again each time that a fold leaves the model fewer of your messages. In a terminal that shows the session
+it names the prompt from which on the model has them: tell it what it needs from before, or go on in a new session.
 A user config `"project_docs": { "files": [] }` leaves the block out. An existing session gets the frame line at its
 next composition of the session-start message: the start of a new session or a session's next HARD fold. The daemon
 reads `project_docs.files` when a session's route binds, so an edited or emptied list reaches an open session after its

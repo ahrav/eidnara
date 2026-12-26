@@ -55,6 +55,7 @@ export const PASS_DECLINE_REASONS = [
     "daemon_status_unrecognized",
     "boundary_unknown",
     "discovery_declined",
+    "history_unreadable",
 ] as const;
 
 /** The names of the errors that this repository defines, and of those that the runtimes throw. */
