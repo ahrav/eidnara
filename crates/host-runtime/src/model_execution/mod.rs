@@ -50,7 +50,7 @@ pub struct ModelExecutionComponent {
     aws_owner: Option<SourceOwner>,
     /// The same root the backends write crash-ownership records to; `initialize` sweeps it.
     state_root: StateRoot,
-    /// The startup sweep, which outlives an `initialize` that is dropped; `shutdown` joins it. The blocking job holds the tracker's token, so a runtime that shuts down does not end that wait under a running sweep.
+    /// The startup sweep, which outlives an `initialize` that is dropped; `shutdown` joins it once `initialize` has ended. The blocking job holds the tracker's token, so a runtime that shuts down does not end that wait under a running sweep.
     sweeps: tokio_util::task::TaskTracker,
 }
 
@@ -487,7 +487,7 @@ impl CompositeComponent for ModelExecutionComponent {
     }
 
     async fn shutdown(&self) -> Result<(), ShutdownError> {
-        // The host may release the instance lock once this returns, so the sweep of an abandoned `initialize` ends first. The wait has no deadline.
+        // The host may release the instance lock once this returns, so the sweep of an abandoned `initialize` ends first. The wait has no deadline. It covers every sweep because the caller has ended `initialize`; a closed tracker still takes jobs.
         self.sweeps.close();
         self.sweeps.wait().await;
         // One run can leave several residue classes at once; suppressing any of them would hide
