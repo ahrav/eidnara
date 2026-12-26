@@ -558,6 +558,7 @@ it("judges a stream by its last event, and one without a last event by its messa
 
 it("ends a stream that still sends text at the time limit, and its request with it", async () => {
     let request: AbortSignal | undefined;
+    let events = createAssistantMessageEventStream();
     const executor = piMemoryCaptureExecutor({
         modelRegistry: {
             find: () => captureModel,
@@ -568,7 +569,7 @@ it("ends a stream that still sends text at the time limit, and its request with 
                 options: { signal: AbortSignal },
             ) => {
                 request = options.signal;
-                const events = createAssistantMessageEventStream();
+                events = createAssistantMessageEventStream();
                 const message = captureResult("");
                 // Text every 5 ms for a second, and then a whole answer.
                 let left = 200;
@@ -592,6 +593,8 @@ it("ends a stream that still sends text at the time limit, and its request with 
         code: "provider_unavailable",
     });
     expect(request?.aborted).toBe(true);
+    // The text that still comes is not kept: a reader meets the stream's end.
+    expect((await events[Symbol.asyncIterator]().next()).done).toBe(true);
 });
 
 // Pi's context throws from each of its members once its session is replaced or reloaded.
@@ -638,14 +641,18 @@ it("ends an answer at the byte limit, and its request with it, and reports the c
         delta,
         partial: captureResult(""),
     });
-    // The stream stays open: the executor ends it.
+    // The stream stays open and goes on behind the abort: the executor ends it.
+    let open = createAssistantMessageEventStream();
     send = (events) => {
+        open = events;
         for (const delta of ["abc", "de"]) events.push(text(delta));
     };
     await expect(executor(work, new AbortController().signal)).rejects.toMatchObject({
         code: "output_limit",
     });
     expect(request?.aborted).toBe(true);
+    open.push(text("f"));
+    expect((await open[Symbol.asyncIterator]().next()).done).toBe(true);
 
     // An answer of the limit's own size is whole.
     send = (events) => {

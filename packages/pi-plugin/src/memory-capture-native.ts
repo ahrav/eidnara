@@ -230,6 +230,8 @@ export function piMemoryCaptureExecutor(ctx: ExtensionContext): NativeCaptureExe
                               env: auth.env,
                           },
                       );
+            // An extension's stream can go on behind the abort. Ended, it wakes a waiting reader and keeps no later event.
+            controller.signal.addEventListener("abort", () => stream.end(), { once: true });
             const read = async () => {
                 let text = "";
                 let bytes = 0;
