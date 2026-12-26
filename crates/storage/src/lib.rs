@@ -2707,8 +2707,15 @@ mod sqlite_backend {
 
     /// The names a group of [`object_differences`] prints before it counts the rest.
     const PRINTED_NAMES: usize = 4;
-    /// The bytes a printed name keeps.
-    const PRINTED_NAME_BYTES: usize = 64;
+    /// The bytes that a refusal prints of a text that the store holds. A true digest is as long.
+    const PRINTED_BYTES: usize = 64;
+
+    /// `text`, which a refused store holds, as a refusal prints it.
+    fn printed(text: &str) -> String {
+        let mut text = text.replace(char::is_control, "?");
+        text.truncate(text.floor_char_boundary(PRINTED_BYTES));
+        text
+    }
 
     /// What tells the schema of a refused store from this build's baseline, by the objects' names. A name on both
     /// sides stands under "defined otherwise" where its kind, table or SQL differs. The names are the store's own, so
@@ -2731,11 +2738,6 @@ mod sqlite_backend {
             };
             group.push(object.name.as_str());
         }
-        let printed = |name: &&str| {
-            let mut name = name.replace(char::is_control, "?");
-            name.truncate(name.floor_char_boundary(PRINTED_NAME_BYTES));
-            name
-        };
         [
             ("in the store alone", found_alone),
             ("in this build's baseline alone", expected_alone),
@@ -2744,7 +2746,11 @@ mod sqlite_backend {
         .iter()
         .filter(|(_, names)| !names.is_empty())
         .map(|(group, names)| {
-            let listed: Vec<_> = names.iter().take(PRINTED_NAMES).map(printed).collect();
+            let listed: Vec<_> = names
+                .iter()
+                .take(PRINTED_NAMES)
+                .map(|name| printed(name))
+                .collect();
             let more = match names.len().saturating_sub(PRINTED_NAMES) {
                 0 => String::new(),
                 more => format!(" and {more} more"),
@@ -2992,7 +2998,8 @@ mod sqlite_backend {
             match stored {
                 Some(found) if found == self.digest => Ok(FileState::Baseline),
                 Some(found) => Err(StoreError::Baseline(format!(
-                    "format marker {found} does not match the baseline digest {}",
+                    "format marker {} does not match the baseline digest {}",
+                    printed(&found),
                     self.digest
                 ))),
                 None => Err(StoreError::Baseline("format marker row is missing".into())),
@@ -4315,7 +4322,8 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
     }
 
-    /// The causes other than the objects keep their words behind the store's file.
+    /// The causes other than the objects keep their words behind the store's file. The column's check counts a marker's
+    /// characters up to a NUL, so a store can hold a longer one, which is printed as a name is.
     #[test]
     fn a_refusal_for_an_identity_field_names_the_stores_file() {
         for (change, cause) in [
@@ -4332,6 +4340,15 @@ mod tests {
                 format!(
                     "format marker {} does not match the baseline digest {}",
                     "a".repeat(64),
+                    baseline_digest("")
+                ),
+            ),
+            (
+                "UPDATE format_marker SET baseline_sha256 =
+                 char(10) || substr(replace(hex(zeroblob(32)), '0', 'a'), 2) || char(0) || hex(zeroblob(2000));",
+                format!(
+                    "format marker ?{} does not match the baseline digest {}",
+                    "a".repeat(63),
                     baseline_digest("")
                 ),
             ),
