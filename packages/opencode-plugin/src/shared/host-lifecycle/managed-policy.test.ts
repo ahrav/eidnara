@@ -141,9 +141,15 @@ describe("managed authenticated compatibility probe", () => {
         for (const wireDigest of [null, "0".repeat(64), WIRE_DIGEST.toUpperCase()]) {
             const calls: string[] = [];
             const snapshot = await readCompatibilitySnapshot(
-                client({ catalog: [], wireDigest, calls }),
+                client({
+                    catalog: [],
+                    wireDigest,
+                    model: { bedrock_endpoint: "https://gw.corp" },
+                    calls,
+                }),
                 performance.now() + 1_000,
             );
+            expect(snapshot).not.toHaveProperty("bedrock_endpoint");
             expect(verdict(snapshot)).toMatchObject({ ok: false, reason: "incompatible_daemon" });
             expect(snapshot.evaluatedThrough).toBe("daemon");
             expect(calls).toEqual(["host.status"]);

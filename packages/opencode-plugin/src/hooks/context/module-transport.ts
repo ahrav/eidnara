@@ -1477,6 +1477,8 @@ export class HostModuleTransport {
         }
         // The cache key includes credentials so credential rotation invalidates routes, including routes to explicit credential-bearing daemons.
         const credentialSourceVersion = managedCredentialSourceVersion(process.env);
+        // Capturing expectedDaemonId prevents concurrent invalidation from changing the connection fence to no expectation during later awaits.
+        const fence = expectedDaemonId === undefined ? {} : { expectedDaemonId };
         const existing = this.routes.get(routeKey);
         if (
             existing?.generation === generation &&
@@ -1536,7 +1538,7 @@ export class HostModuleTransport {
                 routeOpening.credentialSourceVersion = bindVersion;
                 // The facade gives the connection up behind a try that it wrote and that is never answered.
                 const trying = client.routeOpen(target, identity, {
-                    ...(expectedDaemonId === undefined ? {} : { expectedDaemonId }),
+                    ...fence,
                     sendBy: budget,
                     credentialSource,
                     awsSource: managedAwsSource(process.env),

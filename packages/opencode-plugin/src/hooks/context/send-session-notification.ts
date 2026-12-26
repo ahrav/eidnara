@@ -1,5 +1,6 @@
 import type { PluginContext } from "../../plugin/types";
 import { getErrorMessage } from "../../shared/error-message";
+import { KERNEL_NOTICES, type KernelStoreRefusal } from "../../shared/host-lifecycle/start-notice";
 import { log, sessionLog } from "../../shared/logger";
 import { resolvedSdkError } from "../../shared/model-suggestion-retry";
 import {
@@ -109,8 +110,12 @@ export async function showHostToast(
     }
 }
 
-/** Tells the user what this session goes without. The text is long, so it stays four times OpenCode's default. */
-export function showLongNotice(client: PluginContext["client"], message: string): Promise<boolean> {
+/** Tells the user that this session has no project memory. The text is long, so it stays four times OpenCode's default. */
+export function showKernelRefusal(
+    client: PluginContext["client"],
+    refusal: KernelStoreRefusal,
+): Promise<boolean> {
+    const message = KERNEL_NOTICES[refusal];
     log.error(`[eidnara] ${message}`);
     return showHostToast(client, {
         title: "Eidnara memory",

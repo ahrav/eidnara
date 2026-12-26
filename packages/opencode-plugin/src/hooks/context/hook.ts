@@ -19,7 +19,7 @@ import type { PluginFoldAuthority } from "../../shared/fold-authority-status";
 import { caughtField } from "../../shared/guarded-read";
 import { isHostCallError } from "../../shared/host-client/errors";
 import {
-    KERNEL_NOTICES,
+    type KernelStoreRefusal,
     SESSION_STATE_UNSUPPORTED_NOTICE,
 } from "../../shared/host-lifecycle/start-notice";
 import { errorFields } from "../../shared/log-facts";
@@ -77,7 +77,7 @@ import {
 import { findLastAssistantModelFromOpenCodeDb } from "./read-session-db";
 import { createRefusals } from "./refusals";
 import { isInVain, SUMMARY_WAIT_NOTICES, type SummaryWait } from "./request-ahead";
-import { showHostToast, showLongNotice } from "./send-session-notification";
+import { showHostToast, showKernelRefusal } from "./send-session-notification";
 import { resolveSessionDirectory, type SessionDirectoryResolver } from "./session-directory";
 import { createSystemPromptHashHandler } from "./system-prompt-hash";
 import type { MessageLike } from "./tag-content-primitives";
@@ -811,6 +811,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
 
     const overLimitNoticed = new BoundedSessionMap<true>(MAX_LIVE_USAGE_SESSIONS);
     const bareNoticed = new BoundedSessionMap<true>(MAX_LIVE_USAGE_SESSIONS);
+    const stateNoticed = new BoundedSessionMap<true>(MAX_LIVE_USAGE_SESSIONS);
     const noHistoryNoticed = new BoundedSessionMap<true>(MAX_LIVE_USAGE_SESSIONS);
     const noHistoryNoticedElsewhere = new BoundedSessionMap<true>(MAX_LIVE_USAGE_SESSIONS);
     /** The end of the history at the latest request without it. */
@@ -935,13 +936,14 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         { moduleClient },
     );
 
-    const longNoticesShown = new BoundedSessionMap<true>(MAX_LIVE_USAGE_SESSIONS);
-    /** One toast for each `key` shows `notice`, and one the host refused is sent again at the next call. */
-    const longNoticeOnce = (key: string, notice: string): void => {
-        if (longNoticesShown.has(key)) return;
-        longNoticesShown.set(key, true);
-        void showLongNotice(deps.client, notice).then((shown) => {
-            if (!shown) longNoticesShown.delete(key);
+    const kernelNoticesShown = new Set<KernelStoreRefusal>();
+    /** The output this pass published has no memory, since the daemon did not serve its Kernel store.
+     * One toast for each reason says so, and one the host refused is sent again at the next such pass. */
+    const noticeKernelRefusal = (refusal: KernelStoreRefusal): void => {
+        if (kernelNoticesShown.has(refusal)) return;
+        kernelNoticesShown.add(refusal);
+        void showKernelRefusal(deps.client, refusal).then((shown) => {
+            if (!shown) kernelNoticesShown.delete(refusal);
         });
     };
     const messagesTransform = async (
@@ -955,14 +957,13 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         const outcome = await rustTransform.run(sessionId, output);
         // The session can be deleted while the pass delivers its note receipts.
         if (deletedSessions.has(sessionId)) return;
-        const kernelRefusal = outcome?.kind === "applied" && outcome.kernelStoreRefused;
-        // The output this pass published has no memory.
-        if (kernelRefusal) longNoticeOnce(`kernel ${kernelRefusal}`, KERNEL_NOTICES[kernelRefusal]);
+        if (outcome?.kind === "applied" && outcome.kernelStoreRefused)
+            noticeKernelRefusal(outcome.kernelStoreRefused);
         if (outcome?.kind !== "declined") return;
         if (outcome.overLimit) noticeOnce(overLimitNoticed, sessionId, OVER_LIMIT_NOTICE);
-        if (outcome.sessionStateUnsupported)
-            longNoticeOnce(`state ${sessionId}`, SESSION_STATE_UNSUPPORTED_NOTICE);
         if (outcome.isBareAgain) noticeOnce(bareNoticed, sessionId, BARE_NOTICE);
+        if (outcome.sessionStateUnsupported)
+            noticeOnce(stateNoticed, sessionId, SESSION_STATE_UNSUPPORTED_NOTICE, 20_000);
     };
 
     const eventHandler = createEventHandler({
@@ -996,8 +997,8 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             }
             rustTransform.clearSession(sessionId);
             overLimitNoticed.delete(sessionId);
-            longNoticesShown.delete(`state ${sessionId}`);
             bareNoticed.delete(sessionId);
+            stateNoticed.delete(sessionId);
             noHistoryNoticed.delete(sessionId);
             noHistoryNoticedElsewhere.delete(sessionId);
             noHistoryEnds.delete(sessionId);

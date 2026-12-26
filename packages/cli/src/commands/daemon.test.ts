@@ -750,14 +750,21 @@ describe("daemon command contract", () => {
     });
 
     test("a restart in the place of another build's daemon says that its settings were not read", async () => {
-        for (const reason of ["incompatible_daemon", "healthy"] as const) {
+        for (const [reason, made] of [
+            ["incompatible_daemon", true],
+            ["incompatible_daemon", false],
+            ["healthy", true],
+        ] as const) {
             const h = harness((command) =>
-                result(command, command === "status" ? { ok: reason === "healthy", reason } : {}),
+                result(command, {
+                    ...(command === "status" && { ok: reason === "healthy", reason }),
+                    ...(command === "restart" && !made && { ok: false, reason }),
+                }),
             );
-            expect(await runDaemonCommand(["restart"], h.dependencies)).toBe(0);
+            expect(await runDaemonCommand(["restart"], h.dependencies)).toBe(made ? 0 : 1);
             expect(h.calls).toEqual(["status", "restart"]);
             const told = h.stdout.pop()?.includes("settings were not read");
-            expect(told).toBe(reason === "incompatible_daemon");
+            expect(told).toBe(reason === "incompatible_daemon" && made);
         }
     });
 
