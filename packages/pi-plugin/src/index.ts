@@ -1413,18 +1413,34 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     }
     /**
      * Ahead of a model call, pairs the new user entries and returns the start of their offer, so
-     * that a run that never ends still has its typed text captured. The offer does not wait for
+     * that a run that never ends still has its typed text captured. The daemon extracts in the
+     * order of its queue, so the offer first holds what the next checkpoint would send of the
+     * entries up to the one the pairing last read: those behind the stored leaf, or from the
+     * branch's start where this process holds none. Where the branch no longer holds that leaf or
+     * that last entry, the offer is the new entries alone. The offer does not wait for
      * the daemon; the run's end, a switch and the shutdown await it before they read the branch
      * or close the session's routes, and the checkpoint's receipts then skip the same message.
      */
     function prepareTypedOffer(sessionId: string, ctx: ExtensionContext): (() => void) | undefined {
-        const entries = pairTypedSafely(sessionId, ctx.sessionManager);
-        if (entries.length === 0) return undefined;
+        // The pairing moves this mark past the entries it pairs.
+        const lastRead = typingBySession.get(sessionId)?.readLeaf;
+        const paired = pairTypedSafely(sessionId, ctx.sessionManager);
+        if (paired.length === 0) return undefined;
         try {
             const scope = captureScope(ctx);
             if (!scope) return undefined;
+            const notBefore = Date.now() - CAPTURE_MAX_AGE_MS;
+            const stored = checkpointedLeafBySession.get(sessionId);
+            const { entries } = entriesAfter(sessionId, ctx.sessionManager, stored, notBefore);
+            const switched =
+                stored !== undefined && branchOf(sessionId).indexOf(stored) === undefined;
+            const end = switched ? 0 : entries.findIndex(({ id }) => id === lastRead) + 1;
             // The offer's texts are read now, while this process holds the pairing.
-            const messages = [...piCaptureMessages(entries, { typed: typedFor(sessionId) })];
+            const typed = typedFor(sessionId);
+            const messages = [
+                ...piCaptureMessages(entries.slice(0, end), { notBefore, typed }),
+                ...piCaptureMessages(paired, { typed }),
+            ];
             return () => {
                 const previous = typedOffers.get(sessionId);
                 const offer = (async () => {
