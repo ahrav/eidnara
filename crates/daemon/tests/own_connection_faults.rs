@@ -1203,6 +1203,11 @@ async fn a_cut_at_each_pause_of_a_classify_task() {
     let root = tempfile::tempdir().expect("fixture state root");
     let fixture = FixtureProcess::start_folding_at(root.path().to_path_buf());
     let client = Arc::new(fixture.client().await);
+    // With `H139_TERMINALS` set, that many terminals have a connection, the test's own among them.
+    let mut terminals = Vec::new();
+    for _ in 1..env_count("H139_TERMINALS", 1) {
+        terminals.push(fixture.client().await);
+    }
     let session = "classify-looks";
     let route = fixture
         .open_route(&client, "context", TargetKind::ToolProvider, session)
@@ -1286,6 +1291,7 @@ async fn a_cut_at_each_pause_of_a_classify_task() {
             more_calls_than_attempts.push(look);
         }
     }
+    drop(terminals);
     drop(client);
     fixture.shutdown();
     assert!(
@@ -1958,5 +1964,115 @@ async fn requests_dropped_while_their_routes_open_leave_a_neighbour_its_answer()
     assert!(
         neighbour.is_ok(),
         "requests that were dropped while their routes opened ended the connection under a request that had time left (round {ended_in:?}): it is told {neighbour:?}"
+    );
+}
+
+/// The daemon's runs one behind the other while sixteen terminals have their connections: each
+/// run that finds no connection standing dials the daemon's own, right behind the close of the
+/// run before it. `H139_CHURN_TASKS` (96) classify tasks run one behind the other, and then
+/// tasks begin every 40 to 70 milliseconds, eight for each of eleven periods, so that a task begins around
+/// the end of the one before it. A project has 200 classify attempts a day, and the test stays
+/// under them. The test prints how many reached their model and what the
+/// others were told.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn runs_one_behind_the_other_beside_sixteen_terminals_get_the_connection() {
+    let tasks = env_count("H139_CHURN_TASKS", 96);
+    let root = tempfile::tempdir().expect("fixture state root");
+    let fixture = FixtureProcess::start_folding_at(root.path().to_path_buf());
+    let client = Arc::new(fixture.client().await);
+    let session = "churn-beside-sixteen";
+    let route = fixture
+        .open_route(&client, "context", TargetKind::ToolProvider, session)
+        .await;
+    wait_for_store(&client, route, session).await;
+    seed_memories(&fixture, &client, route, session, 1).await;
+    let generation = module_authority(&client, route, session).await;
+    let mut terminals = Vec::new();
+    for _ in 0..15 {
+        terminals.push(fixture.client().await);
+    }
+    let seventeenth = Client::connect(fixture.connection_file()).await;
+    println!(
+        "CHURN sixteen terminals stand; a seventeenth is told {}",
+        match &seventeenth {
+            Ok(_) => "a connection".to_owned(),
+            Err(error) => format!("{error}"),
+        }
+    );
+    drop(seventeenth);
+    let attempts = |root: &Path| {
+        store_rows(
+            root,
+            "SELECT COUNT(*) FROM memory_classifier_attempts WHERE terminal_kind = 'complete'",
+        )
+        .join("")
+        .parse::<usize>()
+        .unwrap_or(0)
+    };
+    let refused_receipts = |root: &Path| {
+        store_rows(
+            root,
+            "SELECT result_json FROM memory_classifier_receipts WHERE result_json LIKE '%host client%' ORDER BY updated_at_ms",
+        )
+    };
+    let began = Instant::now();
+    for index in 0..tasks {
+        let command = format!("behind-{index}");
+        let _ = run_task(
+            &client,
+            route,
+            session,
+            generation,
+            command,
+            &["test/first"],
+            20_000,
+        )
+        .await;
+    }
+    let one_behind_the_other = attempts(root.path());
+    println!(
+        "CHURN {tasks} tasks one behind the other in {:?}: {one_behind_the_other} reached their model; told otherwise: {:?}",
+        began.elapsed(),
+        refused_receipts(root.path())
+    );
+    let mut overlapping = Vec::new();
+    let mut begun = 0;
+    for period in (40..=70).step_by(3) {
+        for index in 0..8 {
+            begun += 1;
+            let caller = Arc::clone(&client);
+            let command = format!("every-{period}-{index}");
+            overlapping.push(tokio::spawn(async move {
+                run_task(
+                    &caller,
+                    route,
+                    session,
+                    generation,
+                    command,
+                    &["test/first"],
+                    20_000,
+                )
+                .await
+            }));
+            tokio::time::sleep(Duration::from_millis(period)).await;
+        }
+    }
+    for task in overlapping {
+        let _ = task.await;
+    }
+    let all = attempts(root.path());
+    let refused = refused_receipts(root.path());
+    println!(
+        "CHURN {begun} tasks that began every 40 to 70 ms: {} reached their model; told otherwise: {refused:?}; bridge threads {:?}",
+        all - one_behind_the_other,
+        bridge_threads(fixture.pid())
+    );
+    drop(terminals);
+    drop(client);
+    fixture.shutdown();
+    assert_eq!(
+        (one_behind_the_other, all - one_behind_the_other),
+        (tasks, begun),
+        "beside sixteen terminals a run that began behind another one's end got no connection: {refused:?}"
     );
 }
