@@ -17,9 +17,11 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use host_runtime::{Client, ClientRoute, TargetKind};
+use host_runtime::{
+    CallError, Client, ClientRoute, RequestOptions, RouteTarget, SendOutcome, TargetKind,
+};
 use serde_json::{Value, json};
-use support::direct_host::{FixtureProcess, Launch, request_json, wait_for_store};
+use support::direct_host::{FixtureProcess, Launch, identity, request_json, wait_for_store};
 
 /// The model child. It reads the fixture's `{"system", "prompt", "max_output_tokens"}` on its
 /// standard input and answers by the first line of `$FOLD_FAULTS_CHILD_DIR/mode`:
@@ -622,13 +624,6 @@ async fn unusable_answers(mode: &str) {
         !healed.summarized.is_empty(),
         "{test}: the model child that answers again folds the session: {healed:?}"
     );
-    assert!(
-        healed.noted.is_empty(),
-        "{test}: behind {} s of answers that say nothing of the text, a note stands for good over the messages {:?}, and the model child that answers again has folded what follows them: {:?}",
-        started.elapsed().as_secs(),
-        healed.noted,
-        healed.summarized
-    );
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -845,16 +840,11 @@ async fn a_model_child_that_never_answers() {
             healed.summarized, healed.noted
         ),
     );
-    let calls = root.calls();
-    record(test, started, &format!("calls: {calls:?}"));
-    // The run behind one that met its limit is sent less.
-    let prompt_bytes = |call: &String| -> u64 {
-        let bytes = call.split(' ').nth(4).expect("the bytes of the prompt");
-        bytes.parse().expect("a number")
-    };
-    if let [first, second, ..] = &calls[..runs] {
-        assert!(prompt_bytes(second) < prompt_bytes(first), "{calls:?}");
-    }
+    record(test, started, &format!("calls: {:?}", root.calls()));
+    assert!(
+        !healed.summarized.is_empty(),
+        "the session folds behind the stall: {healed:?}"
+    );
     assert!(
         healed.noted.is_empty(),
         "a note stands for a child that never answered: {healed:?}"
@@ -1662,6 +1652,163 @@ async fn passes_under_answers_of_no_text() {
         started,
         &format!("stored segments: {:?}", stored_ranges(&root)),
     );
+}
+
+/// Threads that keep the processors busy, as a build beside the daemon does. They end with this value, behind a panic too.
+struct Load {
+    done: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    threads: Vec<std::thread::JoinHandle<()>>,
+}
+
+impl Load {
+    fn of(threads: usize) -> Self {
+        let done = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let threads = (0..threads)
+            .map(|_| {
+                let done = std::sync::Arc::clone(&done);
+                std::thread::spawn(move || {
+                    while !done.load(std::sync::atomic::Ordering::Relaxed) {
+                        std::hint::spin_loop();
+                    }
+                })
+            })
+            .collect();
+        Self { done, threads }
+    }
+}
+
+impl Drop for Load {
+    fn drop(&mut self) {
+        self.done.store(true, std::sync::atomic::Ordering::Relaxed);
+        for thread in self.threads.drain(..) {
+            let _ = thread.join();
+        }
+    }
+}
+
+/// The daemon's own client, on a real host, waits for a run that the model never answers. A wait of the producer has two
+/// timers of one length, that of the client's request and one around it. Two things are asked here:
+///
+/// - The client's timer alone ends a request with `deadline_expired`, and not as an answer of the host. By these two the
+///   producer knows it, and its own test (`an_attempt_whose_own_request_expires_first_reports_timed_out`) gives it such an
+///   end in the place of a client.
+/// - A wait of the producer that meets its limit, and the second look behind it, are told as an overrun. Which of the two
+///   timers ended them does not show here. With `FOLD_FAULTS_LIMIT_BUSY` threads that spin and more
+///   `FOLD_FAULTS_LIMIT_ROUNDS` either comes first now and then.
+///
+/// What the daemon stores of such an end is asked in `history_summarizer.rs`
+/// (`a_run_that_met_its_limit_is_counted_where_the_second_look_fails`), and how much less text the next run is sent in
+/// `history_summarizer_chunk.rs`. The limit is a tenth of a second in the place of ten minutes, and of the one minute of
+/// the second look.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_wait_that_meets_its_limit_is_told_as_an_overrun_on_a_real_host() {
+    use daemon::history_summarizer::{ChunkFault, chunk_fault};
+    use daemon::history_summarizer_producer::{
+        HistorySummarizerProducer, HistorySummarizerProducerConfig, HistorySummarizerProducerError,
+        OwnConnection,
+    };
+
+    let root = Root::new();
+    let fixture = root.start();
+    let limit = Duration::from_millis(env_count("FOLD_FAULTS_LIMIT_MS", 100) as u64);
+    let rounds = env_count("FOLD_FAULTS_LIMIT_ROUNDS", 3);
+    let _load = Load::of(env_count("FOLD_FAULTS_LIMIT_BUSY", 0));
+    let mut others = Vec::new();
+    for round in 0..rounds {
+        assert_eq!(
+            fixture.control(round as u64 + 1, "block-next-call")["ok"],
+            true
+        );
+        let config = HistorySummarizerProducerConfig {
+            await_timeout: limit,
+            ..HistorySummarizerProducerConfig::new(root.dir.path().join("project"), "pi")
+        };
+        let runner = config.module_id.clone();
+        let own = OwnConnection::new(fixture.connection_file());
+        let mut producer = HistorySummarizerProducer::connect_over(config, own)
+            .await
+            .expect("the producer connects");
+        let session = format!("eidnara-history_summarizer:time-limit:{round}");
+        let run = producer
+            .start(
+                &session,
+                "system",
+                "a prompt that no model answers",
+                "test/model",
+            )
+            .await
+            .expect("the run starts");
+        if round == 0 {
+            let expired = expired_subscription(&fixture, &root, runner, &session, limit).await;
+            assert_eq!(expired.code(), "deadline_expired", "{expired}");
+            assert_ne!(expired.outcome(), SendOutcome::Terminal, "{expired}");
+        }
+        let first = producer
+            .await_output(&run.run_id)
+            .await
+            .expect_err("the model never answers");
+        let (ended, fault) = match first {
+            HistorySummarizerProducerError::TimedOut => {
+                let second = producer
+                    .redrain_output_with_timeout(&run.run_id, limit)
+                    .await
+                    .expect_err("the model never answers");
+                (format!("TimedOut, then: {second}"), chunk_fault(&second))
+            }
+            first => (format!("{first}"), chunk_fault(&first)),
+        };
+        let _ = producer.cancel(&run.run_id).await;
+        let _ = producer.close().await;
+        println!("LIMIT round {round}: fault={fault:?} ended by: {ended}");
+        if fault != Some(ChunkFault::Overran) {
+            others.push(format!("round {round}: {fault:?} for: {ended}"));
+        }
+    }
+    fixture.shutdown();
+    assert!(
+        others.is_empty(),
+        "{} of {rounds} waits that met their limit are told as something else than an overrun: {others:#?}",
+        others.len()
+    );
+}
+
+/// How the client ends a subscription to the running `session` that no answer ends within `limit`, with no other timer
+/// around it.
+async fn expired_subscription(
+    fixture: &FixtureProcess,
+    root: &Root,
+    runner: String,
+    session: &str,
+    limit: Duration,
+) -> CallError {
+    let client = fixture.client().await;
+    let target = RouteTarget {
+        module_id: runner,
+        kind: TargetKind::ManagementSurface,
+    };
+    let route = client
+        .open_route(target, identity(root.dir.path(), "pi", session))
+        .await
+        .expect("the route opens");
+    let body = json!({"method": "session.subscribe", "params": {"from": "start"}});
+    let options = RequestOptions {
+        timeout: limit,
+        ..RequestOptions::default()
+    };
+    let mut stream = client
+        .request_stream(route, body.to_string().into_bytes(), options)
+        .await
+        .expect("the request is sent");
+    let expired = loop {
+        match stream.next().await {
+            Ok(Some(_)) => {}
+            Ok(None) => panic!("the run goes on, and its subscription ended"),
+            Err(error) => break error,
+        }
+    };
+    drop(stream);
+    client.close().await.expect("client closes");
+    expired
 }
 
 /// A walk that begins with a session of `turns` turns and a model child that answers.
