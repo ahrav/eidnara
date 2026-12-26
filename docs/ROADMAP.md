@@ -102,6 +102,16 @@ these hold on `main`:
 
 1. Deliver the campaign rsw-mem1's landed work as pull requests (D15), each with its held-out grades when they stand.
 2. Take the first item of the list below.
+3. The next change that is worth an evaluator's run: a statement keeps the sentence ahead of it that says what it is
+   about. Today "Merge nothing into it after that." reaches a later session without the name of the branch. It changes
+   the extractor's prompt and the words that are stored. It is written on `draft/statement-lead` and lands only where a
+   run beside `main` meets the gate of its entry D28, which stands on that branch.
+
+## Ahead of each release
+
+- No release is tagged unless `packages/e2e-tests/tests/installed-start.test.ts` is green with the built payload. In
+  that test a harness starts the daemon from an install, as it does for a user.
+- The replay of the captured conventions shows no step back (first item of the three below).
 
 ## After the MVP
 
