@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSyn
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { loadPluginConfigDetailed } from "@eidnara/opencode/config";
 import { isCompactionEnabled } from "@eidnara/opencode/config/agent-disable";
 import * as foldAuthority from "@eidnara/opencode/config/fold-authority";
 import { normalizeSummarizerChain } from "@eidnara/opencode/config/fold-authority";
@@ -12,6 +13,8 @@ import {
 } from "@eidnara/opencode/config/schema/eidnara";
 import { memoryAutoCaptureEnabled } from "@eidnara/opencode/shared/memory-capture";
 import { promptSurfaceWireFields } from "@eidnara/opencode/shared/prompt-surface-runtime";
+import { createCountingPi, fakeContext } from "../__tests__/test-utils";
+import eidnaraPiExtension, { __test } from "../index";
 import { piPassFields } from "../transform/pi-pass-inputs";
 import { loadPiConfig, loadPiConfigDetailed } from "./index";
 
@@ -690,10 +693,10 @@ describe("loadPiConfig", () => {
         ]);
         const warnings = result.warnings.join("\n");
         expect(warnings).toContain(
-            '[merged config] "history_summarizer": invalid value (object with keys [model, disable, temperature]) after merging the project config, keeping the user config\'s history_summarizer settings.',
+            '[merged config] "history_summarizer": invalid value (object with 3 keys) after merging the project config, keeping the user config\'s history_summarizer settings.',
         );
         expect(warnings).toContain(
-            '[merged config] "context_researcher": invalid value (object with keys [model, disable, top_p]) after merging the project config, keeping the user config\'s context_researcher settings.',
+            '[merged config] "context_researcher": invalid value (object with 3 keys) after merging the project config, keeping the user config\'s context_researcher settings.',
         );
     });
 
@@ -793,7 +796,7 @@ describe("loadPiConfig", () => {
         expect(result.config.host).toBeUndefined();
         expect(result.recoveredTopLevelKeys).toEqual(["host"]);
         const warnings = result.warnings.join("\n");
-        expect(warnings).toContain('[merged config] "host": invalid value (object with keys [])');
+        expect(warnings).toContain('[merged config] "host": invalid value (object with 0 keys)');
         expect(warnings).not.toContain("Config recovery failed");
     });
 
@@ -1389,6 +1392,261 @@ describe("project-docs parity fixture", () => {
                 name: row.name,
                 files: row.expected_files,
                 warned: row.expected_project_warning ? 1 : 0,
+            });
+        }
+    });
+});
+
+describe("a substituted key or value in a loader's diagnostics", () => {
+    const TOKEN = "{env:EIDNARA_TEST_PI_SUBSTITUTED}";
+    const UNSET = "{env:EIDNARA_TEST_PI_UNSET_TEMPLATE}";
+    const word = ["substituted", "marker", "text"].join("-");
+    const digits = ["31", "337"].join("");
+
+    async function withUserFile<T>(
+        file: { text: string; value: string; project?: string },
+        load: (cwd: string, path: string) => T | Promise<T>,
+    ): Promise<T> {
+        const cwd = makeTempRoot("eidnara-pi-cwd-");
+        const home = makeTempRoot("eidnara-pi-home-");
+        withHome(home);
+        const path = writeUserConfig(home, file.text);
+        writeConfig(join(home, ".config", "eidnara", "value.txt"), file.value);
+        writeConfig(join(home, ".ssh", "note.txt"), file.value);
+        if (file.project !== undefined) writeProjectConfig(cwd, file.project);
+        expect(process.env.EIDNARA_TEST_PI_UNSET_TEMPLATE).toBeUndefined();
+        process.env.EIDNARA_TEST_PI_SUBSTITUTED = file.value;
+        try {
+            return await load(cwd, path);
+        } finally {
+            delete process.env.EIDNARA_TEST_PI_SUBSTITUTED;
+        }
+    }
+
+    const loadPi = (cwd: string) => loadPiConfigDetailed({ cwd });
+
+    const invalidValues = [
+        {
+            name: "withholds object keys because substitution can resolve a secret into a key",
+            text: `{"history_summarizer_timeout_ms": {"${TOKEN}": 1}}`,
+            value: word,
+            withheld: [word],
+            warning: `[merged config] "history_summarizer_timeout_ms": invalid value (object with 1 key), using default 300000.`,
+        },
+        {
+            name: "does not leak a numeric secret substituted outside quotes",
+            text: `{"history_summarizer_timeout_ms": ${TOKEN}}`,
+            value: `-${digits}`,
+            withheld: [digits],
+            warning: `[merged config] "history_summarizer_timeout_ms": invalid value (number, 6 chars), using default 300000.`,
+        },
+        {
+            name: "redacts nested object values to structural shape only",
+            text: `{"history_summarizer_timeout_ms": {"nested": "${TOKEN}", "apiKey": "${TOKEN}"}}`,
+            value: word,
+            withheld: [word, "nested", "apiKey"],
+            warning: `[merged config] "history_summarizer_timeout_ms": invalid value (object with 2 keys), using default 300000.`,
+        },
+        {
+            name: "reports only the length of an invalid number because an unquoted token can resolve to one",
+            text: '{"execute_threshold_percentage": 5}',
+            value: word,
+            withheld: ["number 5"],
+            warning: `[merged config] "execute_threshold_percentage": invalid value (number, 1 char), using default 65.`,
+        },
+    ];
+    for (const { name, withheld, warning, ...file } of invalidValues) {
+        it(name, async () => {
+            const { warnings } = await withUserFile(file, loadPi);
+
+            expect(warnings).toContain(warning);
+            for (const text of withheld) expect(warnings.join("\n")).not.toContain(text);
+        });
+    }
+
+    it("withholds a substituted key, also one that holds a dot, from substitutionFailures[].keyPath", async () => {
+        for (const key of [TOKEN, `v1.${TOKEN}`]) {
+            const result = await withUserFile(
+                { text: `{"command": {"${key}": {"template": "${UNSET}"}}}`, value: word },
+                loadPi,
+            );
+
+            expect(result.substitutionFailures.map(({ keyPath }) => keyPath)).toEqual([
+                "command.<key>.template",
+            ]);
+        }
+    });
+
+    it("withholds substituted ancestor key names from rejected-key warnings", async () => {
+        await withUserFile(
+            { text: `{"command": {"${TOKEN}": {"template": "t", "__proto__": {}}}}`, value: word },
+            (cwd, path) => {
+                expect(loadPi(cwd).warnings).toEqual([
+                    `[user config] ${path}: Ignored unsafe config key "__proto__" at depth 3 (security: prototype-pollution keys are not allowed).`,
+                ]);
+            },
+        );
+    });
+
+    it("reports only the length of a number that is the whole file", async () => {
+        const { warnings } = await withUserFile({ text: TOKEN, value: digits }, loadPi);
+
+        expect(warnings.join("\n")).toContain(
+            "config root must be a JSON object, got number, 5 chars;",
+        );
+    });
+
+    it("binds each failure to its own path, and an advisory counts for the outcome alone", async () => {
+        const advisory = '"prompt": "{file:~/.ssh/note.txt}"';
+        const read = async (text: string, project?: string) => {
+            const result = await withUserFile({ text, value: word, project }, loadPi);
+            return [
+                result.loadOutcome,
+                ...result.substitutionFailures.map(({ keyPath }) => keyPath),
+            ];
+        };
+
+        expect(await read(`{"context_researcher": {${advisory}}}`)).toEqual([
+            "substitution-failure",
+        ]);
+        expect(
+            await read(
+                `{"context_researcher": {${advisory}, "variant": "${UNSET}"}, "history_summarizer": {"variant": "${UNSET}"}}`,
+            ),
+        ).toEqual([
+            "substitution-failure",
+            "context_researcher.variant",
+            "history_summarizer.variant",
+        ]);
+        expect(await read("{}", `{"language": "${UNSET}"}`)).toEqual([
+            "substitution-failure",
+            "<unknown>",
+        ]);
+    });
+
+    // Both loaders print `shown` for the row, so a row that reaches no diagnostic fails.
+    const rows: Array<
+        [name: string, text: string, value: string, shown: string, project?: string]
+    > = [
+        [
+            "an object's key",
+            `{"history_summarizer_timeout_ms": {"${TOKEN}": 1}}`,
+            word,
+            "invalid value (object with 1 key)",
+        ],
+        [
+            "an object's key from a file",
+            '{"history_summarizer_timeout_ms": {"{file:./value.txt}": 1}}',
+            word,
+            "invalid value (object with 1 key)",
+        ],
+        [
+            "a nested key",
+            `{"prompt_surface": {"tool_descriptions": {"${TOKEN}": 1}}}`,
+            word,
+            '"tool_descriptions.<key>"',
+        ],
+        [
+            "a key of a block that the project's file makes invalid",
+            `{"command": {"${TOKEN}": {"template": "t"}}}`,
+            word,
+            '"command": invalid',
+            '{"command": {"review": {"template": 7}}}',
+        ],
+        [
+            "a quoted value",
+            `{"history_summarizer_timeout_ms": "${TOKEN}"}`,
+            word,
+            `invalid value (string, ${word.length} chars)`,
+        ],
+        [
+            "an unquoted number",
+            `{"history_summarizer_timeout_ms": ${TOKEN}}`,
+            digits,
+            "invalid value (number, 5 chars)",
+        ],
+        [
+            "a negative number",
+            `{"history_summarizer_timeout_ms": ${TOKEN}}`,
+            `-${digits}`,
+            "invalid value (number, 6 chars)",
+        ],
+        ["the whole file, a number", TOKEN, digits, "must be a JSON object, got number"],
+        ["the whole file, a string", `"${TOKEN}"`, word, "must be a JSON object, got string"],
+        ["the whole file, no JSON", TOKEN, word, "Invalid JSONC"],
+        [
+            "an ancestor of a rejected key",
+            `{"command": {"${TOKEN}": {"template": "${UNSET}", "__proto__": {}}}}`,
+            word,
+            'Ignored unsafe config key "__proto__" at depth 3',
+        ],
+        [
+            "a key above a failed substitution",
+            `{"command": {"${TOKEN}": {"template": "${UNSET}"}}}`,
+            word,
+            "command.<key>.template",
+        ],
+    ];
+
+    async function noticesOfAStart(cwd: string): Promise<string[]> {
+        const { pi, allHandlers } = createCountingPi();
+        await eidnaraPiExtension(pi);
+        __test.clearPiEidnaraActive();
+        const notices: string[] = [];
+        const ctx = {
+            ...fakeContext("ses-substituted", cwd),
+            ui: { notify: (text: string) => notices.push(text), setStatus: () => undefined },
+        };
+        for (const handler of allHandlers.get("session_start") ?? []) {
+            await handler(...([{ reason: "startup" }, ctx] as never[]));
+        }
+        return notices;
+    }
+
+    it("reaches no warning, admission reason, reported key path or start notice of either plugin", async () => {
+        const loaders = {
+            pi: loadPi,
+            opencode: (cwd: string) => {
+                const { config, ...result } = loadPluginConfigDetailed(cwd);
+                return { ...result, warnings: config.configWarnings ?? [] };
+            },
+        };
+        for (const [name, text, value, shown, project] of rows) {
+            const marker = value.replace(/^-/, "");
+            await withUserFile({ text, value, project }, async (cwd) => {
+                expect(loaders.pi(cwd).substitutionFailures).toEqual(
+                    loaders.opencode(cwd).substitutionFailures,
+                );
+                for (const [loader, load] of Object.entries(loaders)) {
+                    const { warnings, admission, substitutionFailures } = load(cwd);
+                    const reason = admission.status === "unresolved" ? admission.reason : "";
+                    const printed = [
+                        ...warnings,
+                        reason,
+                        ...substitutionFailures.flatMap(({ keyPath, message }) => [
+                            keyPath,
+                            message,
+                        ]),
+                    ].join("\n");
+
+                    expect({
+                        name,
+                        loader,
+                        shown: printed.includes(shown),
+                        holdsTheMarker: printed.includes(marker),
+                    }).toEqual({ name, loader, shown: true, holdsTheMarker: false });
+                }
+                const refused = loadPi(cwd).admission.status === "unresolved";
+                for (const start of ["first", "second"]) {
+                    const notices = (await noticesOfAStart(cwd)).join("\n");
+
+                    expect({
+                        name,
+                        start,
+                        refused: notices.includes("configuration unresolved"),
+                        holdsTheMarker: notices.includes(marker),
+                    }).toEqual({ name, start, refused, holdsTheMarker: false });
+                }
             });
         }
     });

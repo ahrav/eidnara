@@ -29,8 +29,15 @@ import {
     EidnaraConfigSchema,
     parseEidnaraConfig,
 } from "@eidnara/opencode/config/schema/eidnara";
-import { redactConfigIssuePath } from "@eidnara/opencode/config/schema/issue-path";
-import { substituteConfigVariables } from "@eidnara/opencode/config/variable";
+import {
+    describeRejectedKeyPath,
+    redactConfigIssuePath,
+    redactConfigValue,
+} from "@eidnara/opencode/config/schema/issue-path";
+import {
+    type SubstituteFailure,
+    substituteConfigVariables,
+} from "@eidnara/opencode/config/variable";
 import { isPrototypePollutionKey, parseConfigJsonc } from "@eidnara/opencode/shared/jsonc-parser";
 import { setOutputReserveConfig } from "@eidnara/opencode/shared/models-dev-cache";
 import type { PromptSurfaceConfig } from "@eidnara/opencode/shared/prompt-surface";
@@ -69,6 +76,8 @@ interface LoadedConfigFile extends ConfigKeySource {
     scope: "user" | "project";
     config: Record<string, unknown>;
     warnings: string[];
+    /** The `{env:}` and `{file:}` failures among `warnings`; a sensitive-path advisory is not one of them. */
+    substitutionFailures: SubstituteFailure[];
     loadOutcome: LoadOutcome;
     authorityRejections: string[];
 }
@@ -102,7 +111,7 @@ function loadConfigFile(path: string, scope: "user" | "project"): LoadedConfigFi
         const config = parsed;
         const unsafeKeyWarnings = rejectedKeyPaths.map(
             (keyPath) =>
-                `Ignored unsafe config key "${keyPath.join(".")}" (security: prototype-pollution keys are not allowed).`,
+                `Ignored unsafe config key ${describeRejectedKeyPath(keyPath)} (security: prototype-pollution keys are not allowed).`,
         );
         return {
             path,
@@ -113,6 +122,10 @@ function loadConfigFile(path: string, scope: "user" | "project"): LoadedConfigFi
             warnings: [...substituted.warnings, ...unsafeKeyWarnings, ...screen.warnings].map(
                 (warning) => `${path}: ${warning}`,
             ),
+            substitutionFailures: substituted.failures.map((failure) => ({
+                ...failure,
+                message: `${path}: ${failure.message}`,
+            })),
             authorityRejections: [
                 ...refusals,
                 ...screen.rejections,
@@ -138,6 +151,7 @@ function loadConfigFile(path: string, scope: "user" | "project"): LoadedConfigFi
             scope,
             config: {},
             warnings: [warning],
+            substitutionFailures: [],
             authorityRejections: [warning],
             loadOutcome:
                 typeof (error as { code?: unknown }).code === "string"
@@ -145,22 +159,6 @@ function loadConfigFile(path: string, scope: "user" | "project"): LoadedConfigFi
                     : "project-file-parse-error",
         };
     }
-}
-
-function redactConfigValue(value: unknown): string {
-    if (value === undefined) return "<missing>";
-    if (value === null) return "null";
-    if (typeof value === "string") {
-        return `string, ${value.length} char${value.length === 1 ? "" : "s"}`;
-    }
-    if (typeof value === "number") return `number ${value}`;
-    if (typeof value === "boolean") return `boolean ${value}`;
-    if (Array.isArray(value)) return `array, ${value.length} item${value.length === 1 ? "" : "s"}`;
-    if (typeof value === "object") {
-        const keys = Object.keys(value as Record<string, unknown>);
-        return `object with keys [${keys.join(", ")}]`;
-    }
-    return typeof value;
 }
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
@@ -405,45 +403,18 @@ export function loadPiConfig(opts: LoadPiConfigOptions = {}): LoadPiConfigResult
     return { config, registrationPromptSurface, warnings, loadedFromPaths, admission };
 }
 
-function collectEmptyStringPaths(value: unknown, prefix = ""): string[] {
-    if (typeof value === "string") {
-        return value === "" && prefix ? [prefix] : [];
-    }
-    if (Array.isArray(value) || value === null || typeof value !== "object") {
-        return [];
-    }
-
-    const paths: string[] = [];
-    for (const [key, child] of Object.entries(value as Record<string, unknown>)) {
-        const nextPrefix = prefix ? `${prefix}.${key}` : key;
-        paths.push(...collectEmptyStringPaths(child, nextPrefix));
-    }
-    return paths;
-}
-
 function bindSubstitutionFailures(
     loaded: LoadedConfigFile,
 ): Array<{ keyPath: string; source: "user" | "project"; message: string }> {
-    if (loaded.warnings.length === 0 || loaded.loadOutcome !== "substitution-failure") {
-        return [];
-    }
-    const emptyPaths = collectEmptyStringPaths(loaded.config);
-    return loaded.warnings.map((message) => {
-        const matchedPath = emptyPaths.find((path) => {
-            const tail = path.split(".").at(-1) ?? path;
-            return message.includes(path) || message.toLowerCase().includes(tail.toLowerCase());
-        });
-        return {
-            keyPath: matchedPath ?? "<unknown>",
-            source: loaded.scope,
-            message,
-        };
-    });
+    return loaded.substitutionFailures.map(({ message, path }) => ({
+        keyPath: path === undefined ? "<unknown>" : redactConfigIssuePath(path).join("."),
+        source: loaded.scope,
+        message,
+    }));
 }
 
 function combinedOutcome(args: {
     sources: LoadPiConfigResultDetailed["sources"];
-    substitutionFailures: LoadPiConfigResultDetailed["substitutionFailures"];
     recoveredTopLevelKeys: string[];
 }): LoadOutcome {
     const sourceOutcomes = Object.values(args.sources);
@@ -452,7 +423,7 @@ function combinedOutcome(args: {
     if (args.recoveredTopLevelKeys.length > 0 || sourceOutcomes.includes("schema-recovery")) {
         return "schema-recovery";
     }
-    if (args.substitutionFailures.length > 0) return "substitution-failure";
+    if (sourceOutcomes.includes("substitution-failure")) return "substitution-failure";
     return "ok";
 }
 
@@ -570,7 +541,6 @@ export function loadPiConfigDetailed(opts: LoadPiConfigOptions = {}): LoadPiConf
         loadedFromPaths: loadedFiles.map((loaded) => loaded.path),
         loadOutcome: combinedOutcome({
             sources,
-            substitutionFailures,
             recoveredTopLevelKeys,
         }),
         admission,

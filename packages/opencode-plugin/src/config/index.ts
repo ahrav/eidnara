@@ -35,7 +35,11 @@ import {
     UnknownConfigKeyError,
     unknownConfigKeyGroups,
 } from "./schema/eidnara";
-import { redactConfigIssuePath } from "./schema/issue-path";
+import {
+    describeRejectedKeyPath,
+    redactConfigIssuePath,
+    redactConfigValue,
+} from "./schema/issue-path";
 import { type SubstituteFailure, substituteConfigVariables } from "./variable";
 
 export type { ConfigAdmission } from "./fold-authority";
@@ -86,15 +90,6 @@ interface LoadedConfigFileDetailed extends LoadedConfigFile, ConfigKeySource {
      */
     substitutionFailures: SubstituteFailure[];
     authorityRejections: string[];
-}
-
-/**
- * Ancestor key names are withheld because substitution runs on the raw text, so a parent key can
- * carry a resolved secret. The rejected key itself is always one of the fixed prototype-pollution names.
- */
-function describeRejectedKeyPath(path: readonly (string | number)[]): string {
-    const key = String(path.at(-1) ?? "");
-    return path.length > 1 ? `"${key}" at depth ${path.length}` : `"${key}"`;
 }
 
 function failedLoad(
@@ -266,30 +261,6 @@ function deepMergeRawConfig(
         defineOwnConfigValue(result, key, mergedValue);
     }
     return result;
-}
-
-/**
- * Warning rendering never exposes values resolved by `{env:...}` or `{file:...}` substitution.
- *
- * Object keys are withheld because substitution runs on the raw text, so a key can hold a resolved secret as readily as a value.
- * Numbers report only their length: an unquoted token resolves to a JSON number, so a numeric secret reaches the parsed value.
- */
-function redactConfigValue(value: unknown): string {
-    if (value === undefined) return "<missing>";
-    if (value === null) return "null";
-    if (typeof value === "string")
-        return `string, ${value.length} char${value.length === 1 ? "" : "s"}`;
-    if (typeof value === "number") {
-        const rendered = String(value);
-        return `number, ${rendered.length} char${rendered.length === 1 ? "" : "s"}`;
-    }
-    if (typeof value === "boolean") return `boolean ${value}`;
-    if (Array.isArray(value)) return `array, ${value.length} item${value.length === 1 ? "" : "s"}`;
-    if (typeof value === "object") {
-        const count = Object.keys(value as Record<string, unknown>).length;
-        return `object with ${count} key${count === 1 ? "" : "s"}`;
-    }
-    return typeof value;
 }
 
 /** Records a top-level key changed by schema recovery and its triggering Zod issue paths. */
