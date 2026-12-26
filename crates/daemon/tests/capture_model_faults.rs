@@ -111,6 +111,12 @@ async fn dispatch(daemon: &KernelDaemon, end: End) -> (Value, Option<Value>) {
     if work["state"] != "work" {
         return (work, None);
     }
+    let settled = submit(daemon, &work, end).await;
+    (work, Some(settled))
+}
+
+/// Ends `work` of the first session as `end`, and returns the daemon's answer.
+async fn submit(daemon: &KernelDaemon, work: &Value, end: End) -> Value {
     let mut submit =
         json!({"method": "memory.capture.submit", "session_id": SESSION, "lease": work["lease"]});
     match end {
@@ -122,23 +128,33 @@ async fn dispatch(daemon: &KernelDaemon, end: End) -> (Value, Option<Value>) {
         }
         End::Whole => {
             submit["model"] = work["model"].clone();
-            submit["output"] = whole_answer(&work);
+            submit["output"] = whole_answer(work);
         }
     }
-    let settled = daemon.call(submit).await;
-    (work, Some(settled))
+    daemon.call(submit).await
 }
 
-/// The stored rows of the domain `memory` whose text holds `statement`. The statement's record of the domain
-/// `user-statements`, which a capture writes beside its memory, is not counted.
-async fn stored_of(daemon: &KernelDaemon, statement: &str) -> usize {
+/// The text of each stored row of the domain `memory`. The statement's record of the domain `user-statements`, which
+/// a capture writes beside its memory, is left out.
+async fn memories(daemon: &KernelDaemon) -> Vec<String> {
     let read = daemon.read("explicit_search", None, None).await;
     read["rows"]
         .as_array()
         .unwrap_or_else(|| panic!("the read answers rows: {read}"))
         .iter()
-        .filter(|row| row["object"]["domain_id"] == "memory" && row.to_string().contains(statement))
-        .count()
+        .filter(|row| row["object"]["domain_id"] == "memory")
+        .map(|row| {
+            let summary = &row["decision"]["payload"]["summary"];
+            summary.as_str().unwrap().to_owned()
+        })
+        .collect()
+}
+
+/// The stored memories whose whole text is `statement`, as said by the user.
+async fn stored_of(daemon: &KernelDaemon, statement: &str) -> usize {
+    let stated = format!("User stated: {statement}");
+    let memories = memories(daemon).await;
+    memories.iter().filter(|memory| **memory == stated).count()
 }
 
 /// A whole answer for every message of `work`'s prompt, each memory quoting its own message.
@@ -164,14 +180,16 @@ fn whole_answer(work: &Value) -> Value {
 /// `faults` end its first dispatches, each behind the backoff of the one before. A start of the daemon follows every
 /// `starts_every`th model failure, as a user's restart of a product that does not work does, and a start ends a
 /// pause; where a third failure has no start behind it, the clock passes its pause of six hours. Then the model
-/// answers whole, the harness offers the same message once more, and the daemon is started once more.
+/// answers whole in the same run of the daemon: a statement with fewer than nine failures is extracted and stored
+/// once, and one with nine is gone. Behind that, neither the same message offered once more nor one more start of the
+/// daemon brings a request.
 ///
-/// Returns how many sources waited behind each fault, how many stored memories hold the statement, and the trail of
-/// the daemon's answers for a failure.
+/// Returns how many sources the status counts as pending, completed and failed behind each fault, how many stored
+/// memories hold the statement, and the trail of the daemon's answers for a failure.
 async fn waiting_and_stored_behind(
     faults: &[End],
     starts_every: Option<u32>,
-) -> (Vec<i64>, usize, String) {
+) -> (Vec<[i64; 3]>, usize, String) {
     let mut daemon = start(None).await;
     let offered = daemon.call(offer()).await;
     assert_eq!(
@@ -196,7 +214,9 @@ async fn waiting_and_stored_behind(
             work["state"],
             settled.unwrap()["state"],
         ));
-        waiting.push(status(&daemon).await["pending"].as_i64().unwrap());
+        let counts = status(&daemon).await;
+        waiting
+            .push(["pending", "completed", "failed"].map(|count| counts[count].as_i64().unwrap()));
         kernel::test_clock::step(PAST_THE_BACKOFF_MS);
         if !matches!(end, End::Reported("provider_unavailable" | "cancelled")) {
             failures += 1;
@@ -211,22 +231,28 @@ async fn waiting_and_stored_behind(
         "status behind the faults: {}\n",
         status(&daemon).await
     ));
-    // The model answers again.
+    // The model answers again. An open of the store ends a pause, so none lies between.
     let (work, settled) = dispatch(&daemon, End::Whole).await;
     trail.push_str(&format!(
-        "the model answers again: next {}, submit {}\n",
+        "the model answers again: next {}, submit {settled:?}\n",
         work["state"],
-        settled.map_or_else(|| "none".to_owned(), |settled| settled["state"].to_string()),
     ));
+    let count = usize::from(failures < 9);
+    if count == 1 {
+        assert_eq!(work["state"], "work", "{trail}");
+        assert_eq!(settled.unwrap()["state"], "processed", "{trail}");
+    } else {
+        assert_eq!(work["state"], "ready", "{trail}");
+    }
+    assert_eq!(stored_of(&daemon, STATEMENT).await, count, "{trail}");
     // The harness offers the same message again, as it does when its transcript is read again.
     let again = daemon.call(offer()).await;
-    trail.push_str(&format!("the same message offered again: {again}\n"));
-    let (work, _) = dispatch(&daemon, End::Whole).await;
-    trail.push_str(&format!("next behind that offer: {}\n", work["state"]));
+    assert_eq!(again["jobs"], offered["jobs"], "{trail}");
+    assert_eq!(next(&daemon).await["state"], "ready", "{trail}");
     let daemon = start(Some(daemon.shutdown_keeping_data().await)).await;
-    let (work, _) = dispatch(&daemon, End::Whole).await;
-    trail.push_str(&format!("next behind one more start: {}\n", work["state"]));
+    assert_eq!(next(&daemon).await["state"], "ready", "{trail}");
     trail.push_str(&format!("status at the end: {}\n", status(&daemon).await));
+    assert_eq!(memories(&daemon).await.len(), count, "{trail}");
     let count = stored_of(&daemon, STATEMENT).await;
     daemon.shutdown().await;
     (waiting, count, trail)
@@ -241,10 +267,11 @@ async fn stored_behind(faults: &[End], restarts: bool) -> (usize, String) {
 /// Nine failures of the model's own abandon the statement at the ninth and not before, and no later answer stores it.
 async fn nine_failures_abandon_the_statement(end: End, starts_every: Option<u32>) {
     let (waiting, count, trail) = waiting_and_stored_behind(&[end; 9], starts_every).await;
+    let mut expected = [[1, 0, 1]; 9];
+    expected[8] = [0, 0, 1];
     assert_eq!(
-        waiting,
-        [1, 1, 1, 1, 1, 1, 1, 1, 0],
-        "the statement waits behind eight failures and is gone behind the ninth:\n{trail}"
+        waiting, expected,
+        "the statement waits behind eight failures and is abandoned, not completed, by the ninth:\n{trail}"
     );
     assert_eq!(
         count, 0,
@@ -370,9 +397,27 @@ async fn offer_second(daemon: &KernelDaemon, route: RouteHandle) {
     );
 }
 
+/// The daemon's reading of the wall clock, the test's steps included, in Unix milliseconds.
+fn now() -> i64 {
+    let since_epoch = std::time::UNIX_EPOCH.elapsed().unwrap();
+    i64::try_from(since_epoch.as_millis()).unwrap() + kernel::wall_clock_step_ms()
+}
+
+/// The sources that wait for extraction and are ripe at `at`, oldest first, as their message, dispatches and failures.
+fn ripe(daemon: &KernelDaemon, at: i64) -> Vec<(String, u32, u32)> {
+    let store = daemon.memory_store().unwrap();
+    let jobs = store.pending_memory_captures(&daemon.project_digest(), "pi", at);
+    jobs.unwrap()
+        .into_iter()
+        .map(|job| (job.message_id, job.attempts, job.failures))
+        .collect()
+}
+
 /// The first session's eight calls reach no provider and its ninth answer is cut, each for a batch that holds the
-/// second session's statement as well. Once the model answers, the second session drains the queue, and each
-/// statement is stored once.
+/// second session's statement as well. While a call is out, the second session gets no work, though both sources are
+/// past the delay of that dispatch. Each end doubles the wait, up to 128 s, and the one cut answer counts against both
+/// sources. Once the model answers, the second session drains the queue, one source a request as behind any one
+/// failure, and each statement is stored once.
 #[tokio::test]
 async fn a_second_sessions_statement_outlives_the_first_sessions_outage_and_its_cut_answer() {
     if ran_in_a_child(
@@ -384,39 +429,53 @@ async fn a_second_sessions_statement_outlives_the_first_sessions_outage_and_its_
     let second = bind_second(&daemon).await;
     daemon.call(offer()).await;
     offer_second(&daemon, second).await;
+    let next_second =
+        json!({"method": "memory.capture.next", "session_id": SECOND, "model": MODEL});
     for call in 1..=9 {
-        let end = if call < 9 {
-            "provider_unavailable"
+        let (end, failures) = if call < 9 {
+            ("provider_unavailable", 0)
         } else {
-            "model_failed"
+            ("model_failed", 1)
         };
-        let (work, _) = dispatch(&daemon, End::Reported(end)).await;
+        let work = next(&daemon).await;
         assert_eq!(work["state"], "work", "call {call}: {work}");
         let prompt = work["prompt"].as_str().unwrap();
         assert!(
             prompt.contains(STATEMENT) && prompt.contains(SECOND_STATEMENT),
             "call {call} holds both statements"
         );
-        if call == 8 {
-            // Calls that record no failure still double the wait, here to its longest, 128 s.
-            kernel::test_clock::step(120_000);
-            assert_eq!(next(&daemon).await["state"], "pending");
-        }
+        // The lease runs on monotonic time, which no step moves.
+        kernel::test_clock::step(PAST_THE_BACKOFF_MS);
+        assert_eq!(ripe(&daemon, now()).len(), 2);
+        let waiting = daemon.call_on(second, next_second.clone()).await;
+        assert_eq!(waiting["state"], "pending", "call {call} is out: {waiting}");
+
+        let before = now();
+        submit(&daemon, &work, End::Reported(end)).await;
+        let after = now();
+        let delay = 1_000 << (call - 1).min(7);
+        assert_eq!(ripe(&daemon, before + delay - 1), [], "behind call {call}");
+        assert_eq!(
+            ripe(&daemon, after + delay),
+            [
+                ("typed-1".to_owned(), call, failures),
+                ("typed-2".to_owned(), call, failures)
+            ]
+        );
         kernel::test_clock::step(PAST_THE_BACKOFF_MS);
     }
-    let mut calls = 0;
-    loop {
-        let work = daemon
-            .call_on(
-                second,
-                json!({"method": "memory.capture.next", "session_id": SECOND, "model": MODEL}),
-            )
-            .await;
-        if work["state"] != "work" {
-            assert_eq!(work["state"], "ready", "{work}");
-            break;
-        }
-        calls += 1;
+    for (own, other) in [
+        (STATEMENT, SECOND_STATEMENT),
+        (SECOND_STATEMENT, STATEMENT),
+    ] {
+        let work = daemon.call_on(second, next_second.clone()).await;
+        assert_eq!(work["state"], "work", "{work}");
+        let prompt: Value = serde_json::from_str(work["prompt"].as_str().unwrap()).unwrap();
+        let messages = prompt["messages"].to_string();
+        assert!(
+            messages.contains(own) && !messages.contains(other),
+            "{messages}"
+        );
         let settled = daemon
             .call_on(
                 second,
@@ -425,15 +484,11 @@ async fn a_second_sessions_statement_outlives_the_first_sessions_outage_and_its_
             )
             .await;
         assert_eq!(settled["state"], "processed", "{settled}");
+        assert_eq!(stored_of(&daemon, own).await, 1);
     }
-    assert_eq!(
-        (
-            stored_of(&daemon, STATEMENT).await,
-            stored_of(&daemon, SECOND_STATEMENT).await
-        ),
-        (1, 1),
-        "each statement is stored once behind {calls} calls of the second session"
-    );
+    let drained = daemon.call_on(second, next_second).await;
+    assert_eq!(drained["state"], "ready", "{drained}");
+    assert_eq!(memories(&daemon).await.len(), 2);
     daemon.shutdown().await;
 }
 
