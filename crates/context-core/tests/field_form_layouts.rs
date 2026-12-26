@@ -8,9 +8,15 @@
 //!
 //! The method is a model checker's bounded search and a compiler's grammar-based generation of
 //! inputs. The grammar is small: a name, a colon, a value bare or in quotes, and what follows
-//! it; that sentence as a string of a record or as a member's name with a scalar behind it; a
+//! it; that sentence as a string of a record, as a member's name with a scalar behind it, or
+//! split into a member's name (the field's name and its colon) and the member's string; a
 //! record of up to three members; five placements and five styles. It is enumerated whole, and
 //! each class of failure is reported with its count and its shortest text.
+//!
+//! The planted value is one a service issues, twelve characters of both cases and digits
+//! (`FIELD_LAYOUTS_VALUE_BYTES` sets another length). With `FIELD_LAYOUTS_VALUE=chosen` it is
+//! one a person chooses, seven characters with a symbol, which holds no run that the field
+//! form takes mid-line: the form reads it where it ends its line.
 //!
 //! No literal of this file is a credential: the two values are made at run time.
 
@@ -25,9 +31,8 @@ const UPPER: &str = "ABCDEFGHJKLMNPQRSTUVWXYZ";
 const LOWER: &str = "abcdefghijkmnopqrstuvwxyz";
 const DIGITS: &str = "23456789";
 
-/// A value of the kind a service issues: upper-case, lower-case and digit in turn.
-fn generated(mut seed: u64, len: usize) -> String {
-    let alphabets = [UPPER, LOWER, DIGITS];
+/// A value made at run time, its characters drawn from `alphabets` in turn.
+fn generated(mut seed: u64, len: usize, alphabets: &[&str]) -> String {
     (0..len)
         .map(|at| {
             seed = seed
@@ -84,6 +89,9 @@ const FIELD: u8 = 100;
 /// `FIELD_NAME + n`: the field's sentence as a member's name, with `SCALARS[n]` behind its colon.
 const FIELD_NAME: u8 = 101;
 const SCALARS: [&str; 4] = ["1", "true", "false", "null"];
+/// The sentence split over a member: the field's name and its colon end the member's name, and
+/// the value begins the member's string.
+const FIELD_SPLIT: u8 = FIELD_NAME + SCALARS.len() as u8;
 const NONE: u8 = 255;
 
 // Where the record stands: by itself, as a member of an outer record, serialized once into a
@@ -113,7 +121,7 @@ struct Spec {
 }
 
 impl Spec {
-    /// `NONE`, `FIELD`, or `FIELD_NAME + n`: how the record holds the field's sentence.
+    /// `NONE`, `FIELD`, `FIELD_NAME + n`, or `FIELD_SPLIT`: how the record holds the sentence.
     fn role(self) -> u8 {
         self.members
             .into_iter()
@@ -134,10 +142,35 @@ enum Doc {
         name: String,
         scalar: &'static str,
     },
+    /// A member of an object whose name ends in the field's name and its colon and whose
+    /// string begins with the value.
+    Split {
+        name: String,
+        value: String,
+    },
     Object(Vec<Doc>),
     Array(Vec<Doc>),
     /// A record written into a string of its own.
     Serialized(Box<Doc>),
+}
+
+/// The sentence in two parts: its lead, name and separator, and the value with its tail.
+fn field_parts(field: Field, value: &str) -> (String, String) {
+    let head = [
+        LEADS[field.lead as usize],
+        NAMES[field.name as usize],
+        SEPS[field.sep as usize],
+    ]
+    .concat();
+    let tail = TAILS[field.tail as usize];
+    let value = match WRAPS[field.wrap as usize] {
+        "single" => format!("'{value}'{tail}"),
+        "double" => format!("\"{value}\"{tail}"),
+        "backquote" => format!("`{value}`{tail}"),
+        "paren" => format!("({value}){tail}"),
+        _ => format!("{value}{tail}"),
+    };
+    (head, value)
 }
 
 fn field_text(field: Field, value: &str) -> String {
@@ -146,14 +179,12 @@ fn field_text(field: Field, value: &str) -> String {
     let sep = SEPS[field.sep as usize];
     let tail = TAILS[field.tail as usize];
     match WRAPS[field.wrap as usize] {
-        "bare" => format!("{lead}{name}{sep}{value}{tail}"),
-        "single" => format!("{lead}{name}{sep}'{value}'{tail}"),
-        "double" => format!("{lead}{name}{sep}\"{value}\"{tail}"),
-        "backquote" => format!("{lead}{name}{sep}`{value}`{tail}"),
-        "paren" => format!("{lead}{name}{sep}({value}){tail}"),
         "sentence-double" => format!("{lead}\"{name}{sep}{value}\"{tail}"),
         "sentence-single" => format!("{lead}'{name}{sep}{value}'{tail}"),
-        other => unreachable!("{other}"),
+        _ => {
+            let (head, value) = field_parts(field, value);
+            head + &value
+        }
     }
 }
 
@@ -172,6 +203,10 @@ fn document(spec: Spec, planted: &str, second: &str) -> Doc {
                 raw: second.to_owned(),
                 planted: true,
             },
+            FIELD_SPLIT => {
+                let (name, value) = field_parts(spec.field, planted);
+                Doc::Split { name, value }
+            }
             named if named >= FIELD_NAME => Doc::Named {
                 name: field_text(spec.field, planted),
                 scalar: SCALARS[(named - FIELD_NAME) as usize],
@@ -225,6 +260,12 @@ fn render(doc: &Doc, style: u8, out: &mut String) {
                 out.push_str(between);
             }
             match member {
+                Doc::Split { name, value } => {
+                    out.push_str(&quoted(name));
+                    out.push_str(colon);
+                    out.push_str(&quoted(value));
+                    continue;
+                }
                 Doc::Named { name, scalar } => {
                     out.push_str(&quoted(name));
                     out.push_str(colon);
@@ -245,7 +286,9 @@ fn render(doc: &Doc, style: u8, out: &mut String) {
     match doc {
         Doc::Text { raw, .. } => out.push_str(&quoted(raw)),
         Doc::Number => out.push('1'),
-        Doc::Named { .. } => unreachable!("a named member stands in an object"),
+        Doc::Named { .. } | Doc::Split { .. } => {
+            unreachable!("a named member stands in an object")
+        }
         Doc::Object(members) => list(members, ['{', '}'], true, out),
         Doc::Array(members) => list(members, ['[', ']'], false, out),
         Doc::Serialized(inner) => {
@@ -351,6 +394,11 @@ fn doc_faults(doc: &Doc, got: &Value, values: [&str; 2]) -> u8 {
                             _ => RESHAPED,
                         }
                     }
+                    // The name holds no planted value, so the output bears it as written.
+                    Doc::Split { name, value } => match got.get(name.as_str()) {
+                        Some(Value::String(got)) => text_faults(value, true, got, values),
+                        _ => RESHAPED,
+                    },
                     member => got
                         .get(KEYS[at])
                         .map_or(RESHAPED, |got| doc_faults(member, got, values)),
@@ -395,9 +443,11 @@ fn run(spec: Spec, values: [&str; 2]) -> (String, String, u8) {
     };
     if spec.role() != NONE {
         let planted = values[0];
+        let window = planted.len().min(8);
         if output.contains(planted) {
             faults |= IN_CLEAR;
-        } else if (0..=planted.len() - 8).any(|at| output.contains(&planted[at..at + 8])) {
+        } else if (0..=planted.len() - window).any(|at| output.contains(&planted[at..at + window]))
+        {
             faults |= IN_PART;
         }
     }
@@ -426,7 +476,7 @@ fn specs(whole: bool) -> Vec<Spec> {
         }
     }
     let options: Vec<u8> = (0..BYSTANDERS.len() as u8)
-        .chain(FIELD..FIELD_NAME + SCALARS.len() as u8)
+        .chain(FIELD..=FIELD_SPLIT)
         .collect();
     let mut specs = Vec::new();
     for count in 1..=most_members {
@@ -450,6 +500,12 @@ fn specs(whole: bool) -> Vec<Spec> {
             let no_field = [fields[0]];
             let these: &[Field] = if sentences == 1 { &fields } else { &no_field };
             for &field in these {
+                // A sentence in quotes of its own is one string and is not split.
+                if members.contains(&FIELD_SPLIT)
+                    && WRAPS[field.wrap as usize].starts_with("sentence")
+                {
+                    continue;
+                }
                 let spec = |place, array, style| Spec {
                     place,
                     array,
@@ -566,7 +622,12 @@ fn census(specs: &[Spec]) -> Tally {
         .ok()
         .and_then(|bytes| bytes.parse().ok())
         .unwrap_or(12);
-    let (planted, second) = (generated(1, length), generated(2, length));
+    let issued = [UPPER, LOWER, DIGITS];
+    let planted = match std::env::var("FIELD_LAYOUTS_VALUE").as_deref() {
+        Ok("chosen") => generated(3, 7, &[UPPER, LOWER, DIGITS, "!", LOWER, LOWER, DIGITS]),
+        _ => generated(1, length, &issued),
+    };
+    let second = generated(2, length, &issued);
     assert!(!planted.contains(&second) && !second.contains(&planted));
     let values = [planted.as_str(), second.as_str()];
     let next = AtomicUsize::new(0);
@@ -601,6 +662,7 @@ fn role_name(role: u8) -> String {
     match role {
         NONE => "-".to_owned(),
         FIELD => "string".to_owned(),
+        FIELD_SPLIT => "split".to_owned(),
         named => format!("name:{}", SCALARS[(named - FIELD_NAME) as usize]),
     }
 }
@@ -679,6 +741,8 @@ fn summary(tally: &Tally, seconds: f64) -> String {
 /// value is replaced where it is bare or in quotes, and no record loses a quote or a member.
 /// A clause that takes a quoted section with the closing quote of the string around it, or
 /// that lets an apostrophe behind a quoted name run over the members of a record, fails here.
+/// A sentence split over a member's name and its string is held to wholeness alone: the form
+/// may leave a value that two quotes part from its name.
 #[test]
 fn a_value_that_words_follow_is_replaced_and_its_record_stays_whole() {
     let specs: Vec<Spec> = specs(false)
@@ -692,15 +756,16 @@ fn a_value_that_words_follow_is_replaced_and_its_record_stays_whole() {
     let started = Instant::now();
     let tally = census(&specs);
     println!("{}", summary(&tally, started.elapsed().as_secs_f64()));
-    let replaced = |wrap: u8| !matches!(WRAPS[wrap as usize], "backquote" | "paren");
-    let failing = tally
-        .classes
-        .keys()
-        .any(|class| class.faults & F4 != 0 || (class.faults & F1 != 0 && replaced(class.wrap)));
+    let replaced = |class: &Class| {
+        class.role != FIELD_SPLIT && !matches!(WRAPS[class.wrap as usize], "backquote" | "paren")
+    };
+    let fails =
+        |class: &Class| class.faults & F4 != 0 || (class.faults & F1 != 0 && replaced(class));
+    let failing = tally.classes.keys().any(fails);
     let lines: String = report(&tally)
         .lines()
         .filter(|line| !line.starts_with("coarse\tnone\t") && !line.contains("\tbackquote\t"))
-        .filter(|line| !line.contains("\tparen\t"))
+        .filter(|line| !line.contains("\tparen\t") && !line.contains("\tsplit\t"))
         .take(12)
         .map(|line| format!("{line}\n"))
         .collect();
