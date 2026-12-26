@@ -1364,7 +1364,7 @@ async fn thirty_two_statements_behind_an_outage_cost_six_requests_at_the_most() 
         return;
     }
     let mut costly = Vec::new();
-    for outage in [0, 2, 4, 12] {
+    for outage in [0, 2, 4, 12, 100] {
         let (requests, sizes) = requests_behind_an_outage(outage).await;
         println!(
             "behind {outage} requests with no answer: {requests} requests of {sizes:?} statements"
