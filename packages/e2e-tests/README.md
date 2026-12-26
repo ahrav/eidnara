@@ -92,6 +92,7 @@ window shows itself only in a walk that fills one.
 | the same in Pi, which writes down each time what the user leaves | 500 | 90 percent |
 | the same in Pi, with a night behind the first turn of the return | 500 | 90 percent |
 | the same in Pi with a smaller model, back by it and by the larger one (2) | 500 | 90 percent |
+| edit and back in Pi, behind a compaction by an earlier build | 500 | 90 percent |
 | edit or return while a summary is under way, in OpenCode (2) | 501 | 86 percent |
 
 A number in brackets says how many walks a line stands for. A new walk gets its line here,

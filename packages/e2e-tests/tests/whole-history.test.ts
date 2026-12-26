@@ -8,6 +8,7 @@ import {
     body,
     buildBinaries,
     COVERED,
+    compactAsEarlierBuild,
     pluginModules,
     segmentRanges,
     startFixture as startSeededFixture,
@@ -500,7 +501,9 @@ async function piTalk(
         hasSmaller = false,
     }: { met?: number; settings?: Json; isFull?: boolean; hasSmaller?: boolean } = {},
 ) {
-    const text = (n: number) => textFor(n, isFull ? 200 : 0);
+    /** The prompts of some 10,000 tokens. */
+    const long = new Set<number>();
+    const text = (n: number) => textFor(n, isFull ? (long.has(n) ? 10_000 : 200) : 0);
     const { agent, extension } = await pluginModules();
     const project = join(root, session);
     const configHome = join(root, `${session}-config`);
@@ -672,12 +675,13 @@ async function piTalk(
         },
         length: () => newest,
         /** One turn: a prompt and what the model does with it. Each of its requests is looked at. */
-        async turn(): Promise<void> {
+        async turn(isLong = false): Promise<void> {
             const running = harness as PiSession;
             // A summary of the fixture repeats its messages. Of long ones the history budget leaves the oldest out.
             if (isFull) await stack.scriptCases(Array.from({ length: 8 }, () => "filler:1"));
             conversation(await stored());
             const first = newest + 1;
+            if (isLong) long.add(first);
             newest += shape === "tools" ? 5 : 2;
             const calls = shape === "tools" && !hasMoved;
             const answers = calls ? [first + 1, first + 4] : [newest];
@@ -757,6 +761,45 @@ async function piTalk(
             const written = lines.map((line) => JSON.parse(line) as Json);
             change(written);
             writeFileSync(file, written.map((entry) => `${JSON.stringify(entry)}\n`).join(""));
+        },
+        /**
+         * Goes on until Pi has compacted through summaries that came since the history was last written anew, and opens the
+         * session as an earlier build would have left it there. Returns the messages that Pi's row tells no more. The last
+         * one under these summaries is not among them, since Pi keeps from there on.
+         */
+        async leftByEarlierBuild(): Promise<number[]> {
+            const newestRow = () =>
+                entries
+                    .getBranch()
+                    .filter(({ type }) => type === "compaction")
+                    .at(-1);
+            const hasSince = () => newestRow()?.summary?.includes("<session-history-since>");
+            for (let turns = 0; !hasSince(); turns += 1) {
+                if (turns === 60) throw new Error("Pi compacted through no newer summary");
+                await talk.turn();
+                // Pi compacts behind the turn, once it is idle.
+                for (const end = Date.now() + 500; !hasSince() && Date.now() < end; )
+                    await Bun.sleep(10);
+            }
+            const { id } = newestRow() as { id: string };
+            const tells = async (): Promise<readonly number[]> => {
+                conversation(await stored());
+                return rows.get(id)?.row.tells ?? [];
+            };
+            const whole = await tells();
+            await talk.rewrite(compactAsEarlierBuild);
+            rows.delete(id);
+            await talk.restart();
+            const left = new Set(await tells());
+            return whole.filter((n) => !left.has(n) && n !== Math.max(...whole));
+        },
+        /** One turn, behind which Pi writes another row than the newest. */
+        async turnThatCompacts(): Promise<void> {
+            const rowsNow = () => entries.getBranch().filter(({ type }) => type === "compaction");
+            const before = rowsNow().length;
+            await talk.turn(true);
+            for (const end = Date.now() + 10_000; rowsNow().length === before; await Bun.sleep(10))
+                if (Date.now() > end) throw new Error("Pi wrote no row behind the turn");
         },
         /** Closes Pi for ten hours, so that no cache of the provider holds anything of the session. */
         sleep: () =>
@@ -1228,6 +1271,30 @@ describe.skipIf(!active)("the whole history of a long conversation", () => {
             }
         }, 900_000);
     }
+
+    it("is told behind a return in a session of Pi that an earlier build compacted", async () => {
+        const session = "pi-earlier-build";
+        const { root, stack } = await start(session);
+        const met = { met: LONG, settings: EVICTING, isFull: true };
+        const talk = await piTalk(stack, session, root, "plain", met);
+        try {
+            const cut = await talk.leftByEarlierBuild();
+            expect(cut).not.toEqual([]);
+            // Pi's row is all that is left of these once the user is on another branch, since the edit takes their summaries
+            // out of the store. So it has to tell them by then. With the length of this turn Pi compacts again.
+            await talk.turnThatCompacts();
+            const tip = talk.tip();
+            await talk.goTo("m21");
+            for (let turn = 0; turn < 3; turn += 1) await talk.turn();
+            await talk.goTo(tip);
+            await talk.foldsHere();
+            for (let turn = 0; turn < 2; turn += 1) await talk.turn();
+            expectWholeBehindMoves(talk.seen, 8);
+        } finally {
+            await talk.close();
+            await stack.stop();
+        }
+    }, 900_000);
 
     // Every other walk waits for each run. A user does not: they edit or go back while a summary is under way.
     for (const { name, from } of [
