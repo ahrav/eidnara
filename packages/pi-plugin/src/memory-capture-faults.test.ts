@@ -424,8 +424,8 @@ describe("the capture executor at an endpoint whose answer is ended, held or rep
         }
     });
 
-    // The provider's own report that it failed. pi-ai keeps it as the stop reason `failed` with the error's code ahead
-    // of its text, and its Codex adapter keeps the text alone.
+    // The provider's own report that it failed: a failed response, or an `error` event, whose error stands in it or is
+    // it. pi-ai puts the error's code ahead of its text, and its Codex adapter keeps the text alone.
     it("reports a response that the provider ends as failed by its error's code", async () => {
         for (const [code, message, word] of [
             ["server_error", "The model did not answer.", "provider_unavailable"],
@@ -448,18 +448,19 @@ describe("the capture executor at an endpoint whose answer is ended, held or rep
                 type: "response.failed",
                 response: { id: "resp_1", status: "failed", error: { code, message } },
             };
-            for (const adapter of ["responses", "codex"] as const) {
+            const flat = { type: "error", code, message };
+            const nested = { type: "error", error: { code, message } };
+            for (const [adapter, end] of [
+                ["responses", failed],
+                ["responses", flat],
+                ["codex", failed],
+                ["codex", flat],
+                ["codex", nested],
+            ] as const) {
                 const url = await peer((socket) =>
-                    socket.end(
-                        `${http200("text/event-stream")}event: response.failed\ndata: ${JSON.stringify(failed)}\n\n`,
-                    ),
+                    socket.end(`${http200("text/event-stream")}data: ${JSON.stringify(end)}\n\n`),
                 );
-                expect([adapter, code, message, await reported(url, adapter)]).toEqual([
-                    adapter,
-                    code,
-                    message,
-                    word,
-                ]);
+                expect([adapter, end, await reported(url, adapter)]).toEqual([adapter, end, word]);
             }
         }
     });

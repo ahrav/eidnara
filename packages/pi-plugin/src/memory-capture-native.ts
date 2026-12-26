@@ -64,8 +64,12 @@ function isModelFailure(message: AssistantMessage, status: number | undefined): 
 }
 
 type Payload = Record<string, unknown>;
-/** The Responses API's event for an answer that failed, as far as it is read. */
-type ResponseFailed = { type?: unknown; response?: { error?: { code?: unknown } } };
+/** The Responses API's events for an answer that failed, as far as they are read. */
+type Failed = {
+    code?: unknown;
+    error?: { code?: unknown };
+    response?: { error?: { code?: unknown } };
+};
 
 const isRecord = (value: unknown): value is Payload =>
     typeof value === "object" && value !== null && !Array.isArray(value);
@@ -194,12 +198,12 @@ export function piMemoryCaptureExecutor(ctx: ExtensionContext): NativeCaptureExe
                 onResponse: (response) => {
                     status = response.status;
                 },
-                // The code of a failed response alone can tell that the model cannot take the prompt. pi-ai's Codex
-                // adapter leaves it off the message.
+                // The code of the Responses API's `response.failed` or `error` event alone can tell that the model
+                // cannot take the prompt. pi-ai's Codex adapter leaves it off the message.
                 onProviderStreamEvent: (data) => {
-                    const event = data as ResponseFailed | null;
-                    if (event?.type === "response.failed")
-                        invalidPrompt = event.response?.error?.code === "invalid_prompt";
+                    const event = data as Failed | null;
+                    const failure = event?.response?.error ?? event?.error ?? event;
+                    if (failure?.code === "invalid_prompt") invalidPrompt = true;
                 },
                 maxTokens: Math.max(
                     1,
