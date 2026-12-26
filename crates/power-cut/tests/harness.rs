@@ -189,3 +189,16 @@ fn a_directory_that_stands_at_a_scratch_name_is_left_whole() {
         .expect("a run");
     assert!(run.status.success(), "{run:?}");
 }
+
+#[test]
+fn a_number_that_does_not_parse_fails_the_run() {
+    let run = std::process::Command::new(std::env::current_exe().expect("this binary"))
+        .args([
+            "--exact",
+            "a_write_through_a_copied_descriptor_lands_behind_the_first",
+        ])
+        .env("EIDNARA_TEST_POWER_CUT_EVERY", "all")
+        .output()
+        .expect("a run");
+    assert!(String::from_utf8_lossy(&run.stdout).contains("names no number of operations"));
+}

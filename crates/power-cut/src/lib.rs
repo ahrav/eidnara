@@ -1128,11 +1128,10 @@ pub fn check_the_states(run_role: &str, check_role: &str, every: usize) {
         record.unread
     );
     // The report's counts say what was built.
-    let every = std::env::var(EVERY_ENV)
-        .ok()
-        .and_then(|every| every.parse::<usize>().ok())
-        .unwrap_or(every)
-        .max(1);
+    let every = std::env::var(EVERY_ENV).map_or(every.max(1), |set| {
+        let set = set.parse().ok().filter(|every| *every > 0);
+        set.unwrap_or_else(|| panic!("{EVERY_ENV} names no number of operations"))
+    });
     let mut cuts = cuts(&record);
     let whole_run = record.ops.len() - 1;
     cuts.retain(|cut| cut.behind % every == 0 || cut.behind == whole_run);
@@ -1202,7 +1201,7 @@ pub fn check_the_states(run_role: &str, check_role: &str, every: usize) {
     writeln!(
         report,
         "The record: {} operations: {} writes and cuts of bytes, {} sync calls, {} names made, moved or removed, \
-         {} lines answered.\n",
+         {} lines answered. The states are those behind every {every}. operation and behind each answer.\n",
         record.ops.len(),
         count(|op| matches!(op, Op::Write { .. } | Op::Truncate { .. })),
         count(|op| matches!(op, Op::Sync { .. })),
