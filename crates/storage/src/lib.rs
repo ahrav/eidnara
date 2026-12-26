@@ -2323,6 +2323,16 @@ mod sqlite_backend {
         Ok(())
     }
 
+    /// The I/O error that refused an inspection copy, with the store's file and the bytes the copy needed. It keeps the
+    /// error as its source, so a caller still reads the operating system's number.
+    #[derive(Debug, thiserror::Error)]
+    #[error("{} needs a copy of {needed} bytes beside it to be inspected: {source}", path.display())]
+    struct RefusedCopy {
+        path: PathBuf,
+        needed: u64,
+        source: std::io::Error,
+    }
+
     /// Names the store's file and the bytes its copy needed in the I/O error that refused the copy.
     /// The shared lease holds the family's sizes still between the copy and this read.
     fn name_refused_copy(path: &Path, error: StoreError) -> StoreError {
@@ -2338,10 +2348,11 @@ mod sqlite_backend {
             .fold(0, u64::saturating_add);
         StoreError::Io(std::io::Error::new(
             error.kind(),
-            format!(
-                "{} needs a copy of {needed} bytes beside it to be inspected: {error}",
-                path.display()
-            ),
+            RefusedCopy {
+                path: path.to_path_buf(),
+                needed,
+                source: error,
+            },
         ))
     }
 
@@ -3774,6 +3785,33 @@ mod tests {
                 && error.to_string().contains("store.db needs a copy of")),
             "{refused:?}"
         );
+    }
+
+    /// A caller tells a call that the system refused from an error the code made by the number, which the error that
+    /// names the copy keeps as its source.
+    #[test]
+    fn a_refused_copy_keeps_the_systems_error_number() {
+        let (root, d, path, _) = store_beside_left_copies(0);
+        std::fs::write(format!("{}-wal", path.display()), b"").expect("plant a log");
+        AT_EACH_COPY.set(Some(Box::new(|_| {
+            Err(std::io::Error::from_raw_os_error(libc::EIO))
+        })));
+        let refused = open_sqlite(&d, KV_BASELINE).map(drop);
+        AT_EACH_COPY.set(None);
+        assert_refused_for_room(
+            &refused,
+            std::io::Error::from_raw_os_error(libc::EIO).kind(),
+        );
+        let Err(StoreError::Io(error)) = &refused else {
+            panic!("{refused:?}");
+        };
+        let source = std::error::Error::source(error)
+            .and_then(|source| source.downcast_ref::<std::io::Error>());
+        assert_eq!(
+            source.and_then(std::io::Error::raw_os_error),
+            Some(libc::EIO)
+        );
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     /// Rejects a second copy of the store behind a sweep that removed nothing, which would meet the same refusal.
