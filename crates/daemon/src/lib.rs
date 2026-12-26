@@ -51570,6 +51570,16 @@ mod tests {
     async fn status_diagnostics_surface_pending_history_summarizer_side_channel_failure() {
         let producer = Arc::new(ProducerState::default());
         let (handler, store, _dir, _project) = handler_with_store(producer, default_test_config());
+        let window = || {
+            vec![
+                ck("m20", 20, "covered"),
+                ck("m21", 21, "follow up"),
+                ck("m22", 22, "small reply"),
+            ]
+        };
+        // A run reads messages that a pass has seen, and the next pass asks that of each one under its summary.
+        let seen = call_transform_with_usage(&handler, window(), 1_000, 200_000).await;
+        assert_ne!(seen["history_summarizer"]["fired"], true, "{seen}");
         seed_history_summarizer_phase(&store, HistorySummarizerPhase::Publishing);
         store.fail_next_history_summarizer_side_channel_for_test("event");
         let loaded = store.load("ses").unwrap();
@@ -51617,15 +51627,7 @@ mod tests {
         );
 
         tokio::time::sleep(Duration::from_millis(1_100)).await;
-        let _ = call_transform(
-            &handler,
-            vec![
-                ck("m20", 20, "covered"),
-                ck("m21", 21, "follow up"),
-                ck("m22", 22, "small reply"),
-            ],
-        )
-        .await;
+        let _ = call_transform(&handler, window()).await;
         assert_eq!(store.load_history_segment_events("ses").unwrap().len(), 1);
         let recovered =
             call_dispatch_request(&handler, json!({ "kind": "status", "session_id": "ses" })).await;

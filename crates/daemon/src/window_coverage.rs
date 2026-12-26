@@ -198,14 +198,15 @@ pub fn resolve(
     let rendered_mid = split_block_id(&rendered.end_message_id).map(|(mid, _)| mid);
     let is_rendered_end =
         |message: &WindowMessage<'_>| !message.synthetic && Some(message.mid) == rendered_mid;
-    let cut =
-        window[..known_end]
-            .iter()
-            .position(is_rendered_end)
-            .filter(|&at| match declared_row {
-                Some(_) => ordinals[at] <= rendered_end,
-                None => ordinals[at] == rendered_end,
-            });
+    // The segment itself proves its own end, but cannot prove a missing member before it.
+    let candidate_end = known_end.saturating_add(1).min(window.len());
+    let cut = window[..candidate_end]
+        .iter()
+        .position(is_rendered_end)
+        .filter(|&at| match declared_row {
+            Some(_) => ordinals[at] <= rendered_end,
+            None => ordinals[at] == rendered_end,
+        });
     if let Some(cut) = cut {
         return anchored_at(Resolution::StaleSlice { cut });
     }

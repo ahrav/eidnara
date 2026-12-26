@@ -61,6 +61,14 @@ fn hold(store: &MemoryStore, mids: &[String]) {
     );
 }
 
+fn prove_held_ranges(store: &MemoryStore, last: i64) {
+    let mut loaded = store.load(SESSION).unwrap();
+    loaded.meta.history_identity_runs = vec![(1, last)];
+    store
+        .commit(SESSION, loaded.row_version, &loaded.core, &loaded.meta)
+        .unwrap();
+}
+
 /// Messages `m{from}..=m{to}`, none synthetic.
 fn mids(from: usize, to: usize) -> Vec<String> {
     (from..=to).map(|n| format!("m{n}")).collect()
@@ -282,6 +290,7 @@ fn the_rendered_row_stands_by_its_number_and_by_what_is_known_ahead_of_it() {
     // Rows end at m2, m4 and m6; the last one is rendered.
     seed_coverage(&store, 3, Some(3), None);
     hold(&store, &mids(1, 9));
+    prove_held_ranges(&store, 3);
     let kept = |sequence| Resolution::Revert {
         keep_through_seq: sequence,
     };
@@ -394,13 +403,16 @@ fn the_rendered_row_stands_by_its_number_and_by_what_is_known_ahead_of_it() {
     let resolved = resolve_in(&store, None, &window(&names)).unwrap();
     assert_eq!(resolved.resolution, Resolution::StaleSlice { cut: 5 });
 
-    // Its passes have seen the messages from the rendered row on alone, so none tells of the end of an older
-    // one. The declared row itself names that end, and one behind it that no run has read counts as before.
+    // Seeing the rendered end and tail does not prove membership of the imported ranges.
+    // A one-for-one interior replacement can therefore pass their endpoint checks.
     hold(&store, &mids(6, 9));
     for (names, resolution) in [
         (&["m2", "x"][..], kept(Some(1))),
-        (&["m2", "x", "m4", "m5", "m6"], kept(Some(1))),
-        (&["m4", "x", "m6"], kept(Some(2))),
+        (
+            &["m2", "x", "m4", "m5", "m6"],
+            Resolution::StaleSlice { cut: 4 },
+        ),
+        (&["m4", "x", "m6"], Resolution::StaleSlice { cut: 2 }),
     ] {
         let sequence = if names[0] == "m2" { 1 } else { 2 };
         let names: Vec<String> = names.iter().map(|name| name.to_string()).collect();
@@ -416,6 +428,7 @@ fn a_window_leaves_open_only_what_lies_behind_it() {
     let (_dir, store) = open_store();
     seed_coverage(&store, 3, Some(3), None);
     hold(&store, &mids(1, 9));
+    prove_held_ranges(&store, 3);
     let cases: [(Option<DeclaredAnchor<'_>>, &[&str], bool); 8] = [
         (None, &["m1", "m2", "m3"], true),
         (None, &["m1", "m2", "m3", "m4", "m5", "s1"], true),

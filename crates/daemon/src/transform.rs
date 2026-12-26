@@ -2753,11 +2753,16 @@ pub(crate) fn later_folds(
         return Ok(LaterFolds::Disordered);
     }
     let numbered = &numbered[numbered.partition_point(|(number, _)| *number < first)..];
-    let asked: Vec<memory_store::WindowMid<'_>> = numbered
+    let asked: Vec<(i64, memory_store::WindowMid<'_>)> = numbered
         .iter()
-        .map(|(_, message)| memory_store::WindowMid {
-            mid: &message.mid,
-            has_block: has_visible_block(message),
+        .map(|(ordinal, message)| {
+            (
+                *ordinal,
+                memory_store::WindowMid {
+                    mid: &message.mid,
+                    has_block: has_visible_block(message),
+                },
+            )
         })
         .collect();
     let unknown: Vec<i64> = store
@@ -2781,13 +2786,13 @@ pub(crate) fn later_folds(
             .get(numbered.partition_point(|(other, _)| *other < number))
             .is_some_and(|(other, message)| *other == number && message.mid == mid)
     };
-    // A run stores a fold only where the session holds each message that it read, so one whose own end is
-    // unknown was brought here by a sync, and says nothing of what it read.
+    // The store flags missing identities only inside proved ranges. A matching end proves that
+    // slot alone; it does not excuse an earlier missing identity in the same fold.
     let holds_unread = |fold: &memory_store::HistorySegmentEdge| {
+        let start = unknown.partition_point(|&number| number < fold.start_message);
         unknown
-            .first()
-            .is_some_and(|number| *number <= fold.end_message)
-            && unknown.binary_search(&fold.end_message).is_err()
+            .get(start)
+            .is_some_and(|&number| number < fold.end_message)
     };
     let mut covered_to = first - 1;
     let mut kept = rendered.map(|rendered| rendered.sequence);
@@ -5084,6 +5089,33 @@ fn apply_once(
         }
     }
     let ingress_meta_started_at = Instant::now();
+    if let Some(mid) = provisional_tail_mid {
+        let ordinal = req
+            .projection
+            .live_messages()
+            .find(|message| message.mid == mid)
+            .and_then(|message| i64::try_from(message.ordinal).ok());
+        let covered = match ordinal {
+            Some(ordinal) if window_identities.stored.contains_key(mid) => store
+                .uncovered_ordinals(&req.session_id, &[ordinal])?
+                .is_empty(),
+            _ => false,
+        };
+        if !covered {
+            window_identities.remove(mid);
+        }
+        // A prior identity can still prove membership of a stored fold, not authorize a new
+        // publication of this provisional message.
+        let firing = &mut meta.history_summarizer;
+        if firing.withdrawn_selected_mid.is_none()
+            && firing
+                .selected_range_identities
+                .iter()
+                .any(|selected| selected.mid == mid)
+        {
+            firing.withdrawn_selected_mid = Some(mid.to_string());
+        }
+    }
     apply_ingress_identities(
         &mut meta,
         &mut window_identities,
@@ -5399,6 +5431,7 @@ fn apply_once(
                             meta.last_recut = outcome.last_recut;
                             meta.history_summarizer = outcome.history_summarizer;
                             meta.archive_fold_seq = outcome.archive_fold_seq;
+                            meta.trim_history_identity_runs(keep_through_seq);
                             if outcome.lineage_reset {
                                 meta.forget_lineage_continuation();
                             }
@@ -6387,8 +6420,8 @@ fn provisional_tail_mid<'a>(
 }
 
 /// The number of the message that the turn can still be writing: the newest assistant message of a
-/// window whose turn is under way. A pass keeps no identity of it, and a summary is stored only while
-/// each message that it was made of has the identity that it had then. So no run may select it, also
+/// window whose turn is under way. A prior identity can prove membership of a stored fold but not
+/// the content of this message. So no run may select it, also
 /// where it is complete and a long message of the user stands behind it.
 pub(crate) fn provisional_tail_ordinal(req: &TransformRequest) -> Option<u64> {
     let ingress = normalize_synthetic_todo_ingress(req);
@@ -6782,9 +6815,6 @@ fn apply_ingress_identities(
     lineage_anchor_mid: Option<&str>,
     enforcement: &IdentityEnforcement,
 ) {
-    if let Some(mid) = provisional_tail_mid {
-        identities.remove(mid);
-    }
     let projected_vector = |mid: &str| {
         projection
             .identity_by_mid

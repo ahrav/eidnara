@@ -162,6 +162,7 @@ async fn holding_as(
     assert_eq!(first["boundary"], Value::Null, "no fold is stored: {first}");
     let folds = [segment(1, 1, 2), segment(2, 3, 4)];
     store.replace_history_segments(session(), &folds).unwrap();
+    prove_folds(&store, 2);
     if state == Held::Stored {
         return (handler, store, dir);
     }
@@ -189,6 +190,7 @@ async fn holding_as(
     store
         .append_history_segments(session(), &[segment(3, start, 6)])
         .unwrap();
+    prove_folds(&store, 3);
     if state == Held::LaterInUse {
         store.arm_soft_refresh(session()).unwrap();
         let sent = window(&["m4", "m5", "m6", "m7"], &declared(F2), false);
@@ -196,6 +198,124 @@ async fn holding_as(
         assert_eq!(used["boundary"], declared(F3), "F3 is in use: {used}");
     }
     (handler, store, dir)
+}
+
+// The fake writer above uses messages whose identities the first pass stored.
+fn prove_folds(store: &MemoryStore, last: i64) {
+    let mut loaded = store.load(session()).unwrap();
+    loaded.meta.history_identity_runs = vec![(1, last)];
+    store
+        .commit(session(), loaded.row_version, &loaded.core, &loaded.meta)
+        .unwrap();
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn imported_folds_keep_their_unchanged_untracked_members() {
+    for (id, boundary, mids) in [
+        (
+            "seed-then-null",
+            Value::Null,
+            &["m1", "m2", "m3", "m4", "m5"][..],
+        ),
+        (
+            "seed-then-older",
+            declared(F1),
+            &["m2", "m3", "m4", "m5"][..],
+        ),
+    ] {
+        let (handler, store, _dir) = handler_for(id);
+        let folds = [segment(1, 1, 2), segment(2, 3, 4)];
+        store
+            .apply_authority_state_sync(memory_store::ModuleStateSyncRequest {
+                session_id: session(),
+                project_path: "git:test",
+                shadow_generation: 0,
+                expected_shadow_seq: 0,
+                seed_boundary_id: Some("m4#0"),
+                drop_seeds: &[],
+                drop_seed_skipped: 0,
+                pending_agent_drops: &[],
+                pending_agent_drops_skipped: 0,
+                user_hint_seeds: &[],
+                auto_search_hint_skipped: 0,
+                user_hints_replace_session: false,
+                note_nudge_anchors: None,
+                todo_synthetic_anchor: None,
+                todo_synthetic_anchor_present: false,
+                emergency_latches: None,
+                pending_compaction_marker: None,
+                deferred_execute_state: None,
+                channel2_nudge_state: None,
+                strip_seeds: &[],
+                strip_seed_skipped: 0,
+                reasoning_cleared_through_tag: None,
+                history_segments: &folds,
+                user_profile: &[],
+                user_profile_present: false,
+                workspace: None,
+                workspace_present: false,
+                last_todo_state: None,
+                project_memory_epoch: None,
+                user_profile_version: None,
+                acked_watermarks: json!({}),
+            })
+            .unwrap();
+        let aligned = call(&handler, body(&["m4", "m5"], declared(F2))).await;
+        assert_eq!(aligned["boundary"], declared(F2), "{aligned}");
+        let ids = identity_mids(&store);
+        assert!(ids.iter().any(|mid| mid == "m4"), "{ids:?}");
+        assert!(!ids.iter().any(|mid| mid == "m3"), "{ids:?}");
+        let before = durable(&store);
+        let refreshed = call(&handler, body(mids, boundary)).await;
+        assert_eq!(refreshed["boundary"], declared(F2), "{refreshed}");
+        assert_eq!(durable(&store).2, before.2, "{id}");
+        assert_eq!(
+            durable(&store).1.revert_epoch,
+            before.1.revert_epoch,
+            "{id}"
+        );
+    }
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn a_provisional_tail_keeps_the_identity_that_a_fold_already_read() {
+    let (handler, store, _dir) = handler_for("covered-provisional");
+    let with_assistant = |mids: &[&str], boundary| {
+        let mut request = body(mids, boundary);
+        let at = mids.iter().position(|&mid| mid == "m4").unwrap();
+        request["messages"][at]["ck"]["role"] = json!("assistant");
+        request
+    };
+    let all = ["m1", "m2", "m3", "m4", "m5"];
+    call(&handler, with_assistant(&all, Value::Null)).await;
+    store
+        .replace_history_segments(session(), &[segment(1, 1, 2), segment(2, 3, 4)])
+        .unwrap();
+    prove_folds(&store, 2);
+    let rendered = call(&handler, with_assistant(&all, Value::Null)).await;
+    assert_eq!(rendered["boundary"], declared(F2), "{rendered}");
+    let before = durable(&store);
+    let mut provisional = with_assistant(&["m4", "m5"], declared(F2));
+    provisional["mid_turn"] = json!(true);
+    let answer = call(&handler, provisional).await;
+    assert_eq!(answer["status"], "ok", "{answer}");
+    assert!(identity_mids(&store).iter().any(|mid| mid == "m4"));
+    let answer = call(
+        &handler,
+        with_assistant(&["m2", "m3", "m4", "m5"], declared(F1)),
+    )
+    .await;
+    assert_eq!(answer["boundary"], declared(F2), "{answer}");
+    assert_eq!(durable(&store).2, before.2);
+    assert_eq!(durable(&store).1.revert_epoch, before.1.revert_epoch);
+
+    let replacement = call(
+        &handler,
+        with_assistant(&["m2", "x", "m4", "m5"], declared(F1)),
+    )
+    .await;
+    assert_eq!(replacement["boundary"], declared(F1), "{replacement}");
+    assert_eq!(durable(&store).2.len(), 1);
 }
 
 /// What a cell got wrong.

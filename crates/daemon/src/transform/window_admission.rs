@@ -1847,9 +1847,13 @@ async fn a_fold_made_ahead_of_a_compaction_does_not_cover_the_summary_that_took_
         // The same undo behind the beginning that the folds were made of.
         (plain, &three, ["m1", "m2", "m3", "m4", "m7", "m8"], Some(2)),
     ] {
+        let starts_blockless = folds[0].start_message_id.is_empty();
         let window = |mids: &[&str]| {
             let mut body = body(mids, Value::Null);
             for message in body["messages"].as_array_mut().unwrap() {
+                if message["mid"] == "c1" || (starts_blockless && message["mid"] == "m1") {
+                    message["ck"]["content"] = json!([]);
+                }
                 if message["mid"] == "s1" {
                     message["ck"]["meta"]["summary"] = json!(true);
                 }
@@ -1860,6 +1864,18 @@ async fn a_fold_made_ahead_of_a_compaction_does_not_cover_the_summary_that_took_
         let seen = call(&handler, window(&before)).await;
         assert_eq!(seen["boundary"], Value::Null, "no fold is in use yet");
         store.replace_history_segments(session(), folds).unwrap();
+        if starts_blockless {
+            // Model a fenced publication of the blank-start segment, not an import.
+            // It has no start block ID; only membership proof can distinguish the new summary.
+            let identities = store.all_block_identities_for_test(session());
+            assert!(before[..4].iter().all(|mid| identities.contains_key(*mid)));
+            assert!(identities[before[0]].is_empty());
+            let mut loaded = store.load(session()).unwrap();
+            loaded.meta.history_identity_runs = vec![(1, 1)];
+            store
+                .commit(session(), loaded.row_version, &loaded.core, &loaded.meta)
+                .unwrap();
+        }
         let served = call(&handler, window(&host)).await;
         let stored = store.load_history_segments(session()).unwrap();
         if let Some(sequence) = kept {
