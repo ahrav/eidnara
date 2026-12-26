@@ -3582,13 +3582,20 @@ describe("Pi daemon transport across runtime teardown", () => {
     }) => {
         const branch: unknown[] = [];
         const { daemon, call, turn } = await queueingSession(branch);
+        const logged = spyOn(loggerModule, "log");
         try {
             await turn("first");
             daemon.refused = { id: "marked", code };
             branch.push(userEntry("marked", "An entry the daemon refuses."));
             for (const id of ["second", "third"]) await turn(id);
             expect(daemon.rows).toEqual(["first", "first-answer", ...queued]);
+            // One line for each offer that gave up the order.
+            const alone = logged.mock.calls.filter(([line]) =>
+                String(line).includes("offering the new input alone"),
+            );
+            expect(alone).toHaveLength(queued.length);
         } finally {
+            logged.mockRestore();
             call.mockRestore();
         }
     });

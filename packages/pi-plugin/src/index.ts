@@ -1458,6 +1458,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                         await send([...earlier, ...added]).catch((error) => {
                             if (error?.code !== "invalid_params" || earlier.length === 0)
                                 throw error;
+                            warn("memory capture refused; offering the new input alone:", error);
                             return send(added);
                         });
                     } catch (error) {
