@@ -2716,7 +2716,11 @@ mod sqlite_backend {
 
     /// `text`, which a refused store holds, as a refusal prints it.
     fn printed(text: &str) -> String {
-        let mut text = text.replace(char::is_control, "?");
+        // Each character prints as one byte or more, so none behind these is reached.
+        let shown = text.chars().take(PRINTED_BYTES);
+        let mut text: String = shown
+            .map(|c| if c.is_control() { '?' } else { c })
+            .collect();
         text.truncate(text.floor_char_boundary(PRINTED_BYTES));
         text
     }
