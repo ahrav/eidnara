@@ -1666,8 +1666,8 @@ describe("Pi eviction at a reserved boundary row", () => {
         ],
         ["the profile alone", `${USER}${HISTORY}`, HISTORY],
         [
-            "nothing where a mask took the end of the documents along and no profile is there",
-            `<project-docs>\nOne: [masked]" and more.\n${HISTORY}`,
+            "the memory alone where a mask took the end of the documents along and no profile is there",
+            `<project-docs>\nOne: [masked]" and more.\n${HISTORY}${MEMORY}`,
             `<project-docs>\nOne: [masked]" and more.\n${HISTORY}`,
         ],
         [
@@ -1679,11 +1679,6 @@ describe("Pi eviction at a reserved boundary row", () => {
             "nothing where the text goes on",
             `${HISTORY}${MEMORY}\nMore.`,
             `${HISTORY}${MEMORY}\nMore.`,
-        ],
-        [
-            "nothing where a closing tag has no opening one",
-            `${HISTORY}\n</project-memory>`,
-            `${HISTORY}\n</project-memory>`,
         ],
         ...memoryGolden.cases.map((block): [string, string, string] => [
             `the block as the daemon renders it, its lines opened by ${block.handle}`,
@@ -1710,13 +1705,20 @@ describe("Pi eviction at a reserved boundary row", () => {
     });
 
     it.each([
-        ["the profile", `<user-profile>\n- Speaks Danish.\n${HISTORY}`],
-        ["the block of documents ahead of it", `<project-docs>\nOne.\n${USER}${HISTORY}`],
+        ["the profile does not end", `<user-profile>\n- Speaks Danish.\n${HISTORY}`],
         [
-            "the block of documents, by a mask that took the profile's first line as well,",
+            "the block of documents ahead of it does not end",
+            `<project-docs>\nOne.\n${USER}${HISTORY}`,
+        ],
+        [
+            "a mask took the end of the documents and the profile's first line along",
             `<project-docs>\nOne: [masked]" here.\n- Speaks Danish.\n</user-profile>\n\n${HISTORY}`,
         ],
-    ])("writes nothing, and no newer summary either, where %s does not end", async (_, served) => {
+        [
+            "a mask took the memory's first line along",
+            `<session-history>\n## 1-2 \u00b7 Row\nTags [masked]" and so on.\nA note.\n</project-memory>`,
+        ],
+    ])("writes nothing, and no newer summary either, where %s", async (_, served) => {
         const manager = SessionManager.inMemory("/project");
         const boundary = { mid: manager.appendMessage(user("one")), sequence: 3 };
         manager.appendMessage(user("now"));

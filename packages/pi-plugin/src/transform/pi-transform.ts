@@ -253,14 +253,16 @@ interface Acknowledged {
 }
 
 /**
- * An m0 text without the `<project-memory>` block that ends it. The wire document gives the block
- * that place. The daemon escapes its rows, so the last opening tag is the block's own.
+ * An m0 text without the `<project-memory>` block that ends it, or `undefined` where the block does
+ * not begin. The wire document gives the block that place. The daemon escapes its rows, so the last
+ * opening tag is the block's own. A mask that begins ahead of the block can take that tag along and
+ * leave rows behind it.
  */
-function withoutMemoryBlock(m0: string): string {
+function withoutMemoryBlock(m0: string): string | undefined {
     if (!m0.endsWith("\n</project-memory>")) return m0;
     const opening = m0.lastIndexOf("\n\n<project-memory>\n");
     if (opening >= 0) return m0.slice(0, opening);
-    return m0.startsWith("<project-memory>\n") ? "" : m0;
+    return m0.startsWith("<project-memory>\n") ? "" : undefined;
 }
 
 /**
@@ -289,11 +291,12 @@ function withoutProfile(m0: string): string | undefined {
  * the text in its session file, shares and exports it with the session, and hands it to its own model
  * when it compacts by itself; the two hold what the user said in other sessions. Where the latest
  * compaction is one that this wrote, a declined pass therefore sends neither. A text that is the
- * memory block alone leaves nothing to write, and `undefined` says that a profile cannot be told
- * from the rest.
+ * memory block alone leaves nothing to write, and `undefined` says that a profile or a memory cannot
+ * be told from the rest.
  */
 function historyOf(m0: string): string | undefined {
-    return withoutProfile(withoutMemoryBlock(m0));
+    const withoutMemory = withoutMemoryBlock(m0);
+    return withoutMemory === undefined ? undefined : withoutProfile(withoutMemory);
 }
 
 /**
