@@ -772,8 +772,8 @@ pub(crate) fn worker_descriptor(
 /// backing charge is treated as retained by the peer.
 const PEER_RELEASE_GRACE: Duration = Duration::from_secs(2);
 
-/// Whether the peer releases both rings within `grace`. End-of-file stays once a doorbell reads it, so the
-/// two are waited for in turn under the one deadline.
+/// Whether the peer releases both rings, waited for until one deadline `grace` from now. End-of-file stays
+/// once a doorbell reads it, so the two are waited for in turn.
 fn await_peer_release(doorbells: &[UnixStream; 2], grace: Duration) -> bool {
     let deadline = StdInstant::now() + grace;
     doorbells
@@ -781,10 +781,11 @@ fn await_peer_release(doorbells: &[UnixStream; 2], grace: Duration) -> bool {
         .all(|doorbell| doorbell_reaches_eof(doorbell, deadline))
 }
 
-/// Whether `doorbell` reads end-of-file by `deadline`. Between two looks the thread parks until the
-/// doorbell is readable. A queued wake token makes it readable as end-of-file does, and the look behind
-/// the wake consumes the token. A `poll` that fails is followed by a look after 10 ms at the most, so a
-/// repeated failure does not spin.
+/// Whether `doorbell` reads end-of-file, waited for until `deadline`. One last look follows the deadline, so
+/// a release right behind it still counts. Between two looks the thread parks until the doorbell is
+/// readable. A queued wake token makes it readable as end-of-file does, and the look behind the wake
+/// consumes the token. A `poll` that fails is followed by a look after 10 ms at the most, so a repeated
+/// failure does not spin.
 fn doorbell_reaches_eof(doorbell: &UnixStream, deadline: StdInstant) -> bool {
     use rustix::event::{PollFd, PollFlags, Timespec, poll};
     loop {
