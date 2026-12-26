@@ -72,9 +72,11 @@ tracked primitive.
 
 Each record carries its own reachability label and the evidence for it; a
 later ticket that gives a record a production caller relabels that record
-alone. The route records are `test-only` because the route is reachable
-through the handler's dispatch only after `Handler::set_query_route_limits`
-installs an approved limit set, and no production caller installs one yet.
+alone. The route records are `test-only`: they were labelled while no production
+caller installed a limit set. The host binary installs one since
+(`crates/daemon/src/bin/eidnara_host/serve.rs:1420-1422`), and no record but the
+first has been judged again for it. A route whose memory is off is refused ahead
+of the limit set, in production too.
 Observation points: `crates/daemon/src/request_budget.rs`,
 `SearchProjection::read_under` in `crates/daemon/src/search_projection.rs`,
 `SqliteStore::with_conn_interruptible` in `crates/storage/src/lib.rs`, the
@@ -104,7 +106,7 @@ judge is refused before any request instead of on every request.
 | [route-final-revalidation-precedes-every-result](#route-final-revalidation-precedes-every-result) | safety | test-only | always | active | high |
 | [route-healthy-authorized-query-completes-fused](#route-healthy-authorized-query-completes-fused) | liveness | test-only | always | active | medium |
 | [route-required-context-failure-is-typed-and-terminal](#route-required-context-failure-is-typed-and-terminal) | safety | test-only | always | active | medium |
-| [route-rollback-disables-without-mutating-canonical-truth](#route-rollback-disables-without-mutating-canonical-truth) | safety | test-only | always | active | high |
+| [route-rollback-disables-without-mutating-canonical-truth](#route-rollback-disables-without-mutating-canonical-truth) | safety | test-only; its clause on memory, explicit-config-only or an unread file | always | active | high |
 | [route-query-embedding-completes-before-blocking-scan](#route-query-embedding-completes-before-blocking-scan) | safety | test-only | always | active | medium |
 | [route-dense-unavailable-degrades-typed-within-deadline](#route-dense-unavailable-degrades-typed-within-deadline) | safety | test-only | always | active | high |
 
@@ -659,7 +661,8 @@ Open questions: None.
 Type: safety
 Reachability: test-only - the clause on a route whose memory is off is
 explicit-config-only: the plugins send `retrieval.query`, and a configuration
-file turns memory off.
+file turns memory off. A file that the daemon could not read whole, with no held
+document of it, reaches it with no setting.
 Status: active
 Exercised: yes - `crates/daemon/tests/query_route_handler.rs`
 `scope_harness_and_disable_are_decided_before_any_candidate_read`,
