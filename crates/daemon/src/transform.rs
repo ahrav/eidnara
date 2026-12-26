@@ -2735,8 +2735,7 @@ pub(crate) fn later_folds(
         return Ok(LaterFolds::Stand);
     }
     let rendered = resolved.and_then(|resolved| resolved.anchor.as_ref());
-    let is_claude_code = SerializerProfile::parse(&req.serializer_profile)
-        == Some(SerializerProfile::ClaudeCodeAnthropic);
+    let serializer_profile = SerializerProfile::parse(&req.serializer_profile);
     let numbered: Vec<(i64, &IngressMessage)> = req
         .messages
         .iter()
@@ -2745,7 +2744,7 @@ pub(crate) fn later_folds(
         .collect();
     let first = match rendered {
         Some(rendered) => Some(rendered.end_message.saturating_add(1)),
-        None if is_claude_code => None,
+        None if serializer_profile == Some(SerializerProfile::ClaudeCodeAnthropic) => None,
         None => numbered.first().map(|(number, _)| *number),
     };
     let Some(first) = first else {
@@ -2771,7 +2770,7 @@ pub(crate) fn later_folds(
                 *ordinal,
                 memory_store::WindowMid {
                     mid: &message.mid,
-                    has_block: has_visible_block(message),
+                    has_block: has_visible_block(message, serializer_profile),
                 },
             )
         })
@@ -2819,7 +2818,7 @@ pub(crate) fn later_folds(
             && !holds_unread(fold)
             && !between
                 .iter()
-                .any(|(_, message)| has_visible_block(message));
+                .any(|(_, message)| has_visible_block(message, serializer_profile));
         let ends_behind = fold.end_message > last;
         if is_shown_to_stand && ends_behind && req.suffix_follows {
             return Ok(LaterFolds::Open);
@@ -2848,10 +2847,22 @@ fn shows_a_number(message: &IngressMessage) -> bool {
     !message.ck.meta.synthetic && !carries_synthetic_todo(message)
 }
 
-/// Whether the model sees a block of `message`. A row that marks a compaction of the host has none, and
-/// the system messages of Claude Code are covered apart from the folds.
-fn has_visible_block(message: &IngressMessage) -> bool {
-    message.ck.role != "system" && !message.ck.content().is_empty()
+/// Whether this block counts as content for coverage, not whether its row takes an ordinal.
+/// OpenCode keeps step markers in the native array but sends neither kind to the provider.
+fn block_counts_for_coverage(block: &WireBlock, profile: Option<SerializerProfile>) -> bool {
+    profile != Some(SerializerProfile::OpencodeAiSdk)
+        || !matches!(block.kind(), wire::BlockKind::Opaque(opaque)
+            if matches!(opaque.kind.as_str(), "step-start" | "step-finish"))
+}
+
+/// Whether the model sees any block of `message`. System messages are covered apart from the folds.
+fn has_visible_block(message: &IngressMessage, profile: Option<SerializerProfile>) -> bool {
+    message.ck.role != "system"
+        && message
+            .ck
+            .content()
+            .iter()
+            .any(|block| block_counts_for_coverage(block, profile))
 }
 
 /// The sequence to keep the folds of a session through, where a message was edited behind the making
@@ -2977,13 +2988,14 @@ fn resolve_coverage(
     cut_prefix: &[Arc<IngressMessage>],
 ) -> Result<(Option<u64>, crate::window_coverage::Resolved), TransformError> {
     use crate::window_coverage::{self as coverage, DeclaredAnchor, Resolution, WindowMessage};
+    let serializer_profile = SerializerProfile::parse(&req.serializer_profile);
     let window: Vec<WindowMessage<'_>> = cut_prefix
         .iter()
         .chain(req.messages.iter())
         .map(|message| WindowMessage {
             mid: &message.mid,
             synthetic: !shows_a_number(message),
-            has_block: has_visible_block(message),
+            has_block: has_visible_block(message, serializer_profile),
         })
         .collect();
     let declared = req
@@ -5396,6 +5408,7 @@ fn apply_once(
                         &req.session_id,
                         &live,
                         comp.coverage_ordinal,
+                        serializer_profile,
                     )?
                 {
                     return Err(TransformError::CoverageGap(format!(
@@ -5439,9 +5452,13 @@ fn apply_once(
                             let kept = store
                                 .history_segment_at_sequence(&req.session_id, keep_through_seq)?;
                             let kept_end = kept.and_then(|row| u64::try_from(row.end_message).ok());
-                            if let Some(stray) =
-                                first_uncovered_live_block(store, &req.session_id, &live, kept_end)?
-                            {
+                            if let Some(stray) = first_uncovered_live_block(
+                                store,
+                                &req.session_id,
+                                &live,
+                                kept_end,
+                                serializer_profile,
+                            )? {
                                 return Err(TransformError::CoverageGap(format!(
                                     "coverage gap ahead of the re-cut: live item {} (ordinal {}) is below the end {:?} of what it keeps but uncovered",
                                     stray.id(),
@@ -5518,6 +5535,7 @@ fn apply_once(
                                 &req.session_id,
                                 &live,
                                 comp.coverage_ordinal,
+                                serializer_profile,
                             )? {
                                 return Err(TransformError::CoverageGap(format!(
                                     "coverage gap after re-cut: live item {} (ordinal {}) is below coverage end {:?} but uncovered",
@@ -5716,6 +5734,7 @@ fn apply_once(
                         &req.session_id,
                         &live,
                         comp.coverage_ordinal,
+                        serializer_profile,
                     )? {
                         return Err(TransformError::CoverageGap(format!(
                             "coverage gap: live item {} (ordinal {}) sits at or below coverage end {:?} \
@@ -5820,6 +5839,7 @@ fn apply_once(
                             &req.session_id,
                             &live,
                             Some(*coverage_end),
+                            serializer_profile,
                         )?
                     {
                         return Err(TransformError::CoverageGap(format!(
@@ -6631,6 +6651,7 @@ fn withdraw_selection_outside_window(
     for message in cut_prefix.iter().filter(|message| shows_a_number(message)) {
         absent.remove(message.mid.as_str());
     }
+    let serializer_profile = SerializerProfile::parse(&req.serializer_profile);
     let mut displaced = None;
     for message in req
         .messages
@@ -6640,7 +6661,7 @@ fn withdraw_selection_outside_window(
         if !absent.remove(message.mid.as_str())
             && displaced.is_none()
             && is_covered(message)
-            && has_visible_block(message)
+            && has_visible_block(message, serializer_profile)
         {
             // The first message of the run that this one stands ahead of.
             displaced = first_absent(&absent, selected.len());
@@ -8170,22 +8191,25 @@ fn coverage_shrank(old: Option<u64>, new: Option<u64>) -> bool {
     }
 }
 
-/// The lowest live non-system item at or below `coverage` that no history_segment covers.
+/// The lowest visible non-system item at or below `coverage` that no history_segment covers.
 /// Reads one index seek per such item, so the work follows the live items, not the history.
 fn first_uncovered_live_block<'a>(
     store: &MemoryStore,
     session_id: &str,
     live: &[&'a FlatBlock],
     coverage: Option<u64>,
+    profile: Option<SerializerProfile>,
 ) -> Result<Option<&'a FlatBlock>, TransformError> {
     let Some(coverage) = coverage else {
         return Ok(None);
     };
     let key = |block: &FlatBlock| i64::try_from(block.ordinal()).unwrap_or(i64::MAX);
     let candidates = || {
-        live.iter()
-            .copied()
-            .filter(move |block| block.role != "system" && block.ordinal() <= coverage)
+        live.iter().copied().filter(move |block| {
+            block.role != "system"
+                && block.ordinal() <= coverage
+                && block_counts_for_coverage(&block.wire, profile)
+        })
     };
     let ordinals = candidates().map(key).collect::<Vec<_>>();
     if ordinals.is_empty() {
@@ -27443,17 +27467,17 @@ pub(crate) mod tests {
         );
         let projection = project_messages(&request.messages).unwrap();
         let live = projection.blocks.iter().collect::<Vec<_>>();
-        let stray = first_uncovered_live_block(&s, "gap", &live, Some(6))
+        let stray = first_uncovered_live_block(&s, "gap", &live, Some(6), None)
             .unwrap()
             .unwrap();
         assert_eq!((stray.ordinal(), stray.block_index), (3, 0));
         assert!(
-            first_uncovered_live_block(&s, "gap", &live, Some(2))
+            first_uncovered_live_block(&s, "gap", &live, Some(2), None)
                 .unwrap()
                 .is_none()
         );
         assert!(
-            first_uncovered_live_block(&s, "gap", &live, None)
+            first_uncovered_live_block(&s, "gap", &live, None, None)
                 .unwrap()
                 .is_none()
         );

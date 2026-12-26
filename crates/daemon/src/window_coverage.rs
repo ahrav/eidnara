@@ -188,18 +188,25 @@ pub fn resolve(
         None => assign_ordinals(window, None, snapshot.continuation_base),
     };
     let rendered_end = end_ordinal(rendered)?;
-    // Where the first unknown message is, or the end of the window.
-    let known_end = window
-        .iter()
-        .enumerate()
-        .filter(|(_, message)| !message.synthetic)
-        .nth(snapshot.known_messages)
-        .map_or(window.len(), |(at, _)| at);
+    let submitted_at = |numbered| {
+        window
+            .iter()
+            .enumerate()
+            .filter(|(_, message)| !message.synthetic)
+            .nth(numbered)
+            .map_or(window.len(), |(at, _)| at)
+    };
+    // The first missing identity, if any, and the first visible gap are numbered slots.
+    let known_end = submitted_at(snapshot.known_messages);
     let rendered_mid = split_block_id(&rendered.end_message_id).map(|(mid, _)| mid);
     let is_rendered_end =
         |message: &WindowMessage<'_>| !message.synthetic && Some(message.mid) == rendered_mid;
     // The segment itself proves its own end, but cannot prove a missing member before it.
-    let candidate_end = known_end.saturating_add(1).min(window.len());
+    let candidate_end = known_end.saturating_add(1).min(
+        snapshot
+            .first_visible_gap
+            .map_or(window.len(), submitted_at),
+    );
     let cut = window[..candidate_end]
         .iter()
         .position(is_rendered_end)
@@ -228,6 +235,7 @@ pub fn resolve(
             None => assign_ordinals(window, None, None),
         },
         leaves_open: known_end == window.len()
+            && snapshot.first_visible_gap.is_none()
             && last_number.is_none_or(|last| last < rendered_end)
             && !window.iter().any(is_rendered_end),
     })

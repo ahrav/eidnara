@@ -2961,6 +2961,9 @@ pub struct CoverageSnapshot {
     /// How many of the window's messages stand ahead of the first one that the session has never held:
     /// all of them where there is none. Read with `newest_standing`.
     pub known_messages: usize,
+    /// The first numbered slot with a visible block in no rendered range. Unlike a missing
+    /// identity, this slot cannot even be used as a candidate end.
+    pub first_visible_gap: Option<usize>,
 }
 
 /// One page of the anchors that a consumer can declare, by [`MemoryStore::coverage_anchor_page`].
@@ -13184,7 +13187,15 @@ impl MemoryStore {
                 .unwrap_or(window.len()),
                 None => window.len(),
             };
-            let candidate_end = known_messages.saturating_add(1).min(window.len());
+            let first_visible_gap = match (first_number, &rendered) {
+                (Some(first), Some(rendered)) => {
+                    first_visible_gap_tx(conn, session_id, first, rendered, window)?
+                }
+                _ => None,
+            };
+            let candidate_end = known_messages
+                .saturating_add(1)
+                .min(first_visible_gap.unwrap_or(window.len()));
             // Only rows that the rendered boundary covers are asked: a newer row was published after the
             // host's view, and cutting at it would drop the messages it summarizes. The unary `+` keeps
             // the planner on the end-message seek, so the work stays independent of H.
@@ -13227,6 +13238,7 @@ impl MemoryStore {
                 declared,
                 newest_standing,
                 known_messages,
+                first_visible_gap,
             })
         })?)
     }
@@ -19234,6 +19246,43 @@ fn rendered_coverage_tx(
         history_identity_runs,
         rendered,
     })
+}
+
+/// The first numbered slot with a visible block and no range at or below `rendered`.
+/// The nearest end-message probe is bounded even when the ordinal is in a gap.
+fn first_visible_gap_tx(
+    conn: &GuardedConn<'_>,
+    session_id: &str,
+    first_number: i64,
+    rendered: &HistorySegmentEdge,
+    window: &[WindowMid<'_>],
+) -> rusqlite::Result<Option<usize>> {
+    let asked: Vec<Option<i64>> = window
+        .iter()
+        .enumerate()
+        .map(|(at, message)| {
+            let number = first_number.saturating_add(at as i64);
+            (message.has_block && number <= rendered.end_message).then_some(number)
+        })
+        .collect();
+    conn.prepare_cached(
+        "SELECT j.key FROM json_each(?2) AS j
+          WHERE j.type = 'integer' AND NOT COALESCE(
+                (SELECT h.start_message <= j.value AND h.sequence <= ?3
+                   FROM history_segments AS h
+                  WHERE h.session_id = ?1 AND h.end_message >= j.value
+                  ORDER BY h.end_message LIMIT 1), 0)
+          ORDER BY j.key LIMIT 1",
+    )?
+    .query_row(
+        params![
+            session_id,
+            serde_json::to_string(&asked).expect("window numbers serialize"),
+            rendered.sequence
+        ],
+        |row| Ok(row.get::<_, i64>(0)? as usize),
+    )
+    .optional()
 }
 
 /// Each missing mid needs at most one seek to its possible containing segment. Keep the

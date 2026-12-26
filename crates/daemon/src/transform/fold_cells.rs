@@ -372,6 +372,136 @@ async fn a_no_survivor_reset_refuses_disordered_ranges_without_writing() {
     }
 }
 
+#[tokio::test(flavor = "current_thread")]
+async fn a_live_message_in_a_rendered_range_gap_is_served_raw() {
+    for (id, declared, holds_end) in [
+        ("gap-null-end", Value::Null, true),
+        ("gap-null-no-end", Value::Null, false),
+        ("gap-older-end", declared(F1), true),
+        ("gap-older-no-end", declared(F1), false),
+    ] {
+        let (handler, store, _dir) = handler_for(id);
+        let mut whole = body(
+            &["m1", "m2", "m3", "m4", "m5", "m6", "m7", "m8"],
+            Value::Null,
+        );
+        whole["messages"][2]["ck"]["content"] = json!([]);
+        let first = call(&handler, whole.clone()).await;
+        assert_eq!(first["status"], "ok", "{id}: {first}");
+        store
+            .replace_history_segments(
+                session(),
+                &[segment(1, 1, 2), segment(2, 4, 5), segment(3, 6, 7)],
+            )
+            .unwrap();
+        prove_folds(&store, 3);
+        let folded = call(&handler, whole).await;
+        assert_eq!(folded["boundary"], anchor("m7", 3), "{id}: {folded}");
+        assert!(identity_mids(&store).iter().any(|mid| mid == "m8"));
+        let names = ["m1", "m2", "m8", "m4", "m5", "m6", "m7"];
+        let start = usize::from(!declared.is_null());
+        let end = names.len() - usize::from(!holds_end);
+        let answer = call(&handler, body(&names[start..end], declared)).await;
+        assert_eq!(answer["boundary"], anchor("m2", 1), "{id}: {answer}");
+        assert_eq!(served_mids(&answer), &names[2..end], "{id}: {answer}");
+        assert_eq!(durable(&store).2.len(), 1, "{id}");
+    }
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn an_opencode_step_only_row_does_not_disprove_a_fold() {
+    for (id, steps_at_first_fold) in [("steps-after-fold", false), ("steps-at-fold", true)] {
+        let (handler, store, _dir) = handler_for(id);
+        let request = |parts: Value, config: &str| {
+            let mut window = native_rows(
+                &[
+                    native_user("m1"),
+                    native_user("m2"),
+                    json!({ "info": { "id": "m3", "role": "assistant" }, "parts": parts }),
+                    native_user("m4"),
+                    native_user("m5"),
+                    native_user("m6"),
+                ],
+                Value::Null,
+            );
+            window["render_config"] = json!(config);
+            window
+        };
+        let empty = json!([]);
+        let steps = json!([{ "type": "step-finish", "reason": "stop" }]);
+        let seen = call(&handler, request(empty.clone(), "cfg0")).await;
+        assert_eq!(seen["status"], "ok", "{id}: {seen}");
+        assert_eq!(seen["boundary"], Value::Null, "{id}: {seen}");
+        store
+            .replace_history_segments(session(), &[segment(1, 1, 2), segment(2, 4, 5)])
+            .unwrap();
+        prove_folds(&store, 2);
+        store
+            .with_fenced_conn_for_test(|conn| {
+                conn.execute(
+                    "INSERT INTO chunk_transcripts
+                       (session_id, history_segment_seq, start_ordinal, end_ordinal, created_at_ms, transcript_deflate)
+                     VALUES (?1, 2, 4, 5, 0, X'0102')",
+                    [session()],
+                )?;
+                Ok(())
+            })
+            .unwrap();
+        let transcript = || {
+            store
+                .with_fenced_conn_for_test(|conn| {
+                    conn.query_row(
+                        "SELECT MAX(transcript_deflate) FROM chunk_transcripts WHERE session_id = ?1 AND history_segment_seq = 2",
+                        [session()],
+                        |row| row.get::<_, Option<Vec<u8>>>(0),
+                    )
+                })
+                .unwrap()
+        };
+        let before = durable(&store);
+        let first_parts = if steps_at_first_fold {
+            json!([{ "type": "step-start" }])
+        } else {
+            empty
+        };
+        let folded = call(&handler, request(first_parts, "cfg-step-gap")).await;
+        assert_eq!(folded["action"], "HARD", "{id}: {folded}");
+        assert_eq!(folded["boundary"], anchor("m5", 2), "{id}: {folded}");
+        let stepped = call(&handler, request(steps.clone(), "cfg-step-gap")).await;
+        assert_eq!(stepped["boundary"], anchor("m5", 2), "{id}: {stepped}");
+        assert_eq!(native_served(&stepped), ["m6"], "{id}: {stepped}");
+        assert_eq!(durable(&store).2, before.2, "{id}");
+        assert_eq!(
+            durable(&store).1.revert_epoch,
+            before.1.revert_epoch,
+            "{id}"
+        );
+        assert_eq!(transcript(), Some(vec![1, 2]), "{id}");
+
+        let mut mixed = steps;
+        mixed
+            .as_array_mut()
+            .unwrap()
+            .push(json!({ "type": "text", "text": "visible words in the gap" }));
+        let cut = call(&handler, request(mixed, "cfg-step-gap")).await;
+        assert_eq!(cut["boundary"], declared(F1), "{id}: {cut}");
+        assert_eq!(native_served(&cut), ["m3", "m4", "m5", "m6"], "{id}: {cut}");
+        assert!(
+            cut["native_messages"]
+                .to_string()
+                .contains("visible words in the gap"),
+            "{id}: {cut}"
+        );
+        assert_eq!(durable(&store).2.as_slice(), &before.2[..1], "{id}");
+        assert_eq!(
+            durable(&store).1.revert_epoch,
+            before.1.revert_epoch + 1,
+            "{id}"
+        );
+        assert_eq!(transcript(), None, "{id}");
+    }
+}
+
 /// What a cell got wrong.
 #[derive(Default)]
 struct Faults(Vec<String>);
