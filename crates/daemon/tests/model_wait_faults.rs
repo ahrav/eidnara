@@ -325,7 +325,7 @@ async fn a_classify_task_whose_model_never_answers() {
                 "authority_generation": generation,
                 "payload": {
                     "object_ids": memories,
-                    "model_chain": ["test/first", "test/second"],
+                    "model_chain": if env_count("H135_CLASSIFY_CHAIN", 2) == 1 { json!(["test/first"]) } else { json!(["test/first", "test/second"]) },
                     "timeout_ms": budget_ms,
                 },
             }),
@@ -811,6 +811,28 @@ async fn a_classify_task_whose_caller_gives_up() {
         "GONE backend counters at the end: {}",
         fixture.counters(40_003)
     );
+    // The model answers at last, into a request that is gone.
+    let released = fixture.control(40_004, "release-blocked-call");
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    let answered = try_request_json(&client, route, command.clone()).await;
+    println!(
+        "GONE the model answers at last (release accepted: {}); the same command is then answered {}; backend counters {}",
+        released["result"]["accepted"],
+        match &answered {
+            Ok(answer) => answer.to_string(),
+            Err(error) => format!("error {}: {error}", error.code()),
+        },
+        fixture.counters(40_005)
+    );
+    let once_more = try_request_json(&client, route, command.clone()).await;
+    println!(
+        "GONE and once more: {}; backend counters {}",
+        match &once_more {
+            Ok(answer) => answer.to_string(),
+            Err(error) => format!("error {}: {error}", error.code()),
+        },
+        fixture.counters(40_006)
+    );
     drop(client);
     let output = fixture.shutdown();
     println!(
@@ -1075,4 +1097,208 @@ async fn readings_that_are_never_answered_delay_the_extraction() {
     drop(client);
     fixture.shutdown();
     assert_eq!(stored, 1, "the second message's statement is stored once");
+}
+
+/// The review's request whose caller drops it in the middle of its wait, as a cancelled pass
+/// does. The request has a deadline of 30 seconds and the model is held; the test drops the
+/// request after one second and prints how long the host keeps the model call behind the drop.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_review_request_that_is_dropped_ends_its_model_call() {
+    use daemon::memory_reviewer::host_execution::HostExecution;
+    use daemon::memory_reviewer::model_request::ResponseAccounting;
+    use memory_store::memory_reviewer_ledger::ResponseAllowance;
+
+    let root = tempfile::tempdir().expect("fixture state root");
+    let fixture = FixtureProcess::start_folding_at(root.path().to_path_buf());
+    let host = HostExecution::new(
+        std::sync::Arc::new(HostFactory {
+            connection_file: fixture.connection_file(),
+        }),
+        root.path().join("project"),
+        "pi".to_owned(),
+        Default::default(),
+        "test/model".to_owned(),
+    )
+    .expect("a host route");
+    assert_eq!(fixture.control(60_000, "block-next-call")["ok"], true);
+    let mut accounting = ResponseAccounting::default();
+    let session = HostExecution::child_session("h135-dropped", 1, 0);
+    let request = host.complete(
+        &session,
+        ("You answer one question.", "a prompt that no model answers"),
+        256,
+        tokio::time::Instant::now() + Duration::from_secs(30),
+        ResponseAllowance::FULL,
+        &mut accounting,
+    );
+    let dropped = tokio::time::timeout(Duration::from_secs(1), request).await;
+    assert!(dropped.is_err(), "the request is dropped in its wait");
+    let began = Instant::now();
+    let ended = loop {
+        let counters = fixture.counters(60_001);
+        if counters["cancelled"] == 1 {
+            break Some(began.elapsed());
+        }
+        if began.elapsed() > Duration::from_secs(40) {
+            println!("DROPPED the model call is still held 40 s behind the drop: {counters}");
+            break None;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    };
+    println!(
+        "DROPPED review request: the host ended its model call {ended:?} behind the drop; counters {}",
+        fixture.counters(60_002)
+    );
+    fixture.shutdown();
+    assert!(
+        ended.is_some(),
+        "a dropped review request keeps its model call"
+    );
+}
+
+/// A judging run whose caller is gone: the harness closes its connection as soon as its
+/// `memory.capture.next` is answered, and the model never answers. The test prints how long the
+/// run holds its slot and what becomes of the held call.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "two minutes: a judging call waits 90 seconds for its model"]
+async fn a_judging_run_whose_caller_is_gone_ends_its_model_call() {
+    let root = tempfile::tempdir().expect("fixture state root");
+    let fixture = FixtureProcess::start_folding_at(root.path().to_path_buf());
+    let client = fixture.client().await;
+    let session = "judging-caller-gone";
+    let route = fixture
+        .open_route(&client, "context", TargetKind::ToolProvider, session)
+        .await;
+    wait_for_store(&client, route, session).await;
+    seed_memories(&fixture, &client, route, session, 1).await;
+    assert_eq!(fixture.control(3, "block-next-call")["ok"], true);
+    let drain =
+        json!({"method": "memory.capture.next", "session_id": session, "model": "fixture/model"});
+    let reply = request_json(&client, route, drain).await;
+    assert_eq!(reply["state"], "ready", "{reply}");
+    let began = Instant::now();
+    client
+        .close()
+        .await
+        .expect("the harness closes its connection");
+    let mut id = 10;
+    let held_for = loop {
+        id += 1;
+        if fixture.counters(id)["blocked"] == 1
+            && !live(&fixture, id + 10_000, "block-order-judging-live")
+        {
+            break began.elapsed();
+        }
+        assert!(
+            began.elapsed() < Duration::from_secs(200),
+            "the judging run holds its slot {:?} after its caller left; counters {}",
+            began.elapsed(),
+            fixture.counters(id + 20_000)
+        );
+        tokio::time::sleep(Duration::from_millis(250)).await;
+    };
+    let counters = fixture.counters(70_000);
+    println!(
+        "CALLER-GONE judging: the run left its slot {held_for:?} after its caller closed; counters {counters}"
+    );
+    let output = fixture.shutdown();
+    for line in judging_lines(&output.stderr) {
+        println!("CALLER-GONE stderr: {line}");
+    }
+    assert_eq!(
+        counters["cancelled"], 1,
+        "the held call is ended at the host"
+    );
+}
+
+/// The session review's stage-1 classifier exchange, where the harness runs the model: the
+/// daemon parks a request for the review's wait and states `max_duration_ms`, "the time left of
+/// the review's wait", to the harness that pulls it. The test stands in the harness's place and
+/// prints, for a request nobody pulls, one that is pulled and never answered, one whose answer
+/// arrives at the stated bound, and one whose answer arrives 200 ms inside it: what the review
+/// is told, what the harness's submit is answered, and whether the project's harness still counts
+/// as present.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_classifier_request_that_is_answered_at_its_stated_bound() {
+    use daemon::memory_reviewer::classifier::{ABSENCE_WAIT, CLASSIFY_WAIT, ClassifierExchange};
+    use tokio_util::sync::CancellationToken;
+
+    let exchange = std::sync::Arc::new(ClassifierExchange::default());
+    let (project, classifier) = ("project-digest", "typesafe/classifier");
+    let answers = json!({
+        "changes": {"type": "bool", "probability": 0.9},
+        "relation": {"type": "choice", "choice": "replaces"},
+        "work_ended": {"type": "bool", "probability": 0.1},
+        "strongest": {"type": "choice", "choice": "none"},
+    });
+    println!(
+        "EXCHANGE the daemon's waits: CLASSIFY_WAIT {CLASSIFY_WAIT:?}, ABSENCE_WAIT {ABSENCE_WAIT:?}"
+    );
+    let park = |wait: Duration| {
+        let exchange = std::sync::Arc::clone(&exchange);
+        tokio::spawn(async move {
+            let began = Instant::now();
+            let told = exchange
+                .classify(
+                    project,
+                    classifier,
+                    "{}".to_owned(),
+                    wait,
+                    &CancellationToken::new(),
+                )
+                .await;
+            (
+                began.elapsed(),
+                told.map(|value| value.to_string())
+                    .map_err(|error| error.to_string()),
+            )
+        })
+    };
+
+    // Nobody pulls.
+    let (took, told) = park(Duration::from_secs(2)).await.expect("the wait ends");
+    println!(
+        "EXCHANGE nobody pulls: the review is told {told:?} after {took:?}; present={}",
+        exchange.present(project, classifier)
+    );
+
+    // Pulled at once and never answered, over a wait as long as the absence rule's.
+    let review = park(ABSENCE_WAIT);
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    let work = exchange
+        .next(project, classifier)
+        .expect("the request is handed out");
+    println!(
+        "EXCHANGE pulled at once: max_duration_ms={} present={}",
+        work.max_duration_ms,
+        exchange.present(project, classifier)
+    );
+    let (took, told) = review.await.expect("the wait ends");
+    println!(
+        "EXCHANGE pulled and never answered: the review is told {told:?} after {took:?}; present={}; a submit behind the wait is taken: {}",
+        exchange.present(project, classifier),
+        exchange.submit(project, classifier, &work.lease, Ok(answers.clone()))
+    );
+
+    // Pulled late; the answer arrives at the bound the daemon stated, and in a second run 200 ms inside it.
+    for inside in [Duration::ZERO, Duration::from_millis(200)] {
+        let review = park(Duration::from_secs(3));
+        tokio::time::sleep(Duration::from_millis(2_000)).await;
+        let work = exchange
+            .next(project, classifier)
+            .expect("the request is handed out");
+        let stated = Duration::from_millis(work.max_duration_ms);
+        tokio::time::sleep(stated.saturating_sub(inside)).await;
+        let taken = exchange.submit(project, classifier, &work.lease, Ok(answers.clone()));
+        let (took, told) = review.await.expect("the wait ends");
+        println!(
+            "EXCHANGE pulled 2 s into a wait of 3 s: max_duration_ms={}; the answer arrives {inside:?} inside it; the submit is taken: {taken}; the review is told {} after {took:?}; present={}",
+            work.max_duration_ms,
+            match &told {
+                Ok(_) => "the answers".to_owned(),
+                Err(error) => format!("{error:?}"),
+            },
+            exchange.present(project, classifier)
+        );
+    }
 }
