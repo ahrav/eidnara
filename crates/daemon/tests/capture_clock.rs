@@ -10,19 +10,22 @@ mod support;
 
 use std::time::Duration;
 
-use serde_json::{Value, json};
+use serde_json::json;
 use support::kernel_daemon::{KernelDaemon, SESSION, StartOptions};
 use tokio::time::Instant;
 
 const MINUTE_MS: i64 = 60_000;
 const HOUR_MS: i64 = 60 * MINUTE_MS;
-/// How long the test asks for the turn again behind its failed dispatch. The queue holds a turn for one second
-/// behind its first failed dispatch.
+/// How long the test waits for the answer that offers the turn again.
 const ASKED_FOR: Duration = Duration::from_secs(8);
+/// Longer than the one second for which the queue holds a turn behind its first failed dispatch: what the test
+/// lets pass before it asks whether the clock it set back holds the turn.
+const PAST_THE_FIRST_WAIT: Duration = Duration::from_millis(1_500);
 
 /// Queues one turn, issues its extraction and answers that the provider could not be reached, the answer with the
-/// clock `ahead_ms` ahead of the host's. Then puts the clock right and asks for the queue's next work, which is the
-/// turn again before [`ASKED_FOR`] has passed and `pending` until then.
+/// clock `ahead_ms` ahead of the host's. Sets the clock a minute behind that, where the turn is `pending` also
+/// once its one second has run. Then puts the clock right and asks for the queue's next work, which is the turn
+/// again at the first ask, answered before [`ASKED_FOR`] has passed.
 async fn a_failed_dispatch_is_offered_again(ahead_ms: i64) {
     let daemon = KernelDaemon::start_with(StartOptions {
         harness: "pi".to_owned(),
@@ -53,30 +56,30 @@ async fn a_failed_dispatch_is_offered_again(ahead_ms: i64) {
         }))
         .await;
     assert_eq!(failed["state"], "pending", "{failed}");
-    // The stored deadline stands a second ahead of the clock at the failure, so a minute behind that clock it is
-    // near enough to hold the turn. With no deadline stored, or one by another clock, the turn is offered here.
+    // The stored deadline stands a second ahead of the clock at the failure, so a minute behind that clock it
+    // holds the turn, also once that second has run: the minute is in the wait too. With no deadline stored, or
+    // one by another clock, the turn is offered here. So it is where the steps of this clock reach no stamp of
+    // the queue: both rows of the test would then run under one clock.
     kernel::test_clock::step(-MINUTE_MS);
+    tokio::time::sleep(PAST_THE_FIRST_WAIT).await;
     let held = daemon.call(next.clone()).await;
     assert_eq!(held["state"], "pending", "{held}");
     kernel::test_clock::step(MINUTE_MS - ahead_ms);
 
-    let until = Instant::now() + ASKED_FOR;
-    let mut last = Value::Null;
-    loop {
-        let answer = tokio::time::timeout_at(until, daemon.call(next.clone())).await;
-        // An answer that is ready past the deadline still ends the call, so the clock is read behind it.
-        let (Ok(answer), true) = (answer, Instant::now() <= until) else {
-            panic!(
-                "no work within {ASKED_FOR:?} of a failure {ahead_ms} ms ahead; the last answer: {last}"
-            );
-        };
-        if answer["state"] == "work" {
-            break;
-        }
-        assert_eq!(answer["state"], "pending", "{answer}");
-        last = answer;
-        tokio::time::sleep(Duration::from_millis(250)).await;
-    }
+    // The clock is right again and the turn's second has run, so the first ask is answered with the turn: in the
+    // control because its wait is over, and an hour ahead because the stamp stands further ahead than a dispatch
+    // stores. Were the first wait as long as `PAST_THE_FIRST_WAIT`, the control would answer `pending` here, and
+    // the check above could not tell a clock that steps from one that does not.
+    let asked = Instant::now();
+    let answer = tokio::time::timeout(ASKED_FOR, daemon.call(next.clone())).await;
+    // An answer that is ready past the deadline still ends the call, so the clock is read behind it.
+    let (Ok(answer), true) = (answer, asked.elapsed() <= ASKED_FOR) else {
+        panic!("no answer within {ASKED_FOR:?} of a failure {ahead_ms} ms ahead");
+    };
+    assert_eq!(
+        answer["state"], "work",
+        "behind a failure {ahead_ms} ms ahead: {answer}"
+    );
     daemon.shutdown().await;
 }
 
