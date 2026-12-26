@@ -1,12 +1,14 @@
-//! What a session stores and what its wrap-up asks for, where the daemon cannot read a configuration file whole. The
-//! route is opened as the host opens one, over the project's own file on disk.
+//! What a session stores and what its wrap-up asks for, where the daemon cannot read a configuration file whole, with one
+//! row over a whole file that turns memory off. The route is opened as the host opens one, over the project's own file
+//! on disk.
 
 use super::use_outcome_writer_tests::seed_memories;
 use super::*;
 
-/// The project's own file as a refused write leaves it, and as one that sets nothing.
+/// The project's own file as a refused write leaves it, as one that sets nothing, and as one that turns memory off.
 const EMPTIED: &str = "";
 const WHOLE: &str = "{}";
+const OFF: &str = r#"{"memory": {"enabled": false}}"#;
 
 /// Opens the Pi session's route at `project` as the host opens one, in the place of the route it had.
 async fn bind_session(handler: &Handler, project: &Path) {
@@ -51,11 +53,16 @@ async fn session_over(
     (handler, producer, store, dir, project)
 }
 
-/// Neither the harness's own request nor a pass's checkpoint queues a message. The file that reads is the control that
-/// each of the two queues one here.
+/// Neither the harness's own request nor a pass's checkpoint queues a message. The file that sets nothing is the control
+/// that each of the two queues one here. The file that turns memory off leaves promotion on, which the emptied one does
+/// not: a gate that asks promotion alone queues both there.
 #[tokio::test]
 async fn a_session_over_an_emptied_file_queues_nothing_for_capture() {
-    for (text, state, pending) in [(WHOLE, "accepted", [1, 2]), (EMPTIED, "disabled", [0, 0])] {
+    for (text, state, pending) in [
+        (WHOLE, "accepted", [1, 2]),
+        (OFF, "disabled", [0, 0]),
+        (EMPTIED, "disabled", [0, 0]),
+    ] {
         let (handler, _producer, store, _dir, project) = session_over(Some(text)).await;
         let queued = || {
             let status = store.memory_capture_status(&capture_key(&project)).unwrap();
