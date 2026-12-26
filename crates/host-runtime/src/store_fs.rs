@@ -10,7 +10,7 @@ use std::path::Path;
 use std::time::{Duration, SystemTime};
 
 use rustix::fd::OwnedFd;
-use rustix::fs::{AtFlags, Mode, OFlags, fsync, mkdirat, openat, renameat, unlinkat};
+use rustix::fs::{AtFlags, Mode, OFlags, mkdirat, openat, renameat, unlinkat};
 use sha2::Digest;
 
 use crate::file_mode::raw_mode;
@@ -300,20 +300,20 @@ pub(crate) fn is_temp_name(name: &str, prefix: &str, hex_len: usize) -> bool {
     })
 }
 
-/// Creates `name` exclusively, writes `bytes`, fsyncs, and returns the still-open descriptor so
-/// the caller can verify the inode it wrote.
-pub(crate) fn write_new_file(
-    dir: &OwnedFd,
-    name: &str,
-    bytes: &[u8],
-    mode: u32,
-) -> io::Result<OwnedFd> {
-    let fd = write_new_file_unsynced(dir, name, bytes, mode)?;
-    fsync(&fd)?;
-    Ok(fd)
+#[cfg(test)]
+thread_local! {
+    /// The syncs of this thread, for a test of what waits for the disk.
+    pub(crate) static SYNCS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
-/// The caller must sync the returned descriptor to make `bytes` durable.
+pub(crate) fn fsync(fd: &OwnedFd) -> rustix::io::Result<()> {
+    #[cfg(test)]
+    SYNCS.set(SYNCS.get() + 1);
+    rustix::fs::fsync(fd)
+}
+
+/// Creates `name` exclusively, writes `bytes`, and returns the still-open descriptor so the caller can
+/// verify the inode it wrote. The caller must sync that descriptor to make `bytes` durable.
 pub(crate) fn write_new_file_unsynced(
     dir: &OwnedFd,
     name: &str,

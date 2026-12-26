@@ -8,6 +8,8 @@ use std::sync::Arc;
 
 use tokio_util::sync::CancellationToken;
 
+use crate::handler::RunnerQuestion;
+
 /// A closed enum rejects unsupported harnesses at bind instead of carrying them into a run.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Harness {
@@ -306,11 +308,26 @@ pub trait LlmExecutionBackend: Send + Sync + 'static {
         None
     }
 
+    /// The question for the `harness_unavailable` subreason of a host that has no runner for `harness` at this moment.
+    /// `None` where it has one, whatever [`Self::unavailable_reason`] would find out about that. This is asked for each
+    /// route on a worker, so it reads no file. The question may read a small one, but opens and hashes no closure, and it
+    /// owns nothing of the backend ([`RunnerQuestion`]).
+    fn missing_runner(&self, _harness: Harness) -> Option<RunnerQuestion> {
+        None
+    }
+
     /// The edit classes this host build can construct and account for on `harness`; the only authorization truth for suppression, replacement, and cross-step reuse.
     ///
     /// The default is closed. `unavailable_reason` defaults the other way, because `None` there means "available"; a backend that overrides nothing here offers no edit class, and consumer capability strings never widen this answer.
     fn context_capabilities(&self, _harness: Harness) -> ContextCapabilities {
         ContextCapabilities::NONE
+    }
+
+    /// The edit classes of a harness that this backend took in while the host ran, `None` for any other: one that is still
+    /// missing, and one that the host had from its start, whatever its classes are. This is asked where a route binds, so
+    /// it reads no file.
+    fn taken_in_capabilities(&self, _harness: Harness) -> Option<ContextCapabilities> {
+        None
     }
 }
 
@@ -400,10 +417,24 @@ impl LlmExecutionBackend for HarnessDispatchBackend {
         }
     }
 
+    fn missing_runner(&self, harness: Harness) -> Option<RunnerQuestion> {
+        match harness {
+            Harness::OpenCode => self.opencode.missing_runner(harness),
+            Harness::Pi => self.pi.missing_runner(harness),
+        }
+    }
+
     fn context_capabilities(&self, harness: Harness) -> ContextCapabilities {
         match harness {
             Harness::OpenCode => self.opencode.context_capabilities(harness),
             Harness::Pi => self.pi.context_capabilities(harness),
+        }
+    }
+
+    fn taken_in_capabilities(&self, harness: Harness) -> Option<ContextCapabilities> {
+        match harness {
+            Harness::OpenCode => self.opencode.taken_in_capabilities(harness),
+            Harness::Pi => self.pi.taken_in_capabilities(harness),
         }
     }
 }

@@ -1,15 +1,20 @@
-/* */
+import type { RouteAnswer } from "./route-answer";
+import type { CredentialDifferences } from "./types";
 
 const connectionToken = new WeakMap<RouteHandle, object>();
 
 /**
  * Handles constructed with `new RouteHandle` never pass `belongsToConnection`.
  */
-export class RouteHandle {
+export class RouteHandle implements RouteAnswer {
     readonly channel: number;
     readonly epoch: number;
+    /** The host's comparison of the route's credentials with its own; absent if the host compared none. */
+    readonly credentialDifferences?: CredentialDifferences;
+    /** Why the host has no runner for the route's harness; absent where it said nothing of that. */
+    readonly harnessUnavailable?: string;
 
-    constructor(channel: number, epoch: number) {
+    constructor(channel: number, epoch: number, answer: RouteAnswer = {}) {
         if (!Number.isInteger(channel) || channel <= 0 || channel > 0xffff) {
             throw new RangeError(`route channel must be an integer in 1..65535, got ${channel}`);
         }
@@ -18,12 +23,20 @@ export class RouteHandle {
         }
         this.channel = channel;
         this.epoch = epoch;
+        const { credentialDifferences, harnessUnavailable } = answer;
+        if (credentialDifferences) this.credentialDifferences = credentialDifferences;
+        if (harnessUnavailable) this.harnessUnavailable = harnessUnavailable;
         Object.freeze(this);
     }
 }
 
-export function createRouteHandle(channel: number, epoch: number, token: object): RouteHandle {
-    const handle = new RouteHandle(channel, epoch);
+export function createRouteHandle(
+    channel: number,
+    epoch: number,
+    token: object,
+    answer?: RouteAnswer,
+): RouteHandle {
+    const handle = new RouteHandle(channel, epoch, answer);
     connectionToken.set(handle, token);
     return handle;
 }

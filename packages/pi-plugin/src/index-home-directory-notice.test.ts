@@ -181,12 +181,15 @@ describe("Pi home-directory notice", () => {
                 throw new Error("home lookup failed");
             },
         });
-        const logSpy = spyOn(loggerModule, "log").mockImplementation(() => undefined);
+        // The line names the session: a public report on another one leaves the failure out.
+        const logSpy = spyOn(loggerModule.sessionLog, "info").mockImplementation(() => undefined);
         try {
             expect(homeNotices(await startSession(handlers, home))).toEqual([]);
             expect(
-                logSpy.mock.calls.some(([message]) =>
-                    String(message).includes("home directory notice not shown"),
+                logSpy.mock.calls.some(
+                    ([sessionId, message]) =>
+                        sessionId === "ses-home-notice" &&
+                        message.includes("home directory notice not shown"),
                 ),
             ).toBe(true);
         } finally {

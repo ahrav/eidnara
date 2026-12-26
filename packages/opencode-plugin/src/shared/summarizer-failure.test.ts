@@ -106,7 +106,11 @@ describe("summarizerNotice", () => {
 
     it("offers no other model where that is no way out", () => {
         const harness = text("Pi", ["openai/gpt-6", "harness_unavailable"]);
-        expect(harness).toContain("Install the release of Pi that Eidnara's README names");
+        // A session of the release brings a daemon that runs its copy. Other credentials need another daemon.
+        expect(harness).toEndWith(
+            "Install the release of Pi that Eidnara's README names, and open Pi again. If the daemon was started with other " +
+                "credentials, close every harness, run `eidnara daemon stop`, and start again.",
+        );
         expect(harness).not.toContain("Or choose another model");
         expect(text("OpenCode", ["openrouter/a", "provider_unsupported"])).toEndWith(
             "Choose a model of one of these with `eidnara setup`.",

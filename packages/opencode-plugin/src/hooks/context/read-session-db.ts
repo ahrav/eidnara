@@ -1,7 +1,7 @@
 import { existsSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { getDataDir } from "../../shared/data-path";
-import { log } from "../../shared/logger";
+import { log, sessionLog } from "../../shared/logger";
 import {
     Database,
     type SqliteReader,
@@ -225,7 +225,11 @@ export function isMidTurn(_deps: unknown, sessionId: string): boolean {
     try {
         return withReadOnlySessionDb((db) => isMidTurnFromOpenCodeDb(db, sessionId));
     } catch (error) {
-        log("[eidnara] failed to inspect OpenCode mid-turn state; treating as mid-turn:", error);
+        sessionLog(
+            sessionId,
+            "failed to inspect OpenCode mid-turn state; treating as mid-turn:",
+            error,
+        );
         return true;
     }
 }
@@ -428,7 +432,7 @@ export function getMessageTimesFromOpenCodeDb(
             }
         });
     } catch (error) {
-        log("[eidnara] failed to resolve message times from OpenCode DB:", error);
+        sessionLog(sessionId, "failed to resolve message times from OpenCode DB:", error);
     }
 
     return result;
@@ -476,7 +480,7 @@ export function findLastAssistantModelFromOpenCodeDb(
             };
         });
     } catch (error) {
-        log("[eidnara] failed to recover live model from OpenCode DB:", error);
+        sessionLog(sessionId, "failed to recover live model from OpenCode DB:", error);
         return null;
     }
 }
@@ -508,7 +512,7 @@ export function sessionHasCompactionSummaryInOpenCodeDb(sessionId: string): bool
             return row !== null && row !== undefined;
         });
     } catch (error) {
-        log("[eidnara] failed to probe compaction summary in OpenCode DB:", error);
+        sessionLog(sessionId, "failed to probe compaction summary in OpenCode DB:", error);
         return false;
     }
 }
@@ -588,7 +592,7 @@ export function findLastAssistantUsageFromOpenCodeDb(
             };
         });
     } catch (error) {
-        log("[eidnara] failed to recover assistant usage from OpenCode DB:", error);
+        sessionLog(sessionId, "failed to recover assistant usage from OpenCode DB:", error);
         return null;
     }
 }

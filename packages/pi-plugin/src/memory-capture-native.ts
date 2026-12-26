@@ -1,37 +1,79 @@
+import { isContextOverflow } from "@earendil-works/pi-ai";
 import {
     type Api,
+    type AssistantMessage,
     type Context,
     type Model,
     type SimpleStreamOptions,
     streamSimple,
 } from "@earendil-works/pi-ai/compat";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
+import {
+    countsTokens,
+    MAX_SCAN_CHARS,
+    namesWindow,
+} from "@eidnara/opencode/features/context/overflow-detection";
 import { resolveModelRefForPi } from "@eidnara/opencode/shared/harness-provider-map";
 import {
     NativeCaptureError,
     type NativeCaptureExecutor,
 } from "@eidnara/opencode/shared/memory-capture";
+import { withTimeout } from "@eidnara/opencode/shared/with-timeout";
 
-/** Provider status, auth, and transport failures say nothing about the model's output, so they
- * must not spend the daemon's model-failure allowance. This is a local text heuristic over the
- * `errorMessage` of a stream error event and the message of a thrown error; `setupFailure`
- * recognizes Pi's request-setup diagnostics by their full text for the capture's own target. */
-const PROVIDER_UNAVAILABLE =
-    /\b(?:401|403|429|5\d\d)\b|unauthori[sz]ed|forbidden|invalid.?api.?key|authentication|rate.?limit|too many requests|overloaded|service.?unavailable|server.?error|network|connection|fetch failed|socket|timed? ?out|timeout|terminated/i;
+/**
+ * The `rawStopReason`s of a stream's `error` event that are no failure of the model's, as the adapters of
+ * pi-ai 1.10.0 keep them. The whole reason decides, or its head where a dot follows, behind which OpenRouter's own
+ * reason stands. Of `incomplete` the provider's own detail behind the dot decides. A reason of neither list is the
+ * model's. The user's Pi brings its own pi-ai, so a new version of it can keep words that have to be read again.
+ *
+ * These name a network or server error, DeepSeek's `insufficient_system_resource` among them.
+ */
+const FAULT_STOP =
+    /^(?:error|(?:network|connection|timeout|server|internal|internal_server|overloaded|rate_limit|upstream|provider|api|engine)_error|upstream_timeout|failed|insufficient_system_resource)(?:\.|$)/i;
+/**
+ * These are the reasons of a whole or cut answer, whose stream broke behind it, of one that the provider
+ * cancelled or left unfinished, and of one it calls incomplete for no reason or for its length.
+ */
+const ANSWER_STOP =
+    /^(?:end|end_turn|pause_turn|stop|stop_sequence|completed|cancelled|in_progress|queued|length|model_length|max_tokens|model_context_window_exceeded|continuation|incomplete$|incomplete\.max_output_tokens)(?:\.|$)/i;
 
-function failureCode(
-    message: string | undefined,
-    signal: AbortSignal,
-    target: CaptureTarget,
-): NativeCaptureError["code"] {
-    if (signal.aborted) return "cancelled";
-    const text = message ?? "";
-    return PROVIDER_UNAVAILABLE.test(text) || setupFailure(text, target)
-        ? "provider_unavailable"
-        : "model_failed";
+/** Whether a peer's record gives a reason. */
+const isReason = (reason: unknown): reason is string =>
+    typeof reason === "string" && /\S/.test(reason);
+
+/**
+ * Whether pi-ai's `error` event is the model's failure: the provider stopped a completed answer, or the prompt was
+ * over the model's window or the size of a request. `model_failed` is the word by which the daemon can make a later
+ * extraction smaller. `reported` is the last status that the adapter gave.
+ *
+ * A stop reason of neither list decides first, then a 413 or a 429, then the text. A text that names the window tells
+ * it, whatever code or throttle's words stand beside it. pi-ai's own test knows more providers' texts. It also takes
+ * words that count tokens, by which a throttle and a used-up quota are told as well, so those count with a 400 alone.
+ */
+function isModelFailure(message: AssistantMessage, reported: number | undefined): boolean {
+    const reason = message.rawStopReason;
+    if (isReason(reason) && !FAULT_STOP.test(reason) && !ANSWER_STOP.test(reason)) return true;
+    // The Pi Messages adapter passes its peer's text on as it is.
+    const text = typeof message.errorMessage === "string" ? message.errorMessage : "";
+    // The SDKs and pi-ai write a refusal's status ahead of its text, which tells it where the adapter gave none or gave
+    // that of a stream that relays its peer's error. A count such as 429,512 is no status.
+    const written = /^(?:[\w -]+ API error \()?(\d{3})\b(?![,.]\d)/.exec(text)?.[1];
+    const status = reported && reported >= 400 ? reported : Number(written);
+    if (status === 413 || status === 429) return status === 413;
+    return (
+        namesWindow(text) ||
+        ((status === 400 || !countsTokens(text)) &&
+            isContextOverflow({ ...message, errorMessage: text.slice(0, MAX_SCAN_CHARS) }))
+    );
 }
 
 type Payload = Record<string, unknown>;
+/** The Responses API's events for an answer that failed, as far as they are read. */
+type Failed = {
+    code?: unknown;
+    error?: { code?: unknown };
+    response?: { error?: { code?: unknown } };
+};
 
 const isRecord = (value: unknown): value is Payload =>
     typeof value === "object" && value !== null && !Array.isArray(value);
@@ -119,21 +161,32 @@ async function leasedModel(
     return listed[0];
 }
 
-/** Resolve auth inside the active harness, including its OAuth refresh and
+/**
+ * Resolve auth inside the active harness, including its OAuth refresh and
  * registered custom providers. Neither credentials nor reasoning leave it. The
- * answer names the lease's model as the daemon wrote it. */
+ * answer names the lease's model as the daemon wrote it.
+ *
+ * The daemon counts an extraction's `model_failed` against the turn the user typed, so a failed call is the
+ * model's only where its answer was seen to its end, or its prompt was refused as one that the model cannot
+ * take: a `done` event with a reason that is neither whole nor cut, an `error` event that `isModelFailure`
+ * takes or whose provider's event names a refused prompt, or a result that names another provider or model.
+ * An answer over the byte limit and a `done` event with the reason `length` are `output_limit`, and a call that
+ * the caller ended is `cancelled`. Every other failure is `provider_unavailable`: any other status, a stream that
+ * breaks, also behind a cut answer, stalls or is no event stream, a thrown error, and the time limit, which this
+ * executor holds from the stream's start. The pump bounds the waits ahead of it.
+ */
 export function piMemoryCaptureExecutor(ctx: ExtensionContext): NativeCaptureExecutor {
     return async (work, signal) => {
-        const model = await leasedModel(ctx, work.model, signal);
-        // A capture that has ended by now asks for no credential, which Pi could refresh for it.
-        if (signal.aborted) throw new NativeCaptureError("cancelled");
-        // A virtual model routes each request to a physical model that the lease does not name.
-        if (!model || isVirtualModel(model)) throw new NativeCaptureError("provider_unavailable");
         const controller = new AbortController();
         const abort = () => controller.abort();
         signal.addEventListener("abort", abort, { once: true });
-        if (signal.aborted) abort();
         try {
+            const model = await leasedModel(ctx, work.model, signal);
+            // A capture that has ended by now asks for no credential, which Pi could refresh for it.
+            if (signal.aborted) throw new NativeCaptureError("cancelled");
+            // A virtual model routes each request to a physical model that the lease does not name.
+            if (!model || isVirtualModel(model))
+                throw new NativeCaptureError("provider_unavailable");
             const auth = await ctx.modelRegistry.getApiKeyAndHeaders(model);
             if (!auth.ok) throw new NativeCaptureError("provider_unavailable");
             if (controller.signal.aborted) throw new NativeCaptureError("cancelled");
@@ -142,8 +195,23 @@ export function piMemoryCaptureExecutor(ctx: ExtensionContext): NativeCaptureExe
                 messages: [{ role: "user", content: work.prompt, timestamp: Date.now() }],
                 tools: [],
             };
+            let status: number | undefined;
+            let refusedPrompt = false;
             const options: SimpleStreamOptions = {
                 signal: controller.signal,
+                onResponse: (response) => {
+                    status = response.status;
+                },
+                // The code of the Responses API's `response.failed` or `error` event alone can tell that the model
+                // cannot take the prompt. pi-ai's Codex adapter leaves it off the message. Its Responses adapter gets
+                // an `error` event from the SDK in one form alone: flat, and with no `event:` line. Of the others the
+                // SDK throws the text, and the code is lost.
+                onProviderStreamEvent: (data) => {
+                    const event = data as Failed | null;
+                    const code = (event?.response?.error ?? event?.error ?? event)?.code;
+                    if (code === "invalid_prompt" || code === "context_length_exceeded")
+                        refusedPrompt = true;
+                },
                 maxTokens: Math.max(
                     1,
                     Math.min(
@@ -173,46 +241,49 @@ export function piMemoryCaptureExecutor(ctx: ExtensionContext): NativeCaptureExe
                               env: auth.env,
                           },
                       );
-            let text = "";
-            let bytes = 0;
-            for await (const event of stream) {
-                if (event.type === "text_delta") {
-                    bytes += Buffer.byteLength(event.delta);
-                    if (bytes > work.maxOutputBytes) {
-                        controller.abort();
-                        throw new NativeCaptureError("output_limit");
+            // An extension's stream can go on behind the abort. Ended, it wakes a waiting reader and keeps no later event.
+            controller.signal.addEventListener("abort", () => stream.end(), { once: true });
+            const read = async () => {
+                let text = "";
+                let bytes = 0;
+                for await (const event of stream) {
+                    if (event.type === "text_delta") {
+                        bytes += Buffer.byteLength(event.delta);
+                        if (bytes > work.maxOutputBytes)
+                            throw new NativeCaptureError("output_limit");
+                        text += event.delta;
                     }
-                    text += event.delta;
+                    if (event.type === "error")
+                        throw new NativeCaptureError(
+                            refusedPrompt || isModelFailure(event.error, status)
+                                ? "model_failed"
+                                : "provider_unavailable",
+                        );
+                    if (event.type === "done" && event.reason === "length")
+                        throw new NativeCaptureError("output_limit");
+                    // The Pi Messages adapter passes its peer's record on as it is, also one with no reason.
+                    if (event.type === "done" && event.reason !== "stop")
+                        throw new NativeCaptureError(
+                            isReason(event.reason) ? "model_failed" : "provider_unavailable",
+                        );
                 }
-                if (event.type === "error")
-                    throw new NativeCaptureError(
-                        failureCode(event.error.errorMessage, signal, model),
-                    );
-                if (event.type === "done" && event.reason !== "stop")
-                    throw new NativeCaptureError(
-                        event.reason === "length" ? "output_limit" : "model_failed",
-                    );
-            }
-            if (controller.signal.aborted) throw new NativeCaptureError("cancelled");
-            const result = await stream.result();
-            if (
-                result.provider !== model.provider ||
-                result.model !== model.id ||
-                result.stopReason !== "stop"
-            )
-                throw new NativeCaptureError("model_failed");
-            return { model: work.model, text };
+                if (controller.signal.aborted) throw new NativeCaptureError("cancelled");
+                const result = await stream.result();
+                if (result.provider !== model.provider || result.model !== model.id)
+                    throw new NativeCaptureError("model_failed");
+                // A stream can end with a message alone, and no `done` or `error` event.
+                if (result.stopReason !== "stop")
+                    throw new NativeCaptureError("provider_unavailable");
+                return { model: work.model, text };
+            };
+            return await withTimeout(read(), work.maxDurationMs, "native capture timed out");
         } catch (error) {
             controller.abort();
+            // A caller's abort outranks what the interrupted stream reported.
+            if (signal.aborted) throw new NativeCaptureError("cancelled");
             throw error instanceof NativeCaptureError
                 ? error
-                : new NativeCaptureError(
-                      failureCode(
-                          error instanceof Error ? error.message : undefined,
-                          signal,
-                          model,
-                      ),
-                  );
+                : new NativeCaptureError("provider_unavailable");
         } finally {
             signal.removeEventListener("abort", abort);
         }
@@ -222,51 +293,4 @@ export function piMemoryCaptureExecutor(ctx: ExtensionContext): NativeCaptureExe
 /** Whether `model` is a Pi virtual model, one that routes each request to a physical model. */
 export function isVirtualModel(model: { api: string }): boolean {
     return model.api === "pi-virtual";
-}
-
-type CaptureTarget = { provider: string; id: string; api: string };
-
-const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-
-/**
- * Whether `message` is one of Pi's request-setup diagnostics, at 1.8 and 1.9, for the capture's
- * own provider, model, or API. Pi raises them before a request leaves: the provider is
- * unregistered, has no credential, or implements no adapter for the API; an adapter receives no
- * key; no adapter serves the API; or a virtual-model provider receives an unrouted request. These end with the provider or API name. When reading,
- * checking, refreshing, or resolving the credential fails, Pi wraps the cause as
- * `<diagnostic>: <detail>`, and a configured header or key that resolves to nothing names its
- * source. The two "No API key found" spellings follow the registry's `ok: false` text and the
- * first line of AgentSession's, as an extension provider can stream them; stock Pi's capture
- * path reports neither through this function. Text alone does not prove where a message came
- * from: a provider that answers with a copy of one of these diagnostics for the same target
- * matches as well.
- */
-function setupFailure(message: string, { provider, id, api }: CaptureTarget): boolean {
-    const source = String.raw`(?: from shell command: [\s\S]*| from environment variables?: [^\n]*)?$`;
-    return (
-        [
-            `Provider is not configured: ${provider}`,
-            `Unknown provider: ${provider}`,
-            `Provider ${provider} has no API implementation for "${api}"`,
-            `No API key for provider: ${provider}`,
-            `No API key provided for provider "${provider}"`,
-            // Pi 1.9's Google Interactions adapter with no Authorization header.
-            api === "google-interactions" ? `No credentials for provider: ${provider}` : undefined,
-            `Virtual model ${provider}/${id} must be routed before streaming`,
-            `No API key found for "${provider}"`,
-            `No API key found for ${provider}.`,
-            `No API provider registered for api: ${api}`,
-        ].includes(message) ||
-        [
-            `API key auth check failed for provider ${provider}`,
-            `API key auth failed for provider ${provider}`,
-            `Credential store read failed for ${provider}`,
-            `Credential store modify failed for ${provider}`,
-            `OAuth refresh failed for ${provider}`,
-            `OAuth auth derivation failed for ${provider}`,
-        ].some((head) => message === head || message.startsWith(`${head}: `)) ||
-        new RegExp(
-            `^Failed to resolve (?:(?:model "${escaped(`${provider}/${id}`)}"|provider "${escaped(provider)}") header "[^"]*"|API key for provider "${escaped(provider)}")${source}`,
-        ).test(message)
-    );
 }

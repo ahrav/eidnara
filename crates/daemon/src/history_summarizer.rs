@@ -51,6 +51,32 @@ use host_runtime::model_execution::subprocess::canonical_provider;
 /// `HISTORY_SUMMARIZER_FAILURE_BACKOFF_MS` sets a 60-second cooldown after an abandoned history_summarizer firing.
 pub const HISTORY_SUMMARIZER_FAILURE_BACKOFF_MS: i64 = 60_000;
 
+/// The longest cooldown that the daemon computes and that a read honors: one hour, the host's cap of a provider's retry delay.
+const MAX_BACKOFF_MS: i64 = 3_600_000;
+
+/// The stored end of the session's cooldown, where it is later than `now_ms` by at most [`MAX_BACKOFF_MS`]. An end further from it reads as over, whether the clock was set back after the stamp or a longer end was stored. The read clears nothing, so an end that is still stored holds again once the clock comes within the hour of it.
+///
+/// Every comparison of the stored end with a clock goes through here: a plain `now < end` holds a session for as long as a fast clock was ahead. Read `now_ms` after loading the state. A reading from before the load can stand more than an hour from an honest hour that was stored in between, and reads it as over.
+pub(crate) fn active_backoff_until(
+    summarizer: &HistorySummarizerDurableState,
+    now_ms: i64,
+) -> Option<i64> {
+    paused_backoff_until(summarizer, 0, now_ms)
+}
+
+/// The end of a wait of `pause_ms` that follows the stored cooldown, where it is later than `now_ms`. The hour bounds the stored end alone: one of a full hour holds with its pause, and one that reads as over brings no pause either.
+pub(crate) fn paused_backoff_until(
+    summarizer: &HistorySummarizerDurableState,
+    pause_ms: i64,
+    now_ms: i64,
+) -> Option<i64> {
+    summarizer
+        .failure_backoff_at_ms
+        .filter(|until| until.saturating_sub(now_ms) <= MAX_BACKOFF_MS)
+        .map(|until| until.saturating_add(pause_ms))
+        .filter(|until| *until > now_ms)
+}
+
 const CHAIN_EXHAUSTED_PERMANENT_PREFIX: &str = "chain-exhausted-permanent:";
 const AUTH_REQUIRED_PREFIX: &str = "auth-required:";
 const UNKNOWN_ERROR_CLASS_PREFIX: &str = "unknown-error-class:";
@@ -2145,6 +2171,16 @@ fn tells_the_runs_end(err: &HistorySummarizerProducerError) -> bool {
     }
 }
 
+/// What a run says of its chunk whose first wait met its limit, where `err` is what the second look gave. One that does not tell the run's end leaves what the first wait has shown. A pause does tell why there is no answer, and it is no matter of the length.
+fn fault_behind_a_limit(err: &HistorySummarizerProducerError) -> Option<ChunkFault> {
+    let is_paused = matches!(
+        without_cleanup(err),
+        HistorySummarizerProducerError::RunPaused { .. }
+    );
+    let is_told = is_paused || tells_the_runs_end(err);
+    chunk_fault(err).or_else(|| (!is_told).then_some(ChunkFault::Overran))
+}
+
 /// The models of a firing that gave no summary, up to [`MODEL_FAILURES_CAPACITY`]. Each keeps its place in the chain from the attempt on, since the name in the record can be redacted or cut and finds no model again.
 struct FailedAttempts {
     model_chain_digest: String,
@@ -2260,9 +2296,10 @@ pub(crate) fn completion_failure_backoff_at_ms(
     configured_backoff_at_ms: i64,
     completed_at_ms: i64,
 ) -> i64 {
+    // A source deadline carried in the configured end counts from the source's failure, not from the start.
     let cooldown_ms = configured_backoff_at_ms
         .saturating_sub(started_at_ms)
-        .max(0);
+        .clamp(0, MAX_BACKOFF_MS);
     completed_at_ms.saturating_add(cooldown_ms)
 }
 
@@ -2274,7 +2311,9 @@ fn classified_backoff_at_ms(
     let Some(retry_after_secs) = classification.retry_after_secs else {
         return default_failure_backoff_at_ms;
     };
-    let retry_after_ms = retry_after_secs.saturating_mul(1000).min(i64::MAX as u64) as i64;
+    let retry_after_ms = retry_after_secs
+        .saturating_mul(1000)
+        .min(MAX_BACKOFF_MS as u64) as i64;
     now_ms.saturating_add(HISTORY_SUMMARIZER_FAILURE_BACKOFF_MS.max(retry_after_ms))
 }
 
@@ -2650,7 +2689,7 @@ where
                                 Some(detail),
                                 AbandonClass::ProducerFailed,
                             ),
-                            chunk_fault(&recovery_err),
+                            fault_behind_a_limit(&recovery_err),
                         );
                         if let Err(error) = written {
                             return Err(leave_unwritten_run(
@@ -2892,11 +2931,12 @@ where
 
     let loaded = request.store.load(request.session_id)?;
     let awaiting = loaded.meta.history_summarizer.clone();
-    let awaited = match producer.await_output(&producer_run_id).await {
-        Err(HistorySummarizerProducerError::TimedOut) => {
-            producer.redrain_output(&producer_run_id).await
-        }
-        other => other,
+    let first = producer.await_output(&producer_run_id).await;
+    let met_its_limit = matches!(first, Err(HistorySummarizerProducerError::TimedOut));
+    let awaited = if met_its_limit {
+        producer.redrain_output(&producer_run_id).await
+    } else {
+        first
     };
     let output = match awaited {
         Ok(output) => output,
@@ -2929,7 +2969,11 @@ where
                     format!("producer reattach output ({producer_run_id}): {err:?}"),
                 )),
                 AbandonClass::ProducerFailed,
-                chunk_fault(&err),
+                if met_its_limit {
+                    fault_behind_a_limit(&err)
+                } else {
+                    chunk_fault(&err)
+                },
             );
             if let Err(error) = written {
                 return Err(leave_unwritten_run(
@@ -4844,6 +4888,7 @@ mod tests {
                 NoFireReason::ContinuedOrdinalOffsetMissing,
             ),
             ("state_load_failed:x", NoFireReason::Other),
+            ("reconcile_pending", NoFireReason::Other),
         ] {
             let no_fire = classify_no_fire(text);
             assert_eq!(no_fire.reason, reason, "{text}");
@@ -5309,6 +5354,31 @@ mod tests {
         ]
     }
 
+    /// Ends a run with an error, one that this process began or one that it takes up behind a restart.
+    async fn end_run(
+        producer: ScriptedProducer,
+        store: &MemoryStore,
+        behind_a_restart: bool,
+    ) -> HistorySummarizerDriveError {
+        let chunk = history_summarizer_chunk();
+        let prior = prior_ranges();
+        let models = vec!["prov/model-a".to_string()];
+        if behind_a_restart {
+            seed_awaiting_history_summarizer(store);
+            let mut producer = producer.with_status(Ok(RunState::Active));
+            let request = reattach_request(store, &chunk, &prior);
+            reattach_history_summarizer_producer(&mut producer, request)
+                .await
+                .unwrap_err()
+        } else {
+            let mut producer = producer.with_start(Ok(run_handle("run-1")));
+            let request = fire_request(store, "prompt", &models, &chunk, &prior);
+            run_history_summarizer_firing(&mut producer, request)
+                .await
+                .unwrap_err()
+        }
+    }
+
     fn refused_by_the_provider() -> RunEnds {
         vec![Err(provider_rejection(ErrorScope::Model))]
     }
@@ -5329,27 +5399,11 @@ mod tests {
                 let dir = tempfile::tempdir().unwrap();
                 let store = std::sync::Arc::new(store(dir.path()));
                 seed_prior_history_segment(&store);
-                let chunk = history_summarizer_chunk();
-                let prior = prior_ranges();
-                let models = vec!["prov/model-a".to_string()];
                 let (mut producer, at_close) = counts_at_close(ScriptedProducer::default(), &store);
                 for output in outputs() {
                     producer = producer.with_output(output);
                 }
-                let error = if behind_a_restart {
-                    seed_awaiting_history_summarizer(&store);
-                    let mut producer = producer.with_status(Ok(RunState::Terminal));
-                    let request = reattach_request(&store, &chunk, &prior);
-                    reattach_history_summarizer_producer(&mut producer, request)
-                        .await
-                        .unwrap_err()
-                } else {
-                    let mut producer = producer.with_start(Ok(run_handle("run-1")));
-                    let request = fire_request(&store, "prompt", &models, &chunk, &prior);
-                    run_history_summarizer_firing(&mut producer, request)
-                        .await
-                        .unwrap_err()
-                };
+                let error = end_run(producer, &store, behind_a_restart).await;
                 let ended = (HistorySummarizerPhase::Idle, Some(counts));
                 let seen = at_close.lock().unwrap().take();
                 assert_eq!(
@@ -5361,11 +5415,77 @@ mod tests {
                 let state = store.load("ses").unwrap().meta.history_summarizer;
                 assert_eq!(state.retry_key, None, "no firing is in flight");
                 let counted = state.chunk_retry.unwrap();
-                let key = retry_key(&models, 8_000);
+                let key = retry_key(&["prov/model-a".to_string()], 8_000);
                 assert_eq!(counted.model_chain_digest, key.model_chain_digest);
                 assert_eq!(
                     (counted.chunk_start, counted.chunk_end, counted.token_budget),
                     (2, 4, 8_000)
+                );
+            }
+        }
+    }
+
+    /// A run whose first wait met its limit is counted once, also where the second look finds no end of it. One that tells the end, or why there is none, has the last word. A first wait that failed otherwise met no limit.
+    #[tokio::test]
+    async fn a_run_that_met_its_limit_is_counted_where_the_second_look_fails() {
+        let timed_out = || HistorySummarizerProducerError::TimedOut;
+        let call = |outcome, code: &str| {
+            HistorySummarizerProducerError::Call(
+                crate::history_summarizer_producer::HistorySummarizerCallFailure::untagged(
+                    outcome,
+                    code,
+                    "it failed",
+                ),
+            )
+        };
+        let lost = || call(HistorySummarizerSendOutcome::OutcomeUnknown, "disconnected");
+        let cut_off = || HistorySummarizerProducerError::UnexpectedStreamEnd;
+        let transient = || ErrorClassification {
+            class: ErrorClass::Transient,
+            retry_after_secs: None,
+            scope: ErrorScope::Model,
+        };
+        let failed = || HistorySummarizerProducerError::RunFailed {
+            run_id: "run-1".into(),
+            detail: "the provider is overloaded".into(),
+            classification: Some(transient()),
+            class_field_present: true,
+        };
+        let paused = || HistorySummarizerProducerError::RunPaused {
+            run_id: "run-1".into(),
+            reason: Some("retry".into()),
+            classification: Some(transient()),
+            class_field_present: true,
+        };
+        let missing = || call(HistorySummarizerSendOutcome::Terminal, RUN_MISSING_CODE);
+        let lost_twice = || attach_cleanup(lost(), Err(lost()), "close");
+        type End<'a> = &'a dyn Fn() -> HistorySummarizerProducerError;
+        type Case<'a> = (&'a [End<'a>], Option<(u32, u32)>);
+        let overran = Some((0, 1));
+        let cases: [Case<'_>; 8] = [
+            (&[&timed_out, &lost], overran),
+            (&[&timed_out, &cut_off], overran),
+            (&[&timed_out, &lost_twice], overran),
+            (&[&timed_out, &failed], None),
+            (&[&timed_out, &paused], None),
+            (&[&timed_out, &missing], None),
+            (&[&lost], None),
+            (&[&cut_off], None),
+        ];
+        for (looks, counts) in cases {
+            for behind_a_restart in [false, true] {
+                let dir = tempfile::tempdir().unwrap();
+                let store = store(dir.path());
+                seed_prior_history_segment(&store);
+                let mut producer = ScriptedProducer::default();
+                for look in looks {
+                    producer = producer.with_output(Err(look()));
+                }
+                let error = end_run(producer, &store, behind_a_restart).await;
+                assert_eq!(
+                    phase_and_counts(&store),
+                    (HistorySummarizerPhase::Idle, counts),
+                    "{error:?}, behind a restart: {behind_a_restart}"
                 );
             }
         }
@@ -6443,19 +6563,20 @@ mod tests {
     }
 
     fn source_run_failure(class: ErrorClass) -> HistorySummarizerProducerError {
-        source_run_failure_with_detail(class, "opencode AWS credential source is unavailable")
+        source_run_failure_with_detail(class, "opencode AWS credential source is unavailable", 120)
     }
 
     fn source_run_failure_with_detail(
         class: ErrorClass,
         detail: &str,
+        retry_after_secs: u64,
     ) -> HistorySummarizerProducerError {
         HistorySummarizerProducerError::RunFailed {
             run_id: "run-1".to_owned(),
             detail: detail.to_owned(),
             classification: Some(ErrorClassification {
                 class,
-                retry_after_secs: Some(120),
+                retry_after_secs: Some(retry_after_secs),
                 scope: ErrorScope::CredentialSource,
             }),
             class_field_present: true,
@@ -6483,6 +6604,7 @@ mod tests {
                 .with_output(Err(source_run_failure_with_detail(
                     ErrorClass::Transient,
                     detail,
+                    120,
                 )))
                 .with_start(Ok(run_handle("run-2")))
                 .with_output(Ok(producer_output(history_summarizer_xml("other source"))));
@@ -6921,6 +7043,37 @@ mod tests {
         }
     }
 
+    /// The firing starts at 123, and the source failure and the refused answer behind it both end at 10,000: the time ahead of the source failure lengthens no cooldown past the hour.
+    #[tokio::test]
+    async fn a_refused_fallback_behind_a_source_retry_of_an_hour_rests_for_the_hour() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = store(dir.path());
+        seed_prior_history_segment(&store);
+        let chunk = history_summarizer_chunk();
+        let prior = prior_ranges();
+        let models = vec![
+            "amazon-bedrock/model-a".to_owned(),
+            "anthropic/model-c".to_owned(),
+        ];
+        let mut producer = ScriptedProducer::default()
+            .with_start(Ok(run_handle("run-1")))
+            .with_output(Err(source_run_failure_with_detail(
+                ErrorClass::Transient,
+                "opencode AWS credential source is unavailable",
+                3_600,
+            )))
+            .with_start(Ok(run_handle("run-2")))
+            .with_output(Ok(producer_output("not history_summarizer xml".to_owned())));
+        let mut request = fire_request(&store, "placeholder prompt", &models, &chunk, &prior);
+        request.completion_now_ms = || 10_000;
+        run_history_summarizer_firing(&mut producer, request)
+            .await
+            .unwrap_err();
+        assert_eq!(producer.observed_starts.len(), 2);
+        let state = store.load("ses").unwrap().meta.history_summarizer;
+        assert_eq!(state.failure_backoff_at_ms, Some(10_000 + 3_600_000));
+    }
+
     #[tokio::test]
     async fn a_reattached_fallback_keeps_the_source_retry_deadline() {
         fn completed_at() -> i64 {
@@ -7102,13 +7255,36 @@ mod tests {
         );
     }
 
+    #[test]
+    fn a_pause_follows_a_stored_end_and_none_that_reads_as_over() {
+        let now = 10 * MAX_BACKOFF_MS;
+        let until = |end: i64, pause: i64| {
+            let summarizer = HistorySummarizerDurableState {
+                failure_backoff_at_ms: Some(end),
+                ..Default::default()
+            };
+            paused_backoff_until(&summarizer, pause, now)
+        };
+        assert_eq!(until(now + 1, 0), Some(now + 1));
+        assert_eq!(until(now, 0), None);
+        assert_eq!(until(now, 50), Some(now + 50));
+        assert_eq!(until(now - 49, 50), Some(now + 1));
+        assert_eq!(until(now - 50, 50), None);
+        let hour = now + MAX_BACKOFF_MS;
+        assert_eq!(until(hour, 50), Some(hour + 50));
+        assert_eq!(until(hour + 1, 50), None);
+    }
+
     /// `retry_after_secs` is a floor input: a short value cannot shorten the
-    /// history_summarizer schedule, and a longer value pushes the backoff out.
+    /// history_summarizer schedule, and a longer value pushes the backoff out, to an hour at most.
     #[tokio::test]
     async fn transient_retry_after_only_extends_the_backoff_schedule() {
         for (retry_after_secs, expected_backoff_at_ms) in [
             (5, 123 + HISTORY_SUMMARIZER_FAILURE_BACKOFF_MS),
             (120, 123 + 120_000),
+            (3_600, 123 + 3_600_000),
+            (3_601, 123 + 3_600_000),
+            (u64::MAX, 123 + 3_600_000),
         ] {
             let dir = tempfile::tempdir().unwrap();
             let store = store(dir.path());

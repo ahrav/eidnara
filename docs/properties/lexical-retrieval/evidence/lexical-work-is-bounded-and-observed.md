@@ -177,7 +177,7 @@ row loop ends work at the original deadline, covered by
   tests at `:2876` and `:2801`.
 - Findings: the fixture projects rows with the production `apply_batch`
   (`:408`) into a `SqliteStore` and runs `retrieve` against it; the
-  daemon handler test (`crates/daemon/tests/query_route_handler.rs:247`)
+  daemon handler test (`crates/daemon/tests/query_route_handler.rs:263`)
   runs the lexical lane but asserts only lane status.
 - Missing evidence: none for the counters themselves.
 - Conclusion: resolved with answer - the counters are asserted on a projected

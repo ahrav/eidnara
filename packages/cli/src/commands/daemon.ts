@@ -2,6 +2,7 @@ import { parse } from "node:path";
 import { shownPlainText } from "@eidnara/opencode/config/schema/eidnara";
 import {
     createManagedLifecyclePolicy,
+    type DaemonReason,
     type DaemonResultV1,
     type LifecycleCommand,
     payloadRefusal,
@@ -141,6 +142,8 @@ function isMissingReport(check: DaemonResultV1["checks"][number]): boolean {
 export interface DaemonStorageCheck {
     status: "pass" | "warn" | "fail" | "info";
     message: string;
+    /** The reason that `message` names. */
+    reason?: DaemonReason;
     /** The fault is that of the package beside this command, which a plugin need not share. */
     ofPackage?: true;
     /** What the same report says of the summarizer's models. */
@@ -172,25 +175,29 @@ function unreportedDaemon(result: DoctorReport): DaemonStorageCheck {
     if (reason === "not_running")
         return {
             status: "info",
+            reason,
             message: `${found} A harness starts it when a session needs it. Where one said that it did not start, its notice names the reason.`,
         };
-    if (remediation === "wait_and_retry") return { status: "info", message: found };
+    if (remediation === "wait_and_retry") return { status: "info", reason, message: found };
     // Neither warning names the daemon's state, because without an answer of the daemon the state is a guess from the directories that exist.
     if (reason === "native_probe_unavailable")
         return {
             status: "warn",
+            reason,
             message: `The daemon's state could not be read (${reason}), as behind an upgrade. If Eidnara is off, close every harness, run \`eidnara daemon stop\`, and open the harness again.`,
         };
     const advice = remediation === null ? "" : `Remediation: ${remediation}.`;
     if (obstacle === undefined && /^(native_payload_|unsupported_install_layout)/.test(reason))
         return {
             status: "warn",
+            reason,
             message: `The package beside this command cannot be used (${reason}). A harness starts the daemon from the one beside its plugin. ${advice}`,
             ofPackage: true,
         };
     const refused = `No daemon can start (${reason}).`;
     const known = obstacle ?? unconfirmedDaemon(state, reason);
-    return { status: "fail", message: [refused, known, advice].filter(Boolean).join(" ") };
+    const message = [refused, known, advice].filter(Boolean).join(" ");
+    return { status: "fail", reason, message };
 }
 
 /**
@@ -214,6 +221,7 @@ export async function daemonStorageCheck(
     const lead = isMissingReport(check) ? "The daemon runs but gave no report. " : "";
     return {
         status: check.status === "skip" ? "info" : check.status,
+        reason: check.reason,
         message: `${lead}Daemon check ${renderDaemonCheck(check)}`,
         ...(result.summarizer_failures === undefined
             ? {}
@@ -260,6 +268,7 @@ export async function harnessStorageCheck(
     const advice = remediation === null ? "" : ` Remediation: ${remediation}.`;
     return {
         status: "fail",
+        reason,
         message: `The daemon package that the plugin needs is missing or damaged (${reason}), so no daemon can start.${advice}`,
     };
 }

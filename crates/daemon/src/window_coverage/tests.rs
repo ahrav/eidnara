@@ -211,24 +211,30 @@ fn each_resolution_outcome_has_its_cut_ordinals_and_keeps() {
     }
 }
 
-/// WP-P02: `Revert(None)` is never `Unknown`, and inputs a correct plugin cannot send are
+/// WP-P02: `Revert(None)` is never `Unknown`, and an input a correct plugin cannot send is
 /// `invalid_params`.
 #[test]
 fn impossible_declarations_are_invalid_params() {
     let (_dir, store) = open_store();
     seed_coverage(&store, 5, Some(3), None);
-    let newer = mids(8, 10);
-    let error = resolve_in(&store, anchor("m8", 4), &window(&newer)).unwrap_err();
-    assert!(
-        error.contains("newer than the rendered boundary"),
-        "{error}"
-    );
-    let mismatched = mids(7, 10);
-    let error = resolve_in(&store, anchor("m7", 3), &window(&mismatched)).unwrap_err();
-    assert!(error.contains("not at the declared boundary"), "{error}");
     let off_head = mids(7, 10);
     let error = resolve_in(&store, anchor("m6", 3), &window(&off_head)).unwrap_err();
     assert!(error.contains("does not start at"), "{error}");
+}
+
+/// Another consumer of the session can make a pair stale: it declares an older one, and all behind
+/// that is removed. The sequence then belongs to a segment with another end, or to one with the same
+/// end that is not rendered yet. The first consumer has to look again, and not to send the same pair
+/// in each pass.
+#[test]
+fn a_pair_that_another_consumer_made_stale_is_unknown() {
+    let (_dir, store) = open_store();
+    seed_coverage(&store, 5, Some(3), None);
+    for (mid, sequence, from) in [("m7", 3, 7), ("m8", 4, 8)] {
+        let submitted = mids(from, 10);
+        let resolved = resolve_in(&store, anchor(mid, sequence), &window(&submitted)).unwrap();
+        assert_eq!(resolved.resolution, Resolution::Unknown, "{mid}");
+    }
 }
 
 /// Without a pending reconcile, a missing rendered row is `Unknown`, a decline that makes the

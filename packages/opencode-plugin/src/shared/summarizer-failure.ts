@@ -49,8 +49,11 @@ interface Words {
     readonly fact: (model: string, host: SummarizerHost) => string;
     /** What the user can do, without the last period. */
     readonly step: (host: SummarizerHost, variable: string) => string;
-    /** Whether the daemon has to start anew behind the step. */
-    readonly restart?: true;
+    /**
+     * Whether the daemon has to start anew: behind the step, or only where it was started with other credentials than
+     * the session has.
+     */
+    readonly restart?: "behind the step" | "for other credentials";
     /** Whether another model is a way out. */
     readonly otherModel: boolean;
 }
@@ -69,7 +72,7 @@ const WORDS: Readonly<Record<string, Words>> = {
         fact: (model, host) =>
             `The daemon could not call ${model}, and the session gave it no credential for the provider. A login of ${host} does not serve for summaries.`,
         step: (host, variable) => `Set ${variable} in the environment that ${host} starts from`,
-        restart: true,
+        restart: "behind the step",
         otherModel: true,
     },
     credential_refused: {
@@ -78,7 +81,7 @@ const WORDS: Readonly<Record<string, Words>> = {
             `The call to ${model} was not authorized: the provider does not accept the credential, or gives it no access to this model.`,
         step: (_host, variable) =>
             `Give the credential access to the model, or put ${variable} right`,
-        restart: true,
+        restart: "behind the step",
         otherModel: true,
     },
     aws_login: {
@@ -91,7 +94,7 @@ const WORDS: Readonly<Record<string, Words>> = {
         short: (model) => `no AWS credentials for ${model}`,
         fact: (model) => `The daemon got no AWS credentials for ${model} from your profile.`,
         step: () => `${TRIES_AGAIN}. If this stays, correct the profile`,
-        restart: true,
+        restart: "behind the step",
         otherModel: true,
     },
     provider_unsupported: {
@@ -120,8 +123,9 @@ const WORDS: Readonly<Record<string, Words>> = {
         short: (model) => `the daemon could not call ${model}`,
         fact: (model, host) =>
             `The daemon could not call ${model}. It can lack a verified copy of ${host}, or have been started with other credentials.`,
-        step: (host) => `Install the release of ${host} that Eidnara's README names`,
-        restart: true,
+        step: (host) =>
+            `Install the release of ${host} that Eidnara's README names, and open ${host} again`,
+        restart: "for other credentials",
         otherModel: false,
     },
     too_long: {
@@ -151,7 +155,7 @@ const CODEX_WORDS: Readonly<Record<string, Words>> = {
         ...CODEX,
         step: (host) =>
             `Write the model as \`openai/...\` in eidnara.jsonc, set \`OPENAI_API_KEY\` in the environment that ${host} starts from`,
-        restart: true,
+        restart: "behind the step",
     },
     credential_refused: {
         ...CODEX,
@@ -159,6 +163,9 @@ const CODEX_WORDS: Readonly<Record<string, Words>> = {
             "Write the model as `openai/...` in eidnara.jsonc to have it called with `OPENAI_API_KEY`",
     },
 };
+
+/** Every cause that the daemon names. */
+export const FAILURE_CAUSES: readonly string[] = Object.keys(WORDS);
 
 /** The value of `table` under `key`, where `key` is one of its own and not of every object. */
 function own<T>(table: Readonly<Record<string, T>>, key: string): T | undefined {
@@ -270,6 +277,24 @@ export function summarizerNotice(
     };
 }
 
+export interface LastFailedRun {
+    readonly models: FailedRun["models"];
+    /** Whether the run was of the chain that the configuration has now, so that a place in it is that of the model. */
+    readonly isConfiguredChain: boolean;
+}
+
+/** The last run under `host` that gave no summary; `undefined` where there is none, or where `chain` is empty. */
+export function lastFailedRun(
+    failed: FailedRuns | undefined,
+    host: SummarizerHost,
+    chain: readonly string[] | undefined,
+): LastFailedRun | undefined {
+    const run = failed?.[host === "Pi" ? "pi" : "opencode"];
+    if (run === undefined || chain?.length === 0) return undefined;
+    const digest = chain && createHash("sha256").update(JSON.stringify(chain)).digest("hex");
+    return { models: run.models, isConfiguredChain: run.model_chain_digest === digest };
+}
+
 /**
  * What `eidnara doctor` says for `host` where the last run under it gave no summary. The daemon tells the models by their
  * place, and `chain`, the one that the doctor reads in the configuration, has their names where the run was of the same
@@ -282,10 +307,9 @@ export function summarizerDoctorText(
     host: SummarizerHost,
     chain: readonly string[] | undefined,
 ): string | undefined {
-    const run = failed?.[host === "Pi" ? "pi" : "opencode"];
-    if (run === undefined || chain?.length === 0) return undefined;
-    const digest = chain && createHash("sha256").update(JSON.stringify(chain)).digest("hex");
-    const names = chain !== undefined && run.model_chain_digest === digest ? chain : [];
+    const run = lastFailedRun(failed, host, chain);
+    if (run === undefined) return undefined;
+    const names = chain !== undefined && run.isConfiguredChain ? chain : [];
     const lead = `The last try to summarize a session of ${host} failed.`;
     const unnamed =
         chain === undefined
@@ -305,7 +329,7 @@ export function summarizerDoctorText(
 function stepsFor(failures: readonly NamedFailure[], host: SummarizerHost): string[] {
     const steps = failures.map(({ variable, words }) => ({
         text: words.step(host, variable),
-        restart: words.restart === true,
+        restart: words.restart === "behind the step",
     }));
     // One step can begin with the whole of another.
     const said = steps.filter(
@@ -316,6 +340,9 @@ function stepsFor(failures: readonly NamedFailure[], host: SummarizerHost): stri
     );
     const lastRestart = said.filter(({ restart }) => restart).at(-1);
     const sentences = said.map((step) => `${step.text}${step === lastRestart ? RESTART : ""}.`);
+    const ifOthers = failures.some(({ words }) => words.restart === "for other credentials");
+    if (ifOthers && lastRestart === undefined)
+        sentences.push(`If the daemon was started with other credentials${RESTART}.`);
     const offers = failures.some(({ words }) => words.otherModel);
     return offers && !sentences.some((sentence) => sentence.includes(SETUP))
         ? [...sentences, OTHER_MODEL]
