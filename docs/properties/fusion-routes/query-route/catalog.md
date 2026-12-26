@@ -27,9 +27,12 @@ that composes the exact and lexical lanes over it.
 
 Parent Q3 decisions recorded here: `retrieval.query` is handler business
 semantics behind the existing `method` envelope, so `docs/host-wire-protocol.md`
-is unchanged; the route binding's harness is authoritative, a `harness` claim
-that disagrees with it is refused as `unauthorized`, and an absent claim is
-accepted. Parent Q5 decisions recorded here: the wire terminal set is
+is unchanged; the route binding's harness is authoritative. Once the session and
+the `project_root` have passed, a route whose memory is off answers `disabled`,
+and on any other a store that is not ready answers its state; behind both the
+body is parsed, a `harness` claim that disagrees with the binding is refused as
+`unauthorized`, and an absent claim is accepted. Parent Q5 decisions recorded
+here: the wire terminal set is
 `unauthorized`, `deadline`, `cancelled`, `lane_unavailable`,
 `required_context_failure`, and `disabled`; a lane that fails for a reason
 other than the budget is reported `unavailable` for that lane with one code
@@ -79,7 +82,8 @@ alone. The route is reachable through the handler's dispatch only after
 `Handler::set_query_route_limits` installs an approved limit set, which the host
 binary does at startup. The first record and the two dense records carry a label
 read against that caller; the other route records still carry the `test-only` of
-the time before it.
+the time before it. A route whose memory is off is refused ahead of the limit
+set, in production too.
 Observation points: `crates/daemon/src/request_budget.rs`,
 `SearchProjection::read_under` in `crates/daemon/src/search_projection.rs`,
 `SqliteStore::with_conn_interruptible` in `crates/storage/src/lib.rs`, the
@@ -109,7 +113,7 @@ judge is refused before any request instead of on every request.
 | [route-final-revalidation-precedes-every-result](#route-final-revalidation-precedes-every-result) | safety | test-only | always | active | high |
 | [route-healthy-authorized-query-completes-fused](#route-healthy-authorized-query-completes-fused) | liveness | test-only | always | active | medium |
 | [route-required-context-failure-is-typed-and-terminal](#route-required-context-failure-is-typed-and-terminal) | safety | test-only | always | active | medium |
-| [route-rollback-disables-without-mutating-canonical-truth](#route-rollback-disables-without-mutating-canonical-truth) | safety | test-only | always | active | high |
+| [route-rollback-disables-without-mutating-canonical-truth](#route-rollback-disables-without-mutating-canonical-truth) | safety | test-only; its clause on memory, explicit-config-only or an unread file | always | active | high |
 | [route-query-embedding-completes-before-blocking-scan](#route-query-embedding-completes-before-blocking-scan) | safety | explicit-config-only | always | active | medium |
 | [route-dense-unavailable-degrades-typed-within-deadline](#route-dense-unavailable-degrades-typed-within-deadline) | safety | explicit-config-only | always | active | high |
 
@@ -290,29 +294,34 @@ Type: safety
 Reachability: test-only
 Status: active
 Exercised: yes - `crates/daemon/tests/query_route_handler.rs`
-`scope_harness_and_disable_are_decided_before_any_candidate_read`.
+`scope_harness_and_disable_are_decided_before_any_candidate_read` and
+`a_route_whose_memory_is_off_is_disabled_under_an_installed_limit_set`.
 Guarantee: A request naming another project root or an unbound session is
-refused before the body is parsed; a `harness` claim other than the route
-binding's is refused as soon as the body is parsed, before the limit set,
-the budget, any candidate row, or any payload byte is read; the binding is
-the only authority and no request field grants scope. The claim lives in the
-body, so a body that fails to parse is refused as `invalid_params` whatever
-harness it names, and no protected work runs on either path.
+refused before the body is parsed; on a route whose memory is on, over a
+ready store, a `harness` claim other than the route binding's is refused as
+soon as the body is parsed,
+before the limit set, the budget, any candidate row, or any payload byte is
+read; the binding is the only authority and no request field grants scope. The
+claim lives in the body, so on such a route a body that fails to parse is
+refused as `invalid_params` whatever harness it names, and no protected work
+runs on either path.
 Check: `always` - on a daemon whose kernel holds rows, a foreign
 `project_root` answers the kernel routes' `invalid`/`project_mismatch` state,
-an unknown `session_id` answers a transport error, and a `harness` claim other
-than the bound one answers the `unauthorized` terminal; a claim equal to the
-bound harness and an absent claim both pass to the next stage. `always`
+an unknown `session_id` answers a transport error, and on a route whose memory
+is on a `harness` claim other than the bound one answers the `unauthorized`
+terminal; there a claim equal to the bound harness and an absent claim both
+pass to the next stage. `always`
 because every request crosses the same entry.
 Fault/timing angle: None; the decision is made on the bound route state before
 any blocking work is admitted.
-Required faults and enabling state: A bound route with a known harness; a
+Required faults and enabling state: A bound route with a known harness, opened
+while memory is on; a
 second project root under the same parent; an installed limit set so the
 harness check is the refusing stage.
 Confidence: high - [evidence](evidence/route-authorization-precedes-materialization.md).
-The route reuses `kernel_request`, whose scope check runs before body parse
-and whose `RouteScope` carries the harness from the same binding read, so the
-claim is compared against the binding the query then runs under, before the
+The route binds through `kernel_request_behind_switch`, whose scope check runs
+before body parse and whose `RouteScope` carries the harness from the same
+binding read, so the claim is compared against the binding the query then runs under, before the
 limit set or the budget is read.
 Existing check: `crates/daemon/tests/kernel_routes.rs` project-mismatch
 assertions for `kernel.read` and `kernel.commit`, status unaudited.
@@ -584,8 +593,9 @@ Exercised: yes - `crates/daemon/tests/query_route.rs`
 `a_single_declared_lane_serves_and_no_lane_is_refused`;
 `crates/daemon/tests/query_route_handler.rs`
 `the_running_daemon_serves_the_route_from_its_converged_family`.
-Guarantee: An authorized query over healthy lanes with a sufficient budget
-returns a nonempty `fused` answer whose entry order equals the U2 fusion of
+Guarantee: On a route whose memory is on, an authorized query over healthy lanes
+with a sufficient budget returns a nonempty `fused` answer whose entry order
+equals the U2 fusion of
 the lanes' own rankings, with both declared lanes `complete`, the dense lane
 `undeclared`, and raw scores retained per lane.
 Check: `always` - over a projection populated from the daemon's kernel, the
@@ -656,16 +666,23 @@ Open questions: None.
 ### route-rollback-disables-without-mutating-canonical-truth
 
 Type: safety
-Reachability: test-only
+Reachability: test-only - the clause on a route whose memory is off is
+explicit-config-only: the plugins send `retrieval.query`, and a configuration
+file turns memory off. A file that the daemon could not read whole, with no held
+document of it, reaches it with no setting.
 Status: active
 Exercised: yes - `crates/daemon/tests/query_route_handler.rs`
 `scope_harness_and_disable_are_decided_before_any_candidate_read`,
-`the_running_daemon_serves_the_route_from_its_converged_family`, and
-`the_query_is_embedded_by_the_lane_before_the_scan_and_the_lane_degrades_typed`.
+`the_running_daemon_serves_the_route_from_its_converged_family`,
+`the_query_is_embedded_by_the_lane_before_the_scan_and_the_lane_degrades_typed`
+and `a_route_whose_memory_is_off_is_disabled_under_an_installed_limit_set`, and
+`crates/daemon/tests/kernel_routes.rs#a_route_whose_memory_is_off_answers_the_same_where_the_store_did_not_open`.
 Guarantee: The route is disabled by removing its limit set; while disabled
 every authorized request whose kernel store is ready receives the `disabled`
 terminal and no canonical, projection, or lifecycle state is read or written
-by the route; re-enabling installs a limit set and requires no data change.
+by the route; re-enabling installs a limit set and requires no data change. A
+route whose memory is off answers `disabled` to every authorized request, with
+its limit set installed or not.
 Check: `always` - a fresh daemon answers `disabled`; a refused limit set
 installs nothing; after limits are installed it serves; after
 `set_query_route_limits(None)` it answers `disabled` again and the kernel's
@@ -673,25 +690,28 @@ tip and lease epoch are unchanged; after reinstalling it serves an answer
 equal to the one before the disable and the kernel is still unchanged; a request
 whose limits are removed while it waits for its embedding, and which neither its
 budget nor a failed inference ends first, answers `disabled` with zero `run_unit`
-submissions, also where the embedder refuses inside its share or outlasts it.
+submissions, also where the embedder refuses inside its share or outlasts it; on
+a route whose memory is off it answers `disabled` with a limit set installed, and
+where the store did not open.
 `always` because the check is the first stage after the binding resolves, and
 is made again before the scan is submitted; a scan that is already submitted
 runs to its end.
 Fault/timing angle: A request that arrives while the kernel store is starting
 or unavailable is answered by the binding's `state` response before the limit
-set is consulted, as on the `kernel.*` routes whose scope
-`kernel_route_scope` takes; the tests run against a ready
-daemon and do not cover that window. The limits are removed during the embedding
-wait.
+set is consulted, as on the `kernel.*` routes; the tests of the limit set run
+against a ready daemon and do not cover that window. The limits are removed
+during the embedding wait. A route whose memory is off answers ahead of the
+store's state.
 Required faults and enabling state: A converged family so the enabled answer
 is `fused`; dense limits and a scripted embedder that still waits when the limits
 are removed, once answering inside its share, once refusing inside it and once
-outlasting it.
+outlasting it; a route opened while memory is off.
 Confidence: high - [evidence](evidence/route-rollback-disables-without-mutating-canonical-truth.md).
 For a request that arrives while the route is disabled, the path returns before
 the budget is derived or the pin is taken; limits removed during the embedding
-wait are seen behind it, before the scan is submitted. `kernel_route_scope`
-acquires the store handle, which reads the store's phase and no canonical row.
+wait are seen behind it, before the scan is submitted.
+`kernel_request_behind_switch` acquires the store handle, which reads the
+store's phase and no canonical row.
 Existing check: `crates/daemon/tests/search_replacement/disable.rs` family
 disable tests, status unaudited.
 Impact: A rollback that mutated canonical rows to match a projection would be

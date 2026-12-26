@@ -261,7 +261,7 @@ describe.skipIf(!PAYLOAD_DIR)("direct-host fixture with the production search ro
 
             const fallback = await search(legacyArm, question);
             expect(fallback).toContain(
-                "Memory: the fused search route is unavailable (disabled); results come from the legacy snapshot scan.",
+                "Memory: the daemon's ranking is off for this session (disabled): either no ranking route is installed, or the daemon reads memory as off here; results come from the legacy snapshot scan, which reads no memory where memory is off.",
             );
         },
         SUITE_TIMEOUT_MS,

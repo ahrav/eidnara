@@ -784,8 +784,9 @@ async fn a_mapped_bind_leaves_no_byte_of_its_directory_in_the_daemons_log() {
     .iter()
     .flat_map(|refused| [refused; 2])
     .flat_map(|refused| {
+        let file = if refused.contains(".jsonc") { "eidnara.jsonc" } else { "eidnara.json" };
         [
-            "daemon: config warning: the project tier gives no JSON object and may hold an opt-out; memory is off for every session bound before it reads".to_owned(),
+            format!("daemon: config warning: the project tier ({file}) gives no JSON object and may hold an opt-out; memory is off for every session bound before it reads"),
             format!("daemon: config warning: {refused}"),
             format!(
                 "daemon: config warning: configuration unresolved ({refused}); no admitted document of the project tier is held, so its settings outside memory stand at their defaults; no session newly takes Eidnara's folding"

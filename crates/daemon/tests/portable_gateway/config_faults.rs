@@ -12,11 +12,16 @@
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 
+use daemon::kernel_route_fixtures::read_request;
+use host_runtime::ClientRoute;
+use serde_json::{Value, json};
+
 use super::memory_off::{
     KEPT, ON, TOOL_OFF, answers, assert_none, assert_served, checkout, end, memory_tool,
     project_tier, served, switch_memory, user_tier,
 };
 use super::{ALPHA_ROOT, Daemon, bind_request, handle_of, mapped, start};
+use crate::support::direct_host::request_json;
 
 /// The document every whole version of the tier's file holds.
 const OFF: &str = r#"{"memory":{"enabled":false}}"#;
@@ -84,15 +89,21 @@ enum Before {
     WholeAndOthers(usize),
 }
 
-/// Makes a binding inside `fault` at the file of `tier` and checks that it serves nothing of the project's memory:
-/// it answers the bytes of a binding made behind the fault, which are those of a project that holds no memory. The
-/// first Bind is the control that the memory is there to find.
-async fn a_binding_made_inside(fault: Fault, tier: fn(&Daemon, &Path) -> PathBuf, before: Before) {
+/// A daemon, a project that holds one memory, and the file of `tier` as `before` gives, with `fault` begun at it;
+/// `None` where the fault is none for this user. The first Bind and the plugin's read behind it are the controls that
+/// the memory is there to find.
+async fn faulted(
+    fault: Fault,
+    tier: fn(&Daemon, &Path) -> PathBuf,
+    before: Before,
+) -> Option<(Daemon, PathBuf, PathBuf)> {
     let daemon = Daemon::start().await;
     let project = checkout(&daemon, "checkout");
     daemon.plugin_put(&project, KEPT).await;
-    let request = mapped("b-1", "ws-fault", &project);
+    let request = mapped("b-0", "ws-fault", &project);
     assert_served(&served(&daemon, &request, KEPT).await, KEPT);
+    let page = daemon.read(&project, None).await;
+    assert_eq!(page["rows"][0]["object"]["object_id"], KEPT, "{page}");
     let file = tier(&daemon, &project);
     if !matches!(before, Before::Nothing) {
         switch_memory(&daemon, &project, &file, OFF).await;
@@ -106,10 +117,24 @@ async fn a_binding_made_inside(fault: Fault, tier: fn(&Daemon, &Path) -> PathBuf
     }
 
     fault.begin(&file);
-    if matches!(fault, Fault::Refused) && std::fs::read(&file).is_ok() {
-        // No mode refuses this user, as it refuses root none, so the daemon meets no fault here.
-        return;
+    // No mode refuses root, so the daemon of such a user meets no fault at a refused file.
+    let met = !matches!(fault, Fault::Refused) || std::fs::read(&file).is_err();
+    if !met {
+        const READABLE: &str =
+            "this user reads a file of mode 000, so no route was opened over a refused file";
+        assert!(std::env::var_os("CI").is_none(), "{READABLE}");
+        eprintln!("{READABLE}");
     }
+    met.then_some((daemon, project, file))
+}
+
+/// Makes a binding inside `fault` at the file of `tier` and checks that it serves nothing of the project's memory:
+/// it answers the bytes of a binding made behind the fault, which are those of a project that holds no memory.
+async fn a_binding_made_inside(fault: Fault, tier: fn(&Daemon, &Path) -> PathBuf, before: Before) {
+    let Some((daemon, project, file)) = faulted(fault, tier, before).await else {
+        return;
+    };
+    let request = mapped("b-1", "ws-fault", &project);
     let mut inside = daemon.gateway().with_clock(start);
     let handle = handle_of(&inside.bind(&request).await);
     fault.end(&file);
@@ -239,22 +264,6 @@ async fn an_unmapped_binding_made_at_the_first_reading_of_the_users_emptied_file
     assert_none(&served(&daemon, &request, KEPT).await);
 }
 
-/// The file that leaves a gateway's binding with no memory closes a plugin's route too, through the memory tool and
-/// through `kernel.read`. The read ahead of the fault is the control that the memory is there to read.
-#[tokio::test]
-async fn a_plugins_route_opened_over_the_users_emptied_file_reads_memory_as_off() {
-    let daemon = Daemon::start().await;
-    let project = checkout(&daemon, "checkout");
-    daemon.plugin_put(&project, KEPT).await;
-    let page = daemon.read(&project, None).await;
-    assert_eq!(page["rows"][0]["object"]["object_id"], KEPT, "{page}");
-    Fault::Empty.begin(&user_tier(&daemon, &project));
-    let tool = memory_tool(&daemon, &project).await;
-    assert!(tool.contains(TOOL_OFF), "{tool}");
-    let page = daemon.read(&project, None).await;
-    assert_eq!(page["rows"], serde_json::json!([]), "{page}");
-}
-
 /// The daemon holds an `eidnara.json` that leaves memory on, and an emptied `eidnara.jsonc` comes to stand beside it.
 /// The held document is no earlier version of that file, so it stands in for it on no route: neither a plugin's nor a
 /// gateway's reads the memory. The reads ahead of the fault are the control that the document is held and leaves it on.
@@ -271,7 +280,7 @@ async fn a_plugins_route_over_an_unread_jsonc_beside_a_held_json_reads_memory_as
     let tool = memory_tool(&daemon, &project).await;
     assert!(tool.contains(TOOL_OFF), "{tool}");
     let page = daemon.read(&project, None).await;
-    assert_eq!(page["rows"], serde_json::json!([]), "{page}");
+    assert_eq!(page["rows"], json!([]), "{page}");
     assert_none(&served(&daemon, &request, KEPT).await);
 }
 
@@ -293,4 +302,103 @@ async fn a_binding_made_inside_a_rewrite_of_the_projects_file_in_place_serves_no
 #[tokio::test]
 async fn a_binding_made_inside_a_rewrite_in_place_behind_eight_other_projects_serves_nothing() {
     a_binding_made_inside(Fault::Empty, project_tier, Before::WholeAndOthers(8)).await;
+}
+
+/// What a plugin's route is answered by the daemon's memory tool, by a read of the explicit search surface and at a
+/// commit of a memory: the calls behind the plugins' memory tool and explicit search. The commit is of the kind that
+/// `plugin_put` lands while memory is on. The route was opened at `root` for `session`.
+async fn plugin_answers(
+    daemon: &Daemon,
+    route: ClientRoute,
+    root: &Path,
+    session: &str,
+) -> [Value; 3] {
+    let tool = json!({"name": "eidnara_memory", "arguments": {"action": "get"}});
+    let read = read_request(root, session, "explicit_search", None);
+    let write = vec![super::insert_decision(
+        "refused",
+        "written by a plugin",
+        json!({}),
+    )];
+    [
+        request_json(&daemon.client, route, tool).await,
+        request_json(&daemon.client, route, read).await,
+        daemon
+            .commit_answer(route, root, session, "refused", write)
+            .await,
+    ]
+}
+
+/// Opens a route as a session of OpenCode opens one, inside `fault` at the file of `tier`, and checks that the
+/// daemon's memory tool and its commit refuse it and its explicit search reads no row, as on a route opened behind the
+/// fault.
+async fn a_plugins_route_opened_inside(
+    fault: Fault,
+    tier: fn(&Daemon, &Path) -> PathBuf,
+    before: Before,
+) {
+    let Some((daemon, project, file)) = faulted(fault, tier, before).await else {
+        return;
+    };
+    let inside = daemon.route(&project, "opencode", "inside").await;
+    fault.end(&file);
+
+    let behind = daemon.route(&project, "opencode", "behind").await;
+    let of_behind = plugin_answers(&daemon, behind, &project, "behind").await;
+    let of_inside = plugin_answers(&daemon, inside, &project, "inside").await;
+    for route in [inside, behind] {
+        daemon
+            .client
+            .close_route(route)
+            .await
+            .expect("route closes");
+    }
+    assert!(
+        of_behind[0].to_string().contains(TOOL_OFF),
+        "{}",
+        of_behind[0]
+    );
+    // The whole page: the store's tip is above 0, so an empty page that names it would tell that memory is held.
+    let page = json!({"gated": false, "known_as_of": 0, "rows": [], "state": {"kind": "available"}, "tip": 0, "truncated": false});
+    assert_eq!(of_behind[1], page);
+    let refused = json!({"state": {"kind": "invalid", "reason": "admission_policy"}});
+    assert_eq!(of_behind[2], refused);
+    assert_eq!(
+        of_inside, of_behind,
+        "the route opened inside the fault is answered as the one opened behind it"
+    );
+}
+
+/// The same faults at the open of a plugin's route, which is asked through its memory tool and its explicit search.
+#[tokio::test]
+async fn a_plugins_route_opened_at_the_first_reading_of_the_users_emptied_file_is_served_nothing() {
+    a_plugins_route_opened_inside(Fault::Empty, user_tier, Before::Nothing).await;
+}
+
+#[tokio::test]
+async fn a_plugins_route_opened_at_the_first_reading_of_the_users_refused_file_is_served_nothing() {
+    a_plugins_route_opened_inside(Fault::Refused, user_tier, Before::Nothing).await;
+}
+
+/// A rewrite in place of a file whose held document turns memory off reads as off at a plugin's route too.
+#[tokio::test]
+async fn a_plugins_route_opened_inside_a_rewrite_of_the_users_file_in_place_is_served_nothing() {
+    a_plugins_route_opened_inside(Fault::Empty, user_tier, Before::Whole).await;
+}
+
+/// A plugin's route too goes by the file behind the user's link. A loader that refuses the link serves nothing where the
+/// document leaves memory on, and one that takes it for no file serves the memory in both cases.
+#[tokio::test]
+async fn a_plugins_route_over_the_users_linked_file_goes_by_the_file_it_names() {
+    let daemon = Daemon::start().await;
+    let project = checkout(&daemon, "checkout");
+    daemon.plugin_put(&project, KEPT).await;
+    let named = link_to(ON, &user_tier(&daemon, &project));
+    let page = daemon.read(&project, None).await;
+    assert_eq!(page["rows"][0]["object"]["object_id"], KEPT, "{page}");
+    std::fs::write(&named, OFF).unwrap();
+    let tool = memory_tool(&daemon, &project).await;
+    assert!(tool.contains(TOOL_OFF), "{tool}");
+    let page = daemon.read(&project, None).await;
+    assert_eq!(page["rows"], json!([]), "{page}");
 }

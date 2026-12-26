@@ -140,7 +140,7 @@ export const MEMORY_STATE_GUIDANCE = {
         tool: "The kernel rejected the request as invalid input.",
     },
     "invalid:admission_policy": {
-        tool: "Admission policy rejected the request.",
+        tool: "Admission policy rejected the request and this delivery wrote nothing: either the policy refuses this content, or the daemon reads memory as off for this session (memory.enabled is false, or it could not read a configuration file whole; its log names the file), and then no retry can succeed.",
     },
     "invalid:not_found": {
         tool: "The named object does not exist, is not live, or is not scoped to this project.",

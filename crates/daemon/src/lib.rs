@@ -282,7 +282,7 @@ pub struct SessionBinding {
 }
 
 impl SessionBinding {
-    /// An observational binding authorizes and resolves its project like any route and is excluded from every background view; see [`RouteBindings::participating`].
+    /// An observational binding authorizes and resolves its project like any route and is excluded from every background view; see [`RouteBindings::participating`]. `kernel.commit` commits on it also where its memory is off.
     pub(crate) fn is_observational(&self) -> bool {
         self.harness == OBSERVATIONAL_HARNESS
     }
@@ -295,7 +295,7 @@ impl SessionBinding {
     }
 }
 
-/// The harness whose bindings are observational. `harness` is scoping metadata the client claims on `route.open`, never authority: the value selects observation and grants nothing.
+/// The harness whose bindings are observational. `harness` is scoping metadata the client claims on `route.open`, never authority: the value selects observation, and that `kernel.commit` commits on a route whose memory is off, where it refuses every other harness.
 pub const OBSERVATIONAL_HARNESS: &str = "cli";
 
 #[derive(Default)]
@@ -13152,7 +13152,10 @@ impl HandlerCore {
             Err(outcome) => return outcome,
         };
         if !facade_scope.memory_enabled {
-            return tool_error_result("Error: memory is disabled for this project.".to_string());
+            return tool_error_result(
+                "Error: memory is off for this project: a configuration file turns it off, or the daemon could not read one whole (its log names the file)."
+                    .to_string(),
+            );
         }
         match action {
             // This module holds no memory plane of its own to answer from:
@@ -20085,6 +20088,8 @@ mod tests {
     mod fold_authority_handler_tests;
     #[path = "memory_auto_delivery_tests.rs"]
     mod memory_auto_delivery_tests;
+    #[path = "memory_off_tests.rs"]
+    mod memory_off_tests;
     #[path = "memory_reviewer_switch_tests.rs"]
     mod memory_reviewer_switch_tests;
     #[path = "named_files_tests.rs"]

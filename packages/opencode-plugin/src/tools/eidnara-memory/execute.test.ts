@@ -1,4 +1,5 @@
 import { describe, expect, setSystemTime, test } from "bun:test";
+import { HostCallError } from "../../shared/host-client/errors";
 import { KernelClient } from "../../shared/kernel-client";
 import { MemoryInputError, renderAntiMemoryContent } from "../../shared/kernel-client/anti-memory";
 import { FakeKernel, FakeKernelTransport } from "../../shared/kernel-client-testing/fake-kernel";
@@ -113,6 +114,46 @@ describe("executeEidnaraMemory", () => {
             objects: first.objects,
         });
         expect(kernel.liveRows()).toHaveLength(1);
+    });
+
+    test("a redelivered archive whose receipt check is refused does not call the memory missing", async () => {
+        const { kernel, transport, client } = harness();
+        kernel.seedDecision({ object_id: "mem_a", decision_kind: "NAMING", summary: "A." });
+        const archive = (objectId: string, call: string) =>
+            run(client, "archive", { objectId }, call);
+        expect(JSON.parse(await archive("mem_a", "call-archive"))).toMatchObject({
+            outcome: "applied",
+        });
+        // A route whose memory is off serves no row and refuses the commit ahead of the receipt lookup. Where the
+        // check's first send is lost, the client gives that refusal of its reissue as an unknown outcome. Neither
+        // answer tells of the target.
+        const send = transport.call.bind(transport);
+        let lose = false;
+        transport.call = async (args) => {
+            if (lose && args.method === "kernel.commit") {
+                lose = false;
+                throw new HostCallError("outcome_unknown", "dropped", "connection_dropped");
+            }
+            return send(args);
+        };
+        for (const [lost, key] of [
+            [false, "invalid:admission_policy"],
+            [true, "unavailable:outcome_unknown"],
+        ] as const) {
+            lose = lost;
+            kernel.nextCommitState = { kind: "invalid", reason: "admission_policy" };
+            expect(await archive("mem_a", "call-archive")).toBe(
+                `Error: The daemon did not answer whether mem_a is there or was archived by an earlier delivery of this call (${key}).`,
+            );
+            expect<unknown>([lose, kernel.nextCommitState]).toEqual([false, null]);
+        }
+        // With the check answered the same delivery replays, and a memory that never was is missing.
+        expect(JSON.parse(await archive("mem_a", "call-archive"))).toMatchObject({
+            outcome: "already applied",
+        });
+        await expect(archive("mem_never", "call-other")).rejects.toThrow(
+            "memory not found or not visible from this project: mem_never",
+        );
     });
 
     test("a redelivered merge lists every retired target alongside the survivor", async () => {
