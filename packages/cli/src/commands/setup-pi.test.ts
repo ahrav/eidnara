@@ -1218,6 +1218,32 @@ describe("runSetup", () => {
         expect(config.context_researcher).not.toHaveProperty("enabled");
     });
 
+    it("does not end by sending the user to /eidnara-aug when it left the researcher off", async () => {
+        const root = makeTempRoot();
+        const agentDir = join(root, ".pi", "agent");
+        setConfigEnv(root, agentDir);
+        mkdirSync(agentDir, { recursive: true });
+        const env: SetupEnvironment = {
+            detectPiBinary: () => ({ path: join(root, "bin", "pi"), source: "path" }),
+            getPiVersion: () => "1.10.0",
+            getAvailableModels: () => ["anthropic/claude-haiku-4-5"],
+            paths: {
+                getPiAgentConfigDir: () => agentDir,
+                getPiUserConfigPath: () => join(root, ".config", "eidnara", "eidnara.jsonc"),
+                getPiUserExtensionsPath: () => join(agentDir, "settings.json"),
+            },
+        };
+        // The confirmations are configurePi=true and context_researcherEnabled=false, which is what Enter answers.
+        const prompts = new MockPrompts({ confirms: [true, false] });
+
+        expect(await runSetup({ prompts, env })).toBe(0);
+
+        expect(prompts.messages.join("\n")).toContain("ContextResearcher: disabled");
+        // `/eidnara-aug` answers "ContextResearcher is not configured" while `context_researcher.disable` is true.
+        const closing = prompts.messages.filter((message) => message.startsWith("outro:"));
+        expect(closing.join("\n")).not.toContain("/eidnara-aug");
+    });
+
     it("refuses a malformed target during a dry run, matching a real run", async () => {
         const root = makeTempRoot();
         const agentDir = join(root, ".pi", "agent");
