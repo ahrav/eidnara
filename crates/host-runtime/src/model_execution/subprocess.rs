@@ -3678,6 +3678,12 @@ mod tests {
         fn in_a_child_of(test: &str, case: impl FnOnce(&Runtime, &Path)) {
             const CHILD: &str = "EIDNARA_SPAWN_HANDSHAKE_TEST_CHILD";
             if std::env::var_os(CHILD).is_some() {
+                // The child's own bound, on a thread that no runtime drives. It ends this process alone.
+                std::thread::spawn(|| {
+                    std::thread::sleep(Duration::from_secs(30));
+                    eprintln!("the child outlasted its bound");
+                    std::process::exit(1);
+                });
                 let data = tempfile::tempdir().expect("a data root");
                 return case(&one_thread_runtime(), data.path());
             }
