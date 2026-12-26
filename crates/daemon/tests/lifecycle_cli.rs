@@ -202,6 +202,20 @@ fn wait_for_log_line(root: &Path, words: &str) -> String {
     }
 }
 
+/// `status` of the daemon under `root`, asked for up to [`BUDGET`] until it exits other than 0: the daemon answers
+/// `host.status` from its last health sample, which can be of the moment ahead of a refused open.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+fn wait_for_failing_status(root: &Path) -> CliOutput {
+    let deadline = Instant::now() + BUDGET;
+    loop {
+        let out = run(root, &["status"]);
+        if out.code != 0 || Instant::now() >= deadline {
+            return out;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
 fn daemon_id(root: &Path) -> [u8; 16] {
     let publication = host_runtime::runtime_dir_path(Some(root))
@@ -4079,7 +4093,8 @@ fn end_and_wait(data: &Path, end: impl FnOnce(&str)) {
 /// in `kernel.sqlite` and no log is left to lose, so the next start answers each record as before. Behind a kill they
 /// stand in the log, and with the log removed a Find and a Read answer `unavailable`, where SQLite reads the older
 /// store with no error; the daemon's log names the store's file and the record that refused it, and no text of a
-/// memory or a workspace. With that record removed the next start serves the store as it stands, which is the way back
+/// memory or a workspace, and `status` fails with the Kernel store's reason. With that record removed the next start
+/// serves the store as it stands, which is the way back
 /// that the line names. The fault was found by the outside seat `outside-attack-hardening` (h81) of the portable memory
 /// interface campaign.
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
@@ -4179,6 +4194,23 @@ async fn a_daemon_started_behind_a_lost_kernel_log_answers_unavailable_and_behin
     assert_eq!(
         content,
         serde_json::json!({"request_id": "r-1", "outcome": "unavailable"})
+    );
+    let out = wait_for_failing_status(&data);
+    let status = out.json();
+    assert_eq!(
+        (out.code, &status["ok"], &status["reason"]),
+        (1, &Value::from(false), &Value::from("kernel_unavailable")),
+        "{status}"
+    );
+    assert_eq!(
+        status["checks"].as_array().expect("checks").last(),
+        Some(&serde_json::json!({
+            "id": "readiness.kernel",
+            "status": "fail",
+            "reason": "kernel_unavailable",
+            "remediation": "inspect_storage",
+        })),
+        "{status}"
     );
 
     end_and_wait(&data, stop);
@@ -4380,15 +4412,7 @@ fn status_does_not_answer_healthy_for_a_daemon_that_refused_a_store_another_buil
     let (code, _, stderr) = gateway.finish();
     assert_eq!(code, 0, "{stderr}");
 
-    // The daemon answers `host.status` from its last health sample, which can be of the moment ahead of the refusal.
-    let deadline = Instant::now() + BUDGET;
-    let out = loop {
-        let out = run(&data, &["status"]);
-        if out.code != 0 || Instant::now() >= deadline {
-            break out;
-        }
-        std::thread::sleep(Duration::from_millis(20));
-    };
+    let out = wait_for_failing_status(&data);
     let status = out.json();
     let stopped = run(&data, &["stop"]);
     janitor.active = stopped.code != 0;

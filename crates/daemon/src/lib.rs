@@ -21928,9 +21928,12 @@ mod tests {
         assert!(first_detail.starts_with("waiting on storage lease, held by prior incarnation, "));
         assert!(second_detail.ends_with("s elapsed"));
         assert_ne!(first_detail, second_detail);
+        let (first, second) = (first.metrics.unwrap(), second.metrics.unwrap());
+        // The wire's word for a store that is opening, which `eidnara-host status` warns of.
+        assert_eq!(second["storage_state"], "starting");
         assert!(
-            second.metrics.unwrap()["storage_lease_wait_elapsed_ms"].as_u64()
-                > first.metrics.unwrap()["storage_lease_wait_elapsed_ms"].as_u64()
+            second["storage_lease_wait_elapsed_ms"].as_u64()
+                > first["storage_lease_wait_elapsed_ms"].as_u64()
         );
     }
 
