@@ -4556,11 +4556,9 @@ impl HandlerCore {
             }
 
             match Self::open_store_once(descriptor).await {
+                // The head of the loop tells of the cancellation, as it does behind a pause.
+                Ok(_) if cancel.is_cancelled() => {}
                 Ok(opened) => {
-                    if cancel.is_cancelled() {
-                        coordinator.phase.store(STORE_OPEN_IDLE, Ordering::Release);
-                        return false;
-                    }
                     *store_slot.lock().expect("store slot mutex") = Some(Arc::new(opened));
                     coordinator.phase.store(STORE_OPENED, Ordering::Release);
                     let released = if lease_held {
