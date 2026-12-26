@@ -433,10 +433,12 @@ impl Drop for Busy {
     }
 }
 
-/// The producer factory of the daemon over the fixture's host: each connect is the daemon's own
+/// The producer factory of the daemon over the fixture's host: each connect is a run of the daemon's own
 /// client of the model execution, with the timeouts the daemon runs.
 struct HostFactory {
     connection_file: std::path::PathBuf,
+    /// The one connection the factory's runs share, as the daemon's own do behind 746a0ff96.
+    own: std::sync::OnceLock<daemon::history_summarizer_producer::OwnConnection>,
 }
 
 #[async_trait::async_trait]
@@ -451,17 +453,20 @@ impl daemon::HistorySummarizerProducerFactory for HostFactory {
         daemon::history_summarizer_producer::HistorySummarizerProducerError,
     > {
         use daemon::history_summarizer_producer::{
-            HistorySummarizerProducer, HistorySummarizerProducerConfig,
+            HistorySummarizerProducer, HistorySummarizerProducerConfig, OwnConnection,
         };
+        let own = self
+            .own
+            .get_or_init(|| OwnConnection::new(self.connection_file.clone()))
+            .clone();
         Ok(Box::new(
-            HistorySummarizerProducer::connect(HistorySummarizerProducerConfig {
-                credential_fingerprints: credential_fingerprints.clone(),
-                ..HistorySummarizerProducerConfig::new(
-                    self.connection_file.clone(),
-                    project_root,
-                    harness,
-                )
-            })
+            HistorySummarizerProducer::connect_over(
+                HistorySummarizerProducerConfig {
+                    credential_fingerprints: credential_fingerprints.clone(),
+                    ..HistorySummarizerProducerConfig::new(project_root, harness)
+                },
+                own,
+            )
             .await?,
         ))
     }
@@ -484,6 +489,7 @@ async fn a_review_request_whose_model_never_answers() {
     let host = HostExecution::new(
         std::sync::Arc::new(HostFactory {
             connection_file: fixture.connection_file(),
+            own: Default::default(),
         }),
         root.path().join("project"),
         "pi".to_owned(),
@@ -942,6 +948,7 @@ async fn classify_tasks_whose_callers_gave_up_keep_their_model_calls() {
     let host = HostExecution::new(
         std::sync::Arc::new(HostFactory {
             connection_file: fixture.connection_file(),
+            own: Default::default(),
         }),
         root.path().join("project"),
         "pi".to_owned(),
@@ -1135,6 +1142,7 @@ async fn a_review_request_that_is_dropped_ends_its_model_call() {
     let host = HostExecution::new(
         std::sync::Arc::new(HostFactory {
             connection_file: fixture.connection_file(),
+            own: Default::default(),
         }),
         root.path().join("project"),
         "pi".to_owned(),
@@ -1539,6 +1547,7 @@ async fn model_calls_that_wait_in_the_hosts_queue_are_recorded_as_sent() {
         HostExecution::new(
             std::sync::Arc::new(HostFactory {
                 connection_file: fixture.connection_file(),
+                own: Default::default(),
             }),
             root.path().join("project"),
             "pi".to_owned(),
@@ -1888,6 +1897,7 @@ async fn session_review_behind(behind: Behind) -> (u64, Vec<String>) {
             HostExecution::new(
                 std::sync::Arc::new(HostFactory {
                     connection_file: fixture.connection_file(),
+                    own: Default::default(),
                 }),
                 root.path().join("project"),
                 "pi".to_owned(),
@@ -2138,6 +2148,7 @@ async fn an_answer_under_another_model_id_closes_the_review_for_the_process() {
     let host = HostExecution::new(
         std::sync::Arc::new(HostFactory {
             connection_file: fixture.connection_file(),
+            own: Default::default(),
         }),
         root.path().join("project"),
         "pi".to_owned(),
@@ -2249,6 +2260,7 @@ async fn a_send_that_the_host_refuses_is_told_to_the_review_as_sent() {
     let host = HostExecution::new(
         std::sync::Arc::new(HostFactory {
             connection_file: fixture.connection_file(),
+            own: Default::default(),
         }),
         root.path().join("project"),
         "opencode".to_owned(),
@@ -2300,13 +2312,15 @@ async fn a_send_that_the_host_refuses_is_told_to_the_review_as_sent() {
     );
 }
 
-/// Thirty-two calls of the daemon to its own host at once. Each call of the review's host route
-/// connects a producer of its own, and the host takes sixteen connections (`HostLimits::default()`),
-/// which the harness sessions and the gateways share. The test starts thirty-two calls (eight held
-/// at the backend) and one more with a wait of five seconds, and prints how each ended: a call
-/// beyond the sixteenth is refused at its connect and told to the review as unsent.
+/// Thirty-three calls of the daemon to its own host at once. Behind 746a0ff96 the daemon's runs
+/// share one connection, in a place of its own beside the sixteen of the harness sessions, so the
+/// host's connections end none of them: thirty-two runs are admitted (eight at the backend, the
+/// others queued) and the host refuses the thirty-third at its `session.send` (`queue_full`,
+/// "active-run capacity is exhausted"). The test prints how each call ended. At `5416bc98a`, where
+/// each call dialed a connection of its own, sixteen of the thirty-two ended at their connect
+/// and were told to the review as unsent.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn calls_beyond_the_hosts_connections_end_at_their_connect_unsent() {
+async fn a_thirty_third_call_is_refused_by_the_host_and_told_to_the_review_as_sent() {
     use daemon::memory_reviewer::host_execution::HostExecution;
     use daemon::memory_reviewer::model_request::ResponseAccounting;
     use memory_store::memory_reviewer_ledger::ResponseAllowance;
@@ -2317,6 +2331,7 @@ async fn calls_beyond_the_hosts_connections_end_at_their_connect_unsent() {
         HostExecution::new(
             std::sync::Arc::new(HostFactory {
                 connection_file: fixture.connection_file(),
+                own: Default::default(),
             }),
             root.path().join("project"),
             "pi".to_owned(),
@@ -2399,13 +2414,13 @@ async fn calls_beyond_the_hosts_connections_end_at_their_connect_unsent() {
     let fixture = std::sync::Arc::into_inner(fixture).expect("the fixture's last owner");
     fixture.shutdown();
     assert_eq!(
-        sent,
-        Some(false),
-        "a call refused at its connect is told to the review as unsent"
+        ends.get("answered").copied(),
+        Some(32),
+        "the host admits thirty-two runs over the daemon's one connection: {ends:?}"
     );
     assert_eq!(
-        ends.get("Connect sent=false").copied(),
-        Some(16),
-        "sixteen of the thirty-two calls found no connection: {ends:?}"
+        sent,
+        Some(false),
+        "a request that the host refused to admit, and that no model received, is told to the review as sent"
     );
 }
