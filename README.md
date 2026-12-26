@@ -736,6 +736,11 @@ Pi 0.80.2. Eidnara has changed since, and the figures were not measured again on
 - A pasted log with a sentence that names an identifier is the main loss: the turn is stored for 11% of such
   probes.
 
+The commit of contract release 1 was measured in another way, live and three times, on five projects of many sessions
+each: the agent followed what the user had asked for in an earlier session in 67, 67 and 77 of 100 cases. Pi alone did
+not run beside it. In two earlier runs of the same kind, over all their projects, Pi alone followed 33 and 37 of 100.
+None of these sessions was long enough for a summary, so the figure says nothing about folded history.
+
 `memory.pasted_text.enabled` is off by default. `eidnara setup` asks whether to turn it on, once and only with a
 summarizer configured ([the CLI's README](packages/cli/README.md#setup) lists when else it does not ask); Enter means
 no, and your answer is written into your user file. A yes can also keep blocks of

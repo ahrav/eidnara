@@ -97,6 +97,18 @@ these hold on `main`:
 - 2026-12-26: a piece of a long message is scanned with the text beside it, so a secret that a cut runs through leaves
   its mark on both sides (#1762, D45).
 - 2026-12-26: a full log is set aside, so each harness keeps two at most, and a line names the cause of an error (#1763).
+- 2026-12-26: a note with a condition still shows it once it is ready (#1770). Eight small faults of the wrapup, the
+  memory tool and the text compression are cured (#1780), and a refused data directory is named with what helps (#1781).
+- 2026-12-26: a summary has a place of its own at the daemon beside sixteen terminals (#1785), and a project document that
+  cannot be checked for secrets no longer takes the history and the memories out of the request (#1786).
+- 2026-12-26: a return to an earlier branch of a session loses no prompt, and a summarizer run that meets its time limit
+  always counts (#1787, D78).
+- 2026-12-26: Pi reads at its opening what the last session left, and a shown list of memories stays out of the session
+  file (#1788, D70).
+- 2026-12-26: the text that Pi keeps in the place of old turns holds every summary that stands for them, and neither the
+  profile nor the notes (#1790). A public issue report is made of facts, and the log masks each record at one place
+  (#1791).
+- 2026-12-26: Pi and OpenCode have summaries from one daemon, whichever of the two started it (#1792).
 
 ## Next, in order
 
@@ -140,14 +152,16 @@ agree.
 
 Behind the cure, five of the run's long chains ran again with a live agent on the build of #1725: the agent followed the
 rule in 458 of 700 cases, 65.4 percent. On a17fa66db it was 38.8 percent, and on `4c1ab0a65` 72.2, the mean of four
-repeats that read between 456 and 533. So the cured build reads at the lower end of that range.
+repeats that read between 456 and 533. So the cured build reads at the lower end of that range. On 9e3cff10a, the commit
+of contract release 1, the same five chains ran three times: 469 of 704, 469 of 702 and 540 of 703 cases, 70.1 percent
+together. No arm without memory ran beside them, and no chain reached a summary.
 
 No build of `main` was read by an evaluator between the two runs, so no check could show the loss. Three things follow.
 
 1. The replay runs on each day on which the memory path changed, each week, and ahead of each release. It costs about
    5 USD. It holds a build against the mean of two replays on the build of #1725, 1,579.5 conventions, and takes a fall of
    244 for a step back. Its readings so far, all without a step back: 1,485 on be305f87a, 1,651 on a1d471f5c, 1,649 on
-   2c9e4a7f7, 1,572 on 34f2169d2, 1,593 on 1dce6a2cc, and 1,669 on 9e3cff10a, the commit of contract release 1.
+   2c9e4a7f7, 1,572 on 34f2169d2, 1,593 on 1dce6a2cc, and 1,669 on 9e3cff10a, the commit of contract release 1. The changes of #1787 and #1788 read 1,582.
    It reads the first request of a session in Pi. A loss that begins behind that request, or in OpenCode alone, does not
    show in it, and tests of their own have to hold these.
 2. The count over the 37 messages, with the labels of both readers, goes into the repository, and a change to capture, approval or the memory block states
