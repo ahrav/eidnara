@@ -371,9 +371,10 @@ const server: Plugin = async (ctx) => {
                 log(`[eidnara] native capture drain stop failed: ${error}`);
             });
             // Behind the capture, or its drain would take the connection again. The connection stays open
-            // for the instances of other directories, and closes with its last holder.
-            moduleClient.end();
+            // for the instances of other directories, and closes with its last holder. The waits end before
+            // the transport does, so a pass that is paused places no call on a client that has ended.
             lifetime.abort();
+            moduleClient.end();
             liveInstances -= 1;
             // Another directory's instance can have a capture running in a shared private project.
             if (liveInstances === 0) {

@@ -1,6 +1,14 @@
 import { describe, expect, it } from "bun:test";
 
-import { isSummaryRunAlive, namesSummaryRun, pause, textBytes } from "./request-ahead";
+import { HostCallError } from "../../shared/host-client/errors";
+import { answersLater } from "./module-transport";
+import {
+    isSummaryRunAlive,
+    namesSummaryRun,
+    pause,
+    SUMMARY_WAIT_NOTICES,
+    textBytes,
+} from "./request-ahead";
 
 describe("the count of a request ahead of its answer", () => {
     it("counts what a provider is sent of a message: its texts, and no id, record or picture", () => {
@@ -88,6 +96,24 @@ describe("the count of a request ahead of its answer", () => {
         expect(isSummaryRunAlive({ history_summarizer: { run_alive: false } })).toBe(false);
         for (const status of [{ history_summarizer: { run_alive: "no" } }, {}, null, "ok"])
             expect(isSummaryRunAlive(status)).toBeUndefined();
+    });
+
+    it("says of the daemon only what holds for each failure that a notice is chosen for", () => {
+        const { absent, starting, unanswered, failed } = SUMMARY_WAIT_NOTICES;
+        const coded = (code: string) => Object.assign(new Error(code), { code });
+        // One that is busy has answered.
+        expect(answersLater(new HostCallError("terminal", "full", "server_busy"))).toBe("absent");
+        expect(absent).not.toContain("does not answer");
+        // One that another command holds may be on its way down.
+        expect(answersLater(coded("lifecycle_busy"))).toBe("starting");
+        expect(starting).not.toContain("is starting");
+        // One that ran all the time, and stayed busy, is told of so as well.
+        expect(unanswered).not.toContain("once the daemon runs");
+        // One of another install runs, and `eidnara doctor` finds nothing wrong with it.
+        expect(answersLater(coded("incompatible_daemon"))).toBe("failed");
+        expect(failed).not.toMatch(/`eidnara doctor` says/);
+        expect(failed).toContain("notice on the start of its daemon");
+        expect(failed).toContain("plugin log");
     });
 
     it("ends a pause with its signal", async () => {

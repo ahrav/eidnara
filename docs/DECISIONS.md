@@ -1098,17 +1098,22 @@ repository, on the evaluation host.
   out the newest answer of a turn that is under way: the daemon keeps no identity of it, and refuses a summary that was
   made of a message without one. While a run is alive the plugin waits for its end, and looks once a second by
   `session.status`, which begins no pass. The pass that waits keeps its answer. Where the run has ended, one pass more
-  is sent, and the request goes out with what that one brings. Where the time runs out first, or the daemon does not
-  say whether the run is alive, the kept answer goes out, and no pass begins while the run can be alive. All of it
-  together takes 90 seconds at most, the last five of them for that last pass. The plugin says so on the screen and in
+  is sent, and the request goes out with what that one brings. Where that is still over the limit and has moved the
+  fold, the next run is asked for and waited for as well, since a run takes 8,000 to 50,000 tokens and a long branch
+  can hold more. Where the time runs out first, or the daemon does not say whether the run is alive, the kept answer
+  goes out, and no pass begins while the run can be alive. All of it together takes 90 seconds at most, the last five of
+  them for that last pass. The plugin says so on the screen and in
   the log ahead of the wait, and once more when it ended without a summary that makes enough room. The end of the turn,
   by Escape or otherwise, ends the wait and the pass behind it, and nothing is published then. A pass that does not
   wait ends with the turn too: in Pi at the stop, since Pi goes back to its prompt behind the pass, and in OpenCode
   where the next prompt comes ahead of its answer and needs its place. The word to the daemon on delivered notes ends
   with the turn as well. Pi still waits for the capture at the end of the stopped run, up to 15 seconds where the daemon
-  is slow. OpenCode's report of the end of a turn names the session alone, so it counts for a prompt only where
-  OpenCode has reported that prompt's message ahead of it. Without a run there is no wait. A request waits once, not
-  once for each try, and where the time ran out no request waits again until a fold has moved the window.
+  is slow. OpenCode's report of the end of a turn names the session alone, so it counts for a prompt only where OpenCode
+  has reported that prompt's message ahead of it. Without a run there is no wait. A request waits once, not once for
+  each try, and where the time ran out no request waits again until a fold has moved the window. Where the daemon has
+  named a fold of the session and the two requests cannot be compared, the text of the whole request counts, by the
+  measure of D84. That is so behind a return to another branch, where the summaries that an edit took away are gone and
+  the messages stand in the request themselves, all of them where no summary is left, and behind a start.
 - Reason: people install Eidnara when a session is full. The first summary takes a call of a model, and until it is
   there the next step can pass the limit. OpenCode's own compaction is off then, so the turn ended in the provider's
   error. The harness's own compaction at that point is one call of a model too, and the user waits for it.
@@ -1120,12 +1125,14 @@ repository, on the evaluation host.
   since that limit is then not the one that counts.
 - Cost: a user can wait up to 90 seconds, and by a wrong count for nothing. Sixteen calls, of two models and over
   37,000 or 90,000 tokens, took 11 to 34 seconds each, on one day and with no queue ahead of them.
-- Known limits: nothing is counted for the first request behind a start where the session has a summary already, where
-  the harness has compacted it, or where another model gave the latest answer. For any other first request behind a
-  start, what Eidnara puts in is not counted, since the request before it can have held the same. A run that takes longer or fails leaves
-  a request that the provider can refuse. Text of another density than 3.5 bytes a token moves the count, by the
-  difference alone. The wait ends where OpenCode reports the session idle, which it does at once when a turn is stopped
-  (seen with 1.19.6).
+- Known limits: where the two requests cannot be compared and the session has no summary, nothing is counted, as where
+  the harness has compacted it or another model gave the latest answer. The same holds behind a start where an edit had
+  taken every summary away before, since the daemon names none then. By the text alone a request between 100 and some
+  107 percent of the limit goes out, and one of code up to some 147. For a first request behind a start in a session
+  without a summary, what Eidnara puts in is not counted, since the request before it can have held the same. A run
+  that takes longer or fails leaves a request that the provider can refuse. Text of another density than 3.5 bytes a
+  token moves the count, by the difference alone. The wait ends where OpenCode reports the session idle, which it does at
+  once when a turn is stopped (seen with 1.19.6).
 - Evidence: owner-queue row 397 and the tests under "a request that would pass the model's limit" in
   `packages/opencode-plugin/src/hooks/context/transform-session-client.test.ts`.
 
@@ -1154,3 +1161,48 @@ repository, on the evaluation host.
 - Evidence: `a_secret_of_the_history_stays_masked_beside_a_document_that_cannot_be_scanned` and
   `a_document_that_cannot_be_scanned_costs_no_other_section_of_m0` in `crates/daemon/src/transform.rs`, and the tests of
   `scannable_m0` in `crates/daemon/src/m0_compose.rs`.
+
+### D84. A request that is too long without the daemon waits for the daemon
+
+- State: in force from 2026-12-26, for OpenCode and Pi while Eidnara folds.
+- Choice: where a pass fails and the harness's own array would go out, the plugin asks two things. Can the daemon still
+  answer? It can where the connection is lost, nobody takes up a new one, a call ran out of time, or the daemon is
+  busy, on its way up or still opening its store. A look for the store or for the release that saw nothing says no more
+  than that. And is the array longer than the model takes? Where both hold, the pass is made again once a second, for
+  90 seconds at most, with a notice ahead of the wait and one where it was in vain. It ends at once where the start of
+  the daemon fails for a reason that stays until somebody acts, as another release or a refused data directory, and the
+  notice says that. A daemon whose places are all taken is not waited for either, though one can come free: the notice
+  says to close a terminal. A wait for a summary (D79) that follows in the same request has what is left of the 90
+  seconds, and a request that has waited for a summary does not wait for the daemon. The end of the turn ends the wait,
+  as in D79. After a wait in vain no request of the session waits until a pass was applied. While a request waits, the
+  look for the boundary has the five seconds of a call and not the one second that it has otherwise, and each try asks
+  for the daemon without waiting out the time between two tries of the transport. That time does not grow by these
+  tries. A pass that was sent and got no answer can have been done all the same, and the daemon can follow a run of the
+  summarizer since. A second pass would take that run's summary away. So behind such a one, and behind a busy session,
+  each try asks by `session.status` first, and the pass is sent again only where the daemon says that no run is alive.
+  A session whose folds the daemon leaves to another binding does not wait.
+- The measure: the text of the array alone, at five bytes a token, against the whole window of the model. The system
+  prompt, the tools, thinking, signatures and the data of pictures and files do not count, and a run of one blank or
+  sign counts as one. Where the provider has counted the request before this one, that count stands in place of what
+  the two share. A wrong yes costs a user a minute and a half, a wrong no what it cost before, so it says yes late:
+  with text alone from about 107 percent of the limit on for English prose, and from about 147 percent on for code. Two
+  encodings, one of Claude and `o200k_base`, were run over samples of this repository of up to 1.2 MB. With runs
+  counted as one, the piece of 64 KiB with the most bytes a token had at most 4.7 in prose, code, tables and logs, and
+  6.2 in one sample of JSON. The encoding of the newest models of Claude is not public. A request whose count the daemon
+  was given (D79), and whose pass is lost then, waits by that count: at 3.5 bytes a token for the text since the last
+  answer, against what the model takes beside its answer. The array of the harness is the longer one wherever anything
+  is folded, so what the count says of the request it says of the array too. Where nothing is folded the two differ by
+  the memory block, and such a request can wait once without need.
+- Reason: with the daemon gone for one request, a session with summaries sent 903 messages at 123 percent of the window
+  in OpenCode and 625 at 124 percent in Pi, where Pi had dropped none of them. The provider refuses that, and the turn
+  ends in its error.
+- Not taken: to wait for each request that gets no answer. One that fits loses the summaries for one turn, and a user
+  who has stopped the daemon would wait at every prompt. To wait where the start is refused for a reason that has a
+  remedy, or where the store does not open, since no waiting mends that. To send what the daemon answered last on
+  another branch, as it can hold what the user has taken back.
+- Known limits: a session of code between 100 and some 147 percent goes out and is refused, unless the provider's count
+  shows it. Japanese and Chinese have about three bytes a token, so there the measure says no more often. The log has
+  the notices for a run without a screen.
+- Evidence: the tests under "a request that the daemon does not answer" in
+  `packages/opencode-plugin/src/hooks/context/transform-session-client.test.ts`, and "over a slow or a lost daemon" in
+  `packages/e2e-tests/tests/whole-history.test.ts`.

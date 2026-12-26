@@ -8,6 +8,7 @@ import { fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-ai/compat
 import { type ExtensionFactory, SessionManager } from "@earendil-works/pi-coding-agent";
 import { __setProjectIdentityTestHooks } from "@eidnara/opencode/features/context/project-identity";
 import { HostModuleTransport } from "@eidnara/opencode/hooks/context/module-transport";
+import { SUMMARY_WAIT_NOTICES } from "@eidnara/opencode/hooks/context/request-ahead";
 import { defaultTransformCaptureAdmission } from "@eidnara/opencode/hooks/context/transform-capture";
 import { OVER_LIMIT_NOTICE } from "@eidnara/opencode/hooks/context/transform-session-client";
 import { HALF_CAP_BLOCKS } from "@eidnara/opencode/hooks/context/window-cap";
@@ -1282,6 +1283,52 @@ describe("Pi context handler in compaction-off mode", () => {
 
             expect(harness.requests.map(served)).toEqual([["first"], ["first", "ok", "second"]]);
             expect(notices.filter((notice) => notice === OVER_LIMIT_NOTICE)).toHaveLength(1);
+        } finally {
+            call.mockRestore();
+        }
+    });
+
+    it("waits for a daemon that does not answer where Pi's own messages are longer than the model takes", async () => {
+        writeUserConfig(CHAIN);
+        const { call } = daemon(keepWindow);
+        const answers = call.getMockImplementation() as (input: Json) => Promise<unknown>;
+        const waits: string[] = Object.values(SUMMARY_WAIT_NOTICES);
+        try {
+            for (const [words, told, counted] of [
+                [20_000, [SUMMARY_WAIT_NOTICES.absent], 0],
+                // Pi counts the request before in the room that Eidnara leaves for an answer.
+                [20_000, [SUMMARY_WAIT_NOTICES.absent], 15_900],
+                // Over what Eidnara fills, and not over the window.
+                [15_000, [], 0],
+            ] as const) {
+                let looks = 0;
+                call.mockImplementation((async (input: Json) => {
+                    if (input.method === "transform.boundary" && (looks += 1) === 1)
+                        throw Object.assign(new Error("connect"), { code: "ECONNREFUSED" });
+                    return answers(input);
+                }) as never);
+                const notices: string[] = [];
+                const manager = SessionManager.inMemory(root);
+                manager.appendMessage(userMessage("word ".repeat(words), 1_000));
+                if (counted > 0) {
+                    const answer = fauxAssistantMessage("ok");
+                    Object.assign(answer, { provider: "faux", model: "faux-model" });
+                    Object.assign(answer.usage, { input: counted, totalTokens: counted });
+                    manager.appendMessage(answer);
+                }
+                harness = await createTestAgentSession({
+                    cwd: root,
+                    extensionFactories: [eidnaraPiExtension],
+                    contextWindow: 16_000,
+                    sessionManager: manager,
+                    ui: { notify: (message) => void notices.push(message) },
+                });
+                await harness.session.prompt("go on");
+                expect(notices.filter((notice) => waits.includes(notice))).toEqual([...told]);
+                expect(looks).toBe(1 + told.length);
+                expect(harness.requests).toHaveLength(1);
+                await disposeHarness();
+            }
         } finally {
             call.mockRestore();
         }

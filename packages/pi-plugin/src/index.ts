@@ -48,7 +48,7 @@ import {
     runnerLeftOut,
     withheldRunner,
 } from "@eidnara/opencode/hooks/context/module-transport";
-import { SUMMARY_WAIT_NOTICES } from "@eidnara/opencode/hooks/context/request-ahead";
+import { isInVain, SUMMARY_WAIT_NOTICES } from "@eidnara/opencode/hooks/context/request-ahead";
 import { normalizeTodoStateJson } from "@eidnara/opencode/hooks/context/todo-view";
 import { readOwnDataProperty } from "@eidnara/opencode/hooks/context/transform-capture";
 import { OVER_LIMIT_NOTICE } from "@eidnara/opencode/hooks/context/transform-session-client";
@@ -1021,6 +1021,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 // array, so an additive pass omits no host message.
                 eidnaraFolds,
                 contextLimit: geometry?.usableSoft,
+                longestInput: geometry && Math.max(geometry.usableHard, geometry.derivation.window),
                 routed: model !== undefined && isVirtualModel(model),
                 model,
                 turn: ctx.signal,
@@ -1030,7 +1031,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                         if (ctx.hasUI)
                             ctx.ui.notify(
                                 SUMMARY_WAIT_NOTICES[wait],
-                                wait === "begins" ? "info" : "warning",
+                                isInVain(wait) ? "warning" : "info",
                             );
                     } catch (error) {
                         warnFailed(sessionId, "notice not shown:", error);
