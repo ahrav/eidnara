@@ -2457,8 +2457,8 @@ pub struct ModuleMeta {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub additive_served_history_segment_seq: Option<i64>,
     /// `Some` records either a pinned canonical snapshot or a withheld composition.
-    /// `None` occurs before the first HARD, or when memory was disabled at the
-    /// HARD and no canonical read was taken.
+    /// `None` can occur before any freeze, at a freeze with automatic delivery off,
+    /// or when a folding subagent has no block and no withheld verdict.
     /// A withheld composition differs from an empty canonical snapshot.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub project_memory: Option<ProjectMemoryComposition>,

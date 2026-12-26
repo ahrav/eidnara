@@ -1820,6 +1820,55 @@ fn record_use(handler: &Handler, project: &Path, session: &str, path: &str) {
     .unwrap();
 }
 
+/// The records of the files are read under caps of their own. A read that those cut short while it
+/// reached each fact still proves that a statement was withdrawn, and says nothing of one that stands.
+#[tokio::test]
+async fn a_read_that_cuts_the_files_alone_short_disproves_a_withdrawn_statement() {
+    let (handler, _dir, project) = project_with(&[("src/a.rs", "a"), ("src/b.rs", "b")]).await;
+    let bound = session_binding(&project, "child").kernel_project;
+    let read =
+        || match canonical_memory::read_project_memory(&handler.kernel, &bound, "child", 4_000.0) {
+            canonical_memory::CanonicalMemoryRead::Available(read) => read,
+            canonical_memory::CanonicalMemoryRead::Withheld(outcome) => panic!("{outcome:?}"),
+        };
+    for (id, text) in [("mem_kept", "Use pnpm."), ("mem_gone", "Never use npm.")] {
+        store_statement(&handler, &project, (id, "writer", text), false);
+    }
+    for (session, path) in [("s1", "src/a.rs"), ("s2", "src/b.rs")] {
+        record_use(&handler, &project, session, path);
+    }
+    let whole = read();
+    assert!(!whole.truncated());
+    let served = whole.memory_inventory();
+    assert_eq!(served.lines.len(), 2);
+
+    let of_files = canonical_memory::Capped::NamedFiles;
+    canonical_memory::cap_for_test(of_files, &bound, (1, 1 << 20));
+    let cut = read();
+    assert!(
+        cut.truncated(),
+        "the cap cuts the records of the files short"
+    );
+    assert!(!cut.disproves(&served), "both statements stand");
+
+    block_order_tests::withdraw(&handler, "mem_gone");
+    let cut = read();
+    assert!(cut.truncated());
+    let facts = delivered_facts(&handler, &project, "child");
+    assert_eq!(facts.len(), 1, "the read of the facts is whole: {facts:?}");
+    assert!(cut.disproves(&served));
+
+    // The control: a read whose own cap leaves a fact out proves nothing.
+    store_statement(
+        &handler,
+        &project,
+        ("mem_new", "writer", "Use Hugo."),
+        false,
+    );
+    canonical_memory::cap_reads_for_test(&bound, (1, 1 << 20));
+    assert!(!read().disproves(&served));
+}
+
 const USED: &str = "(the agent used it in 1 earlier session, last on 1970-01-02";
 
 #[tokio::test]

@@ -607,7 +607,7 @@ Status: active
 Exercised: not yet - practically unreachable by exhaustion.
 Guarantee: A correlation is never reused or wrapped; at exhaustion the sender
 retires the generation instead.
-Check: `always` - ingress holds by the strict watermark. Egress: seed `next_ping_corr` (`connection.rs:107`, allocated by `fetch_add` at `:925`) at `u64::MAX`, let the next tick allocate and complete the `u64::MAX` Ping, which the protocol permits as one final request (`docs/host-wire-protocol.md:4475`), then trigger one more tick and assert that the second attempt retires the generation without writing a Ping carrying correlation `0` or any reused value; an allocator that stops incrementing, returns an error, or saturates without retiring fails the check, because the guarantee requires both halves, no reuse and retirement at exhaustion. Predicted to fail at HEAD: `fetch_add` wraps and no retirement path exists.
+Check: `always` - ingress holds by the strict watermark. Egress: seed `next_ping_corr` (`connection.rs:107`, allocated by `fetch_add` at `:925`) at `u64::MAX`, let the next tick allocate and complete the `u64::MAX` Ping, which the protocol permits as one final request (`docs/host-wire-protocol.md`, Section 8.3), then trigger one more tick and assert that the second attempt retires the generation without writing a Ping carrying correlation `0` or any reused value; an allocator that stops incrementing, returns an error, or saturates without retiring fails the check, because the guarantee requires both halves, no reuse and retirement at exhaustion. Predicted to fail at HEAD: `fetch_add` wraps and no retirement path exists.
 Fault/timing angle: none. The ping counter uses an unbounded `fetch_add`, so the
 2^64-th ping wraps to correlation 0, and a ping with correlation 0 violates the
 frame-shape rule the host's own client-side matching enforces.
@@ -5973,8 +5973,8 @@ their line references at that commit. Scope and CI findings come from
 line numbers win wherever the two differ.** All three are in the normative
 document and none changes a finding.
 
-- The client `Recovering` state is at `docs/host-wire-protocol.md:4525-4527`,
-  and the quoted string "bounded backoff, reread file" is at `:4526`. Lens A's
+- The client `Recovering` state, with the quoted string "bounded backoff, reread
+  file", is in Section 12 of `docs/host-wire-protocol.md`. Lens A's
   earlier section cited `:12`, which is "This document is the direct-only wire
   authority". Lens A's own lead L4 cites section 12 correctly.
 - The shared queued-byte sentence is at `:745`, not `:746`. `:746` is blank.
@@ -6071,7 +6071,7 @@ enqueue are atomic under the correlations guard: `admit` takes it at `:1176` and
 holds it through allocation (`:1177`), frame encoding (`:1186`), and
 `data_tx.try_send` (`:1207`), with the `admission` and `pending` mutexes held too
 (`:1140-1141`). Enqueue order therefore equals allocation order, which is exactly
-what `docs/host-wire-protocol.md:4400` obliges of a sender. The rewind path
+what `docs/host-wire-protocol.md`, Section 8.3 obliges of a sender. The rewind path
 cannot break it either: `Correlations::restore` (`crates/host-runtime/src/client.rs#restore`) only rewinds when
 `self.next == correlation.checked_add(1)`, or for the `u64::MAX` exhaustion case,
 and both call sites (`:1196`, `:1209`) precede any delivery to the writer.
@@ -6173,7 +6173,7 @@ were printed and confirmed.
    deleted `read_active_frame` and `read_exact_until` were what made the sentence
    true. `CLIENT_FRAME_TIMEOUT` (`:45`) survives as a real bound, but it bounds
    the *writer's* per-frame publication (`:1353`, `:1960`).
-2. `docs/host-wire-protocol.md:4493` - "frame completion after first header
+2. `docs/host-wire-protocol.md`, Section 11 - "frame completion after first header
    byte | one 30 s absolute deadline; idle first-header wait is unbounded". The
    same mechanism, stated normatively for both managed clients, neither of which
    reads a byte stream any more.
@@ -6592,7 +6592,7 @@ Check: `always` - for every pair of `Request` frames the writer completes in
 order, the second correlation is strictly greater than the first, across control
 (`0/0`) and routed identities alike, since both draw from one `Correlations`
 (`client.rs:368`). `always` because the host evaluates it on every ingress frame
-(`docs/host-wire-protocol.md:4400`).
+(`docs/host-wire-protocol.md`, Section 8.3).
 Fault/timing angle: Two windows. First, `admit` must not release the
 `correlations` guard between allocation and enqueue; it does not (`:1176-1217`).
 Second, `restore` must never rewind past a frame already handed to the writer;
@@ -6610,7 +6610,7 @@ enforcement this satisfies.
 Existing check: `max_correlation_is_used_once_then_exhausted` (`:2328`); status
 `unaudited`.
 Impact: A violation is a host-side generation close before dispatch
-(`docs/host-wire-protocol.md:4400`, vector V44), taking every unrelated route
+(`docs/host-wire-protocol.md`, Section 8.3, vector V44), taking every unrelated route
 down. I found no path that produces one.
 Open questions: None.
 
@@ -6754,7 +6754,7 @@ cap.
 Confidence: high - [evidence](evidence/client-a-live-route-handles-are-bounded-only-by-the-host.md).
 Verified only two `CLIENT_MAX_*` constants exist (`:53`, `:55`) and that neither
 is consulted at `:507`. Contract side at
-`docs/host-wire-protocol.md:4402`, which names routes in its finite-limits
+`docs/host-wire-protocol.md`, Section 8.3, which names routes in its finite-limits
 list.
 Existing check: none.
 Impact: Unbounded caller-driven growth with no local reaper is the recurring
@@ -6764,7 +6764,7 @@ exhausts host resources rather than its own.
 Open questions:
 
 - Does the host cap concurrent routes per generation, and does it answer
-  `target_unavailable` on exhaustion as `docs/host-wire-protocol.md:4402`
+  `target_unavailable` on exhaustion as `docs/host-wire-protocol.md`, Section 8.3
   implies? If so the transitive bound is real, though undeclared on this side.
   (unresolved, needs the 2e or 2f route-admission figure)
 
@@ -6940,7 +6940,7 @@ Open questions:
   host's emitted code set? They are independent literals today, and one of the
   four has no producer. (needs human input)
 - Is `module_timeout` reserved for a host version not in this tree, or is it
-  vestigial? `docs/host-wire-protocol.md:4402` gives each code "exactly one
+  vestigial? `docs/host-wire-protocol.md`, Section 8.3 gives each code "exactly one
   recovery rule in Section 10.2" but does not say which codes a host must be able
   to emit. (unresolved, needs the 2e or 2f control-vocabulary pass)
 

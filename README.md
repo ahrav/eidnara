@@ -71,6 +71,14 @@ sessions, and a long session keeps working inside its context window.
   a long session away from the model. It says so and changes nothing.
   When you change a convention that a document of the project states, change the document too: Eidnara does not compare
   the two, and a session can be given both.
+  A subagent that OpenCode starts for a task gets a block of its own, chosen at its first request. A rule that you
+  correct, mark stale or reject later leaves that block as well, once a read that reached every memory shows it. In a
+  project with more memories than one read may hold (8,192, or 8 MiB), or where the list of the block's rules was too
+  large to store, a subagent that is open can keep it. A rule that you add does not change the block. It comes in only
+  where the block is built again. The project's documents come with it only where Eidnara does not manage the
+  context window. A rule that you state in the same message that sets the agent to work can still be missing there: then
+  the task text that the agent writes for the subagent is what carries it. Where Eidnara manages the context window and
+  its memory store was still opening at the subagent's first request, the subagent has no block, and no notice says so.
 - **Search.** The agent searches stored memory through the `eidnara_search` tool, including the statements and open work
   a block leaves out. Where Eidnara folds the session, the tool also searches the summaries of its earlier messages,
   those among them that have left the request. An answer has up to three of them behind the memories, and says that a
