@@ -1462,7 +1462,7 @@ pub struct Writes {
     pub record_sentences: bool,
 }
 
-/// The row a finding names as what changed its statement: a delivered row of the same session and message whose quotation holds the whole sentence, else a row the pass records for the sentence, approved when `approve`. `None` when no row of the message holds the sentence and the user's consent leaves capture off. `renamed` maps each statement this pass rewrote to the row that superseded it, so a finding names the statement's live row: the delivered row of a statement the pass contested, and the labeled row of one it replaced, retired or ended, which explicit search serves with what changed it.
+/// The row a finding names as what changed its statement: a delivered row of the same session and message whose quotation holds the whole sentence, or whose text does where the record masks a value in the quotation, else a row the pass records for the sentence, approved when `approve`. `None` when no row of the message holds the sentence and the user's consent leaves capture off. `renamed` maps each statement this pass rewrote to the row that superseded it, so a finding names the statement's live row: the delivered row of a statement the pass contested, and the labeled row of one it replaced, retired or ended, which explicit search serves with what changed it.
 fn later_row(
     envelope: &mut kernel::Envelope<'_>,
     project: &ProjectBinding,
@@ -1478,7 +1478,10 @@ fn later_row(
         source_message(statement, &read.session).as_deref() == Some(message.message_id.as_str())
             && memory_capture::capture_source(&statement.decision)
                 .quote
-                .is_some_and(|quote| quote.contains(finding.sentence.as_str()))
+                .is_some_and(|quote| {
+                    let text = &statement.decision.payload.summary;
+                    quote.contains(&finding.sentence) || text.contains(&finding.sentence)
+                })
             && statement.decision.object_id != target.decision.object_id
     });
     // A row of the message read in the snapshot is named only while the Kernel still serves it as the action needs: delivered for a replacement, on explicit search at normal sensitivity otherwise. A row this pass rewrote is named while explicit search serves it, for a replacement too: a later message of the session changed that sentence, so the statement it replaced is retired by it and the sentence is not delivered again. One no longer served writes nothing, so its words are not recorded a second time.

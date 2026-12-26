@@ -6885,6 +6885,47 @@ async fn a_change_named_on_two_rows_of_one_text_changes_both() {
     assert_eq!(searched(&rig, THURSDAY).await.len(), 2);
 }
 
+/// The record of a captured sentence holds a value ahead of a tab masked, with the word behind the tab, and the message and the row's text hold both as typed. The change names the row of its own sentence: the one that capture wrote, and for the sentence that differs in that word alone, which capture left out, a row of the pass. A build that looks for the typed sentence in the quotation alone records the first one again, and one that compares masked texts names the first row for the second sentence.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_change_stated_with_a_masked_value_names_the_row_of_its_sentence() {
+    let start = "Cut release branches from main every Tuesday with the api_key: ";
+    let ending_in = |word: &str| format!("{start}{}\t{word}.", ["lantern", "4482"].concat());
+    let (captured, left_out) = (ending_in("prod"), ending_in("dev"));
+    let owner = "Dana owns the runbook.";
+    let turn = format!("{captured} {left_out} {owner}");
+    for (sentence, rows) in [(&captured, 1), (&left_out, 2)] {
+        let rig = thursday_stated().await;
+        rig.publish_later("later-1", 1_700_000_000_000, &turn).await;
+        rig.settle_capture().await;
+        let turns = [("later-1", "user", turn.as_str())];
+        memory_auto_delivery_tests::capture(&rig.handler, SECOND, "s2", &turns, |_, _| {
+            [captured.as_str(), owner]
+                .map(|text| memory_auto_delivery_tests::classed(text, "lasting"))
+                .into()
+        })
+        .await;
+        let held = searched(&rig, start).await;
+        assert_eq!(held.len(), 1, "{held:?}");
+        assert_eq!(held[0].2["quote"], format!("{start}<REDACTED:api_key>"));
+
+        // The older statement is listed last. The blank behind each comma of the answer keeps the value from ending
+        // its line, or the answer is refused as one that holds a secret.
+        let answer = change("s2", "replaced", "m1", sentence, "user", "high");
+        rig.answers(&[&answer.replace("\",\"", "\", \"")]);
+        rig.drain().await;
+        // The second sentence stands behind a colon, so it contests the statement that the first one replaces.
+        let record = &searched(&rig, THURSDAY).await[0].2;
+        let mark = if rows == 1 {
+            "changed_by"
+        } else {
+            "contested_by"
+        };
+        let row = memory_id(&rig, &stated(sentence)).await;
+        assert_eq!(record[mark]["memory"], row.as_str(), "{record}");
+        assert_eq!(searched(&rig, start).await.len(), rows, "{sentence:?}");
+    }
+}
+
 /// The pass lists every delivered statement and the write follows the model's answer, not shared words: a correction that shares no word with its statement changes it, and an unrelated statement stays as it was.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_correction_with_no_shared_word_changes_only_the_statement_the_answer_names() {

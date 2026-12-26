@@ -155,7 +155,8 @@ pub(crate) fn serve_json(value: &mut Value) {
 
 /// What [`served`] gives, and nothing remembered of it: for a caller that remembers the whole that `text` is a part of.
 /// The scan goes in windows, since a stored text can be longer than one scan takes: a placeholder can be longer than the
-/// secret it stands for.
+/// secret it stands for. It reads `text` as it is typed. A caller whose text is scanned inside JSON later masks that
+/// spelling too, since a value that a tab and a word follow is found there alone.
 pub(crate) fn masked_text(text: &str) -> String {
     redact_windowed_durable_text(text, usize::MAX)
         .unwrap_or_else(|_| redact_durable_text(text))

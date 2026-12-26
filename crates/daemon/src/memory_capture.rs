@@ -31,7 +31,7 @@ use std::ops::Range;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
-use context_core::redaction::FRAGMENT_CONTEXT_BYTES;
+use context_core::redaction::{FRAGMENT_CONTEXT_BYTES, SECRET_PLACEHOLDER, redact_durable_text};
 use host_runtime::RouteHandle;
 use host_runtime::wire::ByteCharge;
 use memory_store::memory_capture::{BesideFragment, CaptureEnqueue, CaptureJob, CaptureSource};
@@ -42,7 +42,7 @@ use tokio_util::sync::CancellationToken;
 use crate::dispatch::PreparedOutcome;
 use crate::kernel_routes::{self, KernelOpenCoordinator, ProjectBinding};
 use crate::metered_decode::ResidentReserve;
-use crate::served_text::served;
+use crate::served_text::{masked_text, served};
 use crate::source_capture::SettlementOutcome;
 use crate::{
     HandlerCore, SessionBinding, invalid_params_error, now_ms, respond, store_unavailable_error,
@@ -1368,7 +1368,10 @@ fn keeps_quotation(memory: &CapturedMemory) -> bool {
 /// words under another lead are another statement, so a statement with a
 /// lead is the same as `previous` only when `previous` records that lead;
 /// a statement with none repeats the words, whatever lead `previous`
-/// records.
+/// records. A record holds a lead as [`masked_member`] leaves it, or as typed
+/// where an earlier build wrote it, so two leads that the mask makes equal are
+/// one. The mask of a masked text can differ from it, so what is stored is not
+/// masked again. A record whose lead is withheld repeats none.
 fn is_another_approved_text(
     previous: &ExistingCaptureMemory,
     content: &str,
@@ -1384,7 +1387,7 @@ fn is_same_statement(
     lead: Option<&str>,
 ) -> bool {
     statement_text(stored) == statement_text(content)
-        && lead.is_none_or(|lead| stored_lead == Some(lead))
+        && lead.is_none_or(|it| stored_lead == Some(it) || stored_lead == Some(&masked_member(it)))
 }
 
 /// The approved memory that holds `content` word for word: the one
@@ -5749,6 +5752,33 @@ pub(crate) fn end_reviewed_work(
     )
 }
 
+/// `text` of a message, masked as typed and once more as a JSON string spells it, where a tab is `\t` and ends no
+/// value.
+fn masked_member(text: &str) -> String {
+    let spelled = json!(masked_text(text)).to_string();
+    let masked = masked_text(&spelled[1..spelled.len() - 1]);
+    serde_json::from_str(&format!("\"{masked}\"")).unwrap_or_else(|_| SECRET_PLACEHOLDER.to_owned())
+}
+
+/// The rationale of a capture row, which the Kernel's redaction leaves as it is: that pass reads the serialized record
+/// as one text, and a value at the end of a member can take the rest of the record along. Where it would still change
+/// the record, the members that hold text of the message are stored as the placeholder.
+fn capture_record(mut record: Value) -> String {
+    let mut with_members = |stored: fn(&str) -> String| {
+        for member in ["quote", "lead"] {
+            if let Some(Value::String(text)) = record.get_mut(member) {
+                *text = stored(text);
+            }
+        }
+        record.to_string()
+    };
+    let masked = with_members(masked_member);
+    if redact_durable_text(&masked).text == masked {
+        return masked;
+    }
+    with_members(|_| SECRET_PLACEHOLDER.to_owned())
+}
+
 /// A sentence of a user's message that a change detection pass records as a
 /// memory capture row of that message.
 pub(crate) struct ReviewedSentence<'a> {
@@ -5863,7 +5893,7 @@ pub(crate) fn record_reviewed_sentence(
         decision_kind: sentence.category.to_owned(),
         payload: kernel::DecisionPayload {
             summary: summary.clone(),
-            rationale: rationale.to_string(),
+            rationale: capture_record(rationale),
         },
         source_kind: CAPTURE_SOURCE_KIND.into(),
         source_id: CAPTURE_SOURCE_ID.into(),
@@ -6044,16 +6074,22 @@ pub(crate) fn is_approved(row: &kernel::ServedRow) -> bool {
 
 /// The rationale's `quote` field identifies the quotation even when capture
 /// appends lines to the summary. A quotation stored under `Relayed text: `
-/// counts as one stored under `User stated: ` ([`quotes_a_user_message`]).
+/// counts as one stored under `User stated: ` ([`quotes_a_user_message`]). The
+/// record holds a quotation as [`masked_member`] leaves it, and one of an
+/// earlier build can hold it as typed. The mask can take a word behind a value
+/// along, so the summary, which keeps that word, holds the quotation up to the
+/// end of a line as well.
 fn holds_user_quotation(held: &kernel::DecisionRow, quote: &str) -> bool {
     #[derive(Deserialize)]
     struct Quoted<'a> {
         #[serde(borrow)]
         quote: std::borrow::Cow<'a, str>,
     }
+    let summarized =
+        format!("{}\n", held.payload.summary).contains(&format!("{}\n", masked_text(quote.trim())));
     quotes_a_user_message(&held.payload.summary)
         && serde_json::from_str::<Quoted<'_>>(&held.payload.rationale)
-            .is_ok_and(|stored| stored.quote == quote)
+            .is_ok_and(|row| row.quote == quote || row.quote == masked_member(quote) && summarized)
 }
 
 fn is_checked_statement(memory: &CapturedMemory) -> bool {
@@ -6774,7 +6810,7 @@ fn write_captured_memories(
             decision_kind: memory.category.clone(),
             payload: kernel::DecisionPayload {
                 summary: memory.content.clone(),
-                rationale: Value::Object(rationale).to_string(),
+                rationale: capture_record(Value::Object(rationale)),
             },
             source_kind: CAPTURE_SOURCE_KIND.into(),
             source_id: CAPTURE_SOURCE_ID.into(),
@@ -19761,5 +19797,489 @@ mod tests {
                 "{how} {sure}"
             );
         }
+    }
+
+    /// A made value that the scanner finds behind the name of a field alone, put together here so that no source line
+    /// holds one.
+    fn made_value() -> String {
+        ["lantern", "4482"].concat()
+    }
+
+    /// The Kernel of one project. What a writer stored is read from the Kernel's own row, since a page masks its texts
+    /// once more.
+    struct Records {
+        dir: tempfile::TempDir,
+        project: ProjectBinding,
+        kernel: kernel::KernelStore,
+        keys: std::cell::Cell<usize>,
+    }
+
+    impl Records {
+        fn open() -> Self {
+            let dir = tempfile::tempdir().unwrap();
+            Self {
+                project: ProjectBinding::new(dir.path()),
+                kernel: kernel::KernelStore::open(dir.path().join("kernel")).unwrap(),
+                keys: std::cell::Cell::new(0),
+                dir,
+            }
+        }
+
+        fn next_key(&self) -> String {
+            self.keys.set(self.keys.get() + 1);
+            format!("m{}", self.keys.get())
+        }
+
+        fn stored(&self, id: String) -> kernel::DecisionRow {
+            let tip = self.kernel.tip().unwrap();
+            let mut rows = self.kernel.decisions_for_objects_as_of(&[id], tip).unwrap();
+            assert_eq!(rows.len(), 1, "the row is written");
+            rows.remove(0)
+        }
+
+        /// Commits a plan of `memory` alone and gives the id its row has, where one is written. No freeze is asked
+        /// first: it refuses many of these plans.
+        fn commit(&self, memory: CapturedMemory) -> String {
+            let mut job = job(&self.next_key());
+            job.message_id = "m1".into();
+            job.text = format!(
+                "{} {}",
+                memory.lead.as_deref().unwrap_or_default(),
+                memory.quote
+            );
+            let existing = memory.duplicate_of.iter().map(|id| {
+                let held = object_state(&self.kernel, id).unwrap().object;
+                ExistingCaptureMemory {
+                    id: id.clone(),
+                    category: memory.category.clone(),
+                    content: String::new(),
+                    can_replace: true,
+                    source_revision: held.source_revision,
+                    created_commit_seq: held.created_commit_seq,
+                    automatic: false,
+                    contested: false,
+                    current_work: false,
+                    lead: None,
+                }
+            });
+            let output = PreparedCapture {
+                version: CAPTURE_PLAN_VERSION,
+                model: "test/model".into(),
+                existing: existing.collect(),
+                memories: vec![memory],
+                head: FrozenHead::HeadUnavailable,
+            };
+            publish_plan(&self.kernel, &self.project, &job, &output);
+            published_id(&job, 0)
+        }
+
+        /// The row the plan commit writes for `quote`, which is new to these records: a statement said again is
+        /// written once. A lead is named by a statement reading, which judges that the quotation stands alone.
+        fn planned(&self, lead: Option<&str>, quote: &str) -> kernel::DecisionRow {
+            self.stored(self.commit(CapturedMemory {
+                lead: lead.map(str::to_owned),
+                stands_alone: lead.is_some(),
+                ..memory(quote)
+            }))
+        }
+
+        /// The row change detection writes for `sentence`.
+        fn reviewed(&self, sentence: &str) -> kernel::DecisionRow {
+            let sentence = ReviewedSentence {
+                session: "session",
+                message: "m1",
+                text: sentence,
+                sentence,
+                category: "CONFIG_VALUES",
+                current_work: false,
+                speaker: Some(Speaker::User),
+            };
+            let intent = crate::kernel_route_fixtures::intent(&self.next_key());
+            let receipt = self.kernel.commit(intent, |envelope| {
+                record_reviewed_sentence(envelope, &self.project, &sentence, true)
+            });
+            self.stored(receipt.unwrap().result)
+        }
+
+        /// What each of the two writers stores for `quote`, with the names of the members it writes.
+        fn of_both_writers(
+            &self,
+            quote: &str,
+        ) -> [(kernel::DecisionRow, &'static [&'static str]); 2] {
+            [
+                (self.planned(None, quote), &PLANNED_MEMBERS),
+                (self.reviewed(quote), &REVIEWED_MEMBERS),
+            ]
+        }
+
+        /// The fields of `stored` that the Kernel's redaction changed, by the notes it keeps.
+        fn redacted(&self, stored: &kernel::DecisionRow) -> Vec<String> {
+            let store = self.dir.path().join("kernel/kernel.sqlite");
+            let store = rusqlite::Connection::open(store).unwrap();
+            store
+                .prepare("SELECT field_name FROM durable_text_redactions WHERE owner_id=?1")
+                .unwrap()
+                .query_map([&stored.decision_id], |row| row.get(0))
+                .unwrap()
+                .collect::<Result<_, _>>()
+                .unwrap()
+        }
+
+        /// `stored`'s record, which parses, holds each of the `names` and no other member, and stands as the writer
+        /// built it: the summary alone is redacted by the Kernel.
+        #[track_caller]
+        fn whole(
+            &self,
+            stored: &kernel::DecisionRow,
+            names: &[&str],
+        ) -> serde_json::Map<String, Value> {
+            let text = &stored.payload.rationale;
+            let record: serde_json::Map<String, Value> =
+                serde_json::from_str(text).unwrap_or_else(|error| panic!("{error}: {text}"));
+            assert!(record.keys().eq(names), "{text}");
+            for (name, value) in [
+                ("message", "m1"),
+                ("session", "session"),
+                ("source", "memory_capture"),
+                ("speaker", "user"),
+            ] {
+                assert_eq!(record[name], value, "{text}");
+            }
+            let redacted = self.redacted(stored);
+            assert!(
+                redacted
+                    .iter()
+                    .all(|field| field == "decision_payload.summary"),
+                "{redacted:?}: {text}"
+            );
+            record
+        }
+    }
+
+    const PLANNED_MEMBERS: [&str; 8] = [
+        "anchor", "citation", "message", "model", "quote", "session", "source", "speaker",
+    ];
+    const LED_MEMBERS: [&str; 10] = [
+        "anchor",
+        "citation",
+        "lead",
+        "message",
+        "model",
+        "quote",
+        "session",
+        "source",
+        "speaker",
+        "stands_alone",
+    ];
+    const REVIEWED_MEMBERS: [&str; 7] = [
+        "lifetime",
+        "message",
+        "quote",
+        "recorded_by",
+        "session",
+        "source",
+        "speaker",
+    ];
+
+    #[track_caller]
+    fn holds_no_value(stored: &kernel::DecisionRow) {
+        let value = made_value();
+        let texts = [&stored.payload.summary, &stored.payload.rationale];
+        assert!(
+            texts.iter().all(|text| !text.contains(&value)),
+            "{stored:?}"
+        );
+    }
+
+    /// A turn whose first sentence ends in a value that the queue keeps, since it does not end its line. The record of
+    /// that sentence holds it with the closing quote of `quote` behind it, where the scanner finds it.
+    #[test]
+    fn a_planned_record_whose_quotation_ends_in_a_redacted_value_parses_with_every_member() {
+        let records = Records::open();
+        let first = format!("The staging api_key: {}.", made_value());
+        let last = "Dana owns the runbook.";
+        let text = format!("{first} Deploys run on Fridays. {last}");
+
+        let store = MemoryStore::open_for_test(records.dir.path(), "capture");
+        let project = "/project";
+        let source = CaptureSource {
+            project,
+            harness: "pi",
+            session_id: "session",
+            message_id: "m1",
+            role: "user",
+            text: &text,
+        };
+        store.enqueue_memory_capture(source, 1).unwrap();
+        let mut jobs = store.pending_memory_captures(project, "pi", 1).unwrap();
+        let job = jobs.remove(0);
+        assert_eq!(job.text, text, "the queue holds the turn as typed");
+        let memory = |quote: &str| json!({"category": "CONFIG_VALUES", "content": quote, "quote": quote, "speaker": "user"});
+        let answer = json!({"version": 1, "decisions": [
+            {"message_id": "m1", "memories": [memory(&first), memory(last)]},
+        ]});
+        let messages = [CaptureMessage {
+            id: "m1".into(),
+            role: CaptureRole::User,
+            text: job.text.clone(),
+            own_id: true,
+        }];
+        let mut parsed = parse_capture_output(&answer.to_string(), &messages).unwrap();
+        let output = PreparedCapture {
+            version: CAPTURE_PLAN_VERSION,
+            model: "test/model".into(),
+            existing: vec![],
+            memories: parsed.remove(0).memories,
+            head: FrozenHead::HeadUnavailable,
+        };
+        let plan = serde_json::to_string(&output).unwrap();
+        let frozen = store.prepare_memory_capture(job.row(), &plan).unwrap();
+        assert_eq!(frozen.as_ref(), Some(&plan), "the store takes the plan");
+        publish_plan(&records.kernel, &records.project, &job, &output);
+
+        let stored = records.stored(published_id(&job, 0));
+        let record = records.whole(&stored, &PLANNED_MEMBERS);
+        assert_eq!(record["quote"], "The staging api_key: <REDACTED:api_key>");
+        holds_no_value(&stored);
+        let stored = records.stored(published_id(&job, 1));
+        assert_eq!(records.whole(&stored, &PLANNED_MEMBERS)["quote"], last);
+    }
+
+    #[test]
+    fn a_reviewed_sentence_that_ends_in_a_redacted_value_is_recorded_whole() {
+        let sentence = format!("The staging api_key: {}.", made_value());
+        let records = Records::open();
+        let stored = records.reviewed(&sentence);
+        let record = records.whole(&stored, &REVIEWED_MEMBERS);
+        assert_eq!(record["quote"], "The staging api_key: <REDACTED:api_key>");
+        holds_no_value(&stored);
+        assert_eq!(records.redacted(&stored), ["decision_payload.summary"]);
+    }
+
+    #[test]
+    fn a_lead_that_ends_in_a_redacted_value_is_recorded_redacted_beside_its_quotation() {
+        let records = Records::open();
+        let lead = format!("The staging api_key: {}", made_value());
+        let stored = records.planned(Some(&lead), "Rotate it every Friday.");
+        let record = records.whole(&stored, &LED_MEMBERS);
+        assert_eq!(record["lead"], "The staging api_key: <REDACTED:api_key>");
+        assert_eq!(record["quote"], "Rotate it every Friday.");
+        holds_no_value(&stored);
+    }
+
+    /// The record holds the value as a placeholder, and the turn that says the same again holds it as typed. The rule
+    /// under a lead is found by its text, and the request by the row that the extractor names. Behind a tab the mask
+    /// takes a word along that is no part of the value, so a request that differs in it is another. Where the lead
+    /// itself is withheld, the record tells no repeat. A rule that holds the value in its own quotation is none of
+    /// these: its summary is compared, and a repeat of it is written again.
+    #[test]
+    fn a_repeat_is_known_by_the_masked_lead_or_quotation_of_its_record() {
+        let records = Records::open();
+        let lead = |value: &str| format!("The staging api_key: {value}");
+        let rule = |value: &str| CapturedMemory {
+            content: format!("{USER_STATED}: Rotate it every Friday."),
+            lead: Some(lead(value)),
+            stands_alone: true,
+            ..memory("Rotate it every Friday.")
+        };
+        let request = |rest: &str| {
+            let quote = format!("Use for staging the api_key: {}{rest}", made_value());
+            CapturedMemory {
+                content: format!("{USER_STATED}: {quote}"),
+                lifetime: Some(Lifetime::Request),
+                ..memory(&quote)
+            }
+        };
+        let written = |said: CapturedMemory| {
+            let id = records.commit(said);
+            object_state(&records.kernel, &id).map(|_| id)
+        };
+        let value = made_value();
+        written(rule(&value)).unwrap();
+        assert_eq!(written(rule(&value)), None);
+        assert_eq!(written(rule(&format!("{value}7"))), None);
+        // The scanner masks the masked form of this lead once more, to another text.
+        let masks_anew = format!("Run it with --token \t password={value}");
+        let said = || CapturedMemory {
+            lead: Some(masks_anew.clone()),
+            ..rule(&value)
+        };
+        written(said()).unwrap();
+        assert_eq!(written(said()), None);
+        for _ in 0..2 {
+            let withheld = Some("Set API_KEY=".to_owned());
+            let said = CapturedMemory {
+                lead: withheld,
+                ..rule(&value)
+            };
+            assert!(written(said).is_some());
+        }
+        for (rest, others) in [(".", &[][..]), ("\tprod-eu", &["\tdev", "\tprod"])] {
+            let first = written(request(rest)).unwrap();
+            let naming_it = |said| CapturedMemory {
+                duplicate_of: Some(first.clone()),
+                ..said
+            };
+            assert_eq!(written(naming_it(request(rest))), None, "{rest:?}");
+            for rest in others {
+                assert!(written(naming_it(request(rest))).is_some(), "{rest:?}");
+            }
+        }
+        // A row of an earlier build can hold a lead and a typed pair as typed.
+        let (text, lead) = ("Rotate it every Friday.", lead(&value));
+        assert!(is_same_statement((text, Some(&lead)), text, Some(&lead)));
+        let pair = format!(r#"Send {{"api_key": "{value}"}} to staging."#);
+        let mut earlier = records.reviewed("Send the pair to staging.");
+        earlier.payload.rationale = json!({ "quote": pair }).to_string();
+        assert!(holds_user_quotation(&earlier, &pair));
+    }
+
+    /// The bytes are those that the build before the members were redacted stored for these texts.
+    #[test]
+    fn a_record_with_nothing_to_redact_keeps_its_bytes() {
+        let records = Records::open();
+        let quote = "Say \"go\" in C:\\new,\tthen\r\ncafé \u{1}/\u{c} 🦀.";
+        let lead = "The api_key rotates; password: see `docs\\keys.md`,\n\"vault\"";
+        let planned = r#"{"anchor":"head_unavailable","citation":"descriptor_not_found","lead":"The api_key rotates; password: see `docs\\keys.md`,\n\"vault\"","message":"m1","model":"test/model","quote":"Say \"go\" in C:\\new,\tthen\r\ncafé \u0001/\f 🦀.","session":"session","source":"memory_capture","speaker":"user","stands_alone":true}"#;
+        let reviewed = r#"{"lifetime":"lasting","message":"m1","quote":"Say \"go\" in C:\\new,\tthen\r\ncafé \u0001/\f 🦀.","recorded_by":"change_detection","session":"session","source":"memory_capture","speaker":"user"}"#;
+        assert_eq!(
+            records.planned(Some(lead), quote).payload.rationale,
+            planned
+        );
+        assert_eq!(records.reviewed(quote).payload.rationale, reviewed);
+    }
+
+    /// The record holds a tab as `\t`, which ends no value, so the scanner takes the word behind it along. In the typed
+    /// text the value does not end its line and is found in no member.
+    #[test]
+    fn a_value_that_a_tab_follows_is_redacted_in_the_record_that_holds_it() {
+        let records = Records::open();
+        let quote = format!("The staging api_key: {}\tprod", made_value());
+        for (stored, names) in records.of_both_writers(&quote) {
+            let record = records.whole(&stored, names);
+            assert_eq!(record["quote"], "The staging api_key: <REDACTED:api_key>");
+            assert!(!stored.payload.rationale.contains(&made_value()));
+        }
+    }
+
+    /// A value that ends its line or its text is redacted. Ahead of a comma, and ahead of a blank and a word, the
+    /// scanner finds none.
+    #[test]
+    fn a_record_is_whole_whatever_follows_a_value_in_its_quotation() {
+        let records = Records::open();
+        let value = made_value();
+        for (follower, breaks_the_line) in [
+            ("\t", false),
+            ("\u{c}", true),
+            ("\u{b}", true),
+            ("\r", true),
+            ("\n", true),
+            ("\u{a0}", false),
+            ("\u{2028}", true),
+            ("\"", false),
+            ("\\", false),
+            ("\\t", false),
+            (",", false),
+        ] {
+            for rest in ["", "prod is next."] {
+                let typed = format!("The staging api_key: {value}{follower}{rest}");
+                for (stored, names) in records.of_both_writers(&typed) {
+                    let record = records.whole(&stored, names);
+                    let quote = record["quote"].as_str().unwrap();
+                    assert!(quote.starts_with("The staging api_key: "), "{quote:?}");
+                    if breaks_the_line {
+                        let masked = "The staging api_key: <REDACTED:api_key>";
+                        assert_eq!(quote, format!("{masked}{follower}{rest}"));
+                    } else if follower == "," || !rest.is_empty() {
+                        assert_eq!(quote, typed);
+                    }
+                    if breaks_the_line || rest.is_empty() && follower != "," {
+                        holds_no_value(&stored);
+                    }
+                }
+            }
+        }
+        let pair = |value: &str| format!(r#"{{"api_key": "{value}"}}"#);
+        for (stored, names) in records.of_both_writers(&pair(&value)) {
+            let record = records.whole(&stored, names);
+            assert_eq!(record["quote"], pair("<REDACTED:api_key>"));
+            holds_no_value(&stored);
+        }
+    }
+
+    /// The scanner reads the member's closing quote, the comma and the next opening quote as the field's value.
+    #[test]
+    fn a_member_that_ends_in_a_field_name_and_an_equals_sign_leaves_its_record_whole() {
+        let records = Records::open();
+        for (index, text) in [
+            "Set API_KEY=",
+            "Run deploy --password=",
+            "export GITHUB_TOKEN=",
+            "The staging db_password =",
+            "client_secret=",
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            for (stored, names) in records.of_both_writers(text) {
+                let record = records.whole(&stored, names);
+                assert_eq!(record["quote"], "<REDACTED:secret>", "{text}");
+                assert!(stored.payload.summary.ends_with(text), "{stored:?}");
+            }
+            let quote = format!("Vault {index} holds its value.");
+            let stored = records.planned(Some(text), &quote);
+            let record = records.whole(&stored, &LED_MEMBERS);
+            assert_eq!(record["lead"], "<REDACTED:secret>", "{text}");
+            assert_eq!(record["quote"], "<REDACTED:secret>", "{text}");
+            assert_eq!(stored.payload.summary, quote);
+        }
+    }
+
+    /// Words, punctuation, quotes, backslashes, control characters, and the names of fields with a made value or none,
+    /// and whether such a name stands in the text.
+    fn quotation() -> impl proptest::strategy::Strategy<Value = (String, bool)> {
+        use proptest::prelude::*;
+        let field = (
+            prop::sample::select(vec![
+                "api_key",
+                "API_KEY",
+                "password",
+                "--token",
+                "\"secret\"",
+            ]),
+            prop::sample::select(vec![": ", ":", "=", " = ", " ", ": \"", "='"]),
+            prop::sample::select(vec![made_value(), String::new()]),
+        )
+            .prop_map(|(name, sign, value)| (format!(" {name}{sign}{value}"), true));
+        let signs = vec![
+            "\"", "\\", "\\t", "\t", "\n", "\r", "\u{b}", "\u{c}", "\u{1}", "\u{a0}", "\u{2028}",
+        ];
+        let piece = prop_oneof![
+            4 => "[a-z]{1,8} ".prop_map(|word| (word, false)),
+            2 => "[.,;:!?(){}\\[\\]'`=/-]".prop_map(|sign| (sign, false)),
+            2 => prop::sample::select(signs).prop_map(|sign| (sign.to_owned(), false)),
+            3 => field,
+        ];
+        prop::collection::vec(piece, 0..8).prop_map(|pieces| {
+            let (texts, fields): (Vec<String>, Vec<bool>) = pieces.into_iter().unzip();
+            (texts.concat(), fields.contains(&true))
+        })
+    }
+
+    /// The Kernel leaves each record as the writer built it, and texts with no field in them stand in it as typed.
+    #[test]
+    fn a_record_of_any_quotation_is_whole_and_unchanged_by_the_kernel() {
+        let records = Records::open();
+        proptest::proptest!(|((lead, led) in quotation(), (quote, quoted) in quotation())| {
+            let quote = format!("Rule {}. {quote}", records.keys.get());
+            for (stored, names) in records.of_both_writers(&quote) {
+                let record = records.whole(&stored, names);
+                assert!(quoted || record["quote"] == quote, "{record:?}");
+            }
+            let (lead, quote) = (format!("Under {lead}"), format!("{quote}."));
+            let record = records.whole(&records.planned(Some(&lead), &quote), &LED_MEMBERS);
+            let kept = record["lead"] == lead && record["quote"] == quote;
+            assert!(led || quoted || kept, "{record:?}");
+        });
     }
 }
