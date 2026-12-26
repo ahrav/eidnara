@@ -1158,7 +1158,8 @@ async fn a_cut_at_each_pause_of_a_review_request() {
     );
 }
 
-/// One `memory_classifier.run_task` of `client` under `command` over a chain of `models`.
+/// One `memory_classifier.run_task` of `client` under `command` over a chain of `models`, whose
+/// caller waits a minute longer than the task's budget.
 async fn run_task(
     client: &Client,
     route: ClientRoute,
@@ -1181,7 +1182,7 @@ async fn run_task(
             route,
             serde_json::to_vec(&body).expect("request serializes"),
             host_runtime::RequestOptions {
-                timeout: Duration::from_millis(budget_ms + 20_000),
+                timeout: Duration::from_millis(budget_ms + 60_000),
                 ..host_runtime::RequestOptions::default()
             },
         )
@@ -2074,5 +2075,89 @@ async fn runs_one_behind_the_other_beside_sixteen_terminals_get_the_connection()
         (one_behind_the_other, all - one_behind_the_other),
         (tasks, begun),
         "beside sixteen terminals a run that began behind another one's end got no connection: {refused:?}"
+    );
+}
+
+/// A classify task on a connection that stands still is answered at its budget. One classify
+/// task is held at the backend and keeps the daemon's own connection. `strace` holds the bridge
+/// thread of that connection for 45 seconds, and one second later a second task begins with a
+/// budget of `H139_BUDGET_S` (10) seconds. Its start ends at the budget; the deletion of its
+/// session behind that waits on the connection under the producer's own request budget. The
+/// test prints when the caller is answered.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_classify_task_on_a_connection_that_stands_still_is_answered_at_its_budget() {
+    let budget = Duration::from_secs(env_count("H139_BUDGET_S", 10) as u64);
+    let root = tempfile::tempdir().expect("fixture state root");
+    let fixture = FixtureProcess::start_folding_at(root.path().to_path_buf());
+    let client = Arc::new(fixture.client().await);
+    let session = "budget-behind-a-stall";
+    let route = fixture
+        .open_route(&client, "context", TargetKind::ToolProvider, session)
+        .await;
+    wait_for_store(&client, route, session).await;
+    seed_memories(&fixture, &client, route, session, 1).await;
+    let generation = module_authority(&client, route, session).await;
+    assert_eq!(fixture.control(97_000, "block-next-call")["ok"], true);
+    let holds = Arc::clone(&client);
+    let holder = tokio::spawn(async move {
+        let command = "holder".to_owned();
+        run_task(
+            &holds,
+            route,
+            session,
+            generation,
+            command,
+            &["test/held"],
+            120_000,
+        )
+        .await
+    });
+    wait_blocked(&fixture, 97_001, 1, "the held task").await;
+    let threads = bridge_threads(fixture.pid());
+    assert_eq!(threads.len(), 1, "one bridge: {threads:?}");
+    let mut strace = std::process::Command::new("strace")
+        .args(["-p", &threads[0].to_string(), "-o"])
+        .arg(root.path().join("strace-stall.txt"))
+        .args([
+            "-e",
+            "trace=ppoll",
+            "-e",
+            "inject=ppoll:delay_enter=45000000:when=1",
+        ])
+        .stdin(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .expect("strace starts");
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    let began = Instant::now();
+    let command = "on-a-still-connection".to_owned();
+    let budget_ms = budget.as_millis() as u64;
+    let told = run_task(
+        &client,
+        route,
+        session,
+        generation,
+        command,
+        &["test/first"],
+        budget_ms,
+    )
+    .await;
+    let took = began.elapsed();
+    println!(
+        "BUDGET a classify task with a budget of {budget:?} on a connection that stands still: caller told {} after {took:?}; receipt {}",
+        short(&told),
+        last_receipt(root.path())
+    );
+    let _ = std::process::Command::new("kill")
+        .args(["-INT", &strace.id().to_string()])
+        .status();
+    let _ = strace.wait();
+    let _ = fixture.control(97_002, "release-blocked-call");
+    let _ = tokio::time::timeout(Duration::from_secs(20), holder).await;
+    drop(client);
+    fixture.shutdown();
+    assert!(
+        took < budget + Duration::from_secs(2),
+        "a classify task with a budget of {budget:?} is answered after {took:?}: the deletion of its session waited on the connection outside the budget"
     );
 }
