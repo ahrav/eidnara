@@ -779,6 +779,66 @@ repository, on the evaluation host.
   `crates/host-runtime/tests/fixtures/ancestor-vectors.json`, whose rows the host and the plugin both run; the install
   of `scripts/smoke-tarball-install.ts` under both umasks.
 
+### D48. The daemon's children take the proxy and the certificates that the user's harness was started with
+
+- State: in force from the pull request that lands owner-queue row 250.
+- Choice: the plugin reads `HTTPS_PROXY`, `HTTP_PROXY`, `ALL_PROXY` and `NO_PROXY`, in both cases, and
+  `NODE_EXTRA_CA_CERTS` from the environment its process was started with, `/proc/self/environ`, and for Pi `httpProxy`
+  of the user's own settings, by Pi's rule that the environment goes first. They go to the daemon beside the
+  credentials, on standard input, as a closed set, and from it to two children: the harness that makes a model call and
+  the AWS helper. A daemon that starts takes the certificates of the user's file, and nothing else of it, and writes
+  them to a private file with a name of its own, which its children are told. It writes only once it holds the instance:
+  a daemon that a killed launcher left behind can still begin, and neither may change what the other's children trust.
+  Then it removes the files of earlier daemons, and one that cannot be removed is told to no child. `TZ`, by which the
+  daemon tells the date, comes from the same start: as a name of a zone, without a leading colon and without the
+  directory of the zone files. Any other path is left out, and the daemon goes by the zone of the machine then. The
+  user's file is read with a limit of two seconds, since a network drive that hangs can hold a read for good: the
+  certificates are left out then as from a file that cannot be read, until the daemon stops. The copy is written behind
+  the selection, which a start cannot do without, and waits for no disk. What does not fit is left out, named with a
+  fixed reason, and stops no start; settings for which the 64 KiB of a start envelope leave no room stay out together,
+  by name where the names fit. `host.status`, the doctors and the notices tell names and reasons and never a value. A
+  session that joins is told once where one side has a proxy or certificate setting and the other has none, or where
+  a rejected setting needs its attention. The notice says what can follow, not the route of a call, and directs the user
+  to `eidnara daemon doctor`. A start that is refused, or finds the memory store closed, has a notice of its own,
+  and this one waits for a later start.
+- Reason: the daemon started with none of them, so behind a company proxy the harness answered while no history was
+  folded and no statement sorted.
+- Why the environment of the start and not `process.env`: the daemon outlives the harness and serves every project, so
+  what a project or another plugin sets later must not become every project's proxy or certificate. Why a copy: with the
+  path alone, a later change of the file would change whom the daemon trusts. Why no part of the credential claim:
+  another proxy may still work, and a claim would refuse the call.
+- Rejected: to hand on `NODE_TLS_REJECT_UNAUTHORIZED`, which turns the check of certificates off, so that a key goes to
+  whoever answers, and `NODE_OPTIONS`, which loads code. And to compare the values themselves: the daemon tells none,
+  and hashes of both sides would need one form of them in two languages.
+- Known limits: a computer that leaves the network with the proxy keeps the setting until the daemon stops. Children
+  receive the daemon's start settings rather than the joining session's. Which calls use a proxy depends on the
+  client and its bypass list. With only `ALL_PROXY` or `all_proxy`, Pi's own Bedrock and Codex calls use it, but
+  its other model calls do not; set `HTTPS_PROXY` for them. A proxy that opens the traffic by a certificate of its
+  own can read the calls that use it. Two different proxies are not told apart, and the notice does not ask whether
+  the session folds at all. Pi's settings are looked for from the home that Pi was
+  started with, in the directory that `--agent-dir` or `PI_CODING_AGENT_DIR` names, and one that is no absolute path is
+  not followed. They are read once, as Pi loads the plugin: what an extension that Pi loads ahead of it has written into
+  the variable counts, and a slow file system holds Pi up for that read. A certificate that rustls does not take as a
+  trust anchor is left out of the copy without a word, because the AWS helper's client would end its process on it.
+  `eidnara daemon restart` takes these settings from its terminal, without the proxy of Pi's settings, so it can drop
+  a proxy setting that the daemon had. It says so but does not refuse the restart: a user whose proxy stands in Pi's
+  settings alone could then never restart. A call without the proxy can fail where the network needs it. The AWS
+  helper takes a proxy for HTTPS alone and none with a scheme other than `http` and `https`. The memory reviewer's own
+  sender, which runs only under a deployment owner's activation record, dials directly. The keys themselves are still
+  read from `process.env`. A subagent of Pi is started with a copy of its parent's `process.env`, so a daemon that it
+  starts takes these settings from its parent, which hands on those of its own start in a variable of the subagent's
+  environment. The runner sets that variable for each subagent. Where it is missing, somebody started the entry by hand
+  and there is no parent, so it goes by its own start: with nothing handed on, the daemon would send every project's
+  Bedrock calls past the user's gateway. A variable that cannot be read brings none of the settings, and the plugin's
+  log says so.
+- Evidence: `the_helper_goes_through_the_users_proxy_under_the_users_certificates` in
+  `crates/daemon/tests/aws_credential_helper.rs`, `a_child_with_an_api_key_gets_the_users_network_settings` and
+  `profile_rows_reach_each_child_alone_and_rotate_through_one_owner` in
+  `crates/host-runtime/tests/model_execution_subprocess.rs`, and the tests of
+  `crates/daemon/src/bin/eidnara_host/network.rs`, `crates/host-runtime/src/model_execution/network.rs`,
+  `packages/opencode-plugin/src/shared/host-lifecycle/network-settings.ts`, its neighbour `native-launcher.ts` and
+  `packages/opencode-plugin/src/shared/network-report.ts`.
+
 ### D51. A session with other keys than the daemon's keeps its passes and memory, and leaves no text to a call under another key
 
 - State: in force with the pull request for owner-queue row 299, by the owner's decision of 2026-12-24.
@@ -954,6 +1014,40 @@ repository, on the evaluation host.
   `words_that_stand_only_in_text_the_user_did_not_type_are_served_as_relayed_text`, and
   `a_stored_plan_keeps_the_links_of_plain_paragraphs_alone`. The cost is two ignored tests of
   `crates/daemon/src/memory_auto_delivery_tests.rs` that say what should hold.
+
+### D67. The daemon's Pi reaches Bedrock by the address and the HTTP version that the user's harness was started with
+
+- State: in force from the pull request that lands owner-queue row 326.
+- Choice: the plugin settles one address by the order of the AWS SDK in Pi: `AWS_ENDPOINT_URL_BEDROCK_RUNTIME`, then
+  `AWS_ENDPOINT_URL`, and none where `AWS_IGNORE_CONFIGURED_ENDPOINT_URLS` is `true`. It reads them from the environment
+  its process was started with, `/proc/self/environ`, and `AWS_BEDROCK_FORCE_HTTP1` beside them. Both go to the daemon
+  with the credentials, on standard input, and from it to a Pi child that calls Bedrock. The status and the doctors show
+  scheme, host and port of the address. A Pi session whose environment names another host is told once, in the notice of
+  D48, with both hosts.
+- Reason: a Pi child starts with an empty environment, so for a user with a gateway the harness called the gateway and
+  the daemon sent their history to the public address. Pi speaks HTTP/2 to Bedrock unless `AWS_BEDROCK_FORCE_HTTP1` is
+  `1`, so without that one a gateway of HTTP/1.1 alone would still fail for the daemon.
+- Why the environment of the start and not `process.env`: the daemon serves every project, and what a project or
+  another plugin sets later must not decide where every project's text goes. Why an address that Pi cannot use is handed
+  on: the call then fails as their own does, while leaving it out would send their text to the public address unasked. Why
+  no more than the host is shown: a user part, a path and a query can each hold a key. Why `eidnara daemon restart`
+  changes nothing where the daemon has an address that its terminal does not name: it takes that terminal's
+  environment, and would send their text to the public address with a success for an answer. An address that
+  the status cannot show can be another than the terminal's, so it stays too. A daemon without an address has none to
+  lose and is restarted.
+- Not for OpenCode: its Bedrock client asks none of these variables. That was read in the program of OpenCode
+  1.19.0, not in a run.
+- Known limits: `endpoint_url` and `services` in the AWS config file, which the SDK in Pi asks last, are not read. With
+  keys in the environment such a user has to set a variable, and so does one whose gateway stands as the `baseUrl` of a
+  provider in Pi's `models.json` alone, which is not read either; with `AWS_PROFILE` the admission of the profile
+  refuses both options and the daemon does not start. The status does not tell the HTTP version or the path, so the
+  notice, a doctor and a restart do not see that these differ. The notice does not ask whether a Bedrock model folds the
+  session.
+- Evidence: Pi 1.10.0's `dist/bundle/chunks/bedrock-converse-stream.js`, whose digest the closure manifest pins;
+  `the_users_bedrock_settings_reach_a_pi_child_that_calls_bedrock_alone` in
+  `crates/host-runtime/tests/model_execution_subprocess.rs`,
+  `a_start_takes_the_users_bedrock_address_and_a_join_keeps_it` in `crates/daemon/tests/lifecycle_cli.rs`, and the
+  tests of `packages/opencode-plugin/src/shared/bedrock.ts` and its neighbour `network-report.ts`.
 
 ### D70. Pi reads what the last session left when a session opens, and no request waits for it
 

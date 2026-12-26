@@ -50,12 +50,15 @@ import {
     isPersistentStartRefusal,
     remediationForReason,
 } from "../../shared/host-lifecycle/contract";
+import { withStartedSettings } from "../../shared/host-lifecycle/managed-policy";
 import {
     type ConnectionFileSelector,
     defaultConnectionFileSelector,
 } from "../../shared/host-lifecycle/paths";
 import { refusedRootObstacle } from "../../shared/host-lifecycle/policy";
+import { startingEnvironment } from "../../shared/host-lifecycle/starting-environment";
 import { log, logFact } from "../../shared/logger";
+import { networkNotice } from "../../shared/network-report";
 import { isRecord } from "../../shared/record-type-guard";
 import type { Withheld } from "../../shared/runner-notice";
 import type { ModuleMethod } from "./module-wire";
@@ -126,6 +129,10 @@ export interface LazyManagedDemandStartOptions {
     ) => void;
     /** The caller invokes `onStorageUnavailable` only when the daemon reports storage as `unavailable`. */
     onStorageUnavailable?: () => void;
+    /** Receives the {@link networkNotice} of a daemon that reaches the providers by another way than this process. */
+    onNetworkNotice?: (notice: string) => void;
+    /** The environment that decides how the daemon's model calls reach a provider; by default the one this process was started with. */
+    startedEnvironment?: () => Readonly<Record<string, string | undefined>>;
 }
 
 let configuredManagedDemandStart: ManagedDemandStart | undefined;
@@ -459,13 +466,20 @@ export function createLazyManagedDemandStart(
                 mode: "mutating",
                 declaringModuleUrl: options.declaringModuleUrl,
                 parentPackageName: options.parentPackageName,
+                startedEnvironment: options.startedEnvironment,
             });
         if (attempt.hasLaunchTarget) policy = attempt;
         // Envelope construction is synchronous preparation, so it is measured before the residual is taken.
         let startupEnvelope: NativeStartupEnvelope;
+        let started: Readonly<Record<string, string | undefined>>;
         try {
+            started = (options.startedEnvironment ?? startingEnvironment)();
             startupEnvelope =
-                request.startupEnvelope ?? buildManagedStartupEnvelope(options.parentPackageName);
+                request.startupEnvelope ??
+                withStartedSettings(
+                    buildManagedStartupEnvelope(options.parentPackageName),
+                    started,
+                );
         } catch (error) {
             const code = (error as { code?: unknown } | null)?.code;
             if (typeof code === "string") options.onRefusal?.(code, null);
@@ -491,8 +505,13 @@ export function createLazyManagedDemandStart(
             leftOutRunner = outcome.result.checks.find(
                 ({ id }) => id === "artifact.harness_copy",
             )?.reason;
-            if (outcome.storage === "unavailable" && outcome.storageReported === true)
+            if (outcome.storage === "unavailable" && outcome.storageReported === true) {
                 options.onStorageUnavailable?.();
+            } else {
+                const harness = harnessForParentPackage(options.parentPackageName);
+                const notice = networkNotice(outcome.result, started, harness);
+                if (notice !== undefined) options.onNetworkNotice?.(notice);
+            }
         }
         return {
             ok: outcome.result.ok,
