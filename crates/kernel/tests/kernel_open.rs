@@ -671,7 +671,9 @@ fn a_clean_close_behind_a_read_leaves_every_commit_in_the_store_file_and_no_log(
 
 /// The open of an existing store reads its file through ahead of the page check: when the check's connection stands,
 /// with no statement run on it, the opening thread has read at least as many bytes as the file holds. The system
-/// counts the bytes a thread takes by its reads, whatever serves them, so the count holds on a shared runner.
+/// counts the bytes a thread takes by its reads, whatever serves them, so the count holds on a shared runner. The
+/// file of a store that was closed ends with its last page, so the read's end at the header's count of pages, which
+/// `the_read_ahead_of_the_check_ends_with_the_pages_that_the_header_counts` holds, is the file's length here.
 ///
 /// Fails an open that hands the classification no read, and one that reads the file behind the check.
 #[test]

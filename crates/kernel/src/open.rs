@@ -1095,15 +1095,17 @@ fn read_header(path: &Path) -> std::io::Result<[u8; 100]> {
 /// Reads the main file once from its start to the length it had at its open, or to the end of the pages its header
 /// counts where that comes first, in pieces of 1 MiB, and returns
 /// what took them, a [`Sink`] for the open: where memory holds the file, the check that follows finds its pages in the
-/// page cache. Past the header's pages a file holds nothing the check reads: a tail that some tool left there is a
-/// hole as long as the tool chose.
+/// page cache. Past the header's pages the file holds nothing that this check reads from it: a tail that some tool
+/// left there is a hole as long as the tool chose, and pages that a cut checkpoint wrote there stand in the log too,
+/// where the open's connection, the first on the store, reads them.
 ///
 /// `quick_check` reads the pages of the database's trees in the trees' order, one page to a read at scattered
 /// offsets. With the file out of the cache such reads mostly wait for the device one by one, where reads in the file's
 /// order let the system read ahead of them. The `-wal` is left out, since SQLite reads it in order itself where it
 /// rebuilds the log's index.
 ///
-/// Ahead of each piece the read asks the system for the bytes up to [`ASKED_AHEAD`] past it, by `posix_fadvise` with
+/// Ahead of each piece the read asks the system for the bytes up to [`ASKED_AHEAD`] past the piece's start, by
+/// `posix_fadvise` with
 /// `WILLNEED`, so that the device works on many requests at once where the reads alone keep it at one or two. The
 /// advice does not stand in for the reads: one call brings a bounded window of the file, and the read takes what an
 /// advice left out.
@@ -1117,7 +1119,7 @@ fn read_through<W: std::io::Write + Default>(path: &Path) -> std::io::Result<W> 
     loop {
         let read = length - file.limit();
         while advised < length.min(read + ASKED_AHEAD) {
-            let bytes = NonZeroU64::new(ADVICE_BYTES);
+            let bytes = NonZeroU64::new(ADVICE_BYTES.min(length - advised));
             let _ = rustix::fs::fadvise(file.get_ref(), advised, bytes, Advice::WillNeed);
             advised += ADVICE_BYTES;
         }
@@ -1130,8 +1132,8 @@ fn read_through<W: std::io::Write + Default>(path: &Path) -> std::io::Result<W> 
     }
 }
 
-/// How far past the piece it is about to take [`read_through`] has asked the system for the file: the requests of
-/// 8 MiB are as many as a device takes at once, or more.
+/// How far past the start of the piece it is about to take [`read_through`] has asked the system for the file: the
+/// requests of 8 MiB are as many as a device takes at once, or more.
 const ASKED_AHEAD: u64 = 8 << 20;
 
 /// The bytes that one advice of [`read_through`] names. One advice brings no more than the larger of the device's
@@ -1982,7 +1984,8 @@ mod tests {
     }
 
     /// The read ahead of the page check takes the main file's bytes up to the length it had at the open. A link or a
-    /// FIFO put in the file's place behind the check of its kind is refused: neither followed nor waited on.
+    /// FIFO put in the file's place behind the check of its kind is refused: neither followed nor waited on. The
+    /// pattern's header holds two change counters that differ, so its count of pages bounds nothing here.
     #[test]
     fn the_read_ahead_of_the_check_takes_the_file_to_its_length_and_refuses_a_link_and_a_fifo() {
         let dir = tempfile::tempdir().unwrap();
@@ -2009,7 +2012,8 @@ mod tests {
 
     /// The read ahead of the page check ends with the pages that the file's header counts, where SQLite goes by that
     /// count: it is not 0, and the header's change counter stands in its "version valid for" field too. Past those
-    /// pages the check reads nothing, so a tail there, a hole of any length among them, is not read. Where SQLite goes
+    /// pages the open's check reads nothing from the file, so a tail there, a hole of any length among them, is not
+    /// read. Where SQLite goes
     /// by the file's length the read does too, and a count past the file's end bounds nothing.
     #[test]
     fn the_read_ahead_of_the_check_ends_with_the_pages_that_the_header_counts() {
@@ -2021,7 +2025,7 @@ mod tests {
             ("one page of 65,536 bytes", 1, 7, 1, 7, 65_536),
             ("a count of no page", 4_096, 7, 0, 7, WRITTEN),
             ("a count of another change", 4_096, 8, 3, 7, WRITTEN),
-            ("a count past the file's end", 4_096, 7, 25, 7, WRITTEN),
+            ("a count past the end", 4_096, 7, 0x0100_0001, 7, WRITTEN),
         ];
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join("file");
