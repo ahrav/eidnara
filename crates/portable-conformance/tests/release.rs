@@ -280,6 +280,112 @@ fn the_pinned_build_passes_the_suite_but_the_cases_the_manifest_lists() {
     assert_eq!(report.build, manifest["build"]["sha256"]);
 }
 
+/// CF2 on what the contract says of the pinned build: the build binds as many gateways as the document counts
+/// connections and no more, and refuses the data root whose parent its group may write. The provider is made ahead of
+/// that mode, which it refuses itself where the group is not the user's private one.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[test]
+fn the_pinned_build_binds_and_refuses_as_the_contract_says() {
+    use std::os::unix::fs::PermissionsExt;
+
+    use portable_conformance::{BuildProvider, Provider, Sent};
+    use portable_contract::{BindBody, BindRequest, Refusal};
+
+    const NUMBERS: [&str; 17] = [
+        "zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
+        "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen",
+    ];
+    const EXCEPTION: &str = "The group's write bit alone is no reason to refuse";
+
+    let root = repository();
+    let manifest = manifest(&root);
+    let contract = part(&root, &manifest["contract"]).expect("the contract");
+    let contract = std::fs::read_to_string(contract).expect("the contract is text");
+    // On one line, so that no phrase hides behind a line's end.
+    let section = |heading: &str| {
+        let (_, text) = (contract.split_once(&format!("\n## {heading}\n")))
+            .unwrap_or_else(|| panic!("the contract has no section {heading:?}"));
+        let text = text.split("\n## ").next().unwrap_or_default();
+        text.split_whitespace().collect::<Vec<_>>().join(" ")
+    };
+    let served = section("What a build of release 1 serves");
+    let counts: Vec<_> = served
+        .split(" connections for all of the daemon's clients together")
+        .collect();
+    let [ahead, _] = counts[..] else {
+        panic!("the section states the count of connections once");
+    };
+    let word = ahead.rsplit(' ').next();
+    let bound = NUMBERS.iter().position(|number| Some(*number) == word);
+    let bound = bound.unwrap_or_else(|| panic!("{word:?} is no number"));
+
+    let scratch = Scratch::new("served");
+    let parent = scratch.0.join("parent");
+    let data = parent.join("data");
+    std::fs::create_dir_all(&data).expect("the data root");
+    let mode = |path: &Path, mode| {
+        let mode = std::fs::Permissions::from_mode(mode);
+        std::fs::set_permissions(path, mode).expect("a directory's mode");
+    };
+    mode(&data, 0o700);
+    mode(&parent, 0o755);
+    let mut provider = BuildProvider::from_release(&root, &data).expect("the pinned build");
+    assert_eq!(provider.build_identity(), manifest["build"]["sha256"]);
+
+    mode(&parent, 0o775);
+    let refused = provider.open(None).err();
+    // Ahead of the assertions, so that the provider's drop can stop what it started.
+    mode(&parent, 0o755);
+    let refused = refused.expect("no daemon under that parent").to_string();
+    assert!(refused.contains("data_dir_insecure"), "{refused}");
+    provider.open(None).expect("the daemon starts");
+
+    let mut bind = |count: usize| {
+        let request = BindRequest {
+            request_id: format!("b{count}"),
+            versions: vec![CONTRACT_VERSION],
+            workspace: format!("unmapped-{count}"),
+            principal: "p".into(),
+            host_session: "s".into(),
+            sources: vec!["memory".into()],
+            operations: vec!["find".into(), "read".into()],
+            directory: None,
+            existing_project: false,
+        };
+        let extra = serde_json::Map::new();
+        let answer = provider.bind(&format!("g{count}"), &Sent { request, extra });
+        answer.expect("an answer to the Bind").body
+    };
+    for count in 1..=bound {
+        let body = bind(count);
+        assert!(
+            matches!(body, BindBody::Bound { .. }),
+            "gateway {count} of the {bound} that the contract states: {body:?}"
+        );
+    }
+    let busy = BindBody::Refused {
+        refusal: Refusal::DaemonBusy,
+        versions: None,
+    };
+    assert_eq!(
+        bind(bound + 1),
+        busy,
+        "a gateway past the {bound} that the contract states"
+    );
+    provider.stop().expect("the daemon stops");
+
+    // A host that stops its daemon by command keeps one of the connections free.
+    let gateways = NUMBERS[bound - 1];
+    assert!(served.contains(&format!("binds at most {gateways} gateways at a time")));
+    let deployment = section("Deployment");
+    assert!(deployment.contains("is either not writable by group or other, or sticky"));
+    assert!(
+        !deployment.contains(EXCEPTION),
+        "the pinned build knows no private group"
+    );
+    assert!(section("What the default branch's build serves").contains(EXCEPTION));
+}
+
 /// `from_release` starts no build file but the pinned one. The planted file is no archive, so a provider that unpacked
 /// it ahead of the check would name the unpacking.
 #[cfg(target_os = "linux")]
