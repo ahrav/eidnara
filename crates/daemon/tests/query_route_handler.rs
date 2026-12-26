@@ -507,6 +507,40 @@ async fn the_query_is_embedded_by_the_lane_before_the_scan_and_the_lane_degrades
         );
     }
 
+    for (delay, ends) in [
+        (Duration::from_millis(1_500), "answers inside"),
+        (Duration::from_secs(4), "outlasts"),
+    ] {
+        let waiting = Arc::new(ScriptedEmbedder {
+            outcome: Ok(vec![1.0 / 8f32.sqrt(); 8]),
+            calls: AtomicUsize::new(0),
+            delay,
+        });
+        daemon
+            .handler()
+            .set_query_embedder_for_test(Some(Arc::clone(&waiting) as Arc<dyn QueryEmbedder>));
+        let ((outcome, units), ()) = tokio::join!(
+            daemon.outcome_observed(request(&project, "id:rule explicit contract"), false),
+            async {
+                until("the embedder is called", || {
+                    waiting.calls.load(Ordering::SeqCst) == 1
+                })
+                .await;
+                daemon.handler().set_query_route_limits(None).unwrap();
+            }
+        );
+        assert_eq!(
+            terminal(&body(outcome)),
+            "disabled",
+            "a route disabled inside the wait starts no scan where the embedder {ends} the share"
+        );
+        assert_eq!(units, 0);
+        daemon
+            .handler()
+            .set_query_route_limits(Some(dense_limits()))
+            .unwrap();
+    }
+
     let queued = Arc::new(ScriptedEmbedder {
         outcome: Ok(vec![1.0; 8]),
         calls: AtomicUsize::new(0),

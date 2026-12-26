@@ -16,10 +16,13 @@ Repository: `eidnara`; base `rp27/u2-weighted-rrf` at
   binding resolves and before the budget, the pin, or any projection or
   canonical read. `kernel_route_scope` acquires the store handle first, so a
   request during the store's `Starting` or unavailable phase receives that
-  kernel `state` answer instead of `disabled`.
+  kernel `state` answer instead of `disabled`. Limits removed while a request
+  waits for its embedding are seen behind the wait: a request that would go on to
+  the scan answers `disabled` before the scan is submitted and the pin is taken.
 - `crates/daemon/src/lib.rs` `HandlerCore::query_route` starts as `None`.
 - `crates/daemon/tests/query_route_handler.rs` disable and re-enable
-  assertions in both tests.
+  assertions in the first two tests of the record, and the removal inside the
+  wait in the third.
 
 ## Failure scenario
 
@@ -28,12 +31,15 @@ A rollback that edits canonical rows to match a projection cannot be undone.
 ## Timing windows and dependencies
 
 The daemon's store-starting window: the binding answers `state` before the
-limit set is consulted. The tests run against a ready daemon.
+limit set is consulted. The tests run against a ready daemon. The embedding wait:
+the limits can be removed while a request is in it.
 
 ## What a test must construct
 
 - A converged family so the enabled answer is `fused`.
 - Disable, then re-enable, with no data change between.
+- Dense limits and a scripted embedder that still waits when the limits are
+  removed, once answering inside its share and once outlasting it.
 
 ## Investigation log
 

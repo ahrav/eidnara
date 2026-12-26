@@ -2536,7 +2536,18 @@ impl HandlerCore {
                     }
                 }
             }
-            Embedded::Undeclared | Embedded::Unavailable(_) => (limits, None),
+            Embedded::Undeclared | Embedded::Unavailable(_) => {
+                if self
+                    .query_route
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner)
+                    .is_none()
+                {
+                    drop(budget);
+                    return terminal_response(Terminal::Disabled);
+                }
+                (limits, None)
+            }
         };
         #[cfg(any(test, feature = "test-support"))]
         let last_exact_route = Arc::clone(&self.last_exact_route);

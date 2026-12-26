@@ -654,8 +654,9 @@ Type: safety
 Reachability: test-only
 Status: active
 Exercised: yes - `crates/daemon/tests/query_route_handler.rs`
-`scope_harness_and_disable_are_decided_before_any_candidate_read` and
-`the_running_daemon_serves_the_route_from_its_converged_family`.
+`scope_harness_and_disable_are_decided_before_any_candidate_read`,
+`the_running_daemon_serves_the_route_from_its_converged_family`, and
+`the_query_is_embedded_by_the_lane_before_the_scan_and_the_lane_degrades_typed`.
 Guarantee: The route is disabled by removing its limit set; while disabled
 every authorized request whose kernel store is ready receives the `disabled`
 terminal and no canonical, projection, or lifecycle state is read or written
@@ -664,18 +665,26 @@ Check: `always` - a fresh daemon answers `disabled`; a refused limit set
 installs nothing; after limits are installed it serves; after
 `set_query_route_limits(None)` it answers `disabled` again and the kernel's
 tip and lease epoch are unchanged; after reinstalling it serves an answer
-equal to the one before the disable and the kernel is still unchanged.
-`always` because the check is the first stage after the binding resolves.
+equal to the one before the disable and the kernel is still unchanged; a request
+whose limits are removed while it waits for its embedding, and which neither its
+budget nor a failed inference ends first, answers `disabled` with zero `run_unit`
+submissions, also where the embedder outlasts its share.
+`always` because the check is the first stage after the binding resolves, and
+is made again before the scan is submitted; a scan that is already submitted
+runs to its end.
 Fault/timing angle: A request that arrives while the kernel store is starting
 or unavailable is answered by the binding's `state` response before the limit
 set is consulted, as on the `kernel.*` routes whose scope
 `kernel_route_scope` takes; the tests run against a ready
-daemon and do not cover that window.
+daemon and do not cover that window. The limits are removed during the embedding
+wait.
 Required faults and enabling state: A converged family so the enabled answer
-is `fused`.
+is `fused`; dense limits and a scripted embedder that still waits when the limits
+are removed, once answering inside its share and once outlasting it.
 Confidence: high - [evidence](evidence/route-rollback-disables-without-mutating-canonical-truth.md).
-The disable path returns before the budget is derived or the pin is taken;
-`kernel_route_scope` acquires the store handle, which reads the store's phase
+For a request that arrives while the route is disabled, the path returns before
+the budget is derived or the pin is taken; limits removed during the embedding
+wait are seen behind it, before the scan is submitted. `kernel_route_scope` acquires the store handle, which reads the store's phase
 and no canonical row.
 Existing check: `crates/daemon/tests/search_replacement/disable.rs` family
 disable tests, status unaudited.
