@@ -293,9 +293,16 @@ pub(crate) fn user_text_ranges(
     for (text, source) in parts {
         let escaped = crate::history_summarizer_chunk::escape_markers(text);
         let end = start + escaped.map_or(text.len(), |escaped| escaped.len());
+        // Typed whole, the part's text is this block already cleaned and normalized.
         if let Some((native, typed_bytes)) = *source
             && typed_bytes <= MAX_USER_PROSE_BYTES
-            && is_user_written(&normalize_text(&clean_user_text(&native[..typed_bytes])))
+            && (if typed_bytes == native.len() {
+                is_user_written(text)
+            } else {
+                is_user_written(&normalize_text(&clean_user_text_cow(
+                    &native[..typed_bytes],
+                )))
+            })
         {
             ranges.extend(presented_prose(native, typed_bytes, start..end));
         }
