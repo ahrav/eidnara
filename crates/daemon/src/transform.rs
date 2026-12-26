@@ -4745,14 +4745,7 @@ fn apply_once(
     } else {
         PassClass::Defer
     };
-    let tag_tokens_by_block: HashMap<&str, usize> = tag_rows
-        .iter()
-        .filter_map(|row| {
-            usize::try_from(row.token_count)
-                .ok()
-                .map(|tokens| (row.block_id.as_str(), tokens))
-        })
-        .collect();
+    let tag_tokens_by_block = tag_tokens_by_block(&projection, &tag_rows);
     let tail_for_selection =
         tail_sel_items(&live, loaded.meta.coverage_ordinal, &tag_tokens_by_block);
     // The newest to-do list, and the anchor of a frozen pair, can stand behind the window.
@@ -5124,7 +5117,7 @@ fn apply_once(
     } else {
         loaded.meta.terse_text_compression_age_basis_tag
     };
-    let new_terse_text_compression_units = new_terse_text_compression_units(
+    let mut new_terse_text_compression_units = new_terse_text_compression_units(
         &loaded.core,
         req,
         &tag_rows,
@@ -5133,6 +5126,13 @@ fn apply_once(
         is_bust_pass,
         terse_text_compression_age_basis_tag,
     );
+    // This pass serves an edited text as it is, so a later one shortens it anew.
+    new_terse_text_compression_units.retain(|unit| {
+        let target = frozen_key_target(&unit.key);
+        let mut let_go =
+            (identity_enforcement.outdated_units.iter()).filter_map(|key| frozen_key_target(key));
+        !let_go.any(|of| target.is_some_and(|(mid, block)| of == (mid, block) || of == (mid, None)))
+    });
     timings.terse_text_compression = elapsed_ms(terse_text_compression_started_at);
     if loaded.meta.soft_refresh_pending && is_bust_pass {
         meta.soft_refresh_pending = false;
@@ -6485,7 +6485,7 @@ fn enforce_block_identity(
         // of the call.
         if is_tail_mid(meta, req, mid) {
             let is_outdated = |unit: &&FrozenUnit| {
-                frozen_unit_target(unit).is_some_and(|(unit_mid, block)| {
+                frozen_key_target(&unit.key).is_some_and(|(unit_mid, block)| {
                     unit_mid == mid
                         && block.is_none_or(|index| stored.get(index) != vector.get(index))
                 })
@@ -6538,11 +6538,11 @@ fn is_tail_mid(meta: &ModuleMeta, req: &TransformIngress<'_>, mid: &str) -> bool
         .is_some_and(|message| is_tail(message.ordinal, meta.coverage_ordinal))
 }
 
-/// The message that `unit` reduces, compresses or strips, and the index of the block where it is one block of it.
-fn frozen_unit_target(unit: &FrozenUnit) -> Option<(&str, Option<usize>)> {
-    let strip = || unit.key.strip_prefix("strip:")?.split_once(':');
-    let target = (unit.key.strip_prefix(RED_KEY_PREFIX))
-        .or_else(|| unit.key.strip_prefix(CAV_KEY_PREFIX))
+/// The message that the frozen unit of `key` reduces, compresses or strips, and the index of the block where it is one block of it.
+fn frozen_key_target(key: &str) -> Option<(&str, Option<usize>)> {
+    let strip = || key.strip_prefix("strip:")?.split_once(':');
+    let target = (key.strip_prefix(RED_KEY_PREFIX))
+        .or_else(|| key.strip_prefix(CAV_KEY_PREFIX))
         .or_else(|| strip().map(|(_, target)| target))?;
     Some(match split_block_id(target) {
         Some((mid, index)) => (mid, Some(index)),
@@ -7149,6 +7149,9 @@ fn new_terse_text_compression_units(
         .map(|row| (row.block_id.as_str(), row))
         .collect::<HashMap<_, _>>();
     let frozen_red = frozen_red_targets(core);
+    let min_chars = req.terse_text_compression_min_chars;
+    // The setting counts characters. No text has more of them than bytes, so most go by the number of these.
+    let is_long = |text: &str| text.len() >= min_chars && utf16_len(text) >= min_chars;
     let mut candidates = live
         .iter()
         .filter_map(|block| {
@@ -7156,21 +7159,19 @@ fn new_terse_text_compression_units(
                 || !is_tail(block.ordinal, coverage)
                 || frozen_red.contains(&block.id)
                 || !matches!(block.role.as_str(), "user" | "assistant")
-                || !matches!(block.wire.kind(), wire::BlockKind::Text { .. })
             {
                 return None;
             }
+            // The row gives the number alone. It keeps the text that the block had when it got it.
+            let wire::BlockKind::Text { text: source } = block.wire.kind() else {
+                return None;
+            };
             let row = tags_by_block.get(block.id.as_str())?;
             let tag_number = u64::try_from(row.tag_number).ok()?;
-            if tag_number > protected_cutoff
-                || row.source_bytes.len() < req.terse_text_compression_min_chars
-            {
+            if tag_number > protected_cutoff || source.is_empty() || !is_long(source) {
                 return None;
             }
-            let source = String::from_utf8(row.source_bytes.clone()).ok()?;
-            // The setting counts characters. No text has more of them than bytes, so most go by the length above.
-            (!source.is_empty() && utf16_len(&source) >= req.terse_text_compression_min_chars)
-                .then_some((tag_number, block.id.clone(), source))
+            Some((tag_number, block.id.clone(), source))
         })
         .collect::<Vec<_>>();
     candidates.sort_by(|left, right| left.0.cmp(&right.0).then_with(|| left.1.cmp(&right.1)));
@@ -7189,15 +7190,17 @@ fn new_terse_text_compression_units(
         }
         let level = terse_text_compression_level(target_depth)
             .expect("nonzero terse_text_compression depth has a level");
+        // The unit is stored, and the shortening can take away the words that show a secret for one. A text that
+        // cannot be scanned stays as it is.
+        let Some(source) = served_text::served_or_none(source) else {
+            continue;
+        };
         let compressed = crate::terse_text_compression::compress(&source, level);
         if compressed.is_empty() {
             continue;
         }
         let payload = if let Some(existing) = existing {
-            assert!(
-                compressed.len() <= existing.frozen_payload.len(),
-                "terse_text_compression deeper tier grew frozen payload for {block_id}"
-            );
+            // The frozen payload is the shorter one where an earlier build masked less of the text.
             if compressed.len() < existing.frozen_payload.len() {
                 compressed.as_str()
             } else {
@@ -7823,6 +7826,29 @@ fn sel_item_from_flat<'a>(
         token_count: tag_tokens_by_block.get(block.id.as_str()).copied(),
         arc_id: block.arc_id.clone(),
     }
+}
+
+/// The size of each block that has a number. Its row keeps the text and the size that the block had when it got the
+/// number, and an edit does not reach them, so a block with another text is counted anew.
+fn tag_tokens_by_block<'a>(
+    projection: &FlatProjection,
+    tag_rows: &'a [Arc<TagRow>],
+) -> HashMap<&'a str, usize> {
+    let sources: HashMap<&str, &str> = (projection.blocks.iter())
+        .filter_map(|block| Some((block.id.as_str(), taggable_source(block)?.1)))
+        .collect();
+    tag_rows
+        .iter()
+        .filter_map(|row| {
+            let tokens = match sources.get(row.block_id.as_str()) {
+                Some(source) if row.source_bytes != source.as_bytes() => {
+                    crate::token_cache::cached_estimate_tokens(source)
+                }
+                _ => usize::try_from(row.token_count).ok()?,
+            };
+            Some((row.block_id.as_str(), tokens))
+        })
+        .collect()
 }
 
 fn tail_sel_items<'a>(
@@ -29148,6 +29174,133 @@ pub(crate) mod tests {
             other => panic!("unexpected replay block: {other:?}"),
         };
         assert_eq!(replayed, &core.frozen_units[2].frozen_payload);
+    }
+
+    /// A row of the tags keeps the text that a block had when it got its number. An edit does not reach it, so what is
+    /// shortened behind the edit is the text of the request, and a text that is short by then is left alone. The pass that
+    /// lets go of the old unit serves the edit as it is, also where it freezes others.
+    #[test]
+    fn an_edited_text_is_shortened_anew_from_what_it_says_now() {
+        let long = terse_text_compression_test_source("the new words");
+        for (name, edit, on_a_bust) in [
+            ("quiet", long.as_str(), false),
+            ("bust", long.as_str(), true),
+            ("quiet-short", "the new words", false),
+            ("bust-short", "the new words", true),
+        ] {
+            let dir = tempfile::tempdir().unwrap();
+            let store = store(dir.path());
+            let session = format!("shortened-anew-{name}");
+            store
+                .replace_history_segments(&session, &[comp(1, 1, 1, "anchor", "covered")])
+                .unwrap();
+            let request = |edited: Option<&str>| {
+                let mut messages = vec![item("anchor", 1, "covered")];
+                messages.extend((2..=6).map(|ordinal| {
+                    let old = terse_text_compression_test_source(&format!("old-{ordinal}"));
+                    let text = edited.filter(|_| ordinal == 2).unwrap_or(&old);
+                    item(&format!("m{ordinal}"), ordinal, text)
+                }));
+                let mut request = req(&session, "cfg", messages);
+                request.terse_text_compression_enabled = true;
+                request.terse_text_compression_min_chars = 100;
+                request.protected_tags = 0;
+                request
+            };
+            let unit = || {
+                let units = stored_terse_text_compression_units(&store, &session);
+                units.into_iter().find(|unit| unit.key == "cav:m2#0")
+            };
+            run(&store, &request(None), &spine());
+            store.arm_soft_refresh(&session).unwrap();
+            let bust = run(&store, &request(None), &spine());
+            let old = unit().expect("enabling state: the old text is shortened");
+            assert_eq!(tail_bytes(&bust, "m2"), old.frozen_payload, "{name}");
+
+            if on_a_bust {
+                store.arm_soft_refresh(&session).unwrap();
+            }
+            for _ in 0..2 {
+                let response = run(&store, &request(Some(edit)), &spine());
+                assert_eq!(tail_bytes(&response, "m2"), edit, "{name}");
+                assert_eq!(unit(), None, "{name}");
+            }
+            store.arm_soft_refresh(&session).unwrap();
+            let later = run(&store, &request(Some(edit)), &spine());
+            let anew = (edit == long).then(|| {
+                let level = crate::terse_text_compression::TerseTextCompressionLevel::Ultra;
+                crate::terse_text_compression::compress(edit, level)
+            });
+            assert_eq!(unit().map(|unit| unit.frozen_payload), anew, "{name}");
+            assert_eq!(
+                tail_bytes(&later, "m2"),
+                anew.as_deref().unwrap_or(edit),
+                "{name}"
+            );
+        }
+    }
+
+    #[test]
+    fn an_edited_block_counts_by_the_size_that_it_has_now() {
+        let grown = terse_text_compression_test_source("a tool that says more now");
+        let window = vec![
+            assistant_tool_call("first", 1, "call-1"),
+            tool_result("same", 2, "call-1", "as it was"),
+            assistant_tool_call("second", 3, "call-2"),
+            tool_result("grown", 4, "call-2", &grown),
+        ];
+        let projection = project_messages(&req("sizes", "cfg", window).messages).unwrap();
+        let row = |(block_id, source): (&str, &str)| {
+            Arc::new(TagRow {
+                tag_number: 1,
+                block_id: block_id.to_string(),
+                kind: "tool_result".to_string(),
+                token_count: 7,
+                created_at_ms: 0,
+                source_bytes: source.as_bytes().to_vec(),
+            })
+        };
+        let rows = [
+            ("same#0", "as it was"),
+            ("grown#0", "as it was"),
+            ("gone#0", "as it was"),
+        ]
+        .map(row);
+        let now = tokenizer::estimate_tokens(&grown);
+        assert!(now > 7);
+        let expected = HashMap::from([("same#0", 7), ("grown#0", now), ("gone#0", 7)]);
+        assert_eq!(tag_tokens_by_block(&projection, &rows), expected);
+    }
+
+    /// What is shortened is stored. So the text is masked ahead of it, and one that no scan can judge is left alone.
+    #[test]
+    fn a_text_is_shortened_without_its_secrets() {
+        let (text, shown) = served_text::tests::older("the deployment");
+        let long = terse_text_compression_test_source("it");
+        let level = crate::terse_text_compression::TerseTextCompressionLevel::Ultra;
+        let masked = crate::terse_text_compression::compress(&format!("{long}{shown}"), level);
+        for (source, payload) in [
+            (format!("{long}{text}"), Some(masked)),
+            (served_text::tests::unscannable(), None),
+        ] {
+            let mut request = req("shortened-secret", "cfg", vec![item("m1", 1, &source)]);
+            request.terse_text_compression_enabled = true;
+            request.protected_tags = 0;
+            let projection = project_messages(&request.messages).unwrap();
+            let live = projection.blocks.iter().collect::<Vec<_>>();
+            let tags = [Arc::new(TagRow {
+                tag_number: 1,
+                block_id: "m1#0".to_string(),
+                kind: "message".to_string(),
+                token_count: 10,
+                created_at_ms: 0,
+                source_bytes: source.as_bytes().to_vec(),
+            })];
+            let core = CoreState::empty();
+            let mut units =
+                new_terse_text_compression_units(&core, &request, &tags, &live, None, true, 1);
+            assert_eq!(units.pop().map(|unit| unit.frozen_payload), payload);
+        }
     }
 
     /// A Cyrillic letter is one character and two bytes.
