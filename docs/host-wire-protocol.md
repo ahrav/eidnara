@@ -1118,7 +1118,11 @@ A `work` response contains:
 
 The lease lasts 180 seconds from the `work` response and belongs to the
 claiming route's project, harness, and session. A ready lease can expire and
-be replaced. Preparing or submitting work remains reserved until its store
+be replaced. One whose claiming route is gone is replaced by the next claim of its
+project and harness that gets work, with no wait for the 180 seconds. A claim that
+gets none leaves it as it was, and its answer is taken until it is replaced. An
+answer that arrives while such a claim looks for work waits for the end of that
+claim. Preparing or submitting work remains reserved until its store
 work finishes, even when the request itself is cancelled first.
 A stale reply cannot remove or publish against a successor reservation.
 Leases are process-local; source jobs and frozen plans are durable. Capture
@@ -1893,8 +1897,10 @@ its replay identity and its last error, releases its text and frozen plan, no lo
 toward the pending quota or the `pending` status count, is never returned as
 work, and is not revived by a new store owner. The native drain processes at
 most 160 work items per invocation, readings and extraction batches alike. No reading or extraction runs in the daemon after a
-harness exits; unfinished sources await a later connected harness or expire (`memory.capture`, above), and an
-abandoned lease may first need to expire. A judging run that a drained
+harness exits; unfinished sources await a later connected harness or expire (`memory.capture`, above). Where capture is
+on and a summarizer model is configured, Pi tries the queue a quarter of a second and two and a half seconds after a
+TUI or RPC session opens, without waiting for the reads to finish. Print and JSON runs skip only these opening attempts.
+The normal drains at each prompt and after each run still apply. A judging run that a drained
 `next` started (above) is the daemon's own and can outlive the harness that
 called.
 

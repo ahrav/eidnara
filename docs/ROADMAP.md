@@ -161,12 +161,13 @@ and GPT-6.2 Sol. Its findings come first, in the order the maintainer would take
    12,300 characters, and a blind judge rated 869 of 1,008 sampled entries as finished, other or obsolete work.
 3. Time to first request: its median was 1.60 s with Eidnara against 0.27 s for Pi alone, and time to first token
    4.09 s against 2.63 s on Opus. Some first passes on a cold daemon decline with a module-transport deadline and
-   carry no block. Each turn's first `memory.capture.next` holds the session's serial lane in the module transport
-   while the daemon publishes frozen capture plans, and the pass's discovery read waits behind it inside its
-   1,000 ms budget. A separate lane for capture calls removes the wait but can deliver a statement published on that
-   call one turn later; publishing frozen plans at the end of a turn keeps delivered content as it is. A sum of the
-   warm path's per-operation costs, an estimate and not a measurement, is about 0.1 ms, so nearly all of the 1.33 s
-   difference is waiting. #1298 waits for a narrowed design (D21).
+   carry no block. Each turn's first `memory.capture.next` held the session's serial lane in the module transport
+   while the daemon published frozen capture plans, and the pass's discovery read waited behind it inside its
+   1,000 ms budget. Capture calls have a lane of their own now (D70), which removes the wait but can deliver a
+   statement published on that call one turn later; publishing frozen plans at the end of a turn would keep delivered
+   content as it was. The medians are from before that. A sum of the warm path's per-operation costs, an estimate and
+   not a measurement, is about 0.1 ms, so nearly all of the 1.33 s difference is waiting. #1298 waits for a narrowed
+   design (D21).
 4. A store shared by several people: one person's hand-off rule reached another person's work in 537 of 1,830
    cells, against 53 for Claude Code. A statement carries no speaker scope.
 5. Recall of the agent's own earlier answers: 3 of 24 judge points with Eidnara against 14 of 24 for Pi alone.
