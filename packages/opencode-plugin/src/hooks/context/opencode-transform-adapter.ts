@@ -669,6 +669,8 @@ export function createRustModeTransform(
             return of;
         });
     };
+    /** The sessions whose last applied output went out as a subagent's. */
+    const servedAsSubagent = new BoundedSessionMap<boolean>(RETAINED_OUTPUT_SESSION_CAPACITY);
     /** The pass of each session that is under way. */
     const running = new Map<
         string,
@@ -720,6 +722,16 @@ export function createRustModeTransform(
         /** The refusal that this pass makes room for, by the attempt that was prepared last. */
         let refusal: string | undefined;
         let promptSent: (() => string | undefined) | undefined;
+        /** Whether the session was a subagent's when this pass began. All that it prepares goes by that. */
+        let beganAsSubagent: boolean | undefined;
+        /** An event can name the parent while the pass waits, and then nothing of it is for this session. */
+        const assertRole = (): void => {
+            if (
+                beganAsSubagent !== undefined &&
+                deps.isSubagentSession(sessionId) !== beganAsSubagent
+            )
+                throw new PassDeclined(sessionId, "parent_learned");
+        };
         const unreadNewest = (): PassDeclined => {
             resolvedContextLimit = undefined;
             resolvedWindowGeometry = undefined;
@@ -819,7 +831,20 @@ export function createRustModeTransform(
                 }
                 if (deps.isInternalChildSession?.(sessionId))
                     throw new PassDeclined(sessionId, "internal_child");
+                // A summary keeps what stands in its prompt, and another model can write it. A subagent's
+                // session has no history here that OpenCode's own messages would lack.
+                if (summarizes && deps.isSubagentSession(sessionId))
+                    throw new PassDeclined(sessionId, "subagent_summary");
+                beganAsSubagent ??= deps.isSubagentSession(sessionId);
+                assertRole();
                 return directory;
+            },
+            assertCurrent: assertRole,
+            // What went out while the session was taken for the user's own is not for a subagent.
+            get failOpen() {
+                return (
+                    !deps.isSubagentSession(sessionId) || servedAsSubagent.get(sessionId) === true
+                );
             },
             readWindow: slots,
             sessionFlags,
@@ -1035,6 +1060,7 @@ export function createRustModeTransform(
             // A pass that was declined made no room, and neither did one of a session that OpenCode's own
             // compaction folds, so they use no refusal up.
             applied({ isWithoutHistory, boundary }) {
+                servedAsSubagent.set(sessionId, beganAsSubagent === true);
                 if (isWithoutHistory) deps.onNoHistory?.(sessionId, promptSent?.(), boundary?.mid);
                 else if (!summarizes) deps.onHistory?.(sessionId);
                 if (refusal === undefined || client.state(sessionId).nativeAuthority) return;
@@ -1155,6 +1181,7 @@ export function createRustModeTransform(
             summarizing.delete(sessionId);
             madeRoomFor.delete(sessionId);
             storedDigests.delete(sessionId);
+            servedAsSubagent.delete(sessionId);
             captureAdmission.requestCancel(sessionId, `rust session ${sessionId} cleared`);
             // Route close asks the host to settle active work within its close budget before deletion acquires the lane; cleanup closes the replacement route.
             options.moduleClient.closeSession?.(sessionId);

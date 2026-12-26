@@ -983,6 +983,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         sessionOrigins,
         deletedSessions,
         namedDirectoryBySession,
+        sessionMetadataReadStateBySession,
         onSessionCacheInvalidated: (sessionId: string) => {
             deps.onSessionCacheInvalidated?.(sessionId);
         },

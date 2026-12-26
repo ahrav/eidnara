@@ -11,6 +11,7 @@ import { resolveEidnaraReduceAvailability } from "./eidnara-reduce-availability"
 import {
     EIDNARA_INTERNAL_AGENT_SIGNATURES,
     INTERNAL_OPENCODE_AGENT_SIGNATURES,
+    SUBAGENT_SUMMARY_SIGNATURE,
 } from "./internal-agent-signatures";
 import { estimateTokens } from "./read-session-formatting";
 
@@ -132,8 +133,22 @@ export function createSystemPromptHashHandler(deps: {
         const sessionId = input.sessionID;
         if (!sessionId) return;
 
+        // Parentage is immutable, so a recorded subagent stays one even when the lookup later fails or no longer knows the session.
+        const isKnownSubagent = (): boolean => {
+            if (trackingBySession.peek(sessionId)?.prompt?.isSubagent) return true;
+            try {
+                return isSubagentSession(sessionId);
+            } catch (error) {
+                sessionLog(sessionId, "system-prompt-hash subagent lookup failed:", error);
+                return false;
+            }
+        };
+
         const fullPromptForDetection = output.system.join("\n");
-        if (isInternalOpenCodeAgent(output.system)) {
+        if (
+            isInternalOpenCodeAgent(output.system) ||
+            (segmentOpensWith(output.system, [SUBAGENT_SUMMARY_SIGNATURE]) && isKnownSubagent())
+        ) {
             sessionLog(
                 sessionId,
                 "system-prompt-hash skipped (OpenCode internal agent: title/summary/compaction)",
@@ -222,13 +237,7 @@ export function createSystemPromptHashHandler(deps: {
         const previousState = tracked.prompt;
         const previousHash = previousState?.systemPromptHash ?? "";
         const hasPersistedHash = previousHash !== "" && previousHash !== "0";
-        // Parentage is immutable, so a recorded subagent stays one even when the lookup later fails or no longer knows the session.
-        let isSubagent = previousState?.isSubagent ?? false;
-        try {
-            isSubagent = isSubagent || isSubagentSession(sessionId);
-        } catch (error) {
-            sessionLog(sessionId, "system-prompt-hash subagent lookup failed:", error);
-        }
+        const isSubagent = isKnownSubagent();
         // Every element containing a date line participates in freezing.
         // A host prompt with a matching date line must freeze that line too; otherwise its hash changes at midnight.
         const dateElementIndexes: number[] = [];

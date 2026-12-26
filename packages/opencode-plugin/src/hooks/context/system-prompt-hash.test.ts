@@ -252,6 +252,25 @@ describe("system-prompt-hash skips OpenCode internal hidden agents", () => {
         });
     }
 
+    it.each([
+        true,
+        false,
+    ])("leaves OpenCode 1.19.6's summary agent without guidance in a subagent's session alone (%p)", async (isSubagent) => {
+        useTempDataHome("sph-summary-1-19-6-");
+        const sessionId = `ses-summary-${isSubagent}`;
+        const head = "You are a context summarization agent.";
+        const { handler, promptStateFor } = buildHandler({
+            isSubagentSession: () => isSubagent,
+            fetchGuidance: async () => "GUIDANCE",
+        });
+
+        const system = [head];
+        await handler({ sessionID: sessionId }, { system });
+
+        expect(system[0]?.includes("GUIDANCE")).toBe(!isSubagent);
+        expect(promptStateFor(sessionId) === undefined).toBe(isSubagent);
+    });
+
     it("does NOT update systemPromptHash for OpenCode-internal or Eidnara-child calls", async () => {
         useTempDataHome("sph-skip-no-hash-update-");
         for (const [label, head] of [
