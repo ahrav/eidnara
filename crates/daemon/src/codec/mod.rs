@@ -432,6 +432,8 @@ mod tests {
             (user_typed(json!(true)), &unmarked_row, [marked, marked]),
             (user_typed(json!(null)), &unmarked_row, [marked, marked]),
             (typed_line(json!("sai")), &unmarked_row, [(true, 3), marked]),
+            // A line that stands later in the first text is none it begins with.
+            (typed_line(json!("aid")), &unmarked_row, [marked, marked]),
             // The start of the second text is no line of the first.
             (typed_line(json!("set")), &unmarked_row, [marked, marked]),
             (
