@@ -5,6 +5,8 @@ Eidnara continuously turns project history, context, and artifacts into a truste
 It runs beside a coding agent as a local daemon and a harness plugin. The agent keeps what a user told it across
 sessions, and a long session keeps working inside its context window.
 
+[Install](#install) says how to try it, and [Taking Eidnara out](#taking-eidnara-out) how to be rid of it again.
+
 ## What it does
 
 - **Project memory.** After turns the plugin uses the summarizer chain to extract what the user stated: standing
@@ -257,7 +259,8 @@ and the new one started before you open the harness, where it was started. For a
 new build does not know that release, the command answers `harness_unavailable` and the old daemon runs on. For a new
 build of Eidnara, pack the tarballs again, and remove `node_modules` and `package-lock.json` in the install directory
 before `npm install`. Two builds can have the same version, and while either of the two is there npm can leave you the
-old packages with no error.
+old packages with no error. If the install breaks off, run `npm install` again before you open OpenCode: where Eidnara
+folds, setup has turned OpenCode's own compaction off, and without the package nothing folds a long session.
 
 For Pi, register the installed package by its path and let `doctor` write the user configuration. The file it writes
 names no setting, and it does not ask for a summarizer. `eidnara setup --harness pi` does. Until that model is set, a
@@ -590,6 +593,26 @@ Then check OpenCode's effective configuration with `opencode debug config`, run 
 starts with, since environment overrides such as `OPENCODE_DISABLE_PRUNE` apply. Other layers it supports, such as
 managed, organization, remote, or launch-flag configs, can set the same keys. The oh-my-opencode hooks live in
 oh-my-opencode's own config files, which that command does not read.
+
+### Taking Eidnara out
+
+1. Let the running turn end, close every OpenCode and Pi, and run `eidnara daemon stop` with the `HOME` and
+   `XDG_DATA_HOME` that the harness has. That stops the daemon that a harness started. One that
+   `host.connection_file` names is stopped where it was started.
+2. For Pi, run `pi remove` with the full path of the package, the second line that `pi list` shows for it. Where the
+   directory is gone, `pi list` has the first line alone, a path that starts from Pi's directory, `~/.pi/agent`: write
+   it out in full. If you set `PI_CODING_AGENT_DIR` for Pi, set it for both commands too, and the path starts from the
+   directory that it names. An entry in a project's own settings goes with `pi remove -l`, run in that project, and its
+   path starts from the project's `.pi`. Eidnara changed no setting of Pi's own compaction.
+3. For OpenCode, delete the entry that names `@eidnara/opencode` in `opencode.json(c)`, the one in `tui.json(c)`, and
+   any in another config of yours, such as a project's. In `opencode.json(c)` also delete `auto` and `prune` under
+   `compaction` where they are `false` and you had not set them yourself. Setup writes them for Eidnara, and while
+   `auto` is `false` OpenCode compacts no session by itself. The list above names what else Eidnara can have changed.
+4. Delete the directory that you installed into. What Eidnara stored stays until you delete it, as the next section
+   says.
+
+If that directory is gone already, do steps 2 and 3 all the same, and restart the machine. The daemon that a harness
+started runs on from its own copy until then, and nothing starts it again.
 
 ### Removing what Eidnara stored
 
