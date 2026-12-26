@@ -3039,14 +3039,10 @@ fn shutdown_waits_for_an_abandoned_sweep_past_every_grace() {
         .expect("the stopping runtime");
     stopping.block_on(async {
         let mut shutdown = std::pin::pin!(CompositeComponent::shutdown(&component));
-        for waited in 0..60 {
-            tokio::select! {
-                biased;
-                outcome = &mut shutdown => {
-                    panic!("the shutdown gave up on the sweep after {waited} s: {outcome:?}")
-                }
-                () = tokio::time::advance(Duration::from_secs(1)) => {}
-            }
+        let started = tokio::time::Instant::now();
+        if let Ok(outcome) = tokio::time::timeout(Duration::from_secs(60), &mut shutdown).await {
+            let waited = started.elapsed();
+            panic!("the shutdown gave up on the sweep after {waited:?}: {outcome:?}")
         }
         assert!(orphan.exists(), "the held sweep has yet to run");
         release.send(()).expect("the blocking thread is released");
