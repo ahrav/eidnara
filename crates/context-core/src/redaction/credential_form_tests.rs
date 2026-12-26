@@ -1527,7 +1527,8 @@ fn keeps_its_members(before: &Value, after: &Value) -> bool {
     }
 }
 
-/// The mark may take the quotes around a value of 12 letters and digits, and no letter beside it.
+/// The mark takes a value of 12 letters and digits with the quotes around it, and no word beside it
+/// but where it takes the whole string, as other rules do behind a name that is a secret's.
 fn is_kept_around_a_mark(before: &str, after: &str) -> bool {
     let around = after
         .split_once("<REDACTED:")
@@ -1536,8 +1537,11 @@ fn is_kept_around_a_mark(before: &str, after: &str) -> bool {
         around.and_then(|(ahead, behind)| before.strip_prefix(ahead)?.strip_suffix(behind));
     before == after
         || replaced.is_some_and(|text| {
-            let value = text.trim_matches(|character: char| !character.is_ascii_alphanumeric());
-            value.len() == 12 && value.bytes().all(|byte| byte.is_ascii_alphanumeric())
+            let words: Vec<&str> = text
+                .split(|character: char| !character.is_ascii_alphanumeric())
+                .filter(|word| !word.is_empty())
+                .collect();
+            words.iter().any(|word| word.len() == 12) && (words.len() == 1 || text == before)
         })
 }
 
@@ -1640,6 +1644,152 @@ fn a_generated_value_mid_line_behind_a_fields_name_is_redacted() {
         let redacted = redact_durable_text(&input).text;
         assert!(!redacted.contains(value.as_str()), "{redacted:?}");
     }
+}
+
+/// A member of a record: a string or a number, or a scalar under a name of its own.
+struct Member {
+    name: Option<String>,
+    value: String,
+    /// Set where the member holds a field's sentence: whether the form has to replace its value.
+    sentence: Option<bool>,
+}
+
+fn members(planted: &str, second: &str) -> Vec<Member> {
+    let mut members: Vec<Member> = [
+        "plain words",
+        "Don't change it.",
+        "It asks 'password: ' first.",
+        "It asks \"password: \" first.",
+        "say \"hi\" twice",
+        second,
+    ]
+    .map(quoted)
+    .into_iter()
+    .chain(["1".to_owned()])
+    .map(|value| Member {
+        name: None,
+        value,
+        sentence: None,
+    })
+    .collect();
+    for (sentence, replaced) in [
+        ("password: {}", true),
+        ("password: '{}'", true),
+        ("password: \"{}\"", true),
+        ("\"password: {}\"", true),
+        ("'password: {}'", true),
+        ("password: `{}`", false),
+        ("password: ({})", false),
+    ] {
+        for behind in [" and more", " isn't it"] {
+            let sentence = sentence.replace("{}", planted) + behind;
+            members.push(Member {
+                name: None,
+                value: quoted(&sentence),
+                sentence: Some(replaced),
+            });
+            members.extend(["1", "true", "false", "null"].map(|scalar| Member {
+                name: Some(sentence.clone()),
+                value: scalar.to_owned(),
+                sentence: Some(replaced),
+            }));
+            // Split over the member, the sentence keeps a value that two quotes part from its name.
+            if let Some(value) = sentence.strip_prefix("password: ") {
+                members.push(Member {
+                    name: Some("password: ".to_owned()),
+                    value: quoted(value),
+                    sentence: Some(false),
+                });
+            }
+        }
+    }
+    members
+}
+
+/// What a writer sets behind an opening bracket, between members, behind a name, and ahead of a
+/// closing bracket.
+const STYLES: [[&str; 4]; 5] = [
+    ["", ",", ":", ""],
+    ["", ", ", ": ", ""],
+    [" ", ", ", ": ", " "],
+    ["\n  ", ",\n  ", ": ", "\n"],
+    ["", ",", ":", " "],
+];
+
+fn object(members: &[(&str, &str)], [open, between, colon, close]: [&str; 4]) -> String {
+    let members: Vec<String> = members
+        .iter()
+        .map(|(name, value)| format!("{}{colon}{value}", quoted(name)))
+        .collect();
+    format!("{{{open}{}{close}}}", members.join(between))
+}
+
+/// Every record of `members`, by itself, in a record, and serialized once and twice into one.
+fn records(members: &[&Member]) -> Vec<String> {
+    let mut records = Vec::new();
+    for style in STYLES {
+        let named: Vec<(&str, &str)> = members
+            .iter()
+            .zip(["a", "b"])
+            .map(|(member, name)| (member.name.as_deref().unwrap_or(name), &*member.value))
+            .collect();
+        let mut written = vec![object(&named, style)];
+        if members.iter().all(|member| member.name.is_none()) {
+            let [open, between, _, close] = style;
+            let values: Vec<&str> = members.iter().map(|member| &*member.value).collect();
+            written.push(format!("[{open}{}{close}]", values.join(between)));
+        }
+        for record in written {
+            let once = object(&[("a", &quoted(&record)), ("b", "1")], style);
+            records.extend([
+                object(&[("a", &record), ("b", "1")], style),
+                object(&[("a", "1"), ("b", &quoted(&record))], style),
+                object(&[("a", &quoted(&once)), ("b", "1")], style),
+                once,
+                record,
+            ]);
+        }
+    }
+    records
+}
+
+/// Every record of a small grammar: one or two members, at most one of them a field's sentence
+/// with words behind its value.
+#[test]
+fn a_value_that_words_follow_is_replaced_and_its_record_stays_whole() {
+    let (planted, second) = (
+        generated(1, 12, &[UPPER, LOWER, DIGITS]),
+        generated(2, 12, &[UPPER, LOWER, DIGITS]),
+    );
+    let members = members(&planted, &second);
+    let pairs = members.iter().flat_map(|first| {
+        let first_is_a_sentence = first.sentence.is_some();
+        members
+            .iter()
+            .filter(move |second| !(first_is_a_sentence && second.sentence.is_some()))
+            .map(move |second| vec![first, second])
+    });
+    let (mut read, mut failing) = (0, Vec::new());
+    for members in members.iter().map(|member| vec![member]).chain(pairs) {
+        let replaced = members.iter().any(|member| member.sentence == Some(true));
+        for text in records(&members) {
+            read += 1;
+            let output = redact_durable_text(&text).text;
+            let whole = record_in(&output)
+                .is_some_and(|after| keeps_its_members(&record_in(&text).unwrap(), &after));
+            if !whole || (replaced && output.contains(&planted)) {
+                failing.push(text);
+            }
+        }
+    }
+    failing.sort_by_key(String::len);
+    assert_eq!(read, 38_050);
+    assert!(
+        failing.is_empty(),
+        "{}: {:#?}",
+        failing.len(),
+        &failing[..failing.len().min(8)]
+    );
 }
 
 #[test]
