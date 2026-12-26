@@ -1323,6 +1323,8 @@ async fn a_classify_task_whose_caller_waits_as_long_as_the_budget() {
     let generation = module_authority(&client, route, session).await;
     let budget_ms = env_count("H135_CLASSIFY_BUDGET_MS", 1_500) as u64;
     let rounds = env_count("H135_MARGIN_ROUNDS", 6);
+    // With `H135_MARGIN_BUSY=1` the host's processors are busy throughout.
+    let _busy = (env_count("H135_MARGIN_BUSY", 0) == 1).then(Busy::start);
     let mut left_behind = 0;
     for margin_ms in [0_u64, 50, 200, 1_000] {
         let mut told: std::collections::BTreeMap<String, usize> = Default::default();
@@ -1388,4 +1390,82 @@ async fn a_classify_task_whose_caller_waits_as_long_as_the_budget() {
         left_behind, 0,
         "{left_behind} commands whose caller waited at least the task's whole budget left their model call behind"
     );
+}
+
+/// What the capture queue records where the harness's own bound ends a call first: the plugin
+/// ends its wait 120 seconds after the work is issued and reports `model_failed` under the
+/// lease, 60 seconds ahead of the lease's end. The test stands in the harness's place, with the
+/// user's statement readings on, reports that word for each work the daemon hands out for one
+/// typed message, and prints the kind of each work, the daemon's answer, and the queue's row.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_capture_call_that_the_harness_ends_at_its_own_bound() {
+    let root = tempfile::tempdir().expect("fixture state root");
+    let fixture = start_with_user_tier(
+        root.path(),
+        r#"{ "history_summarizer": { "model": "test/model" }, "memory": { "statement_reading": { "enabled": true, "changes": true } } }"#,
+    );
+    let client = fixture.client().await;
+    let session = "capture-harness-bound";
+    let route = fixture
+        .open_route(&client, "context", TargetKind::ToolProvider, session)
+        .await;
+    wait_for_store(&client, route, session).await;
+    let call = |body: Value| request_json(&client, route, body);
+    let next =
+        json!({"method": "memory.capture.next", "session_id": session, "model": "test/model"});
+    let status = json!({"method": "memory.capture.status", "session_id": session});
+    // A first message, stored, so that the second one's change reading has a statement to show.
+    call(
+        json!({"method": "memory.capture", "session_id": session, "messages": [
+            {"id": "typed-1", "role": "user", "text": STATEMENT},
+        ]}),
+    )
+    .await;
+    for _ in 0..8 {
+        let work = call(next.clone()).await;
+        let output = match work_kind(&work) {
+            "reading" => json!(r#"{"statements":[]}"#),
+            "changes" => json!(r#"{"changes":[]}"#),
+            "extraction" => whole_answer(&work),
+            _ => break,
+        };
+        call(
+            json!({"method": "memory.capture.submit", "session_id": session,
+            "lease": work["lease"], "model": work["model"], "output": output}),
+        )
+        .await;
+    }
+    call(json!({"method": "memory.capture", "session_id": session, "messages": [
+        {"id": "typed-2", "role": "user", "text": "From now on run the tests with --locked and --offline."},
+    ]}))
+    .await;
+    let began = Instant::now();
+    let mut works = Vec::new();
+    while began.elapsed() < Duration::from_secs(env_count("H135_BOUND_S", 40) as u64) {
+        let work = call(next.clone()).await;
+        let kind = work_kind(&work);
+        if kind == "none" {
+            if work["state"] == "ready" {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(500)).await;
+            continue;
+        }
+        let settled = call(
+            json!({"method": "memory.capture.submit", "session_id": session,
+            "lease": work["lease"], "error": "model_failed"}),
+        )
+        .await;
+        println!(
+            "BOUND at {:?}: {kind} issued; the harness reports model_failed; the daemon answers {}; queue {:?}; status {}",
+            began.elapsed(),
+            settled["state"],
+            capture_rows(root.path()),
+            call(status.clone()).await
+        );
+        works.push(kind);
+    }
+    println!("BOUND works issued inside {:?}: {works:?}", began.elapsed());
+    drop(client);
+    fixture.shutdown();
 }
