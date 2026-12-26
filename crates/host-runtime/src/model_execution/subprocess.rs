@@ -525,6 +525,8 @@ pub async fn run(
     // `abort_registration` keeps a stalled record publication from wedging this task: once set, the registrar withholds the exec barrier, so the child aborts before executing harness code.
     // The pid is reported the moment the child writes it, so an aborting caller can tear down the group without waiting for the registry filesystem.
     let abort_registration = CancellationToken::new();
+    // A run that is dropped gives its handshake up too. A record that is published by then stays for a successor's sweep.
+    let _dropped = abort_registration.clone().drop_guard();
     let registrar_abort = abort_registration.clone();
     let (pid_reported_send, mut pid_reported) = tokio::sync::oneshot::channel::<i32>();
     // The registrar's job takes these ends when it starts ahead of the handshake's deadline. Until then its waiter can take them back, and a job that starts later leaves them to it, so a run does not depend on a free slot or a free pool thread to end its handshake.
@@ -3951,6 +3953,37 @@ mod tests {
                         assert_transient(late.await);
                     });
                 });
+            });
+        }
+
+        /// Rejects a run that takes its handshake's abort along when it is dropped: its child then waits for the registrar until the handshake's deadline, and a registrar that starts by then lets it execute.
+        #[test]
+        fn a_run_dropped_ahead_of_its_registrar() {
+            in_a_child_of("a_run_dropped_ahead_of_its_registrar", |runtime, data| {
+                let release = take_the_pool(runtime);
+                let cancel = CancellationToken::new();
+                runtime.block_on(async {
+                    {
+                        let mut run = std::pin::pin!(run_marking(data, LONG, &cancel));
+                        tokio::select! {
+                            _ = &mut run => panic!("the run ended ahead of its drop"),
+                            () = until_a_child_is_forked() => {}
+                        }
+                    }
+                    let reaped = async {
+                        while has_a_child() {
+                            sleep(Duration::from_millis(5)).await;
+                        }
+                    };
+                    timeout(BOUND, reaped)
+                        .await
+                        .expect("the dropped run's child waits on");
+                    drop(release);
+                    off_runtime(|| ())
+                        .await
+                        .expect("the pool serves the next job");
+                });
+                assert_eq!(executions(data), 0, "the dropped run executed");
             });
         }
 
