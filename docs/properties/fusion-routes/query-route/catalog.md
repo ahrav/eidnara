@@ -673,7 +673,7 @@ tip and lease epoch are unchanged; after reinstalling it serves an answer
 equal to the one before the disable and the kernel is still unchanged; a request
 whose limits are removed while it waits for its embedding, and which neither its
 budget nor a failed inference ends first, answers `disabled` with zero `run_unit`
-submissions, also where the embedder outlasts its share.
+submissions, also where the embedder refuses inside its share or outlasts it.
 `always` because the check is the first stage after the binding resolves, and
 is made again before the scan is submitted; a scan that is already submitted
 runs to its end.
@@ -685,7 +685,8 @@ daemon and do not cover that window. The limits are removed during the embedding
 wait.
 Required faults and enabling state: A converged family so the enabled answer
 is `fused`; dense limits and a scripted embedder that still waits when the limits
-are removed, once answering inside its share and once outlasting it.
+are removed, once answering inside its share, once refusing inside it and once
+outlasting it.
 Confidence: high - [evidence](evidence/route-rollback-disables-without-mutating-canonical-truth.md).
 For a request that arrives while the route is disabled, the path returns before
 the budget is derived or the pin is taken; limits removed during the embedding

@@ -39,7 +39,8 @@ the limits can be removed while a request is in it.
 - A converged family so the enabled answer is `fused`.
 - Disable, then re-enable, with no data change between.
 - Dense limits and a scripted embedder that still waits when the limits are
-  removed, once answering inside its share and once outlasting it.
+  removed, once answering inside its share, once refusing inside it and once
+  outlasting it.
 
 ## Investigation log
 

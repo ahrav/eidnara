@@ -524,12 +524,26 @@ async fn the_query_is_embedded_by_the_lane_before_the_scan_and_the_lane_degrades
         );
     }
 
-    for (delay, ends) in [
-        (Duration::from_millis(1_500), "answers inside"),
-        (Duration::from_secs(4), "outlasts"),
+    // The refusal is the one that a query gets which waits in the lane's queue while the lane shuts down.
+    for (outcome, delay, ends) in [
+        (
+            Ok(vec![1.0 / 8f32.sqrt(); 8]),
+            Duration::from_millis(1_500),
+            "answers inside",
+        ),
+        (
+            Err(EmbedFailure::Unavailable("disabled")),
+            Duration::from_millis(1_500),
+            "refuses inside",
+        ),
+        (
+            Ok(vec![1.0 / 8f32.sqrt(); 8]),
+            Duration::from_secs(4),
+            "outlasts",
+        ),
     ] {
         let waiting = Arc::new(ScriptedEmbedder {
-            outcome: Ok(vec![1.0 / 8f32.sqrt(); 8]),
+            outcome,
             calls: AtomicUsize::new(0),
             delay,
         });
