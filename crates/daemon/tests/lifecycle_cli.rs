@@ -4364,7 +4364,7 @@ const BASELINE_OF_AN_EARLIER_BUILD: &str =
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
 #[test]
 fn status_does_not_answer_healthy_for_a_daemon_that_refused_a_store_another_build_wrote() {
-    use support::gateway_process::{GatewayProcess, bind, find, gateway_command, handle_of};
+    use support::gateway_process::{GatewayProcess, bind, find, handle_of};
 
     require_debug_build();
     let root = tempfile::tempdir().expect("root");
@@ -4399,9 +4399,7 @@ fn status_does_not_answer_healthy_for_a_daemon_that_refused_a_store_another_buil
     );
 
     // What a caller meets: a Bind is bound, and its Find answers that the memory could not be searched.
-    let mut command = gateway_command(&data, &[]);
-    command.env("EIDNARA_HOST_TEST_PHASE_CAP_MS", PHASE_CAP_MS);
-    let mut gateway = GatewayProcess::spawn(command);
+    let mut gateway = GatewayProcess::start(&data, &[]);
     let handle = handle_of(&gateway.exchange(&bind("b-1", "ws-h101")), "b-1");
     let found = gateway.exchange(&find("f-1", &handle, "anything"));
     assert_eq!(
