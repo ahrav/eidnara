@@ -724,15 +724,56 @@ pub fn render_decayed_history_segments(
     history_budget_tokens: f64,
     estimate_tokens: impl Fn(&str) -> usize,
 ) -> String {
-    render_decayed_counted(history_segments, history_budget_tokens, &estimate_tokens).0
+    render_decayed_counted(
+        history_segments,
+        false,
+        history_budget_tokens,
+        &estimate_tokens,
+    )
+    .0
+}
+
+/// The line ahead of the rows that names the messages of those that `rendered` leaves out, `None`
+/// where it leaves out none. Rows beside each other have one range, from the first message of the
+/// first to the last of the last.
+fn left_out_line(
+    history_segments: &[DecayRenderHistorySegment],
+    rendered: &[String],
+) -> Option<String> {
+    let mut ranges: Vec<(i64, i64)> = Vec::new();
+    let mut follows_one = false;
+    for (row, text) in history_segments.iter().zip(rendered) {
+        let is_left_out = text.is_empty();
+        if is_left_out {
+            match ranges.last_mut().filter(|_| follows_one) {
+                Some(range) => range.1 = row.end_message,
+                None => ranges.push((row.start_message, row.end_message)),
+            }
+        }
+        follows_one = is_left_out;
+    }
+    let name = |(start, end): &(i64, i64)| format!("{start}-{end}");
+    let named = match ranges.as_slice() {
+        [] => return None,
+        [one] => name(one),
+        [one, two] => format!("{} and {}", name(one), name(two)),
+        [one, two, three] => format!("{}, {} and {}", name(one), name(two), name(three)),
+        [first, between @ .., last] => {
+            let (first, last, count) = (name(first), name(last), between.len());
+            format!("{first} and {last}, and {count} ranges between them,")
+        }
+    };
+    Some(format!("Messages {named} have no summary here."))
 }
 
 /// [`render_decayed_history_segments`] with the body's count under `tokens` when the guard ran.
 /// A counter that [counts joins exactly](TokenCount::counts_joins_exactly) makes the
 /// row-counted prediction that count, so the guard confirms the fit without counting the
-/// whole body.
+/// whole body. With `names_left_out` the body begins with [`left_out_line`]. The budget counts the
+/// line and drops rows for it, but never the line: under a smaller budget it stands alone.
 pub(crate) fn render_decayed_counted(
     history_segments: &[DecayRenderHistorySegment],
+    names_left_out: bool,
     history_budget_tokens: f64,
     tokens: &impl TokenCount,
 ) -> (String, Option<usize>) {
@@ -748,11 +789,9 @@ pub(crate) fn render_decayed_counted(
         .map(|(c, t)| render_one_history_segment(c, *t))
         .collect();
     let join_body = |rendered: &[String]| -> String {
-        let parts: Vec<&str> = rendered
-            .iter()
-            .filter(|r| !r.is_empty())
-            .map(String::as_str)
-            .collect();
+        let line = left_out_line(history_segments, rendered).filter(|_| names_left_out);
+        let rows = rendered.iter().filter(|r| !r.is_empty());
+        let parts: Vec<&str> = line.iter().chain(rows).map(String::as_str).collect();
         parts.join("\n\n")
     };
     if history_budget_tokens <= 0.0 {
@@ -764,6 +803,7 @@ pub(crate) fn render_decayed_counted(
     let mut guard = history_segments.len() * 5;
     let predicted = demote_by_row_counts(
         history_segments,
+        names_left_out,
         &mut tiers,
         &mut rendered,
         &mut guard,
@@ -809,19 +849,32 @@ fn demote_oldest(
 /// predicted count where it stopped. Every rendered row opens with its `## ` heading, so the
 /// body costs each row but the last with one more `"\n"`, one `"\n"` per separator, and the
 /// last row. Rows after the newest nonempty row stay empty, and demotion empties the newest
-/// row only after every older row, so that row stays the last row of every nonempty body.
+/// row only after every older row, so that row stays the last row of every body with one. The
+/// [`left_out_line`] ahead of the rows costs what an earlier row does, and what the last one
+/// does once no row is left. It changes only where a row becomes empty.
 fn demote_by_row_counts(
     history_segments: &[DecayRenderHistorySegment],
+    names_left_out: bool,
     tiers: &mut [u8],
     rendered: &mut [String],
     guard: &mut usize,
     history_budget_tokens: f64,
     tokens: &impl TokenCount,
 ) -> usize {
-    let Some(last) = rendered.iter().rposition(|row| !row.is_empty()) else {
-        return 0;
+    let line = |rendered: &[String]| {
+        left_out_line(history_segments, rendered)
+            .filter(|_| names_left_out)
+            .unwrap_or_default()
     };
     let estimate_tokens = |text: &str| tokens.count(text);
+    let Some(last) = rendered.iter().rposition(|row| !row.is_empty()) else {
+        let line = line(rendered);
+        return if line.is_empty() {
+            0
+        } else {
+            estimate_tokens(&line)
+        };
+    };
     let newline = estimate_tokens("\n");
     let mut with_newline = String::new();
     let mut joined = |row: &str| -> usize {
@@ -844,8 +897,9 @@ fn demote_by_row_counts(
     let mut joined_counts: Vec<usize> = rendered[..last].iter().map(|row| joined(row)).collect();
     let mut earlier: usize = joined_counts.iter().sum();
     let mut last_tokens = count(&rendered[last]);
+    let mut line_tokens = joined(&line(rendered));
     let mut oldest = 0;
-    while (earlier + last_tokens) as f64 > history_budget_tokens && *guard > 0 {
+    while (line_tokens + earlier + last_tokens) as f64 > history_budget_tokens && *guard > 0 {
         let Some(i) = demote_oldest(history_segments, tiers, rendered, &mut oldest) else {
             break;
         };
@@ -856,9 +910,17 @@ fn demote_by_row_counts(
             joined_counts[i] = joined(&rendered[i]);
             earlier += joined_counts[i];
         }
+        if rendered[i].is_empty() {
+            let line = line(rendered);
+            line_tokens = if i == last {
+                count(&line)
+            } else {
+                joined(&line)
+            };
+        }
         *guard -= 1;
     }
-    earlier + last_tokens
+    line_tokens + earlier + last_tokens
 }
 
 /// Returns the first complete `<tag>...</tag>` slice in byte order.
@@ -1060,6 +1122,7 @@ mod tests {
     /// The guard as a whole-body loop: measure the joined body after every demotion.
     fn whole_body_guard(
         history_segments: &[DecayRenderHistorySegment],
+        names_left_out: bool,
         budget: f64,
         estimate_tokens: impl Fn(&str) -> usize,
     ) -> (String, usize) {
@@ -1070,11 +1133,9 @@ mod tests {
             .map(|(c, t)| render_one_history_segment(c, *t))
             .collect();
         let join = |rendered: &[String]| {
-            let parts: Vec<&str> = rendered
-                .iter()
-                .filter(|r| !r.is_empty())
-                .map(String::as_str)
-                .collect();
+            let line = left_out_line(history_segments, rendered).filter(|_| names_left_out);
+            let rows = rendered.iter().filter(|r| !r.is_empty());
+            let parts: Vec<&str> = line.iter().chain(rows).map(String::as_str).collect();
             parts.join("\n\n")
         };
         let mut body = join(&rendered);
@@ -1139,7 +1200,7 @@ mod tests {
             let segments = guard_rows(rows);
             for budget in budgets {
                 let (expected, demoted) =
-                    whole_body_guard(&segments, budget, tokenizer::estimate_tokens);
+                    whole_body_guard(&segments, false, budget, tokenizer::estimate_tokens);
                 assert_eq!(
                     render_decayed_history_segments(&segments, budget, tokenizer::estimate_tokens),
                     expected,
@@ -1195,8 +1256,8 @@ mod tests {
             };
             for budget in budgets {
                 let (expected, demoted) =
-                    whole_body_guard(&segments, budget, tokenizer::estimate_tokens);
-                let (body, count) = render_decayed_counted(&segments, budget, &exact);
+                    whole_body_guard(&segments, false, budget, tokenizer::estimate_tokens);
+                let (body, count) = render_decayed_counted(&segments, false, budget, &exact);
                 assert_eq!(body, expected, "{rows} rows, budget {budget}");
                 assert_eq!(count, Some(tokenizer::estimate_tokens(&body)));
                 demotions.push(demoted);
@@ -1208,13 +1269,93 @@ mod tests {
         assert!(demotions.iter().filter(|d| **d > 0).count() >= 4);
         let segments = guard_rows(40);
         assert_eq!(
-            render_decayed_counted(&segments, 0.0, &tokenizer::estimate_tokens).1,
+            render_decayed_counted(&segments, false, 0.0, &tokenizer::estimate_tokens).1,
             None
         );
         assert_eq!(
-            render_decayed_counted(&[], 400.0, &tokenizer::estimate_tokens),
+            render_decayed_counted(&[], true, 400.0, &tokenizer::estimate_tokens),
             (String::new(), None)
         );
+    }
+
+    #[test]
+    fn a_body_names_the_messages_whose_summaries_it_leaves_out() {
+        let cases: [(&[i64], &str); 8] = [
+            (&[], ""),
+            (&[1], "Messages 1-2 have no summary here."),
+            (&[1, 2, 3], "Messages 1-6 have no summary here."),
+            (&[4], "Messages 7-8 have no summary here."),
+            (&[9, 10], "Messages 17-20 have no summary here."),
+            (&[1, 3], "Messages 1-2 and 5-6 have no summary here."),
+            (
+                &[1, 3, 4, 10],
+                "Messages 1-2, 5-8 and 19-20 have no summary here.",
+            ),
+            (
+                &[1, 3, 5, 7],
+                "Messages 1-2 and 13-14, and 2 ranges between them, have no summary here.",
+            ),
+        ];
+        let rows = |left_out: &[i64]| -> Vec<DecayRenderHistorySegment> {
+            (1..=10)
+                .map(|n| DecayRenderHistorySegment {
+                    archive: left_out.contains(&n),
+                    ..comp(2 * n - 1, 2 * n, "Row", "Told.", 50)
+                })
+                .collect()
+        };
+        let body =
+            |left_out: &[i64]| render_decayed_counted(&rows(left_out), true, 0.0, &no_guard).0;
+        for (left_out, line) in cases {
+            let without = render_decayed_history_segments(&rows(left_out), 0.0, no_guard);
+            let gap = if line.is_empty() { "" } else { "\n\n" };
+            assert_eq!(
+                body(left_out),
+                format!("{line}{gap}{without}"),
+                "{left_out:?}"
+            );
+        }
+        let every: Vec<i64> = (1..=10).collect();
+        assert_eq!(body(&every), "Messages 1-20 have no summary here.");
+    }
+
+    /// The line counts in the budget, to the token and through every demotion. It stays under a budget that is smaller than
+    /// itself, and then the body is the line alone.
+    #[test]
+    fn the_line_of_what_is_left_out_counts_in_the_budget() {
+        let mut fitted = 0;
+        for (rows, budgets) in [
+            (40, [5.0, 60.0, 300.0, 1_200.0]),
+            (400, [500.0, 6_000.0, 20_000.0, 60_000.0]),
+        ] {
+            let segments = guard_rows(rows);
+            for budget in budgets {
+                let longer_than_a_row = std::cell::Cell::new(0);
+                let exact = Exact {
+                    row_bytes: usize::MAX - 1,
+                    longer_than_a_row: &longer_than_a_row,
+                };
+                let (expected, _) =
+                    whole_body_guard(&segments, true, budget, tokenizer::estimate_tokens);
+                let (body, count) = render_decayed_counted(&segments, true, budget, &exact);
+                assert_eq!(body, expected, "{rows} rows, budget {budget}");
+                assert_eq!(count, Some(tokenizer::estimate_tokens(&body)));
+                if !body.starts_with("Messages ") {
+                    continue;
+                }
+                if body.contains("\n## ") {
+                    assert!(
+                        count.unwrap() as f64 <= budget,
+                        "{rows} rows, budget {budget}"
+                    );
+                    fitted += 1;
+                } else {
+                    let end = 2 * rows;
+                    assert_eq!(body, format!("Messages 1-{end} have no summary here."));
+                }
+            }
+        }
+        assert!(fitted >= 4, "{fitted}");
     }
 
     /// An estimator that predicts below its body count stops the row-counted demotions early,
@@ -1225,7 +1366,8 @@ mod tests {
         let segments = guard_rows(400);
         let mut handed_over = 0;
         for budget in [500.0, 6_000.0, 20_000.0] {
-            let (expected, whole_body_demotions) = whole_body_guard(&segments, budget, quarter);
+            let (expected, whole_body_demotions) =
+                whole_body_guard(&segments, false, budget, quarter);
             assert_eq!(
                 render_decayed_history_segments(&segments, budget, quarter),
                 expected,
@@ -1240,6 +1382,7 @@ mod tests {
             let mut guard = segments.len() * 5;
             demote_by_row_counts(
                 &segments,
+                false,
                 &mut tiers,
                 &mut rendered,
                 &mut guard,
@@ -1268,6 +1411,7 @@ mod tests {
             let mut guard = segments.len() * 5;
             let predicted = demote_by_row_counts(
                 &segments,
+                false,
                 &mut tiers,
                 &mut rendered,
                 &mut guard,
@@ -1309,7 +1453,8 @@ mod tests {
             }
             text.chars().count()
         };
-        let (expected, demoted) = whole_body_guard(&segments, 20_000.0, |t| t.chars().count());
+        let (expected, demoted) =
+            whole_body_guard(&segments, false, 20_000.0, |t| t.chars().count());
         assert!(demoted > 200, "{demoted} demotions");
         assert_eq!(
             render_decayed_history_segments(&segments, 20_000.0, chars),

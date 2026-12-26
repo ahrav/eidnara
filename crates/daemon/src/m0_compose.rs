@@ -10,7 +10,10 @@
 use context_core::redaction::{MAX_REDACTABLE_BYTES, RedactionErrorKind, try_redact_durable_text};
 use retrieval::packing::skip_and_continue;
 
-use memory_store::{MAX_DURABLE_TEXT_BYTES, MemoryStore, MemoryStoreError};
+use memory_store::{
+    ARCHIVE_EPISODE_TYPE, MAX_DURABLE_TEXT_BYTES, MemoryStore, MemoryStoreError,
+    StoredHistorySegment,
+};
 
 use crate::canonical_memory::CanonicalMemory;
 use crate::decay_render::{
@@ -458,6 +461,7 @@ fn render_m0_with_decay_pressure_retry(
                 user_profile: inputs.user_profile,
                 covered_system_messages: inputs.covered_system_messages,
                 history_segments: inputs.history_segments,
+                names_left_out: inputs.names_left_out,
                 history_budget_tokens: inputs.history_budget_tokens,
                 decay_pressure_multiplier,
             },
@@ -556,8 +560,8 @@ pub fn compose_m0(
     tokens: impl TokenCount + Copy,
 ) -> Result<M0Composition, MemoryStoreError> {
     // Read only rows the curve can render: newest non-legacy rows up to the budget's horizon,
-    // plus every legacy row. Older rows archive at every retry multiplier, so the bytes match a
-    // full read. Appends enforce range order, so coverage comes from the two ends.
+    // plus every legacy row, and of the others their messages. Older rows archive at every retry multiplier, so the
+    // bytes match a full read. Appends enforce range order, so coverage comes from the two ends.
     let fold = store.load_history_segment_fold_planned(
         inputs.session_id,
         inputs.legacy_history_segment_seqs,
@@ -597,14 +601,25 @@ pub fn compose_m0(
     };
     crate::project_docs::leave_reads(inputs.document_reads, &mut docs);
 
-    let decay_history_segments =
-        render_owned_rows(fold.history_segments, inputs.temporal_awareness);
+    // A row that the store did not hand out stands here as an archive: it renders nothing and moves no other row's tier,
+    // and the block names its messages.
+    let mut history_segments = fold.history_segments;
+    history_segments.extend(fold.unread.into_iter().map(|run| StoredHistorySegment {
+        sequence: run.sequence,
+        start_message: run.start_message,
+        end_message: run.end_message,
+        episode_type: Some(ARCHIVE_EPISODE_TYPE.to_string()),
+        ..StoredHistorySegment::default()
+    }));
+    history_segments.sort_by_key(|row| row.sequence);
+    let decay_history_segments = render_owned_rows(history_segments, inputs.temporal_awareness);
     let mut m0_bytes = render_m0_with_decay_pressure_retry(
         &M0Inputs {
             project_docs: &docs.rendered_block,
             user_profile: &user_profile,
             covered_system_messages: inputs.covered_system_messages,
             history_segments: &decay_history_segments,
+            names_left_out: true,
             history_budget_tokens: inputs.history_budget_tokens,
             decay_pressure_multiplier: 1.0,
         },
@@ -1228,7 +1243,7 @@ mod trim_memories_tests {
 #[cfg(test)]
 mod bounded_read_tests {
     use context_core::decay::{Tier, rendered_tier};
-    use memory_store::{ModuleMeta, StoredHistorySegment};
+    use memory_store::ModuleMeta;
 
     use super::*;
     use crate::decay_render::DecayRenderHistorySegment;
@@ -1273,6 +1288,7 @@ mod bounded_read_tests {
                 user_profile: &[],
                 covered_system_messages: &[],
                 history_segments: &mapped,
+                names_left_out: true,
                 history_budget_tokens: budget,
                 decay_pressure_multiplier: 1.0,
             },
@@ -1578,6 +1594,57 @@ mod bounded_read_tests {
         }
     }
 
+    /// Those of a row that the store did not even hand out and those of an archive. None where every summary is there,
+    /// also where the rows' numbers have a hole, as a client can seed them, and where a message without text is under none.
+    #[test]
+    fn m0_names_the_messages_whose_summaries_it_leaves_out() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = open(dir.path());
+        SyntheticHistory::mixed(3_000).seed(&store, SESSION);
+        let m0 = assert_bounded_matches_full(&store, 6_000.0).m0_bytes;
+        assert!(m0.starts_with("<session-history>\nMessages 1-"), "{m0}");
+        assert_eq!(m0.matches(" have no summary here.").count(), 1, "{m0}");
+
+        let m0_of = |rows: &[StoredHistorySegment]| {
+            store.replace_history_segments(SESSION, rows).unwrap();
+            assert_bounded_matches_full(&store, 60_000.0).m0_bytes
+        };
+        let rows = SyntheticHistory::mixed(4).rows();
+        let sparse = [
+            rows[0].clone(),
+            StoredHistorySegment {
+                start_message: 4,
+                start_message_id: "m4#0".into(),
+                ..rows[1].clone()
+            },
+            StoredHistorySegment {
+                sequence: 9,
+                ..rows[3].clone()
+            },
+        ];
+        for whole in [&rows[..], &sparse[..]] {
+            let m0 = m0_of(whole);
+            assert!(m0.starts_with("<session-history>\n## 1-2 "), "{m0}");
+            assert!(!m0.contains("have no summary"), "{m0}");
+        }
+
+        let mut archived = rows;
+        archived[1] = StoredHistorySegment {
+            sequence: 2,
+            start_message: 3,
+            end_message: 4,
+            start_message_id: "m3#0".into(),
+            end_message_id: "m4#0".into(),
+            title: "archive".into(),
+            importance: 1,
+            episode_type: Some(ARCHIVE_EPISODE_TYPE.to_string()),
+            ..Default::default()
+        };
+        let m0 = m0_of(&archived);
+        let line = "<session-history>\nMessages 3-4 have no summary here.\n\n## 1-2 ";
+        assert!(m0.starts_with(line), "{m0}");
+    }
+
     /// Archive rows between and after ordinary rows, more of them than the pressure window at
     /// the tail, leave the bounded fold byte-identical to the full read at every budget.
     #[test]
@@ -1695,7 +1762,8 @@ mod bounded_read_tests {
             );
             let rows_produced: u64 = work.iter().map(|w| w.rows).sum();
             assert!(
-                rows_produced as usize <= PRESSURE_WINDOW + k + history.legacy_count() + 2,
+                // Two more for each place with rows that were not handed out: legacy rows part the older ones.
+                rows_produced as usize <= PRESSURE_WINDOW + k + 3 * history.legacy_count() + 4,
                 "budget {budget}: {rows_produced} rows for K = {k}"
             );
 

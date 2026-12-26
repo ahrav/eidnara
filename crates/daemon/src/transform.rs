@@ -3511,6 +3511,7 @@ fn compose_additive_m0(
             user_profile: &user_profile,
             covered_system_messages: &[],
             history_segments: &[],
+            names_left_out: false,
             history_budget_tokens: 0.0,
             decay_pressure_multiplier: 1.0,
         },

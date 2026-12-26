@@ -3002,8 +3002,20 @@ pub struct HistorySegmentFold {
     pub history_segments: Vec<StoredHistorySegment>,
     /// The sequences of the legacy rows read, ascending: the session's exact legacy list.
     pub legacy_seqs: Vec<i64>,
+    /// The stored rows that are not among `history_segments`, oldest first: archives, and those older than the rows
+    /// asked for.
+    pub unread: Vec<HistorySegmentRun>,
     pub newest: Option<HistorySegmentEdge>,
     pub oldest: Option<HistorySegmentEdge>,
+}
+
+/// Stored rows of a session with no other one between them, from the first message of the first to the last of the last.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HistorySegmentRun {
+    /// The sequence of the first.
+    pub sequence: i64,
+    pub start_message: i64,
+    pub end_message: i64,
 }
 
 /// Rows above a folded sequence, read newest first under a cap by
@@ -12991,13 +13003,15 @@ impl MemoryStore {
         })
     }
 
-    /// The sequence, importance and claims of a non-legacy, non-archive row that renders
-    /// empty: the fields a decay render reads from it. The rest keep their defaults.
+    /// The sequence, message range, importance and claims of a non-legacy, non-archive row that
+    /// renders empty: the fields a decay render reads from it. The rest keep their defaults.
     fn textless_history_segment_from_row(
         r: &rusqlite::Row<'_>,
     ) -> rusqlite::Result<StoredHistorySegment> {
         Ok(StoredHistorySegment {
             sequence: r.get(0)?,
+            start_message: r.get(1)?,
+            end_message: r.get(2)?,
             importance: r.get::<_, Option<i64>>(13)?.unwrap_or(50) as i32,
             claims: claims_from_cell(r.get_ref(17)?.as_str().ok()),
             ..StoredHistorySegment::default()
@@ -13390,7 +13404,7 @@ impl MemoryStore {
     /// keep their text. `plan` gets the window and returns the row count `horizon` would,
     /// with a predicate over a row's 1-based index from the newest non-legacy row and its
     /// importance. A row past the window the predicate rejects comes back with only its
-    /// sequence, importance and claims.
+    /// sequence, message range, importance and claims.
     pub fn load_history_segment_fold_planned<R: Fn(usize, i32) -> bool>(
         &self,
         session_id: &str,
@@ -13460,9 +13474,17 @@ impl MemoryStore {
             let legacy_seqs: Vec<i64> = legacy.iter().map(|row| row.sequence).collect();
             rows.extend(legacy);
             rows.sort_by_key(|row| row.sequence);
+            let unread = match (&oldest, &newest) {
+                (Some(oldest), Some(newest)) => {
+                    let read = rows.iter().map(|row| row.sequence);
+                    unread_history_segments_tx(conn, session_id, oldest, read, newest)?
+                }
+                _ => Vec::new(),
+            };
             Ok(Ok(HistorySegmentFold {
                 history_segments: rows,
                 legacy_seqs,
+                unread,
                 newest,
                 oldest,
             }))
@@ -19138,6 +19160,65 @@ fn capture_legacy_seqs_verifying_order_tx(
         previous = Some((sequence, end_message));
     }
     Ok(Ok(legacy_seqs))
+}
+
+/// The nearest stored row on each side of a sequence, by its key. The fold has statements of its own for that: the
+/// inventory of a pass's reads (`transform_read_bound.rs` in the daemon) tells them by their text.
+const RANGE_AFTER_SQL: &str = "SELECT sequence, start_message, end_message FROM history_segments
+      WHERE session_id = ?1 AND sequence > ?2 ORDER BY sequence ASC LIMIT 1";
+const RANGE_BEFORE_SQL: &str = "SELECT sequence, start_message, end_message FROM history_segments
+      WHERE session_id = ?1 AND sequence < ?2 ORDER BY sequence DESC LIMIT 1";
+
+/// The stored rows of a session that are not among `read`, whose sequences ascend. A set that a client has seeded can
+/// skip a number, so where one is missing the store is asked for a row: at most two key seeks for each such place, and one
+/// at each end of the set. That is two for each row read at the most, however many are left out.
+fn unread_history_segments_tx(
+    conn: &GuardedConn<'_>,
+    session_id: &str,
+    oldest: &HistorySegmentEdge,
+    read: impl Iterator<Item = i64>,
+    newest: &HistorySegmentEdge,
+) -> rusqlite::Result<Vec<HistorySegmentRun>> {
+    let nearest = |sql: &str, sequence: i64| -> rusqlite::Result<Option<HistorySegmentRun>> {
+        let mut statement = conn.prepare_cached(sql)?;
+        statement
+            .query_row(params![session_id, sequence], |row| {
+                Ok(HistorySegmentRun {
+                    sequence: row.get(0)?,
+                    start_message: row.get(1)?,
+                    end_message: row.get(2)?,
+                })
+            })
+            .optional()
+    };
+    let mut unread = Vec::new();
+    let mut last: Option<i64> = None;
+    for next in read.map(Some).chain([None]) {
+        let first = match last {
+            None => Some(HistorySegmentRun {
+                sequence: oldest.sequence,
+                start_message: oldest.start_message,
+                end_message: oldest.end_message,
+            }),
+            Some(last) if last == newest.sequence || next == last.checked_add(1) => None,
+            Some(last) => nearest(RANGE_AFTER_SQL, last)?,
+        };
+        if let Some(first) = first
+            && next.is_none_or(|next| first.sequence < next)
+        {
+            let end_message = match next {
+                None => newest.end_message,
+                Some(next) => nearest(RANGE_BEFORE_SQL, next)?
+                    .map_or(first.end_message, |end| end.end_message),
+            };
+            unread.push(HistorySegmentRun {
+                end_message,
+                ..first
+            });
+        }
+        last = next;
+    }
+    Ok(unread)
 }
 
 fn history_segment_edge_tx(
@@ -26646,6 +26727,12 @@ mod tests {
             vec![2, 30, 33, 34, 35, 36, 37, 38, 39, 40]
         );
         assert_eq!(fold.legacy_seqs, vec![2, 30]);
+        let run = |first: i64, last: i64| HistorySegmentRun {
+            sequence: first,
+            start_message: 2 * first - 1,
+            end_message: 2 * last,
+        };
+        assert_eq!(fold.unread, vec![run(1, 1), run(3, 29), run(31, 32)]);
         assert_eq!(fold.newest.as_ref().map(|edge| edge.sequence), Some(40));
         assert_eq!(fold.oldest.as_ref().map(|edge| edge.start_message), Some(1));
 
@@ -26665,6 +26752,56 @@ mod tests {
             })
             .unwrap();
         assert!(fold.history_segments.is_empty() && fold.newest.is_none() && fold.oldest.is_none());
+        assert!(fold.unread.is_empty());
+    }
+
+    /// A number that no row has is no unread row, and an archive is one: between two rows, ahead of the first, behind the
+    /// last and alone, up to the ends of what a sequence can be.
+    #[test]
+    fn fold_read_names_the_stored_rows_that_it_leaves_out_and_no_number() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = MemoryStore::open(&descriptor(dir.path())).unwrap();
+        // The row at each place covers two messages, the first one 1 and 2.
+        let unread = |rows: &[(i64, bool)]| {
+            let rows: Vec<_> = (1i64..)
+                .zip(rows)
+                .map(|(place, &(sequence, is_archive))| {
+                    let mut row = StoredHistorySegment {
+                        sequence,
+                        ..bounded_read_segment(place, 0)
+                    };
+                    if is_archive {
+                        row.episode_type = Some(ARCHIVE_EPISODE_TYPE.to_owned());
+                        row.content = String::new();
+                        row.p1 = None;
+                    }
+                    row
+                })
+                .collect();
+            store.replace_history_segments("ses", &rows).unwrap();
+            let fold = store
+                .load_history_segment_fold("ses", None, 50, |newest| newest.len())
+                .unwrap();
+            fold.unread
+                .into_iter()
+                .map(|run| (run.sequence, run.start_message, run.end_message))
+                .collect::<Vec<_>>()
+        };
+        let (row, archive) = (|sequence| (sequence, false), |sequence| (sequence, true));
+        assert_eq!(unread(&[row(1), row(3), row(7)]), vec![]);
+        assert_eq!(
+            unread(&[row(1), row(3), archive(4), archive(5), row(7)]),
+            vec![(4, 5, 8)]
+        );
+        assert_eq!(
+            unread(&[archive(1), row(3), archive(7)]),
+            vec![(1, 1, 2), (7, 5, 6)]
+        );
+        assert_eq!(unread(&[archive(2), archive(9)]), vec![(2, 1, 4)]);
+        assert_eq!(
+            unread(&[archive(i64::MIN), row(1), archive(i64::MAX)]),
+            vec![(i64::MIN, 1, 2), (i64::MAX, 5, 6)]
+        );
     }
 
     #[test]
@@ -26707,6 +26844,8 @@ mod tests {
             }
             let textless = StoredHistorySegment {
                 sequence: full.sequence,
+                start_message: full.start_message,
+                end_message: full.end_message,
                 importance: full.importance,
                 claims: full.claims.clone(),
                 ..StoredHistorySegment::default()
@@ -27020,7 +27159,19 @@ mod tests {
                 .load_history_segment_fold("ses", Some(&[rows - 3]), 4, |_| 6)
                 .unwrap();
             let fold = work_on(&store, "history_segments");
-            (assembly, rejected_append, append, fold, edges)
+            store.start_statement_work_ledger();
+            let parted = store
+                .load_history_segment_fold("ses", Some(&[rows - 3]), 2, |_| 2)
+                .unwrap();
+            let read: Vec<_> = parted
+                .history_segments
+                .iter()
+                .map(|row| row.sequence)
+                .collect();
+            assert_eq!(read, [rows - 3, rows, rows + 1]);
+            assert_eq!(parted.unread.len(), 2);
+            let parted = work_on(&store, "history_segments");
+            (assembly, rejected_append, append, fold, edges, parted)
         };
         let small = measure(30);
         let large = measure(3_000);
@@ -27028,10 +27179,15 @@ mod tests {
         assert_eq!(small.0.0, 6 + 2, "six reference rows plus two aggregates");
         assert_eq!(
             small.3.0,
-            2 + 4 + 2 + 1,
-            "two ends, the window, its extension, one legacy row"
+            2 + 4 + 2 + 1 + 1,
+            "two ends, the window, its extension, one legacy row, the end of the rows ahead of them"
         );
         assert_eq!(small.4.0, 3, "no more edges than were asked for");
+        assert_eq!(
+            small.5.0,
+            2 + 2 + 1 + 1 + 2,
+            "two ends, the window, one legacy row, the end of the rows ahead of it, both ends of those behind it"
+        );
     }
 
     #[test]

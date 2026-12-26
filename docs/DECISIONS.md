@@ -1381,17 +1381,19 @@ repository, on the evaluation host.
   is asked for no more until then, since each run is paid. A long one that others follow in its window comes to it with
   the first run, as before. While the window ends early there is no
   search hint, no reminder to drop tool output and no `/eidnara-wrapup`. The bound says nothing of what the harness
-  itself leaves out, or of the oldest summaries, which the history budget still drops. Since #1739 the daemon keeps
-  the summary of OpenCode's own compaction where it is the first or second message of the window. That of an older one
-  stands further back and is still left out. Where a user edited an early prompt, worked on and went back, the request
-  behind the return could begin a run before the summaries of the other branch were removed. They then stayed, and the
-  prompts that stood under their numbers were lost. No request begins such a run any more, and the next one removes
-  its summary where an earlier build has stored it. A session that has sent that next request already stays as it is
-  until the user goes back ahead of that summary, since the daemon cannot tell it from a sound one: its newest summary
-  ends on a message that the harness holds. Pi's plugin can, since it has the whole branch: an older summary ends on
-  an entry of another one. It says so once for each such loss, behind an applied pass that began at the newest summary's
-  end, and names the prompt where the branches part. It does not mend it, since everything behind that prompt would go
-  out as messages at once.
+  itself leaves out, or of the oldest summaries, which the history budget still drops. The history then begins with a
+  line that names their messages, "Messages 1-330 have no summary here", since an agent that does not know that
+  something is missing does not look for it. The note over a part that no model could summarize goes early, and its
+  messages are named in that line from then on. Since #1739 the daemon keeps the summary of OpenCode's own compaction
+  where it is the first or second message of the window. That of an older one stands further back and is still left
+  out. Where a user edited an early prompt, worked on and went back, the request behind the return could begin a run
+  before the summaries of the other branch were removed. They then stayed, and the prompts that stood under their
+  numbers were lost. No request begins such a run any more, and the next one removes its summary where an earlier build
+  has stored it. A session that has sent that next request already stays as it is until the user goes back ahead of
+  that summary, since the daemon cannot tell it from a sound one: its newest summary ends on a message that the harness
+  holds. Pi's plugin can, since it has the whole branch: an older summary ends on an entry of another one. It says so
+  once for each such loss, behind an applied pass that began at the newest summary's end, and names the prompt where
+  the branches part. It does not mend it, since everything behind that prompt would go out as messages at once.
 - Evidence: owner-queue rows 388, 396, 397 and 419, the tests "meets a long OpenCode session for the first time and
   tells every message of it" and those beside it in `packages/e2e-tests/tests/pi-rust-folding.test.ts`,
   `a_window_that_a_suffix_follows_is_not_taken_for_the_whole_array` and

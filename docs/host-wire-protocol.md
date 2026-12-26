@@ -2400,6 +2400,12 @@ stands below its heading, with at most the line of what later summaries correct 
 `<session-history>` of m0 opens and does not close, or if m1 can hold summaries that it does not tell, as below. The
 OpenCode plugin takes the response as it is where the harness's own messages are too long for the model. Where m1 is one
 placeholder, neither plugin sends `transform.ack` or `transform.nack` for its `note_deliveries`.
+The `<session-history>` of m0 holds the summaries that the history budget leaves room for. Where it leaves out one or
+more that the response's `boundary` covers, its first line names their messages: `Messages 1-330 have no summary here.`
+Up to three ranges are named, joined by `, ` and ` and `. Of more it names the first, the last and the count of those
+between. A range goes from the first message of the first summary that is left out to the last of the last one beside it.
+An archive has no summary and is named too. The budget counts the line and never drops it. Where every stored summary is
+shown there is no such line, and m1 has none.
 The summaries that a pass serves behind the ones in m0 stand in the next message, m1, and the response's
 `boundary` covers them too. That text begins with `<session-history-since>` on a line of its own. Then come
 `<memory-updates>`, where the new summaries correct a value in m0, and `<new-history_segments>`, each closed on a
