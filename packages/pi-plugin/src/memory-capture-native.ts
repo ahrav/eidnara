@@ -226,6 +226,9 @@ export function piMemoryCaptureExecutor(ctx: ExtensionContext): NativeCaptureExe
                                 ? "model_failed"
                                 : "provider_unavailable",
                         );
+                    // The Pi Messages adapter passes its peer's record on as it is, also one with no reason.
+                    if (event.type === "done" && !event.reason)
+                        throw new NativeCaptureError("provider_unavailable");
                     if (event.type === "done" && event.reason !== "stop")
                         throw new NativeCaptureError(
                             event.reason === "length" ? "output_limit" : "model_failed",
@@ -233,11 +236,11 @@ export function piMemoryCaptureExecutor(ctx: ExtensionContext): NativeCaptureExe
                 }
                 if (controller.signal.aborted) throw new NativeCaptureError("cancelled");
                 const result = await stream.result();
+                if (result.provider !== model.provider || result.model !== model.id)
+                    throw new NativeCaptureError("model_failed");
                 // A stream can end with a message alone, and no `done` or `error` event.
                 if (result.stopReason !== "stop")
                     throw new NativeCaptureError("provider_unavailable");
-                if (result.provider !== model.provider || result.model !== model.id)
-                    throw new NativeCaptureError("model_failed");
                 return { model: work.model, text };
             };
             return await withTimeout(read(), work.maxDurationMs, "native capture timed out");

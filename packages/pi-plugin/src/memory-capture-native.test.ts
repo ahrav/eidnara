@@ -411,13 +411,22 @@ it("judges a stream by its last event, and one without a last event by its messa
             }),
         ),
     ).toBe("model_failed");
+    // A peer's record that gives no reason reports no end of the model's.
+    const bare = { type: "done", message: whole } as never;
+    expect(await codeOf((s) => s.push(bare))).toBe("provider_unavailable");
     const elsewhere = { ...whole, provider: "other" };
     expect(await codeOf((s) => s.push({ type: "done", reason: "stop", message: elsewhere }))).toBe(
         "model_failed",
     );
     // An extension's stream can end with a message and no last event.
-    for (const stopReason of ["error", "length"] as const)
+    for (const stopReason of ["error", "length"] as const) {
         expect(await codeOf((s) => s.end({ ...whole, stopReason }))).toBe("provider_unavailable");
+        // Another provider's or model's answer is the model's failure, however it ended.
+        for (const other of [{ provider: "other" }, { model: "other" }])
+            expect(await codeOf((s) => s.end({ ...whole, ...other, stopReason }))).toBe(
+                "model_failed",
+            );
+    }
     expect(await codeOf((s) => s.end(whole))).toBe("resolved");
 });
 
