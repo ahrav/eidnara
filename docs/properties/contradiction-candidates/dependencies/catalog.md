@@ -903,8 +903,9 @@ cannot be read answers `store_unavailable`. On a route whose memory is off
 passed, ahead of the body and of the Kernel's state (#1810;
 `crates/daemon/src/memory_off_tests.rs#a_route_whose_memory_is_off_hands_out_and_stores_nothing`).
 Check: `always` - `project mismatch ⇒ outcome == project_mismatch && body not
-parsed`; `memory on or accept or kernel.read, and body has a field outside the
-struct ⇒ invalid_params`; `authority
+parsed`; `memory off, and list or read ⇒ terminal disabled, body not parsed`; for
+every other accepted project, `Kernel ready, and body has a field outside the
+struct ⇒ invalid_params` (`kernel.read` with memory off asks no Kernel); `authority
 == NotModule ⇒ terminal disabled`; `authority read Err ⇒ terminal
 store_unavailable` (no seam at HEAD (F18); untestable until one exists).
 `always` because every request must be judged this way.
@@ -913,10 +914,13 @@ Required faults and enabling state: a route bound to another root; a body
 with an unknown field; a root without MODULE authority; an injected store
 read failure.
 Confidence: high - [evidence](evidence/p5dep-review-reads-parse-strict-bodies-after-the-envelope.md).
-Read `wire.rs:33-62`, `:133-141`, `:204-222`, `:224-237`;
+Read `crates/daemon/src/memory_reviewer/wire.rs#authority_project`,
+`crates/daemon/src/memory_reviewer/wire.rs#bind_review`,
+`crates/daemon/src/memory_reviewer/wire.rs#handle_review_list` and the request
+structs beside them;
 `crates/daemon/src/kernel_routes/mod.rs#kernel_route_scope` and its `kernel_request`.
-Existing check: the wire tests above; the literal-set test at
-`wire.rs:464-507`. Status unaudited.
+Existing check: the wire tests above; the literal-set test
+`crates/daemon/src/memory_reviewer/wire.rs#every_review_accept_terminal_is_a_documented_literal`. Status unaudited.
 Re-exercised by #1168: `review.candidates` joins the family through
 `kernel_request` with a `deny_unknown_fields` body
 (`crates/daemon/src/contradiction_candidates/read.rs:30`);
@@ -946,7 +950,8 @@ Exercised: yes - `memory_reviewer_wire.rs:260`
 `crates/daemon/src/lib.rs#an_observational_binding_reads_its_project_and_takes_no_part_in_background_work`.
 Guarantee: a binding whose harness is `OBSERVATIONAL_HARNESS` (`"cli"`)
 authorizes and resolves its project like any route and can call the routed
-read family with the same answers, and is excluded from
+read family with the same answers as a route under the same memory switch, and is
+excluded from
 `RouteBindings::participating` so it enrolls no project in the MemoryReviewer
 worker, scheduler, or search maintenance roster and never displaces a
 participating binding for the same root.

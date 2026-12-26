@@ -769,8 +769,9 @@ Open questions:
 
 Type: safety
 Reachability: explicit-config-only - the read answers rows only for a route
-whose frozen `contradiction_candidates.enabled` is true
-(`crates/daemon/src/contradiction_candidates/read.rs:227`).
+whose frozen `contradiction_candidates.enabled` is true and whose memory is on
+(`crates/daemon/src/contradiction_candidates/read.rs:227`, a line read for #1810
+as the others of that file here).
 Status: active
 Exercised: yes - #1168,
 `review_candidates_pages_live_rows_and_answers_each_terminal`

@@ -11,7 +11,7 @@ changes added, and the check in `memory_off_tests.rs`, which #1810 added; the
 budget test ran there with its body of that tip, which
 predates the `ALSO_IN_MEMORY` element. Every location was read at the
 #1157 branch tip, except the `canonical_memory.rs` rows, which were read at
-`70f28772b`, and the #1810 row, which names its definition.
+`70f28772b`, and the rows that name their definition, among them the one of #1810.
 
 ## Kernel
 

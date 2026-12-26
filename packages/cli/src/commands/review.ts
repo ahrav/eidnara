@@ -99,7 +99,7 @@ export function usage(): string {
         "proposals do not change, extend, or corroborate the memory they name.",
         "Outcome prints how many unretired serves a decision has, one per harness, session, and",
         "served set, and how many of those serves a dispute or contradiction followed, or",
-        "unavailable when the Kernel cannot answer.",
+        "unavailable when the Kernel cannot answer. Where memory is off for the project both are 0.",
         "Status is host-wide and names no project. An open activation state means model",
         "disclosure for review is admitted, by the deployment owner's activation record or by",
         "the user's memory_reviewer.enabled switch; it is not compaction status and applies",
@@ -506,7 +506,7 @@ async function renderOutcome(
             `Decision: ${printableLine(counts.object_id, MAX_IDENTITY_BYTES)}`,
             `Unretired serves: ${counts.served_sessions}`,
             `Disputed after serve: ${counts.disputed_after_serve}`,
-            "Counts cover the project's unretired serves; a serve is counted disputed when a dispute or contradiction committed after it.",
+            "Counts cover the project's unretired serves; a serve is counted disputed when a dispute or contradiction committed after it. Where memory is off for the project both are 0.",
         ].join("\n"),
     };
 }

@@ -170,9 +170,11 @@ const CLASSIFIER: &str = "test/classifier";
 /// The route of every call but those on `STAGED`, whose upload has all its pages.
 const MAIN: u16 = 7;
 const STAGED: u16 = 8;
+/// A route beside those two that has the other verdict.
+const OTHER: u16 = 9;
 
 /// A member of an answer by its JSON pointer, and its value; the empty pointer is the whole answer. A transport error
-/// reads `{"error": code, "message": text}`.
+/// reads `{"transport_error": code, "message": text}`.
 type Stated = (&'static str, Value);
 
 /// One call of the table, by its row in issue #1810. `on` is its answer over the whole file, the control that the
@@ -189,7 +191,9 @@ struct Call {
 
 fn answer_of(outcome: PreparedOutcome) -> Value {
     match outcome {
-        PreparedOutcome::Error { code, message } => json!({"error": code, "message": message}),
+        PreparedOutcome::Error { code, message } => {
+            json!({"transport_error": code, "message": message})
+        }
         response => tool_body(response),
     }
 }
@@ -321,11 +325,14 @@ impl Records {
 
     /// Opens both routes under `harness` over the project's file as it stands, in the place of the routes they had.
     async fn bind(&self, harness: &str) {
-        for route in [MAIN, STAGED] {
-            let identity = kernel_route_fixtures::route_identity(&self.project, harness, "ses");
-            let bound = self.handler.bind(test_route(route), identity).await;
-            assert!(matches!(bound, BindOutcome::Accept));
-        }
+        self.bind_route(MAIN, harness).await;
+        self.bind_route(STAGED, harness).await;
+    }
+
+    async fn bind_route(&self, route: u16, harness: &str) {
+        let identity = kernel_route_fixtures::route_identity(&self.project, harness, "ses");
+        let bound = self.handler.bind(test_route(route), identity).await;
+        assert!(matches!(bound, BindOutcome::Accept));
     }
 
     async fn ask(&self, route: u16, request: Value) -> Value {
@@ -401,7 +408,7 @@ fn answered_without_the_store(records: &Records) -> Vec<Call> {
     let decision = |decision| {
         whole(json!({"state": {"kind": "available"}, "decision": {"refused": decision}}))
     };
-    let invalid_params = || ("/error", json!("invalid_params"));
+    let invalid_params = || ("/transport_error", json!("invalid_params"));
     let egress = |digest, destination| {
         fixtures::egress_request(project, "ses", digest, destination, "normal", "mem-note")
     };
@@ -418,6 +425,8 @@ fn answered_without_the_store(records: &Records) -> Vec<Call> {
     let forwarded = json!({"preparation_id": records.prepared["preparation_id"], "outcome": "keep",
         "forwarded_identity": records.forwarded["forwarded_identity"], "applied_identity": records.forwarded["forwarded_identity"]});
     let identity = json!({"causal_identity": "a".repeat(64)});
+    let mut unknown = identity.clone();
+    unknown["unknown"] = json!(1);
     let mut calls = vec![
         main(
             "1 next",
@@ -453,14 +462,17 @@ fn answered_without_the_store(records: &Records) -> Vec<Call> {
             "3",
             "memory_classifier.run_task",
             run,
-            ("/error", json!("authority_generation_mismatch")),
-            whole(json!({"error": "authority_not_module", "message": SWITCHED_OFF_RUN})),
+            ("/transport_error", json!("authority_generation_mismatch")),
+            whole(json!({"transport_error": "authority_not_module", "message": SWITCHED_OFF_RUN})),
         ),
         call(
             "4",
             MAIN,
             json!({"name": "eidnara_memory", "arguments": {"action": "get", "memory_project": "another"}}),
-            ("/error", json!("facade_project_vocabulary_mismatch")),
+            (
+                "/transport_error",
+                json!("facade_project_vocabulary_mismatch"),
+            ),
             tool(SWITCHED_OFF_TOOL),
         ),
         call(
@@ -564,7 +576,7 @@ fn answered_without_the_store(records: &Records) -> Vec<Call> {
         main("12 list", "review.list", json!({}), ("/kind", json!("page")), disabled()),
         main("12 list malformed", "review.list", json!({"unknown": 1}), invalid_params(), disabled()),
         main("12 read", "review.read", identity, ("/terminal", json!("not_selected")), disabled()),
-        main("12 read malformed", "review.read", json!({}), invalid_params(), disabled()),
+        main("12 read malformed", "review.read", unknown, invalid_params(), disabled()),
         main("13", "review.use_outcome", json!({"object_id": "mem-a"}), ("/served_sessions", json!(1)),
             whole(json!({"kind": "counts", "object_id": "mem-a", "served_sessions": 0, "disputed_after_serve": 0}))),
         main("13 malformed", "review.use_outcome", json!({"object_id": ""}), invalid_params(), invalid_params()),
@@ -620,24 +632,97 @@ impl Open {
     }
 }
 
-/// Over the whole file each call reaches what it asks for. Over a file that turns memory off, and over an emptied one, on
-/// a route of either harness, each gives its own answer whichever stores are open, and again when it is repeated, and
-/// neither the Kernel's commit count nor the capture queue moves; a later write that turns memory on again changes no
-/// answer of the open route, and a kernel route's request for another project is refused as such. A call that asks
-/// nothing of the switch answers as over the whole file throughout.
-#[tokio::test]
-async fn a_route_whose_memory_is_off_hands_out_and_stores_nothing() {
+impl Records {
+    /// Both routes opened under `harness` over a file that holds `text`, and behind them one of the same session over that
+    /// file written whole again.
+    async fn with_memory_off(harness: &str, text: &str) -> Self {
+        let records = Self::seeded().await;
+        records.write_file(text);
+        records.bind(harness).await;
+        records.write_file(WHOLE);
+        records.bind_route(OTHER, harness).await;
+        records
+    }
+
+    /// Sends each call over routes whose memory is on and lists the answers that do not reach what the call asks for.
+    /// The Kernel's commit count moves by one, for the upload that row 9 finishes.
+    async fn reached(&self) -> Vec<String> {
+        let tip = self.kernel.tip().unwrap();
+        let mut wrong = Vec::new();
+        for call in answered_without_the_store(self) {
+            let answer = self.ask(call.route, call.request).await;
+            if answer.pointer(call.on.0) != Some(&call.on.1) {
+                wrong.push(format!("{}: {answer}", call.row));
+            }
+        }
+        assert_eq!(self.kernel.tip().unwrap(), tip + 1, "row 9 commits");
+        wrong
+    }
+
+    /// Sends each call twice over routes whose memory is off, behind a request of a kernel route for another project,
+    /// and lists the answers that are not the call's own.
+    async fn withheld(&self, open: Open) -> Vec<String> {
+        let mut wrong = Vec::new();
+        for call in answered_without_the_store(self) {
+            let method = call.request["method"].as_str().unwrap_or_default();
+            let kernel_routes = ["kernel.", "retrieval.", "review."];
+            if kernel_routes.iter().any(|name| method.starts_with(name)) {
+                let mut foreign = call.request.clone();
+                foreign["project_root"] = json!("/another-project");
+                let answer = self.ask(call.route, foreign).await;
+                if answer["state"]["reason"] != "project_mismatch" {
+                    wrong.push(format!("{} of another project: {answer}", call.row));
+                }
+            }
+            let unready = call.unready.filter(|_| open == Open::Neither);
+            let (member, stated) = unready.unwrap_or(call.off);
+            for _ in 0..2 {
+                let answer = self.ask(call.route, call.request.clone()).await;
+                if answer.pointer(member) != Some(&stated) {
+                    wrong.push(format!("{}: {answer}", call.row));
+                }
+            }
+        }
+        wrong
+    }
+
+    /// How often a connection of the Kernel's store was taken, by a reader's plain lock and under a budget.
+    fn readers(&self) -> (usize, usize) {
+        (
+            self.kernel.plain_reader_acquisitions_for_test(),
+            self.kernel.controlled_acquisitions_for_test(),
+        )
+    }
+
+    fn stored(&self) -> (i64, memory_store::memory_capture::CaptureQueueStatus) {
+        let queued = self
+            .store
+            .memory_capture_status(&capture_key(&self.project));
+        (self.kernel.tip().unwrap(), queued.unwrap())
+    }
+
+    async fn queued(&self, route: u16) -> Value {
+        self.ask(route, self.request("memory.capture.status", json!({})))
+            .await
+    }
+}
+
+/// The control of the table below: over the whole file each call reaches what it asks for, and together they read both
+/// stores, also where a route of the same session was opened later with memory off. The answers of the calls that ask
+/// nothing of the switch are returned for each set of open stores.
+async fn over_the_whole_file() -> Vec<Value> {
     let records = Records::seeded().await;
     records.write_file(WHOLE);
     records.bind("pi").await;
-    let mut wrong = Vec::new();
-    for call in answered_without_the_store(&records) {
-        let answer = records.ask(call.route, call.request).await;
-        if answer.pointer(call.on.0) != Some(&call.on.1) {
-            wrong.push(format!("{} over the whole file: {answer}", call.row));
-        }
-    }
+    records.write_file(OFF);
+    records.bind_route(OTHER, "pi").await;
+    assert_eq!(records.queued(OTHER).await["pending"], 0);
+    let readers = records.readers();
+    records.store.start_statement_work_ledger();
+    let wrong = records.reached().await;
     assert!(wrong.is_empty(), "{wrong:#?}");
+    assert_ne!(records.readers().1, readers.1);
+    assert!(!records.store.take_statement_work().is_empty());
     // The two decisions of row 6 are the ones an open store gives for an artifact and an owner that nobody wrote.
     let nobody = "0".repeat(64);
     for (destination, reason) in [("local", "wrong_scope"), ("remote", "unknown_sensitive")] {
@@ -655,69 +740,65 @@ async fn a_route_whose_memory_is_off_hands_out_and_stores_nothing() {
     let mut kept = Vec::new();
     for open in Open::ALL {
         open.set(&records);
+        let queued = records.queued(MAIN).await;
+        let closed = queued["transport_error"] == "store_unavailable";
+        assert_eq!(closed, open != Open::BothStores, "{queued}");
+        let object = json!({"object_id": "mem-a"});
+        let counted = records.ask(MAIN, records.request("review.use_outcome", object));
+        let unready = counted.await["state"]["kind"] == "unavailable";
+        assert_eq!(unready, open == Open::Neither);
         for request in left_as_they_are(&records) {
             kept.push(records.ask(MAIN, request).await);
         }
     }
+    kept
+}
 
+/// Over a file that turns memory off, and over an emptied one, on a route of either harness, each call gives its own
+/// answer whichever stores are open, and again when it is repeated. With both open none is read, and neither the
+/// Kernel's commit count nor the capture queue moves; the uploads, the classifier's requests and the receipts stand as
+/// they were, since routes opened with memory on then answer every call as in the control. The verdict is the route's
+/// own: it outlasts a later write of the file that turns memory on, and a route of the session opened behind that write
+/// has the other one. A call that asks nothing of the switch answers as over the whole file throughout.
+#[tokio::test]
+async fn a_route_whose_memory_is_off_hands_out_and_stores_nothing() {
+    let kept = over_the_whole_file().await;
+    let mut wrong = Vec::new();
     for (harness, text) in [("pi", OFF), ("pi", EMPTIED), ("cli", OFF), ("cli", EMPTIED)] {
-        let records = Records::seeded().await;
-        records.write_file(text);
-        records.bind(harness).await;
-        records.write_file(WHOLE);
-        let stored = || {
-            let queued = records
-                .store
-                .memory_capture_status(&capture_key(&records.project));
-            (records.kernel.tip().unwrap(), queued.unwrap())
-        };
-        let before = stored();
+        let records = Records::with_memory_off(harness, text).await;
         let mut kept = kept.iter();
         for open in Open::ALL {
             open.set(&records);
-            for call in answered_without_the_store(&records) {
-                let method = call.request["method"].as_str().unwrap_or_default();
-                if ["kernel.", "retrieval.", "review."]
-                    .iter()
-                    .any(|routes| method.starts_with(routes))
-                {
-                    let mut foreign = call.request.clone();
-                    foreign["project_root"] = json!("/another-project");
-                    let answer = records.ask(call.route, foreign).await;
-                    if answer["state"]["reason"] != "project_mismatch" {
-                        wrong.push(format!(
-                            "{} of another project over {text:?}, {harness}, {open:?}: {answer}",
-                            call.row
-                        ));
-                    }
+            let before = (open == Open::BothStores).then(|| (records.stored(), records.readers()));
+            records.store.start_statement_work_ledger();
+            let mut found = records.withheld(open).await;
+            let (readers, read) = (records.readers(), records.store.take_statement_work());
+            if let Some((stored, taken)) = before {
+                if readers != taken || !read.is_empty() {
+                    found.push(format!(
+                        "a store was read: {taken:?}, then {readers:?}, {read:?}"
+                    ));
                 }
-                let unready = call.unready.filter(|_| open == Open::Neither);
-                let (member, stated) = unready.unwrap_or(call.off);
-                for _ in 0..2 {
-                    let answer = records.ask(call.route, call.request.clone()).await;
-                    if answer.pointer(member) != Some(&stated) {
-                        let row = call.row;
-                        wrong.push(format!(
-                            "{row} over {text:?}, {harness}, {open:?}: {answer}"
-                        ));
-                    }
+                if records.stored() != stored {
+                    found.push(format!("stored {stored:?}, then {:?}", records.stored()));
                 }
+                assert_eq!(records.queued(OTHER).await["pending"], 1);
             }
             for request in left_as_they_are(&records) {
                 let answer = records.ask(MAIN, request.clone()).await;
                 if Some(&answer) != kept.next() {
-                    wrong.push(format!(
-                        "{request} over {text:?}, {harness}, {open:?}: {answer}"
-                    ));
+                    found.push(format!("{request}: {answer}"));
                 }
             }
+            let run = |row| format!("over {text:?}, {harness}, {open:?}: {row}");
+            wrong.extend(found.into_iter().map(run));
         }
-        if stored() != before {
-            wrong.push(format!(
-                "stored over {text:?}, {harness}: {before:?}, then {:?}",
-                stored()
-            ));
-        }
+
+        let records = Records::with_memory_off(harness, text).await;
+        records.withheld(Open::BothStores).await;
+        records.bind("pi").await;
+        let run = |row| format!("over {text:?}, {harness}, then with memory on: {row}");
+        wrong.extend(records.reached().await.into_iter().map(run));
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
 }

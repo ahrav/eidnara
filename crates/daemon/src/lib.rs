@@ -13408,6 +13408,7 @@ impl HandlerCore {
                     .to_string(),
             );
         }
+        // This tool needs nothing of the scope but its refusals.
         if let Err(outcome) = self
             .resolve_facade_scope(channel, Some(&args), "memories", false)
             .await

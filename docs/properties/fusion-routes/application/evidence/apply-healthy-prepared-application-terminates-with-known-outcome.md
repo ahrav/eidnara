@@ -30,7 +30,7 @@ None.
 
 ## What a test must construct
 
-A live daemon with limits installed.
+A live daemon with limits installed and a route whose memory is on.
 
 ## Investigation log
 

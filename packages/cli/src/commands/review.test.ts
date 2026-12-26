@@ -802,7 +802,7 @@ describe("review outcome", () => {
         ]);
         expect(recorded.requestOptions).toEqual([{ exactIntegers: true }]);
         expect(recorded.stdout.join("\n")).toContain("Unretired serves: 9007199254740992");
-        expect(recorded.stdout.join("\n")).toContain("Disputed after serve: 1");
+        expect(recorded.stdout.join("\n")).toMatch(/Disputed after serve: 1\n.* off .* 0\.$/);
         expect(recorded.closes).toBe(1);
 
         const json = harness({

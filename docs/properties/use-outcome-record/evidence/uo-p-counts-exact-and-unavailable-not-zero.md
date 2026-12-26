@@ -63,7 +63,8 @@ None.
 The tests above.
 
 Required faults and enabling state: A Kernel starting; one decision served to
-two sessions with one later dispute.
+two sessions with one later dispute; a served decision asked for on a route whose
+memory is off.
 
 ## Investigation log
 

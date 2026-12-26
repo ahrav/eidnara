@@ -776,16 +776,18 @@ an observational route; `review.use_outcome` answers an observational route the
 same counts
 Guarantee: `review.*` reads authorize by the connection bearer key and the
 route's project binding; the wire has no owner principal, and an observational
-`cli` route reads the same answers.
+`cli` route reads the same answers as another route under the same memory switch.
 Check: `always` - two routes bound to one project under one memory switch answer
-the same bytes for the same read, whatever their harness.
+the same bytes for the same `review.list`, `review.read` or `review.use_outcome`,
+whatever their harness; `review.candidates` asks for an equal
+`contradiction_candidates.enabled` as well.
 Fault/timing angle: none
 Required faults and enabling state: An observational route and an ordinary route
 bound to one project.
 Confidence: high -
 [evidence](evidence/uo-review-reads-authorize-by-bearer-and-project-binding-not-owner.md).
 `kernel_route_scope` (`crates/daemon/src/kernel_routes/mod.rs:441`);
-`bind_review` (`crates/daemon/src/memory_reviewer/wire.rs:203`);
+`bind_review` (`crates/daemon/src/memory_reviewer/wire.rs#bind_review`);
 `crates/daemon/src/lib.rs:280`.
 Existing check:
 `review_operations_are_disabled_without_module_authority_and_list_and_read_receipts_under_it`
@@ -1453,13 +1455,14 @@ counts per decision are exact unsigned integers at one Kernel snapshot; a
 Kernel that is not Ready answers its `unavailable` kernel state with no integer
 on the wire, which the CLI renders as `unavailable`. On a route whose memory is
 off the counts are 0, whatever the Kernel's state.
-Check: `always` - k unretired records of which j have a later dispute answer (k,
-j); an unready Kernel answers no integer; a route whose memory is off answers
-(0, 0) for a decision with a record; the client accepts 2^53 and refuses
+Check: `always` - on a route whose memory is on, k unretired records of which j
+have a later dispute answer (k, j), and an unready Kernel answers no integer; a
+route whose memory is off answers (0, 0) for a decision with a record; the client accepts 2^53 and refuses
 2^53 + 1.
 Fault/timing angle: none
 Required faults and enabling state: A Kernel starting; one decision served to
-two sessions with one later dispute.
+two sessions with one later dispute; a served decision asked for on a route whose
+memory is off.
 Confidence: high -
 [evidence](evidence/uo-p-counts-exact-and-unavailable-not-zero.md). one
 statement counts the by-decision rows at one snapshot (`served_counts_for`

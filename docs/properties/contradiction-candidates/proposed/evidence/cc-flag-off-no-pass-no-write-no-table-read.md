@@ -1,6 +1,7 @@
 # cc-flag-off-no-pass-no-write-no-table-read
 
-Verified at the #1168 branch tip (base `cda655423`).
+Verified at the #1168 branch tip (base `cda655423`). The lines cited in
+`contradiction_candidates/read.rs` were read again for #1810.
 
 ## Discovery trigger
 
