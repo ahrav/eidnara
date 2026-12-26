@@ -10,7 +10,7 @@ carry no descriptor or summary text.
 
 ## Evidence trail
 
-- `crates/daemon/src/contradiction_candidates/read.rs:209-223` binds the
+- `crates/daemon/src/contradiction_candidates/read.rs:209-219` binds the
   route through `management_binding` (the frozen flag) and `kernel_request`
   (scope first, then the strict body with `deny_unknown_fields`, `:30`).
 - `crates/daemon/src/contradiction_candidates/read.rs:132` `decision_is_live`
@@ -82,7 +82,7 @@ future tip; a superseded decision with rows; a second root. All in
 
 ### Q: Can a foreign root reach the body parser?
 
-- Sources examined: `crates/daemon/src/contradiction_candidates/read.rs:209-223`,
+- Sources examined: `crates/daemon/src/contradiction_candidates/read.rs:209-219`,
   `crates/daemon/src/candidate_pass_tests.rs:2159`.
 - Findings: `kernel_request` answers `project_mismatch` before parsing; a
   foreign root with an unknown field answers the scope refusal.
