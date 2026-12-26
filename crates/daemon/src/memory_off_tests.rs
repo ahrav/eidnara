@@ -225,6 +225,50 @@ async fn a_pass_that_carries_memory_off_composes_reads_and_hands_off_nothing() {
     }
 }
 
+/// One window under one render configuration, so the member alone moves m0: the first pass that carries `false` rebuilds
+/// it without the project's memory, a second rebuilds nothing, the first with no member brings the memory back, and a
+/// second keeps it.
+#[tokio::test]
+async fn a_member_that_turns_memory_off_and_none_behind_it_each_rebuild_m0_once() {
+    for harness in ["pi", "opencode"] {
+        let producer = Arc::new(ProducerState::default());
+        let (handler, store, _dir, project) =
+            handler_with_store_and_kernel(producer, default_test_config()).await;
+        let bound = binding_with_harness(project.to_str().unwrap(), harness, "ses");
+        handler.bind_route(test_route(7), bound);
+        seed_memories(
+            &handler.kernel.kernel_store().unwrap(),
+            &project,
+            &[("mem-a", "Rule a.")],
+        );
+        let window = [("a1b2c3d1", "user", "Run the suite.")];
+        let first = pass(&handler, native_turns(harness, &window, None)).await;
+        assert!(first.to_string().contains("Rule a."), "{harness}: {first}");
+        let epoch = json!("project_memory_epoch");
+        for (step, member, action, reason, holds) in [
+            ("the first `false`", Some(false), "HARD", &epoch, false),
+            (
+                "the second `false`",
+                Some(false),
+                "SOFT+",
+                &Value::Null,
+                false,
+            ),
+            ("no member", None, "HARD", &epoch, true),
+            ("no member again", None, "SOFT+", &Value::Null, true),
+        ] {
+            let answer = pass(&handler, native_turns(harness, &window, member)).await;
+            let case = format!("{harness}, {step}: {answer}");
+            assert_eq!(answer["action"], action, "{case}");
+            assert_eq!(&answer["materialize_reason"], reason, "{case}");
+            assert_eq!(answer.to_string().contains("Rule a."), holds, "{case}");
+            // The renderer had the switch itself, not only a pass with no read.
+            let composed = store.load("ses").unwrap().meta;
+            assert_eq!(composed.memory_disabled, !holds, "{case}");
+        }
+    }
+}
+
 /// On a route whose memory is off a pass takes no read of the store, with no member and with `memory_enabled` as
 /// `true` alike. `a_pass_that_carries_memory_off_composes_reads_and_hands_off_nothing` sees that read on a route whose
 /// memory is on.
