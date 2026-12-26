@@ -1414,12 +1414,12 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     /**
      * Ahead of a model call, pairs the new user entries and returns the start of their offer, so
      * that a run that never ends still has its typed text captured. The daemon extracts in the
-     * order of its queue, so the offer first holds what the next checkpoint would send of the
-     * entries up to the one the pairing last read: those behind the stored leaf, or from the
-     * branch's start where this process holds none. Where the branch no longer holds that leaf or
-     * that last entry, the offer is the new entries alone. The offer does not wait for
-     * the daemon; the run's end, a switch and the shutdown await it before they read the branch
-     * or close the session's routes, and the checkpoint's receipts then skip the same message.
+     * order of its queue, so the offer first holds what the daemon may not have taken: the entries
+     * behind the stored leaf, or from the branch's start where this process holds none, up to the
+     * one the pairing last read. Where the branch no longer holds that leaf or that last entry,
+     * the offer is the new entries alone. The offer does not wait for the daemon; the run's end, a
+     * switch and the shutdown await it before they read the branch or close the session's routes,
+     * and the checkpoint's receipts then skip the same message.
      */
     function prepareTypedOffer(sessionId: string, ctx: ExtensionContext): (() => void) | undefined {
         // The pairing moves this mark past the entries it pairs.
