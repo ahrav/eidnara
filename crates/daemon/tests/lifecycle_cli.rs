@@ -794,21 +794,18 @@ async fn full_dev_mode_lifecycle_roundtrip() {
         "the serve entry point sets the arena limit before it starts threads"
     );
     // The kernel's flag that turns huge pages off passes from a launcher to the daemon it starts.
-    #[cfg(target_os = "linux")]
-    {
-        let huge_pages = |process: &str| {
-            let status = std::fs::read_to_string(format!("/proc/{process}/status"))
-                .expect("the process's status");
-            let mut rows = status.lines().map(str::to_owned);
-            rows.find(|row| row.starts_with("THP_enabled:"))
-        };
-        let published = host_runtime::read_connection_file(&publication).expect("connection file");
-        assert_eq!(
-            huge_pages(&published.pid.to_string()),
-            huge_pages("self"),
-            "the launcher hands the daemon the huge-page setting it was started with"
-        );
-    }
+    let huge_pages = |process: &str| {
+        let status = std::fs::read_to_string(format!("/proc/{process}/status"));
+        let status = status.expect("the process's status");
+        let row = status.lines().find(|row| row.starts_with("THP_enabled:"));
+        row.expect("the row of the huge-page flag").to_owned()
+    };
+    let published = host_runtime::read_connection_file(&publication).expect("connection file");
+    assert_eq!(
+        huge_pages(&published.pid.to_string()),
+        huge_pages("self"),
+        "the launcher hands the daemon the huge-page setting it was started with"
+    );
     client.close().await.expect("client closes");
     // The daemon's store sits under the contract layout, at the file the direct-host development descriptor opens.
     let contract = release_contract();

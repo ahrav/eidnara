@@ -549,8 +549,8 @@ fn search_lifecycle(operation: &SearchOperation) -> i32 {
 /// `main`, and with it the gateway's few small allocations fault whole huge pages. The process id, the standard streams
 /// and the arguments stay. The binary runs by its path, since `/proc/self/exe` would name the process `exe`. The
 /// function returns where the variable is already set, by this function or by the host, and where the second run cannot
-/// start; the process then serves as it started. The variable turns huge pages off for the whole process and for each
-/// program it starts, so no command that starts a daemon may run under it.
+/// start; the process then serves as it started. Set to `0`, the variable turns huge pages off for the whole process and
+/// for each program it starts, so no command that starts a daemon may run under it.
 fn rerun_on_small_pages() {
     const ALLOW_HUGE_PAGES: &str = "MIMALLOC_ALLOW_THP";
     if !cfg!(target_os = "linux") || std::env::var_os(ALLOW_HUGE_PAGES).is_some() {
