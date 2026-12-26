@@ -1611,7 +1611,7 @@ fn format_call(name: &str, input: &Value, argument: impl FnOnce() -> Option<Stri
     let summary = if let Some(description) = input
         .get("description")
         .and_then(Value::as_str)
-        .filter(|v| !v.is_empty())
+        .filter(|v| !v.trim().is_empty())
     {
         format!("TC: {}", shown_text(description))
     } else if let Some(key_arg) = argument() {
@@ -4586,6 +4586,38 @@ mod digest_chunk_tests {
     /// The last six characters are the checksum of the 30 before them, so no part of it is a token to the scan.
     fn npm_token() -> String {
         ["npm_", "A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5", "0Zb5Hm"].concat()
+    }
+
+    #[test]
+    fn a_blank_description_or_argument_hides_no_command() {
+        for (input, shown) in [
+            (
+                json!({ "description": " \n", "command": "make" }),
+                "TC: bash(make)",
+            ),
+            (
+                json!({ "path": "", "pattern": " ", "cmd": "make" }),
+                "TC: bash(make)",
+            ),
+            (
+                json!({ "filePath": " ", "path": "a.rs", "command": "make" }),
+                "TC: bash(a.rs)",
+            ),
+            (
+                json!({ "path": "", "url": "https://example.com/a" }),
+                "TC: bash(https://example.com/a)",
+            ),
+            (
+                json!({ "description": "Build", "command": "make" }),
+                "TC: Build",
+            ),
+            (
+                json!({ "description": "", "path": "\t", "action": " " }),
+                "TC: bash",
+            ),
+        ] {
+            assert_eq!(format_answered_call("bash", &input), shown, "{input}");
+        }
     }
 
     /// One message of `count` shell calls with their results, and a request ahead of it.

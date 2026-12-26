@@ -189,11 +189,19 @@ pub(crate) enum DisplayArg<'v> {
     Symbol(&'v str),
 }
 
+/// The first value in the order of the keys that is a string and not blank.
 pub(crate) fn display_arg(input: &Value) -> Option<DisplayArg<'_>> {
-    first_string(input, DISPLAY_PATH_KEYS)
+    first_shown(input, DISPLAY_PATH_KEYS)
         .map(DisplayArg::Path)
-        .or_else(|| first_string(input, DISPLAY_TEXT_KEYS).map(DisplayArg::Text))
-        .or_else(|| first_string(input, DISPLAY_SYMBOL_KEYS).map(DisplayArg::Symbol))
+        .or_else(|| first_shown(input, DISPLAY_TEXT_KEYS).map(DisplayArg::Text))
+        .or_else(|| first_shown(input, DISPLAY_SYMBOL_KEYS).map(DisplayArg::Symbol))
+}
+
+/// [`first_string`] without the blank ones, which would hide a value that a summary can show.
+fn first_shown<'v>(input: &'v Value, keys: &[&str]) -> Option<&'v str> {
+    keys.iter()
+        .filter_map(|key| input.get(*key)?.as_str())
+        .find(|text| !text.trim().is_empty())
 }
 
 pub fn diff_keys() -> &'static [&'static str] {
@@ -247,10 +255,7 @@ const COMMAND_KEY: &str = "command";
 /// strings is the arguments of one program and no command line, so a call
 /// that carries one alone carries no command line.
 pub(crate) fn command_line(input: &Value) -> Option<&str> {
-    [COMMAND_KEY, "cmd"]
-        .into_iter()
-        .filter_map(|name| input.get(name)?.as_str())
-        .find(|text| !text.trim().is_empty())
+    first_shown(input, &[COMMAND_KEY, "cmd"])
 }
 
 /// The address of the page a tool call fetches.

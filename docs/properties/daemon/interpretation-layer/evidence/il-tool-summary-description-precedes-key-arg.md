@@ -10,7 +10,7 @@ are golden-visible and `display_arg` had to reproduce them.
 ## Evidence trail
 
 - `format_tool_summary` (`crates/daemon/src/history_summarizer_chunk.rs:1326-1338`):
-  a non-empty string `description` renders `TC: {description}`; otherwise
+  a string `description` that is not blank renders `TC: {description}`; otherwise
   `extract_key_arg` renders `TC: {name}({key_arg})`; otherwise `TC: {name}`;
   then `normalize_text`.
 - `extract_key_arg` (`crates/daemon/src/chunk_text.rs:122-127`) uses
