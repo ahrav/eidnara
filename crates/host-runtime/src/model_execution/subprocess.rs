@@ -3715,9 +3715,9 @@ mod tests {
             release
         }
 
-        fn take_every_slot(runtime: &Runtime) -> tokio::sync::SemaphorePermit<'static> {
-            let every = blocking_slots().acquire_many(BLOCKING_SLOTS as u32);
-            runtime.block_on(every).expect("the slots are open")
+        fn take_every_slot() -> tokio::sync::SemaphorePermit<'static> {
+            let every = blocking_slots().try_acquire_many(BLOCKING_SLOTS as u32);
+            every.expect("every slot is free")
         }
 
         /// The run ends within 10 s, so a case with no bound of its own fails in seconds.
@@ -3747,8 +3747,9 @@ mod tests {
         }
 
         fn assert_exits(run: io::Result<SubprocessResult>) {
-            let end = run.expect("the run starts").end;
-            assert_eq!(end, SubprocessEnd::Exited(0));
+            let result = run.expect("the run starts");
+            assert_eq!(result.end, SubprocessEnd::Exited(0));
+            assert!(!result.record_retained);
         }
 
         /// The run failed with the class a caller can retry, and its process group is settled.
@@ -3795,7 +3796,7 @@ mod tests {
         #[test]
         fn every_slot_taken() {
             in_a_child_of("every_slot_taken", |runtime, data| {
-                let slots = take_every_slot(runtime);
+                let slots = take_every_slot();
                 assert_the_deadline_ends_the_handshake(runtime, data, || drop(slots));
             });
         }
@@ -3816,7 +3817,7 @@ mod tests {
                 let cancel = CancellationToken::new();
                 // This run starts the spawner thread ahead of the lowered limit.
                 assert_exits(runtime.block_on(run_true(data, LONG, &cancel)));
-                let _slots = take_every_slot(runtime);
+                let _slots = take_every_slot();
                 let short = Rlimit {
                     current: Some(1),
                     maximum: getrlimit(Resource::Nproc).maximum,
@@ -3841,7 +3842,7 @@ mod tests {
         #[test]
         fn a_run_cancelled_ahead_of_its_registrar() {
             in_a_child_of("a_run_cancelled_ahead_of_its_registrar", |runtime, data| {
-                let slots = take_every_slot(runtime);
+                let slots = take_every_slot();
                 assert_a_cancelled_run_leaves_no_child(runtime, data);
                 drop(slots);
                 let _release = take_the_pool(runtime);
@@ -3872,7 +3873,7 @@ mod tests {
         #[test]
         fn a_late_fork_behind_the_deadline() {
             in_a_child_of("a_late_fork_behind_the_deadline", |runtime, data| {
-                let _slots = take_every_slot(runtime);
+                let _slots = take_every_slot();
                 let spare = |count: usize| {
                     let open = |_| fs::File::open("/dev/null").expect("a descriptor");
                     (0..count).map(open).collect::<Vec<_>>()
