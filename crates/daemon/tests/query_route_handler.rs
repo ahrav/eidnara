@@ -1218,9 +1218,12 @@ async fn a_search_answers_its_other_lanes_where_the_embedding_call_outlives_its_
         })
         .collect();
     assert!(
-        answers
-            .iter()
-            .all(|answer| answer.contains("kind \"fused\"") && !answer.contains("entries 0")),
+        searches.iter().all(|(_, answer, ..)| {
+            answer["kind"] == "fused"
+                && answer["entries"]
+                    .as_array()
+                    .is_some_and(|entries| !entries.is_empty())
+        }),
         "each search answers the stored memory: {answers:#?}"
     );
     for (waited, answer, beside, after) in &searches {
