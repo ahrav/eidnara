@@ -49,8 +49,8 @@ else: `unsupported_filesystem` (`crates/daemon/src/bin/eidnara-host.rs:158`),
 `publication_stale` (`eidnara-host.rs:170`), `publication_missing` (`:171`),
 `unsupported_proof_version` (`crates/daemon/src/bin/eidnara-host.rs:175`), `incompatible_control` (`:176`),
 `incompatible_module` (`crates/daemon/src/bin/eidnara-host.rs:178`), `incompatible_epochs` (`:179`),
-`local_embeddings_starting` (`crates/daemon/src/bin/eidnara-host.rs:183`), and
-`local_embeddings_degraded` (`:187`).
+`local_embeddings_starting` (`crates/daemon/src/bin/eidnara-host.rs:188`), and
+`local_embeddings_degraded` (`:192`).
 
 The list held 31 entries at that survey and holds 37 today. The six that came
 later were surveyed on their own, by name. `connections_full` comes from
