@@ -1097,6 +1097,7 @@ fn windowed_redaction_agrees_with_the_redaction_of_a_line_alone_at_every_window_
         }
         let size = line.len();
         for edge in [
+            window - CUT_MARGIN_BYTES,
             window - EDGE_MARGIN_BYTES,
             window,
             window - WINDOW_OVERLAP_BYTES,
@@ -1117,7 +1118,7 @@ fn windowed_redaction_agrees_with_the_redaction_of_a_line_alone_at_every_window_
             ] {
                 let (text, start) = text_with_line_at(offset, line, window + window / 2);
                 let (second_start, _) = scan_windows(&text).nth(1).unwrap();
-                if start + size > window - EDGE_MARGIN_BYTES {
+                if start + size > window - CUT_MARGIN_BYTES {
                     left_to_second += 1;
                 } else if start < second_start + EDGE_MARGIN_BYTES {
                     kept_by_first += 1;
@@ -1162,6 +1163,38 @@ fn a_quoted_word_cut_by_a_window_end_is_replaced_whole_or_refused() {
             RedactionErrorKind::MatchLimit
         );
         assert_ne!(detect_windowed_durable_text(&text), Ok(false));
+    }
+}
+
+#[test]
+fn a_quoted_word_that_stays_is_left_where_a_window_end_hides_its_closing_quote() {
+    let window = MAX_REDACTABLE_BYTES;
+    let words = "two ".repeat(8 * 1024 - 32);
+    let chosen = chosen();
+    let mid_line = generated(1, 12, &[UPPER, LOWER, DIGITS]);
+    for (lead, word) in [
+        ("token: ", format!("'{mid_line} {words}\" '")),
+        ("deploy --password ", format!("'{chosen} {words}example'")),
+    ] {
+        let line = format!("{lead}{word} and more");
+        assert_exact(&line);
+        for cut_into_word in [18 * 1024, 24 * 1024, 32 * 1024 - 128] {
+            let (text, start) =
+                text_with_line_at(window - lead.len() - cut_into_word, &line, 2 * window);
+            assert!(start + line.len() > window);
+            let windowed = redact_windowed_durable_text(&text, usize::MAX).unwrap();
+            assert_eq!(windowed.detections, [], "{lead:?} at {cut_into_word}");
+            assert_eq!(detect_windowed_durable_text(&text), Ok(false));
+            // Version 11 read no field's value here and kept the mark on the option's first word.
+            let mut earlier = String::new();
+            write_earlier_windowed_durable_text(&text, usize::MAX, |piece| earlier.push_str(piece))
+                .unwrap();
+            assert_eq!(
+                earlier,
+                text.replacen(&format!("'{chosen}"), PASSWORD, 1),
+                "{lead:?} at {cut_into_word}"
+            );
+        }
     }
 }
 

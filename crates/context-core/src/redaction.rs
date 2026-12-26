@@ -280,7 +280,8 @@ impl Redactor {
 ///
 /// Each absolute byte position is claimed by exactly one window, so a finding
 /// that two windows both see whole is reported once. Findings within
-/// [`EDGE_MARGIN_BYTES`] of an artificial edge are left to the neighbouring window.
+/// [`EDGE_MARGIN_BYTES`] behind an artificial start, or within [`CUT_MARGIN_BYTES`] ahead of an
+/// artificial end, are left to the neighbouring window.
 struct WindowScan<'a> {
     redactor: &'a Redactor,
     /// Scans as the build before this one did.
@@ -306,17 +307,17 @@ impl<'a> WindowScan<'a> {
         is_last: bool,
     ) -> Result<Vec<Finding>, RedactionError> {
         let scanner = &self.redactor.scanner;
-        let mut report = if self.earlier {
-            scanner.scan_earlier(window)?
+        let (mut report, end_margin) = if self.earlier {
+            (scanner.scan_earlier(window)?, EDGE_MARGIN_BYTES)
         } else {
-            scanner.scan(window)?
+            (scanner.scan(window)?, CUT_MARGIN_BYTES)
         };
         refuse_a_cut_short(&report)?;
         let keep_from_rel = if start == 0 { 0 } else { EDGE_MARGIN_BYTES };
         let keep_to_rel = if is_last {
             window.len()
         } else {
-            window.len().saturating_sub(EDGE_MARGIN_BYTES)
+            window.len().saturating_sub(end_margin)
         };
         let claimed_to_rel = self.claimed_to.saturating_sub(start);
         report.findings.retain(|finding| {
@@ -409,9 +410,17 @@ const _: () = assert!(WINDOW_OVERLAP_BYTES * 2 <= MAX_REDACTABLE_BYTES);
 pub const EDGE_MARGIN_BYTES: usize =
     secret_scanner::MAX_RULE_RADIUS + secret_scanner::MAX_LOCAL_CONTEXT_BYTES;
 
-// A deferred finding lies within `MAX_MATCH_BYTES + EDGE_MARGIN_BYTES` of the shared edge.
-const _: () =
-    assert!(secret_scanner::MAX_MATCH_BYTES + 2 * EDGE_MARGIN_BYTES <= WINDOW_OVERLAP_BYTES);
+/// The same ahead of an artificial end. A quote that is still open there gives a shorter word, and one
+/// that is open for more than the match limit ends the scan, so only a word this near the end is in
+/// doubt. The scan of version 11 keeps the narrower margin that it had.
+const CUT_MARGIN_BYTES: usize =
+    secret_scanner::MAX_MATCH_BYTES + secret_scanner::MAX_LOCAL_CONTEXT_BYTES;
+
+// A deferred finding lies within `MAX_MATCH_BYTES + CUT_MARGIN_BYTES` of the shared edge.
+const _: () = assert!(EDGE_MARGIN_BYTES <= CUT_MARGIN_BYTES);
+const _: () = assert!(
+    secret_scanner::MAX_MATCH_BYTES + CUT_MARGIN_BYTES + EDGE_MARGIN_BYTES <= WINDOW_OVERLAP_BYTES
+);
 const _: () = assert!(EDGE_MARGIN_BYTES < MIN_WINDOW_ADVANCE_BYTES);
 
 /// Yields `[start, end)` windows of at most `MAX_REDACTABLE_BYTES` whose starts fall on line boundaries and whose consecutive members share at least `WINDOW_OVERLAP_BYTES`.
