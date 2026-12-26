@@ -6103,7 +6103,10 @@ pub(crate) fn is_approved(row: &kernel::ServedRow) -> bool {
 /// appends lines to the summary. A quotation stored under `Relayed text: `
 /// counts as one stored under `User stated: ` ([`quotes_a_user_message`]). The
 /// text opens with the quotation as well: it can show a value that the record
-/// masks, and a request with another value there is another one.
+/// masks, and a request with another value there is another one. The text is
+/// served masked once more than it was stored, and the scanner can mask a
+/// masked text to another one, so the quotation is held against it masked once
+/// and twice.
 fn holds_user_quotation(held: &kernel::DecisionRow, quote: &str) -> bool {
     let (text, said) = (
         served(unattributed(&held.payload.summary)),
@@ -6111,7 +6114,7 @@ fn holds_user_quotation(held: &kernel::DecisionRow, quote: &str) -> bool {
     );
     quotes_a_user_message(&held.payload.summary)
         && (capture_source(held).quote).is_some_and(|stored| is_same_member(&stored, quote))
-        && text.trim_start().starts_with(&*said)
+        && (text.trim_start().starts_with(&*said) || text.trim_start().starts_with(&*served(&said)))
 }
 
 fn is_checked_statement(memory: &CapturedMemory) -> bool {
@@ -20179,6 +20182,18 @@ mod tests {
                 assert!(written.is_some(), "{other:?} beside {said:?}");
             }
         }
+
+        // The scanner masks the masked form of this request once more, to another text, and the row's text is served
+        // in that form. The store can have masked the request that is said again. Another word makes another request.
+        let masks_anew = format!("Run it with --token \t password={}", made_value());
+        let first = writes_a_row(&records, request(&masks_anew, None)).unwrap();
+        let queued = "Run it with --token \t password=<REDACTED:password>";
+        for said in [masks_anew.as_str(), queued] {
+            let again = writes_a_row(&records, request(said, Some(&first)));
+            assert_eq!(again, None, "{said:?}");
+        }
+        let other = masks_anew.replace("Run it", "Run it now");
+        assert!(writes_a_row(&records, request(&other, Some(&first))).is_some());
 
         // An earlier build stored a typed pair in clear, and a rationale that is no object quotes nothing.
         let pair = format!(r#"Send {{"api_key": "{}"}} to staging."#, made_value());
