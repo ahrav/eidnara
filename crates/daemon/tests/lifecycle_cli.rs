@@ -4371,6 +4371,28 @@ fn a_usage_error_exits_2_where_standard_error_refuses_its_text() {
     );
 }
 
+/// The same where standard error is a pipe whose reader has gone, the other refusal that takes a command's line: the
+/// write fails there with `EPIPE`, where `/dev/full` fails it with `ENOSPC`. A command that drops a full device's
+/// refusal alone and panics on any other exits 101 here.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_usage_error_exits_2_where_standard_error_has_lost_its_reader() {
+    let root = tempfile::tempdir().expect("root");
+    let (reader, writer) = std::io::pipe().expect("a pipe");
+    drop(reader);
+    let out = host_command(root.path(), &["bogus"])
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(writer)
+        .output()
+        .expect("eidnara-host runs");
+    assert_eq!(
+        (out.status.code(), &*String::from_utf8_lossy(&out.stdout)),
+        (Some(2), ""),
+        "a usage error on a standard error with no reader"
+    );
+}
+
 /// An outside seat's probe (h94, attack, hardening): a `start` whose spawn fails answers its result line and
 /// exits 1 where standard error refuses the line that names the cause, as it does where standard error takes it
 /// (`spawn_failures_name_their_cause_on_stderr`). A command that writes the cause with `eprintln!`, ahead of the
