@@ -65,7 +65,7 @@ fn write_row(store: &SqliteStore, key: &str) {
         .with_conn_fenced(|tx| {
             tx.execute(
                 "INSERT INTO kv VALUES (?1, ?2)",
-                rusqlite::params![key, "x".repeat(3000)],
+                rusqlite::params![key, value(key)],
             )
         })
         .expect("a write");
@@ -87,10 +87,14 @@ fn a_process_finds_an_unsynced_directory_and_writes_a_row() {
     power_cut::acknowledge("closed");
 }
 
-fn keys(store: &SqliteStore) -> Result<Vec<String>, StoreError> {
+fn value(key: &str) -> String {
+    key.repeat(3000 / key.len())
+}
+
+fn rows(store: &SqliteStore) -> Result<Vec<(String, String)>, StoreError> {
     store.with_conn(|conn| {
-        conn.prepare("SELECT k FROM kv")?
-            .query_map([], |row| row.get(0))?
+        conn.prepare("SELECT k, v FROM kv")?
+            .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
             .collect()
     })
 }
@@ -102,10 +106,10 @@ fn faults_behind_the_cut(directory: &Path, acknowledged: &str) -> Vec<String> {
         Ok(store) => store,
         Err(error) => return vec![format!("REFUSED open: {error}")],
     };
-    match keys(&store) {
+    match rows(&store) {
         Ok(held) => {
             for (key, _) in power_cut::answered(acknowledged, "row") {
-                if !held.iter().any(|held| held == key) {
+                if !held.contains(&(key.to_owned(), value(key))) {
                     faults.push(format!("LOST row {key}"));
                 }
             }
@@ -122,8 +126,8 @@ fn faults_behind_the_cut(directory: &Path, acknowledged: &str) -> Vec<String> {
         faults.push(format!("REFUSED write: {error}"));
     }
     drop(store);
-    match open_sqlite(&descriptor(directory), BASELINE).and_then(|store| keys(&store)) {
-        Ok(held) if held.iter().any(|held| held == "behind-the-cut") => {}
+    match open_sqlite(&descriptor(directory), BASELINE).and_then(|store| rows(&store)) {
+        Ok(held) if held.contains(&("behind-the-cut".to_owned(), "x".to_owned())) => {}
         Ok(_) => faults.push("LOST row written behind the cut".to_owned()),
         Err(error) => faults.push(format!("REFUSED second open: {error}")),
     }

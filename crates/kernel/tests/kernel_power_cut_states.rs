@@ -7,7 +7,7 @@
 //! The first run is a first open that makes the store's root and the directory above it, the domain, two artifacts with a commit behind each, and a close; then the same
 //! on the root it left, and a purge of the first artifact. Behind each state the check role opens the root and
 //! answers what the store fails to do: open; serve an artifact or hold a commit that the run had been answered
-//! before the cut; leave no bytes of an artifact whose purge the run had been answered; serve the bytes of every
+//! before the cut; leave no line of an artifact whose purge the run had been answered; serve the bytes of every
 //! artifact its live rows name; take a commit and an artifact; hold that commit; and open again.
 //!
 //! The second run finds its root made and not synced, as an opener that ended between the two leaves it, and takes
@@ -34,7 +34,8 @@ const FOUND_ROOT_RUN_ROLE: &str = "a_process_finds_an_unsynced_root_and_takes_a_
 const FOUND_ROOT_CHECK_ROLE: &str = "a_process_opens_the_found_root_behind_a_cut";
 
 /// The states of the first run are those behind every `EVERY`-th operation, so that the test takes the required lane
-/// about a third of its whole time. `EIDNARA_TEST_POWER_CUT_EVERY=1` checks them all.
+/// about a third of its whole time. `EIDNARA_TEST_POWER_CUT_EVERY=1` under `cargo test` checks them all, since nextest
+/// ends this file's tests at the bound of `.config/nextest.toml`.
 const EVERY: usize = 3;
 
 /// The root of the first run stands two levels below the harness's directory, so its first open makes two
@@ -175,29 +176,30 @@ fn handle(digest: &str, evidence_id: &str) -> ArtifactHandle {
 }
 
 /// The files under `directory` that hold `needle`, by their paths below it.
-fn files_holding(directory: &Path, needle: &[u8], found: &mut Vec<String>) {
-    let Ok(entries) = std::fs::read_dir(directory) else {
-        return;
-    };
-    for entry in entries.flatten() {
-        let path = entry.path();
-        if path.is_dir() {
-            files_holding(&path, needle, found);
-        } else if std::fs::read(&path)
-            .is_ok_and(|bytes| bytes.windows(needle.len()).any(|window| window == needle))
+fn files_holding(directory: &Path, needle: &[u8], found: &mut Vec<String>) -> std::io::Result<()> {
+    for entry in std::fs::read_dir(directory)? {
+        let entry = entry?;
+        if entry.file_type()?.is_dir() {
+            files_holding(&entry.path(), needle, found)?;
+        } else if std::fs::read(entry.path())?
+            .windows(needle.len())
+            .any(|window| window == needle)
         {
             found.push(entry.file_name().to_string_lossy().into_owned());
         }
     }
+    Ok(())
 }
 
-/// The files below the root's artifacts that hold a line of the artifact `evidence_id`.
-fn bytes_of(root: &Path, evidence_id: &str) -> Vec<String> {
+/// The files below the root's artifacts that hold the start of any line of the artifact `evidence_id`.
+fn bytes_of(root: &Path, evidence_id: &str) -> std::io::Result<Vec<String>> {
     let key = evidence_id.strip_prefix("evidence-").unwrap_or(evidence_id);
-    let line = format!("{key}: line 7 of a recorded artifact\n");
-    let mut found = Vec::new();
-    files_holding(&root.join("artifacts"), line.as_bytes(), &mut found);
-    found
+    let line = format!("{key}: line ");
+    let (artifacts, mut found) = (root.join("artifacts"), Vec::new());
+    if artifacts.try_exists()? {
+        files_holding(&artifacts, line.as_bytes(), &mut found)?;
+    }
+    Ok(found)
 }
 
 /// The commits of this test's producer as `(commit_seq, operation_key)`, and the artifacts that live rows name.
@@ -229,7 +231,9 @@ fn faults_behind_the_cut(root: &Path, acknowledged: &str) -> Vec<String> {
     // A purge the run was answered leaves none of the artifact's bytes, before the next open and behind it.
     let kept = |faults: &mut Vec<String>, when: &str| {
         for (_, evidence_id) in answered(acknowledged, "purged") {
-            for name in bytes_of(root, evidence_id) {
+            let found = bytes_of(root, evidence_id);
+            let found = found.unwrap_or_else(|error| vec![format!("a file not read: {error}")]);
+            for name in found {
                 faults.push(format!(
                     "KEPT bytes of the purged {evidence_id} {when}, in {name}"
                 ));
@@ -255,7 +259,7 @@ fn faults_behind_the_cut(root: &Path, acknowledged: &str) -> Vec<String> {
     // The search above sees an artifact's bytes where they stand, so that finding none of a purged one says something.
     if let Some((_, evidence_id)) =
         answered(acknowledged, "artifact").find(|(digest, _)| !purging.contains(digest))
-        && bytes_of(root, evidence_id).is_empty()
+        && !bytes_of(root, evidence_id).is_ok_and(|found| !found.is_empty())
     {
         faults.push(format!("UNSEEN bytes of {evidence_id}"));
     }
@@ -290,9 +294,7 @@ fn faults_behind_the_cut(root: &Path, acknowledged: &str) -> Vec<String> {
         }
     };
     for (digest, evidence_id) in &named {
-        if !purging.contains(&digest.as_str())
-            && let Err(error) = store.read_artifact(&handle(digest, evidence_id))
-        {
+        if let Err(error) = store.read_artifact(&handle(digest, evidence_id)) {
             faults.push(format!("NAMED artifact {evidence_id} unserved: {error}"));
         }
     }
@@ -310,7 +312,9 @@ fn faults_behind_the_cut(root: &Path, acknowledged: &str) -> Vec<String> {
     }
     drop(store);
     match (taken, rows(root)) {
-        (Ok(taken), Ok((commits, _))) if !commits.iter().any(|(held, _)| *held == taken) => {
+        (Ok(taken), Ok((commits, _)))
+            if !commits.contains(&(taken, "behind-the-cut".to_owned())) =>
+        {
             faults.push("LOST commit taken behind the cut".to_owned());
         }
         (_, Err(error)) => faults.push(format!("UNREAD rows behind a commit: {error}")),
