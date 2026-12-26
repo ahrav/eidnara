@@ -88,8 +88,8 @@ pub struct Site {
     _daemon: Box<dyn Any>,
     root: PathBuf,
     connection_file: PathBuf,
-    client: Client,
-    scratch: tempfile::TempDir,
+    pub client: Client,
+    pub scratch: tempfile::TempDir,
 }
 
 impl Site {

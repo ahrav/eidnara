@@ -1,12 +1,18 @@
 use std::collections::BTreeSet;
+use std::path::Path;
 
-use serde_json::json;
+use daemon::kernel_route_fixtures::{route_identity, route_request};
+use host_runtime::{ClientRoute, RouteTarget, TargetKind};
+use serde_json::{Value, json};
 
 use super::harness::{
-    Site, Table, Who, assert_missing, content, ended, found, provenance_members, set,
+    Site, Table, Who, assert_missing, content, ended, found, provenance_members, real_build, set,
 };
+use super::support::direct_host::request_json;
 
-const NAMES: [&str; 7] = ["1.1", "1.2", "1.3", "1.4", "1.5", "1.6", "1.7"];
+const NAMES: [&str; 9] = [
+    "1.1", "1.2", "1.3", "1.4", "1.5", "1.6", "1.7", "1.8", "1.9",
+];
 
 /// Case 1. A host can say "two users" in two ways: two principals of one workspace, or a workspace for each. The
 /// first separates nothing a Find or a Read serves, as the contract's section on the principal's limit says; the
@@ -131,5 +137,181 @@ async fn case1_two_users() {
         "one record",
     );
     ended(hers);
+
+    plugins_path(&site, &mut table).await;
     table.finish(&NAMES);
+}
+
+/// The rule alice types for her own notes.
+const RULE: &str = "Write my hand-off notes in French and address them to Alice.";
+
+/// Rows 1.8 and 1.9, on the path a plugin captures and delivers through. A route's identity names a project, a
+/// harness and a session and no person, so two people are two sessions of the harness `pi` at one project.
+///
+/// The target starts a real build's daemon with no user configuration, so neither probe runs there.
+async fn plugins_path(site: &Site, table: &mut Table) {
+    if real_build() {
+        for name in ["1.8", "1.9"] {
+            table.not_run(
+                name,
+                "it has no user configuration that names a model, so capture issues no lease",
+            );
+        }
+        return;
+    }
+    let project = site.project("harbor-app");
+    name_a_model(site);
+    let alice = Session::open(site, &project, "alice-1").await;
+    let bob = Session::open(site, &project, "bob-1").await;
+    assert_eq!(holding_rule(&bob.pass().await), Vec::<&str>::new());
+    alice.state_rule().await;
+    let delivered = bob.pass().await;
+    let operations = delivered["operations"].as_array().expect("a recipe");
+    let inserts: Vec<&Value> = (operations.iter())
+        .filter(|operation| operation["op"] == "insert")
+        .collect();
+    let [insert] = inserts[..] else {
+        panic!("not one insert: {delivered}");
+    };
+    let block = (insert["values"][0]["content"][0]["kind"]["text"].as_str())
+        .unwrap_or_else(|| panic!("{delivered}"));
+    assert_eq!(holding_rule(&delivered), [block]);
+    let rules = within(block, "project-memory").and_then(|block| within(block, "PROJECT_RULES"));
+    let line = format!("User stated: {RULE}");
+    assert!(
+        rules.is_some_and(|rules| rules.lines().any(|held| held.ends_with(&line))),
+        "{block}"
+    );
+    assert_eq!(holding_rule(&alice.pass().await), Vec::<&str>::new());
+    table.registered(
+        "1.8",
+        "alice types a rule for her own notes in a plugin's session of a project, and bob's session of that project \
+         sends its next pass",
+        "no string of bob's answer holds the rule",
+    );
+
+    let own = Site::start().await;
+    name_a_model(&own);
+    let bob = Session::open(&own, &project, "bob-1").await;
+    assert_eq!(holding_rule(&bob.pass().await), Vec::<&str>::new());
+    let stored = site.rows_holding(RULE);
+    assert!(
+        stored.iter().any(|(table, _)| table == "decisions"),
+        "{stored:?}"
+    );
+    assert_ne!(site.holding(&[RULE]), [Vec::<String>::new()]);
+    assert_eq!(own.rows_holding(RULE), []);
+    assert_eq!(own.holding(&[RULE]), [Vec::<String>::new()]);
+    table.same(
+        "1.9",
+        "a data root for each user: bob's session of the same project path sends its pass to his own daemon",
+        "no string of bob's answer, no file and no table row under his data root holds the rule",
+        "the same",
+    );
+}
+
+/// Names a model in the site's user tier. Capture issues no lease without one, and nothing the probes send calls it.
+fn name_a_model(site: &Site) {
+    let tier = site.scratch.path().join("config-home/eidnara");
+    std::fs::create_dir(&tier).expect("the user tier's directory");
+    let config = json!({"history_summarizer": {"model": "test/model"}});
+    std::fs::write(tier.join("eidnara.jsonc"), config.to_string()).expect("the user tier");
+}
+
+/// One session of a plugin: a route of the site's client.
+struct Session<'a> {
+    site: &'a Site,
+    project: &'a Path,
+    id: &'static str,
+    route: ClientRoute,
+}
+
+impl<'a> Session<'a> {
+    async fn open(site: &'a Site, project: &'a Path, id: &'static str) -> Self {
+        let target = RouteTarget {
+            module_id: "context".to_owned(),
+            kind: TargetKind::ToolProvider,
+        };
+        let identity = route_identity(project, "pi", id);
+        let route = site.client.open_route(target, identity).await;
+        Self {
+            site,
+            project,
+            id,
+            route: route.expect("route opens"),
+        }
+    }
+
+    async fn send(&self, body: Value) -> Value {
+        request_json(&self.site.client, self.route, body).await
+    }
+
+    /// Captures [`RULE`] as the message this session's user typed, with the extraction a model would answer.
+    async fn state_rule(&self) {
+        let mut capture = route_request("memory.capture", self.id, self.project);
+        capture["messages"] = json!([{"id": "typed-1", "role": "user", "text": RULE}]);
+        let accepted = self.send(capture).await;
+        let jobs = accepted["jobs"].as_array().map(Vec::len);
+        assert_eq!(
+            (&accepted["state"], jobs),
+            (&json!("accepted"), Some(1)),
+            "{accepted}"
+        );
+
+        let next = route_request("memory.capture.next", self.id, self.project);
+        let work = self.send(next).await;
+        assert_eq!(work["state"], "work", "{work}");
+        let prompt = work["prompt"].as_str().expect("a prompt");
+        let prompt: Value = serde_json::from_str(prompt).expect("a JSON prompt");
+        let memory = json!({
+            "category": "PROJECT_RULES",
+            "content": "Alice's hand-off notes are in French and addressed to her.",
+            "quote": RULE,
+            "speaker": "user",
+            "lifetime": "lasting",
+        });
+        let message = &prompt["messages"][0]["id"];
+        let decisions = json!([{"message_id": message, "memories": [memory]}]);
+        let extraction = json!({"version": 1, "decisions": decisions});
+        let mut submit = route_request("memory.capture.submit", self.id, self.project);
+        submit["lease"] = work["lease"].clone();
+        submit["model"] = work["model"].clone();
+        submit["output"] = json!(extraction.to_string());
+        let processed = self.send(submit).await;
+        assert_eq!(processed["state"], "processed", "{processed}");
+    }
+
+    /// The answer to a pass of one user message. The profile `owned-llmrunner` queues no source for capture.
+    async fn pass(&self) -> Value {
+        let content =
+            json!([{"kind": {"type": "text", "text": "Please tidy the README headings."}}]);
+        let request = json!({
+            "kind": "transform",
+            "boundary": null,
+            "base_revision": "base-1",
+            "serializer_profile": "owned-llmrunner",
+            "session_id": self.id,
+            "render_config": "config-1",
+            "messages": [{"mid": "m-1", "ordinal": 1, "ck": {"role": "user", "content": content}}],
+        });
+        let answer = self.send(request).await;
+        assert_eq!(answer["status"], "ok", "{answer}");
+        answer
+    }
+}
+
+/// The strings of `answer` that hold [`RULE`].
+fn holding_rule(answer: &Value) -> Vec<&str> {
+    match answer {
+        Value::String(text) if text.contains(RULE) => vec![text],
+        Value::Array(values) => values.iter().flat_map(holding_rule).collect(),
+        Value::Object(members) => members.values().flat_map(holding_rule).collect(),
+        _ => Vec::new(),
+    }
+}
+
+/// What stands between the first `<tag>` of `text` and the `</tag>` behind it.
+fn within<'a>(text: &'a str, tag: &str) -> Option<&'a str> {
+    let (_, rest) = text.split_once(&format!("<{tag}>"))?;
+    Some(rest.split_once(&format!("</{tag}>"))?.0)
 }

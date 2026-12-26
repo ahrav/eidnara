@@ -13,7 +13,8 @@
 //!
 //! A probe is one named row of its case's test. It asserts the answer the build gives today, so a changed answer
 //! fails there, and it reports itself as `same`, where that answer is the one isolation requires or the contract
-//! leaves the matter to the host, or as registered. A registered probe has a row in
+//! leaves the matter to the host, as registered, or, on a real build's daemon alone, as not run there, with the
+//! reason. A registered probe has a row in
 //! `portable_isolation/findings.tsv` with its verdict, its class, the unit that removes the row and today's answer.
 //! The last step of each test holds the names that reported against the case's pinned list and against the case's
 //! rows, and a test that drops its table without that step fails. A pull request that fixes an answer changes the
@@ -39,9 +40,11 @@
 //! daemon that this crate's debug-profile `eidnara-host start` starts with a development payload, as the
 //! conformance suite's real-build provider starts one. The switch serves Linux x64 gnu alone: on another Linux
 //! `start` answers `unsupported_platform`, and off Linux a case fails before it starts a daemon. Both daemons print
-//! the same rows. One assertion differs: a real build's daemon also serves a plugin's route the source descriptors of
-//! the memories it serves, which the fixture daemon does not publish. So 5.6 waits for them behind the switch alone,
-//! and expects its own note's and no other team's; a run on the fixture daemon shows nothing of descriptors.
+//! the same rows but for 1.8 and 1.9, which do not run on a real build's daemon: it gets no user configuration here,
+//! and capture issues no lease until one names a model. One assertion differs: a real build's daemon also serves a
+//! plugin's route the source descriptors of the memories it serves, which the fixture daemon does not publish. So 5.6
+//! waits for them behind the switch alone, and expects its own note's and no other team's; a run on the fixture daemon
+//! shows nothing of descriptors.
 
 #![cfg(unix)]
 #![forbid(unsafe_code)]
