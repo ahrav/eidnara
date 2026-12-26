@@ -263,6 +263,15 @@ impl<'a> Session<'a> {
         assert_eq!(work["state"], "work", "{work}");
         let prompt = work["prompt"].as_str().expect("a prompt");
         let prompt: Value = serde_json::from_str(prompt).expect("a JSON prompt");
+        let offered = prompt["messages"].as_array().expect("the offered messages");
+        let [message] = &offered[..] else {
+            panic!("not one offered message: {prompt}");
+        };
+        assert_eq!(
+            (&message["role"], &message["text"]),
+            (&json!("user"), &json!(RULE)),
+            "{prompt}"
+        );
         let memory = json!({
             "category": "PROJECT_RULES",
             "content": "Alice's hand-off notes are in French and addressed to her.",
@@ -270,8 +279,7 @@ impl<'a> Session<'a> {
             "speaker": "user",
             "lifetime": "lasting",
         });
-        let message = &prompt["messages"][0]["id"];
-        let decisions = json!([{"message_id": message, "memories": [memory]}]);
+        let decisions = json!([{"message_id": message["id"], "memories": [memory]}]);
         let extraction = json!({"version": 1, "decisions": decisions});
         let mut submit = route_request("memory.capture.submit", self.id, self.project);
         submit["lease"] = work["lease"].clone();
