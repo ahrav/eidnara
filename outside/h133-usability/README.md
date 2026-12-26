@@ -27,7 +27,7 @@ stopped, misled or wasted a step. `walk.md` is that record, one row a step.
 - `diff/`: the differential between this client's decoding and the contract crate's. `gen.ts` and `gen2.ts` write
   the rows, `mine.ts` runs this client's decoder, `compare.ts` prints the rows that differ (`compare-rows.txt`,
   `compare-rows2.txt`; the files `*-first-reading.txt` are from before two sentences of "Evolution" were read as
-  the crate reads them). `oob.sh` sends an answer value outside its bound through both clients, `rules.sh` holds
+  the crate reads them). `oob.sh` sends an answer value outside its bound through both clients, `unfit.sh` an answer that does not fit its request, `rules.sh` holds
   both clients to the client rules in front of a gateway at fault (`fake-gateway.ts`, `fake-rules.ts`).
 - `steps/`: the lines of the walk's steps against the pinned build and what came back. `steps.sh` sends the steps
   "correct and retire" and "a workspace mapped to an existing project" again.

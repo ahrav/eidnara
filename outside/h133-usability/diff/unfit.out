@@ -1,0 +1,45 @@
+== three results at a limit of 2
+-- the tag's filter over the contract crate's client:
+{"request_id":"f-1","results":[{"source":"memory","key":"a","revision":1},{"source":"memory","key":"b","revision":1},{"source":"memory","key":"c","revision":1}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+-- filter.ts:
+{"request_id":"f-1","results":[{"source":"memory","key":"a","revision":1},{"source":"memory","key":"b","revision":1},{"source":"memory","key":"c","revision":1}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+== a result of a source the Find did not ask
+-- the tag's filter over the contract crate's client:
+{"request_id":"f-1","results":[{"source":"other","key":"a","revision":1}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+-- filter.ts:
+{"request_id":"f-1","results":[{"source":"other","key":"a","revision":1}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+== no report for the source asked
+-- the tag's filter over the contract crate's client:
+{"request_id":"f-1","results":[],"sources":[]}
+-- filter.ts:
+{"request_id":"f-1","results":[],"sources":[]}
+== a report for another source alone
+-- the tag's filter over the contract crate's client:
+{"request_id":"f-1","results":[],"sources":[{"source":"other","outcome":"complete","freshness":"current"}]}
+-- filter.ts:
+{"request_id":"f-1","results":[],"sources":[{"source":"other","outcome":"complete","freshness":"current"}]}
+== two reports for the one source asked
+-- the tag's filter over the contract crate's client:
+{"request_id":"f-1","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"},{"source":"memory","outcome":"denied"}]}
+-- filter.ts:
+{"request_id":"f-1","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"},{"source":"memory","outcome":"denied"}]}
+== the same result twice
+-- the tag's filter over the contract crate's client:
+{"request_id":"f-1","results":[{"source":"memory","key":"a","revision":1},{"source":"memory","key":"a","revision":1}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+-- filter.ts:
+{"request_id":"f-1","results":[{"source":"memory","key":"a","revision":1},{"source":"memory","key":"a","revision":1}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+== a result beside a report that says unavailable
+-- the tag's filter over the contract crate's client:
+{"request_id":"f-1","results":[{"source":"memory","key":"a","revision":1}],"sources":[{"source":"memory","outcome":"unavailable"}]}
+-- filter.ts:
+{"request_id":"f-1","results":[{"source":"memory","key":"a","revision":1}],"sources":[{"source":"memory","outcome":"unavailable"}]}
+== content at another revision than the one asked
+-- the tag's filter over the contract crate's client:
+{"request_id":"r-1","outcome":"content","revision":7,"content":{"category":"FACT","summary":"s","rationale":""},"provenance":{"source_kind":"a","lineage":"l","scope":"workspace"}}
+-- filter.ts:
+{"request_id":"r-1","outcome":"content","revision":7,"content":{"category":"FACT","summary":"s","rationale":""},"provenance":{"source_kind":"a","lineage":"l","scope":"workspace"}}
+== changed to the pair that was asked
+-- the tag's filter over the contract crate's client:
+{"request_id":"r-1","outcome":"changed","key":"k","revision":1}
+-- filter.ts:
+{"request_id":"r-1","outcome":"changed","key":"k","revision":1}
