@@ -1099,10 +1099,13 @@ repository, on the evaluation host.
   say whether the run is alive, the kept answer goes out, and no pass begins while the run can be alive. All of it
   together takes 90 seconds at most, the last five of them for that last pass. The plugin says so on the screen and in
   the log ahead of the wait, and once more when it ended without a summary that makes enough room. The end of the turn,
-  by Escape or otherwise, ends the wait and the pass behind it, and nothing is published then. The next prompt is held
-  only until a stopped wait has given up its place; a stopped pass that does not wait runs on to its answer and holds
-  nobody. Without a run there is no wait. A request waits once, not once for each try, and where the time ran out no
-  request waits again until a fold has moved the window.
+  by Escape or otherwise, ends the wait and the pass behind it, and nothing is published then. A pass that does not
+  wait ends with the turn too: in Pi at the stop, since Pi goes back to its prompt behind the pass, and in OpenCode
+  where the next prompt comes ahead of its answer and needs its place. The word to the daemon on delivered notes ends
+  with the turn as well. Pi still waits for the capture at the end of the stopped run, up to 15 seconds where the daemon
+  is slow. OpenCode's report of the end of a turn names the session alone, so it counts for a prompt only where
+  OpenCode has reported that prompt's message ahead of it. Without a run there is no wait. A request waits once, not
+  once for each try, and where the time ran out no request waits again until a fold has moved the window.
 - Reason: people install Eidnara when a session is full. The first summary takes a call of a model, and until it is
   there the next step can pass the limit. OpenCode's own compaction is off then, so the turn ended in the provider's
   error. The harness's own compaction at that point is one call of a model too, and the user waits for it.

@@ -754,6 +754,21 @@ describe("createEventHandler: the end of a turn", () => {
         await handle("session.idle", { sessionID: SESSION });
         expect(over).toEqual([SESSION, SESSION]);
     });
+
+    it("reports a message of the user ahead of the end of its turn, though nobody waits for either", async () => {
+        const { deps, handle } = buildHarness();
+        const told: string[] = [];
+        deps.onPromptShown = (_, messageId) => told.push(messageId);
+        deps.onTurnOver = () => told.push("over");
+        const updated = (id: string, role: string) =>
+            handle("message.updated", { info: { id, role, sessionID: SESSION } });
+        await Promise.all([
+            updated("m-prompt", "user"),
+            updated("m-answer", "assistant"),
+            handle("session.idle", { sessionID: SESSION }),
+        ]);
+        expect(told).toEqual(["m-prompt", "over"]);
+    });
 });
 
 describe("createEventHandler — session.deleted", () => {

@@ -71,6 +71,8 @@ export interface EventHandlerDeps {
     onCompactionOver?: (sessionId: string) => void;
     /** The session's turn is over, or the user stopped it. */
     onTurnOver?: (sessionId: string) => void;
+    /** Called with each message of the user that OpenCode reports, ahead of what it reports of the turn behind it. */
+    onPromptShown?: (sessionId: string, messageId: string) => void;
     /** Fires when a message at or after the newest usage response is removed; `model` is the newest remaining persisted response's model, or `undefined` when none remains. */
     onNewestResponseRemoved?: (
         sessionId: string,
@@ -242,6 +244,9 @@ export function createEventHandler(deps: EventHandlerDeps) {
                 }
                 return;
             }
+
+            if (updated.role === "user" && updated.messageID)
+                deps.onPromptShown?.(updated.sessionID, updated.messageID);
 
             // Streaming, edited, or retried messages of any role carry stale cached token estimates; a missing message ID widens the invalidation to the whole session.
             invalidateTrueRawTokenCache({

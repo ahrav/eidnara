@@ -3,8 +3,10 @@ import { mkdirSync, mkdtempSync, renameSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { BoundedSessionMap } from "../../shared/bounded-session-map";
+import { HostCallError, type HostClient, RouteHandle } from "../../shared/host-client";
 import { serializedJsonText } from "../../shared/host-client/serialized-json-body";
 import * as logger from "../../shared/logger";
+import { createModelLimits } from "../../shared/models-dev-cache";
 import { promptSurfaceConfigIdentity } from "../../shared/prompt-surface";
 import { Database } from "../../shared/sqlite";
 import { closeQuietly } from "../../shared/sqlite-helpers";
@@ -18,6 +20,7 @@ import {
     resolveTrustedContextLimit,
 } from "./event-resolvers";
 import { chargeInvocation } from "./invocation-budget";
+import { HostModuleTransport } from "./module-transport";
 import { MODULE_PAGE_MAX_BYTES } from "./module-wire";
 import {
     __rustModeTransformTest,
@@ -1004,6 +1007,251 @@ describe("Rust mode transform request", () => {
             ({ usage }) => (usage as Record<string, number>).current_total_input_tokens,
         );
         expect(counts).toEqual([128_291, 128_291, 31_000]);
+    });
+
+    it("serves the prompt behind a stopped one whose pass the daemon has not answered yet", async () => {
+        const sessionId = `rust-stopped-turn-${crypto.randomUUID()}`;
+        installAvailabilityDb(sessionId, {});
+        installRawRows(sessionId, rawRows(1));
+        const HISTORY = { info: { id: "history", role: "user" }, parts: [] };
+        const asked = Promise.withResolvers<void>();
+        const { client, bodies, calls } = recordingClient((request, index) => {
+            if (index !== 1) return recipeResponse(request, [HISTORY]);
+            // The transport ends a call whose signal is aborted, whatever the daemon does.
+            const { signal } = calls.at(-1) as RecordedCall;
+            asked.resolve();
+            return new Promise((_, reject) =>
+                signal?.addEventListener("abort", () => reject(signal.reason)),
+            );
+        });
+        const transform = createRustModeTransform(makeDeps(), { moduleClient: client });
+        const prompt = async (count: number) => {
+            const output = { messages: rowMessages(sessionId, rawRows(count)) };
+            const outcome = await transform.run(sessionId, output);
+            return [outcome?.kind, output.messages[0]?.info.id];
+        };
+        expect(await prompt(1)).toEqual(["applied", "history"]);
+        const stopped = prompt(2);
+        await asked.promise;
+        transform.turnOver(sessionId);
+        expect(await prompt(3)).toEqual(["applied", "history"]);
+        expect(await stopped).toEqual(["declined", "m-1"]);
+        expect(bodies).toHaveLength(3);
+    });
+
+    it.each([
+        "is held by a read of OpenCode",
+        "has ended",
+    ])("serves the third prompt behind two stopped ones, where the pass of the first %s", async (first) => {
+        const sessionId = `rust-stopped-twice-${crypto.randomUUID()}`;
+        installAvailabilityDb(sessionId, {});
+        installRawRows(sessionId, rawRows(1));
+        const HISTORY = { info: { id: "history", role: "user" }, parts: [] };
+        const isHeld = first !== "has ended";
+        const read = Promise.withResolvers<void>();
+        const reads = Promise.withResolvers<void>();
+        const asked = Promise.withResolvers<void>();
+        const { client, bodies, calls } = recordingClient((request) => {
+            if (isHeld || bodies.length > 1) return recipeResponse(request, [HISTORY]);
+            const { signal } = calls.at(-1) as RecordedCall;
+            asked.resolve();
+            return new Promise((_, reject) =>
+                signal?.addEventListener("abort", () => reject(signal.reason)),
+            );
+        });
+        const deps = makeDeps();
+        // No cancel ends this read, so the first pass keeps the session's place until it is answered.
+        Object.assign(deps.client.session, {
+            get: async () => {
+                reads.resolve();
+                await read.promise;
+                return { data: { directory: "/project" } };
+            },
+        });
+        const transform = createRustModeTransform(deps, { moduleClient: client });
+        const prompt = async (count: number) => {
+            const output = { messages: rowMessages(sessionId, rawRows(count)) };
+            const outcome = await transform.run(sessionId, output);
+            return [outcome?.kind, output.messages[0]?.info.id];
+        };
+        const one = prompt(1);
+        await reads.promise;
+        transform.turnOver(sessionId);
+        const two = prompt(2);
+        if (!isHeld) {
+            read.resolve();
+            await asked.promise;
+        }
+        transform.turnOver(sessionId);
+        const three = prompt(3);
+        await Bun.sleep(0);
+        read.resolve();
+        expect(await three).toEqual(["applied", "history"]);
+        expect(await one).toEqual(["declined", "m-1"]);
+        expect(await two).toEqual([isHeld ? undefined : "declined", "m-1"]);
+        // The second one took no place that the third needed.
+        expect(bodies).toHaveLength(isHeld ? 1 : 2);
+        expect(bodies.at(-1)?.native_messages).toHaveLength(3);
+    });
+
+    it("serves a prompt that waits behind a stopped one where the stop is reported once more", async () => {
+        const sessionId = `rust-stopped-again-${crypto.randomUUID()}`;
+        installAvailabilityDb(sessionId, {});
+        installRawRows(sessionId, rawRows(1));
+        const read = Promise.withResolvers<{ data: { directory: string } }>();
+        const { client } = recordingClient((request) => recipeResponse(request, []));
+        const deps = makeDeps();
+        Object.assign(deps.client.session, { get: () => read.promise });
+        const transform = createRustModeTransform(deps, { moduleClient: client });
+        const stopped = transform.run(sessionId, { messages: makeMessages(sessionId) });
+        transform.turnOver(sessionId);
+        const next = transform.run(sessionId, { messages: makeMessages(sessionId) });
+        transform.turnOver(sessionId);
+        read.resolve({ data: { directory: "/project" } });
+        expect((await next)?.kind).toBe("applied");
+        expect((await stopped)?.kind).toBe("declined");
+    });
+
+    it.each([
+        ["its own message", "declined"],
+        ["the message before it alone", "applied"],
+    ])("ends the wait of a prompt where the end of a turn is reported behind %s", async (behind, kind) => {
+        const sessionId = `rust-late-stop-${crypto.randomUUID()}`;
+        installAvailabilityDb(sessionId, {});
+        installRawRows(sessionId, rawRows(1));
+        const model = { providerID: "eidnara-test", modelID: "long-window" };
+        const FOLDED = { info: { id: "history", role: "user" }, parts: [] };
+        let looks = 0;
+        const { client } = recordingClient(
+            (request, index) =>
+                index === 0
+                    ? recipeResponse(request, request.native_messages as unknown[], {
+                          history_summarizer: { fired: false, no_fire: "busy" },
+                      })
+                    : recipeResponse(request, [FOLDED]),
+            (method) => {
+                if (method !== "session.status") return undefined;
+                looks += 1;
+                if (looks === 1) {
+                    transform.promptShown(sessionId, "m-10");
+                    if (behind === "its own message") transform.promptShown(sessionId, "m-30");
+                    // OpenCode reports the older message once more when it has summed it up.
+                    transform.promptShown(sessionId, "m-10");
+                    transform.turnOver(sessionId);
+                }
+                return { ok: true, history_summarizer: { run_alive: looks < 2 } };
+            },
+        );
+        const modelLimits = createModelLimits();
+        modelLimits.table = new Map([["eidnara-test/long-window", { inputLimit: 50_000 }]]);
+        modelLimits.seedLoaded = true;
+        const transform = createRustModeTransform(
+            { ...makeDeps(), modelLimits },
+            { moduleClient: client },
+        );
+        const row = (id: string, info: Record<string, unknown>, text: string) => ({
+            info: { id, sessionID: sessionId, ...info },
+            parts: [{ type: "text", text }],
+        });
+        const answered = {
+            ...model,
+            finish: "stop",
+            time: { created: 1, completed: 2 },
+            tokens: { input: 100, output: 7, cache: { read: 49_000, write: 500 } },
+        };
+        const output = {
+            messages: [
+                row("m-10", { role: "user", model }, "first"),
+                row("m-20", { role: "assistant", ...answered }, "an answer"),
+                row("m-30", { role: "user", model }, "x y ".repeat(875)),
+            ],
+        };
+        expect((await transform.run(sessionId, output))?.kind).toBe(kind as "applied");
+        expect(output.messages.map(({ info }) => info.id)).toEqual(
+            kind === "applied" ? ["history"] : ["m-10", "m-20", "m-30"],
+        );
+    });
+
+    it("tells the daemon nothing more of the notes of a stopped turn, and its lane is free for the next prompt", async () => {
+        const sessionId = `rust-stopped-notes-${crypto.randomUUID()}`;
+        installAvailabilityDb(sessionId, {});
+        installRawRows(sessionId, rawRows(1));
+        const acked = Promise.withResolvers<void>();
+        const { client: daemon, calls } = recordingClient((request, index) =>
+            recipeResponse(request, [], {
+                ...(index === 0
+                    ? {
+                          note_deliveries: ["pass-1", "pass-2"].map((id) => ({
+                              transform_pass_id: id,
+                              note_ids: [1],
+                          })),
+                      }
+                    : {}),
+            }),
+        );
+        // The transport itself, since its calls of one session stand in one row.
+        const transport = new HostModuleTransport(join(tmpdir(), "unused-eidnara-host.json"));
+        const host = {
+            routeOpen: async () => new RouteHandle(7, 1),
+            closeRoute: async () => {},
+            request: (
+                _: RouteHandle,
+                body: { method: "transform" },
+                { signal }: { signal?: AbortSignal },
+            ) => {
+                const answer = daemon.call({
+                    sessionId,
+                    projectRoot: "",
+                    method: body.method,
+                    body,
+                });
+                if ((body.method as string) !== "transform.ack") return answer;
+                acked.resolve();
+                return new Promise((_, reject) =>
+                    signal?.addEventListener("abort", () => {
+                        const aborted = new HostCallError("outcome_unknown", "aborted", "aborted");
+                        // The daemon has taken the cancel.
+                        reject(Object.assign(aborted, { cleanup: Promise.resolve() }));
+                    }),
+                );
+            },
+        } as unknown as HostClient;
+        Object.assign(transport, {
+            client: host,
+            ensureConnected: async () => ({ client: host, generation: 0 }),
+        });
+        const transform = createRustModeTransform(makeDeps(), {
+            moduleClient: { call: (args) => transport.call(args) },
+        });
+        const stopped = transform.run(sessionId, { messages: makeMessages(sessionId) });
+        await acked.promise;
+        transform.turnOver(sessionId);
+        const next = transform.run(sessionId, { messages: makeMessages(sessionId) });
+        const waits = Bun.sleep(1_000).then(() => "waits for the notes");
+        expect(await Promise.race([next.then((outcome) => outcome?.kind), waits])).toBe("applied");
+        await stopped;
+        const told = calls.map(({ method }) => method).filter((method) => method !== "transform");
+        expect(told).toEqual(["transform.ack"]);
+    });
+
+    it("lets a pass end by itself where the end of a turn is reported while it runs", async () => {
+        const sessionId = `rust-late-idle-${crypto.randomUUID()}`;
+        installAvailabilityDb(sessionId, {});
+        installRawRows(sessionId, rawRows(1));
+        const asked = Promise.withResolvers<void>();
+        const answer = Promise.withResolvers<void>();
+        const { client } = recordingClient(async (request) => {
+            asked.resolve();
+            await answer.promise;
+            return recipeResponse(request, []);
+        });
+        const transform = createRustModeTransform(makeDeps(), { moduleClient: client });
+        const running = transform.run(sessionId, { messages: makeMessages(sessionId) });
+        await asked.promise;
+        // The event can be late, and of the turn before.
+        transform.turnOver(sessionId);
+        answer.resolve();
+        expect((await running)?.kind).toBe("applied");
     });
 
     it("sends the previous response's cache counts beside its pressure usage from one snapshot", async () => {
@@ -2057,6 +2305,7 @@ describe("recipe application", () => {
             {
                 method: "transform.ack",
                 generationSensitive: undefined,
+                signal: expect.any(AbortSignal),
                 body: {
                     method: "transform.ack",
                     session_id: sessionId,

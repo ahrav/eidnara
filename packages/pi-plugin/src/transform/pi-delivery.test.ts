@@ -1354,6 +1354,61 @@ describe("Pi context handler in compaction-off mode", () => {
             call.mockRestore();
         }
     });
+
+    it("ends the pass of a prompt that the user aborts while the daemon is asked, and sends no transform for it", async () => {
+        writeUserConfig({});
+        const transforms: Json[] = [];
+        const question = () => ({
+            asked: Promise.withResolvers<void>(),
+            answer: Promise.withResolvers<Json>(),
+        });
+        let look = question();
+        const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(
+            async (input) => {
+                const body = input.body as Json;
+                if (input.method === "transform.boundary") {
+                    const { asked, answer } = look;
+                    asked.resolve();
+                    // The transport ends a call whose signal is aborted, whatever the daemon does.
+                    return await new Promise((resolve, reject) => {
+                        answer.promise.then(resolve);
+                        input.signal?.addEventListener("abort", () => reject(input.signal?.reason));
+                    });
+                }
+                if (input.method !== "transform") return { state: "accepted" };
+                transforms.push(body);
+                return additive(body);
+            },
+        );
+        try {
+            harness = await createTestAgentSession({
+                cwd: root,
+                extensionFactories: [eidnaraPiExtension],
+            });
+            const aborted = harness.session.prompt("first").catch(() => undefined);
+            await look.asked.promise;
+            const ended = harness.session.abort().then(() => "ended");
+            const waits = Bun.sleep(3_000).then(() => "waits for the daemon");
+            // The daemon has not answered yet, so the abort alone can end the prompt.
+            expect(await Promise.race([ended, waits])).toBe("ended");
+            await aborted;
+            look.answer.resolve({ anchors: [] });
+            await Bun.sleep(20);
+            expect(transforms).toHaveLength(0);
+
+            // The same question of a prompt that goes on.
+            look = question();
+            const second = harness.session.prompt("second");
+            await look.asked.promise;
+            look.answer.resolve({ anchors: [] });
+            await second;
+            expect(transforms).toHaveLength(1);
+            expect(harness.requests.slice(-1).map(blockServed)).toEqual([true]);
+        } finally {
+            look.answer.resolve({ anchors: [] });
+            call.mockRestore();
+        }
+    });
 });
 
 describe("Pi tag strips at the edges of a message", () => {
