@@ -10561,30 +10561,12 @@ async fn a_held_tier_read_of_one_open_holds_no_other_route() {
     // The standing route's transform must trigger a config load for the tier-read hook to observe it, so this test sets a summarizer model in a user tier of its own.
     const CHILD: &str = "EIDNARA_TEST_HELD_TIER_READ_USER_CONFIG";
     if std::env::var_os(CHILD).is_none() {
-        let config_home = tempfile::tempdir().unwrap();
-        let config_dir = config_home.path().join("eidnara");
-        fs::create_dir(&config_dir).unwrap();
-        fs::write(
-            config_dir.join("eidnara.jsonc"),
+        let output = user_tier_child::run_with_user_tier(
+            stringify!(a_held_tier_read_of_one_open_holds_no_other_route),
+            CHILD,
             r#"{ "history_summarizer": { "model": "model-a" } }"#,
-        )
-        .unwrap();
-        let output = std::process::Command::new(std::env::current_exe().unwrap())
-            .arg("--exact")
-            .arg(stringify!(
-                a_held_tier_read_of_one_open_holds_no_other_route
-            ))
-            .arg("--nocapture")
-            .env("XDG_CONFIG_HOME", config_home.path())
-            .env(CHILD, "1")
-            .output()
-            .unwrap();
-        let stdout = String::from_utf8_lossy(&output.stdout);
-        let stderr = String::from_utf8_lossy(&output.stderr);
-        assert!(
-            output.status.success() && stdout.contains("1 passed"),
-            "{stdout}\n{stderr}"
         );
+        let stderr = String::from_utf8_lossy(&output.stderr);
         for hold in [Hold::ProjectTier, Hold::UserTier] {
             let table = hold.user_only_table();
             let warning =
@@ -10739,6 +10721,8 @@ async fn others_are_served_beside(hold: Hold) {
 
 #[path = "kernel_routes/matching_pages.rs"]
 mod matching_pages;
+#[path = "support/user_tier_child.rs"]
+mod user_tier_child;
 
 /// CS2 at the daemon: each health answer says what the open store says of its refused commits at that answer, over
 /// the sample it last took. A ready block carries the member set, with its cause, and cleared again with no new sample

@@ -7335,6 +7335,11 @@ mod tests {
         assert_eq!(capture_retry_delay_ms(3), 8_000);
         assert_eq!(capture_retry_delay_ms(7), 128_000);
         assert_eq!(capture_retry_delay_ms(u32::MAX), 128_000);
+        // The queue reads a stored wait as over once it stands further ahead than the longest one.
+        assert_eq!(
+            capture_retry_delay_ms(u32::MAX),
+            memory_store::memory_capture::MAX_CAPTURE_RETRY_WAIT_MS
+        );
     }
 
     fn sources() -> Vec<CaptureMessage> {

@@ -27669,11 +27669,10 @@ mod tests {
         let held = capture_next(&handler, 8, "later").await;
         assert_eq!(held["state"], "pending", "the first harness is there");
 
-        // Put the persisted deadline in the future without relying on how much wall time the test took.
         store
             .execute_tag_sql_for_test(&format!(
                 "UPDATE memory_capture_jobs SET retry_at_ms={}",
-                i64::MAX
+                now_ms() + 60_000 // The queue reads one past its longest wait as over.
             ))
             .unwrap();
         handler.unbind_route(test_route(7));
@@ -27716,9 +27715,10 @@ mod tests {
             let left = capture_next(&handler, 7, "ses").await;
             assert_eq!(left["state"], "work", "{left}");
             store
-                .execute_tag_sql_for_test(
-                    "UPDATE memory_capture_jobs SET retry_at_ms=9000000000000",
-                )
+                .execute_tag_sql_for_test(&format!(
+                    "UPDATE memory_capture_jobs SET retry_at_ms={}",
+                    now_ms() + 60_000
+                ))
                 .unwrap();
 
             handler.unbind_route(test_route(7));
@@ -27750,7 +27750,7 @@ mod tests {
     #[tokio::test]
     async fn an_answer_that_meets_a_claim_is_stored_once_that_claim_got_nothing() {
         for (retry_at_ms, is_dropped, claims, answers) in [
-            (9_000_000_000_000_i64, false, "pending", "processed"),
+            (now_ms() + 60_000, false, "pending", "processed"),
             (0, true, "", "processed"),
             (0, false, "work", "stale"),
         ] {
