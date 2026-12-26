@@ -499,7 +499,14 @@ async function piTalk(
         settings,
         isFull = false,
         hasSmaller = false,
-    }: { met?: number; settings?: Json; isFull?: boolean; hasSmaller?: boolean } = {},
+        config,
+    }: {
+        met?: number;
+        settings?: Json;
+        isFull?: boolean;
+        hasSmaller?: boolean;
+        config?: Json;
+    } = {},
 ) {
     /** The prompts of some 10,000 tokens. */
     const long = new Set<number>();
@@ -511,7 +518,7 @@ async function piTalk(
     const identity = { project_root: project, harness: "pi", session };
     const seen = new Findings();
     mkdirSync(project, { recursive: true });
-    userConfig(configHome, stack.connectionFile);
+    userConfig(configHome, stack.connectionFile, config);
     let newest = met;
     let harness: PiSession | undefined;
     let entries: PiEntries;
@@ -801,7 +808,7 @@ async function piTalk(
             for (const end = Date.now() + 10_000; rowsNow().length === before; await Bun.sleep(10))
                 if (Date.now() > end) throw new Error("Pi wrote no row behind the turn");
         },
-        /** Closes Pi for ten hours, so that no cache of the provider holds anything of the session. */
+        /** Closes Pi for ten hours, by the times in its file. */
         sleep: () =>
             talk.rewrite((written) => {
                 for (const entry of written) {
@@ -1101,6 +1108,7 @@ describe.skipIf(!active)("the whole history of a long conversation", () => {
         once: "goes back to the first branch for one turn",
         on: "goes on there",
         night: "sleeps a night over it",
+        idle: "waits until the provider's cache is cold",
         smaller: "takes a smaller model",
         larger: "takes the larger one again",
     };
@@ -1132,6 +1140,7 @@ describe.skipIf(!active)("the whole history of a long conversation", () => {
                 await anew(move);
                 await talk.restart();
             }
+            if (move === "idle") await Bun.sleep(1_500);
             if (move === "smaller" || move === "larger") await talk.takes(move === "smaller");
             if (move === "edit") {
                 leave("last");
@@ -1189,7 +1198,14 @@ describe.skipIf(!active)("the whole history of a long conversation", () => {
     // Pi refuses that while the branch is shorter than what it keeps, 20,000 tokens where no setting says more. So the
     // whole branch is in the array of a full window only where one does, and of an empty window in any Pi.
     const KEEPING = { compaction: { enabled: false, keepRecentTokens: 1_000_000 } };
-    const PI = {
+    interface Kind {
+        settings?: Json;
+        met: number;
+        isFull: boolean;
+        says: string;
+        config?: Json;
+    }
+    const PI: Record<"full" | "evicted" | "capped" | "noted" | "cold", Kind> = {
         full: { settings: KEEPING, met: LONG, isFull: true, says: "" },
         evicted: {
             settings: EVICTING,
@@ -1209,6 +1225,13 @@ describe.skipIf(!active)("the whole history of a long conversation", () => {
             isFull: true,
             says: ", and has Pi write down each time what they leave",
         },
+        cold: {
+            settings: EVICTING,
+            met: LONG,
+            isFull: true,
+            says: "",
+            config: { cache_ttl: "1s" },
+        },
     };
     const PI_WALKS: [Move[], keyof typeof PI][] = [
         [["edit", "fold", "back"], "full"],
@@ -1217,16 +1240,18 @@ describe.skipIf(!active)("the whole history of a long conversation", () => {
         [["edit", "fold", "back"], "capped"],
         // Pi's own text stands behind the place where the two branches part, and behind the end of the first one.
         [["edit", "fold", "back", "fold", "there"], "noted"],
-        // What the first request behind the return left to do is done by a daemon that knows it from its store alone, in a
-        // request that it would render anew anyhow, since the provider's cache is cold.
+        // What the first request behind the return left to do is done by a daemon that knows it from its store alone.
         [["edit", "fold", "once", "night", "on"], "evicted"],
+        // It is done in a request that the daemon would render anew anyhow. It counts the time from an answer that it has
+        // seen itself, so one that was started anew takes no cache for cold.
+        [["edit", "fold", "once", "idle", "on"], "cold"],
         // Pi keeps the model, and the first branch is more than that one takes. The daemon then makes its summary inside
         // of the request, over what stands there when the return is not settled yet.
         [["edit", "smaller", "fold", "back"], "evicted"],
         [["edit", "smaller", "fold", "larger", "back"], "evicted"],
     ];
     for (const [index, [moves, kind]] of PI_WALKS.entries()) {
-        const { settings, met, isFull, says } = PI[kind];
+        const { settings, met, isFull, says, config } = PI[kind];
         const session = `pi-walk-${index}-${kind}`;
         it(`is told to a user of Pi who ${told(moves)}${says}`, async () => {
             const { root, stack } = await start(session);
@@ -1238,9 +1263,10 @@ describe.skipIf(!active)("the whole history of a long conversation", () => {
                 settings,
                 isFull,
                 hasSmaller,
+                config,
             });
             const evict = async (): Promise<void> => {
-                if (kind !== "evicted" && kind !== "noted") return;
+                if (settings !== EVICTING) return;
                 await pi.turn();
                 await pi.evicted();
                 // Pi knows no usage behind its row until the next answer.
