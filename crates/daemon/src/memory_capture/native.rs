@@ -1093,12 +1093,11 @@ impl CaptureWork {
         if models.is_empty() {
             return Ok(None);
         }
-        // The model and the request shape follow the head's failures since
-        // its last pause; a batch shares both, so it holds only sources at
-        // the head's stage. The rest wait for the next drain call rather
-        // than skipping their own primary attempt.
-        let failures = unprepared[0].failures_since_pause();
-        unprepared.retain(|job| job.failures_since_pause() == failures);
+        // The request shape follows the head's failures since its last
+        // pause; a batch shares it, so it holds only sources at the head's
+        // stage. The rest wait for the next drain call.
+        let stage = unprepared[0].failures_since_pause();
+        unprepared.retain(|job| job.failures_since_pause() == stage);
         // A provider that stops an answer judges the whole request, so each
         // recorded failure sends a smaller one. After one failure the head
         // source leaves its batch: the sources that failed beside it keep
@@ -1106,10 +1105,19 @@ impl CaptureWork {
         // call. After two, the stored rows leave its prompt as well. The
         // third failure pauses the source, and the pause ends at a batch;
         // the ninth of all abandons it.
-        if failures >= 1 {
+        if stage >= 1 {
             unprepared.truncate(1);
         }
-        let model = models[failures as usize % models.len()].clone();
+        // The model follows the head's dispatches, whatever their end: a
+        // call that reaches no provider records no failure, and the source's
+        // next request still asks the next model of the chain. A member that
+        // no request can name gives way to the first.
+        let model = &models[unprepared[0].attempts as usize % models.len()];
+        let model = if valid_capture_model(model) {
+            model.clone()
+        } else {
+            models[0].clone()
+        };
         if !valid_capture_model(&model) {
             return Err("invalid_model_configuration");
         }
@@ -1203,7 +1211,7 @@ impl CaptureWork {
         }
         let mut messages = messages_for(&unprepared);
         let mut existing = self.existing_memories(&messages, &unprepared)?;
-        let withheld = if failures >= 2 {
+        let withheld = if stage >= 2 {
             std::mem::take(&mut existing)
         } else {
             Vec::new()

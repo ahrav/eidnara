@@ -29399,6 +29399,9 @@ mod tests {
             .unwrap();
         for _ in 0..2 {
             store
+                .begin_memory_capture_attempt(failed.row(), now_ms())
+                .unwrap();
+            store
                 .fail_memory_capture(failed.row(), "model_failed", now_ms(), true, now_ms())
                 .unwrap();
         }
@@ -29411,7 +29414,7 @@ mod tests {
         assert_eq!(work["state"], "work", "{work}");
         assert_eq!(
             work["model"], "chain/a",
-            "a source with no failures starts on the primary model, whatever shares its queue"
+            "a source with no dispatch starts on the primary model"
         );
         let prompt: Value = serde_json::from_str(work["prompt"].as_str().unwrap()).unwrap();
         assert_eq!(

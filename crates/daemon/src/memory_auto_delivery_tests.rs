@@ -3114,11 +3114,22 @@ fn prompt_texts(prompt: &Value) -> Vec<&str> {
 
 /// Reports that the provider stopped the extractor's answer for `work`.
 async fn stop_answer(handler: &Handler, channel: u16, session: &str, work: &Value) {
+    end_without_answer(handler, channel, session, work, "model_failed").await;
+}
+
+/// Reports that `work` ended with `error` and no answer.
+async fn end_without_answer(
+    handler: &Handler,
+    channel: u16,
+    session: &str,
+    work: &Value,
+    error: &str,
+) {
     let submission = json!({
         "method": "memory.capture.submit",
         "session_id": session,
         "lease": work["lease"],
-        "error": "model_failed",
+        "error": error,
     });
     assert_eq!(
         body(
@@ -3168,6 +3179,92 @@ fn set_retry_at(store: &MemoryStore, jobs: &[&str], retry_at_ms: i64) {
             "UPDATE memory_capture_jobs SET retry_at_ms={retry_at_ms} WHERE job_id IN ({jobs})"
         ))
         .unwrap();
+}
+
+/// Each call of a chain of two reaches no provider. That records no failure,
+/// and the source's next request asks the other model. A source typed since
+/// rides in the batch of the oldest one, whose dispatches name the model
+/// whichever of the two has more, and one that is itself the oldest starts at
+/// the first model.
+#[tokio::test]
+async fn a_sources_dispatches_name_the_model_of_the_chain_its_next_request_asks() {
+    let config = DaemonConfig {
+        model_chain: vec!["chain/down".into(), "chain/up".into()],
+        ..capture_config()
+    };
+    let (handler, store, _dir, _project) = delivery_handler(config).await;
+    let older = enqueue(&handler, FIRST, "s1", &[("m1", "user", THURSDAY)]).await;
+    let (work, _) = issue(&handler, FIRST, "s1").await;
+    assert_eq!(work["model"], "chain/down");
+    end_without_answer(&handler, FIRST, "s1", &work, "provider_unavailable").await;
+
+    let newer = enqueue(&handler, FIRST, "s1", &[("m2", "user", PNPM)]).await;
+    let (older, newer) = (older[0].as_str(), newer[0].as_str());
+    set_retry_at(&store, &[older], 0);
+    let (work, prompt) = issue(&handler, FIRST, "s1").await;
+    assert_eq!(prompt_texts(&prompt), [THURSDAY, PNPM]);
+    assert_eq!(work["model"], "chain/up", "the oldest source's second call");
+    end_without_answer(&handler, FIRST, "s1", &work, "provider_unavailable").await;
+
+    // The younger source has one dispatch more than the oldest.
+    store
+        .execute_tag_sql_for_test(&format!(
+            "UPDATE memory_capture_jobs SET attempts=3 WHERE job_id='{newer}'"
+        ))
+        .unwrap();
+    set_retry_at(&store, &[older, newer], 0);
+    let (work, prompt) = issue(&handler, FIRST, "s1").await;
+    assert_eq!(prompt_texts(&prompt), [THURSDAY, PNPM]);
+    assert_eq!(
+        work["model"], "chain/down",
+        "the oldest source's third call"
+    );
+    end_without_answer(&handler, FIRST, "s1", &work, "provider_unavailable").await;
+
+    // Both sources wait out their delay; one typed now is the oldest of its batch.
+    set_retry_at(&store, &[older, newer], i64::MAX);
+    enqueue(&handler, FIRST, "s1", &[("m3", "user", ASSISTANT_NOTE)]).await;
+    let (work, prompt) = issue(&handler, FIRST, "s1").await;
+    assert_eq!(prompt_texts(&prompt), [ASSISTANT_NOTE]);
+    assert_eq!(work["model"], "chain/down", "a new source's first call");
+}
+
+/// The models that four requests of one source ask. Where a failure of the
+/// model's own ends each, the third pauses the source, and behind the pause the
+/// chain goes on. A chain of one model is asked each time, and a member that no
+/// request can name gives way to the first, also behind an outage.
+#[tokio::test]
+async fn a_sources_requests_go_through_its_chain_across_a_pause() {
+    for (chain, end, asked) in [
+        (
+            &["chain/a", "chain/b"][..],
+            "model_failed",
+            ["chain/a", "chain/b", "chain/a", "chain/b"],
+        ),
+        (&["chain/only"], "model_failed", ["chain/only"; 4]),
+        (
+            &["chain/up", "bare"],
+            "provider_unavailable",
+            ["chain/up"; 4],
+        ),
+    ] {
+        let config = DaemonConfig {
+            model_chain: chain.iter().map(|model| (*model).to_owned()).collect(),
+            ..capture_config()
+        };
+        let (handler, store, _dir, _project) = delivery_handler(config).await;
+        enqueue(&handler, FIRST, "s1", &[("m1", "user", THURSDAY)]).await;
+        for (request, model) in asked.iter().enumerate() {
+            let (work, _) = issue(&handler, FIRST, "s1").await;
+            assert_eq!(work["model"], *model, "request {request} of {chain:?}");
+            end_without_answer(&handler, FIRST, "s1", &work, end).await;
+            store
+                .execute_tag_sql_for_test(
+                    "UPDATE memory_capture_jobs SET retry_at_ms=0,paused_until_ms=0",
+                )
+                .unwrap();
+        }
+    }
 }
 
 /// Three sources share one batch and the provider stops every answer to a
