@@ -1811,35 +1811,6 @@ async fn reviewed_session(
     (fixture, client, route)
 }
 
-/// A probe of the session review on the fixture: one drain with the fixture's own model answer.
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-#[ignore = "a probe of the fixture's session review"]
-async fn a_session_review_probe() {
-    let root = tempfile::tempdir().expect("fixture state root");
-    let (fixture, client, _route) = reviewed_session(root.path(), "review-probe").await;
-    let before = fixture.counters(7_100);
-    let drained = control_within(&fixture, 7_101, "review-drain", Duration::from_secs(150));
-    println!(
-        "PROBE drain: {drained}; backend {} -> {}",
-        before,
-        fixture.counters(7_102)
-    );
-    for line in review_lines(root.path(), 0) {
-        println!("PROBE log: {line}");
-    }
-    let descriptors = fixture.control(7_103, "live-source-descriptors");
-    println!(
-        "PROBE live source descriptors: {}",
-        descriptors["result"]
-            .to_string()
-            .chars()
-            .take(600)
-            .collect::<String>()
-    );
-    drop(client);
-    fixture.shutdown();
-}
-
 /// What stands between the session review's request and a model.
 #[derive(Clone, Copy, PartialEq)]
 enum Behind {
