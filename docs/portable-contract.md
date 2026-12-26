@@ -180,7 +180,9 @@ operations `find` and `read`.
   `complete` with no result and a Read answers `missing`, the answers of a project that holds no memory, unless a
   check, the deadline rules or a lost daemon answers first. No answer tells whether the project holds memory; the
   provider reads no record for such a binding, so the time of an answer depends on nothing that the project or the
-  store holds, and it may tell that memory is turned off. The configuration is read when the binding is made and at
+  store holds, and it may tell that memory is turned off. Here and wherever this document names
+  the setting, a `memory.enabled` that is no boolean and a `memory` that is no object, `null` among them, count as
+  `memory.enabled` set to `false`. The configuration is read when the binding is made and at
   no later time, and holds for the binding's life: a binding made while memory was on reaches the project's memory
   until it ends, also after memory is turned off, and a binding made while memory was off reaches none until it
   ends, also after memory is turned on. Where the daemon cannot read one of these files whole when the binding
@@ -191,9 +193,12 @@ operations `find` and `read`.
   Where the daemon holds none, as after its start or where the version that it holds was read under the
   configuration's other filename, `eidnara.json` beside `eidnara.jsonc`, the binding reaches none of the
   project's memory until it ends, also where the file never turned memory off, and it answers as a binding made
-  while memory was off. A file whose absence the daemon cannot establish, because its path or its link's target
+  while memory was off. Where the daemon reads a file whole and refuses it for another of its settings, the last
+  version that it accepted stands in its place, and a `false` in either version turns memory off. A file whose
+  absence the daemon cannot establish, because its path or its link's target
   cannot be looked up, counts as one that the daemon cannot read whole; a `false` that the `eidnara.json` beside
-  it sets still holds. Where a file is absent whose last whole version, as the daemon holds it, turned memory
+  it sets still holds. Where the user's file or the project's own is a symbolic link whose target is absent, that
+  file counts as absent. Where a file is absent whose last whole version, as the daemon holds it, turned memory
   off, the daemon looks for it once more after a short wait, so that a save that replaces the file is not taken
   for its removal; a file that is still absent then counts as removed and sets nothing, unless the daemon cannot
   yet tell its removal from such a save, in which case that version still withholds the project's memory from

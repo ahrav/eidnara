@@ -518,9 +518,11 @@ repository, on the evaluation host.
   were queued, and what was stored before was put into the next session. A mistaken off costs statements that can be
   said again. Memory that has gone into a prompt cannot be taken back.
 - Known limits: a link whose target is missing counts as no file, in the user's place and in a project's, so memory
-  stays on there. A file broken over another key means no memory either, until it is repaired. `kernel.commit` and
-  `review.accept` write on such a route as on any whose memory is off, so a plugin that takes memory for on beside a
-  file that the daemon cannot read can still store what its memory tool is told to store.
+  stays on there. A file broken over another key means no memory either, until it is repaired. `review.accept`
+  asks nothing of the switch and writes on such a route as on any other. `kernel.commit` of a route opened with
+  another harness than `cli` is refused there (section 7.12 of `docs/host-wire-protocol.md`), so a plugin that takes
+  memory for on there, beside a file that the daemon cannot read, stores nothing through its memory tool. A client
+  that opens its route with `cli` still commits there, and the daemon checks nothing but that claim.
 - Evidence: `a_file_that_gives_no_object_turns_memory_off_unless_an_earlier_object_stands_in` and
   `a_project_file_that_is_a_link_turns_memory_off` in `crates/daemon/src/config.rs`, and
   `a_project_file_that_gives_no_object_keeps_stored_memory_out_of_the_prompt` in

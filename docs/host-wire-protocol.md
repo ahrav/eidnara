@@ -3846,7 +3846,8 @@ refused with `invalid_params`. The route's state is answered before the body is
 read: a `project_root` the binding does not accept answers the kernel routes'
 `invalid`/`project_mismatch` state, and an unready Kernel `unavailable`. On a
 route whose memory is off, one opened under a configuration that sets
-`memory.enabled` to `false`, neither the Kernel's state nor its store is read:
+`memory.enabled` to `false` or to a value that is no boolean, or `memory` to a
+value that is no object, neither the Kernel's state nor its store is read:
 once the `project_root`, the body and its members have passed the checks that
 ask nothing of the store, `kernel.chain` answers `available` with `absent` at
 each position of `ids`, and `kernel.read` answers `available` with an
