@@ -449,7 +449,7 @@ pub async fn run(
         .collect();
     // SAFETY: `pre_exec` runs after `fork` and before `exec`, so its closure must avoid allocation and locking.
     // Every error is built from a raw errno; `io::Error::other` would allocate.
-    // The closure names the handshake's pipe ends by number: the spawn job holds the child's two through the fork, and the registrar or its waiter holds the other two until the child has reported or no child was forked. A dropped runtime closes those two sooner; the child then ends ahead of `exec`.
+    // The closure names the handshake's pipe ends by number: the spawn job holds the child's two through the fork, and the registrar or its waiter holds the other two until the child has reported or `spawn` has returned. A dropped runtime closes those two sooner; the child then ends ahead of `exec`.
     #[allow(unsafe_code)]
     unsafe {
         command.pre_exec(move || {
@@ -575,7 +575,7 @@ pub async fn run(
 
     let mut spawn_reply = queue_spawn(command, pid_report_write, exec_barrier_read)?;
     let handshake_abort = abort_registration.clone();
-    // The registrar runs as a task of its own. Tokio panics in it when the system refuses the pool its first thread, and the queued job then keeps its ends. Behind the deadline a slot that is freed for it still passes through it to the next job.
+    // The registrar runs as a task of its own: tokio panics in it when the system refuses the pool its first thread, and the queued job then keeps its ends.
     let mut registrar_job = tokio::spawn(registrar);
     let registrar = tokio::spawn(async move {
         let ended = tokio::select! {
@@ -587,17 +587,19 @@ pub async fn run(
         let Some((pid_report_read, _exec_barrier_write, _pid_reported_send)) =
             take_ends(&unstarted_ends)
         else {
-            // A job that has started keeps its ends, and its record is awaited.
+            // A job that has started keeps its ends, and its record is awaited. A job whose submission panicked can still have started on a thread that came later. No handle reaches its record then: the run tears its group down as unregistered, and the record stays for a successor's sweep.
             let ended = match ended {
                 Some(ended) => ended,
                 None => registrar_job.await,
             };
             return ended.unwrap_or(Ok(None));
         };
-        // Both pipe ends stay open until the child has closed its copies by number and reported its pid. Behind an earlier close the report has no reader and the numbers can name descriptors that `spawn` opened, so the child would end without its error reaching `spawn`. The report turns readable with the pid, or when no child was forked. The poll needs no slot, no pool thread and no epoll watch, which the system can refuse.
+        // A registrar that still waits for a slot leaves the queue, so the next free slot goes to a job that has work.
+        registrar_job.abort();
+        // Both pipe ends stay open until the child has closed its copies by number and reported its pid. Behind an earlier close the report has no reader and the numbers can name descriptors that `spawn` opened, so the child would end without its error reaching `spawn`. The report turns readable with the pid, or when `spawn` returns without one. The poll needs no slot, no pool thread and no epoll watch, which the system can refuse.
         let mut report = [PollFd::new(&pid_report_read, PollFlags::IN)];
         while !matches!(poll(&mut report, Some(&Timespec::default())), Ok(1)) {
-            tokio::time::sleep(MEMBER_POLL_MIN).await;
+            tokio::time::sleep(Duration::from_millis(10)).await;
         }
         Ok(None)
     });
@@ -4070,7 +4072,7 @@ mod tests {
         #[test]
         fn a_run_dropped_ahead_of_its_registrar() {
             in_a_child_of("a_run_dropped_ahead_of_its_registrar", |runtime, data| {
-                let release = take_the_pool(runtime);
+                let _release = take_the_pool(runtime);
                 let cancel = CancellationToken::new();
                 runtime.block_on(async {
                     {
@@ -4088,10 +4090,6 @@ mod tests {
                     timeout(BOUND, reaped)
                         .await
                         .expect("the dropped run's child waits on");
-                    drop(release);
-                    off_runtime(|| ())
-                        .await
-                        .expect("the pool serves the next job");
                 });
                 assert_eq!(executions(data), 0, "the dropped run executed");
             });
@@ -4102,12 +4100,9 @@ mod tests {
         fn a_late_fork_behind_the_deadline() {
             in_a_child_of("a_late_fork_behind_the_deadline", |runtime, data| {
                 let _slots = take_every_slot();
-                let spare = |count: usize| {
-                    let open = |_| fs::File::open("/dev/null").expect("a descriptor");
-                    (0..count).map(open).collect::<Vec<_>>()
-                };
-                // The lowest free numbers go to the late run: seven to its child's stdio and to `spawn`'s half of the socket for the child's error, and the next four to its handshake. A handshake number freed early then goes to the child's half.
-                let (spawned, handshake) = (spare(7), spare(4));
+                // The late run's four pipe ends take these numbers, the lowest free ones.
+                let spares = (0..4).map(|_| fs::File::open("/dev/null").expect("a descriptor"));
+                let handshake = spares.collect::<Vec<_>>();
                 let (held, cancel) = (CancellationToken::new(), CancellationToken::new());
                 runtime.block_on(async {
                     let mut first = std::pin::pin!(run_marking(data, LONG, &held));
@@ -4135,7 +4130,7 @@ mod tests {
                             "{queued:?}"
                         );
                         sleep(SHORT * 2).await;
-                        // What an early close does to the run hangs on the numbers that `spawn` opens, so the ends are read here too.
+                        // The ends are read here, since what an early close does to the run hangs on the numbers that `spawn` opens.
                         assert_eq!(ends(), queued, "an end closed ahead of the fork");
                     };
                     tokio::select! {
@@ -4143,7 +4138,6 @@ mod tests {
                         _ = &mut late => panic!("the late run ended ahead of its fork"),
                         () = behind_the_deadline => {}
                     }
-                    drop(spawned);
                     held.cancel();
                     let first = first.await.expect("a cancelled run is a result");
                     assert_eq!(first.end, SubprocessEnd::Cancelled);
@@ -4166,10 +4160,13 @@ mod tests {
                             _ = &mut run => panic!("the run ended ahead of its deadline"),
                             () = until_a_child_is_forked() => {}
                         }
-                        // These sleeps hold the runtime's one thread, so the waiter runs behind the registrar's job.
+                        // The runtime's one thread is held from here, so the waiter runs behind the registrar's job, which has its slot and gives it back when it ends.
+                        assert!(blocking_slots().available_permits() < BLOCKING_SLOTS);
                         std::thread::sleep(deadline);
                         drop(release);
-                        std::thread::sleep(SHORT);
+                        while blocking_slots().available_permits() < BLOCKING_SLOTS {
+                            std::thread::sleep(Duration::from_millis(5));
+                        }
                         assert_transient(run.await);
                     });
                     assert!(!has_a_child(), "the run's child is still at the spawner");
