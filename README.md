@@ -576,6 +576,7 @@ provider.stop().unwrap(); // a daemon that did not stop keeps its data root
 std::fs::remove_dir_all(&data).unwrap();
 let report = report.unwrap();
 assert!(report.passed, "{:#?}", report.cases);
+assert_eq!(report.not_served.len(), 6, "{:#?}", report.not_served); // a passing report can leave more cases not served
 ```
 
 The pinned build stands in the repository and not in the crates: `fixtures.ancestors().nth(3)` is the checkout that
@@ -585,9 +586,21 @@ a checkout of the tag. Or call `BuildProvider::from_build_file` with the build's
 
 A run that a signal ends, as a cancelled job is, cleans up nothing: a daemon it had started runs on under the data root
 `contract-<process id>-<number>` in the temporary directory, and the build it unpacked stays beside it in
-`portable-conformance-<process id>-…`. For each such data root run
-`XDG_DATA_HOME=<the data root> <the unpacked build>/build/build/payload/bin/eidnara-host stop`, both as absolute paths,
-then the same with `status` until it reads `stopped`, and only then remove both directories.
+`portable-conformance-<process id>-…`. Another user of that directory can make such names, and a run that still lives
+has them too. Take a name only where `ls -ld` of it, with no slash behind the name, begins with `drwx------` and names
+you as the owner, and where `ps -p <process id>` shows no process of that run; run nothing from any other name and
+remove nothing of it. Where the run was in another container or on another host than your shell, `ps` cannot show its
+process: take its names only once the job itself reads as ended. An unpacked build that still holds `build.base32` or
+`build.tar.xz` may be half unpacked: run nothing from it. Any other unpacked build of that process id serves each data
+root of that process id, since each is the same pinned build. For each data root run
+`XDG_DATA_HOME="<the data root>" "<the unpacked build>/build/build/payload/bin/eidnara-host" stop`, both paths as
+`realpath` prints them. A line that holds `"ok":true` says that the daemon is stopped or that none ran: see the same
+command with `status` read `stopped`. A line that holds `lifecycle_busy`, beside whatever state, says that nothing was
+stopped: send the command again for up to 30 seconds, as **Stopping** above says. Behind any other line remove nothing,
+and go on as **Stopping** and **A daemon that makes no progress** say, with the data root in the place of
+`$contract/data` and this launcher in the place of `host`. Remove the directories of a process id, by the names you
+checked, only once each of its data roots reads `stopped`. Where a provider's drop says on standard error that a daemon
+may still run, its line names the data root and the directory of the unpacked build: the same steps end that daemon.
 
 The run passes 31 cases, and `report.not_served` holds the 6 that the manifest's `not_served` lists. They need a source
 that no build of release 1 lists: `find-stale.json`, `find-stale-corrected.json`, `find-stale-retired.json` and
@@ -605,7 +618,9 @@ let program = vec!["bun".into(), "run".into(), "/path/to/filter.ts".into()]; // 
 let mut through = portable_conformance::ThroughProgram::new(provider, program, Vec::new(), data.clone()); // the last: a directory of yours for the named pipes
 let report = run_dir(&mut through, &fixtures, "the revision of your host");
 println!("{report:#?}");
-let mut provider = through.into_inner().unwrap(); // panics where a program that the last case left open ends wrongly: the daemon is stopped, and the data root stays for you to remove
+// Panics where a program that the last case left open ends wrongly. The provider's drop stops the
+// daemon or says on standard error that it may still run. Once it is stopped, remove the data root.
+let mut provider = through.into_inner().unwrap();
 provider.stop().unwrap(); // a daemon that did not stop keeps its data root
 ```
 
