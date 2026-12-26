@@ -1,5 +1,6 @@
 //! CF2: the manifest of the contract's release, `release/contract-release.json`, against the checkout it stands in,
-//! and its pinned build against the suite. Nothing is rebuilt.
+//! its pinned build against the suite, and what the contract says of that build's connections and of a data root it
+//! refuses against that build. Nothing is rebuilt.
 
 use std::path::{Component, Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -295,6 +296,7 @@ fn the_pinned_build_binds_and_refuses_as_the_contract_says() {
         "zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
         "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen",
     ];
+    const COUNTED: &str = " connections for all of the daemon's clients together";
     const EXCEPTION: &str = "The group's write bit alone is no reason to refuse";
 
     let root = repository();
@@ -302,26 +304,26 @@ fn the_pinned_build_binds_and_refuses_as_the_contract_says() {
     let contract = part(&root, &manifest["contract"]).expect("the contract");
     let contract = std::fs::read_to_string(contract).expect("the contract is text");
     // On one line, so that no phrase hides behind a line's end.
+    let line = |text: &str| text.split_whitespace().collect::<Vec<_>>().join(" ");
+    for phrase in [COUNTED, EXCEPTION] {
+        assert_eq!(line(&contract).matches(phrase).count(), 1, "{phrase:?}");
+    }
     let section = |heading: &str| {
         let (_, text) = (contract.split_once(&format!("\n## {heading}\n")))
             .unwrap_or_else(|| panic!("the contract has no section {heading:?}"));
-        let text = text.split("\n## ").next().unwrap_or_default();
-        text.split_whitespace().collect::<Vec<_>>().join(" ")
+        line(text.split("\n## ").next().unwrap_or_default())
     };
     let served = section("What a build of release 1 serves");
-    let counts: Vec<_> = served
-        .split(" connections for all of the daemon's clients together")
-        .collect();
-    let [ahead, _] = counts[..] else {
-        panic!("the section states the count of connections once");
-    };
-    let word = ahead.rsplit(' ').next();
+    let (ahead, _) = served.split_once(COUNTED).expect("the count's sentence");
+    // Everything behind the item's marker, so that no longer number ends in the word.
+    let word = ahead.rsplit(" - ").next();
     let bound = NUMBERS.iter().position(|number| Some(*number) == word);
     let bound = bound.unwrap_or_else(|| panic!("{word:?} is no number"));
 
-    let scratch = Scratch::new("served");
-    let parent = scratch.0.join("parent");
-    let data = parent.join("data");
+    // Short names: the data root holds at most 84 bytes.
+    let scratch = Scratch::new("b");
+    let parent = scratch.0.join("p");
+    let data = parent.join("d");
     std::fs::create_dir_all(&data).expect("the data root");
     let mode = |path: &Path, mode| {
         let mode = std::fs::Permissions::from_mode(mode);
@@ -337,7 +339,8 @@ fn the_pinned_build_binds_and_refuses_as_the_contract_says() {
     // Ahead of the assertions, so that the provider's drop can stop what it started.
     mode(&parent, 0o755);
     let refused = refused.expect("no daemon under that parent").to_string();
-    assert!(refused.contains("data_dir_insecure"), "{refused}");
+    let insecure = r#", "unavailable", "data_dir_insecure""#;
+    assert!(refused.ends_with(insecure), "{refused}");
     provider.open(None).expect("the daemon starts");
 
     let mut bind = |count: usize| {
@@ -353,8 +356,11 @@ fn the_pinned_build_binds_and_refuses_as_the_contract_says() {
             existing_project: false,
         };
         let extra = serde_json::Map::new();
-        let answer = provider.bind(&format!("g{count}"), &Sent { request, extra });
-        answer.expect("an answer to the Bind").body
+        let sent = Sent { request, extra };
+        let answer = provider.bind(&format!("g{count}"), &sent);
+        let answer = answer.expect("an answer to the Bind");
+        assert_eq!(answer.request_id, Some(sent.request.request_id));
+        answer.body
     };
     for count in 1..=bound {
         let body = bind(count);
@@ -372,12 +378,22 @@ fn the_pinned_build_binds_and_refuses_as_the_contract_says() {
         busy,
         "a gateway past the {bound} that the contract states"
     );
-    provider.stop().expect("the daemon stops");
+    for count in 1..=bound + 1 {
+        let closed = provider.close(&format!("g{count}"));
+        closed.expect("the gateway closes");
+    }
+    // The pinned build can hold a closed connection's place a moment longer, and refuses a stop meanwhile.
+    let stopped = provider.stop().or_else(|_| provider.stop());
+    stopped.expect("the daemon stops");
 
+    // What follows holds the text alone and runs nothing.
+    assert!(served.contains("Two cases wait longer, up to 30 seconds:"));
     // A host that stops its daemon by command keeps one of the connections free.
     let gateways = NUMBERS[bound - 1];
     assert!(served.contains(&format!("binds at most {gateways} gateways at a time")));
     let deployment = section("Deployment");
+    let free = "keeps one connection free where it stops the daemon by command, and two where it restarts it by command";
+    assert!(deployment.contains(free));
     assert!(deployment.contains("is either not writable by group or other, or sticky"));
     assert!(
         !deployment.contains(EXCEPTION),
