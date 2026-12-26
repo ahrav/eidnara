@@ -545,18 +545,26 @@ fn search_lifecycle(operation: &SearchOperation) -> i32 {
     }
 }
 
-/// Executes the serving gateway's binary again with mimalloc's huge-page advice off: the advice is given ahead of
-/// `main`, and with it the gateway's few small allocations fault whole huge pages. The process id, the standard streams
-/// and the arguments stay. `/proc/self/exe` is the image that runs now, also where an update has put another file at its
-/// path or removed it; the kernel names the process `exe` for it. The
-/// function returns where the variable is already set, by this function or by the host, in any case of its letters as mimalloc reads it, where a host started the binary
-/// through the dynamic loader, which is then the image that runs and whose own arguments the kernel's line holds beside
-/// the gateway's, where the environment holds a name twice, of which the second run would keep the last value and this
-/// one reads the first, and where the second run cannot start; the process then serves as it started. Set to `0`, the variable turns huge pages off for the whole process and
-/// for each program it starts, so no command that starts a daemon may run under it.
+/// Executes the serving gateway's image again with `MIMALLOC_ALLOW_THP=0`. mimalloc advises transparent huge pages ahead
+/// of `main`, and with them the gateway's few small allocations fault whole huge pages; under `0` it gives no advice.
+/// The process id, the standard streams and the arguments stay. The run is of `/proc/self/exe`, the image that runs now
+/// whatever file stands at its path, and the kernel names the process `exe` for it.
+///
+/// The process serves as it started where the `exec` fails and in four cases without one:
+/// - the system is not Linux, where the option does nothing;
+/// - the option is set, by this function or by the host; mimalloc reads its name in any case;
+/// - the environment holds a name twice: the second run would read its last value, and this one reads the first;
+/// - a host started the binary through the dynamic loader. The loader is then the image that runs, and the kernel's line
+///   holds the loader's arguments beside the gateway's, or cannot be read.
+///
+/// Call it before the process reads its input or starts a thread. The second run reads the bytes that are still in the
+/// pipe; a line that this run has read is lost.
 ///
 /// The second run gets the environment in the order of its names, and mimalloc reads the first 10,000 of them alone: a
 /// gateway with that many names ahead of the option runs again, keeps the advice and serves as before.
+///
+/// No command that starts a daemon may run under `0`: mimalloc then also asks the kernel to turn transparent huge pages
+/// off for the process, and each program that it starts inherits that.
 fn rerun_on_small_pages() {
     const ALLOW_HUGE_PAGES: &str = "MIMALLOC_ALLOW_THP";
     let mut args = std::env::args_os();
@@ -574,7 +582,7 @@ fn rerun_on_small_pages() {
     }
     let _ = again.args(args).env(ALLOW_HUGE_PAGES, "0").exec();
     // The run failed. The library's `exec` had set `SIGPIPE` to its default ahead of the call, and with that a write
-    // to a closed output would end the process by the signal.
+    // to a closed output would end the process by the signal and not with the status 3.
     spawn::ignore_sigpipe();
 }
 

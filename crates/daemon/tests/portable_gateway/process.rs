@@ -1,8 +1,8 @@
 //! The `gateway` subcommand of `eidnara-host` as a process over the fixture daemon, which the process reaches
 //! through the data root variable alone: the answer lines and their request ids, the refusals that reach no daemon,
-//! the roles, the two exits, two processes' handles, what standard error holds, the seeding mode, the usage text
-//! and the crates that depend on the internal client. The refusals of the whole binary's arguments stand beside the
-//! usage text and need no daemon.
+//! the roles, the two exits, two processes' handles, what standard error holds, the seeding mode, on Linux the gateway's
+//! second run on small pages and the starts that have none, the usage text and the crates that depend on the internal
+//! client. The second run's tests and the refusals of the whole binary's arguments need no daemon.
 
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
