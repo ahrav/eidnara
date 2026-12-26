@@ -142,7 +142,9 @@ It writes nothing.
   and `--force` changes none of these settings.
 - Pi: registers the installed `@eidnara/pi` package as setup does, where no
   entry loads it or an entry cannot be loaded, and writes a missing
-  `eidnara.jsonc`, which names no setting.
+  `eidnara.jsonc`, which names no setting. It does not set a summarizer. Run
+  `eidnara setup --harness pi` before the first session, or that session stores
+  no memory.
 
 `doctor --issue` writes `eidnara-issue-*.md` or `eidnara-pi-issue-*.md` in the
 system's directory for temporary files and prints its path. Secrets and personal

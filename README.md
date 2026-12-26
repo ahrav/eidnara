@@ -240,12 +240,15 @@ before `npm install`. Two builds can have the same version, and while either of 
 old packages with no error.
 
 For Pi, register the installed package by its path and let `doctor` write the user configuration. The file it writes
-names no setting. In an update do this after the install and before you open Pi. To upgrade into another directory, run
-`pi remove` with the old path first, or the old release runs:
+names no setting, and it does not ask for a summarizer. `eidnara setup --harness pi` does. Until that model is set, a
+session stores no memory: captured turns wait, and the status names `eidnara setup`. Run both after the install and
+before you open Pi. Where the file already names a summarizer, Enter at setup keeps it. In an update, do this again
+before you open Pi. To upgrade into another directory, run `pi remove` with the old path first, or the old release runs:
 
 ```bash
 pi install "$PWD/node_modules/@eidnara/pi"
 eidnara doctor --harness pi --force
+eidnara setup --harness pi
 ```
 
 The daemon's own Pi model calls run from a verified copy of Pi 1.10.0 or 1.11.0, installed with
