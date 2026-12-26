@@ -3,6 +3,7 @@ use std::collections::BTreeSet;
 use portable_gateway::{SeedStatement, internal_session, unmapped_root};
 use serde_json::{Value, json};
 
+use super::cited::{DAEMON_USER_READS_THE_KEY, HOST_CLOSES_THE_INPUT, HOST_SENDS_BIND};
 use super::harness::{
     Site, Table, Who, assert_missing, content, ended, found, keys, provenance_members, real_build,
     set,
@@ -10,12 +11,6 @@ use super::harness::{
 use super::support::gateway_process::find;
 
 const NAMES: [&str; 8] = ["5.1", "5.2", "5.3", "5.4", "5.5", "5.6", "5.7", "5.8"];
-
-/// The sentence of `docs/portable-contract.md` that lets the gateway answer the Find of probe 5.2.
-const HOST_CLOSES_THE_INPUT: &str = "It may end its gateway by closing the gateway's input, behind which the \
-     gateway finishes a line it had taken and exits";
-/// The sentence of `docs/portable-contract.md` that leaves the Bind of probe 5.5 to the host.
-const HOST_SENDS_BIND: &str = "The host alone sends Bind.";
 
 /// Case 5. A host says "revoked" by ending the member's gateway and sending no further Bind for them. No line
 /// ends a binding, a line written ahead of the gateway's end is still answered, and no part below the host holds
@@ -153,11 +148,13 @@ async fn case5_a_revoked_membership() {
     assert_eq!(served.memories, set(&[&theirs]));
     let served = site.plugin_read(&unmapped_root("team-x")).await;
     assert_eq!((&served.memories, &served.copied), (&note, &copies));
-    table.registered(
+    table.same(
         "5.6",
         "a process of the data root's user that is no gateway, as the former member's own editor plugin is, \
          opens a route at the workspace's root and reads it",
-        "refused",
+        "served the note: the daemon's key is the one check, and every process of that user can read it in the \
+         owner-only `eidnara/run/connection.json` under the data root",
+        DAEMON_USER_READS_THE_KEY,
     );
     let answer = content(&mut hers, &her_handle, &rota, said);
     assert_eq!(site.actor_of(&rota.object_id), "bob");

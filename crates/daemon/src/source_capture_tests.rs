@@ -2224,7 +2224,7 @@ fn descriptor_state(project: &Path, object_id: &str) -> (Option<i64>, Option<Str
     .unwrap()
 }
 
-/// AC4 and AC17 (`sc-repodoc-one-live-revision-above-historical-head`, `sc-repodoc-raw-bytes-separate-from-prompt-hash`): a configured document read for the prompt is captured as one lineage keyed by path. Its first revision is 1. An unchanged file publishes nothing. An edit supersedes, and the earlier revision names its successor. A whitespace-only edit publishes a new revision of the raw bytes while the prompt's canonical hash stays. A verified removal retires the lineage, and a recreated file republishes above the historical head. The descriptors admit as untrusted repository text, store `Sensitive`, and create no decision.
+/// AC4 and AC17 (`sc-repodoc-one-live-revision-above-historical-head`, `sc-repodoc-raw-bytes-separate-from-prompt-hash`): a configured document read for the prompt is captured as one lineage keyed by path. Its first revision is 1. An unchanged file publishes nothing. An edit supersedes, and the earlier revision names its successor. A whitespace-only edit publishes a new revision of the raw bytes while the block in the prompt stays. A verified removal retires the lineage, and a recreated file republishes above the historical head. The descriptors admit as untrusted repository text, store `Sensitive`, and create no decision.
 #[tokio::test]
 async fn a_configured_document_is_one_lineage_whose_edits_supersede_and_removal_retires() {
     let (handler, _dir, project) = capture_handler(capture_config(true), true).await;
@@ -2321,20 +2321,20 @@ async fn a_configured_document_is_one_lineage_whose_edits_supersede_and_removal_
     assert_eq!(stale.reason(), &kernel::StaleInput::Superseded);
     drop(stale);
 
-    // A whitespace-only edit: new raw bytes, same canonical prompt hash.
-    let hash = crate::project_docs::read_project_docs_canonical(
+    // A whitespace-only edit: new raw bytes, the same block in the prompt.
+    let block = crate::project_docs::read_project_docs_canonical(
         project.to_str().unwrap(),
         crate::project_docs::default_document_paths_for_test(),
     )
-    .canonical_hash;
+    .rendered_block;
     std::fs::write(&doc, "# Architecture  \n\nTwo daemons.\n\n").unwrap();
     assert_eq!(
         crate::project_docs::read_project_docs_canonical(
             project.to_str().unwrap(),
             crate::project_docs::default_document_paths_for_test(),
         )
-        .canonical_hash,
-        hash
+        .rendered_block,
+        block
     );
     document_pass(&handler, "base-4").await;
     assert_eq!(live_document(&store, "ARCHITECTURE.md")[0].0, "3");

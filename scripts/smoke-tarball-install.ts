@@ -956,8 +956,8 @@ function main(): void {
             statSync(join(installedPayload, "payload/bin/eidnara-host")).mode &
             0o777;
         assert(
-            launcherMode === 0o755,
-            "installed launcher mode is 0755",
+            (launcherMode & ~0o020) === 0o755,
+            "installed launcher mode is 0755, or 0775 under a umask that lets the group write",
             launcherMode.toString(8),
         );
 
