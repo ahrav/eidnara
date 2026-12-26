@@ -462,7 +462,7 @@ Guarantee: A newly created Unix lease file is never observable with permission b
 Check: `always` - `always(mode_observed_from_creation & 0o077 == 0)` and, structurally, assert the create operation requests exactly `0600`; a numeric comparison or post-acquisition check is insufficient.
 Fault/timing angle: First creation uses `NamedTempFile` in the target directory and publishes its initialized inode with `persist_noclobber`.
 Required faults and enabling state: First acquisition under permissive umasks plus a concurrent observer that opens during the create-before-chmod window.
-Confidence: high - [evidence](evidence/lease-file-creation-is-never-permissive.md). High that `crates/lease/src/lib.rs#create_owner_only` requests `0600` at the creation and that publication occurs only after initialization (`open_lease_file`).
+Confidence: high - [evidence](evidence/lease-file-creation-is-never-permissive.md). High that `NamedTempFile` creates a private file and publication occurs only after initialization (`open_lease_file`); the dependency contract is part of this claim.
 Existing check: T1 checks only post-acquisition steady state; status **unaudited**.
 Impact: A racing process can retain access acquired before chmod.
 Open questions:
