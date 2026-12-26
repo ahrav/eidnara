@@ -2517,22 +2517,32 @@ mod tests {
     }
 
     /// The typed line is read on the row's first text block, behind an image or in a bare string,
-    /// and its length counts bytes.
+    /// and its length counts bytes. It is of the text the codec decoded, so a block whose text is
+    /// replaced names no line and keeps the mark.
     #[test]
     fn the_typed_line_is_read_on_the_rows_first_text_block() {
-        let typed_line_bytes = |content: Value| -> Vec<usize> {
+        let decoded = |content: Value| {
             let row = json!({
                 "id": "a1b2c3d4", "userTyped": false, "typedLine": "h\u{e4}lt",
                 "message": { "role": "user", "content": content, "timestamp": 1 }
             });
-            let decoded = decode_pi_rows(&[Arc::new(row)]).unwrap();
-            let content = decoded.messages[0].ck.content();
+            decode_pi_rows(&[Arc::new(row)]).unwrap().messages.remove(0)
+        };
+        let typed_line_bytes = |content: Value| -> Vec<usize> {
+            let message = decoded(content);
+            let content = message.ck.content();
             content.iter().map(|block| block.typed_line_bytes).collect()
         };
         let text = json!({ "type": "text", "text": "h\u{e4}lt\n\nset" });
         let image = json!({ "type": "image", "mimeType": "image/png", "data": "aW1n" });
         assert_eq!(typed_line_bytes(text["text"].clone()), [5]);
         assert_eq!(typed_line_bytes(json!([image, text, text])), [0, 5, 0]);
+        let mut message = decoded(text["text"].clone()).ck;
+        let block = &mut message.content_mut()[0];
+        *block.kind_mut() = BlockKind::Text {
+            text: "halte".into(),
+        };
+        assert_eq!((block.not_typed, block.typed_line_bytes), (true, 0));
     }
 
     /// A row the daemon re-renders carries its id and message alone, so a request whose rows carry their entry's `type` and `parentId`, and a user row the adapter's `userTyped` and `typedLine`, encodes the same rows as one whose rows do not; a row the daemon keeps is the row as submitted.

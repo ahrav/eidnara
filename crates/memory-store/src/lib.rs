@@ -187,7 +187,7 @@ pub struct WireBlock {
     /// The adapter's native row carries a mark that keeps this block's text from being read as words the user typed. The codec that decodes the row sets it. It is never serialized and takes no part in equality, so a block built or decoded from JSON is unmarked, and its text can be read as the user's.
     #[serde(skip)]
     pub not_typed: bool,
-    /// The one part of a [`WireBlock::not_typed`] block's text that can be read as the user's: the length in bytes of the typed line its text begins with, zero where the native row names none. Like the mark, it is never serialized and takes no part in equality.
+    /// The one part of a [`WireBlock::not_typed`] block's text that can be read as the user's: the length in bytes of the typed line its text begins with, zero where the native row names none. It holds for the text the codec decoded, so [`WireBlock::kind_mut`] sets it to zero. Like the mark, it is never serialized and takes no part in equality.
     #[serde(skip)]
     pub typed_line_bytes: usize,
 }
@@ -230,7 +230,9 @@ impl WireBlock {
         &self.kind
     }
 
+    /// The payload to change. The block then names no typed line, whose length is of the decoded text.
     pub fn kind_mut(&mut self) -> &mut BlockKind {
+        self.typed_line_bytes = 0;
         &mut self.kind
     }
 }
