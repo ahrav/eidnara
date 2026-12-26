@@ -4616,6 +4616,17 @@ mod tests {
         );
     }
 
+    /// A peer that drops its first ring and keeps the second is not released. A wait that asks the first
+    /// doorbell alone reads that peer as released, and its charge would return while it maps the second ring.
+    #[test]
+    fn a_peer_that_keeps_its_second_ring_is_not_released() {
+        let rings = DuplexRing::create(&ring_profile()).unwrap();
+        let doorbells = data_doorbells(&rings).unwrap();
+        drop(rings.first.attachment().unwrap());
+        let _kept = rings.second.attachment().unwrap();
+        assert!(!await_peer_release(&doorbells, Duration::from_millis(50)));
+    }
+
     #[tokio::test]
     async fn a_lease_the_peer_keeps_after_closing_holds_the_backing_charge_in_quarantine() {
         let transport = RingTransport::for_ring_profile(per_connection_limits());
