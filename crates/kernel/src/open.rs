@@ -4,7 +4,7 @@ use rusqlite::{Connection, OpenFlags, OptionalExtension, Transaction, Transactio
 use rustix::fs::OFlags;
 use std::fmt;
 use std::fs::{self, File};
-use std::io::{BufReader, ErrorKind, Read, Sink};
+use std::io::{BufReader, ErrorKind, Read, Sink, sink};
 use std::os::unix::fs::FileExt as _;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
@@ -418,7 +418,7 @@ impl KernelStore {
                 hook.as_mut()
                     .map(|hook| &mut **hook as &mut dyn FnMut(OpenPhase)),
             )?,
-            HeaderState::Kernel => match classify_existing_family(&db_path)? {
+            HeaderState::Kernel => match classify_existing_family(&db_path, read_through)? {
                 OpenIdentity::Exact { highest_commit } => {
                     if recorded? > Some(highest_commit.max(0)) {
                         // Ahead of the writer, whose close would move what is left of a damaged log into the store.
@@ -1286,14 +1286,20 @@ pub fn kernel_baseline_digest() -> Result<&'static str, KernelError> {
 /// One journal is rolled back ahead of this: the journal of a first open that its process's end cut ([`CutFirstOpen`]).
 /// A cut first open holds no commit, since a store takes its first commit behind the switch to WAL, the database's
 /// second transaction, which such a journal shows unfinished.
-fn classify_existing_family(path: &Path) -> Result<OpenIdentity, KernelError> {
+///
+/// `read_ahead` reads the main file through ahead of the check. It runs behind that refusal, so a refused family costs
+/// no read, and ahead of the connection, since closing a descriptor of the file drops this process's SQLite locks on
+/// it. A read that fails changes no answer: the check opens the path for itself and answers for the file it finds
+/// there.
+fn classify_existing_family(
+    path: &Path,
+    read_ahead: impl FnOnce(&Path) -> std::io::Result<Sink>,
+) -> Result<OpenIdentity, KernelError> {
     let journal = fs::symlink_metadata(suffix_path(path, "-journal"));
     if journal.is_ok_and(|journal| !journal.is_file()) {
         return Err(KernelError::Inconclusive);
     }
-    // Ahead of the connection, since closing a descriptor of the file drops this process's SQLite locks on it. A read
-    // that fails changes no answer: the check opens the path for itself and answers for the file it finds there.
-    let _ = read_through::<Sink>(path);
+    let _ = read_ahead(path);
     let mut conn = open_for_classification(path, OpenFlags::empty())?;
     classify_open_kernel(&mut conn, expected_identity()?)
 }
@@ -1326,13 +1332,16 @@ enum OpenIdentity {
 /// that record is damaged: the paths of the store's file and of the record. Writes to neither. The store opens again
 /// with its directory restored from a backup, or with the record removed, which gives up the commits behind it. To be
 /// asked behind an open that answered [`KernelError::Inconclusive`]: the record is read first,
-/// so a running store that commits between the two reads is not named, and one that restores there can be.
+/// so a running store that commits between the two reads is not named, and one that restores there can be. The
+/// calling process must hold no connection to the store: the header's read closes a descriptor of its file, which
+/// drops every SQLite lock the process holds on it.
 pub fn store_refused_by_its_record(root: &Path) -> Option<[PathBuf; 2]> {
     let store = root.join("kernel.sqlite");
     let recorded = CommitRecord::position(&open_root_directory(root).ok()?);
     let highest_commit = match inspect_header(&store).ok()? {
         HeaderState::Pristine => 0,
-        HeaderState::Kernel => match classify_existing_family(&store).ok()? {
+        // No read ahead: this asks under no lease, and an open that failed at the check or behind it made the read.
+        HeaderState::Kernel => match classify_existing_family(&store, |_| Ok(sink())).ok()? {
             OpenIdentity::Exact { highest_commit } => highest_commit,
             OpenIdentity::Mismatch => return None,
         },
@@ -1863,6 +1872,42 @@ mod tests {
         std::thread::spawn(move || answer.send(read_through::<Sink>(&fifo).is_err()));
         let waited = std::time::Duration::from_secs(30);
         assert_eq!(answered.recv_timeout(waited), Ok(true));
+    }
+
+    /// The classification runs the read it is given behind the refusal of a `-journal` that is no regular file and
+    /// ahead of its connection, and gives the same answer behind a read that failed.
+    #[test]
+    fn the_classification_reads_ahead_behind_its_refusal_and_ignores_a_failed_read() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("kernel");
+        drop(KernelStore::open(&root).unwrap());
+        let store = root.join("kernel.sqlite");
+        let journal = suffix_path(&store, "-journal");
+
+        let mut read = false;
+        let failed = |_: &Path| {
+            read = true;
+            Err(ErrorKind::Other.into())
+        };
+        assert!(matches!(
+            classify_existing_family(&store, failed),
+            Ok(OpenIdentity::Exact { .. })
+        ));
+        assert!(read, "the classification made no read");
+
+        // A connection opened ahead of the read would answer for the store that stood there before it.
+        let aside = dir.path().join("aside");
+        let replaced = |_: &Path| {
+            fs::rename(&store, &aside)?;
+            fs::write(&store, [0x5a; 8192]).map(|()| sink())
+        };
+        let refused = classify_existing_family(&store, replaced);
+        assert!(matches!(refused, Err(KernelError::Inconclusive)));
+        fs::rename(&aside, &store).unwrap();
+
+        fs::create_dir(&journal).unwrap();
+        let refused = classify_existing_family(&store, |_| panic!("a refused family was read"));
+        assert!(matches!(refused, Err(KernelError::Inconclusive)));
     }
 
     #[test]
