@@ -816,8 +816,8 @@ describe("OpenCode native memory capture executor", () => {
 // What the executor tells the daemon when the endpoint of the extraction model is at fault. The records
 // are the ones OpenCode 1.19.6 answered `session.prompt` with against a local peer that ended, delayed or
 // corrupted its answer, read by the outside seat `outside-attack-faults` (h96) of the portable memory
-// interface campaign. The daemon erases a queued statement at a model failure of its ninth dispatch, so
-// a fault of the endpoint reported as `model_failed` costs the user the statement they typed.
+// interface campaign. The daemon erases a queued statement once the model has failed it too often, so a
+// fault of the endpoint reported as `model_failed` can cost the user the statement they typed.
 describe("OpenCode native memory capture executor at an endpoint at fault", () => {
     const reported = async (overrides: Parameters<typeof harness>[0]) => {
         const h = harness(overrides);

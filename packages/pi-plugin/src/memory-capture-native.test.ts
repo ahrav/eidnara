@@ -493,7 +493,11 @@ it("ends an answer at the byte limit, and its request with it, and reports the c
         modelRegistry: {
             find: () => captureModel,
             getApiKeyAndHeaders: async () => ({ ok: true, apiKey: "k", headers: {} }),
-            streamSimple: (_model: unknown, _context: unknown, options: { signal: AbortSignal }) => {
+            streamSimple: (
+                _model: unknown,
+                _context: unknown,
+                options: { signal: AbortSignal },
+            ) => {
                 request = options.signal;
                 const events = createAssistantMessageEventStream();
                 send(events);

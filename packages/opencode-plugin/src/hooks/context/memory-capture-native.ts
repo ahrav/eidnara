@@ -449,11 +449,12 @@ export async function disposeNativeCaptureProjects(client: EidnaraDeps["client"]
  * this plugin's file as OpenCode runs it, by which a private project loads it. Without a file nothing is
  * extracted, since the project would lack `nativeCaptureHooks`.
  *
- * The daemon counts a `model_failed` against the turn the user typed. A failed call is the model's where
- * OpenCode finished it with a reason of `FAILED_FINISH_REASONS`, recorded an error that
- * `isProviderUnavailable` does not take, or answered without a usable result of the lease's model. A
- * status, also one of OpenCode's own server, a thrown error and this executor's own time limit are
- * `provider_unavailable`.
+ * The daemon counts an extraction's `model_failed` against the turn the user typed. A failed call is the
+ * model's where OpenCode finished it with a reason of `FAILED_FINISH_REASONS`, recorded an error that
+ * `isProviderUnavailable` does not take, or answered without a usable result of the lease's model. An
+ * answer cut at an output limit is `output_limit`, and one that the caller ended is `cancelled`. A status,
+ * also one of OpenCode's own server, a thrown error with no word of its own and this executor's own time
+ * limit are `provider_unavailable`.
  */
 export function openCodeMemoryCaptureExecutor(
     client: EidnaraDeps["client"],

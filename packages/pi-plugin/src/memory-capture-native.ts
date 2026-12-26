@@ -8,7 +8,10 @@ import {
     streamSimple,
 } from "@earendil-works/pi-ai/compat";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { MAX_SCAN_CHARS, detectOverflow } from "@eidnara/opencode/features/context/overflow-detection";
+import {
+    detectOverflow,
+    MAX_SCAN_CHARS,
+} from "@eidnara/opencode/features/context/overflow-detection";
 import { isThrottle } from "@eidnara/opencode/hooks/context/refusals";
 import { resolveModelRefForPi } from "@eidnara/opencode/shared/harness-provider-map";
 import {
@@ -39,9 +42,10 @@ const ENDPOINT_CODE = /^(?:server_error|rate_limit_exceeded|insufficient_quota):
 
 /**
  * Whether an `error` event is the model's failure: the provider stopped a completed answer, or the prompt was
- * over the model's window, for which the daemon then sends a smaller one. pi-ai's test of the second takes
- * some throttles that count tokens for one as well. Those are the provider's, told by the throttle's words
- * where the text names no window. The text has no bound of its own, so every test reads the same head of it.
+ * over the model's window, for which the daemon then sends a smaller extraction. pi-ai's test of the second
+ * takes some throttles that count tokens for one as well. Those are the provider's, told by the throttle's
+ * words where the text names no window. The text has no bound of its own, so every test reads the same head
+ * of it.
  */
 function isModelFailure(message: AssistantMessage): boolean {
     const reason = message.rawStopReason;
@@ -149,12 +153,12 @@ async function leasedModel(
  * registered custom providers. Neither credentials nor reasoning leave it. The
  * answer names the lease's model as the daemon wrote it.
  *
- * The daemon counts a `model_failed` against the turn the user typed, so a failed call is the model's only
- * where its answer was seen to its end: the stream ended with a stop reason that is neither whole nor cut,
- * or the result names another provider or model. A prompt over the model's window is the model's as well.
- * Every other failure is `provider_unavailable`: a status, a stream that breaks, stalls or is no event
- * stream, a thrown error, and the time limit, which this executor holds from the stream's start. The pump
- * bounds the waits ahead of it.
+ * The daemon counts an extraction's `model_failed` against the turn the user typed, so a failed call is the
+ * model's only where its answer was seen to its end: a `done` event that is neither whole nor cut, an `error`
+ * event that `isModelFailure` takes, or a result that names another provider or model. An answer cut at an
+ * output limit is `output_limit`, and one that the caller ended is `cancelled`. Every other failure is
+ * `provider_unavailable`: a status, a stream that breaks, stalls or is no event stream, a thrown error, and
+ * the time limit, which this executor holds from the stream's start. The pump bounds the waits ahead of it.
  */
 export function piMemoryCaptureExecutor(ctx: ExtensionContext): NativeCaptureExecutor {
     return async (work, signal) => {

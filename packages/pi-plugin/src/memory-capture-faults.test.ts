@@ -2,7 +2,7 @@
 //
 // The executor's own rule (`memory-capture-native.ts`) is that an endpoint's fault says nothing about the
 // model's output, so it must not spend the daemon's model-failure allowance: the daemon erases a queued
-// source at a model failure of its ninth dispatch, and the user loses the statement they typed. Each test
+// source once the model has failed it too often, and the user loses the statement they typed. Each test
 // here runs the executor over one of pi-ai's own providers against a local peer that ends, delays or
 // corrupts its answer.
 //
@@ -232,7 +232,7 @@ describe("the capture executor at an endpoint that answers", () => {
     });
 
     // The provider reports it, by a status or a stop reason, and the fault is the request's: the daemon has to
-    // send a smaller one.
+    // send a smaller extraction.
     it("reports a prompt over the model's window as model_failed, and a throttle that counts tokens as provider_unavailable", async () => {
         const over = await peer(
             anthropicError(
