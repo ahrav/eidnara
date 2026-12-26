@@ -174,9 +174,10 @@ will send it lists it in Bind's `operations`.
 
 - `versions` lists the contract versions the host supports.
 - `workspace` is a stable id the host chooses for the workspace. Two Binds with one workspace id and no statement
-  reach one workspace's memory. Two Binds with different ids that no statement maps share nothing, whatever else
-  they hold in common, under the condition that the paragraph below on a workspace that no statement maps gives;
-  Binds whose statements map one existing project reach that project's memory, whatever their workspace ids. A
+  reach one workspace's memory. Two Binds with different ids that no statement maps share nothing but the memory that
+  a `reach` of either maps, whatever else they hold in common, under the condition that the paragraph below on a
+  workspace that no statement maps gives; Binds whose statements map one existing project reach that project's memory,
+  whatever their workspace ids. A
   binding made while memory is turned off, or while the daemon cannot read an existing configuration file whole and
   holds no whole version of it, reaches no memory, as this section gives below.
 - `principal` names who the binding acts for; it is returned in the binding's scope.
@@ -571,9 +572,10 @@ source.
 - **Ranking.** Scoring is the provider's and may change between builds. The contract makes two guarantees alone.
   First, the results are at most `limit` entries, ranked contiguously from the top less any result that the rule
   of one state leaves out or that the bound on corrections leaves out, with no record from below the limit in the
-  place of either, and within one build equal records ranked, query and limit, with the same memories
-  expired and the same results left out, give equal results in equal order: the same source, key and revision at
-  each place. A result's `label` is taken when the answer is made and is no part of that comparison; a `partial`
+  place of either, and within one build equal records ranked, query and limit, and under version 2 the same order of
+  the Find's `sources`, with the same memories expired and the same results left out, give equal results in
+  equal order: the same source, key and revision at each place.
+  A result's `label` is taken when the answer is made and is no part of that comparison; a `partial`
   answer may rank fewer records than a `complete` one. Second, a record that matches no term of the query never
   precedes one that matches.
 - **Matching.** A record of `memory` matches a term exactly where its `summary` or its `rationale`, as Read answers
@@ -778,7 +780,7 @@ and writes a new one in its place starts a new key, since no link joins the two.
 | `changed` | Read | Read again with the key and revision it names, within the client rules' bound on follows. |
 | `missing` | Read | Drop the key stored for that source; the record is gone, never was that source's, or is hidden from the binding. |
 | `reached` | `reach` | Each alias that the `reach` named is a source of memory, and one that it left out stays `denied` for the binding's life. Send no second `reach` on this binding. |
-| `denied` | Find, Read, `reach` | Do not resend; the binding does not allow the request. Bind this gateway first if no Bind has bound it, or bind a new gateway if the binding should allow the request. For a `reach`: the same line is denied again. Where this binding has answered `reached`, go on with the map it has. Where an entry named a source that Bind's `sources` does not list, send a `reach` without it. Otherwise bind a new gateway with version 2 and with `reach` among `operations`. |
+| `denied` | Find, Read, `reach` | Do not resend; the binding does not allow the request. Bind this gateway first if no Bind has bound it, or bind a new gateway if the binding should allow the request. On a binding of version 2 one case differs: where the source is an alias that Bind's `sources` lists, Bind's `operations` lists `reach` and the binding has answered no `reached`, the host sends a `reach` that names the alias and, once it answers `reached`, the request is sent again. For a `reach`: the same line is denied again. Where this binding has answered `reached`, go on with the map it has. Where an entry named a source that Bind's `sources` does not list, send a `reach` without it. Otherwise bind a new gateway with version 2 and with `reach` among `operations`. |
 | `unavailable` | Find, Read | Resend a bounded number of times, each once the earlier line has its answer or on a new gateway, since a line the client gave up still occupies the gateway; an outcome that stays at a deadline long enough for the store may be a provider that is down or no longer serves the binding's project, or the bound on corrections under keys and revisions, among other causes; an `unavailable` the client made at its own cutoff says nothing of the provider. After the gateway's output ends, start a new gateway and bind again, and, where the binding had a map, send its `reach` again, unless the client rule on `version` says to stop. |
 | an unknown outcome | Find, Read, `reach` | For a Find and a Read, read it as `unavailable`. For a `reach`: take no alias as mapped, end the gateway and bind a new one. |
 | `inferred` | label | No verification or approval stands behind the record in the store now. Use it as a claim: show the caution with it, and check what it says before an act rests on it. |
@@ -1013,10 +1015,10 @@ gives, and no more. The principal is required at Bind and returned in the bindin
 scope, and the gateway's session with the daemon differs for each principal, but every principal bound to one
 workspace reads that workspace's whole memory, apart from a binding made while memory is turned off, or while the
 daemon cannot read an existing configuration file whole and holds no whole version of it, as the
-section on Bind gives: one principal finds and reads what another's session wrote. A host
-that must keep two principals' memory apart binds them to different workspaces that no statement maps to one
-project. A later version that keeps principals apart does so under a new version number, with a scope word of its
-own.
+section on Bind gives: one principal finds and reads what another's session wrote. A host that must keep two
+principals' memory apart binds them to different workspaces that no statement maps to one project, and sends for
+neither a `reach` that maps memory the other reaches. A later version that keeps principals apart does so under a
+new version number, with a scope word of its own.
 
 ## Untrusted text
 
