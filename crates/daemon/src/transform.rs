@@ -2452,10 +2452,9 @@ fn apply_once_with_estimator(
                 }
                 output.response.cache_ttl =
                     response_marker_ttl(req, &ctx.cache_ttl, ctx.cache_ttl_provenance);
-                if !ctx.memory_enabled {
-                    // The composition of an m0 that this route is not served.
-                    output.response.project_memory = None;
-                }
+                // A memory-disabled route reports no composition, even while the stored m0 has one.
+                let project_memory = &mut output.response.project_memory;
+                project_memory.take_if(|_| !ctx.memory_enabled);
                 // The boundary as the store holds it after the commit. Publishers only append
                 // segments; `session.recomp` is the one writer outside the session's lane that
                 // moves `core.boundary_id`, and a reset read here answers `null`, which is the
@@ -5748,16 +5747,12 @@ fn apply_once(
         TagOverlayState::default()
     };
 
-    // A pass that defers leaves the rebuild that turning memory off owes to the first pass that does not.
-    // Until then each answer gets an m0 composed without memory from every stored summary, and of the stored
-    // m1 the notes: its summaries and their corrections stand in that m0, and the rest is the user's profile.
-    // The stored pair is put back once the answer is built, and no document read for the answer goes to
-    // source capture.
-    let mut held = Vec::new();
-    if memory_disable_due(&loaded.meta, ctx)
-        && !req.is_subagent
-        && !matches!(plan, PassPlan::Hard | PassPlan::MigrateHard)
-    {
+    // During response construction the units hold the payloads that the response serves.
+    let mut composed = swap_in_stored_payloads(&mut core);
+    // When `memory_disable_due` holds and `m0_settled` is false, the response serves a memory-free m0 and the
+    // stored m1 notes. `put_back_payloads` restores the stored pair.
+    let m0_settled = req.is_subagent || matches!(plan, PassPlan::Hard | PassPlan::MigrateHard);
+    if memory_disable_due(&loaded.meta, ctx) && !m0_settled {
         let covered = stored_covered_systems.iter();
         let covered: Vec<String> = covered.map(|entry| entry.content.clone()).collect();
         let inputs = crate::m0_compose::M0ComposeInputs {
@@ -5769,18 +5764,14 @@ fn apply_once(
         let m0 = compose_m0_for_context(store, &inputs, estimate_tokens, ctx)?.m0_bytes;
         for unit in &mut core.frozen_units {
             let text = match unit.key.as_str() {
-                // No commit bounds this text, and the swap below passes over one that is too long for the store.
-                "m0" => crate::served_text::served(&m0).into_owned(),
-                "m1" => crate::m1_compose::notes_of(&unit.frozen_payload).to_string(),
+                "m0" => served_text::served(&m0).into_owned(),
+                "m1" => crate::m1_compose::notes(&served_text::served(&unit.frozen_payload)).into(),
                 _ => continue,
             };
-            let payload = std::mem::replace(&mut unit.frozen_payload, text);
-            held.push((unit.key.clone(), payload));
+            let stored = std::mem::replace(&mut unit.frozen_payload, text);
+            composed.insert(0, (unit.key.clone(), stored));
         }
     }
-    // From here to the end of the answer the units hold what the commit will store, or the pair of this
-    // answer alone: the hygiene walk measures what is served, and the next pass finds what the commit stored.
-    let composed = swap_in_stored_payloads(&mut core);
     let hygiene_tag_rows =
         tag_rows_for_hygiene(&projection, &tag_rows, &tag_overlay, !tagging_active);
     let tail_hygiene_started_at = Instant::now();
@@ -5960,9 +5951,7 @@ fn apply_once(
         messages: wire_messages,
         timings: build_timings,
     } = built_output;
-    // Last in, first out: `composed` can hold a text of the answer.
     put_back_payloads(&mut core, composed);
-    put_back_payloads(&mut core, held);
     #[cfg(test)]
     assert_no_orphaned_tool_arcs(&wire_messages);
     timings.build_output = elapsed_ms(build_output_started_at);
@@ -16402,7 +16391,7 @@ pub(crate) mod tests {
         .unwrap()
     }
 
-    fn m0_bytes(r: &TransformResponse) -> &str {
+    pub(crate) fn m0_bytes(r: &TransformResponse) -> &str {
         synthetic_text(r, 0)
     }
     fn m1_bytes(r: &TransformResponse) -> &str {
