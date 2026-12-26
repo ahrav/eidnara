@@ -4592,10 +4592,10 @@ mod tests {
     }
 
     /// The wait for a peer's release parks until a doorbell is readable, so the waiting thread gives the
-    /// processor up once or twice for a peer that lets go 300 ms into the wait. A wait that looks at the
-    /// doorbells every 10 ms gives it up at each look, some thirty times, and fails, and so does a wait that
-    /// spins, which never gives it up. The peer's 300 ms start once the waiting thread has parked, or after
-    /// 5,000 looks for that, so that a wait that spins ends too.
+    /// processor up once or twice for a peer that lets go 300 ms into the wait. The test takes a third time as
+    /// slack. A wait that looks at the doorbells every 10 ms gives it up at each look, some thirty times, and
+    /// fails, and so does a wait that spins, which never gives it up. The peer's 300 ms start once the waiting
+    /// thread has parked, or after 5,000 looks for that, so that a wait that spins ends too.
     #[test]
     fn the_wait_for_a_peers_release_parks_until_a_doorbell_is_readable() {
         let rings = DuplexRing::create(&ring_profile()).unwrap();
