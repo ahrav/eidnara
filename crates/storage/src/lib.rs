@@ -4690,6 +4690,30 @@ mod tests {
         }
     }
 
+    /// A file of another kind that is laid down once the inspection has met no file is refused by its header, with every
+    /// byte it had.
+    ///
+    /// Fails an open whose second inspection leaves such a file to the engine, which fills the one of a single byte.
+    #[test]
+    fn a_file_of_another_kind_laid_down_behind_the_inspection_is_refused_by_its_header() {
+        for bytes in [&b"S"[..], &[b'x'; 200]] {
+            let (root, d) = tmp();
+            let path = sqlite_path(&d);
+            let laid = path.clone();
+            BETWEEN_LEASES.set(Some(Box::new(move || {
+                std::fs::write(laid, bytes).expect("lay down");
+            })));
+            let refused = open_sqlite_by_header(&d, KV_BASELINE).map(drop);
+            assert!(
+                matches!(&refused, Err(StoreError::Baseline(cause))
+                    if *cause == format!("{path}: file is not a database")),
+                "{refused:?}"
+            );
+            assert_eq!(std::fs::read(&path).expect("the file"), bytes);
+            let _ = std::fs::remove_dir_all(&root);
+        }
+    }
+
     /// A foreign database with committed WAL frames is refused without SQLite recovering or
     /// checkpointing it: the database, `-wal`, and `-shm` bytes are untouched.
     #[test]
