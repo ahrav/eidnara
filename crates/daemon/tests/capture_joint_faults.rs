@@ -1380,21 +1380,17 @@ async fn thirty_two_statements_behind_an_outage_cost_six_requests_at_the_most() 
     );
 }
 
-/// The other direction of the clock: the host comes up eight days behind, as one without a clock of its own does,
-/// and the user types a statement, whose call reaches no provider. The clock is then set right. The user types a
-/// message at once and another 65 minutes later, and the model answers whole from then on.
+/// The other direction of the clock: the host comes up eight days behind, as one without a clock of its own or a
+/// guest restored from a snapshot does, and the user types a statement, whose call reaches no provider. The clock is
+/// then set right, and where `restarts` holds the daemon is started again at that moment, as a host is that starts
+/// anew behind its time service. The user types a message at once and another 65 minutes later, and the model
+/// answers whole from then on.
 ///
-/// The statement was typed 65 minutes before the prune that reads its seven days.
-#[tokio::test]
-async fn a_statement_typed_under_a_clock_eight_days_behind_outlives_the_clock_set_right() {
-    if ran_in_a_child(
-        "a_statement_typed_under_a_clock_eight_days_behind_outlives_the_clock_set_right",
-    ) {
-        return;
-    }
+/// Returns how many stored memories hold each of the three statements, the calls of the model, and the queue's trail.
+async fn typed_under_a_clock_eight_days_behind(restarts: bool) -> ([usize; 3], u32, String) {
     let behind = 8 * DAY_MS;
     kernel::test_clock::step(-behind);
-    let daemon = start(None).await;
+    let mut daemon = start(None).await;
     offer(&daemon, "typed-a", RULE_A).await;
     let work = next(&daemon).await;
     assert_eq!(work["state"], "work", "{work}");
@@ -1405,6 +1401,9 @@ async fn a_statement_typed_under_a_clock_eight_days_behind_outlives_the_clock_se
     );
 
     kernel::test_clock::step(behind);
+    if restarts {
+        daemon = start(Some(daemon.shutdown_keeping_data().await)).await;
+    }
     offer(&daemon, "typed-b", RULE_B).await;
     trail.push_str(&format!(
         "  the clock right, a message typed:\n{}",
@@ -1433,10 +1432,33 @@ async fn a_statement_typed_under_a_clock_eight_days_behind_outlives_the_clock_se
         stored_of(&daemon, RULE_C).await,
     ];
     daemon.shutdown().await;
-    println!("stored {stored:?} behind {calls} calls\n{trail}");
-    assert_eq!(
-        stored,
-        [1, 1, 1],
-        "each statement is stored once the model answers; {calls} calls:\n{trail}"
+    (stored, calls, trail)
+}
+
+/// The statement was typed 65 minutes before the prune that reads its seven days. Where the daemon runs through the
+/// correction, the prune ahead of that one saw a step of eight days and expired nothing; where it was started
+/// again, no prune of this daemon saw the step at all, and the statement's stamp is all that is left of it.
+#[tokio::test]
+async fn a_statement_typed_under_a_clock_eight_days_behind_outlives_the_clock_set_right() {
+    if ran_in_a_child(
+        "a_statement_typed_under_a_clock_eight_days_behind_outlives_the_clock_set_right",
+    ) {
+        return;
+    }
+    let mut lost = Vec::new();
+    for restarts in [false, true] {
+        let (stored, calls, trail) = typed_under_a_clock_eight_days_behind(restarts).await;
+        let run = format!(
+            "the daemon started again at the correction: {restarts}; stored {stored:?} behind {calls} calls\n{trail}"
+        );
+        println!("{run}");
+        if stored != [1, 1, 1] {
+            lost.push(run);
+        }
+    }
+    assert!(
+        lost.is_empty(),
+        "each statement is stored once the model answers:\n{}",
+        lost.join("\n")
     );
 }
