@@ -36,8 +36,9 @@ pub enum StoreError {
     /// residue behind a removal, or a connection that [`verify_baseline`] refuses.
     #[error("database does not match the baseline: {0}")]
     Baseline(String),
-    /// The store's file is neither pristine nor identical to this build's baseline identity.
-    #[error("database does not match the baseline: {}: {cause}", path.display())]
+    /// The store's file is neither pristine nor identical to this build's baseline identity. The message is one line:
+    /// a control character of the path prints as `?`.
+    #[error("database does not match the baseline: {}: {cause}", path.display().to_string().replace(char::is_control, "?"))]
     OtherBaseline {
         path: std::path::PathBuf,
         cause: String,
@@ -4327,6 +4328,32 @@ mod tests {
             let refused = open_claimed(&path, &expected, None, 2).map(|_| ());
             assert_eq!(refused.expect_err("the open").to_string(), line, "the open");
         }
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// A control character in the path of a store's directory does not reach the log, where a line break would cut the
+    /// refusal in two. The error keeps the path.
+    #[test]
+    fn a_refusal_is_one_line_whatever_the_stores_path() {
+        let (root, mut d) = tmp();
+        let path = root.join("two\n\r\u{85}lines").join("store.db");
+        d.backend = StorageBackend::Sqlite {
+            path: path.to_string_lossy().into_owned(),
+        };
+        drop(open_sqlite(&d, "").expect("first open"));
+        let refused = open_sqlite(&d, "CREATE TABLE kv (k TEXT);").map(|_| ());
+        let refused = refused.expect_err("another baseline");
+        assert_eq!(
+            refused.to_string(),
+            format!(
+                "database does not match the baseline: {}/two???lines/store.db: in this build's baseline alone: 1 (kv)",
+                root.display()
+            )
+        );
+        assert!(
+            matches!(&refused, StoreError::OtherBaseline { path: named, .. } if *named == path),
+            "{refused:?}"
+        );
         let _ = std::fs::remove_dir_all(&root);
     }
 
