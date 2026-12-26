@@ -4098,8 +4098,8 @@ fn a_closed_coordination_directory_below_the_root_is_restored() {
     assert_eq!(mode(), 0o700);
 }
 
-/// A file of a running daemon that others can read makes each command answer `wedged`, and the command names it. With the
-/// file closed the same daemon reads healthy: no command touched it.
+/// A file of a running daemon that others can read, or the directory that holds it, makes each command answer `wedged`, and
+/// the command names it. With that one closed the same daemon reads healthy: no command touched it.
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
 #[test]
 fn a_wedge_of_a_daemon_whose_file_is_open_to_others_names_the_file() {
@@ -4117,19 +4117,28 @@ fn a_wedge_of_a_daemon_whose_file_is_open_to_others_names_the_file() {
     assert_result(&started.json(), "start", true, "running", "started");
     let incumbent = daemon_id(&data);
 
-    for name in [
-        host_runtime::CONNECTION_FILE_NAME,
-        host_runtime::LIFECYCLE_RECORD_NAME,
+    let running = data.join("eidnara/run");
+    for (open, wide, closed) in [
+        (
+            running.join(host_runtime::CONNECTION_FILE_NAME),
+            0o644,
+            0o600,
+        ),
+        (
+            running.join(host_runtime::LIFECYCLE_RECORD_NAME),
+            0o644,
+            0o600,
+        ),
+        (running, 0o755, 0o700),
     ] {
-        let file = data.join("eidnara/run").join(name);
         let set = |mode| {
-            std::fs::set_permissions(&file, std::fs::Permissions::from_mode(mode)).expect("mode");
+            std::fs::set_permissions(&open, std::fs::Permissions::from_mode(mode)).expect("mode");
         };
         // The mode goes back ahead of the checks, so the janitor's `stop` reaches the daemon.
-        set(0o644);
+        set(wide);
         let outs = ["status", "probe", "stop", "start", "restart"]
             .map(|command| (command, run(&data, &[command])));
-        set(0o600);
+        set(closed);
         for (command, out) in outs {
             assert_eq!(out.code, 1, "{command}: {}", out.stdout);
             let answer = out.json();
@@ -4140,7 +4149,13 @@ fn a_wedge_of_a_daemon_whose_file_is_open_to_others_names_the_file() {
             };
             assert_result(&answer, named, false, "wedged", "wedged");
             assert_eq!(answer["remediation"], "inspect_daemon_process");
-            assert_cause_line(&out, "wedged", &file);
+            if open.is_file() {
+                assert_cause_line(&out, "wedged", &open);
+            } else {
+                // The look at a directory fails ahead of the probe's verdict, with the error's own words.
+                let named = format!(" at {}: ", open.display());
+                assert!(out.stderr.contains(&named), "{command}: {}", out.stderr);
+            }
         }
         let healthy = run(&data, &["status"]).json();
         assert_result(&healthy, "status", true, "running", "healthy");
