@@ -689,6 +689,48 @@ describe("Pi publication by return", () => {
         expect(transform.folds("ses")).toBe(false);
     });
 
+    it("ends with the turn that the user stops, and says nothing then of who compacts the session", async () => {
+        const { manager, head } = session();
+        const boundary = { mid: head, sequence: 2 };
+        const stop = new AbortController();
+        const asked = Promise.withResolvers<void>();
+        const transport = fakeTransport({
+            "transform.boundary": Array.from({ length: 2 }, () => () => ({ anchors: [boundary] })),
+            transform: [
+                () => {
+                    asked.resolve();
+                    return new Promise(() => undefined);
+                },
+                foldReply(boundary),
+            ],
+        });
+        const pass = passOver(manager, agentMessages(manager));
+        // The transport ends a call whose signal is aborted, whatever the daemon does.
+        const client: RustModeModuleClient = {
+            call: (args) =>
+                Promise.race([
+                    transport.client.call(args),
+                    new Promise((_, reject) =>
+                        args.signal?.addEventListener("abort", () => reject(args.signal?.reason)),
+                    ),
+                ]),
+        };
+        const transform = transformOver(client, pass.branch);
+        const stopped = transform.run({ ...pass, turn: stop.signal });
+        await asked.promise;
+        expect(transform.folds("ses")).toBe(false);
+        stop.abort();
+        const { messages, outcome } = await stopped;
+        expect({ messages, outcome }).toEqual({
+            messages: undefined,
+            outcome: { kind: "declined", servedLastApplied: false },
+        });
+        expect(transform.folds("ses")).toBe(true);
+        // The same turn's signal, aborted by now, lets no other pass begin.
+        expect((await transform.run({ ...pass, turn: stop.signal })).messages).toBeUndefined();
+        expect((await transform.run(pass)).outcome).toEqual({ kind: "applied", boundary });
+    });
+
     it("keeps Pi's array and the older boundary where the first message does not read", async () => {
         const manager = SessionManager.inMemory("/project");
         manager.appendMessage(user("early"));

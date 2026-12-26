@@ -3047,12 +3047,19 @@ describe("eidnara hook", () => {
                 ["session.error", aborted],
             ] as const) {
                 const sessionID = `ses-wait-${type}`;
+                let looks = 0;
                 const fake = createFakeModuleClient(({ method, body }) => {
                     if (method === "session.status") {
-                        // The user stops the turn while the run is waited for.
-                        setTimeout(() => {
-                            const event = { type, properties: { sessionID, ...properties } };
-                            void hook.event({ event } as never);
+                        looks += 1;
+                        // The end of the turn before is reported late. At the second look the user stops this turn.
+                        const id = looks === 1 ? "m-before" : "m-next";
+                        const info = { id, role: "user", sessionID };
+                        setTimeout(async () => {
+                            for (const event of [
+                                { type: "message.updated", properties: { info } },
+                                { type, properties: { sessionID, ...properties } },
+                            ])
+                                await hook.event({ event } as never);
                         }, 0);
                         return { ok: true, history_summarizer: { run_alive: true } };
                     }
@@ -3090,6 +3097,7 @@ describe("eidnara hook", () => {
                 expect(output.messages).toEqual(messages);
                 const asked = fake.calls.map(({ method }) => method);
                 expect(asked.slice(0, 2)).toEqual(["transform", "session.status"]);
+                expect(looks).toBe(2);
                 expect(asked.filter((method) => method === "transform")).toHaveLength(1);
                 const toasts = client.tui.showToast.mock.calls.map(
                     ([toast]) => (toast as { body: { message: string; duration?: number } }).body,
@@ -3165,17 +3173,20 @@ describe("eidnara hook", () => {
         }
     });
 
-    it("holds no prompt up behind a stopped pass that does not wait", async () => {
+    it("serves the prompt behind a stopped one from the daemon", async () => {
         useTempDataHome("hook-stopped-pass-");
         const sessionID = "ses-stopped-pass";
-        let answer = (_reply: unknown): void => {};
-        const fake = createFakeModuleClient(({ method }) =>
-            method === "transform"
-                ? new Promise((resolve) => {
-                      answer = resolve;
-                  })
-                : { ok: true },
-        );
+        const front = { info: { role: "user" }, parts: [{ type: "text", text: "the block" }] };
+        const fake = createFakeModuleClient(({ method, body, signal }) => {
+            if (method !== "transform") return { ok: true };
+            const { native_messages: window } = body as { native_messages: unknown[] };
+            const passes = fake.calls.filter((call) => call.method === "transform").length;
+            if (passes > 1) return recipeResponse(body, [front, ...window]);
+            // The transport ends a call at its signal, whatever the daemon is at.
+            return new Promise((_, reject) =>
+                signal?.addEventListener("abort", () => reject(signal.reason), { once: true }),
+            );
+        });
         const hook = requireHook(
             createEidnaraHook(createDeps({ rustModeModuleClient: fake.client })),
         );
@@ -3191,11 +3202,10 @@ describe("eidnara hook", () => {
             event: { type: "session.idle", properties: { sessionID } },
         } as never);
         const next = send();
-        // The first pass is still with the daemon, and the array of the next prompt stays as it is.
         await next.over;
-        expect(next.output.messages).toEqual(messages);
-        answer({ status: "session_busy" });
+        expect(next.output.messages).toEqual([front, ...messages]);
         await stopped.over;
+        expect(stopped.output.messages).toEqual(messages);
     });
 
     it("counts a request by a complete answer of its own model alone", async () => {

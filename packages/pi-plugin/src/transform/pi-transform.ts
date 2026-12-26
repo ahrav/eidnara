@@ -532,7 +532,18 @@ export function createPiTransform(options: PiTransformOptions) {
         const typed = options.typedFor?.(inputs.sessionId);
         const admitted = admission.admit(inputs.sessionId);
         if ("declined" in admitted) return { branchEntriesVisited, entriesAligned: 0 };
+        // Pi waits for this pass before it goes back to the prompt, so a stop by the user ends the pass.
+        // Ahead of the daemon's answer it then says nothing of the session: whether Pi's own compaction may go ahead
+        // stays as it was. Behind the answer the pass counts for that as any other.
+        const { turn } = inputs;
+        const wasDeclined = declined.has(inputs.sessionId);
+        const stop = () => {
+            admitted.lease.requestCancel(`the turn of ${inputs.sessionId} was stopped`);
+            if (!wasDeclined) declined.delete(inputs.sessionId);
+        };
         declined.add(inputs.sessionId);
+        turn?.addEventListener("abort", stop, { once: true });
+        if (turn?.aborted) stop();
         const alignment = new PiAlignment(inputs.messages, branch, inputs.reader);
         const slotRows = new Map<number, PiRow>();
         // An attempt compares its rows within its own allowance: the client calls `preflight`
@@ -562,7 +573,7 @@ export function createPiTransform(options: PiTransformOptions) {
         /** The newest end that was listed, and the message that the pass begins at. */
         let newestEnd: string | undefined;
         let beginsAt: string | undefined;
-        const outcome = await client.run(inputs.sessionId, admitted.lease, {
+        const passing = client.run(inputs.sessionId, admitted.lease, {
             serializerProfile: "pi",
             invocationProfile: "pi-heuristic",
             host: {
@@ -611,7 +622,7 @@ export function createPiTransform(options: PiTransformOptions) {
                   }),
             isCompacted: () => inputs.messages[0]?.role === "compactionSummary",
             waits: (wait) => inputs.waits?.(wait),
-            turn: inputs.turn,
+            turn,
             prepare: async (members, _assertCurrent, end) => {
                 const window = members as PiRow[];
                 beginsAt = window[0]?.id;
@@ -666,6 +677,8 @@ export function createPiTransform(options: PiTransformOptions) {
                 if (!grew) declined.delete(inputs.sessionId);
             },
         });
+        // One signal spans every pass of a run.
+        const outcome = await passing.finally(() => turn?.removeEventListener("abort", stop));
         // Behind a cut of Pi's own or an edit of its context that leaves the newest end out, the pass begins elsewhere.
         const hides = outcome?.kind === "applied" && beginsAt === newestEnd;
         return {

@@ -483,6 +483,21 @@ export function openCodeHostView(target: readonly unknown[]): TransformHostView 
     };
 }
 
+/** OpenCode reports a message of the user once more when it has summed it up, so the newest alone does not do. */
+const PROMPTS_KEPT = 8;
+
+/** The id of the newest message of the user in `messages`. */
+function newestPromptId(messages: readonly unknown[]): string | undefined {
+    const length = readOwnDataProperty(messages, "length");
+    for (let index = typeof length === "number" ? length - 1 : -1; index >= 0; index -= 1) {
+        const info = readOwnDataProperty(readOwnDataProperty(messages, index), "info");
+        if (readOwnDataProperty(info, "role") !== "user") continue;
+        const id = readOwnDataProperty(info, "id");
+        return typeof id === "string" ? id : undefined;
+    }
+    return undefined;
+}
+
 /** How many refusals of a session are remembered as answered with room, the oldest going first. */
 const REFUSALS_KEPT = 16;
 
@@ -502,6 +517,8 @@ export function createRustModeTransform(
     compactionOver: (sessionId: string) => void;
     /** The session's turn is over, or the user stopped it: its request waits for no summary. */
     turnOver: (sessionId: string) => void;
+    /** OpenCode has reported a message of the user. */
+    promptShown: (sessionId: string, messageId: string) => void;
     clearSession: (sessionId: string) => void;
     getState: (sessionId: string) => Readonly<RustSessionState>;
 } {
@@ -524,8 +541,10 @@ export function createRustModeTransform(
     /** The pass of each session that is under way. */
     const running = new Map<
         string,
-        { turn: AbortController; over: Promise<void>; waits: boolean }
+        { turn: AbortController; over: Promise<void>; prompt: string | undefined }
     >();
+    /** The messages of the user that OpenCode reported last, newest first. */
+    const shown = new BoundedSessionMap<string[]>(RETAINED_OUTPUT_SESSION_CAPACITY);
     const captureAdmission = options.captureAdmission ?? defaultTransformCaptureAdmission;
     const turnState = (sessionId: string): SyntheticTurnState => {
         let state = turns.get(sessionId);
@@ -546,7 +565,7 @@ export function createRustModeTransform(
         output: { messages: unknown[] },
         target: unknown[],
         summarizes: boolean,
-        pass: { readonly turn: AbortController; waits: boolean },
+        turn: AbortSignal,
     ): TransformPassSource => {
         let model: { providerID: string; modelID: string } | undefined;
         let preflightError: unknown;
@@ -615,11 +634,8 @@ export function createRustModeTransform(
                             "summary",
                         ) === true,
                 ),
-            waits(wait) {
-                pass.waits = true;
-                deps.onSummaryWait?.(sessionId, wait);
-            },
-            turn: pass.turn.signal,
+            waits: (wait) => deps.onSummaryWait?.(sessionId, wait),
+            turn,
             contextLimit(members, end) {
                 // Each attempt resolves afresh; a rediscovery rerun calls this again.
                 preflightError = undefined;
@@ -815,40 +831,49 @@ export function createRustModeTransform(
         output: { messages: unknown[] },
     ): Promise<TransformPassOutcome | undefined> => {
         const summarizes = summarizing.delete(sessionId);
-        // OpenCode goes on at once when the user stops a turn, and does not end this hook. So the next
-        // prompt can come while the stopped request still gives up its wait and its place. A pass that
-        // does not wait goes on to its answer, and nothing is held up behind it.
-        const stopped = running.get(sessionId);
-        if (stopped?.waits && stopped.turn.signal.aborted) await stopped.over;
-        const admission = captureAdmission.admit(sessionId);
-        if ("declined" in admission) {
-            // Global count exhaustion is a saturation signal; a same-session supersession is routine.
-            sessionLog[admission.declined === "pass_count" ? "warn" : "debug"](
-                sessionId,
-                `rust transform declined before dispatch: ${admission.declined}`,
-            );
-            return undefined;
-        }
-        const lease = admission.lease;
         const target = readOwnDataProperty(output, "messages") as unknown[];
-        const hostRejection = publicationRejection(target, 0);
-        if (hostRejection !== null) {
-            sessionLog.debug(
-                sessionId,
-                `rust transform declined before dispatch: host_container ${hostRejection}`,
-            );
-            lease.release();
-            return undefined;
-        }
         const turn = new AbortController();
         const { promise: over, resolve: isOver } = Promise.withResolvers<void>();
-        const pass = { turn, over, waits: false };
-        running.set(sessionId, pass);
+        const pass = { turn, over, prompt: newestPromptId(target) };
         try {
+            // OpenCode goes on at once when the user stops a turn, and does not end this hook. So the next
+            // prompt can come while the pass of the stopped one still has the session's place. Nobody needs
+            // its answer any more, and this prompt would go out without Eidnara beside it. Each call to the
+            // daemon ends at the stop. The two reads of OpenCode that a pass can be at have two seconds each,
+            // and this prompt needs what they bring.
+            const stopped = running.get(sessionId);
+            if (stopped?.turn.signal.aborted) {
+                // Ahead of the wait, so that a stop of this prompt marks it, and the next one waits for it.
+                running.set(sessionId, pass);
+                captureAdmission.requestCancel(sessionId, `the turn of ${sessionId} was stopped`);
+                await stopped.over;
+                // A newer prompt has the place now, and nobody needs this one any more.
+                if (running.get(sessionId) !== pass) return undefined;
+            }
+            const admission = captureAdmission.admit(sessionId);
+            if ("declined" in admission) {
+                // Global count exhaustion is a saturation signal; a same-session supersession is routine.
+                sessionLog[admission.declined === "pass_count" ? "warn" : "debug"](
+                    sessionId,
+                    `rust transform declined before dispatch: ${admission.declined}`,
+                );
+                return undefined;
+            }
+            const lease = admission.lease;
+            const hostRejection = publicationRejection(target, 0);
+            if (hostRejection !== null) {
+                sessionLog.debug(
+                    sessionId,
+                    `rust transform declined before dispatch: host_container ${hostRejection}`,
+                );
+                lease.release();
+                return undefined;
+            }
+            running.set(sessionId, pass);
             return await client.run(
                 sessionId,
                 lease,
-                passSource(sessionId, output, target, summarizes, pass),
+                passSource(sessionId, output, target, summarizes, turn.signal),
             );
         } finally {
             if (running.get(sessionId) === pass) running.delete(sessionId);
@@ -866,7 +891,17 @@ export function createRustModeTransform(
             summarizing.delete(sessionId);
         },
         turnOver(sessionId) {
-            running.get(sessionId)?.turn.abort();
+            const pass = running.get(sessionId);
+            const prompts = shown.get(sessionId);
+            // The report names the session alone. OpenCode reports in the order in which things happen, so one that
+            // comes ahead of the message that this pass serves is of the turn before it. Where it has reported no
+            // message of the session at all, nothing tells the two apart, and the report counts.
+            if (pass?.prompt && prompts && !prompts.includes(pass.prompt)) return;
+            pass?.turn.abort();
+        },
+        promptShown(sessionId, messageId) {
+            const others = shown.get(sessionId)?.filter((id) => id !== messageId) ?? [];
+            shown.set(sessionId, [messageId, ...others].slice(0, PROMPTS_KEPT));
         },
         clearSession(sessionId: string): void {
             // Without a `routeRoot`, the fallback is the root `run` would have used, so the daemon's durable state is still addressed.
@@ -875,6 +910,7 @@ export function createRustModeTransform(
                 options.projectRoot ??
                 knownSessionDirectory(deps, sessionId);
             turns.delete(sessionId);
+            shown.delete(sessionId);
             summarizing.delete(sessionId);
             madeRoomFor.delete(sessionId);
             captureAdmission.requestCancel(sessionId, `rust session ${sessionId} cleared`);
