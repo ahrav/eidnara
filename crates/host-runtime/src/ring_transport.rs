@@ -911,29 +911,10 @@ async fn run_endpoint(
         if finish.is_cancelled() {
             finishing = true;
         }
-        // Returns and consumptions since the last pass settle credits and may unblock a ticket.
-        if publisher.pump(&rings.first).is_err() {
-            fail(
-                &mut inbound,
-                &mut queue,
-                &root,
-                ReadClose::Corrupt("shared-memory publish failed"),
-            );
-            return;
-        }
-        // Where this loop reads the stall rule, behind the pump above: the park's stall wake
-        // returns here, and sustained inbound traffic, which keeps the loop from the park, is read
-        // here on each pass. The ingress-budget wait reads it in place and hands its close back.
-        if held
-            .as_ref()
-            .is_some_and(|watch| watch.due(publisher.oldest_drawing_on(&watch.egress)))
-        {
-            fail(
-                &mut inbound,
-                &mut queue,
-                &root,
-                ReadClose::Corrupt(HELD_EGRESS),
-            );
+        // Returns and consumptions since the last pass settle credits and may unblock a ticket. Sustained inbound
+        // traffic, which keeps this loop from its park, meets the stall rule here on each pass.
+        if let Err(close) = publisher.pump_or_retire(&rings.first, held.as_ref()) {
+            fail(&mut inbound, &mut queue, &root, close);
             return;
         }
         let mut received = false;
@@ -1143,24 +1124,18 @@ fn fail(
 }
 
 // Teardown must not depend on the receiver draining: a full channel under `discard` or `root` cancellation yields instead of blocking the endpoint.
-/// Hands `event` to the receiver. `pending_deadline` is the earliest deadline of a ticket the
-/// publisher still holds, if any: the delivery wait can outlast it while the receiver is not
-/// draining, and a ticket past its deadline retires the generation from here as well.
+/// Hands `event` to the receiver, for as long as [`publish_while`] lets it wait.
 async fn deliver(
     inbound: &InboundSender,
-    queue: &SenderQueue,
+    discard: &CancellationToken,
     root: &CancellationToken,
-    pending_deadline: Option<Instant>,
     event: Result<InboundEvent, ReadClose>,
 ) -> Result<(), ReadClose> {
     tokio::select! {
         biased;
         sent = inbound.send(event) => sent.map_err(|_| ReadClose::Cancelled),
-        () = queue.discard.cancelled() => Err(ReadClose::Cancelled),
+        () = discard.cancelled() => Err(ReadClose::Cancelled),
         () = root.cancelled() => Err(ReadClose::Cancelled),
-        () = tokio::time::sleep_until(pending_deadline.unwrap_or_else(Instant::now)), if pending_deadline.is_some() => {
-            Err(ReadClose::Corrupt("shared-memory publish failed"))
-        }
     }
 }
 
@@ -1193,10 +1168,9 @@ async fn receive_one(
     .await
 }
 
-/// Receives one peer frame. Its wait for the ingress budget retires the generation under the stall
-/// rule `held`, read behind a pump as the endpoint's loop reads it. The wait for the receiver does
-/// not: the endpoint publishes nothing while it waits there, so frames it holds then are no
-/// peer's stall.
+/// Receives one peer frame. Both of its waits, for the ingress budget and for the host's own receiver, run through
+/// [`publish_while`]: the endpoint publishes to a peer that reads during either, and a peer that leaves a frame
+/// unwritten for the bound of the stall rule `held` while another waits is retired there.
 #[allow(clippy::too_many_arguments)]
 async fn receive_one_held(
     rings: &DuplexRing,
@@ -1220,37 +1194,68 @@ async fn receive_one_held(
     let header = decode_header(&lease.wire_header())
         .map_err(|_| ReadClose::Corrupt("invalid shared-memory header"))?;
     validate_inbound_header(header)?;
+    let discard = queue.discard.clone();
     if header.ty == FrameType::Request && header.channel == 0 && header.len > MAX_CONTROL_BODY_LEN {
         lease
             .release()
             .map_err(|_| ReadClose::Corrupt("shared-memory completion failed"))?;
-        deliver(
-            inbound,
-            queue,
-            root,
-            publisher
-                .has_pending()
-                .then(|| publisher.earliest_deadline()),
-            Ok(InboundEvent::Rejected(RejectedFrame { corr: header.corr })),
-        )
-        .await?;
+        let rejected = Ok(InboundEvent::Rejected(RejectedFrame { corr: header.corr }));
+        let delivery = deliver(inbound, &discard, root, rejected);
+        publish_while(rings, queue, publisher, capacity, held, delivery).await?;
         return Ok(true);
     }
 
     let deadline = Instant::now() + budget_wait;
-    let discard = queue.discard.clone();
-    let charge = ingress.charge(header.len);
-    tokio::pin!(charge);
-    let charge = loop {
-        // A blocked ticket parks on capacity readiness during the budget wait too; otherwise a
-        // peer return while handlers hold the budget would publish nothing until the deadline.
+    let charge = async {
+        tokio::select! {
+            biased;
+            // An available budget charges before the lifecycle arms are polled, so a frame committed before read cancellation still drains; only a frame that must wait for budget yields to cancellation.
+            // With no charge the declared body exceeds the ingress budget's capacity outright; no release can admit it.
+            charge = ingress.charge(header.len) => charge.map(Some).ok_or(ReadClose::Overloaded),
+            // Read cancellation stops only the read side: dropping `lease` discards the frame and `Ok(false)` lets the writer keep draining.
+            () = read_cancel.cancelled() => Ok(None),
+            // The endpoint loop observes `discard` and exits; the dropped lease discards the frame.
+            () = discard.cancelled() => Ok(None),
+            // The peer and transport are healthy; only the ingress budget is
+            // saturated. Overloaded retires the generation without branding
+            // it corrupt, so the admission charge releases cleanly.
+            () = tokio::time::sleep_until(deadline) => Err(ReadClose::Overloaded),
+        }
+    };
+    let Some(charge) = publish_while(rings, queue, publisher, capacity, held, charge).await? else {
+        return Ok(false);
+    };
+    // The lease travels with the frame; the private copy happens where the request's work
+    // ledgers can join it, and the block returns from there.
+    let received = Ok(InboundEvent::Frame(InboundFrame::new(
+        header, lease, charge,
+    )));
+    let delivery = deliver(inbound, &discard, root, received);
+    publish_while(rings, queue, publisher, capacity, held, delivery).await?;
+    Ok(true)
+}
+
+/// Runs `wait`, a wait of the receive side, to its end while the endpoint goes on publishing: it takes queued frames
+/// while the publisher has room for them and pumps as the peer returns capacity. A ticket past its frame deadline and
+/// the stall rule `held`, read behind each pump, end the wait and retire the generation from here as they do at the
+/// endpoint's own park.
+async fn publish_while<T>(
+    rings: &DuplexRing,
+    queue: &mut SenderQueue,
+    publisher: &mut Publisher,
+    capacity: &tokio::io::unix::AsyncFd<OwnedFd>,
+    held: &mut Option<StallWatch>,
+    wait: impl Future<Output = Result<T, ReadClose>>,
+) -> Result<T, ReadClose> {
+    tokio::pin!(wait);
+    loop {
+        // A blocked ticket parks on capacity readiness during `wait` too; otherwise a peer return
+        // would publish nothing until its end.
         let capacity_armed = if publisher.has_pending() {
             match publisher.arm_capacity_wait(&rings.first) {
                 Ok(true) => true,
                 Ok(false) => {
-                    if publisher.pump(&rings.first).is_err() {
-                        return Err(ReadClose::Corrupt("shared-memory publish failed"));
-                    }
+                    publisher.pump_or_retire(&rings.first, held.as_ref())?;
                     continue;
                 }
                 Err(()) => return Err(ReadClose::Corrupt("shared-memory capacity wait failed")),
@@ -1261,29 +1266,9 @@ async fn receive_one_held(
         let holding = holding_since(held.as_ref(), publisher);
         tokio::select! {
             biased;
-            // An available budget charges before the lifecycle arms are polled, so a frame committed before read cancellation still drains; only a frame that must wait for budget yields to cancellation.
-            charge = &mut charge => match charge {
-                Some(charge) => break charge,
-                // The declared body exceeds the ingress budget's capacity outright; no release can admit it.
-                None => return Err(ReadClose::Overloaded),
-            },
-            // Read cancellation stops only the read side: dropping `lease` discards the frame and `Ok(false)` lets the writer keep draining.
-            () = read_cancel.cancelled() => return Ok(false),
-            // The endpoint loop observes `discard` and exits; the dropped lease discards the frame.
-            () = discard.cancelled() => return Ok(false),
-            () = tokio::time::sleep_until(deadline) => {
-                // The peer and transport are healthy; only the ingress budget is
-                // saturated. Overloaded retires the generation without branding
-                // it corrupt, so the admission charge releases cleanly.
-                return Err(ReadClose::Overloaded);
-            }
+            ended = &mut wait => return ended,
             queued = queue.recv(), if publisher.can_accept() => match queued {
-                Some(queued) => {
-                    publisher.push(queued);
-                    if publisher.pump(&rings.first).is_err() {
-                        return Err(ReadClose::Corrupt("shared-memory publish failed"));
-                    }
-                }
+                Some(queued) => publisher.push(queued),
                 None => return Err(ReadClose::Cancelled),
             },
             ready = capacity.readable(), if capacity_armed => {
@@ -1294,43 +1279,14 @@ async fn receive_one_held(
                 if rings.first.complete_capacity_wait().is_err() {
                     return Err(ReadClose::Corrupt("shared-memory capacity wait failed"));
                 }
-                if publisher.pump(&rings.first).is_err() {
-                    return Err(ReadClose::Corrupt("shared-memory publish failed"));
-                }
             },
             () = tokio::time::sleep_until(publisher.earliest_deadline()), if publisher.has_pending() => {
                 return Err(ReadClose::Corrupt("shared-memory publish failed"));
             }
-            () = held_beside_waiters(held.as_mut(), holding) => {
-                // As at the endpoint's park: a pump first, so a block the peer returned since
-                // the wait was armed publishes its frame before the rule is read.
-                if publisher.pump(&rings.first).is_err() {
-                    return Err(ReadClose::Corrupt("shared-memory publish failed"));
-                }
-                if held
-                    .as_ref()
-                    .is_some_and(|watch| watch.due(publisher.oldest_drawing_on(&watch.egress)))
-                {
-                    return Err(ReadClose::Corrupt(HELD_EGRESS));
-                }
-            }
+            () = held_beside_waiters(held.as_mut(), holding) => {}
         }
-    };
-    // The lease travels with the frame; the private copy happens where the request's work
-    // ledgers can join it, and the block returns from there.
-    deliver(
-        inbound,
-        queue,
-        root,
-        publisher
-            .has_pending()
-            .then(|| publisher.earliest_deadline()),
-        Ok(InboundEvent::Frame(InboundFrame::new(
-            header, lease, charge,
-        ))),
-    )
-    .await?;
-    Ok(true)
+        publisher.pump_or_retire(&rings.first, held.as_ref())?;
+    }
 }
 
 /// Which pool inventory a queued frame draws from. Pure-header controls use the reserved
@@ -1349,7 +1305,8 @@ fn inventory_for(header: &EnvelopeHeader, body_len: usize, terminal_capacity: u6
 
 /// The rule that retires a connection holding the shared egress budget unread: its oldest
 /// unwritten frame that holds bytes of `egress` (or, with its pending set full, its oldest frame of
-/// any charge) has stood for `bound` while a charge of another connection waits on `egress`.
+/// any charge) has stood for `bound` while a wait beside it stands on `egress`, a charge of another
+/// connection or the host's drain ([`ByteBudget::wait_to_drain`]).
 pub(crate) struct HeldEgress {
     pub(crate) egress: ByteBudget,
     pub(crate) bound: Duration,
@@ -1369,9 +1326,12 @@ struct StallWatch {
 /// Why a writer retires under [`HeldEgress`].
 const HELD_EGRESS: &str = "shared-memory peer held the egress budget unread";
 
+/// What the host's log says of that retirement. It names no connection and nothing of its frames.
+const HELD_EGRESS_LINE: &str = "eidnara-host: closed a connection that left answers unread past the stall bound while another answer or the host's stop waited";
+
 impl StallWatch {
     /// Whether the frame that entered the pending set at `oldest` has stood for the bound while
-    /// another connection's charge waits.
+    /// a wait beside this writer stands.
     fn due(&self, oldest: Option<StdInstant>) -> bool {
         oldest.is_some_and(|oldest| oldest.elapsed() >= self.bound)
             && self.egress.waits_beside(self.writer)
@@ -1388,7 +1348,7 @@ fn holding_since(held: Option<&StallWatch>, publisher: &Publisher) -> Option<Std
 }
 
 /// Resolves once [`StallWatch::due`] holds: at the bound of the frame that entered the pending set
-/// at `oldest` while another connection's charge waits, or when such a wait begins later. Pending
+/// at `oldest` while a wait beside this writer stands, or when such a wait begins later. Pending
 /// without a watch or a frame.
 async fn held_beside_waiters(held: Option<&mut StallWatch>, oldest: Option<StdInstant>) {
     let (Some(held), Some(oldest)) = (held, oldest) else {
@@ -1629,6 +1589,18 @@ impl Publisher {
                     index += 1;
                 }
             }
+        }
+        Ok(())
+    }
+
+    /// Pumps, then reads the stall rule `held` on what is left, so that a frame is never held against a peer that has
+    /// returned a block for it. The one place that retires a writer under the rule.
+    fn pump_or_retire(&mut self, ring: &Ring, held: Option<&StallWatch>) -> Result<(), ReadClose> {
+        self.pump(ring)
+            .map_err(|()| ReadClose::Corrupt("shared-memory publish failed"))?;
+        if held.is_some_and(|watch| watch.due(self.oldest_drawing_on(&watch.egress))) {
+            crate::dispatch::stderr_line(HELD_EGRESS_LINE.to_owned());
+            return Err(ReadClose::Corrupt(HELD_EGRESS));
         }
         Ok(())
     }
@@ -3314,37 +3286,175 @@ mod tests {
         drop(held);
     }
 
-    /// The wait for the host's own receiver publishes nothing, so the stall rule does not run
-    /// there: a pending egress frame past the bound, with another connection waiting, does not
-    /// retire the writer while delivery is blocked. A rule read in that wait retires a peer for
-    /// frames the endpoint is not publishing and fails here.
+    /// Has the peer send one request more than the receiver's channel takes, and returns once the endpoint has charged
+    /// the last of them, which it then waits to hand over for as long as nobody reads the channel.
+    async fn block_the_delivery(peer: &RingClientEndpoint, ingress: &ByteBudget) {
+        let free = ingress.available();
+        for corr in 1..=HELD_QUEUE_FRAMES as u64 + 1 {
+            peer.send(
+                EnvelopeHeader {
+                    len: 1,
+                    ty: FrameType::Request,
+                    flags: Flags::new(false, Priority::Interactive, false),
+                    channel: 7,
+                    epoch: 1,
+                    corr,
+                },
+                &[1],
+                StdInstant::now() + Duration::from_secs(10),
+            )
+            .expect("peer publishes a request");
+        }
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+        while ingress.available() > free - (HELD_QUEUE_FRAMES + 1) {
+            assert!(
+                tokio::time::Instant::now() < deadline,
+                "the endpoint takes every request"
+            );
+            tokio::time::sleep(Duration::from_millis(1)).await;
+        }
+    }
+
+    /// The stall rule holds while the endpoint waits to hand a request to the host's own receiver: a peer that takes
+    /// nothing is retired at the bound inside that wait, though the receiver's channel stays full. A delivery wait that
+    /// reads no rule keeps the writer to its 30 s frame deadline and fails here.
     #[tokio::test]
-    async fn a_blocked_delivery_does_not_retire_the_writer_under_the_stall_rule() {
+    async fn a_stopped_holder_is_retired_at_the_bound_inside_a_delivery_wait() {
+        let bound = Duration::from_secs(1);
+        let transport = RingTransport::for_ring_profile(per_connection_limits());
+        let ingress = ByteBudget::new(1 << 20);
+        let frame_deadline = Duration::from_secs(30);
+        let (prepared, peer, _leases, (egress, _spent), sent) =
+            writer_held_by_its_peer(&transport, bound, 1, true, ingress.clone(), frame_deadline)
+                .await;
+        let PreparedRing {
+            sender,
+            mut receiver,
+            io,
+            ..
+        } = prepared;
+        block_the_delivery(&peer, &ingress).await;
+        let other = sender.id().wrapping_add(1_000_000);
+        let waiter = tokio::spawn(async move { egress.charge_for(1, other).await });
+        tokio::time::timeout(Duration::from_secs(10), io)
+            .await
+            .expect("the holder is retired inside the delivery wait");
+        assert!(
+            sent.elapsed() >= bound,
+            "retired after {:?}, before the bound",
+            sent.elapsed()
+        );
+        for _ in 0..HELD_QUEUE_FRAMES {
+            assert!(receiver.recv().await.is_ok(), "a request handed over");
+        }
+        let closed = receiver.recv().await;
+        assert!(matches!(closed, Err(ReadClose::Corrupt(HELD_EGRESS))));
+        waiter.abort();
+    }
+
+    /// A peer that reads is published to while the endpoint waits to hand its request over: the frame blocked on the
+    /// ring and one queued behind it land once the peer returns its blocks, their bytes reach another connection, and
+    /// every request is handed over once the receiver reads again. A delivery wait that publishes nothing holds both
+    /// frames and their bytes for as long as it lasts and fails here.
+    #[tokio::test]
+    async fn a_peer_that_reads_is_published_to_inside_a_delivery_wait() {
+        let bound = Duration::from_secs(20);
+        let transport = RingTransport::for_ring_profile(per_connection_limits());
+        let ingress = ByteBudget::new(1 << 20);
+        let frame_deadline = Duration::from_secs(30);
+        let (prepared, peer, leases, (egress, mut spent), _sent) =
+            writer_held_by_its_peer(&transport, bound, 1, true, ingress.clone(), frame_deadline)
+                .await;
+        let PreparedRing {
+            sender,
+            mut receiver,
+            io: _io,
+            ..
+        } = prepared;
+        block_the_delivery(&peer, &ingress).await;
+        let mut queued = frame(FrameType::StreamData, 7, 200, b"queued");
+        queued.charge = spent.split(1).expect("a byte for the queued frame");
+        sender.send(queued).await.expect("the frame queues");
+        let other = sender.id().wrapping_add(1_000_000);
+        let waiter = tokio::spawn(async move { egress.charge_for(2, other).await });
+        drop(leases);
+        let granted = tokio::time::timeout(Duration::from_secs(10), waiter).await;
+        assert!(
+            matches!(granted, Ok(Ok(Some(_)))),
+            "both frames' bytes reach the other connection inside the delivery wait"
+        );
+        for corr in [100, 200] {
+            let (header, _) = peer.try_recv().unwrap().expect("the frame landed");
+            assert_eq!(header.corr, corr);
+        }
+        for corr in 1..=HELD_QUEUE_FRAMES as u64 + 1 {
+            let event = tokio::time::timeout(Duration::from_secs(10), receiver.recv()).await;
+            assert!(
+                matches!(&event, Ok(Ok(InboundEvent::Frame(frame))) if frame.header.corr == corr),
+                "request {corr} is handed over"
+            );
+        }
+        assert!(!sender.is_retired());
+    }
+
+    /// The ingress-budget wait reads the stall rule behind each of its pumps. A `Ping` stands ready on the queue at
+    /// every pass, so the arms behind the queue's never run, the stall wake among them, and the writer retires at the
+    /// bound all the same. A wait that reads the rule behind its stall wake alone ends at its own deadline here.
+    #[tokio::test]
+    async fn an_ingress_wait_with_a_frame_ready_at_every_pass_retires_its_writer_at_the_bound() {
+        let bound = Duration::from_millis(400);
         let rings = DuplexRing::create(&ring_profile()).unwrap();
         let consumer = rings.first.attachment().unwrap().attach().unwrap();
         let held = exhaust_smallest_class(&rings.first, &consumer);
+        let (sender, mut queue) =
+            frame_sender(1, CancellationToken::new(), Duration::from_secs(30));
+        let queue_a_ping = move || {
+            let ping = sender.send(frame(FrameType::Ping, 0, 1, &[]));
+            let mut ping = std::pin::pin!(tokio::task::unconstrained(ping));
+            let mut context = std::task::Context::from_waker(std::task::Waker::noop());
+            assert!(
+                ping.as_mut().poll(&mut context).is_ready(),
+                "the queue takes a Ping"
+            );
+        };
+        queue_a_ping();
+        // The peer takes each Ping as it lands, and the next one is queued ahead of the wait's next pass. A ring stays on
+        // its thread, and this one runs both the test and the hook.
+        thread_local! {
+            static PEER: std::cell::OnceCell<Ring> = const { std::cell::OnceCell::new() };
+        }
+        assert!(PEER.with(|peer| peer.set(consumer).is_ok()));
+        let hook: PublishHook = Arc::new(move |ty, _| {
+            assert_eq!(ty, FrameType::Ping, "the held frame stays unpublished");
+            let ping = PEER.with(|peer| peer.get().unwrap().try_receive().unwrap());
+            ping.expect("the Ping landed").release().unwrap();
+            queue_a_ping();
+        });
         let egress = ByteBudget::new(2);
         let mut publisher = Publisher::new(
             &rings.first,
             8,
             Duration::from_secs(30),
-            PublishObservers::default(),
+            PublishObservers::with_hook(hook),
         );
         let mut blocked = frame(FrameType::StreamData, 7, 1, b"blocked");
         blocked.charge = egress.try_charge(2).expect("the budget's bytes");
+        let taken = StdInstant::now();
         publisher.push(blocked);
         publisher.pump(&rings.first).expect("blocked pump");
-        let waiter = tokio::spawn({
-            let egress = egress.clone();
-            async move { egress.charge_for(1, u64::MAX).await }
-        });
-        let bound = Duration::from_millis(100);
         let mut watch = Some(StallWatch {
             begun: egress.wait_begun(),
             writer: 0,
             egress: egress.clone(),
             bound,
         });
+        let waiter = tokio::spawn({
+            let egress = egress.clone();
+            async move { egress.charge_for(1, u64::MAX).await }
+        });
+        while !egress.waits_beside(0) {
+            tokio::task::yield_now().await;
+        }
         let header = EnvelopeHeader {
             len: 1,
             ty: FrameType::Request,
@@ -3356,56 +3466,34 @@ mod tests {
         let mut reservation = rings.second.try_reserve(1, header.encode()).unwrap();
         reservation.write(&[7]).unwrap();
         reservation.commit(1).unwrap();
-        let (_sender, mut queue) =
-            frame_sender(1, CancellationToken::new(), Duration::from_secs(1));
+        let ingress = ByteBudget::new(1);
+        let _spent = ingress.try_charge(1).expect("the ingress byte is free");
         let (inbound, _received) = mpsc::channel(1);
-        inbound
-            .try_send(Err(ReadClose::CleanEof))
-            .expect("fill the inbound channel");
-        let (ingress, capacity) = (ByteBudget::new(1024), capacity_fd(&rings));
         let (root, read_cancel) = (CancellationToken::new(), CancellationToken::new());
-        let delivered = tokio::time::timeout(
-            bound * 6,
-            receive_one_held(
-                &rings,
-                &mut queue,
-                &mut publisher,
-                &capacity,
-                &inbound,
-                &ingress,
-                Duration::from_secs(30),
-                &mut watch,
-                &root,
-                &read_cancel,
-            ),
-        )
-        .await;
-        assert!(
-            delivered.is_err(),
-            "the delivery wait does not retire the writer: {delivered:?}"
+        let capacity = capacity_fd(&rings);
+        let closed = receive_one_held(
+            &rings,
+            &mut queue,
+            &mut publisher,
+            &capacity,
+            &inbound,
+            &ingress,
+            Duration::from_secs(10),
+            &mut watch,
+            &root,
+            &read_cancel,
         );
+        let closed = tokio::time::timeout(Duration::from_secs(30), closed)
+            .await
+            .expect("the ingress wait ends by its own deadline at the latest");
         assert!(
-            watch
-                .as_ref()
-                .is_some_and(|watch| watch.due(publisher.oldest_drawing_on(&egress))),
-            "the rule was due all along"
+            matches!(closed, Err(ReadClose::Corrupt(HELD_EGRESS))),
+            "the stall rule ends the wait: {closed:?} after {:?}",
+            taken.elapsed()
         );
-        // The peer returned its blocks while delivery was blocked. At the wait's end the endpoint
-        // pumps ahead of its reading of the rule, which publishes the frame: the rule is no
-        // longer due, and the peer goes on.
-        drop(held);
-        publisher.pump(&rings.first).expect("pump");
-        assert!(
-            !publisher.has_pending(),
-            "the returned block takes the frame"
-        );
-        assert!(
-            !watch
-                .as_ref()
-                .is_some_and(|watch| watch.due(publisher.oldest_drawing_on(&egress))),
-            "a frame published at the wait's end is held against nobody"
-        );
+        assert!(taken.elapsed() >= bound, "{:?}", taken.elapsed());
         waiter.abort();
+        drop(held);
     }
 
     /// A peer return during the ingress-budget wait publishes the blocked ticket instead of

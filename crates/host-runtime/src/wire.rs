@@ -350,17 +350,18 @@ pub struct ByteBudget {
     waits: Arc<Waits>,
 }
 
-/// The charges that wait for bytes, counted by the writer that is to send them, and the signal
-/// that a wait has begun. A writer that holds the budget unread reads it to learn whether
-/// another connection waits behind it. A record ends when its waiter is next polled, so it can
-/// outlast its wait by that moment.
+/// The charges that wait for bytes, counted by the writer that is to send them, the host's drain
+/// beside them ([`ByteBudget::wait_to_drain`]), and the signal that a wait has begun. A writer that
+/// holds the budget unread reads it to learn whether another waits behind it. A charge's record
+/// ends when its waiter is next polled, so it can outlast its wait by that moment.
 struct Waits {
     by_writer: Mutex<HashMap<u64, usize>>,
     begun: watch::Sender<()>,
 }
 
-/// One recorded wait; dropping it, when the charge is granted or abandoned, ends the wait.
-struct Wait<'a> {
+/// One recorded wait; dropping it, when the charge is granted or abandoned or the drain ends, ends
+/// the wait.
+pub(crate) struct Wait<'a> {
     waits: &'a Waits,
     writer: u64,
 }
@@ -445,7 +446,15 @@ impl ByteBudget {
         self.charge(bytes).await
     }
 
-    /// Whether a charge for a writer other than `writer` waits.
+    /// Stands as a wait beside every writer until it is dropped, for a host that drains: each
+    /// writer then holds what it keeps unread against the stop. No writer has its id, since
+    /// writers count theirs up from zero.
+    pub(crate) fn wait_to_drain(&self) -> Wait<'_> {
+        Wait::begin(&self.waits, u64::MAX)
+    }
+
+    /// Whether a wait stands that is not `writer`'s own: a charge for another writer, or the
+    /// host's drain.
     pub(crate) fn waits_beside(&self, writer: u64) -> bool {
         self.waits
             .by_writer
@@ -455,7 +464,7 @@ impl ByteBudget {
             .any(|waiting| *waiting != writer)
     }
 
-    /// Changes each time a wait of [`Self::charge_for`] begins.
+    /// Changes each time a wait begins, of [`Self::charge_for`] or [`Self::wait_to_drain`].
     pub(crate) fn wait_begun(&self) -> watch::Receiver<()> {
         self.waits.begun.subscribe()
     }

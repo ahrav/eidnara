@@ -1625,6 +1625,133 @@ async fn a_committed_host_shutdown_is_answered_while_blocking_work_holds_the_egr
     host.shutdown().await.expect("the host stops");
 }
 
+/// Leaves `client`, which then reads nothing, with an answer of the whole egress budget that its writer cannot publish:
+/// its bridge holds the first such answer, its ring the second, and each reservation is granted once the answer before
+/// it is out of the way. The connection opened behind the last one takes turns of this one-thread runtime in which that
+/// answer's handler sends, and is returned.
+async fn leave_an_answer_unread(host: &TestHost, client: &mut RawClient) -> RawClient {
+    let route = open(client, "still").await;
+    for _ in 0..3 {
+        hold_egress_budget(host, client, route).await;
+        host.handler.release_completion();
+    }
+    host.client().await
+}
+
+/// A `host.shutdown` beside a client that stands still, behind which no other connection waits, ends the host inside its
+/// shutdown deadline: the drain is a wait of its own, and the still client is retired at the stall bound. A drain that
+/// waits for that client as for one that reads ends in `ShutdownDeadlineExpired`.
+#[tokio::test]
+async fn a_requested_stop_beside_a_still_client_ends_with_nobody_else_waiting() {
+    stopped_beside_a_still_client(true).await;
+}
+
+/// The same for a stop by a signal, which no connection asks for.
+#[tokio::test]
+async fn a_signalled_stop_beside_a_still_client_ends_with_nobody_else_waiting() {
+    stopped_beside_a_still_client(false).await;
+}
+
+async fn stopped_beside_a_still_client(requested: bool) {
+    let host = TestHost::start_with(|config| {
+        config.timing.frame_deadline = Duration::from_secs(30);
+        config.timing.shutdown_deadline = Duration::from_secs(10);
+        config.timing.stall_bound = Duration::from_millis(300);
+    })
+    .await;
+    let mut still = host.client().await;
+    let mut stopper = leave_an_answer_unread(&host, &mut still).await;
+    if requested {
+        let stop = stopper
+            .control(&serde_json::json!({"op": "host.shutdown"}))
+            .await
+            .expect("send shutdown");
+        let (_, answer) = stopper
+            .frames_until_corr(stop, Duration::from_secs(10))
+            .await
+            .expect("the stop is answered");
+        assert_eq!(answer.ty, TY_RESPONSE);
+    }
+    let ended = host.shutdown().await;
+    assert!(ended.is_ok(), "the host ends in {ended:?}");
+}
+
+const STALL_CHILD_ENV: &str = "EIDNARA_HOST_STALL_LINE_CHILD";
+const STALL_CHILD_END: &str = "the stall line's child is done";
+const STALL_LINE: &str = "eidnara-host: closed a connection that left answers unread past the stall bound while another \
+                          answer or the host's stop waited";
+
+/// The host reports a retirement under the stall rule in one fixed line on its standard error, and another corrupt close
+/// in none: a second run of this binary makes one of each. A host that writes nothing, or a line for every corrupt
+/// close, fails here.
+#[test]
+fn a_stall_retirement_writes_one_line_and_another_corrupt_close_writes_none() {
+    use std::io::BufRead as _;
+    let mut child = Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", "stall_line_child", "--nocapture"])
+        .env(STALL_CHILD_ENV, "1")
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .expect("the child starts");
+    // The child ends itself at its own bound, which ends this read, and stays until its last report is read here.
+    let lines: Vec<String> = std::io::BufReader::new(child.stderr.take().unwrap())
+        .lines()
+        .map_while(Result::ok)
+        .take_while(|line| line != STALL_CHILD_END)
+        .collect();
+    drop(child.stdin.take());
+    let status = child.wait().expect("the child ends");
+    assert!(status.success(), "the child failed: {lines:#?}");
+    let reports = lines
+        .iter()
+        .filter(|line| line.starts_with("eidnara-host: "));
+    assert_eq!(reports.collect::<Vec<_>>(), [STALL_LINE]);
+}
+
+#[tokio::test]
+async fn stall_line_child() {
+    if std::env::var_os(STALL_CHILD_ENV).is_none() {
+        return;
+    }
+    std::thread::spawn(|| {
+        std::thread::sleep(Duration::from_secs(90));
+        std::process::exit(1);
+    });
+    let within = Duration::from_secs(30);
+    let host = TestHost::start_with(|config| {
+        config.timing.frame_deadline = within;
+        config.timing.stall_bound = Duration::from_millis(300);
+    })
+    .await;
+    // A frame that no client may send is the other corrupt close.
+    let mut corrupt = host.client().await;
+    corrupt
+        .send_frame(TY_RESPONSE, FLAGS_INTERACTIVE, 0, 0, 1, b"{}")
+        .await
+        .expect("send a frame of the host's own kind");
+    let closed = corrupt.frame_within(within).await;
+    assert!(
+        matches!(&closed, Err(error) if !error.starts_with("timed out")),
+        "{closed:?}"
+    );
+
+    let mut other = host.client().await;
+    let beside = open(&mut other, "beside").await;
+    let mut still = host.client().await;
+    let _late = leave_an_answer_unread(&host, &mut still).await;
+    let corr = send_echo(&mut other, beside).await;
+    let (_, answer) = other
+        .frames_until_corr(corr, within)
+        .await
+        .expect("the other client is answered behind the retirement");
+    assert_eq!(answer.ty, TY_RESPONSE);
+    host.shutdown().await.expect("the host stops");
+    host_runtime::reportln!("{STALL_CHILD_END}");
+    let _ = std::io::stdin().read_line(&mut String::new());
+}
+
 #[tokio::test]
 async fn closing_a_route_settles_its_admitted_work() {
     let host = TestHost::start().await;
