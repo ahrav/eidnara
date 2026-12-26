@@ -1904,11 +1904,12 @@ describe("Pi user rows carry the plugin's record that it does not offer them as 
     });
 
     it.each([
-        ["the start of the stored text", "tidy the README", true],
-        ["a start that ends behind a character of two units", "tidy the README \u{1f600}", true],
-        ["a start that ends inside it", "tidy the README \ud83d", false],
+        ["the start of the stored text", " tidy the README", true],
+        ["a start that ends behind a character of two units", " tidy the README \u{1f600}", true],
+        ["a start that ends inside it", " tidy the README \ud83d", false],
         ["the start of a later text block", "<block>", false],
-        ["text across two blocks", "tidy the README \u{1f600}\n\nnow\n<block>", true],
+        ["text across two blocks", " tidy the README \u{1f600}\n\nnow\n<block>", true],
+        ["white space alone", " ", false],
         ["an empty offer", "", false],
         ["no offer", null, false],
     ])("sends the offer beside the mark where the stored text begins with it: %s", (_name, offer, sent) => {
@@ -1916,7 +1917,7 @@ describe("Pi user rows carry the plugin's record that it does not offer them as 
         const message = {
             ...user(""),
             content: [
-                { type: "text" as const, text: "tidy the README \u{1f600}\n\nnow" },
+                { type: "text" as const, text: " tidy the README \u{1f600}\n\nnow" },
                 { type: "text" as const, text: "<block>\nfound\n</block>" },
             ],
         };

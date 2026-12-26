@@ -100,11 +100,12 @@ export function entryRow(
             const offer = userOffer(entry.id, text);
             if (offer !== text) {
                 // An offer that ends inside a surrogate pair has no UTF-8 form, and the host refuses a body that holds one.
-                const isLine =
-                    offer &&
+                const line =
+                    offer?.trim() &&
                     text.startsWith(offer) &&
-                    (offer as string & { isWellFormed(): boolean }).isWellFormed();
-                const line = isLine ? { typedLine: offer } : {};
+                    (offer as string & { isWellFormed(): boolean }).isWellFormed()
+                        ? { typedLine: offer }
+                        : {};
                 return { ...row, userTyped: false, ...line, message };
             }
         }

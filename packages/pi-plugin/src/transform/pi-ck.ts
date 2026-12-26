@@ -34,7 +34,7 @@ export interface PiRow {
     /**
      * The typed line the entry's stored text begins with, beside `userTyped: false`, as the send of
      * `/eidnara-aug` stores the prompt ahead of the researcher's block. Absent where the offer is
-     * empty or ends inside a surrogate pair, and where the stored text does not begin with it, as a
+     * blank or ends inside a surrogate pair, and where the stored text does not begin with it, as a
      * prompt template's body does not.
      */
     readonly typedLine?: string;
