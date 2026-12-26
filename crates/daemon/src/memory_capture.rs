@@ -641,7 +641,7 @@ pub struct CapturedMessage {
     /// one, and the memories a last attempt dropped. They are speaker
     /// evidence for the widening of the source's cut quotations and are
     /// stored nowhere. The proposals dropped for a later statement
-    /// ([`replaces_later_statement`]) stand among them, with no speaker.
+    /// (`replaces_later_statement`) stand among them, with no speaker.
     pub evidence: Vec<CapturedMemory>,
     /// The further targets the release of unsupported targets dropped for an
     /// earlier source's claim, each after the replacement it was named beside.
@@ -1121,7 +1121,9 @@ fn parse_capture_batch(
 /// Each member of a run takes the joined quotation, so the members freeze
 /// as one memory under the collapse rule once [`unify_run_categories`] has
 /// given them one category. A memory supersedes one predecessor, so a run
-/// whose members name two replacement targets is left as proposed. The joined text is new, so a member that named an approved statement with
+/// whose members name two replacement targets is left as proposed, and so is one
+/// that holds a proposal which [`replaces_later_statement`] with the joined
+/// words. The joined text is new, so a member that named an approved statement with
 /// another text as the memory already holding its sentence names the
 /// approved statement of the run's delivery class that holds the joined text word for word, or none
 /// (see [`is_another_approved_text`] and [`native::run_copy`]).
@@ -1268,9 +1270,10 @@ fn join_sentence_runs(
     // correct two memories has no one predecessor, so its quotations stay
     // as proposed.
     //
-    // A proposal quoted inside the run that would replace a later statement
-    // with the joined words is dropped once the links are judged. The run stays
-    // as proposed as well, or its members would store the dropped words.
+    // A run that holds a proposal which would replace a later statement with the
+    // joined words stays as proposed as well, or its members would store them.
+    // That proposal is judged again by its own words ahead of the links, and
+    // where those share none with the statement it is kept without its link.
     runs.retain(|run| {
         let joined = &text[run.from..run.to];
         let mut replaced = run
@@ -1480,9 +1483,10 @@ fn clear_links(memory: &mut CapturedMemory, existing: &[ExistingCaptureMemory]) 
     memory.contests.clear();
 }
 
-/// Whether a user's proposal, stored as `quote`, would replace a statement of
-/// its own category and fact that the user typed later. Its words are the value
-/// that statement corrected, so the proposal is not stored.
+/// Whether a user's proposal, stored as `quote`, names under `replaces` a
+/// later statement ([`ExistingCaptureMemory::is_later_statement_for`]) of its
+/// own category that shares a content word with `quote`. Such a proposal is not
+/// stored. That the later statement corrects it rests on the model's link alone.
 fn replaces_later_statement(
     memory: &CapturedMemory,
     quote: &str,
