@@ -3063,8 +3063,9 @@ async fn a_later_source_is_issued_in_the_next_drain_while_refused_plans_wait() {
         );
     }
 
-    // The refusal on the ninth dispatch abandons the source.
-    let last = plans[0].as_str();
+    // The refusal on the ninth dispatch abandons the source, the last of 40 plans
+    // behind more than a window of them whose retry delay runs.
+    let last = plans[39].as_str();
     store
         .execute_tag_sql_for_test(&format!(
             "UPDATE memory_capture_jobs SET retry_at_ms=CASE WHEN job_id='{last}' THEN 0 ELSE {} END, attempts=CASE WHEN job_id='{last}' THEN 8 ELSE attempts END WHERE prepared_json IS NOT NULL",

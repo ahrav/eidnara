@@ -1239,6 +1239,11 @@ mod tests {
                 .fail_memory_capture(row(id), "kernel_write_failed", retry_at(place), false, NOW)
                 .unwrap();
         }
+        assert_eq!(
+            offered(NOW + 68_000),
+            ids[32..],
+            "two ripe plans behind 32 whose retry runs"
+        );
         assert_eq!(offered(NOW + 100_000), ids[..32], "the frozen plans");
     }
 
