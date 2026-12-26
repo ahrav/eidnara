@@ -54,7 +54,7 @@ fact: the daemon's method match dispatches `"kernel.commit"` to
 fields on every disposition operation (`commit.rs:155-172`). The command
 that sends them is registered in both harnesses
 (`packages/opencode-plugin/src/features/builtin-commands/commands.ts:50-53`,
-`packages/pi-plugin/src/index.ts:777`). Each record restates its own
+`packages/pi-plugin/src/index.ts:785`). Each record restates its own
 evidence.
 
 ## Index
