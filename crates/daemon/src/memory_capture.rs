@@ -1538,8 +1538,8 @@ fn same_fact(quote: &str, previous: &ExistingCaptureMemory) -> bool {
 /// A dropped replacement of an approved memory contests that memory.
 ///
 /// A link to a later statement ([`ExistingCaptureMemory::is_later_statement_for`])
-/// is dropped ahead of these checks, a replacement with its further targets,
-/// and becomes no contest. A proposal that [`replaces_later_statement`] is
+/// is dropped, a replacement with its further targets, and is recorded as no
+/// contest. One that would be a contest still counts for the duplicate target. A proposal that [`replaces_later_statement`] is
 /// dropped with its links by the caller, which reads it ahead of this call.
 fn release_unsupported_targets(
     memories: &mut [CapturedMemory],
@@ -1568,11 +1568,18 @@ fn release_unsupported_targets(
         let later = |target: &String| {
             provided(target).is_some_and(|previous| previous.is_later_statement_for(source))
         };
-        if memory.replaces.take_if(|target| later(target)).is_some() {
-            memory.also_replaces.clear();
+        // A contest of a later statement is not recorded, and neither is one of
+        // a target released beside it. It still marks the memory as an
+        // observation for the check of its duplicate target.
+        let mut observes = false;
+        if let Some(target) = memory.replaces.take_if(|target| later(target)) {
+            observes = (memory.also_replaces.drain(..))
+                .any(|target| provided(&target).is_some_and(|held| same_fact(&memory.quote, held)));
+            memory.contests.push(target);
         }
-        memory.also_replaces.retain(|target| !later(target));
-        memory.contests.retain(|target| !later(target));
+        memory
+            .also_replaces
+            .retain(|target| !(user && later(target)));
         // Replacing an automatic target requires a whole user quotation and
         // either a memory that outlives its task or a target marked
         // `current_work`.
@@ -1665,13 +1672,16 @@ fn release_unsupported_targets(
                 && !memory.also_replaces.contains(&target)
                 && provided(&target).is_some_and(|previous| same_fact(&memory.quote, previous))
             {
-                contests.push(target);
+                observes = true;
+                if !later(&target) {
+                    contests.push(target);
+                }
             }
         }
         memory.contests = contests;
         // The memory a contest is recorded through holds the observation,
         // so it shares a content word with the quotation.
-        if !memory.contests.is_empty()
+        if observes
             && memory
                 .duplicate_of
                 .as_deref()
@@ -13653,6 +13663,7 @@ mod tests {
         let existing = [
             row("mem_later", later, &["m1"]),
             row("mem_old", "The staging port is 1234.", &[]),
+            row("mem_dates", "Write dates as ISO strings.", &[]),
         ];
         let message = |id: &str, role: CaptureRole, text: &str| CaptureMessage {
             id: id.into(),
@@ -13922,6 +13933,23 @@ mod tests {
                 json!({"replaces": "mem_later", "also_replaces": ["mem_old"]}),
                 Some((None, vec![], vec![])),
             ),
+            // The duplicate named beside it states another fact, and would
+            // keep this one from being stored.
+            (
+                user,
+                json!({"contests": ["mem_later"], "duplicate_of": "mem_dates"}),
+                Some((None, vec![], vec![])),
+            ),
+            (
+                assistant,
+                json!({"replaces": "mem_later", "duplicate_of": "mem_dates"}),
+                Some((None, vec![], vec![])),
+            ),
+            (
+                assistant,
+                json!({"replaces": "mem_dates", "also_replaces": ["mem_later"], "duplicate_of": "mem_dates"}),
+                Some((None, vec![], vec![])),
+            ),
         ] {
             let kept = kept.map(|links| {
                 let quote = members["quote"].as_str().unwrap_or(text);
@@ -13933,6 +13961,30 @@ mod tests {
                 "{members}"
             );
         }
+        // A duplicate that states the same fact stays, as does one beside words
+        // that contest nothing.
+        for (members, kept) in [
+            (json!({"duplicate_of": "mem_old"}), "mem_old"),
+            (
+                json!({"duplicate_of": "mem_dates", "quote": "4321"}),
+                "mem_dates",
+            ),
+        ] {
+            let mut proposal = members.clone();
+            proposal["contests"] = json!(["mem_later"]);
+            let parsed = parse(user, text, &[proposal]);
+            assert_eq!(parsed[0].1.as_deref(), Some(kept), "{members}");
+            assert_eq!(parsed[0].2, (None, vec![], vec![]), "{members}");
+        }
+        // An assistant's further target marks an observation as well, where the
+        // later statement it is named beside shares no word.
+        let old_port = "The log lists 1234.";
+        let beside = json!({"replaces": "mem_later", "also_replaces": ["mem_old"],
+            "duplicate_of": "mem_dates"});
+        assert_eq!(
+            parse(assistant, old_port, &[beside]),
+            [(old_port.to_owned(), None, (None, vec![], vec![]))]
+        );
         let sibling = json!({"contests": ["mem_old"]});
         assert_eq!(
             parse(user, text, &[json!({"replaces": "mem_later"}), sibling]),
