@@ -1418,9 +1418,11 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
      * behind the stored leaf, or from the branch's start where this process holds none, up to the
      * one the pairing last read. Where the branch no longer holds that leaf or that last entry,
      * the offer is the new entries alone. Those carry no age bound: the run's end skips one that a
-     * clock's step put past 48 hours. The offer does not wait for the daemon; the run's end, a
-     * switch and the shutdown await it before they read the branch or close the session's routes,
-     * and the checkpoint's receipts then skip the same message.
+     * clock's step put past 48 hours. Where the daemon refuses an offer for what it holds, the new
+     * entries go alone, so that an entry it never takes holds back no statement typed behind it.
+     * The offer does not wait for the daemon; the run's end, a switch and the shutdown await it
+     * before they read the branch or close the session's routes, and the checkpoint's receipts
+     * then skip the same message.
      */
     function prepareTypedOffer(sessionId: string, ctx: ExtensionContext): (() => void) | undefined {
         // The pairing moves this mark past the entries it pairs.
@@ -1438,16 +1440,21 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             const end = switched ? 0 : entries.findIndex(({ id }) => id === lastRead) + 1;
             // The offer's texts are read now, while this process holds the pairing.
             const typed = typedFor(sessionId);
-            const messages = [
-                ...piCaptureMessages(entries.slice(0, end), { notBefore, typed }),
-                ...piCaptureMessages(paired, { typed }),
-            ];
+            const earlier = [...piCaptureMessages(entries.slice(0, end), { notBefore, typed })];
+            const added = [...piCaptureMessages(paired, { typed })];
+            const send = (messages: typeof added) => captureCheckpoint({ ...scope, messages });
             return () => {
                 const previous = typedOffers.get(sessionId);
                 const offer = (async () => {
                     await previous;
                     try {
-                        await captureCheckpoint({ ...scope, messages });
+                        await send([...earlier, ...added]).catch((error) => {
+                            const refused = ["invalid_params", "store_failed"].includes(
+                                error?.code,
+                            );
+                            if (refused && earlier.length > 0) return send(added);
+                            throw error;
+                        });
                     } catch (error) {
                         warn("memory capture of typed input pending:", error);
                     }

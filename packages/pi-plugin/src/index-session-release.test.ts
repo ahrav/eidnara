@@ -3391,16 +3391,25 @@ describe("Pi daemon transport across runtime teardown", () => {
     /**
      * A session on `branch` and a daemon that refuses `memory.capture` while `away` and keeps one
      * row an id in the order the messages arrive. `offers` holds the ids of each call it answered
-     * since the last `turn` began. `turn` types one statement and ends its run with one answer.
+     * since the last `turn` began, and a call that holds the entry `refused` names fails with its
+     * code. `turn` types one statement and ends its run with one answer.
      */
     async function queueingSession(branch: unknown[], stored: string[] = []) {
-        const daemon = { away: false, rows: [...stored], offers: [] as string[][] };
+        const daemon = {
+            away: false,
+            refused: undefined as { id: string; code: string } | undefined,
+            rows: [...stored],
+            offers: [] as string[][],
+        };
         const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(
             async (input) => {
                 if (input.method !== "memory.capture") return { state: "ready" };
                 if (daemon.away) throw new Error("no daemon runs");
                 const { messages } = input.body as { messages: { id: string }[] };
                 const ids = messages.map(({ id }) => id);
+                const { refused } = daemon;
+                if (refused && ids.includes(refused.id))
+                    throw Object.assign(new Error("refused"), { code: refused.code });
                 daemon.offers.push(ids);
                 daemon.rows.push(...ids.filter((id) => !daemon.rows.includes(id)));
                 return { state: "accepted" };
@@ -3500,6 +3509,28 @@ describe("Pi daemon transport across runtime teardown", () => {
             expect(daemon.rows).toEqual(
                 ["first", "third", "back"].flatMap((id) => [id, `${id}-answer`]),
             );
+        } finally {
+            call.mockRestore();
+        }
+    });
+
+    it.each([
+        { code: "invalid_params", queued: ["second", "third"] },
+        { code: "store_failed", queued: ["second", "third"] },
+        // No refusal of an entry: a later offer sends all of them, in order.
+        { code: "queue_full", queued: [] },
+    ])("queues the statements typed behind an entry the daemon refuses with $code: $queued", async ({
+        code,
+        queued,
+    }) => {
+        const branch: unknown[] = [];
+        const { daemon, call, turn } = await queueingSession(branch);
+        try {
+            await turn("first");
+            daemon.refused = { id: "marked", code };
+            branch.push(userEntry("marked", "An entry the daemon refuses."));
+            for (const id of ["second", "third"]) await turn(id);
+            expect(daemon.rows).toEqual(["first", "first-answer", ...queued]);
         } finally {
             call.mockRestore();
         }
