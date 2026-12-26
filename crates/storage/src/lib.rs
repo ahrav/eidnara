@@ -32,8 +32,8 @@ pub enum StoreError {
     /// The descriptor asked for a backend this build was not compiled with.
     #[error("storage backend '{0}' is not supported by this build (missing feature)")]
     UnsupportedBackend(String),
-    /// A baseline text that cannot be used, a store's file that is not one plain file of its own through the open,
-    /// residue behind a removal, or a connection that [`verify_baseline`] refuses.
+    /// A baseline text that cannot be used, a store's file that is no database or not one plain file of its own through
+    /// the open, residue behind a removal, or a connection that [`verify_baseline`] refuses.
     #[error("database does not match the baseline: {0}")]
     Baseline(String),
     /// The store's file is neither pristine nor identical to this build's baseline identity.
@@ -2046,7 +2046,8 @@ mod sqlite_backend {
     ///
     /// Returns [`StoreError::UnsupportedBackend`] for non-SQLite descriptors.
     /// Returns [`StoreError::Io`] when the parent directory or file cannot be created, or when the copy
-    /// an existing file is inspected on is refused; that error names the file and the bytes the copy needed.
+    /// an existing file is inspected on is refused; that error names the file and the bytes the copy needed,
+    /// and keeps the system's error as its source.
     /// Returns [`StoreError::Lease`] when lease acquisition fails, except ahead of the second inspection, where
     /// the refused copy's error is returned.
     /// Returns [`StoreError::OtherBaseline`] when the file is neither pristine nor identical to the baseline identity.
@@ -2597,7 +2598,7 @@ mod sqlite_backend {
     }
 
     /// Refuses final symlinks and opens without waiting on FIFOs.
-    fn open_no_follow(path: &Path) -> std::io::Result<std::fs::File> {
+    pub fn open_no_follow(path: &Path) -> std::io::Result<std::fs::File> {
         let mut options = std::fs::OpenOptions::new();
         options.read(true);
         #[cfg(unix)]
@@ -3536,8 +3537,8 @@ pub use sqlite_backend::{
     APPLICATION_ID, CachedStatement, GuardedConn, HandoffOutcome, INFRASTRUCTURE_TABLES,
     MaintenanceConn, SCHEMA_SNAPSHOT_RETAINED_BYTES_BOUND, STORE_BASELINE, SchemaObject,
     SqliteStore, USER_VERSION, baseline_digest, delete_sqlite_family, immutable_uri,
-    inspection_scratch_tag, is_interrupted, open_sqlite, schema_inventory, verify_baseline,
-    verify_sqlite_family_removed,
+    inspection_scratch_tag, is_interrupted, open_no_follow, open_sqlite, schema_inventory,
+    verify_baseline, verify_sqlite_family_removed,
 };
 pub mod log_sync_fault; // Test-only: its inner `cfg` requires `sqlite`, `test-support` and unix.
 #[cfg(all(test, feature = "sqlite"))]

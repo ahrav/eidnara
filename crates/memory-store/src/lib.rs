@@ -43,7 +43,7 @@ use std::sync::{
 };
 use std::time::Instant;
 use storage::GuardedConn;
-use storage::{SqliteStore, StorageBackend, open_sqlite};
+use storage::{SqliteStore, StorageBackend, open_no_follow, open_sqlite};
 pub use task_lease::TaskLeaseKind;
 use task_lease::{LeaseCompletion, LeaseSelected};
 
@@ -8267,13 +8267,16 @@ fn is_no_database(path: &str) -> bool {
             .try_exists()
             .unwrap_or(true)
     });
-    if restorable || !std::fs::symlink_metadata(path).is_ok_and(|meta| meta.is_file()) {
-        return false;
-    }
-    let mut head = Vec::with_capacity(SQLITE_HEADER.len());
-    let read = std::fs::File::open(path)
-        .and_then(|file| file.take(SQLITE_HEADER.len() as u64).read_to_end(&mut head));
-    read.is_ok_and(|length| length > 1) && head != SQLITE_HEADER
+    let head = || -> std::io::Result<Vec<u8>> {
+        let file = open_no_follow(Path::new(path))?;
+        let mut head = Vec::with_capacity(SQLITE_HEADER.len());
+        if file.metadata()?.is_file() {
+            file.take(SQLITE_HEADER.len() as u64)
+                .read_to_end(&mut head)?;
+        }
+        Ok(head)
+    };
+    !restorable && head().is_ok_and(|head| head.len() > 1 && head != SQLITE_HEADER)
 }
 
 impl MemoryStore {
