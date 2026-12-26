@@ -41,6 +41,7 @@ export const PASS_DECLINE_REASONS = [
     "cleared",
     "stopped",
     "summary_late",
+    "answer_late",
     "superseded",
     "capture_bytes",
     "invocation_budget",
@@ -143,7 +144,9 @@ export const LOG_FACTS = {
         daemon_ms: MILLISECONDS,
         messages: COUNT,
     },
-    summary_wait: { event: ["begins", "without"] },
+    summary_wait: {
+        event: ["begins", "without", "absent", "starting", "unanswered", "failed", "full"],
+    },
     /** The provider refused a request as too long. */
     overflow: { reported_limit: { from: MIN_PLAUSIBLE_LIMIT, to: MAX_PLAUSIBLE_LIMIT } },
     /** Text that was to be captured and was not confirmed yet, or is lost. */

@@ -182,13 +182,16 @@ export class WaiterDetachedError extends Error {
      * deadline and must not arm the transport-wide connect backoff.
      */
     readonly code?: string;
+    /** The caller waited for a managed startup. */
+    readonly isOfStartup: boolean;
 
     /** `message` names what the caller waited for where that is no managed startup. */
     constructor(
         readonly cause_kind: "aborted" | "deadline",
-        message = `managed startup waiter detached: ${cause_kind}`,
+        message?: string,
     ) {
-        super(message);
+        super(message ?? `managed startup waiter detached: ${cause_kind}`);
+        this.isOfStartup = message === undefined;
         this.name = "WaiterDetachedError";
         if (cause_kind === "deadline") {
             this.code = "ETIMEDOUT";

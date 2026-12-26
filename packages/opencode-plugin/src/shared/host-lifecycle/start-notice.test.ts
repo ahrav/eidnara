@@ -8,14 +8,13 @@ import { createLazyManagedDemandStart, runnerLeftOut } from "../../hooks/context
 import { _resetProcessAwsSourceForTesting } from "../host-client/aws-source";
 import * as logger from "../logger";
 import connections from "./__fixtures__/connections.json";
-import { remediationForReason } from "./contract";
+import { isPersistentStartRefusal, remediationForReason } from "./contract";
 import * as hostLifecycle from "./index";
 import { startObstacle } from "./policy";
 import {
     CONNECTIONS_FULL_NOTICE,
     createStartRefusalAnnouncer,
     credentialProcessProfile,
-    isPersistentStartRefusal,
     KERNEL_UNAVAILABLE_NOTICE,
     KERNEL_UNSUPPORTED_NOTICE,
     managedStartNotice,

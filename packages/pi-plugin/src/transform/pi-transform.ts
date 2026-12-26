@@ -223,6 +223,8 @@ export interface PiPassInputs {
      */
     eidnaraFolds: boolean;
     contextLimit: number | undefined;
+    /** The whole window of the model. No room for the answer is taken off, and the provider can count a request up to it. */
+    longestInput?: number | undefined;
     /**
      * The selected model routes each request to another one, whose window nobody names here. The
      * limit is then no measure of what may be added to a request that is over it.
@@ -230,7 +232,7 @@ export interface PiPassInputs {
     routed?: boolean;
     /** The model that the request goes to. */
     model?: { provider: string; id: string } | undefined;
-    /** Called when the request begins to wait for a running summary, and when that wait ended without it. */
+    /** Called when the request begins to wait for a running summary or for the daemon, and when that was in vain. */
     waits?: (wait: SummaryWait) => void;
     /** Pi's own signal of the turn, aborted when the user stops it. */
     turn?: AbortSignal | undefined;
@@ -619,6 +621,7 @@ export function createPiTransform(options: PiTransformOptions) {
                       },
                       requestTokensAt: (index: number) =>
                           piRequestTokens(inputs.messages[index], inputs.model),
+                      longestInput: () => inputs.longestInput,
                   }),
             isCompacted: () => inputs.messages[0]?.role === "compactionSummary",
             waits: (wait) => inputs.waits?.(wait),

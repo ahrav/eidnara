@@ -1154,3 +1154,48 @@ repository, on the evaluation host.
 - Evidence: `a_secret_of_the_history_stays_masked_beside_a_document_that_cannot_be_scanned` and
   `a_document_that_cannot_be_scanned_costs_no_other_section_of_m0` in `crates/daemon/src/transform.rs`, and the tests of
   `scannable_m0` in `crates/daemon/src/m0_compose.rs`.
+
+### D84. A request that is too long without the daemon waits for the daemon
+
+- State: in force from 2026-12-26, for OpenCode and Pi while Eidnara folds.
+- Choice: where a pass fails and the harness's own array would go out, the plugin asks two things. Can the daemon still
+  answer? It can where the connection is lost, nobody takes up a new one, a call ran out of time, or the daemon is
+  busy, on its way up or still opening its store. A look for the store or for the release that saw nothing says no more
+  than that. And is the array longer than the model takes? Where both hold, the pass is made again once a second, for
+  90 seconds at most, with a notice ahead of the wait and one where it was in vain. It ends at once where the start of
+  the daemon fails for a reason that stays until somebody acts, as another release or a refused data directory, and the
+  notice says that. A daemon whose places are all taken is not waited for either, though one can come free: the notice
+  says to close a terminal. A wait for a summary (D79) that follows in the same request has what is left of the 90
+  seconds, and a request that has waited for a summary does not wait for the daemon. The end of the turn ends the wait,
+  as in D79. After a wait in vain no request of the session waits until a pass was applied. While a request waits, the
+  look for the boundary has the five seconds of a call and not the one second that it has otherwise, and each try asks
+  for the daemon without waiting out the time between two tries of the transport. That time does not grow by these
+  tries. A pass that was sent and got no answer can have been done all the same, and the daemon can follow a run of the
+  summarizer since. A second pass would take that run's summary away. So behind such a one, and behind a busy session,
+  each try asks by `session.status` first, and the pass is sent again only where the daemon says that no run is alive.
+  A session whose folds the daemon leaves to another binding does not wait.
+- The measure: the text of the array alone, at five bytes a token, against the whole window of the model. The system
+  prompt, the tools, thinking, signatures and the data of pictures and files do not count, and a run of one blank or
+  sign counts as one. Where the provider has counted the request before this one, that count stands in place of what
+  the two share. A wrong yes costs a user a minute and a half, a wrong no what it cost before, so it says yes late:
+  with text alone from about 107 percent of the limit on for English prose, and from about 147 percent on for code. Two
+  encodings, one of Claude and `o200k_base`, were run over samples of this repository of up to 1.2 MB. With runs
+  counted as one, the piece of 64 KiB with the most bytes a token had at most 4.7 in prose, code, tables and logs, and
+  6.2 in one sample of JSON. The encoding of the newest models of Claude is not public. A request whose count the daemon
+  was given (D79), and whose pass is lost then, waits by that count: at 3.5 bytes a token for the text since the last
+  answer, against what the model takes beside its answer. The array of the harness is the longer one wherever anything
+  is folded, so what the count says of the request it says of the array too. Where nothing is folded the two differ by
+  the memory block, and such a request can wait once without need.
+- Reason: with the daemon gone for one request, a session with summaries sent 903 messages at 123 percent of the window
+  in OpenCode and 625 at 124 percent in Pi, where Pi had dropped none of them. The provider refuses that, and the turn
+  ends in its error.
+- Not taken: to wait for each request that gets no answer. One that fits loses the summaries for one turn, and a user
+  who has stopped the daemon would wait at every prompt. To wait where the start is refused for a reason that has a
+  remedy, or where the store does not open, since no waiting mends that. To send what the daemon answered last on
+  another branch, as it can hold what the user has taken back.
+- Known limits: a session of code between 100 and some 147 percent goes out and is refused, unless the provider's count
+  shows it. Japanese and Chinese have about three bytes a token, so there the measure says no more often. The log has
+  the notices for a run without a screen.
+- Evidence: the tests under "a request that the daemon does not answer" in
+  `packages/opencode-plugin/src/hooks/context/transform-session-client.test.ts`, and "over a slow or a lost daemon" in
+  `packages/e2e-tests/tests/whole-history.test.ts`.

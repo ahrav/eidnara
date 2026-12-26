@@ -69,7 +69,7 @@ import { openCodeMemoryCaptureExecutor } from "./memory-capture-native";
 import { createRustModeTransform } from "./opencode-transform-adapter";
 import { findLastAssistantModelFromOpenCodeDb } from "./read-session-db";
 import { createRefusals } from "./refusals";
-import { SUMMARY_WAIT_NOTICES, type SummaryWait } from "./request-ahead";
+import { isInVain, SUMMARY_WAIT_NOTICES, type SummaryWait } from "./request-ahead";
 import { showHostToast, showKernelRefusal } from "./send-session-notification";
 import { resolveSessionDirectory, type SessionDirectoryResolver } from "./session-directory";
 import { createSystemPromptHashHandler } from "./system-prompt-hash";
@@ -813,7 +813,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         void showHostToast(deps.client, {
             title: "Eidnara memory",
             message: SUMMARY_WAIT_NOTICES[wait],
-            variant: wait === "begins" ? "info" : "warning",
+            variant: isInVain(wait) ? "warning" : "info",
             // OpenCode's own time is too short to read them, and nothing else on the screen tells of the wait.
             duration: 20_000,
         });
@@ -870,6 +870,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             isSessionDeleted: (sessionId) => deletedSessions.has(sessionId),
             onSessionDeletedDuringPreflight: clearDeletedSessionRoutingState,
             isInternalChildSession: (sessionId) => internalChildSessions.has(sessionId),
+            lifetime: deps.lifetime,
         },
         // No `projectRoot` option: the transform routes each session by its own resolved directory.
         { moduleClient },

@@ -111,6 +111,19 @@ export function remediationForReason(reason: DaemonReason): Remediation | null {
     return (entry.remediation as Remediation | null) ?? null;
 }
 
+/**
+ * A start that ran out of its budget and a compatibility probe that missed the policy budget after a successful start are both retried by the next demand.
+ */
+export const RETRIED_TIMEOUT_REASONS: ReadonlySet<string> = new Set([
+    "startup_timeout",
+    "native_probe_unavailable",
+]);
+
+export function isPersistentStartRefusal(reason: string): boolean {
+    if (RETRIED_TIMEOUT_REASONS.has(reason)) return false;
+    return !(isDaemonReason(reason) && remediationForReason(reason) === "wait_and_retry");
+}
+
 /** `harness_unavailable` permits only `null` or `restart_with_supported_harness` remediation. */
 function remediationFitsReason(reason: DaemonReason, remediation: string | null): boolean {
     if (reason === "harness_unavailable") {

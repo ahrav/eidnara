@@ -1,7 +1,7 @@
 import { describe, expect, it, spyOn } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, relative, resolve } from "node:path";
-
+import { HostCallError } from "../../shared/host-client";
 import { checkedFields } from "../../shared/log-facts";
 import * as logger from "../../shared/logger";
 import { canonicalJsonLength } from "./edit-recipe";
@@ -895,6 +895,9 @@ describe("a request that would pass the model's limit", () => {
 
     /** An answer that never comes. */
     const silent: Reply = () => new Promise(() => {});
+    const lost: Reply = () => {
+        throw Object.assign(new Error("connect"), { code: "ECONNREFUSED" });
+    };
     const alive: Reply = () => ({ ok: true, history_summarizer: { run_alive: true } });
     const over: Reply = () => ({ ok: true, history_summarizer: { run_alive: false } });
     const NOW = { forMs: 60_000, everyMs: 0, lastMs: 0 };
@@ -1225,6 +1228,69 @@ describe("a request that would pass the model's limit", () => {
         expect(ids(host.published.at(-1))).toEqual(all(host));
     });
 
+    it("waits for a daemon that is lost between the answer that asked for the count and the one that has it", async () => {
+        const longest = {
+            measure: () => () => ({ bytes: 1, blocks: 1 }),
+            longestInput: () => LIMIT,
+        };
+        for (const isLostFirst of [false, true]) {
+            const host = edgeHost(LIMIT - 200);
+            // At five bytes a token the text alone is over the limit as well.
+            for (const value of host.values.slice(0, 8)) value.text = "word ".repeat(1_400);
+            const { send, told, discoveries } = edge(host, [whole(IDLE), lost, folded], [over]);
+            const page = discoveries.shift() as Reply;
+            discoveries.push(...(isLostFirst ? [lost] : []), page, page, page);
+            expect((await send(longest)).kind).toBe("applied");
+            expect(host.published).toHaveLength(1);
+            expect(told).toEqual(["absent"]);
+        }
+        // The time runs out behind that answer.
+        const host = edgeHost(LIMIT - 200);
+        for (const value of host.values.slice(0, 8)) value.text = "word ".repeat(1_400);
+        const many = Array.from({ length: 1_000 }, () => lost);
+        const wait = { forMs: 60, everyMs: 5, lastMs: 0 };
+        const { send, told, discoveries } = edge(host, [whole(IDLE), lost], many, wait);
+        const page = discoveries[0] as Reply;
+        discoveries.unshift(lost);
+        discoveries.push(...many.map(() => page));
+        expect((await send(longest)).kind).toBe("declined");
+        expect(told).toEqual(["absent", "unanswered"]);
+    });
+
+    it("waits by the count for a daemon that is lost behind it, where the text alone could fit", async () => {
+        // 9,800 counted and 1,000 since, and by the text alone some 2,300.
+        const host = edgeHost(LIMIT - 200);
+        const { send, told, discoveries } = edge(host, [whole(IDLE), lost, folded], [over]);
+        discoveries.push(discoveries[0] as Reply);
+        const outcome = await send({
+            measure: () => () => ({ bytes: 1, blocks: 1 }),
+            longestInput: () => LIMIT,
+        });
+        expect(outcome.kind).toBe("applied");
+        expect(host.published.map(ids)).toEqual([FOLDED]);
+        expect(told).toEqual(["absent"]);
+    });
+
+    it("waits for the daemon and for its summary no longer than for one of them", async () => {
+        const startedAt = performance.now();
+        const { send, told, discoveries } = edge(
+            edgeHost(LIMIT - 200, 13),
+            [whole(BUSY)],
+            Array.from({ length: 1_000 }, () => alive),
+            { forMs: 1_000, everyMs: 5, lastMs: 0 },
+        );
+        const page = discoveries.shift() as Reply;
+        const look: Reply = (body) => {
+            discoveries.push(look);
+            if (performance.now() - startedAt > 800) return page(body);
+            throw Object.assign(new Error("connect"), { code: "ECONNREFUSED" });
+        };
+        discoveries.push(look);
+        await send({ measure: () => () => ({ bytes: 1, blocks: 1 }), longestInput: () => LIMIT });
+        expect(told).toEqual(["absent", "begins", "without"]);
+        expect(performance.now() - startedAt).toBeLessThan(1_700);
+    });
+
     it("counts no picture by its length, and nothing where the provider took more than the limit", async () => {
         const image = `data:image/png;base64,${"A".repeat(400_000)}`;
         const picture = edgeHost(LIMIT - 200, 0);
@@ -1242,6 +1308,23 @@ describe("a request that would pass the model's limit", () => {
             expect(ids(host.published.at(-1))).toEqual(all(host));
             expect(asked()).toEqual(["pass"]);
             expect(told).toEqual([]);
+        }
+    });
+
+    it("counts no answer behind the counted one that ended in an error", async () => {
+        for (const [stopReason, told] of [
+            ["error", []],
+            ["stop", ["begins"]],
+        ] as const) {
+            const host = edgeHost(LIMIT - 2_000, 0);
+            const content = [{ type: "text", text: THOUSAND.repeat(3) }];
+            host.values.push(
+                { id: "m12", text: "", ...{ role: "assistant", content, stopReason } },
+                { id: "m13", text: "go on" },
+            );
+            const bed = edge(host, [whole(BUSY), foldedWith(IDLE, "m12")], [over]);
+            expect((await bed.send()).kind).toBe("applied");
+            expect(bed.told).toEqual([...told]);
         }
     });
 
@@ -1338,6 +1421,558 @@ describe("a request that would pass the model's limit", () => {
         expect(asked()).toEqual(["pass", "pass", "look", AHEAD]);
         expect(told).toEqual(["begins"]);
         expect(ids(host.published.at(-1))).toEqual([...FOLDED, "m12", "m13"]);
+    });
+});
+
+describe("a request that the daemon does not answer", () => {
+    const LIMIT = 1_000;
+    /** Text of 100 tokens at five bytes each. */
+    const HUNDRED = "abcd ".repeat(100);
+    const lost: Reply = () => {
+        throw Object.assign(new Error("connect ECONNREFUSED"), { code: "ECONNREFUSED" });
+    };
+    const refused =
+        (code: string): Reply =>
+        () => {
+            throw Object.assign(new Error(code), { code });
+        };
+    const page: Reply = () => ({ anchors: [] });
+    const NOW = { forMs: 60_000, everyMs: 0, lastMs: 0 };
+
+    interface Row {
+        id: string;
+        text?: string;
+        tokens?: number;
+        parts?: unknown[];
+    }
+
+    /** `hundreds` messages of 100 tokens each. */
+    function longHost(hundreds: number): PlainHost & { values: Row[] } {
+        const host = plainHost(hundreds);
+        for (const value of host.values) value.text = HUNDRED;
+        return host;
+    }
+
+    function lone(host: PlainHost & { values: Row[] }, wait = NOW) {
+        const looks: Reply[] = [];
+        const passes: Reply[] = [];
+        /** What the daemon says of a run; that none is alive where nothing else is put here. */
+        const runs: Reply[] = [];
+        const times: (number | undefined)[] = [];
+        const told: string[] = [];
+        let backoffs = 0;
+        const { client: transport, calls } = fakeTransport({
+            "transform.boundary": looks,
+            "session.status": runs,
+            transform: passes,
+        });
+        const client = createTransformSessionClient({
+            moduleClient: {
+                call(args) {
+                    if (args.method === "transform.boundary") times.push(args.timeoutMs);
+                    if (args.method === "session.status" && runs.length === 0)
+                        runs.push(() => ({ history_summarizer: { run_alive: false } }));
+                    return transport.call(args);
+                },
+                endBackoff() {
+                    backoffs += 1;
+                },
+            },
+            summaryWait: wait,
+        });
+        const admission = new TransformCaptureAdmission();
+        const turn = new AbortController();
+        return {
+            looks,
+            passes,
+            runs,
+            told,
+            times,
+            backoffs: () => backoffs,
+            asked: () => calls.map(({ method }) => method),
+            turn,
+            client,
+            async send(changes: Partial<TransformPassSource> = {}): Promise<TransformPassOutcome> {
+                const admitted = admission.admit("ses");
+                if (!("lease" in admitted)) throw new Error("admission declined");
+                const outcome = await client.run("ses", admitted.lease, {
+                    ...source(host),
+                    measure: () => () => ({ bytes: 1, blocks: 1 }),
+                    requestTokensAt: (index) => (host.values[index] as Row | undefined)?.tokens,
+                    longestInput: () => LIMIT,
+                    waits: (wait) => told.push(wait),
+                    turn: turn.signal,
+                    ...changes,
+                });
+                expect(admission.activePasses).toBe(0);
+                expect(admission.chargedBytes).toBe(0);
+                return outcome;
+            },
+        };
+    }
+
+    it("waits where the array is longer than the model takes, and goes out with the daemon's answer", async () => {
+        const host = longHost(11);
+        const { send, told, looks, passes, asked, backoffs } = lone(host);
+        // No connection at the look, none at the pass, and a daemon that is busy.
+        looks.push(lost, lost, page, page, page);
+        passes.push(
+            lost,
+            () => ({ status: "session_busy" }),
+            foldReply({ mid: "m8", sequence: 1 }),
+        );
+        expect((await send()).kind).toBe("applied");
+        expect(host.published).toHaveLength(1);
+        expect(told).toEqual(["absent"]);
+        expect(asked().filter((method) => method === "transform")).toHaveLength(3);
+        expect(backoffs()).toBe(4);
+    });
+
+    it("says that the daemon is starting where the start check says so", async () => {
+        const { send, told, looks, passes } = lone(longHost(11));
+        looks.push(refused("storage_starting"), page);
+        passes.push(foldReply({ mid: "m8", sequence: 1 }));
+        expect((await send()).kind).toBe("applied");
+        expect(told).toEqual(["starting"]);
+    });
+
+    it("ends as cleared where the session is cleared during the wait, and places no other call", async () => {
+        const facts = spyOn(logger, "logFact");
+        try {
+            const { send, looks, client, backoffs, asked } = lone(longHost(11), {
+                forMs: 60_000,
+                everyMs: 200,
+                lastMs: 0,
+            });
+            looks.push(lost);
+            const sending = send();
+            await Bun.sleep(15);
+            client.clear("ses");
+            expect((await sending).kind).toBe("declined");
+            const [, fields] = facts.mock.calls.find(([kind]) => kind === "pass") ?? [];
+            expect(fields?.declined).toBe("cleared");
+            expect(backoffs()).toBe(0);
+            expect(asked().filter((method) => method === "transform")).toHaveLength(0);
+        } finally {
+            facts.mockRestore();
+        }
+    });
+
+    it("ends the wait for a note with the ninety seconds, and the receipt was sent", async () => {
+        const host = longHost(11);
+        const looks: Reply[] = [lost, page];
+        const passes: Reply[] = [
+            (body) => ({
+                ...(foldReply({ mid: "m8", sequence: 1 })(body) as Record<string, unknown>),
+                note_deliveries: [{ transform_pass_id: "pass-1" }, { transform_pass_id: "pass-2" }],
+            }),
+        ];
+        let ackStarted = false;
+        const held = Promise.withResolvers<unknown>();
+        const { client: transport, calls } = fakeTransport({
+            "transform.boundary": looks,
+            transform: passes,
+            "transform.ack": [
+                () => {
+                    ackStarted = true;
+                    return held.promise;
+                },
+                () => ({ ok: true }),
+            ],
+        });
+        const session = createTransformSessionClient({
+            moduleClient: transport,
+            summaryWait: { forMs: 80, everyMs: 5, lastMs: 0 },
+        });
+        const admission = new TransformCaptureAdmission();
+        const admitted = admission.admit("ses");
+        if (!("lease" in admitted)) throw new Error("admission declined");
+        const started = performance.now();
+        const outcome = await session.run("ses", admitted.lease, {
+            ...source(host),
+            measure: () => () => ({ bytes: 1, blocks: 1 }),
+            requestTokensAt: (index) => (host.values[index] as Row | undefined)?.tokens,
+            longestInput: () => LIMIT,
+            turn: new AbortController().signal,
+        });
+        expect(outcome.kind).toBe("applied");
+        expect(ackStarted).toBe(true);
+        expect(performance.now() - started).toBeLessThan(1_000);
+        const acked = () =>
+            calls
+                .filter((call) => call.method === "transform.ack")
+                .map((call) => call.body.transform_pass_id);
+        expect(acked()).toEqual(["pass-1"]);
+        expect(admission.activePasses).toBe(0);
+        // The request went out with both notes, so the daemon hears of the other one as well.
+        held.resolve({ ok: true });
+        await Bun.sleep(5);
+        expect(acked()).toEqual(["pass-1", "pass-2"]);
+    });
+
+    it("places no other call where the turn ends during the wait", async () => {
+        const { send, looks, turn, backoffs, asked } = lone(longHost(11), {
+            forMs: 60_000,
+            everyMs: 30_000,
+            lastMs: 0,
+        });
+        looks.push(lost);
+        const sending = send();
+        await Bun.sleep(15);
+        turn.abort();
+        expect((await sending).kind).toBe("declined");
+        expect(backoffs()).toBe(0);
+        expect(asked().filter((method) => method === "transform")).toHaveLength(0);
+    });
+
+    it("goes out at once where the array can fit", async () => {
+        const { send, told, looks, asked } = lone(longHost(9));
+        looks.push(lost);
+        expect((await send()).kind).toBe("declined");
+        expect(told).toEqual([]);
+        expect(asked()).toHaveLength(1);
+    });
+
+    it("goes out at once where no waiting mends it", async () => {
+        const reasons = ["storage_unavailable", "incompatible_daemon", "store_load_failed"];
+        for (const reply of [...reasons.map(refused), () => ({ anchors: "none" })]) {
+            const { send, told, looks, asked } = lone(longHost(11));
+            looks.push(reply);
+            expect((await send()).kind).toBe("declined");
+            expect(told).toEqual([]);
+            expect(asked()).toHaveLength(1);
+        }
+        const { send, told, looks, passes, asked } = lone(longHost(11));
+        looks.push(page);
+        passes.push(refused("store_load_failed"));
+        expect((await send()).kind).toBe("declined");
+        expect(told).toEqual([]);
+        expect(asked()).toHaveLength(2);
+    });
+
+    it("ends the wait at once where the daemon cannot start, and says that", async () => {
+        for (const [code, end] of [
+            ["incompatible_daemon", "failed"],
+            ["data_dir_insecure", "failed"],
+            ["storage_unavailable", "failed"],
+            ["connections_full", "full"],
+        ] as const) {
+            const { send, told, looks, asked } = lone(longHost(11));
+            looks.push(refused("starting"), refused(code));
+            expect((await send()).kind).toBe("declined");
+            expect(told).toEqual(["starting", end]);
+            expect(asked()).toHaveLength(2);
+        }
+        // Not a start that failed, but an answer that no waiting changes.
+        const { send, told, looks } = lone(longHost(11));
+        looks.push(lost, refused("store_load_failed"));
+        await send();
+        expect(told).toEqual(["absent", "unanswered"]);
+    });
+
+    it("never waits for a summary call of the harness, nor where Eidnara folds nothing, as in a subagent's session", async () => {
+        for (const changes of [{ summarizes: true }, { measure: () => undefined }]) {
+            const { send, told, looks, asked } = lone(longHost(11));
+            looks.push(lost);
+            expect((await send(changes)).kind).toBe("declined");
+            expect(told).toEqual([]);
+            expect(asked()).toHaveLength(1);
+        }
+    });
+
+    it("never waits where the daemon leaves the folds to another binding of the session", async () => {
+        const host = longHost(11);
+        const { send, told, looks, passes, asked } = lone(host);
+        looks.push(page);
+        passes.push((body) => ({
+            ...(foldReply({ mid: "m8", sequence: 1 })(body) as Record<string, unknown>),
+            history_summarizer: { fired: false, no_fire: "native_authority" },
+        }));
+        expect((await send()).kind).toBe("applied");
+        host.values.push({ id: "m12", text: "go on" });
+        passes.push(lost);
+        expect((await send()).kind).toBe("declined");
+        expect(told).toEqual([]);
+        expect(asked()).toEqual(["transform.boundary", "transform", "transform"]);
+    });
+
+    it("lays no lost time to the daemon that it has not asked yet, and asks again", async () => {
+        const { send, told, looks, passes, asked } = lone(longHost(11));
+        let wasLate = false;
+        const preflight = async () => {
+            if (!wasLate) await Bun.sleep(3_100);
+            wasLate = true;
+            return "/project";
+        };
+        looks.push(page);
+        passes.push(foldReply({ mid: "m8", sequence: 1 }));
+        expect((await send({ preflight })).kind).toBe("applied");
+        expect(told).toEqual([]);
+        expect(asked()).toEqual(["transform.boundary", "transform"]);
+    });
+
+    describe("behind a pass whose answer it does not know", () => {
+        const alive: Reply = () => ({ history_summarizer: { run_alive: true } });
+        const over: Reply = () => ({ history_summarizer: { run_alive: false } });
+        const unanswered: Reply = () => {
+            throw new HostCallError("outcome_unknown", "the time ran out", "request_deadline");
+        };
+
+        it("sends no other one before the daemon has said that no run is alive", async () => {
+            for (const first of [unanswered, () => ({ status: "session_busy" })]) {
+                const { send, told, looks, passes, runs, asked } = lone(longHost(11));
+                looks.push(page, page);
+                passes.push(first, foldReply({ mid: "m8", sequence: 1 }));
+                // Neither no answer nor one without a word of it says so.
+                runs.push(alive, lost, () => ({ ok: true }), alive, over);
+                expect((await send()).kind).toBe("applied");
+                expect(told).toEqual(["absent"]);
+                expect(asked()).toEqual([
+                    "transform.boundary",
+                    "transform",
+                    ...Array.from({ length: 5 }, () => "session.status"),
+                    "transform.boundary",
+                    "transform",
+                ]);
+            }
+        });
+
+        it("sends no other one at all where a run is alive to the end of the wait", async () => {
+            const { send, told, looks, passes, runs, asked } = lone(longHost(11), {
+                forMs: 40,
+                everyMs: 5,
+                lastMs: 0,
+            });
+            looks.push(page);
+            passes.push(unanswered);
+            runs.push(...Array.from({ length: 100 }, () => alive));
+            expect((await send()).kind).toBe("declined");
+            expect(told).toEqual(["absent", "unanswered"]);
+            expect(asked().filter((method) => method === "transform")).toHaveLength(1);
+        });
+
+        it("asks for no run where no pass went out", async () => {
+            const { send, looks, passes, asked } = lone(longHost(11));
+            looks.push(lost, lost, page);
+            passes.push(foldReply({ mid: "m8", sequence: 1 }));
+            expect((await send()).kind).toBe("applied");
+            expect(asked()).not.toContain("session.status");
+        });
+
+        it("ends the wait where the look for a run finds that the daemon cannot start", async () => {
+            const { send, told, looks, passes, runs } = lone(longHost(11));
+            looks.push(page);
+            passes.push(unanswered);
+            runs.push(refused("incompatible_daemon"));
+            expect((await send()).kind).toBe("declined");
+            expect(told).toEqual(["absent", "failed"]);
+        });
+    });
+
+    it("goes on with the wait where a try finds a place taken that comes free by itself", async () => {
+        const host = longHost(11);
+        const { send, told, looks, passes } = lone(host);
+        looks.push(lost, page, page, page);
+        passes.push(
+            () => {
+                throw new HostCallError(
+                    "terminal",
+                    "pages",
+                    "authority_transform_page_in_progress",
+                );
+            },
+            () => {
+                throw new HostCallError("not_sent", "full", "ring_full");
+            },
+            foldReply({ mid: "m8", sequence: 1 }),
+        );
+        expect((await send()).kind).toBe("applied");
+        expect(told).toEqual(["absent"]);
+    });
+
+    it("waits once in vain, and again only behind an answer of the daemon", async () => {
+        const host = longHost(11);
+        const { send, told, looks, passes, asked } = lone(host, {
+            forMs: 40,
+            everyMs: 5,
+            lastMs: 0,
+        });
+        const absent = (): void => {
+            for (const replies of [looks, passes])
+                replies.splice(0, replies.length, ...Array.from({ length: 100 }, () => lost));
+        };
+        absent();
+        const outcome = await send();
+        expect(outcome).toMatchObject({ kind: "declined", servedLastApplied: false });
+        expect(host.published).toEqual([]);
+        expect(told).toEqual(["absent", "unanswered"]);
+        const tries = asked().length;
+        expect(tries).toBeGreaterThan(1);
+        await send();
+        expect(asked()).toHaveLength(tries + 1);
+        expect(told).toHaveLength(2);
+        // An answer that has no summary yet, so that nothing stands in for the array.
+        looks.splice(0, looks.length, page);
+        passes.splice(0, passes.length, foldReply(null));
+        expect((await send()).kind).toBe("applied");
+        // Another branch, on which the last answer of the daemon does not stand in.
+        host.values.splice(0, 1, { id: "n1", text: HUNDRED });
+        absent();
+        await send();
+        expect(told).toEqual(["absent", "unanswered", "absent", "unanswered"]);
+    });
+
+    it("ends a try that gets no answer when the time is over", async () => {
+        const { send, told, looks } = lone(longHost(11), { forMs: 40, everyMs: 0, lastMs: 0 });
+        looks.push(lost, () => new Promise(() => {}));
+        expect((await send()).kind).toBe("declined");
+        expect(told).toEqual(["absent", "unanswered"]);
+    });
+
+    it("ends with the turn that the user stops, publishes nothing, and waits at the next request", async () => {
+        for (const everyMs of [0, 30_000]) {
+            const host = longHost(11);
+            const { send, told, looks, turn, asked } = lone(host, { ...NOW, everyMs });
+            looks.push(lost, () => new Promise(() => {}));
+            const sending = send();
+            await Bun.sleep(5);
+            const stoppedAt = performance.now();
+            turn.abort();
+            expect((await sending).kind).toBe("declined");
+            expect(performance.now() - stoppedAt).toBeLessThan(5_000);
+            expect(host.published).toEqual([]);
+            expect(told).toEqual(["absent"]);
+            const tries = asked().length;
+            looks.splice(0, looks.length, lost, refused("storage_unavailable"));
+            await send({
+                turn: undefined,
+                ...(everyMs > 0 ? { turn: AbortSignal.timeout(5) } : {}),
+            });
+            expect(asked().length).toBeGreaterThan(tries);
+            expect(told.slice(0, 2)).toEqual(["absent", "absent"]);
+        }
+    });
+
+    it("gives the look for the boundary the time of a call while it waits, and a second otherwise", async () => {
+        const host = longHost(11);
+        const { send, times, looks, passes } = lone(host);
+        looks.push(page, lost, page);
+        passes.push(foldReply({ mid: "m8", sequence: 1 }), foldReply(null));
+        await send();
+        // Another branch, which does not hold the message that the fold ends on.
+        for (const value of host.values) value.id = `n${value.id}`;
+        await send();
+        const [, rest = 0, waiting = 0] = times;
+        expect(rest).toBeLessThanOrEqual(1_000);
+        expect(waiting).toBeGreaterThan(4_000);
+        expect(waiting).toBeLessThanOrEqual(5_000);
+    });
+
+    it("counts text alone: no picture, no thinking, no signature, and a run of blanks or signs as one", async () => {
+        const data = "iVBORw0KGgo".repeat(2_000);
+        const rows: Omit<Row, "id">[] = [
+            { parts: [{ type: "image", data, mimeType: "image/png" }] },
+            { parts: [{ type: "file", mime: "image/png", url: `data:image/png;base64,${data}` }] },
+            { parts: [{ type: "file", mime: "application/pdf", url: data }] },
+            { parts: [{ type: "reasoning", text: HUNDRED.repeat(20) }] },
+            {
+                parts: [
+                    { type: "thinking", thinking: HUNDRED.repeat(20), thinkingSignature: data },
+                ],
+            },
+            { parts: [{ type: "text", text: "yes", textSignature: data }] },
+            { parts: [{ type: "subtask", prompt: HUNDRED.repeat(20) }] },
+            { parts: [{ type: "tool", state: { status: "pending", raw: HUNDRED.repeat(20) } }] },
+            { text: `${" ".repeat(400)}ok\n${"=".repeat(400)}\n`.repeat(20) },
+            { text: "0".repeat(20_000) },
+            {
+                parts: [
+                    { type: "tool", state: { output: HUNDRED.repeat(20), time: { compacted: 1 } } },
+                ],
+            },
+        ];
+        for (const row of rows) {
+            const host = longHost(9);
+            host.values.push({ id: "m10", ...row });
+            const { send, told, looks } = lone(host);
+            looks.push(lost);
+            await send();
+            expect(told).toEqual([]);
+        }
+        const host = longHost(9);
+        host.values.push({ id: "m10", parts: [{ type: "text", text: HUNDRED.repeat(2) }] });
+        const { send, told, looks } = lone(host);
+        looks.push(lost, refused("storage_unavailable"));
+        await send();
+        expect(told).toEqual(["absent", "failed"]);
+    });
+
+    it("counts no answer that ended in an error, where the harness does not send it again", async () => {
+        const text = HUNDRED.repeat(3);
+        const pi = (stopReason: string) => ({
+            role: "assistant",
+            content: [{ type: "text", text }],
+            stopReason,
+        });
+        const opencode = (error?: { name: string }) => ({
+            info: { role: "assistant", ...(error ? { error } : {}) },
+            parts: [{ type: "text", text }],
+        });
+        const call = { role: "assistant", stopReason: "error", text };
+        for (const [row, told] of [
+            [pi("error"), []],
+            [pi("aborted"), []],
+            [{ message: pi("error") }, []],
+            [opencode({ name: "APIError" }), []],
+            [pi("stop"), ["absent", "failed"]],
+            [pi("length"), ["absent", "failed"]],
+            [opencode(), ["absent", "failed"]],
+            // OpenCode sends the text of an answer that the user stopped.
+            [opencode({ name: "MessageAbortedError" }), ["absent", "failed"]],
+            // The arguments of a call are the model's own, whatever they are named.
+            [{ parts: [{ type: "toolCall", arguments: call }] }, ["absent", "failed"]],
+        ] as const) {
+            const host = longHost(9);
+            host.values.push({ id: "m10", ...row } as Row);
+            const bed = lone(host);
+            bed.looks.push(lost, refused("storage_unavailable"));
+            await bed.send();
+            expect([row, bed.told]).toEqual([row, [...told]]);
+        }
+    });
+
+    it("starts from the provider's count of the request before, where it has one", async () => {
+        /** A session of eight messages, folded up to `m4`, whose next request the provider counted as `tokens`. */
+        const behindFold = async (tokens: number) => {
+            const host = longHost(8);
+            const bed = lone(host);
+            bed.looks.push(page);
+            bed.passes.push((body) => ({
+                status: "ok",
+                action: "HARD",
+                boundary: { mid: "m4", sequence: 1 },
+                base_revision: body.base_revision,
+                output_revision: "counted",
+                operations: [
+                    {
+                        op: "insert",
+                        values: [{ id: "eidnara:synthetic:m0", text: "x".repeat(35) }],
+                    },
+                    { op: "keep", source: "input", start: 4, count: 4 },
+                ],
+            }));
+            expect((await bed.send()).kind).toBe("applied");
+            host.values.push({ id: "m9", text: "ok", tokens }, { id: "m10", text: "go on" });
+            // Right behind a fold the last answer of the daemon does not stand in.
+            bed.passes.push(lost, refused("storage_unavailable"));
+            await bed.send();
+            return bed.told;
+        };
+        // Of 800 tokens the array has 400 that the request before had not, and lacks ten.
+        expect(await behindFold(620)).toEqual(["absent", "failed"]);
+        expect(await behindFold(580)).toEqual([]);
+        // The provider has taken more than the limit, so that is no measure.
+        expect(await behindFold(LIMIT + 1)).toEqual([]);
     });
 });
 

@@ -48,6 +48,7 @@ import {
     defaultTransformCaptureAdmission,
     fnv1a32,
     hidesNone,
+    inspectReferenceableMessages,
     messageId,
     readOwnDataProperty,
     rootArrayRejection,
@@ -108,6 +109,8 @@ export interface RustModeTransformDeps extends SessionDirectoryDeps {
     onSessionDeletedDuringPreflight?: (sessionId: string) => void;
     /** Hidden `eidnara-` children run Eidnara's own prompts and receive no transform. */
     isInternalChildSession?: (sessionId: string) => boolean;
+    /** Aborted when this OpenCode instance is disposed, ahead of the transport. */
+    lifetime?: AbortSignal;
 }
 
 function nonEmptyString(value: unknown): string | undefined {
@@ -636,6 +639,18 @@ export function createRustModeTransform(
                 ),
             waits: (wait) => deps.onSummaryWait?.(sessionId, wait),
             turn,
+            longestInput() {
+                // A pass can fail ahead of the look at its messages, or because of it. Nothing of a message is
+                // read here that has not passed that look.
+                const trusted =
+                    resolvedContextLimit ??
+                    (inspectReferenceableMessages(throughNewest([], 0)).ok
+                        ? this.contextLimit([], 0)
+                        : undefined);
+                if (trusted === undefined) return undefined;
+                const { usableHard = 0, derivation } = resolvedWindowGeometry ?? {};
+                return Math.max(trusted, usableHard, derivation?.window ?? 0);
+            },
             contextLimit(members, end) {
                 // Each attempt resolves afresh; a rediscovery rerun calls this again.
                 preflightError = undefined;
@@ -833,6 +848,9 @@ export function createRustModeTransform(
         const summarizes = summarizing.delete(sessionId);
         const target = readOwnDataProperty(output, "messages") as unknown[];
         const turn = new AbortController();
+        const onDispose = (): void => turn.abort();
+        if (deps.lifetime?.aborted) turn.abort();
+        else deps.lifetime?.addEventListener("abort", onDispose);
         const { promise: over, resolve: isOver } = Promise.withResolvers<void>();
         const pass = { turn, over, prompt: newestPromptId(target) };
         try {
@@ -876,6 +894,7 @@ export function createRustModeTransform(
                 passSource(sessionId, output, target, summarizes, turn.signal),
             );
         } finally {
+            deps.lifetime?.removeEventListener("abort", onDispose);
             if (running.get(sessionId) === pass) running.delete(sessionId);
             isOver();
         }
