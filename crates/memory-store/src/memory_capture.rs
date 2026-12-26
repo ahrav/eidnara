@@ -76,8 +76,9 @@ const STATUS_SQL: &str = "SELECT COALESCE(SUM(commit_seq IS NULL AND abandoned_a
 /// one. It tests the pair and the pending state again on the row itself, each term
 /// under a `+` that leaves the index out of the read: a damaged index can list a row
 /// of another project, and the daemon checks a job against the project the job names.
-/// The `NULL` test of the plan is a top-level term ahead of the deadline terms, so SQLite decides a row of the other window from its record
-/// header and reads no plan bytes for it.
+/// The `NULL` test of the plan is a top-level term ahead of the deadline terms, which
+/// stand behind the text and the plan in the record: SQLite decides a row of the other
+/// window from the record's header and follows no overflow page of a long plan for it.
 ///
 /// A stored wait has ended once the reader's clock `?3` has reached it, and holds
 /// nothing while it stands further ahead of that clock than the longest wait its
