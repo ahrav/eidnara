@@ -15,8 +15,10 @@
 //! The file also holds the daemon to the descriptor table it starts with. Linux gives a process whose parent holds its
 //! descriptors low a table of 64, doubles it at the first descriptor past its end, and in a process of several threads
 //! holds the call that opens that descriptor for an RCU grace period. One of the daemon's first three connections opens
-//! such a descriptor, so the daemon grows its table once, while it is one thread. The kernel reports the table's size as `FDSize` in
-//! `/proc/<pid>/status`. Found by the outside seat `outside-explore-system` (h102) of the same campaign.
+//! such a descriptor, so the daemon grows its table once, while it is one thread, to 1,024 slots or to those that its
+//! soft limit on open files takes; a limit that it raises later can let the table grow again. The kernel reports the
+//! table's size as `FDSize` in `/proc/<pid>/status`. Found by the outside seat `outside-explore-system` (h102) of the
+//! same campaign.
 
 #![cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
 #![forbid(unsafe_code)]

@@ -7,7 +7,9 @@ const SLOTS: u64 = 1024;
 /// Grows the process's descriptor table once, to 1,024 slots, or under a lower soft limit on open files to the power
 /// of two that covers the limit, 64 at the least, by duplicating standard error at slot 1,023 or at the limit's last
 /// slot and closing the duplicate: Linux keeps a table at the size it has reached. The 1,024 slots are above the 864
-/// descriptors that `host_runtime::OpenFiles` counts for the default limits of the daemon.
+/// descriptors that `host_runtime::OpenFiles` counts for the default limits of the daemon. The soft limit is the one at
+/// the call: `eidnara-host serve` raises one below those 864 later in its start, as far as its hard limit lets it, and
+/// a table reserved under a limit of 512 or less can then double again while the daemon serves.
 ///
 /// Linux sizes a new process's table by the highest descriptor its parent holds at the fork, in powers of two from
 /// 64, and doubles it at the first descriptor past its end. In a process of more than one thread the call that opens
