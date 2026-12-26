@@ -4604,10 +4604,7 @@ impl DurableWriteFamily {
                     RowEnd::Call("session.delete"),
                 ],
             )],
-            Self::ContradictionCandidates => &[
-                All("contradiction_candidates", CANDIDATE_REPLACEMENT),
-                All("contradiction_candidate_totals", CANDIDATE_REPLACEMENT),
-            ],
+            Self::ContradictionCandidates => contradiction_candidates::FAMILY_ROWS,
         }
     }
 }
@@ -4688,7 +4685,6 @@ const CONSUMED_DROPS: &[RowEnd] = &[
 ];
 const REVIEWER_RETIREMENT: &[RowEnd] = &[RowEnd::Clock("retire_settled_memory_reviewer_jobs")];
 const LEDGER_COLLECTION: &[RowEnd] = &[RowEnd::Clock("collect_ledgers_tx")];
-const CANDIDATE_REPLACEMENT: &[RowEnd] = &[RowEnd::Displaced("replace_candidates_for_descriptor")];
 const STATE_SYNC: &[RowEnd] = &[RowEnd::Displaced("apply_authority_state_sync")];
 
 #[doc(hidden)]

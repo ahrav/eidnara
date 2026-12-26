@@ -541,6 +541,13 @@ const WRITERS: &[Writer] = &[
         before: nothing,
         write: write_state_sync,
     },
+    Writer {
+        family: DurableWriteFamily::NoteEvaluationLedgers,
+        path: "a poll that finds no work",
+        of: "",
+        before: nothing,
+        write: write_note_evaluation_no_work,
+    },
 ];
 
 /// A directory of its own for one run: under `ROW_ENDS_ROOT` where that is set, and kept there.
@@ -1534,4 +1541,35 @@ fn row_ends_capture_clock() {
     show("behind a third later message, ninety minutes behind the second");
     later(now + 31 * 24 * hour, "m-d");
     show("behind a fourth later message, 31 days on");
+}
+
+/// A poll for evaluation work that finds none: the ledger keeps the decision for its replay.
+fn write_note_evaluation_no_work(store: &MemoryStore, at_ms: i64) {
+    let preparing = store
+        .authority_begin_prepare("ctx", EVAL_PROJECT, "notes")
+        .unwrap();
+    store
+        .authority_finish_prepare(
+            "ctx",
+            EVAL_PROJECT,
+            "notes",
+            preparing.generation,
+            "hash",
+            "hash",
+            true,
+        )
+        .unwrap();
+    store
+        .acquire_note_evaluation(
+            EVAL_PROJECT,
+            "acq-no-work-h143",
+            "eval-a",
+            0,
+            1,
+            |_| NoteEvalSelection::NoWork {
+                cycle_exhausted: false,
+            },
+            at_ms,
+        )
+        .unwrap();
 }

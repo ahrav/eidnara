@@ -17,7 +17,18 @@ use storage::GuardedConn;
 use context_core::canonical_json::is_lower_hex;
 use context_core::redaction::{RedactionErrorKind, redact_durable_text};
 
-use crate::{DurableWriteFamily, MemoryStore, MemoryStoreError, PreparedWrite, WriteDisposition};
+use crate::{
+    DurableWriteFamily, FamilyRows, MemoryStore, MemoryStoreError, PreparedWrite, RowEnd,
+    WriteDisposition,
+};
+
+/// The candidate tables, which this module alone names, with what ends their rows: a later set of
+/// the same descriptor replaces a row, and the project's cap evicts one.
+pub(crate) const FAMILY_ROWS: &[FamilyRows] = &[
+    FamilyRows::All("contradiction_candidates", REPLACEMENT),
+    FamilyRows::All("contradiction_candidate_totals", REPLACEMENT),
+];
+const REPLACEMENT: &[RowEnd] = &[RowEnd::Displaced("replace_candidates_for_descriptor")];
 
 /// The most rows one [`MemoryStore::candidates_for_decision`] page returns.
 pub const MAX_CANDIDATE_PAGE: usize = 64;
