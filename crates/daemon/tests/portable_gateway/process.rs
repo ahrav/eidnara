@@ -793,6 +793,24 @@ fn a_started_gateway_holds_no_huge_page() {
     }
 }
 
+/// mimalloc reads the name of its option in any case, and so does the gateway: a host's `0` under a lower-case name
+/// stands, the gateway does not run again, and the allocator takes no huge page.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_hosts_huge_page_option_stands_in_any_case_of_its_name() {
+    let root = tempfile::tempdir().expect("a data root");
+    let mut command = gateway_command(root.path(), &[]);
+    command.env(ALLOW_HUGE_PAGES.to_lowercase(), "0");
+    let mut process = Process::spawn(command);
+    assert_eq!(
+        process.exchange(&bind("b-1", "ws-pages")),
+        json!({"request_id": "b-1", "refusal": "daemon_unreachable"})
+    );
+    let ran_again = huge_page_option(process.pid());
+    assert_eq!(ran_again, None, "the gateway ran again");
+    assert_eq!(anon_huge_pages(process.pid()), 0, "the option was not read");
+}
+
 /// A gateway that cannot run itself again serves as it started: it answers, and it still ignores `SIGPIPE`, which
 /// the failed `exec` had set to its default, so a closed output ends it with the status 3 and not by the signal. Its
 /// environment is filled until one more variable passes the system's limit for a program's start, so the second run,

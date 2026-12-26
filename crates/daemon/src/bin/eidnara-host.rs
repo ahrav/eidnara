@@ -549,7 +549,7 @@ fn search_lifecycle(operation: &SearchOperation) -> i32 {
 /// `main`, and with it the gateway's few small allocations fault whole huge pages. The process id, the standard streams
 /// and the arguments stay. `/proc/self/exe` is the image that runs now, also where an update has put another file at its
 /// path or removed it; the kernel names the process `exe` for it. The
-/// function returns where the variable is already set, by this function or by the host, where a host started the binary
+/// function returns where the variable is already set, by this function or by the host, in any case of its letters as mimalloc reads it, where a host started the binary
 /// through the dynamic loader, which is then the image that runs and whose own arguments the kernel's line holds beside
 /// the gateway's, where the environment holds a name twice, of which the second run would keep the last value and this
 /// one reads the first, and where the second run cannot start; the process then serves as it started. Set to `0`, the variable turns huge pages off for the whole process and
@@ -559,14 +559,13 @@ fn search_lifecycle(operation: &SearchOperation) -> i32 {
 /// gateway with that many names ahead of the option runs again, keeps the advice and serves as before.
 fn rerun_on_small_pages() {
     const ALLOW_HUGE_PAGES: &str = "MIMALLOC_ALLOW_THP";
-    if !cfg!(target_os = "linux") || std::env::var_os(ALLOW_HUGE_PAGES).is_some() {
-        return;
-    }
     let mut args = std::env::args_os();
     let direct = std::fs::read("/proc/self/cmdline")
         .is_ok_and(|line| line.iter().filter(|byte| **byte == 0).count() == args.len());
     let mut names = BTreeSet::new();
-    if !direct || !std::env::vars_os().all(|(name, _)| names.insert(name)) {
+    let can_add = std::env::vars_os()
+        .all(|(name, _)| !name.eq_ignore_ascii_case(ALLOW_HUGE_PAGES) && names.insert(name));
+    if !cfg!(target_os = "linux") || !direct || !can_add {
         return;
     }
     let mut again = std::process::Command::new("/proc/self/exe");
