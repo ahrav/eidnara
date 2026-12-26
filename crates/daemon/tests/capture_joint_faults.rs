@@ -275,9 +275,11 @@ struct Run {
     drains: u32,
     /// How long the drains go on by the daemon's clock, at least.
     until_ms: i64,
-    /// A model of the chain that this harness cannot reach: each request that names it ends as
+    /// The models of the chain that this harness cannot reach: each request that names one ends as
     /// `provider_unavailable`, the plugins' word for a model with no credential.
-    unreachable: Option<&'static str>,
+    unreachable: &'static [&'static str],
+    /// A model of the chain that takes every text: each request that names it is answered whole.
+    takes_all: Option<&'static str>,
 }
 
 /// Types [`TYPED`] in one session and drains the queue against a provider that answers each request by `end`, which
@@ -315,11 +317,12 @@ async fn drained_against(
             for (place, (_, text)) in TYPED.iter().enumerate() {
                 shown_each[place] += u32::from(shown.iter().any(|(_, held)| held == text));
             }
-            let unreachable = run.unreachable.filter(|model| work["model"] == *model);
-            match unreachable
-                .map(|_| "provider_unavailable")
-                .or_else(|| end(calls, &shown))
-            {
+            let unreachable = (run.unreachable.iter()).any(|model| work["model"] == *model);
+            let end = || match run.takes_all {
+                Some(model) if work["model"] == model => None,
+                _ => end(calls, &shown),
+            };
+            match unreachable.then_some("provider_unavailable").or_else(end) {
                 Some(word) => report(&daemon, &work, word).await,
                 None => answer(&daemon, &work, whole_answer(&work)).await,
             };
@@ -574,7 +577,7 @@ async fn a_model_of_the_chain_that_cannot_be_reached_holds_back_no_text_the_firs
         let run = Run {
             typed_at,
             drains: 48,
-            unreachable: Some(SECOND_MODEL),
+            unreachable: &[SECOND_MODEL],
             ..Run::default()
         };
         let cost = drained_against(refuses_the_second, run).await;
@@ -592,6 +595,69 @@ async fn a_model_of_the_chain_that_cannot_be_reached_holds_back_no_text_the_firs
         held.is_empty(),
         "each text the first model takes is stored:\n{}",
         held.join("\n")
+    );
+}
+
+/// The same two texts under a chain of two models, the second of which takes every text, as a model of another
+/// provider does that has no such refusal: the text that the first model refuses is one the chain can store.
+#[tokio::test]
+async fn a_second_model_that_takes_every_text_stores_the_one_the_first_refuses() {
+    if ran_in_a_child_under(
+        "a_second_model_that_takes_every_text_stores_the_one_the_first_refuses",
+        TWO_MODELS,
+    ) {
+        return;
+    }
+    let run = Run {
+        typed_at: [0, 0, u32::MAX],
+        drains: 24,
+        takes_all: Some(SECOND_MODEL),
+        ..Run::default()
+    };
+    let cost = drained_against(refuses_the_second, run).await;
+    print_cost(
+        "a chain of two models, the second takes every text, 2 texts, 24 drains:",
+        &cost,
+    );
+    assert_eq!(
+        [cost.stored[0], cost.stored[1]],
+        [1, 1],
+        "both texts are stored behind {} calls:\n{}{}",
+        cost.calls,
+        cost.first_requests,
+        cost.table
+    );
+}
+
+const THIRD_MODEL: &str = "test/third";
+/// A user's file that names a second and a third model for the summarizer chain.
+const THREE_MODELS: &str = r#"{"history_summarizer": {"model": "test/model",
+    "fallback_models": ["test/second", "test/third"]}}"#;
+
+/// The two texts under a chain of three models, of which this harness reaches the first alone.
+#[tokio::test]
+async fn two_models_of_a_chain_of_three_that_cannot_be_reached_hold_back_no_text_the_first_takes() {
+    if ran_in_a_child_under(
+        "two_models_of_a_chain_of_three_that_cannot_be_reached_hold_back_no_text_the_first_takes",
+        THREE_MODELS,
+    ) {
+        return;
+    }
+    let run = Run {
+        typed_at: [0, 0, u32::MAX],
+        drains: 48,
+        unreachable: &[SECOND_MODEL, THIRD_MODEL],
+        ..Run::default()
+    };
+    let cost = drained_against(refuses_the_second, run).await;
+    print_cost(
+        "a chain of three models, two out of reach, 2 texts, 48 drains:",
+        &cost,
+    );
+    assert_eq!(
+        cost.stored[0], 1,
+        "the text the first model takes is stored behind {} calls:\n{}{}",
+        cost.calls, cost.first_requests, cost.table
     );
 }
 
