@@ -802,6 +802,21 @@ async fn retention_reference_probe() {
         "H148 [reference] expiry sweep 31 days on: {} calls, retired {} retained {}",
         expiry.0, expiry.1, expiry.2
     );
+    // The collection 15 days behind the sweep: the objects that equal bytes brought back stand under a
+    // digest that a reference row still names.
+    steady(&store);
+    let gc = store
+        .run_staging_maintenance(now_ms() + 46 * DAY_MS)
+        .unwrap()
+        .artifact_gc;
+    let left = disk(dir.path())
+        .get("kernel/artifacts/**")
+        .copied()
+        .unwrap_or_default();
+    println!(
+        "H148 [reference] collection 15 days behind the sweep: {gc:?}; objects left: {} bytes in {} files",
+        left.0, left.1
+    );
     let target = made.iter().find(|m| m.kind == "file_content").unwrap();
     let target_digest = sha256_hex(target.text.as_bytes());
     let (target_evidence, _, _) = evidence
