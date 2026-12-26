@@ -42,7 +42,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fmt::Write as _;
 use std::hash::{Hash as _, Hasher as _};
 use std::io::Write as _;
-use std::os::unix::fs::PermissionsExt as _;
+use std::os::unix::fs::{DirBuilderExt as _, PermissionsExt as _};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::Mutex;
@@ -104,9 +104,14 @@ struct Scratch(PathBuf);
 
 impl Scratch {
     fn new(name: &str) -> Self {
-        let path = std::env::temp_dir().join(format!("power-cut-{}-{name}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&path);
-        std::fs::create_dir_all(&path).expect("a scratch directory");
+        let named = format!("power-cut-{}-{name}", std::process::id());
+        let path = (0..100)
+            .map(|turn| std::env::temp_dir().join(format!("{named}{turn}")))
+            .find(|path| {
+                let made = std::fs::DirBuilder::new().mode(0o700).create(path);
+                !made.is_err_and(|error| error.kind() == std::io::ErrorKind::AlreadyExists)
+            })
+            .expect("a scratch name that is free");
         Self(std::fs::canonicalize(&path).expect("the scratch directory's path"))
     }
 }

@@ -154,3 +154,12 @@ fn a_store_that_answers_ahead_of_its_syncs_fails_in_each_kind_but_a_kill() {
         assert_eq!(faulty == "0", kind == "kill", "{kind}: {said}");
     }
 }
+
+#[test]
+fn a_directory_that_stands_at_a_scratch_name_is_left_whole() {
+    let run = std::process::Command::new(std::env::current_exe().expect("this binary"))
+        .args(["--ignored", "--exact", "a_run_whose_scratch_name_is_taken"])
+        .output()
+        .expect("a run");
+    assert!(run.status.success(), "{run:?}");
+}

@@ -56,26 +56,20 @@ fn data_root() -> PathBuf {
 }
 
 /// A development payload outside the data root, removed when the value drops.
-struct Payload(PathBuf);
+struct Payload(tempfile::TempDir);
 
 impl Payload {
     fn new() -> Self {
-        let directory =
-            std::env::temp_dir().join(format!("power-cut-payload-{}", std::process::id()));
-        std::fs::create_dir_all(directory.join("bin")).expect("the payload's bin directory");
+        let payload = tempfile::tempdir().expect("the payload's directory");
+        let directory = payload.path();
+        std::fs::create_dir(directory.join("bin")).expect("the payload's bin directory");
         let tool = directory.join("bin/tool");
         std::fs::write(&tool, b"#dev-binary-bytes").expect("the payload's tool");
         std::fs::set_permissions(&tool, std::fs::Permissions::from_mode(0o700))
             .expect("the tool's mode");
         std::fs::write(directory.join("notices.txt"), b"dev notices")
             .expect("the payload's notices");
-        Self(directory)
-    }
-}
-
-impl Drop for Payload {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
+        Self(payload)
     }
 }
 
@@ -104,7 +98,7 @@ struct Daemon;
 
 impl Daemon {
     fn start(payload: &Payload) -> (Self, Value) {
-        let directory = payload.0.to_str().expect("a path of text");
+        let directory = payload.0.path().to_str().expect("a path of text");
         (Self, said(&["start", "--payload-dir", directory]))
     }
 }
@@ -283,7 +277,7 @@ fn harness_directories() -> String {
 
 #[test]
 fn the_states_a_power_cut_may_leave_start_and_serve_what_the_run_was_answered() {
-    let longest = format!("{}harness/99999-unsynced", harness_directories());
+    let longest = format!("{}harness0/99999-unsynced", harness_directories());
     assert!(longest.len() <= 84, "too long for a data root: {longest}");
     let _sweep = Sweep;
     power_cut::check_the_states(RUN_ROLE, CHECK_ROLE, EVERY);
