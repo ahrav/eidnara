@@ -1,6 +1,7 @@
 # p5dep-observational-routes-read-and-take-no-background-part
 
-HEAD `3a3b916b7`. Surface S7.
+HEAD `3a3b916b7`. Surface S7. The quote of `OBSERVATIONAL_HARNESS` and the
+citations by name are of #1696 and were read at its tree.
 
 ## Discovery trigger
 

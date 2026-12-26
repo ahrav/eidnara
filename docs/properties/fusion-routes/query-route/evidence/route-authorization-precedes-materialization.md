@@ -7,7 +7,8 @@ materialization and denial of a wrong project before any text load; the U3b
 ticket adds the harness comparison (parent Q3).
 
 Repository: `eidnara`; base `rp27/u2-weighted-rrf` at
-`6dea07f455d536eec50556116c882c8dc6a00d98`; inspected 2026-09-16.
+`6dea07f455d536eec50556116c882c8dc6a00d98`; inspected 2026-09-16. The
+passages on a route whose memory is off are of #1696 and were read at its tree.
 
 ## Evidence trail
 
