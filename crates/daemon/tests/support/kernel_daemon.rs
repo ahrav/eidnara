@@ -32,6 +32,34 @@ pub fn envelope(method: &str, project: &Path, body: Value) -> Value {
     request
 }
 
+/// A `transform` of `SESSION` at 90% of its context limit, whose tail is long enough for the summarizer to fire: eighty user messages of 800 words each.
+pub fn foldable_transform(revision: &str) -> Value {
+    let messages: Vec<Value> = (1..=80)
+        .map(|ordinal| {
+            json!({
+                "mid": format!("m{ordinal}"),
+                "ordinal": ordinal,
+                "ck": {
+                    "role": "user",
+                    "content": [{"kind": {"type": "text", "text": "word ".repeat(800)}}],
+                    "meta": {"harness_id": format!("m{ordinal}")},
+                },
+            })
+        })
+        .collect();
+    json!({
+        "method": "transform",
+        "kind": "transform",
+        "boundary": null,
+        "base_revision": revision,
+        "serializer_profile": "owned-llmrunner",
+        "session_id": SESSION,
+        "render_config": "foldable",
+        "usage": {"current_total_input_tokens": 90_000, "context_limit_tokens": 100_000},
+        "messages": messages,
+    })
+}
+
 pub struct StartOptions {
     pub data: Option<tempfile::TempDir>,
     pub project_config: Option<Value>,
@@ -42,6 +70,8 @@ pub struct StartOptions {
     pub claim_sources: bool,
     /// Loads the user tier of the process's environment into a route's configuration; off by default so a test holds whatever the invoking user's own file sets. A daemon with a `before_tier_read` loads it also where this is off.
     pub user_tier: bool,
+    /// Loads the user tier under this directory into a route's configuration, in place of the environment's. A daemon with a `before_tier_read` loads the environment's all the same.
+    pub config_home: Option<PathBuf>,
     /// Runs ahead of each tier read of a config load; see `Handler::with_tier_read_hook_for_test`.
     pub before_tier_read: Option<BeforeTierRead>,
     /// How long a route's open waits for its load, in place of the daemon's own bound.
@@ -62,6 +92,7 @@ impl Default for StartOptions {
             capability_source: None,
             claim_sources: false,
             user_tier: false,
+            config_home: None,
             before_tier_read: None,
             open_load_bound: None,
             lane: None,
@@ -115,6 +146,9 @@ impl KernelDaemon {
         let mut handler = Handler::new().with_local_embeddings(lane);
         if !options.user_tier {
             handler = handler.without_user_tier_for_test();
+        }
+        if let Some(config_home) = &options.config_home {
+            handler = handler.with_user_tier_in_for_test(config_home);
         }
         if let Some(source) = options.capability_source {
             handler = handler.with_capability_source(source);

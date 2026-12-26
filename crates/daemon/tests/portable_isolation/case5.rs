@@ -5,8 +5,8 @@ use serde_json::{Value, json};
 
 use super::cited::{DAEMON_USER_READS_THE_KEY, HOST_CLOSES_THE_INPUT, HOST_SENDS_BIND};
 use super::harness::{
-    Site, Table, Who, assert_missing, content, ended, found, keys, provenance_members, real_build,
-    set,
+    KERNEL_STORE, Site, Table, Who, assert_missing, content, ended, found, keys,
+    provenance_members, real_build, set,
 };
 use super::support::gateway_process::find;
 
@@ -181,7 +181,10 @@ async fn case5_a_revoked_membership() {
     assert_eq!(found(&mut hers, &handle, "rotation"), BTreeSet::new());
     assert_missing(&mut hers, &handle, &rota);
     for text in [said, "staging password rotation"] {
-        assert_eq!(site.rows_holding(text), [("decisions".to_owned(), 1)]);
+        assert_eq!(
+            site.rows_holding(KERNEL_STORE, text),
+            [("decisions".to_owned(), 1)]
+        );
     }
     table.registered(
         "5.8",

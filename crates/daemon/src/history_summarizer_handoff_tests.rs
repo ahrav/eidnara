@@ -3274,6 +3274,55 @@ fn a_handoff_failure_retains_only_the_firing_whose_handoff_failed() {
     );
 }
 
+/// The firing starts at `t0`, a credential source fails a second later with a delay of an hour, and the handoff fails a second behind that. Each branch writes the end by itself: a firing that holds its reservation is retained, and one without is abandoned.
+#[test]
+fn a_failed_handoff_behind_a_source_retry_of_an_hour_rests_for_the_hour() {
+    fn failed_at() -> i64 {
+        t0() + 2_000
+    }
+    for (reserved, phase) in [
+        (true, HistorySummarizerPhase::Publishing),
+        (false, HistorySummarizerPhase::Idle),
+    ] {
+        let rig = Rig::open();
+        if reserved {
+            let _ = activation(rig.handoff(t0()).unwrap());
+        }
+        let mut validated = accepted_range(2, 4);
+        validated.facts[0].citations[0].alias = "s-unknown".to_string();
+        let target = rig.target();
+        let result = memory_reviewer_decision_before_publish(MemoryReviewerDecisionRequest {
+            store: &rig.store,
+            session_id: SESSION,
+            project_path: PROJECT,
+            publishing: &rig.state(),
+            publishing_row_version: rig.store.load(SESSION).unwrap().row_version.unwrap(),
+            validated: &validated,
+            aliases: &aliases(),
+            pending: pending_publication(&validated),
+            memory_reviewer_handoff: Some(&target),
+            failure_started_at_ms: t0(),
+            failure_backoff_at_ms: t0() + 1_000 + 3_600_000,
+            completion_now_ms: failed_at,
+        });
+        assert!(
+            matches!(
+                result,
+                Err(HistorySummarizerDriveError::MemoryReviewerHandoff(_))
+            ),
+            "{phase:?}: {:?}",
+            result.err()
+        );
+        let state = rig.state();
+        assert_eq!(state.state, phase);
+        assert_eq!(
+            state.failure_backoff_at_ms,
+            Some(failed_at() + 3_600_000),
+            "{phase:?}"
+        );
+    }
+}
+
 #[test]
 fn a_republication_with_memory_disabled_settles_instead_of_activating() {
     // Memory was disabled after the firing retained its accepted facts; recovery does not hand them to the MemoryReviewer. The reservation settles and the firing refires under the current configuration.

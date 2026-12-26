@@ -95,6 +95,7 @@ pub struct Launch {
     backend: Option<Backend>,
     env: Vec<(String, String)>,
     stderr: Stdio,
+    descriptors: Option<u64>,
 }
 
 impl Launch {
@@ -104,6 +105,7 @@ impl Launch {
             backend: None,
             env: Vec::new(),
             stderr: Stdio::piped(),
+            descriptors: None,
         }
     }
 
@@ -134,6 +136,12 @@ impl Launch {
         self
     }
 
+    /// Starts the fixture under the soft limit `descriptors` on open files in place of the test's own.
+    pub fn descriptor_limit(mut self, descriptors: u64) -> Self {
+        self.descriptors = Some(descriptors);
+        self
+    }
+
     pub fn start(self) -> FixtureProcess {
         let args: Vec<String> = match &self.backend {
             None => Vec::new(),
@@ -155,8 +163,24 @@ impl Launch {
             .iter()
             .map(|(key, value)| (key.as_str(), value.as_str()))
             .collect();
-        FixtureProcess::start_at_inner_env(self.root, None, &args, &env, self.stderr)
+        FixtureProcess::start_at_inner_env(
+            self.root,
+            None,
+            self.descriptors,
+            &args,
+            &env,
+            self.stderr,
+        )
     }
+}
+
+/// A command that runs `program` under the soft limit `descriptors` on open files, set by a shell ahead of it. The
+/// shell becomes the program, so the command's process is the program's.
+pub fn under_descriptor_limit(descriptors: u64, program: &Path) -> Command {
+    let lowered = format!("ulimit -S -n {descriptors} && exec \"$0\" \"$@\"");
+    let mut shell = Command::new("/bin/sh");
+    shell.args(["-c", &lowered]).arg(program);
+    shell
 }
 
 /// `FixtureProcess` owns one direct-host fixture process and its captured output streams.
@@ -171,6 +195,18 @@ pub struct FixtureProcess {
     stderr_thread: Option<JoinHandle<()>>,
 }
 
+/// Writes a user tier that names a summarizer model under `root`, and returns the config home that holds it.
+pub fn write_summarizer_user_tier(root: &Path) -> PathBuf {
+    let config_home = root.join("config-home");
+    std::fs::create_dir_all(config_home.join("eidnara")).expect("user tier directory");
+    std::fs::write(
+        config_home.join("eidnara/eidnara.jsonc"),
+        r#"{ "history_summarizer": { "model": "test/model" } }"#,
+    )
+    .expect("user tier");
+    config_home
+}
+
 impl FixtureProcess {
     pub fn start() -> Self {
         Self::start_in(tempfile::tempdir().expect("fixture state root"))
@@ -178,7 +214,7 @@ impl FixtureProcess {
 
     pub fn start_in(root: tempfile::TempDir) -> Self {
         let path = root.path().to_path_buf();
-        Self::start_at_inner_env(path, Some(root), &[], &[], Stdio::piped())
+        Self::start_at_inner_env(path, Some(root), None, &[], &[], Stdio::piped())
     }
 
     pub fn start_at(root: PathBuf) -> Self {
@@ -186,24 +222,23 @@ impl FixtureProcess {
     }
 
     pub fn start_folding_at(root: PathBuf) -> Self {
-        let config_home = root.join("config-home");
-        std::fs::create_dir_all(config_home.join("eidnara")).expect("user tier directory");
-        std::fs::write(
-            config_home.join("eidnara").join("eidnara.jsonc"),
-            r#"{ "history_summarizer": { "model": "test/model" } }"#,
-        )
-        .expect("user tier");
+        let config_home = write_summarizer_user_tier(&root);
         Launch::at(root).config_home(&config_home).start()
     }
 
     fn start_at_inner_env(
         root: PathBuf,
         root_owner: Option<tempfile::TempDir>,
+        descriptors: Option<u64>,
         extra: &[String],
         env: &[(&str, &str)],
         stderr: Stdio,
     ) -> Self {
-        let mut child = Command::new(fixture_binary())
+        let mut program = descriptors.map_or_else(
+            || Command::new(fixture_binary()),
+            |descriptors| under_descriptor_limit(descriptors, &fixture_binary()),
+        );
+        let mut child = program
             .arg("--state-root")
             .arg(&root)
             .args(extra)
