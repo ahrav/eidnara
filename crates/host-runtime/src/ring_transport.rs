@@ -4595,18 +4595,13 @@ mod tests {
         count.trim().parse().unwrap()
     }
 
-    /// The wait for a peer's release parks until a doorbell reads end-of-file, so the waiting thread gives the
-    /// processor up once or twice for a peer that writes thirty wake tokens to each of its rings and lets go
-    /// behind them. The test takes a third time as slack. A wait that each token wakes, or that looks at the
-    /// doorbells every 10 ms, gives it up some thirty times and fails, and so does a wait that spins, which
-    /// never gives it up. The peer's part starts once the waiting thread has parked, or after 5,000 looks for
-    /// that, so that a wait that spins ends too.
-    #[test]
-    fn the_wait_for_a_peers_release_parks_until_a_doorbell_is_readable() {
-        use std::io::Write;
+    /// The answer of a wait for a peer's release, and how often its thread parked. `peer` takes the peer's ends
+    /// of the two doorbells once that thread has parked or ended, or after 5,000 looks for that, so that a wait
+    /// that spins ends too.
+    fn wait_beside(grace: Duration, peer: impl FnOnce([UnixStream; 2])) -> (bool, u64) {
         let rings = DuplexRing::create(&ring_profile()).unwrap();
         let doorbells = data_doorbells(&rings).unwrap();
-        let mut ends = [&rings.first, &rings.second].map(|ring| {
+        let ends = [&rings.first, &rings.second].map(|ring| {
             let ([_, end, _], _) = ring.attachment().unwrap().into_parts();
             UnixStream::from(end)
         });
@@ -4615,26 +4610,55 @@ mod tests {
             let task = rustix::thread::gettid();
             let before = voluntary_switches(task);
             started.send((task, before)).unwrap();
-            assert!(await_peer_release(&doorbells, Duration::from_secs(30)));
-            voluntary_switches(task) - before
+            let released = await_peer_release(&doorbells, grace);
+            (released, voluntary_switches(task) - before)
         });
         let (task, before) = start.recv().unwrap();
         let _ = (0..5_000).find(|_| {
             std::thread::sleep(Duration::from_millis(1));
-            voluntary_switches(task) > before
+            wait.is_finished() || voluntary_switches(task) > before
         });
-        for _ in 0..30 {
-            std::thread::sleep(Duration::from_millis(10));
-            for end in &mut ends {
-                end.write_all(&[1]).unwrap();
+        peer(ends);
+        wait.join().unwrap()
+    }
+
+    /// The wait for a peer's release parks until a doorbell reads end-of-file, so the waiting thread gives the
+    /// processor up once or twice for a peer that writes thirty wake tokens to each of its rings and lets go
+    /// behind them. The test takes a third time as slack. A wait that each token wakes, or that looks at the
+    /// doorbells every 10 ms, gives it up some thirty times and fails, and so does a wait that spins, which
+    /// never gives it up.
+    #[test]
+    fn the_wait_for_a_peers_release_parks_until_a_doorbell_is_readable() {
+        use std::io::Write;
+        let (released, parked) = wait_beside(Duration::from_secs(30), |mut ends| {
+            for _ in 0..30 {
+                std::thread::sleep(Duration::from_millis(10));
+                for end in &mut ends {
+                    end.write_all(&[1]).unwrap();
+                }
             }
-        }
-        drop(ends);
-        let parked = wait.join().unwrap();
+        });
+        assert!(released);
         assert!(
             (1..=3).contains(&parked),
             "the waiting thread parked {parked} times"
         );
+    }
+
+    /// The two doorbells share one grace: a peer that lets its first ring go 0.8 s into a grace of 1 s and its
+    /// second at 1.5 s is not released. A wait that gives the second doorbell a grace of its own runs to 1.8 s
+    /// and reads that peer as released. A waiting thread that wakes half a second late, on a loaded host, finds
+    /// the second ring gone at its last look and fails this test with no fault in the wait. A first ring that
+    /// goes 0.2 s late ends the wait ahead of the second doorbell, and the test then passes without asking it.
+    #[test]
+    fn the_second_doorbell_has_what_the_first_left_of_the_grace() {
+        let (released, _) = wait_beside(Duration::from_secs(1), |[first, second]| {
+            std::thread::sleep(Duration::from_millis(800));
+            drop(first);
+            std::thread::sleep(Duration::from_millis(700));
+            drop(second);
+        });
+        assert!(!released);
     }
 
     /// A peer that drops its first ring and keeps the second is not released, also where the second doorbell is
