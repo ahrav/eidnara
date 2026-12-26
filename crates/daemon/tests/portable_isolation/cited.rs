@@ -57,11 +57,12 @@ fn contract() -> String {
     document.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-/// The sentences of [`RULINGS`] that do not stand in `document` as whole words, each once.
+/// The sentences of [`RULINGS`] that do not stand in `document` as whole words, each once. The two that are clauses of one
+/// sentence are held, and named, as that sentence.
 fn missing(document: &str) -> Vec<String> {
     let cited: BTreeSet<String> = (RULINGS.iter())
         .map(|(_, sentence)| match *sentence {
-            // Two clauses of one sentence, held with what joins them, so that no words can enter between them.
+            // Held with what joins them, so that no words can enter between them.
             ONE_MEMORY | DAEMON_USER_READS_THE_KEY => {
                 format!("{ONE_MEMORY}; and {DAEMON_USER_READS_THE_KEY}")
             }
@@ -71,6 +72,13 @@ fn missing(document: &str) -> Vec<String> {
     (cited.into_iter())
         .filter(|sentence| !carries(document, sentence))
         .collect()
+}
+
+/// `ruling` reads a probe's first pair alone.
+#[test]
+fn each_ruled_probe_has_one_pair() {
+    let probes: BTreeSet<&str> = RULINGS.iter().map(|(probe, _)| *probe).collect();
+    assert_eq!(probes.len(), RULINGS.len(), "{RULINGS:?}");
 }
 
 #[test]

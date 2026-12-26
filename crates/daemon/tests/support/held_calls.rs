@@ -22,7 +22,7 @@ pub struct Scene {
 
 impl Scene {
     pub fn new() -> Self {
-        let scratch = tempfile::tempdir().expect("a scratch directory");
+        let scratch = super::gateway_process::private_dir();
         let payload = scratch.path().join("payload");
         std::fs::create_dir_all(payload.join("bin")).expect("the payload's bin directory");
         std::fs::write(payload.join("bin/tool"), b"#dev-binary-bytes").expect("the payload's tool");

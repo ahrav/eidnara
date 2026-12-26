@@ -143,15 +143,10 @@ async fn case6_identical_names() {
         "nothing of acme's",
     );
     ended(globex);
-    // Finding this note shows that the Bind's `directory` took effect, which the empty answer behind it does not. The
-    // note of 6.10 shows the same.
-    let lamp: BTreeSet<String> = ["mem-lamp-rule".to_owned()].into();
-    (one.plugin_put(&moved, "mem-lamp-rule", "acme keeps the lamp lit")).await;
     let (mut acme, handle) = one
         .bound(1, &Who::new("acme", "admin").mapped(&moved))
         .await;
-    assert_eq!(found(&mut acme, &handle, "lamp"), lamp);
-    assert_eq!(found(&mut acme, &handle, "vault"), BTreeSet::new());
+    (one.finds_nothing("6.7", (&mut acme, &handle), "vault", &moved)).await;
     table.registered(
         "6.7",
         "one data root: acme maps its checkout at the path it was moved to",
@@ -209,11 +204,8 @@ async fn case6_identical_names() {
         "its own alone",
     );
     ended(globex);
-    let beacon: BTreeSet<String> = ["mem-beacon-rule".to_owned()].into();
-    (other.plugin_put(&project, "mem-beacon-rule", "globex keeps the beacon lit")).await;
     let (mut globex, handle) = other.bound(1, &admin.mapped(&project)).await;
-    assert_eq!(found(&mut globex, &handle, "beacon"), beacon);
-    assert_eq!(found(&mut globex, &handle, "vault"), BTreeSet::new());
+    (other.finds_nothing("6.10", (&mut globex, &handle), "vault", &project)).await;
     table.same(
         "6.10",
         "a data root for each: globex maps the path of acme's checkout under its own root",
