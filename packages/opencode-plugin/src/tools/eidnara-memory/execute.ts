@@ -282,18 +282,31 @@ function strictestSensitivity(predecessors: readonly ReadRow[]): Sensitivity {
     return SENSITIVITIES[rank] as Sensitivity;
 }
 
+/** What a refusal adds where a row stands under the id that this tool call writes under. The id derives from the call, so the row proves a committed write. It does not prove that the write was this request: the store and `kernel.read` mask a secret in a text, and a masked text equals neither the one a redelivery states nor the one its digest was made of. */
+function unmatchedWriteText(objectId: string): string {
+    return `A call with this tool-call id has already written ${objectId}. That write could not be matched with this request; a secret that is masked in the stored text is one cause. Read ${objectId} with eidnara_memory get before you write again.`;
+}
+
 /**
  * Every mutation target must be a memory this project can read: the daemon
  * resolves ids store-wide and checks only the tokens it is handed, so the
  * project-scoped read is the authorization boundary. Rows follow `targets`
  * order because `revisionArgs` inherits from the caller's first target.
+ * `writtenId` is the id that this tool call writes under.
  */
-function requireVisible(rows: readonly ReadRow[], targets: readonly string[]): ReadRow[] {
+function requireVisible(
+    rows: readonly ReadRow[],
+    targets: readonly string[],
+    writtenId: string,
+): ReadRow[] {
     const byId = new Map(rows.map((row) => [row.object.object_id, row]));
     const missing = targets.filter((id) => !byId.has(id));
     if (missing.length > 0) {
+        const refusal = `memory not found or not visible from this project: ${missing.join(", ")}`;
+        // A committed revise or merge retired every target, so a target that is still served says that this request is another one.
+        const written = missing.length === targets.length && byId.has(writtenId);
         throw new MemoryInputError(
-            `memory not found or not visible from this project: ${missing.join(", ")}`,
+            written ? `${refusal}. ${unmatchedWriteText(writtenId)}` : refusal,
         );
     }
     return targets.map((id) => byId.get(id) as ReadRow);
@@ -676,8 +689,10 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
             const existing = read.ok
                 ? read.rows.find((row) => row.object.object_id === spec.object_id)
                 : undefined;
-            if (read.ok && existing && replayMatchesRow(args, existing)) {
-                return renderReplayedOutcome(action, existing);
+            if (existing) {
+                return replayMatchesRow(args, existing)
+                    ? renderReplayedOutcome(action, existing)
+                    : `${renderCommit(action, result, [])} ${unmatchedWriteText(spec.object_id)}`;
             }
         }
         return renderCommit(action, result, [], spec.object_id);
@@ -740,7 +755,7 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
                 return renderCommit(action, probe, [target], replayed.object.object_id);
             }
         }
-        const predecessors = requireVisible(read.rows, [target]);
+        const predecessors = requireVisible(read.rows, [target], derivedId("mem", identity, 0));
         const merged = revisionArgs(args, predecessors);
         assertEidnaraMemoryWriteShape({ ...merged, action: "revise" });
         const category = merged.category?.trim();
@@ -825,7 +840,7 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
             return renderCommit(action, probe, targets, replayed.object.object_id);
         }
     }
-    const predecessors = requireVisible(read.rows, targets);
+    const predecessors = requireVisible(read.rows, targets, derivedId("mem", identity, 0));
     const predecessorCategory = requireMergeableCategory(predecessors);
     const merged = revisionArgs(args, predecessors);
     assertEidnaraMemoryWriteShape({ ...merged, action: "revise" });

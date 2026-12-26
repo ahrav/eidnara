@@ -47,6 +47,20 @@ if (process.env.LOGGER_SCENARIO === "sanitize") {
     logger.flushLogger();
 }
 
+if (process.env.LOGGER_SCENARIO === "causes") {
+    const refused = Object.assign(new Error("connect failed"), { code: "ECONNREFUSED" });
+    const lost = new Error("the daemon is lost", { cause: refused });
+    logger.log("1:", new Error("the pass failed", { cause: lost }));
+    logger.log("2:", new AggregateError([refused, new Error("b"), "c", "d", "e"], "5 receipts failed"));
+    logger.log("3:", Object.assign(new Error("ENOENT: no such file"), { code: "ENOENT" }));
+    logger.log("4:", new Error("the call failed: disk is full", { cause: new Error("disk is full") }));
+    const round = new Error("round");
+    round.cause = round;
+    logger.log("5:", round);
+    logger.log("6:", new Error("odd", { cause: { toString() { throw new Error("no text"); } } }));
+    logger.flushLogger();
+}
+
 // A directory used as the file target makes append fail deterministically on every platform.
 const failedPath = path.join(root, "unwritable-log-target");
 const { mkdirSync } = await import("node:fs");
@@ -76,7 +90,9 @@ afterEach(() => {
     }
 });
 
-async function runLoggerScenario(scenario: "recovery" | "sanitize"): Promise<LoggerScenarioResult> {
+async function runLoggerScenario(
+    scenario: "recovery" | "sanitize" | "causes",
+): Promise<LoggerScenarioResult> {
     const root = mkdtempSync(path.join(os.tmpdir(), "eidnara-logger-test-"));
     scenarioRoots.push(root);
     const stdout = await spawnScenario(loggerScenario, scenario, root);
@@ -209,6 +225,58 @@ async function runHardeningScenario(): Promise<HardeningScenarioResult> {
     const stdout = await spawnScenario(hardeningScenario, "hardening", root);
     return JSON.parse(stdout) as HardeningScenarioResult;
 }
+
+// The files are made full without a write, so nothing of that size goes to the disk.
+const boundScenario = `
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, truncateSync } from "node:fs";
+import * as fs from "node:fs";
+import * as path from "node:path";
+import { spyOn } from "bun:test";
+
+const logger = await import(process.env.LOGGER_MODULE_URL);
+const { getEidnaraLogPath } = await import(new URL("./data-path.ts", process.env.LOGGER_MODULE_URL).href);
+const seen = {};
+const write = (text) => { logger.log(text); logger.flushLogger(); };
+const words = (file) => existsSync(file) ? readFileSync(file, "utf8").replaceAll("\\0", "").replace(/\\[[^\\]]+\\] /g, "").trim() : null;
+const size = (file) => existsSync(file) ? statSync(file).size : null;
+
+delete process.env.EIDNARA_LOG_PATH;
+const log = getEidnaraLogPath();
+const older = log + ".1";
+write("first");
+truncateSync(log, logger.MAX_LOG_BYTES - 1);
+write("still in it");
+seen.below = [size(older), words(log)];
+write("second");
+seen.full = [words(older), words(log), statSync(log).mode & 0o777];
+
+// Another process has set the log aside between this one's look and its rename.
+truncateSync(log, logger.MAX_LOG_BYTES);
+const { lstatSync } = fs;
+const race = spyOn(fs, "lstatSync").mockImplementation((file, options) => {
+    if (file === log) { renameSync(log, older); fs.writeFileSync(log, ""); }
+    return lstatSync(file, options);
+});
+write("third");
+race.mockRestore();
+seen.raced = [size(older), words(log)];
+
+// It cannot be moved, so it goes on.
+rmSync(older);
+mkdirSync(older);
+truncateSync(log, logger.MAX_LOG_BYTES);
+write("fourth");
+const { swallowedWriteCount, lastErrorMessage } = logger.getLoggerDiagnostics();
+seen.stuck = [size(log) > logger.MAX_LOG_BYTES, words(log), swallowedWriteCount, lastErrorMessage !== null];
+
+const chosen = path.join(process.env.LOGGER_SCENARIO_ROOT, "chosen.log");
+process.env.EIDNARA_LOG_PATH = chosen;
+write("a");
+truncateSync(chosen, logger.MAX_LOG_BYTES);
+write("b");
+seen.chosen = [size(chosen + ".1"), words(chosen)];
+console.log(JSON.stringify(seen));
+`;
 
 type ExitScenarioResult = {
     idleMsBeforeExit: number;
@@ -658,6 +726,36 @@ describe.each([undefined, "info"])("logger hardening (minimum=%s)", (minimum) =>
         expect(payload).toBe(
             `oversized: ${"x".repeat(2048 - "oversized: ".length)}… {"detail":"${"y".repeat(2048 - '{"detail":"'.length)}…`,
         );
+    });
+
+    test("keeps the code of an error, its causes, and the errors that it stands for", async () => {
+        const { content } = await runLoggerScenario("causes");
+        const written = [...content.matchAll(/^\[[^\]]+\] (\d: .*?)(?: \| .*)?$/gm)].map(
+            ([, text]) => text,
+        );
+        expect(written).toEqual([
+            "1: the pass failed <- the daemon is lost <- connect failed (ECONNREFUSED)",
+            "2: 5 receipts failed [connect failed (ECONNREFUSED); b; c; 2 more]",
+            // What the words hold already is not said again.
+            "3: ENOENT: no such file",
+            "4: the call failed: disk is full",
+            "5: round",
+            // A cause that cannot be read takes nothing from the line.
+            "6: odd",
+        ]);
+    });
+
+    test("sets a full log aside once, and leaves one at a path that the user chose", async () => {
+        const root = mkdtempSync(path.join(os.tmpdir(), "eidnara-logger-test-"));
+        scenarioRoots.push(root);
+        const seen = JSON.parse(await spawnScenario(boundScenario, "bound", root));
+        expect(seen).toEqual({
+            below: [null, "first\nstill in it"],
+            full: ["first\nstill in it", "second", 0o600],
+            raced: [16 * 1024 * 1024, "third"],
+            stuck: [true, "third\nfourth", 0, true],
+            chosen: [null, "a\nb"],
+        });
     });
 
     test.skipIf(process.platform === "win32")(

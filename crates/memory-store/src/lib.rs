@@ -25,8 +25,9 @@ use cache_stability::{DurabilityClass, FrozenUnit};
 use context_core::canonical_json::canonical_json_encode;
 use context_core::redaction::{
     DETECTOR_ID, Detection, Redaction, detector_revision, detector_semantic_digest,
-    protected_json_key_label, qualified_secret_key_label, redact_durable_text,
-    redact_transaction_durable_text, reject_secret_text, reject_transaction_secret_text,
+    protected_json_key_label, qualified_secret_key_label, redact_durable_fragment,
+    redact_durable_text, redact_transaction_durable_text, reject_secret_text,
+    reject_transaction_secret_text,
 };
 use flate2::{Compression, read::DeflateDecoder, write::DeflateEncoder};
 use rusqlite::{OptionalExtension, functions::FunctionFlags, params, types::Value as SqlValue};
@@ -3224,6 +3225,18 @@ impl PreparedWrite {
         )
     }
 
+    /// [`Self::content`] of a fragment of a longer text, scanned with the text beside it.
+    fn content_fragment(
+        &mut self,
+        field_id: &'static str,
+        input: &str,
+        beside: memory_capture::BesideFragment<'_>,
+    ) -> Result<String, MemoryStoreError> {
+        ensure_durable_text_bound(input)?;
+        let redaction = redact_durable_fragment(beside.lead, input, beside.tail);
+        self.keep_scan(field_id, input, redaction, PreparedFieldPolicy::Content)
+    }
+
     fn bytes(&mut self, field_id: &'static str, input: &[u8]) -> Result<Vec<u8>, MemoryStoreError> {
         if input.len() > MAX_DURABLE_TEXT_BYTES {
             return Err(MemoryStoreError::Redaction(RedactionErrorKind::InputLimit));
@@ -3354,10 +3367,22 @@ impl PreparedWrite {
         policy: PreparedFieldPolicy,
     ) -> Result<String, MemoryStoreError> {
         ensure_durable_text_bound(input)?;
-        let Redaction { text, detections } = match layer {
+        let redaction = match layer {
             PreparedScanLayer::Durable => redact_durable_text(input),
             PreparedScanLayer::Transaction => redact_transaction_durable_text(input),
         };
+        self.keep_scan(field_id, input, redaction, policy)
+    }
+
+    /// Records the scan of `input` for its audit and returns the text to store.
+    fn keep_scan(
+        &mut self,
+        field_id: &'static str,
+        input: &str,
+        redaction: Redaction,
+        policy: PreparedFieldPolicy,
+    ) -> Result<String, MemoryStoreError> {
+        let Redaction { text, detections } = redaction;
         if matches!(policy, PreparedFieldPolicy::NewIdentity) && !detections.is_empty() {
             return Err(MemoryStoreError::Redaction(
                 RedactionErrorKind::SecretDetected,
@@ -6107,8 +6132,18 @@ pub struct StoredNoteSearchRow {
     pub content: String,
     pub status: String,
     pub surface_condition: Option<String>,
+}
+
+/// The place of a note among the notes of its project, the latest updated first and of one time the lowest id.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct NotePlace {
+    pub id: i64,
     pub updated_at_ms: i64,
 }
+
+/// The most rows that a search takes from the store at once: one call of
+/// [`MemoryStore::history_segments_newest_first`] answers no more, and [`MemoryStore::notes_by_id`] is asked for no more.
+pub const SEARCH_PAGE_ROWS: usize = 100;
 
 /// Durable authority state for one context store, project, and owned domain.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -8379,15 +8414,6 @@ impl MemoryStore {
                         .map(|scope| scope.route_project_root.clone())
                         .unwrap_or_default())
                 },
-            )?;
-            // SQLite's built-in LOWER() folds ASCII only; the search prefilters use this so a
-            // stored `ÄPFEL` is a candidate for the query `äpfel`, matching the Unicode-aware
-            // verifier that ranks the rows afterwards.
-            conn.create_scalar_function(
-                "unicode_lower",
-                1,
-                FunctionFlags::SQLITE_UTF8 | FunctionFlags::SQLITE_DETERMINISTIC,
-                |context| Ok(context.get::<String>(0)?.to_lowercase()),
             )?;
             conn.create_scalar_function(
                 "redact_transaction_text",
@@ -16063,36 +16089,29 @@ impl MemoryStore {
         Ok(rows)
     }
 
-    /// Search active/permanent memory content visible to `project_path` with a literal,
-    /// case-insensitive SQL LIKE. Workspace visibility is built by the same helper used by
-    /// Search a session's history_segment title and tier text with a literal, case-insensitive
-    /// SQL LIKE. The caller supplies the already-resolved session id; no routing is done in
-    /// this store layer.
-    pub fn search_history_segments_like(
+    /// At most [`SEARCH_PAGE_ROWS`] history_segments of a session older than `before`, the newest first. The store
+    /// looks for no word in them: a stored text can hold a secret that the running build masks, and only the caller
+    /// has the masked text.
+    pub fn history_segments_newest_first(
         &self,
         session_id: &str,
-        query: &str,
+        before: Option<i64>,
     ) -> Result<Vec<StoredHistorySegmentSearchRow>, MemoryStoreError> {
-        if query.trim().is_empty() {
+        // The bound is inclusive, so the first page leaves out no sequence. No row stands behind the lowest one.
+        let Some(last) = before.map_or(Some(i64::MAX), |before| before.checked_sub(1)) else {
             return Ok(Vec::new());
-        }
-        let pattern = sql_like_pattern(query);
+        };
+        let most = SEARCH_PAGE_ROWS as i64;
         let rows = self.inner.with_conn(|conn| {
             let mut stmt = conn.prepare_cached(
                 "SELECT sequence, title, content, p1, p2, p3, p4, created_at
                    FROM history_segments
-                  WHERE session_id = ?1
-                    AND (unicode_lower(title) LIKE ?2 ESCAPE '\\'
-                      OR unicode_lower(content) LIKE ?2 ESCAPE '\\'
-                      OR unicode_lower(COALESCE(p1, '')) LIKE ?2 ESCAPE '\\'
-                      OR unicode_lower(COALESCE(p2, '')) LIKE ?2 ESCAPE '\\'
-                      OR unicode_lower(COALESCE(p3, '')) LIKE ?2 ESCAPE '\\'
-                      OR unicode_lower(COALESCE(p4, '')) LIKE ?2 ESCAPE '\\')
-                  ORDER BY (unicode_lower(title) LIKE ?2 ESCAPE '\\') DESC, sequence DESC
-                  LIMIT 100",
+                  WHERE session_id = ?1 AND sequence <= ?2
+                  ORDER BY sequence DESC
+                  LIMIT ?3",
             )?;
             let mapped = stmt
-                .query_map(params![session_id, pattern], |r| {
+                .query_map(params![session_id, last, most], |r| {
                     Ok(StoredHistorySegmentSearchRow {
                         sequence: r.get(0)?,
                         title: r.get(1)?,
@@ -17074,41 +17093,81 @@ impl MemoryStore {
         })
     }
 
-    pub fn search_notes_like(
+    /// The places of all notes of a session and of its whole project, in order. A caller that walks the notes reads this
+    /// once and the texts with [`Self::notes_by_id`]: an update gives a note another place, so a walk that asked for the
+    /// order again on its way could meet a note twice or never.
+    pub fn note_places(
         &self,
         project_path: &str,
         session_id: &str,
-        query: &str,
-    ) -> Result<Vec<StoredNoteSearchRow>, MemoryStoreError> {
-        if query.trim().is_empty() {
-            return Ok(Vec::new());
-        }
-        let pattern = sql_like_pattern(query);
-        let rows = self.inner.with_conn(|conn| {
+    ) -> Result<Vec<NotePlace>, MemoryStoreError> {
+        let places = self.inner.with_conn(|conn| {
             let mut stmt = conn.prepare_cached(
-                "SELECT id, content, status, surface_condition, updated_at_ms
+                "SELECT id, updated_at_ms
                    FROM notes
                   WHERE project_path = ?1
-                    AND (type = 'smart' OR session_id = ?3)
-                    AND (unicode_lower(content) LIKE ?2 ESCAPE '\\'
-                      OR unicode_lower(COALESCE(surface_condition, '')) LIKE ?2 ESCAPE '\\')
-                  ORDER BY updated_at_ms DESC, id DESC
-                  LIMIT 100",
+                    AND (type = 'smart' OR session_id = ?2)
+                  ORDER BY updated_at_ms DESC, id",
             )?;
             let mapped = stmt
-                .query_map(params![project_path, pattern, session_id], |r| {
-                    Ok(StoredNoteSearchRow {
+                .query_map(params![project_path, session_id], |r| {
+                    Ok(NotePlace {
                         id: r.get(0)?,
-                        content: r.get(1)?,
-                        status: r.get(2)?,
-                        surface_condition: r.get(3)?,
-                        updated_at_ms: r.get(4)?,
+                        updated_at_ms: r.get(1)?,
                     })
                 })?
                 .collect::<Result<Vec<_>, _>>()?;
             Ok(mapped)
         })?;
+        Ok(places)
+    }
+
+    /// The notes with the ids of `places` that are still notes of the session or of its whole project, by id. As with
+    /// [`Self::history_segments_newest_first`], the caller looks for a word in them.
+    pub fn notes_by_id(
+        &self,
+        project_path: &str,
+        session_id: &str,
+        places: &[NotePlace],
+    ) -> Result<BTreeMap<i64, StoredNoteSearchRow>, MemoryStoreError> {
+        let ids: Vec<i64> = places.iter().map(|place| place.id).collect();
+        let ids = serde_json::to_string(&ids)
+            .map_err(|error| MemoryStoreError::Serde(error.to_string()))?;
+        let rows = self.inner.with_conn(|conn| {
+            let mut stmt = conn.prepare_cached(
+                "SELECT id, content, status, surface_condition
+                   FROM notes
+                  WHERE id IN (SELECT value FROM json_each(?3))
+                    AND project_path = ?1
+                    AND (type = 'smart' OR session_id = ?2)",
+            )?;
+            let mapped = stmt
+                .query_map(params![project_path, session_id, ids], |r| {
+                    let id = r.get(0)?;
+                    let row = StoredNoteSearchRow {
+                        id,
+                        content: r.get(1)?,
+                        status: r.get(2)?,
+                        surface_condition: r.get(3)?,
+                    };
+                    Ok((id, row))
+                })?
+                .collect::<Result<BTreeMap<_, _>, _>>()?;
+            Ok(mapped)
+        })?;
         Ok(rows)
+    }
+
+    /// All notes that a search of the session looks through, in no order.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn notes_for_test(
+        &self,
+        project_path: &str,
+        session_id: &str,
+    ) -> Result<Vec<StoredNoteSearchRow>, MemoryStoreError> {
+        let places = self.note_places(project_path, session_id)?;
+        let notes = self.notes_by_id(project_path, session_id, &places)?;
+        Ok(notes.into_values().collect())
     }
 
     /// Load active user-memory contents (the `<user-profile>` baseline source), ordered
@@ -20136,22 +20195,6 @@ fn verify_seeded_compiled_checks_tx(
         }
     }
     Ok((processed, next_cursor))
-}
-
-/// The pattern folds with Rust's `to_lowercase()` because the columns fold through the
-/// `unicode_lower` function registered at open, not SQLite's ASCII-only `LOWER()`.
-fn sql_like_pattern(query: &str) -> String {
-    let mut escaped = String::new();
-    for ch in query.trim().to_lowercase().chars() {
-        match ch {
-            '\\' | '%' | '_' => {
-                escaped.push('\\');
-                escaped.push(ch);
-            }
-            _ => escaped.push(ch),
-        }
-    }
-    format!("%{escaped}%")
 }
 
 /// Compute the eidnara_memory normalized hash used for duplicate detection. This mirrors the
@@ -30468,30 +30511,34 @@ mod tests {
             .unwrap();
 
         let ids_a = store
-            .search_notes_like(project, session_a, "detail")
+            .notes_for_test(project, session_a)
             .unwrap()
             .into_iter()
+            .filter(|note| note.content.contains("detail"))
             .map(|row| row.id)
             .collect::<BTreeSet<_>>();
         assert_eq!(ids_a, BTreeSet::from([note_a.id]));
         let ids_b = store
-            .search_notes_like(project, session_b, "detail")
+            .notes_for_test(project, session_b)
             .unwrap()
             .into_iter()
+            .filter(|note| note.content.contains("detail"))
             .map(|row| row.id)
             .collect::<BTreeSet<_>>();
         assert_eq!(ids_b, BTreeSet::from([note_b.id]));
 
         let ids_a = store
-            .search_notes_like(project, session_a, "shared")
+            .notes_for_test(project, session_a)
             .unwrap()
             .into_iter()
+            .filter(|note| note.content.contains("shared"))
             .map(|row| row.id)
             .collect::<BTreeSet<_>>();
         let ids_b = store
-            .search_notes_like(project, session_b, "shared")
+            .notes_for_test(project, session_b)
             .unwrap()
             .into_iter()
+            .filter(|note| note.content.contains("shared"))
             .map(|row| row.id)
             .collect::<BTreeSet<_>>();
         assert_eq!(ids_a, BTreeSet::from([smart.id]));
@@ -30544,8 +30591,11 @@ mod tests {
             .unwrap();
         assert_eq!(
             store
-                .search_notes_like("git:proj", "ses", "updated")
-                .unwrap()[0]
+                .notes_for_test("git:proj", "ses")
+                .unwrap()
+                .into_iter()
+                .filter(|note| note.content.contains("updated"))
+                .collect::<Vec<_>>()[0]
                 .id,
             first.id
         );
@@ -30576,8 +30626,11 @@ mod tests {
         assert_eq!(store.read_notes("git:proj", "ses", 25, 0).unwrap().len(), 1);
         assert!(
             store
-                .search_notes_like("git:other", "ses", "pagination")
+                .notes_for_test("git:other", "ses")
                 .unwrap()
+                .into_iter()
+                .filter(|note| note.content.contains("pagination"))
+                .collect::<Vec<_>>()
                 .is_empty()
         );
     }
@@ -35803,100 +35856,50 @@ mod shadow_tests {
         );
     }
 
-    /// The query caps its rows at 100, so a title hit older than 100 body-only
-    /// hits has to rank ahead of them inside the query or the cap drops it.
+    /// The page behind the last row of a full one goes on where that one ended.
     #[test]
-    fn like_search_keeps_an_old_title_hit_ahead_of_newer_body_hits_under_the_cap() {
+    fn the_pages_of_the_history_segments_hold_each_row_once() {
         let dir = tempfile::tempdir().unwrap();
         let store = store(dir.path());
         store
             .commit("ses", None, &CoreState::empty(), &ModuleMeta::default())
             .unwrap();
-        let mut history_segments = vec![StoredHistorySegment {
-            sequence: 1,
-            start_message: 0,
-            end_message: 1,
-            start_message_id: "a#0".to_string(),
-            end_message_id: "b#0".to_string(),
-            title: "needle in the title".to_string(),
-            content: "unrelated".to_string(),
-            importance: 50,
-            ..Default::default()
-        }];
-        for sequence in 2..=120 {
-            history_segments.push(StoredHistorySegment {
+        let history_segments: Vec<_> = (1..=120)
+            .map(|sequence| StoredHistorySegment {
                 sequence,
                 start_message: sequence * 2,
                 end_message: sequence * 2 + 1,
                 start_message_id: format!("m{sequence}#0"),
                 end_message_id: format!("m{}#0", sequence + 1),
                 title: "plain".to_string(),
-                content: "body mentions needle".to_string(),
+                content: "a body".to_string(),
                 importance: 50,
                 ..Default::default()
-            });
-        }
+            })
+            .collect();
         store
             .replace_history_segments("ses", &history_segments)
             .unwrap();
 
-        let rows = store.search_history_segments_like("ses", "needle").unwrap();
-        assert_eq!(rows.len(), 100);
-        assert_eq!(rows[0].sequence, 1, "the title hit ranks first");
-        assert!(
-            rows[1..]
-                .windows(2)
-                .all(|pair| pair[0].sequence > pair[1].sequence)
-        );
-    }
+        let page = |before: Option<i64>| {
+            let rows = store.history_segments_newest_first("ses", before);
+            let rows = rows.unwrap().into_iter();
+            rows.map(|row| row.sequence).collect::<Vec<_>>()
+        };
+        assert_eq!(page(None), (21..=120).rev().collect::<Vec<_>>());
+        assert_eq!(page(Some(21)), (1..=20).rev().collect::<Vec<_>>());
+        assert_eq!(page(Some(1)), Vec::<i64>::new());
 
-    /// Column and query fold through the same Unicode-aware function, so a stored non-ASCII
-    /// capital matches its lowercase query and its own spelling.
-    #[test]
-    fn like_search_folds_the_query_the_way_sqlite_folds_the_column() {
-        let dir = tempfile::tempdir().unwrap();
-        let store = store(dir.path());
-        store
-            .commit("ses", None, &CoreState::empty(), &ModuleMeta::default())
-            .unwrap();
-        store
-            .replace_history_segments(
-                "ses",
-                &[StoredHistorySegment {
-                    sequence: 1,
-                    start_message: 0,
-                    end_message: 1,
-                    start_message_id: "a#0".to_string(),
-                    end_message_id: "b#0".to_string(),
-                    title: "CAFÉ Notes".to_string(),
-                    content: "Visited the CAFÉ".to_string(),
-                    importance: 50,
-                    ..Default::default()
-                }],
-            )
-            .unwrap();
-        assert_eq!(
+        for (sequence, now) in [(120, i64::MAX), (1, i64::MIN)] {
             store
-                .search_history_segments_like("ses", "CAFÉ")
-                .unwrap()
-                .len(),
-            1
-        );
-        assert_eq!(
-            store
-                .search_history_segments_like("ses", "café")
-                .unwrap()
-                .len(),
-            1,
-            "a lowercase non-ASCII query must reach a stored uppercase spelling"
-        );
-        assert_eq!(
-            store
-                .search_history_segments_like("ses", "visited")
-                .unwrap()
-                .len(),
-            1
-        );
+                .execute_tag_sql_for_test(&format!(
+                    "UPDATE history_segments SET sequence={now} WHERE sequence={sequence}"
+                ))
+                .unwrap();
+        }
+        assert_eq!(page(None)[..2], [i64::MAX, 119]);
+        assert_eq!(page(Some(3)), [2, i64::MIN]);
+        assert_eq!(page(Some(i64::MIN)), Vec::<i64>::new());
     }
 
     #[test]

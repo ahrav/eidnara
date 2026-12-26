@@ -1980,8 +1980,8 @@ async fn a_live_summarizer_settles_open_items_across_two_folds() {
         std::env::var(name).unwrap_or_else(|_| panic!("{name} is required for the live run"))
     };
     let factory = Arc::new(RealHistorySummarizerProducerFactory {
-        connection_file: PathBuf::from(required(LIVE_CONNECTION_FILE)),
         cancellation: CancellationToken::new(),
+        own: crate::history_summarizer_producer::OwnConnection::new(required(LIVE_CONNECTION_FILE)),
     });
     let wait = Duration::from_secs(required(LIVE_WAIT_SECONDS).parse().unwrap());
     let config = DaemonConfig {

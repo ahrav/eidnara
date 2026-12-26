@@ -9,12 +9,7 @@ import { ensurePiPackageEntry, previewPiPackageEntry } from "../adapters/pi";
 import type { PluginEntryResult } from "../adapters/types";
 import { type AgentBlockKind, pruneInvalidAgentFields } from "../lib/agent-config";
 import { projectModeWarning, readEidnaraModes } from "../lib/eidnara-modes";
-import {
-    isSameModel,
-    pickSummarizer,
-    pickSummarizerModel,
-    type SummarizerChoice,
-} from "../lib/model-picker";
+import { isSameModel, pickSummarizer } from "../lib/model-picker";
 import { askPastedText, setPastedText } from "../lib/pasted-text";
 import { getPiAgentDir, getPiUserExtensionsPath, getSharedUserConfigPath } from "../lib/paths";
 import {
@@ -193,17 +188,6 @@ async function pickCopilotThinkingLevel(
     ]);
 }
 
-/** Setup for Pi writes a model, so without a chain to keep it asks for one straight away. */
-async function pickPiSummarizer(
-    prompts: PromptIO,
-    allModels: string[],
-    existingChain: readonly string[],
-): Promise<SummarizerChoice | undefined> {
-    if (existingChain.length > 0) return pickSummarizer(prompts, allModels, existingChain, false);
-    const model = await pickSummarizerModel(prompts, allModels);
-    return model === undefined ? undefined : { kind: "model", model };
-}
-
 export async function runSetup(options: RunSetupOptions = {}): Promise<number> {
     const prompts = options.prompts ?? (await getDefaultPrompts());
     const env = options.env ?? DEFAULT_ENV;
@@ -309,7 +293,7 @@ export async function runSetup(options: RunSetupOptions = {}): Promise<number> {
 
     // From the text and not from the loaders, which give no chain for a file with a key that they do not know.
     const existingChain = normalizeSummarizerChain(user.document.history_summarizer);
-    const summarizer = await pickPiSummarizer(prompts, allModels, existingChain);
+    const summarizer = await pickSummarizer(prompts, allModels, existingChain, "pi");
     if (summarizer === undefined) return 1;
     const history_summarizerModel = summarizer.kind === "model" ? summarizer.model : undefined;
     const pastedText = await askPastedText(
