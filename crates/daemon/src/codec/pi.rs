@@ -2567,7 +2567,7 @@ mod tests {
                 row["parentId"] = json!("parent");
                 if row["message"]["role"] == "user" {
                     row["userTyped"] = json!(false);
-                    row["typedLine"] = json!("typed");
+                    row["typedLine"] = json!("[redacted");
                 }
                 Arc::new(row)
             })
@@ -2576,6 +2576,12 @@ mod tests {
             .iter()
             .position(|row| row.get("userTyped").is_some())
             .unwrap();
+        let decoded = decode_pi_rows(&typed).unwrap();
+        let mut user_blocks = decoded.messages[user].ck.content().iter();
+        assert!(
+            user_blocks.any(|block| block.typed_line_bytes == "[redacted".len()),
+            "the user row's text begins with its typed line"
+        );
         let edit = |rows: &[Arc<Value>], edit_user: bool| {
             let decoded = decode_pi_rows(rows).unwrap();
             let mut edited = cks(&decoded);
