@@ -306,8 +306,9 @@ version of it serves none of the project's memory until it ends, also where the 
 
 The daemon crate's test target [`portable_isolation`](crates/daemon/tests/portable_isolation.rs), whose head says how to
 set it up, runs six isolation cases against the gateway and a daemon (two users, two overlapping teams, two
-organizations, a shared project, a revoked membership and identical names), with each answer that is not yet
-isolation's held in a [registry](crates/daemon/tests/portable_isolation/findings.tsv):
+organizations, a shared project, a revoked membership and identical names), with each answer that is not the one
+isolation requires, less those that the run's tables mark `same` by a sentence of the contract, held in a
+[registry](crates/daemon/tests/portable_isolation/findings.tsv):
 `cargo +1.98 nextest run --profile ci -p daemon --all-features --locked --test portable_isolation --success-output final`.
 
 What a fresh install does:

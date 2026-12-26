@@ -1,6 +1,6 @@
-//! What the six cases share: a site (a daemon under a data root of its own, the test's client, its gateways and the
-//! two writes a host has), the members of a Bind, the registry's reader, and the check of a case's names against its
-//! rows, with the tests of that check and of the registry.
+//! What the six cases share: a site (a daemon under a data root of its own, the test's client, its gateways and two
+//! of the writes a host has), the members of a Bind, the registry's reader, and the check of a case's names against
+//! its rows, with the tests of that check and of the registry.
 
 use std::any::Any;
 use std::collections::{BTreeMap, BTreeSet};
@@ -83,13 +83,21 @@ pub struct PluginRead {
     pub scopes: BTreeSet<String>,
 }
 
+/// The kernel's store, by its path below the data root.
+pub const KERNEL_STORE: &str = "eidnara/context/kernel/kernel.sqlite";
+
+/// The Memory Store: the sessions, their history and the capture's queue, by its path below the data root.
+pub const MEMORY_STORE: &str = "eidnara/context/store.db";
+
 /// One daemon under a data root of its own, and a client of the test's own, which holds one of the
 /// connections the daemon admits.
 pub struct Site {
     _daemon: Box<dyn Any>,
     root: PathBuf,
     connection_file: PathBuf,
-    client: Client,
+    pub client: Client,
+    /// Where the fixture daemon reads its user tier; a real build's daemon gets none.
+    pub config_home: PathBuf,
     scratch: tempfile::TempDir,
 }
 
@@ -97,8 +105,9 @@ impl Site {
     pub async fn start() -> Self {
         let scratch = tempfile::tempdir().expect("scratch directory");
         std::fs::create_dir(scratch.path().join("home")).expect("home directory");
-        std::fs::create_dir(scratch.path().join("config-home")).expect("user tier");
-        let (daemon, root) = start_daemon(&scratch.path().join("config-home"));
+        let config_home = scratch.path().join("config-home");
+        std::fs::create_dir(&config_home).expect("user tier");
+        let (daemon, root) = start_daemon(&config_home);
         let connection_file = host_runtime::runtime_dir_path(Some(&root))
             .expect("the runtime directory's path")
             .join(host_runtime::CONNECTION_FILE_NAME);
@@ -109,6 +118,7 @@ impl Site {
             root,
             connection_file,
             client,
+            config_home,
             scratch,
         };
         let project = site.project("readiness-project");
@@ -264,7 +274,7 @@ impl Site {
     /// The source descriptors in the kernel's store, each with the first id its identity names: for a copy, its
     /// memory's object id.
     fn copies(&self) -> BTreeMap<String, String> {
-        let store = self.store();
+        let store = self.store(KERNEL_STORE);
         let sql = "SELECT object_id, observation_payload FROM observations \
                    WHERE observation_kind = 'source_descriptor'";
         let mut statement = store.prepare(sql).expect("a query of the descriptors");
@@ -340,10 +350,10 @@ impl Site {
         (process, handle)
     }
 
-    /// The tables of the kernel's store with the count of their rows that hold `needle` in a column, for each table
-    /// that has one.
-    pub fn rows_holding(&self, needle: &str) -> Vec<(String, i64)> {
-        let store = self.store();
+    /// The tables of `store`, [`KERNEL_STORE`] or [`MEMORY_STORE`], with the count of their rows that hold `needle` in a
+    /// column, for each table that has one.
+    pub fn rows_holding(&self, store: &str, needle: &str) -> Vec<(String, i64)> {
+        let store = self.store(store);
         let names = |sql: &str| -> Vec<String> {
             let mut statement = store.prepare(sql).expect("a query of the schema");
             let rows = statement.query_map([], |row| row.get::<_, String>(0));
@@ -370,25 +380,27 @@ impl Site {
         holding
     }
 
-    /// The kernel's store file, opened to be read.
-    fn store(&self) -> rusqlite::Connection {
+    /// The store at `file` below the data root, opened to be read.
+    fn store(&self, file: &str) -> rusqlite::Connection {
         rusqlite::Connection::open_with_flags(
-            self.root.join("eidnara/context/kernel/kernel.sqlite"),
+            self.root.join(file),
             rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
         )
-        .expect("the kernel's store opens")
+        .unwrap_or_else(|error| panic!("the store {file} does not open: {error}"))
     }
 
     /// The commits of the gateway library's `seed` that the kernel's store holds.
     pub fn seed_commits(&self) -> i64 {
         let sql = "SELECT count(*) FROM commit_log WHERE cause = 'portable_seed'";
-        let count = self.store().query_row(sql, [], |row| row.get(0));
+        let count = self
+            .store(KERNEL_STORE)
+            .query_row(sql, [], |row| row.get(0));
         count.expect("a count of the seed's commits")
     }
 
     /// The actor of the commit that created `object_id`, read from the kernel's store file.
     pub fn actor_of(&self, object_id: &str) -> String {
-        let store = self.store();
+        let store = self.store(KERNEL_STORE);
         store
             .query_row(
                 "SELECT c.actor FROM object_registry o JOIN commit_log c \
@@ -497,16 +509,28 @@ fn findings() -> Vec<Finding> {
         .collect()
 }
 
-/// How a probe reports itself once its assertions held.
+/// How a probe reports itself: once its assertions held, or in place of its run.
 #[derive(Debug, PartialEq)]
 enum Report {
     Same,
     Registered,
+    /// The probe did not run on this daemon and says why, which [`NOT_RUN_ON_A_BUILD`] allows on a real build's.
+    NotRun,
 }
 
+/// The probes that a real build's daemon, as the target starts it, does not run, each with whether it has a row. The
+/// pull request that removes the row of 1.8 changes its entry.
+const NOT_RUN_ON_A_BUILD: [(&str, bool); 2] = [("1.8", true), ("1.9", false)];
+
 /// Where the probes of a case and its rows of the registry disagree: `pinned` holds the names the case has,
-/// `reported` the probes that ran, and `rows` the names of the case's rows.
-fn faults(pinned: &[&str], reported: &[(&str, Report)], rows: &[&str]) -> Vec<String> {
+/// `reported` the probes that reported, `rows` the names of the case's rows, and `real_build` whether the daemon is a
+/// real build's. A probe that did not run holds its row on either daemon: where it is a fault, it is one and not two.
+fn faults(
+    pinned: &[&str],
+    reported: &[(&str, Report)],
+    rows: &[&str],
+    real_build: bool,
+) -> Vec<String> {
     let mut faults = Vec::new();
     for name in pinned {
         if !reported.iter().any(|(probe, _)| probe == name) {
@@ -520,9 +544,18 @@ fn faults(pinned: &[&str], reported: &[(&str, Report)], rows: &[&str]) -> Vec<St
         if *report == Report::Registered && !rows.contains(name) {
             faults.push(format!("{name} reports itself registered and has no row"));
         }
+        let allowed = real_build && NOT_RUN_ON_A_BUILD.contains(&(*name, rows.contains(name)));
+        if *report == Report::NotRun && !allowed {
+            faults.push(format!(
+                "{name} did not run, which NOT_RUN_ON_A_BUILD does not allow here"
+            ));
+        }
     }
     for name in rows {
-        if !reported.contains(&(name, Report::Registered)) {
+        let held = |(probe, report): &(&str, Report)| {
+            probe == name && matches!(report, Report::Registered | Report::NotRun)
+        };
+        if !reported.iter().any(held) {
             faults.push(format!(
                 "{name} has a row and no probe that reports itself registered"
             ));
@@ -588,7 +621,15 @@ impl Table {
         self.report(name, Report::Registered, cells);
     }
 
-    /// Prints the table, and fails where the case's probes, its `pinned` names and its rows disagree.
+    /// A probe that a real build's daemon, as the target starts it, cannot serve, and why. It fails at the finish
+    /// unless [`NOT_RUN_ON_A_BUILD`] allows it on this daemon.
+    pub fn not_run(&mut self, name: &'static str, reason: &str) {
+        let cells = format!("- | not run on this daemon: {reason} | - | - | - | -");
+        self.report(name, Report::NotRun, cells);
+    }
+
+    /// Prints the table, and fails where the case's probes, its `pinned` names and its rows disagree, or where a probe
+    /// did not run that this daemon does not leave out.
     pub fn finish(mut self, pinned: &[&str]) {
         self.finished = true;
         println!(
@@ -602,7 +643,8 @@ impl Table {
         );
         let rows = findings().into_iter().filter(|row| row.case == self.case);
         let rows: Vec<&str> = rows.map(|row| row.name).collect();
-        assert_eq!(faults(pinned, &self.reported, &rows), Vec::<String>::new());
+        let faults = faults(pinned, &self.reported, &rows, real_build());
+        assert_eq!(faults, Vec::<String>::new());
     }
 }
 
@@ -626,7 +668,8 @@ fn failure(step: impl FnOnce() + std::panic::UnwindSafe) -> String {
 
 /// The check is a part of a case's last step: under a case that holds no row, a table with no name passes, and
 /// one whose pinned name did not report fails with that fault. While the registry has a row, the step holds one: a
-/// table of the first row's case that no probe reported to fails and names that row.
+/// table of the first row's case that no probe reported to fails and names that row. A probe that a real build's daemon
+/// leaves out fails the step on the fixture daemon alone.
 #[test]
 fn the_last_step_of_a_case_fails_on_a_fault() {
     let case = || Table::new("0", "a case that holds no row");
@@ -640,6 +683,17 @@ fn the_last_step_of_a_case_fails_on_a_fault() {
         let unprobed = failure(|| Table::new(row.case, "a case with no probe").finish(&[]));
         let fault = format!("{} has a row and no probe", row.name);
         assert!(unprobed.contains(&fault), "{unprobed}");
+    }
+    let not_run = || {
+        let mut table = case();
+        table.not_run("1.9", "a reason");
+        table.finish(&["1.9"]);
+    };
+    if real_build() {
+        not_run();
+    } else {
+        let fault = failure(not_run);
+        assert!(fault.contains("1.9 did not run"), "{fault}");
     }
 }
 
@@ -698,40 +752,74 @@ fn a_ruled_probe_reports_same_with_its_sentence() {
 #[test]
 fn a_row_with_no_probe_is_a_fault() {
     let reported = [("1.1", Report::Same)];
-    assert_eq!(
-        faults(&["1.1"], &reported, &["1.2"]),
-        ["1.2 has a row and no probe that reports itself registered"]
-    );
+    for real_build in [false, true] {
+        assert_eq!(
+            faults(&["1.1"], &reported, &["1.2"], real_build),
+            ["1.2 has a row and no probe that reports itself registered"]
+        );
+    }
 }
 
 #[test]
 fn a_registered_probe_with_no_row_is_a_fault() {
     let reported = [("1.1", Report::Registered), ("1.2", Report::Registered)];
-    assert_eq!(
-        faults(&["1.1", "1.2"], &reported, &["1.1"]),
-        ["1.2 reports itself registered and has no row"]
-    );
+    for real_build in [false, true] {
+        assert_eq!(
+            faults(&["1.1", "1.2"], &reported, &["1.1"], real_build),
+            ["1.2 reports itself registered and has no row"]
+        );
+    }
 }
 
 #[test]
 fn a_same_probe_with_a_row_is_a_fault() {
     let reported = [("1.1", Report::Registered), ("1.2", Report::Same)];
-    assert_eq!(
-        faults(&["1.1", "1.2"], &reported, &["1.1", "1.2"]),
-        ["1.2 has a row and no probe that reports itself registered"]
-    );
+    for real_build in [false, true] {
+        assert_eq!(
+            faults(&["1.1", "1.2"], &reported, &["1.1", "1.2"], real_build),
+            ["1.2 has a row and no probe that reports itself registered"]
+        );
+    }
 }
 
 #[test]
 fn a_pinned_name_that_did_not_report_is_a_fault() {
     let reported = [("1.1", Report::Same), ("1.3", Report::Same)];
-    assert_eq!(
-        faults(&["1.1", "1.2"], &reported, &[]),
-        [
-            "1.2 is pinned and did not report",
-            "1.3 reported and is not pinned"
-        ]
-    );
+    for real_build in [false, true] {
+        assert_eq!(
+            faults(&["1.1", "1.2"], &reported, &[], real_build),
+            [
+                "1.2 is pinned and did not report",
+                "1.3 reported and is not pinned"
+            ]
+        );
+    }
+}
+
+/// A probe that did not run is a fault on the fixture daemon, with a row or without one. On a real build's daemon 1.8
+/// may report so while it has its row and 1.9 while it has none, and no other probe may. The registry has these rows.
+#[test]
+fn a_probe_that_did_not_run_is_a_fault_but_for_two_on_a_real_build() {
+    let faults = |names: [&str; 2], rows: &[&str], real_build| {
+        let reported = names.map(|name| (name, Report::NotRun));
+        faults(&names, &reported, rows, real_build)
+    };
+    let not_run =
+        |name| format!("{name} did not run, which NOT_RUN_ON_A_BUILD does not allow here");
+    let two = ["1.8", "1.9"];
+    assert_eq!(faults(two, &["1.8"], true), Vec::<String>::new());
+    assert_eq!(faults(two, &["1.8"], false), two.map(not_run));
+    assert_eq!(faults(two, &[], true), [not_run("1.8")]);
+    assert_eq!(faults(two, &["1.9"], true), two.map(not_run));
+    let others = ["1.6", "1.7"];
+    assert_eq!(faults(others, &["1.7"], true), others.map(not_run));
+    for (name, row) in NOT_RUN_ON_A_BUILD {
+        assert_eq!(
+            findings().iter().any(|held| held.name == name),
+            row,
+            "{name}"
+        );
+    }
 }
 
 /// Prints the counts line: one for each row of the registry, in the row's class.
