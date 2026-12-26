@@ -1151,6 +1151,11 @@ pub fn check_the_states(run_role: &str, check_role: &str, every: usize) {
             _ => None,
         })
         .collect();
+    let written = std::fs::read_to_string(outside.0.join("acks")).expect("the answered lines");
+    assert!(
+        written.lines().eq(acks.iter().copied()),
+        "the record lacks a line the run was answered, or holds one in parts: {acks:?}"
+    );
 
     // Each worker rebuilds a state's tree; one of the states of a tree and of its acknowledged lines is checked.
     let (next, marks, answers) = (
