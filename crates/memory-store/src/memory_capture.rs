@@ -71,11 +71,11 @@ const STATUS_SQL: &str = "SELECT COALESCE(SUM(commit_seq IS NULL AND abandoned_a
 ///
 /// They stand in the order of `rowid`, which an enqueue sets above every row the
 /// table holds: the order of arrival, whatever the clock read. The inner select
-/// finds the rows through the pending index and sorts their numbers alone; the
-/// outer one reads the chosen rows by number, so no sorter holds their text. The
-/// `NULL` test of the plan is a top-level term ahead of the deadline terms, so
-/// SQLite decides a row of the other window from its record header and reads no
-/// plan bytes for it.
+/// lists the numbers of the pair's pending rows from the pending index alone; the
+/// outer one reads those rows by number, needs no sorter and stops at the last ripe
+/// row it hands out. The `NULL` test of the plan is a top-level term ahead of the
+/// deadline terms, so SQLite decides a row of the other window from its record
+/// header and reads no plan bytes for it.
 ///
 /// A stored wait has ended once the reader's clock `?3` has reached it, and holds
 /// nothing while it stands further ahead of that clock than the longest wait its
@@ -91,7 +91,7 @@ fn pending_window_sql(prepared: bool) -> String {
         format!("prepared_json IS NULL AND {pause_ended}")
     };
     format!(
-        "SELECT job_id,project,harness,session_id,message_id,role,text,prepared_json,attempts,failures,rowid FROM memory_capture_jobs WHERE rowid IN (SELECT rowid FROM memory_capture_jobs WHERE project=?1 AND harness=?2 AND commit_seq IS NULL AND abandoned_at_ms IS NULL AND {kind} AND {retry_ended} ORDER BY rowid LIMIT {MAX_CAPTURE_BATCH_JOBS}) ORDER BY rowid"
+        "SELECT job_id,project,harness,session_id,message_id,role,text,prepared_json,attempts,failures,rowid FROM memory_capture_jobs WHERE rowid IN (SELECT rowid FROM memory_capture_jobs WHERE project=?1 AND harness=?2 AND commit_seq IS NULL AND abandoned_at_ms IS NULL) AND {kind} AND {retry_ended} ORDER BY rowid LIMIT {MAX_CAPTURE_BATCH_JOBS}"
     )
 }
 const AWAITS_EXTRACTION_SQL: &str = "SELECT EXISTS(SELECT 1 FROM memory_capture_jobs WHERE project=?1 AND job_id=?2 AND rowid=?3 AND commit_seq IS NULL AND abandoned_at_ms IS NULL AND prepared_json IS NULL)";
@@ -2045,9 +2045,9 @@ mod tests {
                     "SEARCH memory_capture_jobs USING INTEGER PRIMARY KEY (rowid=?)",
                     "LIST SUBQUERY 1",
                     "SEARCH memory_capture_jobs USING INDEX idx_memory_capture_pending (project=? AND harness=?)",
-                    "USE TEMP B-TREE FOR ORDER BY",
+                    "CREATE BLOOM FILTER",
                 ],
-                "the pending index must find the rows, and the one sorter must hold their numbers alone"
+                "the pending index must find the rows, and no sorter may hold their text"
             );
         }
         let counts = plan(PENDING_COUNTS_SQL, &[""]);
