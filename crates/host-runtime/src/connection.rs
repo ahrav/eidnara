@@ -28,7 +28,8 @@ use crate::wire::{FrameId, encode_owned_frame, pure_header_flags};
 /// The pending-request map contains only consumer-originated requests; host Pings use a separate namespace.
 pub type PendingKey = (u16, u32, u64);
 
-/// Off-reader rejections reach this bound only when global pending capacity is exhausted and egress is contended.
+/// The most off-reader rejections and `host.shutdown` requests of one connection that stand unsettled at once. A peer
+/// that reads reaches it only with stops that wait on another connection's attempt.
 const MAX_INFLIGHT_BUSY_REJECTS: usize = 32;
 
 ///
@@ -93,7 +94,9 @@ pub struct GenerationCore {
     pub pending: Mutex<HashMap<PendingKey, PendingEntry>>,
     /// The `pings` map stores outstanding host-originated Pings by correlation with their flags and send time.
     pub pings: Mutex<HashMap<u64, PingProbe>>,
-    /// This bound prevents a client that floods control frames past global capacity from creating unbounded `server_busy` rejection-emission tasks.
+    /// Bounds this connection's no-dispatch rejections and `host.shutdown` requests together, so a client that floods
+    /// control frames past global capacity cannot create unbounded `server_busy` rejection-emission tasks. The next one
+    /// past the bound retires the generation.
     pub busy_rejects: Arc<tokio::sync::Semaphore>,
     /// One credit per admitted request, taken before dispatch and released only when the
     /// terminal's transport block physically returns. Sized so admitted terminals can never
@@ -584,6 +587,10 @@ pub(crate) async fn handle_control<H: HostHandler>(
     // error (protocol §8.3).
     //
     // Reserved `route.open` uses the reserved pool so it remains possible when the general pool is full.
+    //
+    // `host.shutdown` alone stands outside that bound, under the bound of its own connection that no-dispatch
+    // rejections share, so no other connection's requests can have a stop refused. With that bound spent the
+    // rejection below finds no room either and closes the connection.
     let pending_pool = match &action {
         ControlAction::RouteOpen { target, .. }
             if shared.targets.class_of(&target.module_id)
@@ -591,6 +598,7 @@ pub(crate) async fn handle_control<H: HostHandler>(
         {
             &shared.reserved_pending_permits
         }
+        ControlAction::HostShutdown => &generation.busy_rejects,
         _ => &shared.pending_permits,
     };
     let Ok(pending_permit) = pending_pool.clone().try_acquire_owned() else {

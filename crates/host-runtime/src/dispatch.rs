@@ -719,7 +719,7 @@ pub async fn emit_rejection<H: HostHandler>(
             }));
         }
         Err(_) => {
-            // The connection reader retires the generation after 32 no-dispatch rejections are blocked on contended egress; awaiting inline can starve queued Pong processing for as long as a charge waits.
+            // The connection reader retires the generation once 32 no-dispatch rejections and stops together are unsettled; awaiting inline can starve queued Pong processing for as long as a charge waits.
             generation.token.cancel();
             generation.writer.discard();
         }
@@ -740,7 +740,8 @@ pub async fn handle_host_shutdown<H: HostHandler>(
     corr: u64,
 ) {
     // The shutdown answer draws on the terminal reserve at both places below that write it, as
-    // control rejections do, so a peer that holds the egress budget unread cannot hold the stop.
+    // control rejections do, so its charge never waits for egress bytes that a peer holds unread. It still waits for
+    // the terminal reserve, and behind the attempt of another requester that owns the latch.
     let answer_budget = &shared.terminal_budget;
     loop {
         // A reopen between `try_own` and the first poll must be handled because `notify_waiters` wakes only enabled or polled futures.

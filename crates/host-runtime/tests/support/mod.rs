@@ -848,7 +848,7 @@ impl TestHost {
         Self::try_start_with_publish_hook(handler, tweak, None).await
     }
 
-    async fn try_start_with_publish_hook(
+    pub async fn try_start_with_publish_hook(
         handler: TestHandler,
         tweak: impl FnOnce(&mut HostConfig),
         publish_hook: Option<host_runtime::ring_transport::PublishHook>,

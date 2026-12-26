@@ -5,6 +5,7 @@ mod support;
 
 use std::collections::HashSet;
 use std::process::Command;
+use std::sync::{Arc, Condvar, Mutex};
 use std::time::Duration;
 
 use host_runtime::{ResourceDeclaration, RouteClass, StaticComposite};
@@ -1671,6 +1672,132 @@ async fn stopped_beside_a_still_client(requested: bool) {
             .await
             .expect("the stop is answered");
         assert_eq!(answer.ty, TY_RESPONSE);
+    }
+    let ended = host.shutdown().await;
+    assert!(ended.is_ok(), "the host ends in {ended:?}");
+}
+
+/// A `host.shutdown` takes its permit from its own connection's bound: a client that stands still with `catalog.list`
+/// requests holds every pending permit of the host, so another client's unknown operation is refused `server_busy`, and
+/// that client's stop is answered with success and ends the host. A stop admitted under the general permits is refused
+/// too.
+#[tokio::test]
+async fn a_stop_is_answered_while_a_still_client_holds_every_pending_permit() {
+    let within = Duration::from_secs(30);
+    let host = TestHost::start_with(|config| {
+        config.timing.frame_deadline = within;
+        config.timing.shutdown_deadline = Duration::from_secs(10);
+    })
+    .await;
+    let mut still = host.client().await;
+    let mut other = host.client().await;
+    let deadline = tokio::time::Instant::now() + within;
+    loop {
+        // Fewer in one go than the 32 refusals behind which the still client's own connection closes.
+        for _ in 0..16 {
+            still
+                .control(&serde_json::json!({"op": "catalog.list"}))
+                .await
+                .expect("send catalog.list");
+        }
+        let unknown = other
+            .control(&serde_json::json!({"op": "no.such.operation"}))
+            .await
+            .expect("send an unknown operation");
+        let (_, answer) = other
+            .frames_until_corr(unknown, within)
+            .await
+            .expect("the unknown operation is answered");
+        if answer.error_code() == "server_busy" {
+            break;
+        }
+        assert_eq!(answer.error_code(), "unsupported_operation");
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "the still client never held every pending permit"
+        );
+    }
+    let stop = other
+        .control(&serde_json::json!({"op": "host.shutdown"}))
+        .await
+        .expect("send shutdown");
+    let (_, answer) = other
+        .frames_until_corr(stop, within)
+        .await
+        .expect("the stop is answered");
+    assert_eq!(answer.json(), serde_json::json!({"op": "host.shutdown"}));
+    assert_eq!(answer.ty, TY_RESPONSE);
+    let ended = host.shutdown().await;
+    assert!(ended.is_ok(), "the host ends in {ended:?}");
+}
+
+/// Stops that wait on another connection's attempt count under their own connection's bound of 32, which its
+/// no-dispatch rejections share: behind 31 of them a request to no route is answered `unknown_channel`, and behind 32 it
+/// closes the connection. Each of the 31 is answered with success once the attempt they wait on commits. Stops admitted
+/// under the general permits leave room for that rejection behind the 32, and a bound of another size answers or closes
+/// at another count.
+#[tokio::test]
+async fn a_33rd_unsettled_stop_or_rejection_closes_its_connection() {
+    let within = Duration::from_secs(30);
+    let released = Arc::new((Mutex::new(false), Condvar::new()));
+    let attempt = Arc::new(tokio::sync::Notify::new());
+    let hook: host_runtime::ring_transport::PublishHook = {
+        let (released, attempt) = (Arc::clone(&released), Arc::clone(&attempt));
+        // Holds the first stop's answer between its publication and its commit.
+        Arc::new(move |ty, channel| {
+            if ty as u8 == TY_RESPONSE && channel == 0 {
+                attempt.notify_one();
+                let (released, changed) = &*released;
+                let released = released.lock().unwrap();
+                drop(changed.wait_while(released, |released| !*released).unwrap());
+            }
+        })
+    };
+    let host = TestHost::try_start_with_publish_hook(
+        support::TestHandler::new(),
+        |config| config.timing.frame_deadline = within,
+        Some(hook),
+    )
+    .await
+    .expect("host must publish");
+    let shutdown = serde_json::json!({"op": "host.shutdown"});
+    let mut owner = host.client().await;
+    owner.control(&shutdown).await.expect("send the first stop");
+    tokio::time::timeout(within, attempt.notified())
+        .await
+        .expect("the first stop owns the attempt");
+
+    let mut answers = Vec::new();
+    for stops in [32, 31] {
+        let mut client = host.client().await;
+        for _ in 0..stops {
+            client.control(&shutdown).await.expect("send a stop");
+        }
+        let corr = client.next_corr();
+        client
+            .send_frame(TY_REQUEST, FLAGS_INTERACTIVE, 9, 1, corr, b"{}")
+            .await
+            .expect("send a request to no route");
+        let answer = client.frame_within(within).await;
+        answers.push((client, answer.map(|frame| (frame.corr, frame.error_code()))));
+    }
+    *released.0.lock().unwrap() = true;
+    released.1.notify_all();
+    let (mut waiting, answered) = answers.pop().unwrap();
+    let (_, closed) = answers.pop().unwrap();
+    assert!(
+        matches!(&closed, Err(error) if !error.starts_with("timed out")),
+        "the request behind 32 waiting stops closes the connection: {closed:?}"
+    );
+    assert_eq!(answered, Ok((32, "unknown_channel".to_owned())));
+    let mut settled = HashSet::new();
+    while settled.len() < 31 {
+        let frame = waiting
+            .frame_within(within)
+            .await
+            .expect("a waiting stop settles");
+        assert_eq!(frame.json(), shutdown);
+        assert!(settled.insert(frame.corr), "one answer for each stop");
     }
     let ended = host.shutdown().await;
     assert!(ended.is_ok(), "the host ends in {ended:?}");
