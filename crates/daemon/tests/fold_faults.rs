@@ -1461,6 +1461,7 @@ const WALK_MODES: [&str; 12] = [
 /// faults end, and the session has to fold again. Returns what broke.
 async fn walk(seed: u64, budget: Duration, cuts: usize) -> Vec<String> {
     let mut dice = Dice(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1);
+    let stops = env_count("FOLD_FAULTS_WALK_STOPS", 0) as u64;
     let root = Root::new();
     let fixture = root.start();
     let seat = Seat::open(&fixture).await;
@@ -1481,6 +1482,40 @@ async fn walk(seed: u64, budget: Duration, cuts: usize) -> Vec<String> {
         violations: Vec::new(),
     };
     walk.grow(30 + dice.roll(20));
+    // With `FOLD_FAULTS_WALK_STOP_THREAD` set, a thread beside the walk stops the daemon's process again and again, for
+    // up to `FOLD_FAULTS_WALK_STOPS` seconds each time, so a stop falls into a pass or a run as well as between them.
+    let threaded = stops > 0 && env_count("FOLD_FAULTS_WALK_STOP_THREAD", 0) > 0;
+    let stopping = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(threaded));
+    let stopper = threaded.then(|| {
+        let pid = walk.fixture.as_ref().expect("a daemon").pid().to_string();
+        let stopping = std::sync::Arc::clone(&stopping);
+        let mut dice = Dice(seed.wrapping_mul(0xD1B5_4A32_D192_ED03) | 1);
+        std::thread::spawn(move || {
+            let goes_on = || stopping.load(std::sync::atomic::Ordering::SeqCst);
+            // The signal goes to the fixture's process alone: a process of another name under this id is left as it is.
+            let signal = |name: &str| {
+                let ours = std::fs::read_to_string(format!("/proc/{pid}/cmdline"))
+                    .is_ok_and(|line| line.contains("direct_host_fixture"));
+                if ours {
+                    let _ = std::process::Command::new("kill")
+                        .args([name, &pid])
+                        .status();
+                }
+            };
+            let mut made = 0_u64;
+            while goes_on() {
+                std::thread::sleep(Duration::from_millis(500 + dice.roll(8_000)));
+                if !goes_on() {
+                    break;
+                }
+                signal("-STOP");
+                std::thread::sleep(Duration::from_secs(1 + dice.roll(stops)));
+                signal("-CONT");
+                made += 1;
+            }
+            made
+        })
+    });
     let release = walk.root.child().join("release");
     while walk.started.elapsed() < budget {
         match dice.roll(20) {
@@ -1507,6 +1542,8 @@ async fn walk(seed: u64, budget: Duration, cuts: usize) -> Vec<String> {
                     walk.pass(50).await;
                 }
             }
+            // A walk whose daemon another thread stops keeps its one daemon, so that thread signals the process this walk started.
+            12 if threaded => {}
             12 => {
                 walk.note("the daemon is ended and started again");
                 walk.restart().await;
@@ -1521,6 +1558,16 @@ async fn walk(seed: u64, budget: Duration, cuts: usize) -> Vec<String> {
                     }
                     tokio::time::sleep(Duration::from_secs(seconds)).await;
                     let _ = lock.execute_batch("ROLLBACK");
+                }
+            }
+            // With `FOLD_FAULTS_WALK_STOPS` set, the daemon's process is stopped for up to that many seconds and continued.
+            16 if stops > 0 && !threaded => {
+                let seconds = 1 + dice.roll(stops);
+                if let Some(fixture) = walk.fixture.as_ref() {
+                    walk.note(&format!("the daemon is stopped for {seconds} s"));
+                    signal_daemon(fixture, "-STOP");
+                    tokio::time::sleep(Duration::from_secs(seconds)).await;
+                    signal_daemon(fixture, "-CONT");
                 }
             }
             14..=16 => tokio::time::sleep(Duration::from_millis(200 + dice.roll(3000))).await,
@@ -1538,6 +1585,13 @@ async fn walk(seed: u64, budget: Duration, cuts: usize) -> Vec<String> {
         }
     }
     // The faults end.
+    stopping.store(false, std::sync::atomic::Ordering::SeqCst);
+    if let Some(stopper) = stopper {
+        let made = stopper.join().expect("the thread that stops the daemon");
+        walk.note(&format!(
+            "the daemon was stopped {made} times beside the walk"
+        ));
+    }
     std::fs::write(&release, "").expect("release");
     walk.root.mode("good");
     walk.note("the faults end");

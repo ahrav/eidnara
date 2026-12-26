@@ -1244,3 +1244,75 @@ async fn a_change_reading_that_the_provider_refuses_twice_is_asked_again() {
         "the correction replaces the statement: {steps:?}"
     );
 }
+
+/// A client dials the daemon while the daemon's process is stopped, for each stop of
+/// `H142_SETUP_STOPS_MS` (1,500 and 2,500 milliseconds, under and over the two seconds a client
+/// gives the shared-memory handshake, `CLIENT_HANDSHAKE_TIMEOUT`). The test prints what the dial
+/// is told, and then how many further clients the daemon takes at once, at the stop's end and five
+/// seconds later: a dial that was given up must leave its place free.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_stop_of_the_daemon_under_a_dial() {
+    let mut wrong = Vec::new();
+    for stop in env_list("H142_SETUP_STOPS_MS", "1500,2500") {
+        let stop = Duration::from_millis(stop);
+        let root = tempfile::tempdir().expect("fixture state root");
+        let harness = Harness::start(root.path(), "stop-under-dial").await;
+        let file = harness.fixture.connection_file();
+        // How many clients the daemon takes beside the harness's own, each kept open while the next dials.
+        let places = |file: std::path::PathBuf| async move {
+            let mut held = Vec::new();
+            let mut last = String::new();
+            while held.len() < 40 {
+                match tokio::time::timeout(Duration::from_secs(5), Client::connect(&file)).await {
+                    Ok(Ok(client)) => held.push(client),
+                    Ok(Err(error)) => {
+                        last = format!("{error}");
+                        break;
+                    }
+                    Err(_) => {
+                        last = "no answer inside 5 s".to_owned();
+                        break;
+                    }
+                }
+            }
+            let taken = held.len();
+            for client in held {
+                let _ = client.close().await;
+            }
+            (taken, last)
+        };
+        let unstopped = places(file.clone()).await;
+        let stopped = Stop::of(&harness.fixture);
+        let began = Instant::now();
+        let dial = {
+            let file = file.clone();
+            tokio::spawn(async move {
+                let told = Client::connect(&file).await;
+                (told, began.elapsed())
+            })
+        };
+        tokio::time::sleep(stop).await;
+        drop(stopped);
+        let (told, took) = dial.await.expect("the dial's task");
+        let told = match told {
+            Ok(client) => {
+                let _ = client.close().await;
+                "connected".to_owned()
+            }
+            Err(error) => format!("refused: {error}"),
+        };
+        let at_once = places(file.clone()).await;
+        tokio::time::sleep(Duration::from_secs(5)).await;
+        let later = places(file.clone()).await;
+        println!(
+            "STOPWAIT dial under a stop of {stop:?}: the dial was told {told} after {took:?}; further clients the daemon takes at once with no stop: {unstopped:?}, at the stop's end: {at_once:?}, five seconds later: {later:?}"
+        );
+        if later.0 != unstopped.0 {
+            wrong.push(format!("stop {stop:?}: {later:?} against {unstopped:?}"));
+        }
+    }
+    assert!(
+        wrong.is_empty(),
+        "a dial under a stop keeps a place of the daemon: {wrong:?}"
+    );
+}
