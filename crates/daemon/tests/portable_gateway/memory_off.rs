@@ -21,7 +21,7 @@ const QUERY: &str = "plugin";
 
 /// The memory tool's answers on a route whose memory is on and on one whose memory is off.
 const TOOL_ON: &str = "memory reads are served";
-pub(super) const TOOL_OFF: &str = "memory is off for this project";
+pub(super) const TOOL_OFF: &str = "Error: memory is off for this project: a configuration file turns it off, or the daemon could not read one whole (its log names the file).";
 
 /// The configuration files of these tests: memory on, memory off, and two more that the daemon reads as off. One
 /// holds the switch as a string, and the daemon refuses the other for its key of `compaction` that no reader knows.
