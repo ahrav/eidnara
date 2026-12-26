@@ -1664,8 +1664,15 @@ async fn a_run_dropped_at_the_running_records_retry_runs_the_shutdown_callback_a
         data_dir: Some(data_root.path().to_path_buf()),
         ..Default::default()
     };
+    let shutdown_calls = Arc::new(AtomicUsize::new(0));
+    let runtime_handler = DelayedRouteGoneHandler {
+        inner: handler.clone(),
+        route_gone_started: Arc::default(),
+        route_gone_release: Arc::default(),
+        shutdown_calls: Arc::clone(&shutdown_calls),
+    };
     let task = tokio::spawn(host_runtime::run(
-        handler.clone(),
+        runtime_handler,
         config,
         host_runtime::CancellationToken::new(),
     ));
@@ -1694,7 +1701,12 @@ async fn a_run_dropped_at_the_running_records_retry_runs_the_shutdown_callback_a
         assert_lock_released_only_after_shutdown_callback(&handler, data_root.path()).await;
     let events = handler.events();
     let shutdowns = events.iter().filter(|event| **event == Event::Shutdown);
-    assert_eq!(shutdowns.count(), 1, "the callback runs once");
+    assert_eq!(shutdowns.count(), 1, "the callback completes once");
+    assert_eq!(
+        shutdown_calls.load(Ordering::SeqCst),
+        1,
+        "the callback is entered once"
+    );
     successor.shutdown_gracefully().await;
 }
 
