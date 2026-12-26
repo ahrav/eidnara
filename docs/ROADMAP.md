@@ -238,6 +238,22 @@ another schema (`crates/storage/AGENTS.md`). Any form has to pass these:
    two ends do not show that.
 9. A late summary, or a late request of another terminal, does not act on the set that took the place.
 
+### To be measured first: the user's last words, before a model has read them
+
+A rule in the last message of a session waits in the daemon's queue, word for word, until a model has read it. The
+next session's block says nothing of it until then. It could hold the sentences themselves, at most some 400 tokens,
+under a heading that says that no model has sorted them yet and that they can hold a task which is done.
+
+- Whom it serves: users whose key the daemon does not have, as behind a sign-in of Pi; `pi -p`, scripts and containers
+  that end with the harness; users whose summarizer fails for days; and users who have named no summarizer, for whom
+  Eidnara keeps no statement today.
+- What it may show: sentences that pass the block's own test of place and form, which needs no model. Nothing of a
+  session that is open, of the same session when it is resumed, of a deleted one, of one with capture off, or of one
+  with other keys than the daemon's (D51).
+- The measure comes ahead of the form: some forty short sessions with a live agent, in which the unread message is a
+  task that is done and the next prompt is about something else. One agent that begins that task again is too many.
+  Beside it stands how many rules of last messages reach the next session's first request, with it and without.
+
 ## Maintenance debts
 
 - No CI job runs clippy for aarch64, so a lint error on that target reached `main` and was fixed by #1299. A
