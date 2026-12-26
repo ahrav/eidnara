@@ -3813,9 +3813,14 @@ mod tests {
             assert!(!result.record_retained);
         }
 
-        /// The run failed with the class a caller can retry, and its process group is settled.
+        /// The run failed with its registration, in the class a caller can retry, and its process group is settled. A refused thread or fork has that class too, and ends no handshake at its deadline.
         fn assert_transient(run: io::Result<SubprocessResult>) {
             let refused = run.err().expect("no registrar started, so no child ran");
+            let cause = refused.get_ref();
+            assert!(
+                cause.is_some_and(|cause| cause.is::<RegistrationFailed>()),
+                "{refused:?}"
+            );
             let BackendTerminal::Failed(error) = spawn_failure(Harness::Pi, &refused) else {
                 panic!("an unsettled group: {refused:?}");
             };
