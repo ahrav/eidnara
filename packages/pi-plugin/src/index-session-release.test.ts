@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, mock, setSystemTime, spyOn } from "bun:test";
+import { afterEach, describe, expect, it, jest, mock, setSystemTime, spyOn } from "bun:test";
 import { execFileSync } from "node:child_process";
 import {
     appendFileSync,
@@ -492,6 +492,306 @@ describe("Pi daemon transport across runtime teardown", () => {
             await shutdown({ reason: "quit" }, ctx);
         } finally {
             call.mockRestore();
+        }
+    });
+
+    const SUMMARIZER = { history_summarizer: { model: "provider/summarizer" } };
+    /** The claims of a session's opening come at 250 ms and at 2.5 s. */
+    const behindTheFirstDrain = () => new Promise((resolve) => setTimeout(resolve, 400));
+    const behindBothDrains = () => new Promise((resolve) => setTimeout(resolve, 2_900));
+
+    async function advanceCapture(ms: number): Promise<void> {
+        jest.advanceTimersByTime(ms);
+        await __test.settleMemoryCapture();
+    }
+
+    /** The registered handlers and their calls to a made daemon. */
+    async function openingRuntime(
+        userConfig?: unknown,
+        respond: (input: Parameters<HostModuleTransport["call"]>[0]) => unknown = (input) => ({
+            state: input.method === "memory.capture" ? "accepted" : "ready",
+        }),
+    ) {
+        const methods: string[] = [];
+        const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(
+            async (input) => {
+                methods.push(input.method);
+                return respond(input);
+            },
+        );
+        const { registrations, shutdown } = await registeredHandlers(userConfig);
+        const handler = (name: string) => {
+            const registered = registrations.handlers.get(name);
+            if (typeof registered !== "function") throw new Error(`${name} not registered`);
+            return registered as (event: unknown, ctx: unknown) => unknown;
+        };
+        const drains = () => methods.filter((method) => method === "memory.capture.next").length;
+        return { call, drains, handler, methods, shutdown };
+    }
+
+    it.each([
+        ["tries the queue at both opening deadlines under a summarizer model", SUMMARIZER, 1],
+        ["asks the daemon nothing without a summarizer model", undefined, 0],
+        [
+            "asks the daemon nothing with capture off",
+            { ...SUMMARIZER, memory: { auto_capture: false } },
+            0,
+        ],
+    ] as const)("behind a session's opening %s", async (_name, userConfig, drained) => {
+        const { call, drains, handler, methods, shutdown } = await openingRuntime(userConfig);
+        const ctx = {
+            ...captureContext({ model: { provider: "openai", id: "test" } }),
+            mode: "tui",
+        };
+        jest.useFakeTimers();
+        try {
+            await handler("session_start")({ reason: "startup" }, ctx);
+            await advanceCapture(249);
+            expect(methods).toEqual([]);
+            await advanceCapture(1);
+            expect(drains()).toBe(drained);
+            await advanceCapture(2_249);
+            expect(drains()).toBe(drained);
+            await advanceCapture(1);
+            expect(drains()).toBe(drained * 2);
+            expect(methods).toHaveLength(drained * 2);
+        } finally {
+            jest.useRealTimers();
+            try {
+                await shutdown({ reason: "quit" }, ctx);
+            } finally {
+                call.mockRestore();
+            }
+        }
+    });
+
+    it.each([
+        "tui",
+        "rpc",
+        "print",
+        "json",
+    ] as const)("only opens the capture queue before a turn in interactive modes: %s", async (mode) => {
+        const { call, drains, handler, shutdown } = await openingRuntime(SUMMARIZER);
+        const ctx = {
+            ...captureContext({ model: { provider: "openai", id: "test" } }),
+            mode,
+        };
+        const opens = mode === "tui" || mode === "rpc";
+        jest.useFakeTimers();
+        try {
+            await handler("session_start")({ reason: "startup" }, ctx);
+            jest.advanceTimersByTime(400);
+            await __test.settleMemoryCapture();
+            expect(drains()).toBe(opens ? 1 : 0);
+            jest.advanceTimersByTime(2_500);
+            await __test.settleMemoryCapture();
+            expect(drains()).toBe(opens ? 2 : 0);
+
+            // A real turn can still drain the queue in a one-shot run.
+            await handler("before_agent_start")({ systemPromptOptions: {} }, ctx);
+            await __test.settleMemoryCapture();
+            expect(drains()).toBe(opens ? 3 : 1);
+        } finally {
+            jest.useRealTimers();
+            try {
+                await shutdown({ reason: "quit" }, ctx);
+            } finally {
+                call.mockRestore();
+            }
+        }
+    });
+
+    it("reads and submits the prior session's batch only once its retry delay is over", async () => {
+        // This is the daemon's two-second retry boundary, independent of Pi's poll times.
+        const retryAt = 2_000;
+        const lease = "a".repeat(32);
+        const source = "source-from-earlier-session";
+        const model = {
+            provider: "provider",
+            id: "summarizer",
+            api: "fixture",
+            maxTokens: 100,
+            contextWindow: 1_000,
+        };
+        const modelRef = `${model.provider}/${model.id}`;
+        const output = JSON.stringify({
+            version: 1,
+            decisions: [{ message_id: source, memories: [] }],
+        });
+        const claims: [number, string][] = [];
+        const submissions: unknown[] = [];
+        const read: string[] = [];
+        let elapsed = 0;
+        const { call, handler, shutdown } = await openingRuntime(SUMMARIZER, (input) => {
+            if (input.method === "memory.capture.submit") {
+                submissions.push(input.body);
+                return { state: "processed" };
+            }
+            if (input.method !== "memory.capture.next")
+                throw new Error(`unexpected ${input.method}`);
+            const state = submissions.length > 0 ? "ready" : elapsed < retryAt ? "pending" : "work";
+            claims.push([elapsed, state]);
+            return state === "work"
+                ? {
+                      state,
+                      lease,
+                      model: modelRef,
+                      system: "Read older queued text.",
+                      prompt: source,
+                      max_output_tokens: 100,
+                      max_output_bytes: 512,
+                      max_duration_ms: 1_000,
+                  }
+                : { state };
+        });
+        const ctx = {
+            ...captureContext({ model }),
+            mode: "tui",
+            modelRegistry: {
+                find: () => undefined,
+                getApiKeyAndHeaders: async () => ({ ok: true }),
+                streamSimple: (_model: unknown, context: { messages: { content: string }[] }) => {
+                    read.push(context.messages[0]?.content ?? "");
+                    return {
+                        async *[Symbol.asyncIterator]() {
+                            yield { type: "text_delta", delta: output };
+                        },
+                        result: async () => ({
+                            provider: model.provider,
+                            model: model.id,
+                            stopReason: "stop",
+                        }),
+                    };
+                },
+            },
+        };
+        const advanceTo = async (at: number) => {
+            const delay = at - elapsed;
+            elapsed = at;
+            await advanceCapture(delay);
+        };
+        jest.useFakeTimers();
+        try {
+            await handler("session_start")({ reason: "new" }, ctx);
+            await advanceTo(249);
+            expect(claims).toEqual([]);
+            await advanceTo(250);
+            expect(claims).toEqual([[250, "pending"]]);
+            await advanceTo(retryAt - 1);
+            expect(claims).toEqual([[250, "pending"]]);
+            expect(read).toEqual([]);
+            expect(submissions).toEqual([]);
+            await advanceTo(2_500);
+            expect(claims).toEqual([
+                [250, "pending"],
+                [2_500, "work"],
+                [2_500, "ready"],
+            ]);
+            expect(read).toEqual([source]);
+            expect(submissions).toEqual([
+                expect.objectContaining({ lease, model: modelRef, output }),
+            ]);
+        } finally {
+            jest.useRealTimers();
+            try {
+                await shutdown({ reason: "quit" }, ctx);
+            } finally {
+                call.mockRestore();
+            }
+        }
+    });
+
+    it.each([
+        ["the first prompt drains in place of the opening", "prompt", 1],
+        ["a session that ended is drained no more", "shutdown", 0],
+        ["a session that is left is drained no more", "switch", 0],
+        [
+            "a switch that another extension cancels leaves the next prompt its drain",
+            "cancelled",
+            1,
+        ],
+    ] as const)("%s", async (_name, next, drained) => {
+        const { call, drains, handler, shutdown } = await openingRuntime(SUMMARIZER);
+        const ctx = captureContext({ model: { provider: "openai", id: "test" } });
+        try {
+            await handler("session_start")({ reason: "startup" }, ctx);
+            if (next === "switch" || next === "cancelled")
+                await handler("session_before_switch")({ reason: "resume" }, ctx);
+            if (next === "prompt" || next === "cancelled")
+                await handler("before_agent_start")({ systemPromptOptions: {} }, ctx);
+            if (next === "shutdown") await shutdown({ reason: "quit" }, ctx);
+            await behindBothDrains();
+            await __test.settleMemoryCapture();
+            expect(drains()).toBe(drained);
+            if (next !== "shutdown") await shutdown({ reason: "quit" }, ctx);
+        } finally {
+            call.mockRestore();
+        }
+    });
+
+    /** Puts `answer` in place of the daemon below the module transport, whose lanes are the real ones. */
+    function daemonBelowTransport(answer: (body: { method: string }) => Promise<unknown>) {
+        const client = {
+            isClosed: false,
+            closeRoute: async () => {},
+            request: (_route: unknown, body: { method: string }) => answer(body),
+        };
+        const transport = HostModuleTransport.prototype as unknown as {
+            ensureRoute(sessionId: string, projectRoot: string): Promise<unknown>;
+        };
+        return spyOn(transport, "ensureRoute").mockImplementation(async function (
+            this: { client: unknown; connectionGeneration: number },
+            sessionId: string,
+            projectRoot: string,
+        ) {
+            this.client = client;
+            return {
+                client,
+                route: { channel: 7, epoch: 1 },
+                routeKey: `${sessionId}\0${projectRoot}`,
+                projectRoot,
+                generation: this.connectionGeneration,
+            };
+        });
+    }
+
+    it.each([
+        ["an answer of the opening's reading", { state: "work", lease: "a".repeat(32) }],
+        ["the opening's claim", undefined],
+    ] as const)("sends the first prompt's pass while the daemon holds %s", async (_name, claimed) => {
+        const held = Promise.withResolvers<unknown>();
+        const sent: string[] = [];
+        const route = daemonBelowTransport(async ({ method }) => {
+            sent.push(method);
+            if (method === "transform.boundary") return { anchors: [] };
+            if (method === "transform") throw new Error("no reply");
+            if (method === "memory.capture") return { state: "accepted" };
+            // A claim that brings no readable work is handed back at once, by the call that this daemon holds.
+            return method === "memory.capture.next" && claimed ? claimed : await held.promise;
+        });
+        const { registrations, shutdown } = await registeredHandlers(SUMMARIZER);
+        const branch = [userEntry("asked", "Use port 4321.")];
+        const ctx = captureContext({ model: { provider: "openai", id: "test" }, branch });
+        try {
+            Object.assign(ctx.sessionManager, { buildSessionProjection: () => ({ messages: [] }) });
+            Object.assign(ctx, { getSystemPrompt: () => "" });
+            await handlerOf(registrations, "session_start")({ reason: "startup" }, ctx);
+            await behindTheFirstDrain();
+            const waiting = claimed
+                ? ["memory.capture.next", "memory.capture.submit"]
+                : ["memory.capture.next"];
+            expect(sent).toEqual(waiting);
+            await handlerOf(registrations, "before_agent_start")({ systemPromptOptions: {} }, ctx);
+            const messages = branch.map(({ message }) => structuredClone(message));
+            await handlerOf(registrations, "context")({ type: "context", messages }, ctx);
+            expect(sent.slice(waiting.length, waiting.length + 2)).toEqual([
+                "transform.boundary",
+                "transform",
+            ]);
+        } finally {
+            held.resolve({ state: "ready" });
+            await shutdown({ reason: "quit" }, ctx);
+            route.mockRestore();
         }
     });
 
@@ -5205,6 +5505,128 @@ describe("Pi daemon transport across runtime teardown", () => {
         } finally {
             call.mockRestore();
             end.mockRestore();
+        }
+    });
+
+    const CLASSIFIER = "typesafe/jev-latest";
+
+    /** The work that the daemon answers a claim of `method` with. */
+    const claimedWork = (method: string) =>
+        method === "memory.capture.next"
+            ? {
+                  state: "work",
+                  lease: "a".repeat(32),
+                  model: "openai/test",
+                  system: "Extract facts.",
+                  prompt: "A fact.",
+                  max_output_tokens: 8192,
+                  max_output_bytes: 131072,
+                  max_duration_ms: 90000,
+              }
+            : {
+                  state: "work",
+                  lease: "a".repeat(32),
+                  classifier: CLASSIFIER,
+                  request: JSON.stringify({ state: {}, questions: {} }),
+                  max_duration_ms: 10_000,
+              };
+
+    /**
+     * A session that opened over a branch which no checkpoint stored yet. The daemon holds what it answers to the
+     * first `claim` and to a checkpoint, and has no other work. `models` counts how often a model was asked for.
+     */
+    async function endingRuntime(claim: "memory.capture.next" | "memory.review.classify.next") {
+        const claimed = Promise.withResolvers<unknown>();
+        const checkpointed = Promise.withResolvers<unknown>();
+        const calls: { method: string; error?: unknown }[] = [];
+        const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(
+            async (input) => {
+                const { error } = input.body as { error?: unknown };
+                calls.push({ method: input.method, ...(error === undefined ? {} : { error }) });
+                const first = calls.filter(({ method }) => method === claim).length === 1;
+                if (input.method === claim && first) return await claimed.promise;
+                if (input.method === "memory.capture") return await checkpointed.promise;
+                return { state: "ready" };
+            },
+        );
+        const end = spyOn(HostModuleTransport.prototype, "end").mockImplementation(() => {
+            calls.push({ method: "end" });
+        });
+        const { registrations, shutdown } = await registeredHandlers({
+            ...SUMMARIZER,
+            memory_reviewer: { enabled: true, classifier: CLASSIFIER, review: "memory" },
+        });
+        const models = mock(() => undefined);
+        const ctx = {
+            ...captureContext({ model: { provider: "openai", id: "test" } }),
+            modelRegistry: {
+                find: models,
+                getModelOfType: () => ({}),
+                hasConfiguredAuth: () => true,
+                classify: async () => {
+                    models();
+                    return { stopReason: "stop", answers: {} };
+                },
+            },
+        };
+        return {
+            calls,
+            claimed,
+            checkpointed,
+            ctx,
+            models,
+            handler: (event: string) => handlerOf(registrations, event),
+            shutdown,
+            restore: () => {
+                call.mockRestore();
+                end.mockRestore();
+            },
+        };
+    }
+
+    it.each([
+        ["memory.capture.next", "memory.capture.submit"],
+        ["memory.review.classify.next", "memory.review.classify.submit"],
+    ] as const)("starts no model call for a claim that is answered while Pi closes: %s", async (claim, handsBack) => {
+        const runtime = await endingRuntime(claim);
+        const { calls, claimed, checkpointed, ctx, models, handler, shutdown } = runtime;
+        try {
+            await handler("session_start")({ reason: "startup" }, ctx);
+            await behindTheFirstDrain();
+            expect(calls).toContainEqual({ method: claim });
+            models.mockClear();
+            const closing = shutdown({ reason: "quit" }, ctx);
+            await Bun.sleep(5);
+            expect(calls.at(-1)).toEqual({ method: "memory.capture" });
+            claimed.resolve(claimedWork(claim));
+            await Bun.sleep(5);
+            expect(models).not.toHaveBeenCalled();
+            expect(calls.at(-1)).toEqual({ method: handsBack, error: "cancelled" });
+            checkpointed.resolve({ state: "accepted" });
+            await closing;
+            expect(calls.at(-1)).toEqual({ method: "end" });
+            expect(calls.filter(({ method }) => method === "end")).toHaveLength(1);
+        } finally {
+            runtime.restore();
+        }
+    });
+
+    it("claims nothing for a run whose checkpoint is answered while Pi closes", async () => {
+        const runtime = await endingRuntime("memory.capture.next");
+        const { calls, claimed, checkpointed, ctx, handler, shutdown } = runtime;
+        claimed.resolve({ state: "ready" });
+        try {
+            // The run ends ahead of the opening's first claim, so the project has no drain yet.
+            const ended = handler("agent_end")({}, ctx);
+            await Bun.sleep(5);
+            const closing = shutdown({ reason: "quit" }, ctx);
+            await Bun.sleep(5);
+            checkpointed.resolve({ state: "accepted" });
+            await Promise.all([ended, closing]);
+            await __test.settleMemoryCapture();
+            expect(calls.map(({ method }) => method)).not.toContain("memory.capture.next");
+        } finally {
+            runtime.restore();
         }
     });
 

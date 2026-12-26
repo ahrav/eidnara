@@ -1017,6 +1017,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     info("registered context transform handler");
 
     pi.on("before_agent_start", (event, ctx) => {
+        dropOpeningDrains();
         scheduleMemoryDrainFor(ctx);
         runPromptModes.set(ctx.sessionManager, new WeakRef(event.systemPromptOptions));
     });
@@ -1081,6 +1082,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     pi.on("session_start", async (event, ctx) => {
         // A session that is open answers classifier work from its start, before its first prompt.
         answerReviewClassifierFor(ctx);
+        drainMemoryAfterOpening(ctx);
         if (event.reason !== "fork") return;
         const sessionId = ctx.sessionManager.getSessionId();
         const leaf = ctx.sessionManager.getLeafId();
@@ -1491,6 +1493,8 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         drain: MemoryCaptureDrain;
     }
     const captureByProject = new Map<string, ProjectCapture>();
+    /** Set as this runtime begins to end. From then on nothing claims model work for it. */
+    let isEnding = false;
     /** Project roots whose latest checkpoint the daemon refused; a drain finding no pending
      * work says nothing about those entries, so only an accepted checkpoint clears the status. */
     const unconfirmedCheckpoints = new Set<string>();
@@ -1521,6 +1525,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     }
     /** Model work runs detached from the lifecycle hook that scheduled it. */
     function scheduleMemoryDrain(ctx: ExtensionContext, scope: MemoryCaptureScope): void {
+        if (isEnding) return;
         let capture = captureByProject.get(scope.projectRoot);
         if (!capture) {
             capture = createProjectCapture(ctx);
@@ -1538,10 +1543,45 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         }
         answerReviewClassifierFor(ctx);
     }
+    /**
+     * The first call of a drain blocks the thread for a moment, so it waits until Pi has drawn its
+     * first screen. A session that has just ended handed its batch back, and the daemon gives that
+     * out again a second later, or two where it was handed back before: the second drain is for it.
+     */
+    const DRAINS_AFTER_OPENING_MS = [250, 2_500];
+    const openingDrains: ReturnType<typeof setTimeout>[] = [];
+    function dropOpeningDrains(): void {
+        for (const timer of openingDrains.splice(0)) clearTimeout(timer);
+    }
+    /**
+     * Reads what an earlier session left in the queue while the user types, so that the first request
+     * can carry it. Nothing waits for it, and the drain of the first prompt takes its place. With no
+     * summarizer model no text is read, so the opening then asks nothing and starts no daemon.
+     */
+    function drainMemoryAfterOpening(ctx: ExtensionContext): void {
+        dropOpeningDrains();
+        // Print and JSON runs have no idle opening before the user types a prompt.
+        if (ctx.mode === "print" || ctx.mode === "json") return;
+        const drain = () => {
+            try {
+                if (memoryExtractionNotice(resolveCurrentProjectDeps(ctx).config)) return;
+                const scope = captureScope(ctx);
+                if (scope) scheduleMemoryDrain(ctx, scope);
+            } catch (error) {
+                warn("memory capture drain not scheduled:", error);
+            }
+        };
+        for (const delay of DRAINS_AFTER_OPENING_MS) {
+            const timer = setTimeout(drain, delay);
+            timer.unref?.();
+            openingDrains.push(timer);
+        }
+    }
     // The daemon's per-memory review (`review: memory`, or `apply: propose`) asks the classifier
     // the user tier names; the plugin answers while a session is open and this Pi can call it.
     const reviewClassifier: { latest?: ExtensionContext; pump?: ReviewClassifierPump } = {};
     function answerReviewClassifierFor(ctx: ExtensionContext): void {
+        if (isEnding) return;
         try {
             const sessionId = ctx.sessionManager.getSessionId();
             const deps = resolveCurrentProjectDeps(ctx);
@@ -1703,7 +1743,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         if (compactionOff || !sessionId || evicting.has(sessionId)) return;
         const due = () =>
             isCompactionEnabled(resolveCurrentProjectDeps(ctx).config) &&
-            piTransform.eviction(sessionId, ctx.sessionManager, 0) !== undefined;
+            piTransform.eviction(sessionId, ctx.sessionManager, 0, "unasked") !== undefined;
         if (!due()) return;
         const refused = refusals.get(sessionId);
         if (refused && refused.skip > 0) {
@@ -1803,6 +1843,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                           sessionId,
                           ctx.sessionManager,
                           typeof tokens === "number" ? tokens : 0,
+                          reason === "overflow" ? "overflow" : "asked",
                       )
                     : undefined,
         });
@@ -1906,17 +1947,22 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
 
     // `/reload` tears down extensions and re-runs the default export.
     pi.on("session_shutdown", async (event, ctx) => {
+        isEnding = true;
+        dropOpeningDrains();
+        // Closing cancels the model work in flight and hands its lease back. It comes ahead of the
+        // waits below, so that a claim which is answered during one of them starts no model call.
+        const closed = Promise.all([
+            ...[...captureByProject.values()].map(({ drain }) => drain.close()),
+            reviewClassifier.pump?.close(),
+        ]);
         for (const timer of compactNotices.values()) clearTimeout(timer);
         compactNotices.clear();
         unusedInstructions.clear();
-        // The transport disconnects below, so no drain starts here.
         // The checkpoint awaits the session's early offer; the runtime's typed input ends here.
         await checkpointMemory(ctx);
         typingBySession.clear();
-        // Closing cancels the batch in flight and releases its lease on the still-connected
-        // transport; the disconnect below waits for that, so nothing redials afterwards.
-        await Promise.all([...captureByProject.values()].map((capture) => capture.drain.close()));
-        await reviewClassifier.pump?.close();
+        // The disconnect below waits until each lease is handed back, so nothing redials afterwards.
+        await closed;
         // Long-lived Pi processes can reinitialize the extension after `session_shutdown`, so the handler clears per-session state.
         try {
             const sessionId = sessionIdFromContext(ctx);
@@ -1943,6 +1989,9 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
 
     // Each session swap releases the outgoing session's prompt state and daemon routes, or the process retains them for its lifetime.
     pi.on("session_before_switch", async (_event, ctx) => {
+        // A timer that fires behind this would open the route of the session again. Where another
+        // extension cancels the switch, the session's next prompt claims.
+        dropOpeningDrains();
         try {
             const outgoingSessionId = sessionIdFromContext(ctx);
             if (outgoingSessionId) {
