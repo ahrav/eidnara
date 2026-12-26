@@ -2748,7 +2748,7 @@ fn legacy_detections(metadata: &[u8]) -> Option<Vec<serde_json::Value>> {
 /// Rewrites any candidate metadata still carrying the parent build's digest, which is an offline verifier for the redacted payload.
 ///
 /// `candidates` is bounded only by retention, so the rewrite runs in committed
-/// batches rather than loading the table into one transaction. `secure_delete`
+/// batches rather than loading the table into one transaction. The writer's `secure_delete`
 /// zeroes the freed pages and the WAL is truncated afterwards, which shrinks the
 /// residue but does not by itself prove the old bytes are unrecoverable.
 /// Rewrites pre-redaction candidate verifier metadata in bounded batches. Each
@@ -2760,11 +2760,6 @@ pub(super) fn strip_legacy_candidate_verifiers(
     lease_epoch: u64,
 ) -> Result<usize, KernelError> {
     const BATCH: usize = 256;
-    let restore_secure_delete: i64 = conn
-        .query_row("PRAGMA secure_delete", [], |row| row.get(0))
-        .map_err(map_sqlite)?;
-    conn.pragma_update(None, "secure_delete", "ON")
-        .map_err(map_sqlite)?;
     let mut rewritten = 0;
     loop {
         let tx = conn
@@ -2806,16 +2801,6 @@ pub(super) fn strip_legacy_candidate_verifiers(
         conn.pragma_update(None, "wal_checkpoint", "TRUNCATE")
             .map_err(map_sqlite)?;
     }
-    conn.pragma_update(
-        None,
-        "secure_delete",
-        if restore_secure_delete == 0 {
-            "OFF"
-        } else {
-            "ON"
-        },
-    )
-    .map_err(map_sqlite)?;
     Ok(rewritten)
 }
 
