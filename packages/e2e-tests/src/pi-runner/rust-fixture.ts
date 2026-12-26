@@ -389,3 +389,20 @@ export function untagged(text: string): string {
 export function segmentRanges(m0: string): string[] {
     return [...m0.matchAll(/^## (\d+-\d+) ·/gm)].map((match) => match[1] as string);
 }
+
+/**
+ * Gives the last compaction in the entries of a Pi session the text that builds up to 26 December 2026 wrote: the history
+ * as it was last written anew, without the summaries that came since. Returns what is left out.
+ */
+export function compactAsEarlierBuild(entries: Json[]): string {
+    const compaction = entries.filter(({ type }) => type === "compaction").at(-1);
+    const [history = "", since, ...others] = String(compaction?.summary).split(
+        "\n\n<session-history-since>\n",
+    );
+    if (!compaction || since === undefined || others.length > 0)
+        throw new Error("Pi's last compaction has no summaries behind the history");
+    const digest = createHash("sha256").update(history).digest("hex");
+    compaction.summary = history;
+    compaction.details = { ...(compaction.details as Json), eidnaraSummarySha256: digest };
+    return since;
+}

@@ -103,7 +103,7 @@ References consulted and why:
 
 Every record is labelled individually. The shared evidence for
 `default-production` on the route is one fact: the method match at
-`crates/daemon/src/lib.rs:15383` dispatches `"kernel.commit"` to
+`crates/daemon/src/lib.rs:15416` dispatches `"kernel.commit"` to
 `handle_kernel_commit` with no `#[cfg]` attribute, in a default build with
 no configuration. The TypeScript command is registered in both harnesses:
 `packages/pi-plugin/src/index.ts:777` and
@@ -142,7 +142,7 @@ preconditions, never the violation.
 ### disposition-admission-copies-the-subjects-prior-classes
 
 Type: safety
-Reachability: default-production - `lib.rs:15043` dispatch; the five
+Reachability: default-production - `lib.rs:15416` dispatch; the five
 `DispositionEvent` variants parse from any plugin `kernel.commit` body.
 Status: active
 Exercised: partial - route tests land all five events under
@@ -202,7 +202,7 @@ Open questions:
 ### disposition-never-raises-maturity-and-withdraws-effective-support
 
 Type: safety
-Reachability: default-production - `lib.rs:15043`; every disposition event
+Reachability: default-production - `lib.rs:15416`; every disposition event
 reaches `evaluate_admission` through `record_admission`
 (`admission.rs:1090-1095`).
 Status: active
@@ -252,7 +252,7 @@ Open questions:
 ### disposition-approval-requirement-follows-the-restrictiveness-order
 
 Type: safety
-Reachability: default-production - `lib.rs:15043`; `approval_object_id` is
+Reachability: default-production - `lib.rs:15416`; `approval_object_id` is
 an optional request field (`commit.rs:156-160`).
 Status: active
 Exercised: partial - route tests cover Active to each of the five
@@ -303,7 +303,7 @@ Open questions:
 ### disposition-operation-carries-no-evidence-and-refuses-unknown-fields
 
 Type: safety
-Reachability: default-production - `lib.rs:15043`; strict parsing applies
+Reachability: default-production - `lib.rs:15416`; strict parsing applies
 to every body after envelope keys are stripped (`mod.rs:487-500`).
 Status: invalidated
 Exercised: not yet - the record was invalidated by PR A before a test
@@ -509,7 +509,7 @@ Open questions:
 ### disposition-subject-is-a-live-admitted-decision-in-the-bound-project
 
 Type: safety
-Reachability: default-production - `lib.rs:15043`; `disposition_request`
+Reachability: default-production - `lib.rs:15416`; `disposition_request`
 runs for every disposition in both preview and commit.
 Status: active
 Exercised: partial - route tests cover retired (`not_found`), unadmitted
@@ -594,7 +594,7 @@ Reachability: default-production - every `kernel.commit` carries an intent
 event SEP objectId`, followed at the PR A tip by the evidence flags
 (`memoryMarkOperationId`, `memory-mark-command.ts:252-263`), and both
 command callers pass it in (in the current tree `command-handler.ts:534`,
-`pi-plugin/src/commands/eidnara-memory-mark.ts:123`). A user's command given again
+`pi-plugin/src/commands/eidnara-memory-mark.ts:131`). A user's command given again
 under a recorded identity is judged anew under a fresh one
 (`memory-mark-command.ts:342-353`), so replay serves the client's reissue, the
 model's tool, and a user's line whose first commit has an unknown outcome.
@@ -896,7 +896,7 @@ Open questions:
 Type: safety
 Reachability: default-production - every `kernel.commit` body carries an
 intent (`IntentRequest`, `crates/daemon/src/kernel_routes/project.rs:138-146`)
-and a `source_kind` (`CommitRequest`, `commit.rs:109-128`); `lib.rs:15043`
+and a `source_kind` (`CommitRequest`, `commit.rs:109-128`); `lib.rs:15416`
 dispatches the route. Portfolio gap G1.
 Status: active
 Exercised: partial - PR A's `kernel_routes.rs:5781` sends `actor`
@@ -920,7 +920,7 @@ whatever `B.harness` is; the dispute reason's `reporter_taint` is a
 function of `(source_kind, asserted_taint_class)` alone
 (`commit.rs:1332-1346`); the request's `session_id` equals the channel's
 bound session or the request is refused `session_mismatch` before parsing
-(`management_binding`, `crates/daemon/src/lib.rs:6918-6953`). Holds on
+(`crates/daemon/src/lib.rs#management_binding`). Holds on
 every request, so `always`.
 Fault/timing angle: none in time; the fault is a client that claims
 another surface.

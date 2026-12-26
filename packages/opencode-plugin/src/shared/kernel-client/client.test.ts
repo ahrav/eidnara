@@ -1,6 +1,7 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import { ConnectionFileError } from "../host-client/connection-file";
 import { HostCallError } from "../host-client/errors";
+import * as logger from "../logger";
 import {
     ConnectionIdentityChangedError,
     type DecisionSpecInput,
@@ -502,6 +503,25 @@ describe("KernelClient transport mapping", () => {
             const transport = new FakeTransport().queue(error);
             const result = await client(transport).read({ surface: "auto_inject" });
             expect(result.state).toEqual({ kind: "invalid", reason: "internal" });
+        }
+    });
+
+    test("the log line of an internal fault shows the daemon's answer with its secrets masked", async () => {
+        const made = ["made", "up", "value"].join("-");
+        const assignment = ["password", "=", made].join("");
+        const warn = spyOn(logger.sessionLog, "warn").mockImplementation(() => {});
+        try {
+            const transport = new FakeTransport().queue(
+                new HostCallError("terminal", `refused, ${assignment}`, "bad_request"),
+            );
+            await client(transport).read({ surface: "auto_inject" });
+            expect(warn.mock.calls.length).toBe(1);
+            const [session, line] = warn.mock.calls[0];
+            expect(session).toBe(SESSION);
+            expect(line).toContain("(terminal/bad_request): refused, ");
+            expect(line).not.toContain(made);
+        } finally {
+            warn.mockRestore();
         }
     });
 

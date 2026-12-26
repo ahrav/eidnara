@@ -5144,8 +5144,7 @@ conjunction or an ordering that is correct today for a reason stated in a
 *different* file: `instance.rs:717-718` sets the parent directory to `0700` when
 needed, and neither file states that dependency. And in both records the
 untested residue is the clause a reader would most expect to be load-bearing: the
-pre-chmod window in one, the mode and owner clauses of the occupant gate in the
-other.
+pre-chmod window in one, the owner clause of the occupant gate in the other.
 
 ### setup-a-the-setup-socket-is-never-connectable-outside-the-owning-uid
 
@@ -5192,39 +5191,45 @@ Open questions:
 ### setup-a-a-hostile-occupant-of-the-socket-path-fails-closed
 
 Type: safety
-Reachability: default-production - the setup-socket bind runs once per `run` at publication (`bind_owner_only`, `setup_socket.rs:28-48`, classifies the occupant with `symlink_metadata` at `:29` before binding at `:45`; re-verified), on every incarnation and for every data directory the embedder passes.
+Reachability: default-production - the setup-socket bind runs once per `run` at publication, on every incarnation and for every data directory the embedder passes. `crates/host-runtime/src/setup_socket.rs#bind_owner_only` classifies the occupant with `symlink_metadata` at `setup_socket.rs:33` before binding at `:48`.
 Status: active
-Exercised: partial - one of four failing occupant shapes is tested.
-Guarantee: `bind_owner_only` refuses every pre-existing occupant that is not a
-socket owned by the effective uid at exactly mode `0600`, refuses without
-following links, and never removes an occupant it refused.
+Exercised: partial - of the refused shapes a regular file alone is tested, and the
+replacement of the caller's own socket at a loose mode.
+Guarantee: `bind_owner_only` refuses an occupant that is not a socket owned by the
+effective uid, inspects it without following links, and does not remove an occupant
+it refused. It replaces a socket owned by the effective uid, whatever its mode.
 Check: `always` - for each of a dangling symlink, a symlink to a live socket, a
-socket at mode `0666`, a socket owned by another uid, a directory, and a FIFO,
-assert `io::ErrorKind::PermissionDenied` and assert the occupant is still present
-afterwards. `always` because it is a per-call invariant over adversary-chosen
-filesystem state. This is the same shape as Part 1's
+socket owned by another uid, a directory, and a FIFO, assert
+`io::ErrorKind::PermissionDenied` and assert the occupant is still present
+afterwards. As the positive control, assert that a socket of the effective uid at
+mode `0666` is replaced by one at `0600`. `always` because it is a per-call
+invariant over adversary-chosen filesystem state. This is the same shape as Part 1's
 `runtime-directory-authentication-is-a-precondition-not-a-container`, whose
-finding was that the conjunction is never negative-tested.
-Fault/timing angle: two windows. `symlink_metadata` at `setup_socket.rs:28` to
-`remove_file` at `:39`, and `remove_file` at `:39` to `bind` at `:44`. The second
-lets a same-uid attacker take the name and force `EADDRINUSE`; the outcome is a
-failed start with no connection file published, so it is a denial primitive and
-not an impersonation.
+finding was that the conjunction is never negative-tested. The old mode is no part
+of the decision: a crash between `bind` and the chmod leaves the host's own socket
+at a loose mode, and the host unlinks it without connecting to it.
+Fault/timing angle: two windows. `symlink_metadata` at `setup_socket.rs:33` to
+`remove_file` at `:43`, and `remove_file` at `:43` to `bind` at `:48`. The verdict
+is on the entry that was inspected, so in the first a same-uid process can exchange
+it before the unlink. The second lets a same-uid attacker take the name and force
+`EADDRINUSE`; the outcome is a failed start with no connection file published, so
+it is a denial primitive and not an impersonation.
 Required faults and enabling state: filesystem state planted at the socket path
-before the host starts. Four of the six shapes are constructible unprivileged in
-a temporary directory. The wrong-owner case needs a second uid.
-Confidence: high - [evidence](evidence/setup-a-a-hostile-occupant-of-the-socket-path-fails-closed.md). Verified: `symlink_metadata` and not `metadata`, so a symlink is classified as a
-symlink and fails the `is_socket()` clause (`setup_socket.rs:28-32`); the three
-clauses are one conjunction at `:30-32`; the refusal at `:33-38` precedes the
-unlink at `:39`.
-Existing check: `setup_socket.rs:493-501`
-`insecure_stale_occupant_is_not_replaced` covers the regular-file case and does
-assert the occupant survives. Symlink, wrong mode, wrong owner, directory and
-FIFO are untested. Status unaudited.
-Impact: a mode or owner clause that silently stopped being evaluated would let
-the host adopt and then unlink an attacker-planted object, or bind over a live
-socket. The conjunction is exactly the shape that passes for the wrong reason
-when one clause is dropped.
+before the host starts. Four of the five refused shapes and the positive control are
+constructible unprivileged in a temporary directory. The wrong-owner case needs a
+second uid.
+Confidence: high - [evidence](evidence/setup-a-a-hostile-occupant-of-the-socket-path-fails-closed.md), which quotes an older form with a third clause and says so. Verified: `symlink_metadata` and not `metadata`, so a symlink is classified as a
+symlink and fails the `is_socket()` clause (`setup_socket.rs:33-35`); the two
+clauses are one conjunction at `:35-36`; the refusal at `:37-42` precedes the
+unlink at `:43`.
+Existing check: `crates/host-runtime/src/setup_socket.rs#insecure_stale_occupant_is_not_replaced`
+covers the regular-file case and does assert the occupant survives.
+`crates/host-runtime/src/setup_socket.rs#own_stale_socket_with_loose_mode_is_replaced`
+covers the replacement of a socket at `0755` and the new socket's `0600`. Symlink,
+wrong owner, directory and FIFO are untested. Status unaudited.
+Impact: a type or owner clause that silently stopped being evaluated would let the
+host unlink an object that is not its own stale socket. The conjunction is exactly
+the shape that passes for the wrong reason when one clause is dropped.
 Open questions:
 
 - The stale-socket branch removes and rebinds. Is there a case where the occupant

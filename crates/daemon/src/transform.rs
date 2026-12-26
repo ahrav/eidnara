@@ -24,7 +24,7 @@ use crate::injection::{
     InjectionOutcome, advance_injection_from_meta, capture_todo_state_on_bust,
     injection_pending_after_capture, is_synthetic_todo_id,
 };
-use crate::m0_compose::{compose_m0, trim_user_profile_to_budget};
+use crate::m0_compose::{compose_m0, scannable_m0, trim_user_profile_to_budget};
 use crate::m1_compose::{
     M1RevisionReadTimings, M1RevisionSignal, claim_and_render_notes, compose_m1,
     m1_revision_signal_timed,
@@ -43,6 +43,7 @@ use crate::selection::{
     PassClass, SelItem, SelKind, SelMessageRole, SelectionConfig, SelectionContext,
     SelectionOutcome, filter_reasoning_ineligible_decisions, select_reductions_with_outcome,
 };
+use crate::served_text::{self, is_known_clean, note_clean};
 use crate::tail_hygiene::{
     BaselineParts, CHANNEL1_FLOOR_TOKENS, CHANNEL1_MIN_TOKENS, CHANNEL2_FLOOR_TOKENS,
     CHANNEL2_SEVERITY_THRESHOLD, HygieneBand, effective_tail_hygiene, hygiene_band,
@@ -50,6 +51,7 @@ use crate::tail_hygiene::{
 };
 use crate::wire;
 use cache_stability::{CoreState, FrozenUnit, PassInput};
+use context_core::redaction::without_redaction_tokens;
 use context_core::{ClassifierInput, PassPlan, PersistedShape, classify};
 use memory_store::{
     BlockIdentity, BlockIdentityBasis, BlockIdentityDelta, Channel1AppendRow, CoveredSystemMessage,
@@ -2957,22 +2959,41 @@ pub(crate) fn window_projection(request: &TransformRequest) -> wire::MessageProj
     }
 }
 
-/// A segment end the host evicted. An empty id or a bare mid is a publisher-vocabulary error,
-/// which the fold reports instead of recovering from.
-fn names_evicted_block(id: &str, live: &[&FlatBlock]) -> bool {
-    wire::split_block_id(id).is_some() && !live.iter().any(|block| block.id() == id)
+/// Whether the window holds the block `id` that a fold ends on, or the message of it. The coverage of a window goes by
+/// that message ([`crate::window_coverage::resolve`]). An edit can take the block out of the message, which the fold covers
+/// by its number then as before. A fold that asked for the block would never find its end again.
+fn holds_fold_end(req: &TransformIngress<'_>, live: &[&FlatBlock], id: &str) -> bool {
+    let holds_message = |mid: &str| {
+        req.projection
+            .live_messages()
+            .any(|message| message.mid == mid)
+    };
+    live.iter().any(|block| block.id() == id)
+        || wire::split_block_id(id).is_some_and(|(mid, _)| holds_message(mid))
 }
 
-/// The sequence of the newest stored history segment whose end block is live, or `-1` when no
-/// segment ends on a live block.
+/// A segment end the host evicted. An empty id or a bare mid is a publisher-vocabulary error,
+/// which the fold reports instead of recovering from.
+fn names_evicted_end(req: &TransformIngress<'_>, live: &[&FlatBlock], id: &str) -> bool {
+    wire::split_block_id(id).is_some() && !holds_fold_end(req, live, id)
+}
+
+/// The sequence of the newest stored history segment whose end the window holds, or `-1` when it
+/// holds none.
 fn newest_live_segment_sequence(
     store: &MemoryStore,
-    session_id: &str,
+    req: &TransformIngress<'_>,
     live: &[&FlatBlock],
 ) -> Result<i64, TransformError> {
     let live_ids: HashSet<&str> = live.iter().map(|block| block.id()).collect();
+    let messages = req.projection.live_messages();
+    let mids: HashSet<&str> = messages.map(|message| message.mid.as_str()).collect();
+    let is_held = |end: &str| {
+        live_ids.contains(end)
+            || wire::split_block_id(end).is_some_and(|(mid, _)| mids.contains(mid))
+    };
     Ok(store
-        .newest_history_segment_ending_on(session_id, |end| live_ids.contains(end))?
+        .newest_history_segment_ending_on(&req.session_id, is_held)?
         .unwrap_or(-1))
 }
 
@@ -3215,6 +3236,7 @@ struct AdditiveM0Composition {
 
 fn compose_additive_m0(
     store: &MemoryStore,
+    session_id: &str,
     ctx: &ProducerContext<'_>,
     estimate_tokens: impl crate::decay_render::TokenCount + Copy,
 ) -> Result<AdditiveM0Composition, TransformError> {
@@ -3251,7 +3273,9 @@ fn compose_additive_m0(
         m0_bytes.push_str("\n\n");
         m0_bytes.push_str(&project_memory);
     }
-    Ok(AdditiveM0Composition { m0_bytes })
+    Ok(AdditiveM0Composition {
+        m0_bytes: scannable_m0(m0_bytes, &docs.rendered_block, session_id),
+    })
 }
 
 fn apply_additive_only(
@@ -3557,7 +3581,7 @@ fn apply_additive_only(
     let mut note_deliveries = Vec::new();
     match plan {
         PassPlan::Hard | PassPlan::MigrateHard => {
-            let composition = compose_additive_m0(store, ctx, estimate_tokens)?;
+            let composition = compose_additive_m0(store, &req.session_id, ctx, estimate_tokens)?;
             let (note_body, hard_note_deliveries) = claim_and_render_notes(
                 store,
                 ctx.note_project_path,
@@ -3689,7 +3713,7 @@ fn apply_additive_only(
     timings.compose_m0m1 = elapsed_ms(compose_started_at);
 
     let build_started_at = Instant::now();
-    let composed = swap_in_stored_payloads(&mut core, &loaded.core);
+    let composed = swap_in_stored_payloads(&mut core);
     let m0 = core
         .frozen_units
         .iter()
@@ -4171,7 +4195,7 @@ fn apply_once(
     };
     let auto_search_active = !req.is_subagent && req.auto_search_enabled;
     let mut user_hints = if tagging_active || auto_search_active {
-        transform_snapshot.user_hints
+        served_hints(transform_snapshot.user_hints)
     } else {
         Vec::new()
     };
@@ -4184,10 +4208,8 @@ fn apply_once(
 
     // A revert through no anchor reaches this pass only with `lineage_switched`; every other
     // one was reset before the pass ran (spec D10).
-    let boundary_present = !loaded.core.boundary_id.is_empty()
-        && live
-            .iter()
-            .any(|block| block.id() == loaded.core.boundary_id);
+    let boundary_present =
+        !loaded.core.boundary_id.is_empty() && holds_fold_end(req, &live, &loaded.core.boundary_id);
     let boundary_token = if boundary_present {
         loaded.core.boundary_id.clone()
     } else {
@@ -4791,7 +4813,7 @@ fn apply_once(
         && history_segment_seq_changed_since_meta
         && store
             .newest_history_segment(&req.session_id)?
-            .is_some_and(|newest| names_evicted_block(&newest.end_message_id, &live));
+            .is_some_and(|newest| names_evicted_end(req, &live, &newest.end_message_id));
     if evicted_end_fold_due {
         plan = PassPlan::Hard;
     }
@@ -5071,12 +5093,28 @@ fn apply_once(
                     ctx,
                 )?;
 
-                if let Some(stray) = first_uncovered_live_block(
-                    store,
-                    &req.session_id,
-                    &live,
-                    comp.coverage_ordinal,
-                )? {
+                // The fold of a revert keeps nothing behind the declared segment, also where the
+                // newest one ends on a live message: a run can publish behind the segments that are
+                // to go, over messages of the branch that the session went back to.
+                let is_revert = loaded.core.reconcile_pending
+                    && matches!(
+                        coverage.resolved.resolution,
+                        crate::window_coverage::Resolution::Revert { .. }
+                    );
+                let is_recut = comp.coverage_ordinal.is_some()
+                    && (is_revert
+                        || comp.boundary_id.is_empty()
+                        || !holds_fold_end(req, &live, &comp.boundary_id));
+                // The segments that go are not of this window, and an archive leaves the number of a
+                // message without a block out. So a recut asks for gaps in what it has kept.
+                if !is_recut
+                    && let Some(stray) = first_uncovered_live_block(
+                        store,
+                        &req.session_id,
+                        &live,
+                        comp.coverage_ordinal,
+                    )?
+                {
                     return Err(TransformError::CoverageGap(format!(
                         "coverage gap: live item {} (ordinal {}) sits at or below coverage end {:?} \
                      but no history_segment covers it; composing m0 would silently drop it from the tail",
@@ -5088,7 +5126,7 @@ fn apply_once(
 
                 if comp.coverage_ordinal.is_some() {
                     let minted = comp.boundary_id.as_str();
-                    if minted.is_empty() || !live.iter().any(|block| block.id() == minted) {
+                    if is_recut {
                         // A well-formed anchor absent from the window names history the host
                         // evicted, as a Pi compaction does before the first fold renders. The
                         // fold keeps the newest segment whose end message is live and removes
@@ -5097,8 +5135,8 @@ fn apply_once(
                         // pass was answered ahead of this, so here it fails and removes nothing.
                         let evicted_keep_through = (!loaded.core.reconcile_pending
                             && !req.suffix_follows
-                            && names_evicted_block(minted, &live))
-                        .then(|| newest_live_segment_sequence(store, &req.session_id, &live))
+                            && names_evicted_end(req, &live, minted))
+                        .then(|| newest_live_segment_sequence(store, req, &live))
                         .transpose()?;
                         if !req.suffix_follows
                             && (loaded.core.reconcile_pending || evicted_keep_through.is_some())
@@ -5113,6 +5151,20 @@ fn apply_once(
                                     .as_ref()
                                     .map_or(-1, |anchor| anchor.sequence)
                             });
+                            // A gap in what stays fails the fold, so nothing is removed ahead of it.
+                            let kept = store
+                                .history_segment_at_sequence(&req.session_id, keep_through_seq)?;
+                            let kept_end = kept.and_then(|row| u64::try_from(row.end_message).ok());
+                            if let Some(stray) =
+                                first_uncovered_live_block(store, &req.session_id, &live, kept_end)?
+                            {
+                                return Err(TransformError::CoverageGap(format!(
+                                    "coverage gap ahead of the re-cut: live item {} (ordinal {}) is below the end {:?} of what it keeps but uncovered",
+                                    stray.id(),
+                                    stray.ordinal(),
+                                    kept_end
+                                )));
+                            }
                             let outcome = store.truncate_history_segments_for_revert(
                                 &req.session_id,
                                 keep_through_seq,
@@ -5191,9 +5243,7 @@ fn apply_once(
 
                             if comp.coverage_ordinal.is_some() {
                                 let reminted = comp.boundary_id.as_str();
-                                if reminted.is_empty()
-                                    || !live.iter().any(|block| block.id() == reminted)
-                                {
+                                if reminted.is_empty() || !holds_fold_end(req, &live, reminted) {
                                     return Err(TransformError::BoundaryNotPresent(format!(
                                         "re-cut kept history_segments through sequence {keep_through_seq}, \
                                      but the fold still minted absent anchor {reminted:?}; \
@@ -5385,7 +5435,7 @@ fn apply_once(
 
                     if comp.coverage_ordinal.is_some() {
                         let minted = comp.boundary_id.as_str();
-                        if minted.is_empty() || !live.iter().any(|block| block.id() == minted) {
+                        if minted.is_empty() || !holds_fold_end(req, &live, minted) {
                             return Err(TransformError::BoundaryNotPresent(format!(
                                 "fold minted anchor {minted:?} from the folded history_segment's \
                               end_message_id, but no live block carries that id; the anchor \
@@ -5487,7 +5537,7 @@ fn apply_once(
                         )));
                     }
                     if let Some((id, _)) = m1.new_coverage.as_ref()
-                        && (id.is_empty() || !live.iter().any(|block| block.id() == id))
+                        && (id.is_empty() || !holds_fold_end(req, &live, id))
                     {
                         return Err(TransformError::BoundaryNotPresent(format!(
                             "coverage-extending delta advanced the anchor to {id:?}, but no \
@@ -5661,7 +5711,7 @@ fn apply_once(
 
     // From here to the end of the answer the units hold what the commit will store: the hygiene walk
     // measures what is served, and the next pass finds the same text.
-    let composed = swap_in_stored_payloads(&mut core, &loaded.core);
+    let composed = swap_in_stored_payloads(&mut core);
     let hygiene_tag_rows =
         tag_rows_for_hygiene(&projection, &tag_rows, &tag_overlay, !tagging_active);
     let tail_hygiene_started_at = Instant::now();
@@ -5765,10 +5815,9 @@ fn apply_once(
         output_meta.coverage_ordinal = None;
         served_meta = Some(output_meta);
     }
-    // The todo pair is served on the pass that freezes it as the commit will store it, too. The
-    // commit gets the composed one.
-    if meta.synthetic_todo != loaded.meta.synthetic_todo
-        && let Some(pair) = &meta.synthetic_todo
+    // The todo pair is served as this build stores it, too: on the pass that freezes it, and where
+    // an earlier build stored it. The commit gets the composed one.
+    if let Some(pair) = &meta.synthetic_todo
         && let Some(stored) = memory_store::stored_synthetic_todo_pair(pair)
         && stored != *pair
     {
@@ -6621,38 +6670,31 @@ fn scheduler_config(execute_threshold_percentage: f64) -> SchedulerConfig {
     }
 }
 
-/// Gives the units that this pass froze the payloads the commit will store, and returns what they
-/// held. The commit redacts each frozen payload in a copy of its own and every later pass serves
-/// the stored bytes, while the answer of this pass is built from `core` before that copy is made.
+/// Gives the frozen units the payloads that this build gives out, and returns what they held. The commit redacts each
+/// frozen payload in a copy of its own and every later pass serves the stored bytes, while the answer of this pass is
+/// built from `core` before that copy is made. A unit that stood in the store already was redacted by the build that
+/// froze it, whose scanner can have known less, so each unit is asked about on each pass, and one that a scan left as
+/// it is, is scanned once. The scan gives the same bytes each time, so behind an upgrade the text changes once.
 /// [`put_back_payloads`] undoes the swap once the answer is built, so the commit redacts the text
 /// itself and records what it found.
 ///
-/// A payload past the store's bound stays, for the commit refuses it. So does one whose scan fails:
-/// the store keeps a placeholder for all of it, and what stands beside the text that the scanner
-/// could not read, the history in m0 before all, is not to be lost on this pass as well.
-fn swap_in_stored_payloads(core: &mut CoreState, loaded: &CoreState) -> Vec<(String, String)> {
-    // A pass that froze text stepped the version.
-    if core.version == loaded.version {
-        return Vec::new();
-    }
-    let loaded = loaded
-        .frozen_units
-        .iter()
-        .map(|unit| (unit.key.as_str(), unit.frozen_payload.as_str()))
-        .collect::<HashMap<_, _>>();
+/// Where the scan of a payload fails, the store keeps one placeholder for all of it, and this pass serves the same: what
+/// nobody could check goes out on no pass. A payload past the store's bound stays, for the commit refuses it.
+fn swap_in_stored_payloads(core: &mut CoreState) -> Vec<(String, String)> {
     let mut composed = Vec::new();
     for unit in &mut core.frozen_units {
-        if loaded.get(unit.key.as_str()) == Some(&unit.frozen_payload.as_str())
-            || unit.frozen_payload.len() > memory_store::MAX_DURABLE_TEXT_BYTES
+        // The commit scans a payload in one piece, and other texts are scanned in windows, so the two have verdicts of
+        // their own.
+        if unit.frozen_payload.len() > memory_store::MAX_DURABLE_TEXT_BYTES
+            || is_known_clean(&("frozen", unit.frozen_payload.as_str()))
         {
             continue;
         }
-        let Ok(stored) = context_core::redaction::try_redact_durable_text(&unit.frozen_payload)
-        else {
-            continue;
-        };
-        if stored.text != unit.frozen_payload {
-            let payload = std::mem::replace(&mut unit.frozen_payload, stored.text);
+        let stored = context_core::redaction::redact_durable_text(&unit.frozen_payload).text;
+        if stored == unit.frozen_payload {
+            note_clean(&("frozen", unit.frozen_payload.as_str()));
+        } else {
+            let payload = std::mem::replace(&mut unit.frozen_payload, stored);
             composed.push((unit.key.clone(), payload));
         }
     }
@@ -6972,7 +7014,9 @@ fn new_terse_text_compression_units(
                 return None;
             }
             let source = String::from_utf8(row.source_bytes.clone()).ok()?;
-            (!source.is_empty()).then_some((tag_number, block.id.clone(), source))
+            // The setting counts characters. No text has more of them than bytes, so most go by the length above.
+            (!source.is_empty() && utf16_len(&source) >= req.terse_text_compression_min_chars)
+                .then_some((tag_number, block.id.clone(), source))
         })
         .collect::<Vec<_>>();
     candidates.sort_by(|left, right| left.0.cmp(&right.0).then_with(|| left.1.cmp(&right.1)));
@@ -8366,6 +8410,13 @@ fn protected_tail_cutoff_ordinal(
         .unwrap_or(0)
 }
 
+/// The stored hints as this build gives them out: each quotes the history, and the build that wrote it masked what its
+/// own scanner knew. A hint that was cut behind the name of a secret does not show what it was.
+fn served_hints(mut rows: Vec<UserHintRow>) -> Vec<UserHintRow> {
+    served_text::serve(rows.iter_mut().map(|row| &mut row.hint_text));
+    rows
+}
+
 fn tag_overlay_state(
     tag_rows: &[Arc<TagRow>],
     temporal_marks: &[TemporalMarkRow],
@@ -9092,7 +9143,10 @@ fn maybe_decide_live_user_hint(
             req.auto_search_score_threshold,
             &mut trace,
         )?;
-        render_user_hint(&selected).unwrap_or_default()
+        // The commit redacts the hint as a whole, so this pass serves it so as well.
+        render_user_hint(&selected)
+            .map(|hint| served_text::served(&hint).into_owned())
+            .unwrap_or_default()
     };
     Ok(Ok((
         UserHintDecisionInput {
@@ -9162,7 +9216,8 @@ fn run_user_hint_lexical_search(
         matched: u32,
     }
 
-    let query_tokens = lexical_tokens(query);
+    // The words of a mark count for nothing, here and in a row: they say nothing of what a text is about.
+    let query_tokens = lexical_tokens(&without_redaction_tokens(query));
     trace.tokens = query_tokens.len() >= USER_HINT_MIN_MATCHED_TOKENS;
     if !trace.tokens {
         return Ok(Vec::new());
@@ -9171,19 +9226,27 @@ fn run_user_hint_lexical_search(
     let hint_query = HintQuery::new(&query_tokens);
     let mut candidates = Vec::new();
     let mut lowered = String::new();
-    for row in store.load_history_segment_candidates(session_id, USER_HINT_CANDIDATE_LIMIT)? {
-        trace.window.push(row.sequence);
+    let mut matched_in = |row: &memory_store::StoredHistorySegmentSearchRow| {
         // Tokens never span the space between parts, so a part that repeats an earlier part byte
         // for byte adds no distinct token; a v2 segment stores `content` as a copy of `p1`.
         let mut distinct_parts = [""; 6];
         let mut distinct = 0usize;
-        for part in hint_body_parts(&row) {
+        for part in hint_body_parts(row) {
             if !distinct_parts[..distinct].contains(&part) {
                 distinct_parts[distinct] = part;
                 distinct += 1;
             }
         }
-        let matched = hint_query.matched_in_parts_with(&distinct_parts[..distinct], &mut lowered);
+        let plain = distinct_parts.map(without_redaction_tokens);
+        let plain = plain.each_ref().map(|part| &**part);
+        hint_query.matched_in_parts_with(&plain[..distinct], &mut lowered)
+    };
+    for mut row in store.load_history_segment_candidates(session_id, USER_HINT_CANDIDATE_LIMIT)? {
+        trace.window.push(row.sequence);
+        // Ahead of the first match, of the score and of the cut: two rows that look alike are matched alike, whatever
+        // they hide, a word inside a secret is no match, and a cut can take away the name in front of one.
+        serve_candidate(&mut row);
+        let matched = matched_in(&row);
         candidates.push(Candidate { row, matched });
     }
     if candidates.is_empty() {
@@ -9260,6 +9323,43 @@ fn run_user_hint_lexical_search(
         .map(|selection| selection.sequence)
         .collect();
     Ok(selected)
+}
+
+/// Puts the texts of `row` as this build gives them out in the place of the stored ones. They are judged as the parts of
+/// the hint body too, and one that cannot be judged is left out of it. A part that looks like the one ahead of it, as `p1`
+/// like the content, is judged with it as one: the end of the one would else tell a secret at the start of the other.
+fn serve_candidate(row: &mut memory_store::StoredHistorySegmentSearchRow) {
+    let tiers = [&mut row.p1, &mut row.p2, &mut row.p3, &mut row.p4];
+    let mut texts: Vec<&mut String> = [&mut row.title, &mut row.content]
+        .into_iter()
+        .chain(tiers.into_iter().flatten())
+        .filter(|text| !text.trim().is_empty())
+        .collect();
+    let stored: Vec<&str> = texts.iter().map(|text| text.as_str()).collect();
+    let alone: Vec<_> = stored
+        .iter()
+        .map(|text| served_text::served_or_none(text))
+        .collect();
+    // The parts without the copies, and the place there of each of `stored`.
+    let mut parts: Vec<&str> = Vec::new();
+    let mut places = Vec::new();
+    for (at, text) in stored.iter().enumerate() {
+        if at == 0 || alone[at].is_none() || alone[at] != alone[at - 1] {
+            parts.push(text);
+        }
+        places.push(parts.len() - 1);
+    }
+    let shown = served_text::served_parts(&parts, " ");
+    let changed = stored.iter().zip(places).map(|(stored, place)| {
+        let shown = shown[place].as_deref().unwrap_or_default();
+        (shown != *stored).then(|| shown.to_owned())
+    });
+    let changed: Vec<Option<String>> = changed.collect();
+    for (text, changed) in texts.iter_mut().zip(changed) {
+        if let Some(changed) = changed {
+            **text = changed;
+        }
+    }
 }
 
 /// The non-blank texts of a segment in the order the hint body joins them with single spaces.
@@ -25714,6 +25814,189 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn a_hint_that_an_older_build_stored_is_sent_on_masked() {
+        run_active_surface_test(|| {
+            let dir = tempfile::tempdir().unwrap();
+            let s = store(dir.path());
+            let request = active_cc_req(
+                "older-user-hint",
+                "cfg0",
+                vec![wire_item("user", "m1", 1, &["no matching fragment"])],
+            );
+            run(&s, &request, &spine());
+            run(&s, &request, &spine());
+            assert_eq!(s.load_user_hints("older-user-hint").unwrap().len(), 1);
+            let (stored, shown) = served_text::tests::older("a hint");
+            s.execute_tag_sql_for_test(&format!("UPDATE user_hints SET hint_text='{stored}'"))
+                .unwrap();
+            for _ in 0..2 {
+                let response = run(&s, &request, &spine());
+                let text = tail_bytes(&response, "m1");
+                assert!(text.contains(&shown), "{text}");
+                assert!(!text.contains(&served_text::tests::secret()), "{text}");
+            }
+        });
+    }
+
+    /// `p1` repeats the content, so neither tells a secret of the other, and what the title tells of the one holds for
+    /// both.
+    #[test]
+    fn a_copy_of_a_text_is_judged_for_a_hint_as_the_text_is() {
+        let dir = tempfile::tempdir().unwrap();
+        let s = store(dir.path());
+        s.replace_history_segments("ses", &[comp(1, 1, 1, "m1", "a body")])
+            .unwrap();
+        let open = "\"Harbor first\" is the rule, and behind it comes the token =";
+        let quoted = [
+            "\"correct GPG_PASSPHRASE=",
+            &served_text::tests::secret(),
+            " horse\"",
+        ]
+        .concat();
+        for (title, text, shown) in [
+            ("a title", open, open),
+            ("the passphrase:", &*quoted, "<REDACTED:password>"),
+        ] {
+            s.execute_tag_sql_for_test(&format!(
+                "UPDATE history_segments SET title='{title}', content='{text}', p1='{text}'"
+            ))
+            .unwrap();
+            let mut row = s
+                .load_history_segment_candidates("ses", 1)
+                .unwrap()
+                .remove(0);
+            serve_candidate(&mut row);
+            assert_eq!(row.title, title);
+            assert_eq!([Some(&*row.content), row.p1.as_deref()], [Some(shown); 2]);
+        }
+    }
+
+    /// The newest segment has both words of the query inside a secret alone. It wins no place, and
+    /// the one that shows them is quoted without the secret beside them.
+    #[test]
+    fn a_new_hint_matches_and_quotes_the_history_as_this_build_gives_it_out() {
+        let dir = tempfile::tempdir().unwrap();
+        let s = store(dir.path());
+        let segments = [
+            "violin lessons on monday",
+            "the lantern stood at the harbor",
+            "glacier maps and boots",
+            "orchard ladders",
+        ];
+        let segments: Vec<_> = (1..)
+            .zip(segments)
+            .map(|(seq, text)| comp(seq, seq, seq, &format!("m{seq}"), text))
+            .collect();
+        s.replace_history_segments("ses", &segments).unwrap();
+        let secret = served_text::tests::secret();
+        for (sequence, text) in [
+            (
+                2,
+                format!("the lantern stood at the harbor, GPG_PASSPHRASE={secret}"),
+            ),
+            (4, ["GPG_PASSPHRASE=", "lantern-harbor-", &secret].concat()),
+        ] {
+            s.execute_tag_sql_for_test(&format!(
+                "UPDATE history_segments SET content='{text}', p1='{text}' WHERE sequence={sequence}"
+            ))
+            .unwrap();
+        }
+        let selected = run_user_hint_lexical_search(
+            &s,
+            "ses",
+            "where did the lantern stand at the harbor",
+            0.1,
+            &mut UserHintTrace::default(),
+        )
+        .unwrap();
+        assert_eq!(
+            selected
+                .iter()
+                .map(|selection| selection.sequence)
+                .collect::<Vec<_>>(),
+            [2]
+        );
+        let fragment = &selected[0].fragment.text;
+        assert!(fragment.contains("lantern"), "{fragment}");
+        assert!(!fragment.contains(&secret), "{fragment}");
+
+        // Only the first words of a row in the order of the alphabet are matched. A secret that holds that many of them
+        // takes none of their places.
+        let many: String = ('a'..='z').map(|letter| format!("!aa{letter}")).collect();
+        s.execute_tag_sql_for_test(&format!(
+            "UPDATE history_segments SET content=replace(content, '{secret}', '{secret}{many}'),
+                 p1=replace(p1, '{secret}', '{secret}{many}') WHERE sequence=2"
+        ))
+        .unwrap();
+        let again = run_user_hint_lexical_search(
+            &s,
+            "ses",
+            "where did the lantern stand at the harbor",
+            0.1,
+            &mut UserHintTrace::default(),
+        )
+        .unwrap();
+        assert_eq!(again, selected);
+
+        // The title ends on the name of a secret, and all that the content quotes behind it is that secret, beyond the
+        // one that the content holds.
+        s.execute_tag_sql_for_test(&format!(
+            "UPDATE history_segments SET title='the lantern at the harbor, passphrase:',
+                 content='\"correct GPG_PASSPHRASE={secret} horse\"', p1='' WHERE sequence=2"
+        ))
+        .unwrap();
+        let selected = run_user_hint_lexical_search(
+            &s,
+            "ses",
+            "where did the lantern stand at the harbor",
+            0.1,
+            &mut UserHintTrace::default(),
+        )
+        .unwrap();
+        let fragment = &selected[0].fragment.text;
+        assert!(fragment.contains("lantern"), "{fragment}");
+        for hidden in [secret.as_str(), "correct", "horse"] {
+            assert!(!fragment.contains(hidden), "{fragment}");
+        }
+    }
+
+    /// The words of a mark win a row no place, in the row or in the query. The same words in plain text do.
+    #[test]
+    fn the_words_of_a_mark_count_for_nothing_in_the_search_for_a_hint() {
+        let dir = tempfile::tempdir().unwrap();
+        let s = store(dir.path());
+        let masked = "the relay opens, GPG_PASSPHRASE=<REDACTED:password>";
+        let segments = [
+            "violin lessons on monday",
+            "glacier maps and boots",
+            "a list with each redacted password hangs there",
+            masked,
+        ];
+        let segments: Vec<_> = (1..)
+            .zip(segments)
+            .map(|(seq, text)| comp(seq, seq, seq, &format!("m{seq}"), text))
+            .collect();
+        s.replace_history_segments("ses", &segments).unwrap();
+        for (query, sequences) in [
+            ("what does redacted password mean", vec![3]),
+            ("their value is <REDACTED:password>", vec![]),
+            ("which relay opens first", vec![4]),
+        ] {
+            let selected =
+                run_user_hint_lexical_search(&s, "ses", query, 0.1, &mut UserHintTrace::default())
+                    .unwrap();
+            assert_eq!(
+                selected
+                    .iter()
+                    .map(|selection| selection.sequence)
+                    .collect::<Vec<_>>(),
+                sequences,
+                "{query}"
+            );
+        }
+    }
+
+    #[test]
     fn authored_tail_skips_tool_result_blocks_for_both_wire_roles() {
         let user = wire_item("user", "m1", 1, &["authored"]);
         let role_tool = active_cc_req(
@@ -28432,6 +28715,34 @@ pub(crate) mod tests {
         assert_eq!(replayed, &core.frozen_units[2].frozen_payload);
     }
 
+    /// A Cyrillic letter is one character and two bytes.
+    #[test]
+    fn terse_text_compression_leaves_a_text_alone_that_is_shorter_in_characters_than_its_setting() {
+        let source = "I just really wanted to basically explain it: довод за доводом. ".repeat(8);
+        let characters = source.chars().count();
+        assert!(source.len() > characters + 1);
+        let mut request = req("terse-characters", "cfg", vec![item("m1", 1, &source)]);
+        request.terse_text_compression_enabled = true;
+        request.protected_tags = 0;
+        let projection = project_messages(&request.messages).unwrap();
+        let live = projection.blocks.iter().collect::<Vec<_>>();
+        let tags = [Arc::new(TagRow {
+            tag_number: 1,
+            block_id: "m1#0".to_string(),
+            kind: "message".to_string(),
+            token_count: 10,
+            created_at_ms: 0,
+            source_bytes: source.as_bytes().to_vec(),
+        })];
+        for (min_chars, count) in [(characters, 1), (characters + 1, 0)] {
+            request.terse_text_compression_min_chars = min_chars;
+            let core = CoreState::empty();
+            let units =
+                new_terse_text_compression_units(&core, &request, &tags, &live, None, true, 1);
+            assert_eq!(units.len(), count, "{min_chars} of {characters}");
+        }
+    }
+
     #[test]
     fn block_source_selection_preserves_single_source_rendering() {
         let first = terse_text_compression_test_source("first");
@@ -29309,34 +29620,289 @@ pub(crate) mod tests {
         }
     }
 
-    /// The scanner gives up on a match past its limit, and the store then keeps a placeholder for all
-    /// of m0. The pass that freezes it still serves the history that stands beside the match.
+    /// The build that froze a unit can have known less than this one. The first pass behind the
+    /// upgrade and each later one send the same bytes, also where none of them commits.
     #[test]
-    fn an_m0_that_the_scanner_cannot_read_is_served_as_composed_on_the_pass_that_freezes_it() {
+    fn a_unit_that_an_older_build_froze_is_masked_on_every_pass_that_sends_it_on() {
+        for eidnara_folds in [true, false] {
+            let dir = tempfile::tempdir().unwrap();
+            let store = store(dir.path());
+            let document = dir.path().join("ARCHITECTURE.md");
+            std::fs::write(document, "# Setup\n\npassage=hunter-two\n").unwrap();
+            let mut ctx = pctx("git:proj", dir.path().to_str().unwrap(), 0);
+            ctx.fold_authority.eidnara_folds = eidnara_folds;
+            let request = req("ses", "cfg0", vec![item("tail", 1, "go on")]);
+            assert_eq!(transform(&store, &request, &ctx).unwrap().action, "HARD");
+            store
+                .execute_tag_sql_for_test(
+                    &[
+                        "UPDATE cache_state SET core_state =
+                         replace(core_state, 'passage=hunter-two', 'password=",
+                        "hunter-two')",
+                    ]
+                    .concat(),
+                )
+                .unwrap();
+            let units = store.load("ses").unwrap().core.frozen_units;
+            let stored = ["password=", "hunter-two"].concat();
+            assert!(
+                units
+                    .iter()
+                    .any(|unit| unit.frozen_payload.contains(&stored))
+            );
+
+            let answers = [(); 3].map(|()| {
+                let response = transform(&store, &request, &ctx).unwrap();
+                assert_eq!(response.action, "SOFT+", "folds: {eidnara_folds}");
+                served_bytes(&response)
+            });
+            let first = &answers[0];
+            assert!(first.contains("password=<REDACTED:password>"), "{first}");
+            assert!(!first.contains("hunter-two"), "{first}");
+            assert_eq!(answers[1..], [first.clone(), first.clone()]);
+        }
+    }
+
+    #[test]
+    fn a_todo_pair_that_an_older_build_froze_is_masked_on_every_pass_that_sends_it_on() {
         let dir = tempfile::tempdir().unwrap();
         let store = store(dir.path());
-        let document = format!("key={}\n", "a".repeat(33 * 1024));
-        assert!(context_core::redaction::try_redact_durable_text(&document).is_err());
-        std::fs::write(dir.path().join("ARCHITECTURE.md"), &document).unwrap();
         store
             .replace_history_segments("ses", &[comp(1, 1, 1, "a", "SUMMARY")])
             .unwrap();
-        let ctx = pctx("git:proj", dir.path().to_str().unwrap(), 0);
+        let todos = json!([
+            { "content": "passage=hunter-two", "status": "pending", "priority": "high" }
+        ]);
         let request = req(
             "ses",
             "cfg0",
-            vec![item("a", 1, "raw"), item("tail", 2, "go on")],
+            vec![
+                item("a", 1, "raw"),
+                todowrite_call("todo", 2, todos),
+                item("tail", 3, "go on"),
+            ],
         );
-        let freezing = transform(&store, &request, &ctx).unwrap();
-        assert_eq!(
-            (freezing.action.as_str(), freezing.committed),
-            ("HARD", true)
-        );
-        let served = served_bytes(&freezing);
-        assert!(served.contains("SUMMARY") && served.contains(document.trim_end()));
-        let units = store.load("ses").unwrap().core.frozen_units;
-        let m0 = units.iter().find(|unit| unit.key == "m0").unwrap();
-        assert_eq!(m0.frozen_payload, "<REDACTED:secret>");
+        assert_eq!(run(&store, &request, &spine()).action, "HARD");
+        store
+            .execute_tag_sql_for_test(
+                &[
+                    "UPDATE cache_state SET meta =
+                     replace(meta, 'passage=hunter-two', 'password=",
+                    "hunter-two')",
+                ]
+                .concat(),
+            )
+            .unwrap();
+        let mut pairs = Vec::new();
+        for _ in 0..2 {
+            let replay = run(&store, &request, &spine());
+            assert_eq!(replay.action, "SOFT+");
+            let (call, result) = synthetic_todo_pair_bytes(&replay);
+            for message in [&call, &result] {
+                let text = String::from_utf8_lossy(message);
+                assert!(text.contains("password=<REDACTED:password>"), "{text}");
+                assert!(!text.contains("hunter-two"), "{text}");
+            }
+            pairs.push((call, result));
+        }
+        assert_eq!(pairs[0], pairs[1]);
+    }
+
+    /// `name=value`, joined here: a scan of this file takes the two in one line for a secret.
+    fn assigned(name: &str, value: &str) -> String {
+        [name, "=", value].concat()
+    }
+
+    /// The scanner gives up on a match past its limit, here in a memory, and the store then keeps a placeholder for all of
+    /// m0. The pass that freezes m0 serves the placeholder too: a secret that goes out once is out, and the document
+    /// beside the memory holds one that no scan got to.
+    #[test]
+    fn an_m0_that_the_scanner_cannot_read_goes_out_on_no_pass() {
+        let secret = ["hunter", "two"].join("-");
+        let unread = assigned("key", &"a".repeat(33 * 1024));
+        assert!(context_core::redaction::try_redact_durable_text(&unread).is_err());
+        for eidnara_folds in [true, false] {
+            let dir = tempfile::tempdir().unwrap();
+            let store = store(dir.path());
+            std::fs::write(
+                dir.path().join("ARCHITECTURE.md"),
+                assigned("password", &secret),
+            )
+            .unwrap();
+            if eidnara_folds {
+                store
+                    .replace_history_segments("ses", &[comp(1, 1, 1, "a", "SUMMARY")])
+                    .unwrap();
+            }
+            let mut ctx = pctx("git:proj", dir.path().to_str().unwrap(), 0);
+            ctx.fold_authority.eidnara_folds = eidnara_folds;
+            ctx.project_memory =
+                canonical_read(42, &[("mem_long", "PROJECT_RULES", unread.as_str())]);
+            let request = req(
+                "ses",
+                "cfg0",
+                vec![item("a", 1, "raw"), item("tail", 2, "go on")],
+            );
+            let freezing = transform(&store, &request, &ctx).unwrap();
+            assert_eq!(
+                (freezing.action.as_str(), freezing.committed),
+                ("HARD", true),
+                "folds: {eidnara_folds}"
+            );
+            assert_eq!(m0_bytes(&freezing), "<REDACTED:secret>");
+            let served = served_bytes(&freezing);
+            for text in [secret.as_str(), "aaaa", "SUMMARY"] {
+                assert!(!served.contains(text), "{text}, folds: {eidnara_folds}");
+            }
+            assert!(served.contains("go on"));
+            let units = store.load("ses").unwrap().core.frozen_units;
+            let m0 = units.iter().find(|unit| unit.key == "m0").unwrap();
+            assert_eq!(m0.frozen_payload, "<REDACTED:secret>");
+            let replay = transform(&store, &request, &ctx).unwrap();
+            assert_eq!(replay.action, "SOFT+");
+            assert_eq!(served_bytes(&replay), served);
+        }
+    }
+
+    /// A quoted value in a project document that is longer than the redactor follows costs the model
+    /// that section and no other one of m0.
+    #[test]
+    fn a_document_that_cannot_be_scanned_costs_no_other_section_of_m0() {
+        let value = "plain filler line without any credential words 0123\n".repeat(800);
+        for eidnara_folds in [true, false] {
+            let dir = tempfile::tempdir().unwrap();
+            let store = store(dir.path());
+            let write = |text: &str| {
+                std::fs::write(dir.path().join("ARCHITECTURE.md"), text).unwrap();
+            };
+            let unread = assigned("# Setup\n\ntoken", &format!("\"\n{value}\"\n"));
+            write(&unread);
+            if eidnara_folds {
+                store
+                    .replace_history_segments("ses", &[comp(1, 1, 1, "a", "SUMMARY")])
+                    .unwrap();
+            }
+            let mut ctx = pctx("git:proj", dir.path().to_str().unwrap(), 0);
+            ctx.fold_authority.eidnara_folds = eidnara_folds;
+            ctx.project_memory = canonical_read(
+                42,
+                &[("mem_rule", "PROJECT_RULES", "Keep the public contract.")],
+            );
+            let mut request = req(
+                "ses",
+                "cfg0",
+                vec![item("a", 1, "raw"), item("tail", 2, "go on")],
+            );
+            let freezing = served_bytes(&transform(&store, &request, &ctx).unwrap());
+            // m0 stays as it was frozen while the file changes, and the next fold reads the file.
+            write("# Setup\n\nRepaired document.\n");
+            let replay = transform(&store, &request, &ctx).unwrap();
+            assert_eq!(replay.action, "SOFT+");
+            assert_eq!(served_bytes(&replay), freezing);
+            request.render_config = "cfg1".to_owned();
+            let repaired = transform(&store, &request, &ctx).unwrap();
+            assert_eq!(repaired.action, "HARD");
+            let repaired = served_bytes(&repaired);
+            assert!(repaired.contains("Repaired document."), "{repaired}");
+            assert!(!repaired.contains("left the project documents out"));
+            write(&unread);
+            let replay = transform(&store, &request, &ctx).unwrap();
+            assert_eq!(replay.action, "SOFT+");
+            assert_eq!(served_bytes(&replay), repaired);
+            for part in [
+                "<project-docs>\\nEidnara left the project documents out of this prompt",
+                "the prompt could not be checked for passwords and keys, or it was too long to be stored",
+                "A file that was mended counts in a new session, and in this one at the next fold.",
+                "and in this one at the next fold after a restart of the harness",
+                "can be enough.",
+                "mem_rule: Keep the public contract.",
+            ] {
+                assert!(freezing.contains(part), "{eidnara_folds}: {freezing}");
+            }
+            // The additive engine folds no history.
+            assert_eq!(freezing.contains("SUMMARY"), eidnara_folds, "{freezing}");
+            assert!(!freezing.contains("plain filler line"));
+        }
+    }
+
+    /// The rest of m0 goes to the redactor as it does where the project has no documents. So a secret
+    /// that stands in the history stays masked beside a document whose value the scanner cannot
+    /// follow, on the pass that freezes m0 and on every later one.
+    #[test]
+    fn a_secret_of_the_history_stays_masked_beside_a_document_that_cannot_be_scanned() {
+        let line = "plain filler line without any credential words 0123\n";
+        let filler = line.repeat(800);
+        let word = ["hunter", "two"].join("-");
+        let secret = assigned("password", &word);
+        // The first pass's answer, which the second repeats, and m0 as the store keeps it.
+        let session = |document: Option<&str>, more: &str| {
+            let dir = tempfile::tempdir().unwrap();
+            let store = store(dir.path());
+            let project = dir.path().join("project");
+            std::fs::create_dir(&project).unwrap();
+            if let Some(text) = document {
+                std::fs::write(project.join("ARCHITECTURE.md"), text).unwrap();
+            }
+            store
+                .replace_history_segments("ses", &[comp(1, 1, 2, "covered", "SUMMARY")])
+                .unwrap();
+            let ctx = pctx("git:proj", project.to_str().unwrap(), 0);
+            // The store masks a summary when it is written. A covered system message comes into m0 as
+            // the harness sent it, and the Claude Code profile is the one that has it there.
+            let request = cc_req(
+                "ses",
+                "cfg0",
+                vec![
+                    system_item(
+                        "sys",
+                        1,
+                        &[secret.as_str(), " and answer \"done\"", more].concat(),
+                    ),
+                    item("covered", 2, "x"),
+                    item("tail", 3, "go on"),
+                ],
+            );
+            let freezing = transform(&store, &request, &ctx).unwrap();
+            assert_ne!(freezing.action, "SOFT+");
+            assert!(freezing.committed);
+            // m0 is frozen, so the replay does not ask for the document.
+            if document.is_some() {
+                std::fs::remove_file(project.join("ARCHITECTURE.md")).unwrap();
+            }
+            let replay = transform(&store, &request, &ctx).unwrap();
+            assert_eq!(replay.action, "SOFT+");
+            let served = served_bytes(&freezing);
+            assert_eq!(served_bytes(&replay), served);
+            let units = store.load("ses").unwrap().core.frozen_units;
+            let m0 = units.into_iter().find(|unit| unit.key == "m0").unwrap();
+            (served, m0.frozen_payload)
+        };
+
+        // A message of the harness that leaves room for a document of 80 KiB, and not for one of 100 KiB.
+        let long = "one more covered word\n".repeat(20_000);
+        let mark = "<REDACTED:password>";
+        let masked = assigned("password", mark);
+        for (document, more) in [
+            // The value ends in the document, or at the first quotation mark of the history.
+            (
+                assigned("# Setup\n\ntoken", &format!("\"\n{filler}\"\n")),
+                "",
+            ),
+            (assigned("# Setup\n\ntoken", &format!("\"\n{filler}")), ""),
+            // Each text can be scanned, and m0 is longer than the store takes one.
+            (format!("# Setup\n\n{}", line.repeat(2_000)), long.as_str()),
+        ] {
+            let (_, bare) = session(None, more);
+            assert!(bare.contains(&masked));
+            let (served, m0) = session(Some(&document), more);
+            assert!(served.contains("SUMMARY"));
+            assert!(served.contains(&masked));
+            for text in [word.as_str(), "plain filler line"] {
+                assert!(!served.contains(text), "{text}");
+            }
+            let line = crate::project_docs::WITHHELD_PROJECT_DOCS;
+            assert!(m0 == format!("{line}\n\n{bare}"), "{} bytes", m0.len());
+        }
     }
 
     /// The todo pair is frozen in the metadata and in no unit, and the commit redacts it there.
@@ -29474,9 +30040,11 @@ pub(crate) mod tests {
         assert_eq!(run(&store, &request, &spine()).action, "SOFT+");
     }
 
+    /// What a scan masks, and what it cannot check, is swapped for what the store keeps of it, whatever the unit is.
     #[test]
     fn the_commit_gets_the_composed_payloads_and_one_past_its_bound_is_never_swapped() {
         let line = "password=hunter-two ";
+        let unread = assigned("key", &"a".repeat(33 * 1024));
         // The value is no shorter than its marker, so the longest text the store takes still fits.
         let mut exact = format!("password={} ", ["hunter-two"; 2].join("-"));
         exact.push_str(&"a ".repeat(memory_store::MAX_DURABLE_TEXT_BYTES / 2));
@@ -29488,12 +30056,14 @@ pub(crate) mod tests {
                 red_unit("a#0", "skeleton", line),
                 red_unit("b#0", "skeleton", &over),
                 red_unit("c#0", "skeleton", &exact),
+                red_unit("d#0", "skeleton", &unread),
+                synth_region("m1", unread.clone()),
             ],
             ..CoreState::empty()
         };
 
         let mut core = frozen.clone();
-        let composed = swap_in_stored_payloads(&mut core, &CoreState::empty());
+        let composed = swap_in_stored_payloads(&mut core);
         assert_eq!(
             core.frozen_units[0].frozen_payload,
             "password=<REDACTED:password> "
@@ -29502,6 +30072,9 @@ pub(crate) mod tests {
         let swapped = &core.frozen_units[2].frozen_payload;
         assert!(swapped.starts_with("password=<REDACTED:password> a a "));
         assert_eq!(swapped.len(), exact.len() - 2, "the filler stays");
+        for unit in &core.frozen_units[3..] {
+            assert_eq!(unit.frozen_payload, "<REDACTED:secret>", "{}", unit.key);
+        }
         put_back_payloads(&mut core, composed);
         assert_eq!(core, frozen);
     }

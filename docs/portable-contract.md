@@ -1162,8 +1162,14 @@ Release 1 pins one build of this product. That build's gateway serves:
   it binds the daemon's routes as a command-line client that takes no part in background work.
 - The daemon admits a bounded number of connections for all of its clients: the integrations, each bound gateway
   and seeding run, and the host's own commands that reach it. A gateway holds one connection while it is bound, so
-  a host that runs gateways beside the integrations ends each gateway it no longer needs, keeps one connection
-  free where it stops the daemon by command, and two where it restarts it by command.
+  a host that runs gateways beside the integrations ends each gateway it no longer needs, and keeps one connection
+  free where it stops or restarts the daemon by command. Where every connection is in use, the daemon waits for one
+  that is given back until one second after it accepted the connect. So the one that is kept free serves a `restart`
+  too, which connects twice in a row. A Bind that gets no connection within that second is answered after the window
+  for a further attempt has passed, so its first attempt is its only one. It answers `daemon_busy`, or
+  `daemon_unreachable` where the machine is so slow that the connect passes the internal client's bound first. A build
+  of release 1 does not wait: for it, the section
+  [What a build of release 1 serves](#what-a-build-of-release-1-serves) says how many connections a host keeps free.
 - A start of the daemon reads the whole kernel database once, to check its structure, before the store is ready. Until
   then a Bind is bound, and each Find and Read that reads the store answers `unavailable`. The time grows with the
   size of the database, and where its file is not in the machine's memory, as after a reboot, it can be minutes.
