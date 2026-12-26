@@ -826,8 +826,10 @@ async fn retention_reference_probe() {
         .copied()
         .unwrap_or_default();
     println!(
-        "H148 [reference] collection 15 days behind the sweep: {gc:?}; objects left: {} bytes in {} files",
-        left.0, left.1
+        "H148 [reference] collection 15 days behind the sweep: {gc:?}; objects left: {} bytes in {} files; the usage count latched against the walk: {}",
+        left.0,
+        left.1,
+        store.artifact_ingestion_fail_closed()
     );
     let target = made.iter().find(|m| m.kind == "file_content").unwrap();
     let target_digest = sha256_hex(target.text.as_bytes());
@@ -888,7 +890,10 @@ async fn retention_reference_probe() {
     let maintenance = reopened
         .run_staging_maintenance(now_ms())
         .map(|done| done.artifact_gc);
-    println!("H148 [reference] reopened; maintenance: {maintenance:?}");
+    println!(
+        "H148 [reference] reopened; maintenance: {maintenance:?}; the usage count latched against the walk: {}",
+        reopened.artifact_ingestion_fail_closed()
+    );
 }
 
 /// The class "transient", as far as the default branch's own calls reach it: the expiry sweep and the
