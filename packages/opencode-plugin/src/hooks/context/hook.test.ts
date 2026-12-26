@@ -2433,6 +2433,62 @@ describe("eidnara hook", () => {
             await closing;
         });
 
+        it("hands back at once a claim that is answered while capture closes", async () => {
+            useTempDataHome("capture-close-late-claim-");
+            const claimed = Promise.withResolvers<unknown>();
+            const offered = Promise.withResolvers<unknown>();
+            const fake = createFakeModuleClient(({ method, body }) => {
+                if (method === "memory.capture.next") return claimed.promise;
+                if (method !== "memory.capture") return { state: "processed" };
+                const { messages } = body as { messages: CaptureMessage[] };
+                return messages[0]?.id === "native-late" ? offered.promise : { state: "accepted" };
+            });
+            const { hook } = createCaptureHook(fake, [
+                assistantMessage("native-answer", [{ type: "text", text: "A decision." }]),
+            ]);
+            await hook.event({
+                event: { type: "session.idle", properties: { sessionID: SESSION } },
+            });
+            await hook["chat.message"](
+                { sessionID: SESSION, model: { providerID: "provider", modelID: "model" } },
+                {
+                    message: { id: "native-late", role: "user", sessionID: SESSION },
+                    parts: [{ type: "text", text: "A durable project fact." }],
+                },
+            );
+            await Bun.sleep(5);
+            expect(fake.calls.map(({ method }) => method)).toEqual([
+                "memory.capture",
+                "memory.capture.next",
+                "memory.capture",
+            ]);
+            let closed = false;
+            const closing = hook.closeMemoryCapture().then(() => {
+                closed = true;
+            });
+            // Longer than the timer that a close waits for first.
+            await Bun.sleep(5);
+            claimed.resolve({
+                state: "work",
+                lease: "a".repeat(32),
+                model: "provider/model",
+                system: "Extract facts.",
+                prompt: "A fact.",
+                max_output_tokens: 8_192,
+                max_output_bytes: 131_072,
+                max_duration_ms: 90_000,
+            });
+            await Bun.sleep(5);
+            // A reading that had begun would have another error here: this hook has nothing to read with.
+            expect(fake.calls.at(-1)).toMatchObject({
+                method: "memory.capture.submit",
+                body: { error: "cancelled" },
+            });
+            expect(closed).toBe(false);
+            offered.resolve({ state: "accepted" });
+            await closing;
+        });
+
         it("closing capture waits for every session's checkpoints", async () => {
             useTempDataHome("capture-close-evicted-user-");
             const first = Promise.withResolvers<unknown>();
