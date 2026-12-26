@@ -4,7 +4,7 @@ use rusqlite::{Connection, OpenFlags, OptionalExtension, Transaction, Transactio
 use rustix::fs::OFlags;
 use std::fmt;
 use std::fs::{self, File};
-use std::io::{BufReader, ErrorKind, Read};
+use std::io::{BufReader, ErrorKind, Read, Sink};
 use std::os::unix::fs::FileExt as _;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
@@ -1049,14 +1049,22 @@ fn read_header(path: &Path) -> std::io::Result<[u8; 100]> {
     Ok(header)
 }
 
-/// Reads the main file once from its start to its end in pieces of 1 MiB, drops them, and returns their length, so
-/// that, where memory holds the file, the check that follows finds its pages in the page cache. `quick_check` reads
-/// the pages of the database's trees in the trees' order, one page to a read at scattered offsets: with the file out
-/// of the cache each read waits for the device, where a read from start to end reaches it in order and in large
-/// requests.
-fn read_through(path: &Path) -> std::io::Result<u64> {
-    let mut file = BufReader::with_capacity(1 << 20, open_main_file(path)?);
-    std::io::copy(&mut file, &mut std::io::sink())
+/// Reads the main file once from its start to the length it had at its open, in pieces of 1 MiB, and returns
+/// what took them, a [`Sink`] for the open: where memory holds the file, the check that follows finds its pages in the
+/// page cache. An entry that is no regular file is refused behind its open and not read: it may have taken the file's
+/// place since the check of its kind, and a stream need not end. `quick_check` reads the pages of the database's trees
+/// in the trees' order, one page to a read at scattered offsets: with the file out of the cache each read waits for the
+/// device, where a read from start to end reaches it in order and in large requests.
+fn read_through<W: std::io::Write + Default>(path: &Path) -> std::io::Result<W> {
+    let file = open_main_file(path)?;
+    let opened = file.metadata()?;
+    if !opened.is_file() {
+        return Err(ErrorKind::InvalidInput.into());
+    }
+    let mut file = BufReader::with_capacity(1 << 20, file.take(opened.len()));
+    let mut taken = W::default();
+    std::io::copy(&mut file, &mut taken)?;
+    Ok(taken)
 }
 
 /// The state of a main file whose first 100 bytes, SQLite's database header, are the first of `header`.
@@ -1281,7 +1289,7 @@ fn classify_existing_family(path: &Path) -> Result<OpenIdentity, KernelError> {
     }
     // Ahead of the connection, since closing a descriptor of the file drops this process's SQLite locks on it. A read
     // that fails changes no answer: the check reads the same file and answers for it.
-    let _ = read_through(path);
+    let _ = read_through::<Sink>(path);
     let mut conn = open_for_classification(path, OpenFlags::empty())?;
     classify_open_kernel(&mut conn, expected_identity()?)
 }
@@ -1827,24 +1835,30 @@ mod tests {
         assert_eq!(answered.recv_timeout(waited), Ok(true));
     }
 
-    /// The read ahead of the page check takes the whole main file, and a link or a FIFO put in the file's place
-    /// behind the check of its kind is neither followed nor waited on.
+    /// The read ahead of the page check takes the main file's bytes up to the length it had at the open. A link or a
+    /// FIFO put in the file's place behind the check of its kind is refused: neither followed nor waited on.
     #[test]
-    fn the_read_ahead_of_the_check_is_whole_and_follows_no_link_and_waits_on_no_fifo() {
+    fn the_read_ahead_of_the_check_takes_the_file_to_its_length_and_refuses_a_link_and_a_fifo() {
         let dir = tempfile::tempdir().unwrap();
         let [file, link, fifo] = ["file", "link", "fifo"].map(|name| dir.path().join(name));
-        fs::write(&file, vec![7_u8; 2_500_000]).unwrap();
+        let bytes: Vec<u8> = (0..2_500_000_u32).map(|at| (at % 251) as u8).collect();
+        fs::write(&file, &bytes).unwrap();
         std::os::unix::fs::symlink(&file, &link).unwrap();
         let owner = rustix::fs::Mode::RUSR | rustix::fs::Mode::WUSR;
         rustix::fs::mkfifoat(rustix::fs::CWD, &fifo, owner).unwrap();
 
-        assert_eq!(read_through(&file).ok(), Some(2_500_000));
-        assert!(read_through(&link).is_err());
+        let taken: Vec<u8> = read_through(&file).unwrap();
+        assert!(taken == bytes, "the read took other bytes than the file's");
+        assert!(read_through::<Sink>(&link).is_err());
+        // A regular file of length 0 that has bytes to read stands for one that grows behind its open.
+        let grown = Path::new("/proc/self/stat");
+        assert!(!fs::read(grown).unwrap().is_empty());
+        assert_eq!(read_through::<Vec<u8>>(grown).unwrap(), b"");
         // A read that waits on the FIFO never answers, so it runs on a thread of its own.
         let (answer, answered) = std::sync::mpsc::channel();
-        std::thread::spawn(move || answer.send(read_through(&fifo).ok()));
+        std::thread::spawn(move || answer.send(read_through::<Sink>(&fifo).is_err()));
         let waited = std::time::Duration::from_secs(30);
-        assert_eq!(answered.recv_timeout(waited), Ok(Some(0)));
+        assert_eq!(answered.recv_timeout(waited), Ok(true));
     }
 
     #[test]
