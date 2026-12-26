@@ -24,10 +24,11 @@
 mod support;
 
 use std::os::unix::fs::PermissionsExt as _;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
+use rustix::process::{Pid, PidfdFlags, Signal, pidfd_open, pidfd_send_signal};
 use serde_json::{Value, json};
 use support::gateway_process::{GatewayProcess, bind, read};
 
@@ -115,30 +116,36 @@ impl Drop for Daemon {
             .ok()
             .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok());
         let pid = record
-            .and_then(|record| i32::try_from(record["pid"].as_i64()?).ok())
-            .and_then(rustix::process::Pid::from_raw);
-        let Some(pid) = pid else {
+            .and_then(|record| i32::try_from(record["pid"].as_u64()?).ok())
+            .and_then(Pid::from_raw);
+        let Some((pid, daemon)) =
+            pid.and_then(|pid| Some((pid, pidfd_open(pid, PidfdFlags::empty()).ok()?)))
+        else {
             return;
         };
         let (began, root) = (Instant::now(), data_root());
-        let process = PathBuf::from(format!("/proc/{}", pid.as_raw_nonzero()));
-        let ours = std::fs::canonicalize(BIN).ok();
-        // The daemon holds the locks of its data root open from its first step to its last.
-        let runs = || {
-            std::fs::read_link(process.join("exe")).ok() == ours
-                && std::fs::read_dir(process.join("fd")).is_ok_and(|open| {
-                    open.flatten()
-                        .filter_map(|file| std::fs::read_link(file.path()).ok())
-                        .any(|path| path.starts_with(&root))
-                })
-        };
-        while runs() && began.elapsed() < Duration::from_secs(10) {
+        let root = root.to_str().expect("a path of text");
+        while serves_below(pid, root) && began.elapsed() < Duration::from_secs(10) {
             if began.elapsed() > Duration::from_secs(3) {
-                let _ = rustix::process::kill_process(pid, rustix::process::Signal::KILL);
+                let _ = pidfd_send_signal(&daemon, Signal::KILL);
             }
             std::thread::sleep(Duration::from_millis(20));
         }
     }
+}
+
+/// Whether the process `pid` runs this crate's binary and holds a file open whose path starts with `path`. The daemon
+/// holds the locks of its data root open from its first step to its last.
+fn serves_below(pid: Pid, path: &str) -> bool {
+    let process = PathBuf::from(format!("/proc/{}", pid.as_raw_nonzero()));
+    let below = |open: &Path| open.to_str().is_some_and(|open| open.starts_with(path));
+    std::fs::read_link(process.join("exe")).ok() == std::fs::canonicalize(BIN).ok()
+        && std::fs::read_dir(process.join("fd")).is_ok_and(|files| {
+            files
+                .flatten()
+                .filter_map(|file| std::fs::read_link(file.path()).ok())
+                .any(|open| below(&open))
+        })
 }
 
 /// One put through the seeding mode: the head it printed, or what it said in its place.
@@ -160,7 +167,12 @@ fn seed(name: &str, summary: &str) -> Result<Value, String> {
         if stderr.contains("store_starting") && began.elapsed() < STORES {
             std::thread::sleep(Duration::from_millis(250));
         } else if output.status.success() {
-            return serde_json::from_slice(&output.stdout).map_err(|error| error.to_string());
+            let head: Value =
+                serde_json::from_slice(&output.stdout).map_err(|error| error.to_string())?;
+            let named = head["object_id"].is_string() && head["revision"].is_u64();
+            return named
+                .then_some(head)
+                .ok_or("a put answered no memory".into());
         } else {
             return Err(format!("{:.160}", stderr.lines().last().unwrap_or("")));
         }
@@ -174,11 +186,13 @@ fn a_daemon_takes_memories_and_ends() {
     let payload = Payload::new();
     for (name, summary) in MEMORIES {
         let (daemon, started) = Daemon::start(&payload);
-        assert_eq!(started["state"], "running", "the start: {started}");
+        assert_eq!(started["reason"], "started", "the start: {started}");
         power_cut::acknowledge("started");
         let head = seed(name, summary).expect("a put");
         let key = head["object_id"].as_str().expect("the memory's key");
         power_cut::acknowledge(&format!("memory {name} {key} {}", head["revision"]));
+        let stopped = said(&["stop"]);
+        assert_eq!(stopped["reason"], "stopped", "the stop: {stopped}");
         drop(daemon);
         power_cut::acknowledge("stopped");
     }
@@ -240,32 +254,37 @@ fn a_daemon_starts_behind_a_cut() {
     power_cut::answer(faults_behind_the_cut(&power_cut::acknowledged()));
 }
 
-/// Ends, at its drop, each daemon that a check of this test's states left running: a process of this crate's
-/// binary whose environment names a directory of this test's harness.
+/// Ends, at its drop, each daemon that a check of this test's states left running: a process that holds a file open in
+/// a directory of this test's harness. Its launcher gives a daemon no data root in its environment.
 struct Sweep;
 
 impl Drop for Sweep {
     fn drop(&mut self) {
-        let ours = std::fs::canonicalize(BIN).ok();
-        let mark = format!("/power-cut-{}-", std::process::id()).into_bytes();
+        let directories = harness_directories();
         for entry in std::fs::read_dir("/proc").into_iter().flatten().flatten() {
             let pid = (entry.file_name().to_str())
                 .and_then(|name| name.parse().ok())
-                .and_then(rustix::process::Pid::from_raw);
-            let named = std::fs::read(entry.path().join("environ"))
-                .is_ok_and(|environ| environ.windows(mark.len()).any(|window| window == mark));
+                .and_then(Pid::from_raw);
             if let Some(pid) = pid
-                && named
-                && std::fs::read_link(entry.path().join("exe")).ok() == ours
+                && let Ok(process) = pidfd_open(pid, PidfdFlags::empty())
+                && serves_below(pid, &directories)
             {
-                let _ = rustix::process::kill_process(pid, rustix::process::Signal::KILL);
+                let _ = pidfd_send_signal(&process, Signal::KILL);
             }
         }
     }
 }
 
+/// How the path of each directory of this test's harness starts, by the naming of `power_cut`'s scratch directories.
+fn harness_directories() -> String {
+    let above = std::fs::canonicalize(std::env::temp_dir()).expect("the temporary directory");
+    format!("{}/power-cut-{}-", above.display(), std::process::id())
+}
+
 #[test]
 fn the_states_a_power_cut_may_leave_start_and_serve_what_the_run_was_answered() {
+    let longest = format!("{}harness/99999-unsynced", harness_directories());
+    assert!(longest.len() <= 84, "too long for a data root: {longest}");
     let _sweep = Sweep;
     power_cut::check_the_states(RUN_ROLE, CHECK_ROLE, EVERY);
 }
