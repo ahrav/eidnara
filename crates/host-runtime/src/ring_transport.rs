@@ -4294,6 +4294,7 @@ mod tests {
     #[tokio::test]
     async fn a_peer_still_attached_after_an_orderly_close_keeps_the_backing_charge_in_quarantine() {
         let transport = RingTransport::for_ring_profile(per_connection_limits());
+        let begun = StdInstant::now();
         let PreparedRing {
             descriptor,
             descriptors,
@@ -4308,7 +4309,6 @@ mod tests {
         let io = tokio::spawn(io);
         // The host retires the generation, as a channel-0 Goodbye does, while the peer keeps
         // both rings attached.
-        let retired = StdInstant::now();
         root.cancel();
         tokio::time::timeout(Duration::from_secs(1), io)
             .await
@@ -4323,15 +4323,17 @@ mod tests {
             accounting.active == ResourceCharges::ZERO
         })
         .await;
-        let held = retired.elapsed();
+        let held = begun.elapsed();
         assert_eq!(accounting.active, ResourceCharges::ZERO);
         assert_ne!(
             accounting.quarantined,
             ResourceCharges::ZERO,
             "the peer still maps both pools, so nothing is proved released"
         );
-        // The charge moves two seconds behind the retirement (`docs/payload-pool-protocol.md`, Section 9). A
-        // host that stalls for a second fails the upper bound, as it fails the endpoint's exit above.
+        // The charge moves two seconds behind the endpoint's exit (`docs/payload-pool-protocol.md`, Section 9).
+        // The endpoint can exit ahead of the cancellation, since its sender is dropped where the connection is
+        // prepared, so the time runs from ahead of that. A host that stalls for a second fails the upper bound,
+        // as it fails the endpoint's exit above.
         assert!(
             (Duration::from_secs(2)..Duration::from_secs(3)).contains(&held),
             "the peer kept the charge active for {held:?}"
@@ -4617,8 +4619,8 @@ mod tests {
     }
 
     /// The answer of a wait for a peer's release, and how often its thread parked. `peer` takes the peer's ends
-    /// of the two doorbells once that thread has given the processor up or ended, or after 5,000 looks for that, so that a wait
-    /// that spins ends too.
+    /// of the two doorbells once that thread has given the processor up or ended, or after 5,000 looks for that,
+    /// so that a wait that spins ends too.
     fn wait_beside(grace: Duration, peer: impl FnOnce([UnixStream; 2])) -> (bool, u64) {
         let rings = DuplexRing::create(&ring_profile()).unwrap();
         let doorbells = data_doorbells(&rings).unwrap();
