@@ -79,7 +79,8 @@ instead of interpreting an arbitrary harness timeout as a successful join.
 ### Q: What bounds physical shutdown of an uncooperative native call?
 
 - Sources examined: `crates/host-runtime/src/local_embeddings/mod.rs#spawn_query_worker`
-  and `:1764-1778`; P1 bounds; P7 line 81.
+  and `crates/host-runtime/src/local_embeddings/mod.rs#shutdown`; P1 bounds; P7
+  line 81.
 - Findings: Started calls are joined, not preempted. Deadline expiry only
   stops later work and reporting; a finite native-drain bound is not established.
 - Missing evidence: Approved native service/drain contract, public budget
