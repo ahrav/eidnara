@@ -3371,9 +3371,9 @@ describe("Pi daemon transport across runtime teardown", () => {
             branch.push(userEntry("steer", "Also tag it."));
             reads.splice(0);
             await context({ type: "context", messages: [] }, ctx);
-            expect(reads.filter((id) => id === "before" || id === "expanded")).toEqual([
-                "expanded",
+            expect(reads.filter((id) => id === "before" || id === "expanded").sort()).toEqual([
                 "before",
+                "expanded",
             ]);
             // The run ends at once, with both early offers still in flight.
             const ended = handlerOf(registrations, "agent_end")({}, ctx);
@@ -3381,8 +3381,7 @@ describe("Pi daemon transport across runtime teardown", () => {
             held.resolve();
             await ended;
             await __test.settleMemoryCapture();
-            expect(calls.filter((id) => id === "expanded")).toEqual(["expanded"]);
-            expect(calls.filter((id) => id === "steer")).toEqual(["steer"]);
+            expect(calls).toEqual(["before", "expanded", "steer"]);
         } finally {
             call.mockRestore();
         }
@@ -3390,28 +3389,43 @@ describe("Pi daemon transport across runtime teardown", () => {
 
     /**
      * A session on `branch` and a daemon that refuses `memory.capture` while `away` and keeps one
-     * row an id in the order the messages arrive. `offers` holds the ids of each call it answered
-     * since the last `turn` began, and a call that holds the entry `refused` names fails with its
-     * code. `turn` types one statement and ends its run with one answer.
+     * row an id in the order the messages arrive. `attempts` counts the calls since the last `turn`
+     * began, and `offers` holds the ids of each one that was accepted. `lost` fails the next call
+     * alone. A call that holds the entry `refused` names fails with its code, as the daemon's does:
+     * a full queue and a failed store are answers, and keep what stood ahead of the entry. `turn`
+     * types one statement and ends its run with one answer.
      */
     async function queueingSession(branch: unknown[], stored: string[] = []) {
         const daemon = {
             away: false,
+            lost: undefined as Error | undefined,
             refused: undefined as { id: string; code: string } | undefined,
             rows: [...stored],
+            attempts: 0,
             offers: [] as string[][],
         };
         const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(
             async (input) => {
                 if (input.method !== "memory.capture") return { state: "ready" };
+                daemon.attempts += 1;
                 if (daemon.away) throw new Error("no daemon runs");
+                const { lost, refused } = daemon;
+                daemon.lost = undefined;
+                if (lost) throw lost;
                 const { messages } = input.body as { messages: { id: string }[] };
                 const ids = messages.map(({ id }) => id);
-                const { refused } = daemon;
-                if (refused && ids.includes(refused.id))
-                    throw Object.assign(new Error("refused"), { code: refused.code });
+                const keep = (taken: string[]) =>
+                    daemon.rows.push(...taken.filter((id) => !daemon.rows.includes(id)));
+                if (refused && ids.includes(refused.id)) {
+                    const { id, code } = refused;
+                    if (code !== "store_failed" && code !== "queue_full")
+                        throw Object.assign(new Error("refused"), { code });
+                    const accepted = ids.slice(0, ids.indexOf(id));
+                    keep(accepted);
+                    return { state: code, accepted };
+                }
                 daemon.offers.push(ids);
-                daemon.rows.push(...ids.filter((id) => !daemon.rows.includes(id)));
+                keep(ids);
                 return { state: "accepted" };
             },
         );
@@ -3419,6 +3433,7 @@ describe("Pi daemon transport across runtime teardown", () => {
         const ctx = captureContext({ model: { provider: "openai", id: "test" }, branch });
         const turn = async (id: string) => {
             daemon.offers.splice(0);
+            daemon.attempts = 0;
             const text = `Statement ${id}.`;
             await handlerOf(registrations, "input")(
                 { type: "input", text, source: "interactive" },
@@ -3444,12 +3459,22 @@ describe("Pi daemon transport across runtime teardown", () => {
             expect(daemon.offers).toEqual([["first"], ["first-answer"]]);
             const missed = ["second", "third"].slice(0, away);
             daemon.away = true;
-            for (const id of missed) await turn(id);
+            for (const id of missed) {
+                await turn(id);
+                expect(daemon.attempts).toBe(2);
+            }
             daemon.away = false;
             await turn("back");
-            expect(daemon.rows).toEqual(
-                ["first", ...missed, "back"].flatMap((id) => [id, `${id}-answer`]),
-            );
+            const waiting = missed.flatMap((id) => [id, `${id}-answer`]);
+            // What waited goes ahead of the model call, and not at the run's end.
+            expect(daemon.offers).toEqual([[...waiting, "back"], ["back-answer"]]);
+            expect(daemon.rows).toEqual([
+                "first",
+                "first-answer",
+                ...waiting,
+                "back",
+                "back-answer",
+            ]);
             // The run's end stored its leaf, so the next turn sends its own two messages alone.
             await turn("next");
             expect(daemon.offers).toEqual([["next"], ["next-answer"]]);
@@ -3465,7 +3490,51 @@ describe("Pi daemon transport across runtime teardown", () => {
             await turn("first");
             daemon.away = false;
             await turn("back");
-            expect(daemon.rows).toEqual(["first", "first-answer", "back", "back-answer"]);
+            expect(daemon.offers).toEqual([["first", "first-answer", "back"], ["back-answer"]]);
+        } finally {
+            call.mockRestore();
+        }
+    });
+
+    it.each([
+        {},
+        { code: "request_deadline" },
+    ])("keeps the typed order behind an offer whose call is lost: %j", async (code) => {
+        const { daemon, call, turn } = await queueingSession([]);
+        try {
+            daemon.away = true;
+            await turn("first");
+            daemon.away = false;
+            daemon.lost = Object.assign(new Error("lost"), code);
+            await turn("back");
+            expect(daemon.offers).toEqual([["first", "first-answer", "back", "back-answer"]]);
+        } finally {
+            call.mockRestore();
+        }
+    });
+
+    it("queues what waits in typed order over more than one call, and sends no accepted call again behind a later one's refusal", async () => {
+        const branch: unknown[] = [];
+        const { daemon, call, turn } = await queueingSession(branch);
+        const wait = (name: string) => {
+            const ids = Array.from({ length: 33 }, (_, index) => `${name}-${index}`);
+            branch.push(...ids.map((id) => userEntry(id, `Statement ${id}.`)));
+            return ids;
+        };
+        try {
+            const long = wait("long");
+            await turn("behind");
+            expect(daemon.offers).toEqual([
+                long.slice(0, 32),
+                [...long.slice(32), "behind"],
+                ["behind-answer"],
+            ]);
+            const marked = wait("marked");
+            daemon.refused = { id: "marked-32", code: "invalid_params" };
+            await turn("alone");
+            // The early offer's two calls and the new statement's, then the run's end's one.
+            expect(daemon.offers).toEqual([marked.slice(0, 32), ["alone"]]);
+            expect(daemon.attempts).toBe(4);
         } finally {
             call.mockRestore();
         }
@@ -3486,6 +3555,7 @@ describe("Pi daemon transport across runtime teardown", () => {
         try {
             await handlerOf(registrations, "session_start")({ reason: "resume" }, ctx);
             await turn("new");
+            expect(daemon.offers).toEqual([["stored", "untaken", "new"], ["new-answer"]]);
             expect(daemon.rows).toEqual(["stored", "untaken", "new", "new-answer"]);
         } finally {
             call.mockRestore();
@@ -3571,14 +3641,15 @@ describe("Pi daemon transport across runtime teardown", () => {
     });
 
     it.each([
-        { code: "invalid_params", queued: ["second", "third"] },
+        { code: "invalid_params", kept: [], alone: ["second", "third"] },
         // No refusal of the call for an entry: a later offer sends all of them, in order.
-        { code: "store_failed", queued: [] },
-        { code: "store_unavailable", queued: [] },
-        { code: "queue_full", queued: [] },
-    ])("queues the statements typed behind an entry the daemon refuses with $code: $queued", async ({
+        { code: "store_failed", kept: ["ahead"], alone: [] },
+        { code: "store_unavailable", kept: [], alone: [] },
+        { code: "queue_full", kept: ["ahead"], alone: [] },
+    ])("queues $alone alone behind an entry the daemon refuses with $code, and the rest in order once it takes the entry", async ({
         code,
-        queued,
+        kept,
+        alone,
     }) => {
         const branch: unknown[] = [];
         const { daemon, call, turn } = await queueingSession(branch);
@@ -3586,14 +3657,20 @@ describe("Pi daemon transport across runtime teardown", () => {
         try {
             await turn("first");
             daemon.refused = { id: "marked", code };
+            branch.push(userEntry("ahead", "An entry ahead of the refused one."));
             branch.push(userEntry("marked", "An entry the daemon refuses."));
             for (const id of ["second", "third"]) await turn(id);
-            expect(daemon.rows).toEqual(["first", "first-answer", ...queued]);
+            expect(daemon.rows).toEqual(["first", "first-answer", ...kept, ...alone]);
             // One line for each offer that gave up the order.
-            const alone = logged.mock.calls.filter(([line]) =>
+            const given = logged.mock.calls.filter(([line]) =>
                 String(line).includes("offering the new input alone"),
             );
-            expect(alone).toHaveLength(queued.length);
+            expect(given).toHaveLength(alone.length);
+            daemon.refused = undefined;
+            await turn("fourth");
+            const typed = ["ahead", "marked", "second", "second-answer", "third", "third-answer"];
+            const rest = [...typed, "fourth"].filter((id) => !kept.concat(alone).includes(id));
+            expect(daemon.rows.slice(2)).toEqual([...kept, ...alone, ...rest, "fourth-answer"]);
         } finally {
             logged.mockRestore();
             call.mockRestore();
