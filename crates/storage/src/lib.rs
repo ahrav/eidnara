@@ -33,14 +33,18 @@ pub enum StoreError {
     #[error("storage backend '{0}' is not supported by this build (missing feature)")]
     UnsupportedBackend(String),
     /// A baseline text that cannot be used, a store's file that is not one plain file of its own through the open,
-    /// residue behind a removal, or a connection that [`verify_baseline`] refuses.
+    /// residue behind a removal, or a connection that `verify_baseline` refuses. The text can hold a path or SQLite's own
+    /// message, both uncut.
     #[error("database does not match the baseline: {0}")]
     Baseline(String),
     /// The store's file is neither pristine nor identical to this build's baseline identity. The message is one line:
     /// a control character of the path prints as `?`.
     #[error("database does not match the baseline: {}: {cause}", path.display().to_string().replace(char::is_control, "?"))]
     OtherBaseline {
+        /// The store's own file, never the copy that an inspection read.
         path: std::path::PathBuf,
+        /// What differs, for a log. This crate lists at most four names in each group, and cuts each name and the
+        /// format marker that the store holds at 64 bytes with no control character in them.
         cause: String,
     },
     /// A backend (database driver) operation failed.
@@ -2969,7 +2973,9 @@ mod sqlite_backend {
             }
         }
 
-        /// Reads only: a file that is refused keeps every byte it had.
+        /// Reads only: a file that is refused keeps every byte it had. A [`StoreError::Baseline`] from here says that
+        /// the file carries another identity and nothing else, since [`name_refused_store`] tells it as another
+        /// baseline's.
         fn classify(&self, conn: &Connection) -> Result<FileState, StoreError> {
             let application_id: u32 = pragma_u32(conn, "application_id")?;
             let user_version: u32 = pragma_u32(conn, "user_version")?;
