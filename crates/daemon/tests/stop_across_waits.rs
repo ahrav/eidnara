@@ -1,0 +1,1105 @@
+//! Stops of the daemon's process across the timed waits that stand around one memory-capture
+//! batch: the batch lease of 180 seconds (`memory_capture/native.rs`, `LEASE_DURATION`), the
+//! allowance of 10 seconds that one submission's plans share and the 5 seconds one publication
+//! waits (`memory_capture.rs`, `PLAN_COMMIT_BUDGET` and `COMMIT_WAIT`), and the 30 seconds the
+//! plugins give one exchange. Each test starts the direct-host fixture's daemon process on a data
+//! root of its own, on the real clock, stands in the harness's place (it takes the work that
+//! `memory.capture.next` issues and answers it as a model would), stops the process with
+//! `kill -STOP`, continues it with `kill -CONT`, and prints what the caller was told, the capture
+//! queue's rows and how many stored memories hold each statement.
+//!
+//! Written by the outside seat h142 (`outside-attack-faults`) at `472741789`. `work_kind`,
+//! `store_rows` and `start_with_user_tier` are those of the seat h135's `model_wait_faults.rs`
+//! (branch `eid-outside/eid-1/outside-h135-faults`), taken as they stand there.
+#![cfg(target_os = "linux")]
+#![forbid(unsafe_code)]
+
+mod support;
+
+use std::path::Path;
+use std::time::{Duration, Instant};
+
+use host_runtime::{Client, ClientRoute, RequestOptions, TargetKind};
+use serde_json::{Value, json};
+use support::direct_host::{FixtureProcess, wait_for_store};
+
+/// A count from the environment, for a run that asks for another size.
+fn env_count(name: &str, default: u64) -> u64 {
+    std::env::var(name)
+        .ok()
+        .and_then(|value| value.parse().ok())
+        .unwrap_or(default)
+}
+
+/// Starts the fixture's daemon with `user_tier` as the user's configuration file.
+fn start_with_user_tier(root: &Path, user_tier: &str) -> FixtureProcess {
+    let config_home = root.join("config-home");
+    std::fs::create_dir_all(config_home.join("eidnara")).expect("user tier directory");
+    std::fs::write(config_home.join("eidnara").join("eidnara.jsonc"), user_tier)
+        .expect("user tier");
+    support::direct_host::Launch::at(root.to_path_buf())
+        .config_home(&config_home)
+        .start()
+}
+
+/// The user tier under which capture has a model to name.
+const USER_TIER: &str = r#"{ "history_summarizer": { "model": "test/model" } }"#;
+
+/// Sends `signal` to the fixture's process, which this test started.
+fn signal(fixture: &FixtureProcess, signal: &str) {
+    let status = std::process::Command::new("kill")
+        .args([signal, &fixture.pid().to_string()])
+        .status()
+        .expect("kill runs");
+    assert!(status.success(), "kill {signal} failed");
+}
+
+/// The rows of `sql` over the fixture's memory store, as the `sqlite3` program prints them.
+fn store_rows(root: &Path, sql: &str) -> Vec<String> {
+    let descriptor = daemon::managed_store_descriptor(root).expect("descriptor");
+    let storage::StorageBackend::Sqlite { path } = &descriptor.backend else {
+        panic!("the fixture store is SQLite");
+    };
+    let path: std::path::PathBuf = path.clone().into();
+    let output = std::process::Command::new("sqlite3")
+        .arg("-readonly")
+        .arg(&path)
+        .arg(sql)
+        .output()
+        .expect("sqlite3 runs");
+    assert!(
+        output.status.success(),
+        "sqlite3: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    String::from_utf8_lossy(&output.stdout)
+        .lines()
+        .map(str::to_owned)
+        .collect()
+}
+
+/// The capture queue in short: for each state of a row, how many rows are in it.
+fn queue(root: &Path) -> Vec<String> {
+    store_rows(
+        root,
+        "SELECT state || ' x' || COUNT(*) FROM (SELECT 'attempts=' || attempts || ' failures=' || failures || ' error=' || COALESCE(last_error,'none') \
+         || ' frozen=' || (prepared_json IS NOT NULL) || ' committed=' || (commit_seq IS NOT NULL) \
+         || ' abandoned=' || (abandoned_at_ms IS NOT NULL) AS state \
+         FROM memory_capture_jobs) GROUP BY state ORDER BY state",
+    )
+}
+
+/// What kind of work a `memory.capture.next` answer hands out, by its instructions.
+fn work_kind(work: &Value) -> &'static str {
+    let system = work["system"].as_str().unwrap_or_default();
+    if work["state"] != "work" {
+        "none"
+    } else if system == daemon::memory_capture::STATEMENT_READING_SYSTEM_PROMPT {
+        "reading"
+    } else if system == daemon::memory_capture::STATEMENT_CHANGE_SYSTEM_PROMPT {
+        "changes"
+    } else {
+        "extraction"
+    }
+}
+
+/// One request as a plugin sends it: `wait` for its answer, and the host's code where it fails.
+async fn ask(
+    client: &Client,
+    route: ClientRoute,
+    body: Value,
+    wait: Duration,
+) -> Result<Value, String> {
+    let options = RequestOptions {
+        timeout: wait,
+        ..RequestOptions::default()
+    };
+    let body = serde_json::to_vec(&body).expect("request serializes");
+    match client.request(route, body, options).await {
+        Ok(response) => Ok(serde_json::from_slice(&response.body).expect("response JSON")),
+        Err(error) => Err(error.code().to_owned()),
+    }
+}
+
+/// The 30 seconds a plugin gives `memory.capture.next` and `memory.capture.submit`
+/// (`flushMemoryCapture` in `packages/opencode-plugin/src/shared/memory-capture.ts`).
+const EXCHANGE: Duration = Duration::from_secs(30);
+
+/// The word that only statement `index` holds.
+fn token(index: u64) -> String {
+    format!("qz{index:03}x")
+}
+
+/// Statement `index` as a user types it.
+fn statement(index: u64) -> String {
+    format!(
+        "The service {} listens on port {} in staging.",
+        token(index),
+        4_000 + index
+    )
+}
+
+/// A whole extraction answer for every message of `work`'s prompt, each memory quoting its message.
+fn whole_answer(work: &Value) -> Value {
+    let prompt: Value = serde_json::from_str(work["prompt"].as_str().expect("a prompt"))
+        .expect("the extraction prompt is JSON");
+    let decisions: Vec<Value> = prompt["messages"]
+        .as_array()
+        .expect("the prompt lists messages")
+        .iter()
+        .map(|message| {
+            json!({"message_id": message["id"], "memories": [{
+                "category": "PROJECT_RULES",
+                "content": message["text"],
+                "quote": message["text"],
+                "speaker": "user",
+            }]})
+        })
+        .collect();
+    json!(json!({"version": 1, "decisions": decisions}).to_string())
+}
+
+/// The harness's side of one fixture: its connection, its route and its session.
+struct Harness {
+    fixture: FixtureProcess,
+    client: std::sync::Arc<Client>,
+    route: ClientRoute,
+    session: String,
+}
+
+impl Harness {
+    async fn start(root: &Path, session: &str) -> Self {
+        Self::start_under(root, session, USER_TIER).await
+    }
+
+    /// [`Self::start`], with `user_tier` as the user's configuration file.
+    async fn start_under(root: &Path, session: &str, user_tier: &str) -> Self {
+        let fixture = start_with_user_tier(root, user_tier);
+        let client = std::sync::Arc::new(fixture.client().await);
+        let route = fixture
+            .open_route(&client, "context", TargetKind::ToolProvider, session)
+            .await;
+        wait_for_store(&client, route, session).await;
+        Self {
+            fixture,
+            client,
+            route,
+            session: session.to_owned(),
+        }
+    }
+
+    /// A new connection and route for the same session, as a harness that lost its own makes.
+    async fn reconnect(&mut self) {
+        self.client = std::sync::Arc::new(self.fixture.client().await);
+        self.route = self
+            .fixture
+            .open_route(
+                &self.client,
+                "context",
+                TargetKind::ToolProvider,
+                &self.session,
+            )
+            .await;
+    }
+
+    fn body(&self, method: &str) -> Value {
+        json!({"method": method, "session_id": self.session})
+    }
+
+    async fn call(&self, body: Value) -> Result<Value, String> {
+        ask(&self.client, self.route, body, EXCHANGE).await
+    }
+
+    /// Offers statements `from..to`, each a typed message of its own.
+    async fn offer(&self, from: u64, to: u64) -> Value {
+        let messages: Vec<Value> = (from..to)
+            .map(|index| json!({"id": format!("typed-{index}"), "role": "user", "text": statement(index)}))
+            .collect();
+        let mut body = self.body("memory.capture");
+        body["messages"] = json!(messages);
+        self.call(body).await.expect("the offer is answered")
+    }
+
+    async fn next(&self) -> Result<Value, String> {
+        let mut body = self.body("memory.capture.next");
+        body["model"] = json!("test/model");
+        self.call(body).await
+    }
+
+    fn submit_body(&self, work: &Value, answer: Value) -> Value {
+        let mut body = self.body("memory.capture.submit");
+        body["lease"] = work["lease"].clone();
+        body["model"] = work["model"].clone();
+        body["output"] = answer;
+        body
+    }
+
+    /// Drains the queue as a plugin's flush does, for at most `limit`: each piece of work that is
+    /// issued is answered whole. Returns what each step was told, in short.
+    async fn drain(&self, limit: Duration) -> Vec<String> {
+        self.drain_with(limit, &whole_answer).await
+    }
+
+    /// [`Self::drain`], with `answer` as the model's answer to each piece of work.
+    async fn drain_with(
+        &self,
+        limit: Duration,
+        answer: &(dyn Fn(&Value) -> Value + Sync),
+    ) -> Vec<String> {
+        let deadline = Instant::now() + limit;
+        let mut steps: Vec<String> = Vec::new();
+        let mut step = |told: String| match steps.last_mut() {
+            Some(last) if last.starts_with(&told) => {
+                let times = last[told.len()..]
+                    .trim_start_matches(" x")
+                    .parse()
+                    .unwrap_or(1);
+                *last = format!("{told} x{}", times + 1);
+            }
+            _ => steps.push(told),
+        };
+        while Instant::now() < deadline {
+            let next = match self.next().await {
+                Ok(next) => next,
+                Err(code) => {
+                    step(format!("next:{code}"));
+                    tokio::time::sleep(Duration::from_secs(1)).await;
+                    continue;
+                }
+            };
+            match next["state"].as_str().unwrap_or("none") {
+                "work" => {
+                    let kind = work_kind(&next);
+                    let told = match self.call(self.submit_body(&next, answer(&next))).await {
+                        Ok(told) => told["state"].as_str().unwrap_or("none").to_owned(),
+                        Err(code) => code,
+                    };
+                    step(format!("{kind}->{told}"));
+                }
+                "ready" => {
+                    step("ready".to_owned());
+                    break;
+                }
+                state => {
+                    step(format!("next:{state}"));
+                    tokio::time::sleep(Duration::from_secs(1)).await;
+                }
+            }
+        }
+        steps
+    }
+
+    /// For each statement of `0..count`, how many stored memories the project's explicit search
+    /// reads that hold its word.
+    async fn stored(&self, count: u64) -> Vec<usize> {
+        use daemon::kernel_route_fixtures::read_request;
+        let project = self.fixture.root().join("project");
+        let read = self
+            .call(read_request(
+                &project,
+                &self.session,
+                "explicit_search",
+                None,
+            ))
+            .await
+            .expect("the read is answered");
+        let rows: Vec<String> = read["rows"]
+            .as_array()
+            .unwrap_or_else(|| panic!("the read answers rows: {read}"))
+            .iter()
+            .filter(|row| row["object"]["domain_id"] == "memory")
+            .map(Value::to_string)
+            .collect();
+        (0..count)
+            .map(|index| {
+                rows.iter()
+                    .filter(|row| row.contains(&token(index)))
+                    .count()
+            })
+            .collect()
+    }
+}
+
+/// The counts in short: how many statements are stored 0 times, once, and more often.
+fn tally(stored: &[usize]) -> String {
+    let of = |wanted: fn(usize) -> bool| stored.iter().filter(|count| wanted(**count)).count();
+    format!(
+        "stored 0 times: {}, once: {}, more than once: {}",
+        of(|count| count == 0),
+        of(|count| count == 1),
+        of(|count| count > 1)
+    )
+}
+
+/// A list of numbers from the environment, as `3,8,15`.
+fn env_list(name: &str, default: &str) -> Vec<u64> {
+    std::env::var(name)
+        .unwrap_or_else(|_| default.to_owned())
+        .split(',')
+        .filter_map(|value| value.trim().parse().ok())
+        .collect()
+}
+
+impl Harness {
+    /// Asks for the queue's status, and where the connection no longer answers, takes a new one.
+    /// Returns the host's code for the old connection, where it had one.
+    async fn revive(&mut self) -> Option<String> {
+        let lost = self.call(self.body("memory.capture.status")).await.err()?;
+        self.reconnect().await;
+        Some(lost)
+    }
+}
+
+/// `H142_STATEMENTS` (24) typed statements are offered and their one extraction is answered whole.
+/// For each delay of `H142_DELAYS_MS`, a fixture of its own: that many milliseconds after the
+/// submit is sent, the daemon's process is stopped for `H142_STOP_MS` (11,000, past the 10 seconds
+/// that the plans of one submission share), then continued. The harness then flushes again, as at
+/// its next turn. Every statement is stored once at the end, whatever the stop met.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_stop_of_the_daemon_inside_a_submission() {
+    let count = env_count("H142_STATEMENTS", 24);
+    let stop = Duration::from_millis(env_count("H142_STOP_MS", 11_000));
+    let mut wrong = Vec::new();
+    for delay in env_list("H142_DELAYS_MS", "0,4,10,20,40,80") {
+        let root = tempfile::tempdir().expect("fixture state root");
+        let mut harness = Harness::start(root.path(), "stop-inside-submit").await;
+        let offered = harness.offer(0, count).await;
+        assert_eq!(
+            offered["jobs"].as_array().map(Vec::len),
+            Some(count as usize),
+            "{offered}"
+        );
+        let work = harness.next().await.expect("the first next is answered");
+        assert_eq!(work_kind(&work), "extraction", "{work}");
+        let body = harness.submit_body(&work, whole_answer(&work));
+        let (client, route) = (std::sync::Arc::clone(&harness.client), harness.route);
+        let sent = Instant::now();
+        let submit = tokio::spawn(async move {
+            let told = ask(&client, route, body, EXCHANGE).await;
+            (told, sent.elapsed())
+        });
+        tokio::time::sleep(Duration::from_millis(delay)).await;
+        let stopped = Stop::of(&harness.fixture);
+        let stopped_at = sent.elapsed();
+        let at_stop = queue(root.path());
+        tokio::time::sleep(stop).await;
+        drop(stopped);
+        let (told, took) = submit.await.expect("the submit task");
+        let told = told.map(|told| told.to_string());
+        let lost = harness.revive().await;
+        let behind = queue(root.path());
+        let stored_behind = harness.stored(count).await;
+        let steps = harness.drain(Duration::from_secs(180)).await;
+        let stored = harness.stored(count).await;
+        println!(
+            "STOPWAIT submit of {count} statements, stopped {stopped_at:?} after the send for {stop:?}: queue at the stop {at_stop:?}; the submit was told {told:?} after {took:?}; the connection behind the stop: {lost:?}; queue behind the submit {behind:?}, {}; the next flush: {steps:?}; queue at the end {:?}, {}",
+            tally(&stored_behind),
+            queue(root.path()),
+            tally(&stored)
+        );
+        if stored.iter().any(|count| *count != 1) {
+            wrong.push(format!("delay {delay} ms: {stored:?}"));
+        }
+    }
+    assert!(
+        wrong.is_empty(),
+        "a statement is not stored once: {wrong:?}"
+    );
+}
+
+/// Three typed statements whose extraction is issued, then the daemon's process stopped for
+/// `H142_LEASE_STOP_S` seconds (185, past the lease of 180) with the answer in the harness's hand,
+/// and the answer submitted under the first lease once the process runs again. The harness then
+/// flushes again. Every statement is stored once at the end.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore = "three minutes and more: a capture lease lasts 180 seconds"]
+async fn a_stop_of_the_daemon_between_the_work_and_its_answer() {
+    let count = 3;
+    let stop = Duration::from_secs(env_count("H142_LEASE_STOP_S", 185));
+    let root = tempfile::tempdir().expect("fixture state root");
+    let mut harness = Harness::start(root.path(), "stop-across-lease").await;
+    harness.offer(0, count).await;
+    let work = harness.next().await.expect("the first next is answered");
+    assert_eq!(work_kind(&work), "extraction", "{work}");
+    let stopped = Stop::of(&harness.fixture);
+    tokio::time::sleep(stop).await;
+    drop(stopped);
+    let lost = harness.revive().await;
+    let told = harness
+        .call(harness.submit_body(&work, whole_answer(&work)))
+        .await
+        .map(|told| told.to_string());
+    let behind = queue(root.path());
+    let stored_behind = harness.stored(count).await;
+    let began = Instant::now();
+    let steps = harness.drain(Duration::from_secs(300)).await;
+    let stored = harness.stored(count).await;
+    println!(
+        "STOPWAIT lease: stopped for {stop:?} between the work and its answer; the connection behind the stop: {lost:?}; the answer under the first lease was told {told:?}; queue behind it {behind:?}, {}; the next flush took {:?}: {steps:?}; queue at the end {:?}, {}",
+        tally(&stored_behind),
+        began.elapsed(),
+        queue(root.path()),
+        tally(&stored)
+    );
+    assert!(stored.iter().all(|count| *count == 1), "{stored:?}");
+}
+
+/// A stop of the fixture's process, which this test started. It ends when this is dropped, also
+/// where the test fails in between, so the fixture's shutdown finds a process that runs.
+struct Stop<'a>(&'a FixtureProcess);
+
+impl<'a> Stop<'a> {
+    fn of(fixture: &'a FixtureProcess) -> Self {
+        signal(fixture, "-STOP");
+        Self(fixture)
+    }
+}
+
+impl Drop for Stop<'_> {
+    fn drop(&mut self) {
+        let _ = std::process::Command::new("kill")
+            .args(["-CONT", &self.0.pid().to_string()])
+            .status();
+    }
+}
+
+/// Three typed statements are offered. For each delay of `H142_DELAYS_MS`, a fixture of its own:
+/// that many milliseconds after the harness's `memory.capture.next` is sent, the daemon's process
+/// is stopped for `H142_STOP_MS` (31,000, past the 30 seconds the plugins give one exchange), then
+/// continued. The harness then flushes again, as at its next turn, and the test prints how long
+/// that flush is told `pending` before the work is issued again.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_stop_of_the_daemon_inside_a_claim() {
+    let count = 3;
+    let stop = Duration::from_millis(env_count("H142_STOP_MS", 31_000));
+    let mut wrong = Vec::new();
+    for delay in env_list("H142_DELAYS_MS", "0,5,15") {
+        let root = tempfile::tempdir().expect("fixture state root");
+        let mut harness = Harness::start(root.path(), "stop-inside-claim").await;
+        harness.offer(0, count).await;
+        let mut body = harness.body("memory.capture.next");
+        body["model"] = json!("test/model");
+        let (client, route) = (std::sync::Arc::clone(&harness.client), harness.route);
+        let sent = Instant::now();
+        let claim = tokio::spawn(async move {
+            let told = ask(&client, route, body, EXCHANGE).await;
+            (told, sent.elapsed())
+        });
+        tokio::time::sleep(Duration::from_millis(delay)).await;
+        let stopped = Stop::of(&harness.fixture);
+        let stopped_at = sent.elapsed();
+        let at_stop = queue(root.path());
+        tokio::time::sleep(stop).await;
+        drop(stopped);
+        let (told, took) = claim.await.expect("the claim task");
+        // A claim that was answered ahead of the stop holds work, which the harness answers now.
+        let answered = match &told {
+            Ok(work) if work_kind(work) == "extraction" => Some(
+                match harness
+                    .call(harness.submit_body(work, whole_answer(work)))
+                    .await
+                {
+                    Ok(told) => told["state"].as_str().unwrap_or("none").to_owned(),
+                    Err(code) => code,
+                },
+            ),
+            _ => None,
+        };
+        let told = told.map(|told| format!("{} ({})", told["state"], work_kind(&told)));
+        let told = format!("{told:?}, its work's answer {answered:?}");
+        let lost = harness.revive().await;
+        let behind = queue(root.path());
+        let began = Instant::now();
+        let steps = harness.drain(Duration::from_secs(300)).await;
+        let flushed = began.elapsed();
+        let stored = harness.stored(count).await;
+        println!(
+            "STOPWAIT claim, stopped {stopped_at:?} after the send for {stop:?}: queue at the stop {at_stop:?}; the claim was told {told:?} after {took:?}; the connection behind the stop: {lost:?}; queue behind the claim {behind:?}; the next flush took {flushed:?}: {steps:?}; queue at the end {:?}, {}",
+            queue(root.path()),
+            tally(&stored)
+        );
+        if stored.iter().any(|count| *count != 1) {
+            wrong.push(format!("delay {delay} ms: {stored:?}"));
+        }
+    }
+    assert!(
+        wrong.is_empty(),
+        "a statement is not stored once: {wrong:?}"
+    );
+}
+
+/// The typed message that changes statement `index`.
+fn correction(index: u64) -> String {
+    format!(
+        "Correction: the service {} listens on port {} in staging now.",
+        token(index),
+        5_000 + index
+    )
+}
+
+/// An extraction answer in which each message that names a stored statement's service replaces
+/// that statement, and each other message is a statement of its own.
+fn correcting_answer(work: &Value, count: u64) -> Value {
+    let prompt: Value = serde_json::from_str(work["prompt"].as_str().expect("a prompt"))
+        .expect("the extraction prompt is JSON");
+    let existing = prompt["existing_memories"]
+        .as_array()
+        .cloned()
+        .unwrap_or_default();
+    let decisions: Vec<Value> = prompt["messages"]
+        .as_array()
+        .expect("the prompt lists messages")
+        .iter()
+        .map(|message| {
+            let text = message["text"].as_str().unwrap_or_default();
+            let target = (0..count)
+                .find(|index| text.contains(&token(*index)))
+                .and_then(|index| {
+                    existing
+                        .iter()
+                        .find(|entry| entry.to_string().contains(&token(index)))
+                })
+                .map(|entry| entry["id"].clone());
+            let mut memory = json!({
+                "category": "PROJECT_RULES",
+                "content": text,
+                "quote": text,
+                "speaker": "user",
+            });
+            if let Some(target) = target {
+                memory["replaces"] = target;
+            }
+            json!({"message_id": message["id"], "memories": [memory]})
+        })
+        .collect();
+    json!(json!({"version": 1, "decisions": decisions}).to_string())
+}
+
+impl Harness {
+    /// The project's visible memories in short: for each statement of `0..count`, how many
+    /// memories hold its word, how many of them hold its first port and how many its corrected one.
+    async fn state(&self, count: u64) -> Vec<(usize, usize, usize)> {
+        use daemon::kernel_route_fixtures::read_request;
+        let project = self.fixture.root().join("project");
+        let read = self
+            .call(read_request(
+                &project,
+                &self.session,
+                "explicit_search",
+                None,
+            ))
+            .await
+            .expect("the read is answered");
+        let rows: Vec<String> = read["rows"]
+            .as_array()
+            .unwrap_or_else(|| panic!("the read answers rows: {read}"))
+            .iter()
+            .filter(|row| row["object"]["domain_id"] == "memory")
+            .map(Value::to_string)
+            .collect();
+        (0..count)
+            .map(|index| {
+                let of: Vec<&String> = rows
+                    .iter()
+                    .filter(|row| row.contains(&token(index)))
+                    .collect();
+                let holds = |port: u64| {
+                    of.iter()
+                        .filter(|row| row.contains(&format!("port {port} ")))
+                        .count()
+                };
+                (of.len(), holds(4_000 + index), holds(5_000 + index))
+            })
+            .collect()
+    }
+}
+
+/// Commits one anchor decision and seeds one lasting memory beside it, as the tree's own judging
+/// test does. Returns the memory's id. Taken from the seat h139's `own_connection_faults.rs`.
+async fn seed_memory(
+    fixture: &FixtureProcess,
+    client: &Client,
+    route: ClientRoute,
+    session: &str,
+) -> String {
+    use daemon::kernel_route_fixtures::commit_request;
+    use support::direct_host::request_json;
+    let project = fixture.root().join("project");
+    let anchor = json!({
+        "decision_id": "anchor-decision",
+        "object_id": "anchor-object",
+        "domain_id": "memory",
+        "decision_kind": "PROJECT_RULES",
+        "payload": {"summary": "A row that gives the project its scope.", "rationale": ""},
+        "source_id": "anchor-lineage",
+        "source_revision": 1,
+    });
+    let operations = vec![json!({"op": "insert_decision", "spec": anchor})];
+    let committed = request_json(
+        client,
+        route,
+        commit_request(&project, session, "anchor", operations, vec![]),
+    )
+    .await;
+    assert_eq!(committed["state"]["kind"], "available", "{committed}");
+    let memory = format!("mem_{:032x}", 0x0a0a_0a0a_u64);
+    let seeded = fixture.control_raw(
+        format!(
+            "{}\n",
+            json!({"id": 100, "command": {
+                "name": "memory-seed",
+                "anchor": "anchor-object",
+                "object_id": memory,
+                "category": "PROJECT_RULES",
+                "text": "Tag release 0 from the main branch only.",
+            }})
+        )
+        .as_bytes(),
+    );
+    assert_eq!(seeded["ok"], true, "{seeded}");
+    memory
+}
+
+/// Raises the route's `memories` authority to MODULE, which `memory_classifier.run_task` asks for,
+/// and returns its generation. Taken from the seat h139's `own_connection_faults.rs`.
+async fn module_authority(client: &Client, route: ClientRoute, session: &str) -> u64 {
+    use sha2::{Digest, Sha256};
+    use support::direct_host::request_json;
+    let key = |phase: &str| {
+        json!({
+            "method": "authority.prepare",
+            "session_id": session,
+            "context_store_uuid": "h142-stop-across-waits",
+            "project": "h142-stop-across-waits",
+            "domain": "memories",
+            "phase": phase,
+        })
+    };
+    let begun = request_json(client, route, key("begin")).await;
+    let generation = begun["authority"]["generation"]
+        .as_u64()
+        .unwrap_or_else(|| panic!("begin answers a generation: {begun}"));
+    let mut complete = key("complete");
+    complete["generation"] = json!(generation);
+    complete["checksum_expected"] = json!(format!("{:x}", Sha256::digest(b"[]")));
+    let completed = request_json(client, route, complete).await;
+    let mut ack = key("ack");
+    ack["generation"] = json!(generation);
+    let acked = request_json(client, route, ack).await;
+    assert_eq!(acked["authority"]["state"], "MODULE", "{completed} {acked}");
+    acked["authority"]["generation"]
+        .as_u64()
+        .expect("the acked generation")
+}
+
+/// The budget of the held classify task, which no stop of this file reaches.
+const HELD_BUDGET_MS: u64 = 900_000;
+
+/// One `memory_classifier.run_task` under the command `held-through-the-stops` over the one model
+/// `test/held`, whose caller waits a minute longer than the task's budget. After `run_task` of the
+/// seat h139's `own_connection_faults.rs`.
+async fn held_task(
+    client: &Client,
+    route: ClientRoute,
+    session: &str,
+    generation: u64,
+    memory: &str,
+) -> Result<String, String> {
+    let budget_ms = HELD_BUDGET_MS;
+    let body = json!({
+        "method": "memory_classifier.run_task",
+        "session_id": session,
+        "task": "classify",
+        "command_id": "held-through-the-stops",
+        "authority_generation": generation,
+        "payload": {"object_ids": [memory], "model_chain": ["test/held"], "timeout_ms": budget_ms},
+    });
+    let options = RequestOptions {
+        timeout: Duration::from_millis(budget_ms + 60_000),
+        ..RequestOptions::default()
+    };
+    client
+        .request(
+            route,
+            serde_json::to_vec(&body).expect("request serializes"),
+            options,
+        )
+        .await
+        .map(|response| String::from_utf8_lossy(&response.body).into_owned())
+        .map_err(|error| format!("{} ({})", error.code(), error.message()))
+}
+
+/// One classify task with a budget of 900 seconds is held at its model, and the daemon's process
+/// is stopped `H142_HELD_STOPS` (3) times for `H142_HELD_STOP_MS` (29,000) milliseconds, with
+/// `H142_HELD_BETWEEN_MS` (2,000) between the stops. The model then answers. The test prints what
+/// the caller is told, the task's attempts and its receipt. With `H142_HELD_STOPS=0` no stop is
+/// made, as the comparison. No stop ends the task: its one attempt stands open until the model
+/// answers.
+///
+/// With and without the stops the caller is then told `memory_classifier_run_failed`, with the
+/// receipt "classify producer returned output is not exactly one classify envelope": the
+/// fixture's backend answers a call that `block-next-call` held with its default text, which is
+/// no classify envelope. So a held classify task of this fixture fails at its release whatever
+/// happened while it was held.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore = "a minute and a half: three stops of 29 seconds"]
+async fn a_classify_task_held_at_its_model_through_stops_of_the_daemon() {
+    let stop = Duration::from_millis(env_count("H142_HELD_STOP_MS", 29_000));
+    let stops = env_count("H142_HELD_STOPS", 3);
+    let between = Duration::from_millis(env_count("H142_HELD_BETWEEN_MS", 2_000));
+    let root = tempfile::tempdir().expect("fixture state root");
+    let fixture = FixtureProcess::start_folding_at(root.path().to_path_buf());
+    let client = std::sync::Arc::new(fixture.client().await);
+    let session = "held-through-stops";
+    let route = fixture
+        .open_route(&client, "context", TargetKind::ToolProvider, session)
+        .await;
+    wait_for_store(&client, route, session).await;
+    let memory = seed_memory(&fixture, &client, route, session).await;
+    let generation = module_authority(&client, route, session).await;
+    assert_eq!(fixture.control(98_000, "block-next-call")["ok"], true);
+    let holder = {
+        let (client, memory) = (std::sync::Arc::clone(&client), memory.clone());
+        tokio::spawn(async move {
+            let began = Instant::now();
+            let told = held_task(&client, route, session, generation, &memory).await;
+            (told, began.elapsed())
+        })
+    };
+    let began = Instant::now();
+    while fixture.counters(98_001)["blocked"] != 1 {
+        assert!(
+            began.elapsed() < Duration::from_secs(20),
+            "the model is not held"
+        );
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    for _ in 0..stops {
+        tokio::time::sleep(between).await;
+        let stopped = Stop::of(&fixture);
+        tokio::time::sleep(stop).await;
+        drop(stopped);
+    }
+    tokio::time::sleep(between).await;
+    let attempts = "SELECT 'attempt ' || attempt_index || ' model=' || model || ' terminal=' || COALESCE(terminal_kind,'none') || ' handle=' || (run_handle IS NOT NULL) || ' ended_after_ms=' || COALESCE(terminal_at_ms - dispatched_at_ms,-1) FROM memory_classifier_attempts ORDER BY generation, attempt_index";
+    let receipts = "SELECT 'receipt command=' || command_id || ' state=' || state || ' terminal=' || COALESCE(terminal_kind,'none') || ' result=' || COALESCE(result_json,'none') FROM memory_classifier_receipts";
+    let held = (holder.is_finished(), store_rows(root.path(), attempts));
+    let released = fixture.control(98_002, "release-blocked-call");
+    let told = tokio::time::timeout(Duration::from_secs(60), holder).await;
+    let told = match told {
+        Ok(joined) => {
+            let (told, took) = joined.expect("the caller's task");
+            let told = match told {
+                Ok(body) => format!("ok {body}"),
+                Err(error) => format!("error {error}"),
+            };
+            format!(
+                "{} after {took:?}",
+                told.chars().take(400).collect::<String>()
+            )
+        }
+        Err(_) => "nothing inside 60 s of the release".to_owned(),
+    };
+    println!(
+        "STOPWAIT classify: {stops} stops of {stop:?} under one classify task held at its model; ahead of the release: the caller was answered: {}, attempts {:?}; the release was answered {}; the caller was told {told}; attempts {:?}; receipts {:?}; backend {}",
+        held.0,
+        held.1,
+        released["ok"],
+        store_rows(root.path(), attempts),
+        store_rows(root.path(), receipts),
+        fixture.counters(98_003)
+    );
+    drop(client);
+    let output = fixture.shutdown();
+    for line in output
+        .stderr
+        .lines()
+        .filter(|line| line.contains("daemon:"))
+    {
+        println!(
+            "STOPWAIT classify log: {}",
+            line.chars().take(300).collect::<String>()
+        );
+    }
+    assert!(
+        !held.0 && held.1 == ["attempt 0 model=test/held terminal=none handle=1 ended_after_ms=-1"],
+        "a stop ended the held task ahead of its model's answer: {held:?}"
+    );
+}
+
+/// `H142_STATEMENTS` (12) typed statements are stored. The user then types a correction of each
+/// of the first half and as many new statements, and their one extraction is answered with a
+/// replacement for each correction. First with no stop, as the comparison; then, for each delay
+/// of `H142_DELAYS_MS`, a fixture of its own in which the daemon's process is stopped that many
+/// milliseconds after the submit is sent, for `H142_STOP_MS` (11,000), and continued, and the
+/// harness flushes again. The project's visible memories at the end are those of the run with no
+/// stop: each corrected statement is held once, under its new port.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_stop_of_the_daemon_inside_a_submission_of_corrections() {
+    let count = env_count("H142_STATEMENTS", 12);
+    let stop = Duration::from_millis(env_count("H142_STOP_MS", 11_000));
+    let delays = env_list("H142_DELAYS_MS", "0,4,10,20,40,80");
+    let answer = move |work: &Value| correcting_answer(work, count);
+    let mut unstopped: Option<Vec<(usize, usize, usize)>> = None;
+    let mut wrong = Vec::new();
+    for delay in std::iter::once(None).chain(delays.into_iter().map(Some)) {
+        let root = tempfile::tempdir().expect("fixture state root");
+        let mut harness = Harness::start(root.path(), "stop-inside-corrections").await;
+        harness.offer(0, count).await;
+        let first = harness.drain(Duration::from_secs(60)).await;
+        let corrections = (0..count / 2)
+            .map(|index| json!({"id": format!("fix-{index}"), "role": "user", "text": correction(index)}));
+        let additions = (count..count + count / 2)
+            .map(|index| json!({"id": format!("typed-{index}"), "role": "user", "text": statement(index)}));
+        let mut offer = harness.body("memory.capture");
+        offer["messages"] = json!(corrections.chain(additions).collect::<Vec<Value>>());
+        let offered = harness
+            .call(offer)
+            .await
+            .expect("the second offer is answered");
+        let work = harness.next().await.expect("the next is answered");
+        assert_eq!(work_kind(&work), "extraction", "{work}");
+        if delay.is_none() {
+            let prompt = work["prompt"].as_str().unwrap_or_default();
+            println!(
+                "STOPWAIT corrections: the first flush {first:?}; the second offer queued {} jobs; the extraction's prompt begins: {}",
+                offered["jobs"].as_array().map_or(0, Vec::len),
+                prompt.chars().take(900).collect::<String>()
+            );
+        }
+        let body = harness.submit_body(&work, answer(&work));
+        let (client, route) = (std::sync::Arc::clone(&harness.client), harness.route);
+        let sent = Instant::now();
+        let submit = tokio::spawn(async move {
+            let told = ask(&client, route, body, EXCHANGE).await;
+            (told, sent.elapsed())
+        });
+        let mut at_stop = Vec::new();
+        if let Some(delay) = delay {
+            tokio::time::sleep(Duration::from_millis(delay)).await;
+            let stopped = Stop::of(&harness.fixture);
+            at_stop = queue(root.path());
+            tokio::time::sleep(stop).await;
+            drop(stopped);
+        }
+        let (told, took) = submit.await.expect("the submit task");
+        let told = told.map(|told| told.to_string());
+        let lost = harness.revive().await;
+        let behind = harness.state(count + count / 2).await;
+        let steps = harness.drain_with(Duration::from_secs(180), &answer).await;
+        let state = harness.state(count + count / 2).await;
+        println!(
+            "STOPWAIT corrections, stop {:?} at {delay:?} ms after the send: queue at the stop {at_stop:?}; the submit was told {told:?} after {took:?}; the connection: {lost:?}; memories behind the submit (held, under the first port, under the new port) {behind:?}; the next flush: {steps:?}; queue at the end {:?}; memories at the end {state:?}",
+            delay.map(|_| stop),
+            queue(root.path())
+        );
+        match &unstopped {
+            None => unstopped = Some(state),
+            Some(expected) if *expected != state => {
+                wrong.push(format!(
+                    "stop at {delay:?} ms: {state:?} against {expected:?}"
+                ));
+            }
+            Some(_) => {}
+        }
+    }
+    assert!(
+        wrong.is_empty(),
+        "the memories differ from the run with no stop: {wrong:?}"
+    );
+}
+
+/// The user tier with the statement reading on: each typed message held whole is read for its
+/// standing statements before it is extracted.
+const READING_TIER: &str = r#"{ "history_summarizer": { "model": "test/model" }, "memory": { "statement_reading": { "enabled": true } } }"#;
+
+/// What one run of [`reading_run`] left.
+struct ReadingRun {
+    /// Each answer of the harness and what the daemon said to it.
+    steps: Vec<String>,
+    /// The capture queue at the end.
+    queue: Vec<String>,
+    /// The daemon's lines that name capture or a reading.
+    lines: Vec<String>,
+    /// How many stored memories hold the statement that the reading named.
+    stored: usize,
+}
+
+/// One typed message whose standing statement the statement reading names and the extractor
+/// leaves out. The first `given_back` issues of the reading are given back with the word `code`
+/// (`cancelled`, as a plugin gives back the work of a flush that its session's end cut short, or
+/// `provider_unavailable`, as it reports a provider's rate limit, its overload or a lost
+/// connection). Each later issue is answered with the statement; for the first `stops` of them
+/// the daemon's process is stopped for `stop` between the issue and the answer. The extraction is
+/// answered with no memory, as by an extractor that leaves the statement out.
+async fn reading_run(given_back: u64, code: &str, stops: u64, stop: Duration) -> ReadingRun {
+    let said = format!(
+        "We always tag releases of {} from the main branch.",
+        token(900)
+    );
+    let message = format!("Please fix the retry test in the scheduler. {said}");
+    let root = tempfile::tempdir().expect("fixture state root");
+    let mut harness = Harness::start_under(root.path(), "stop-behind-reading", READING_TIER).await;
+    let mut offer = harness.body("memory.capture");
+    offer["messages"] = json!([{"id": "typed-900", "role": "user", "text": message}]);
+    harness.call(offer).await.expect("the offer is answered");
+    let reading = json!(
+        json!({"statements": [{"quote": said, "holds": "lasting", "speaker": "user", "category": "PROJECT_RULES"}]})
+            .to_string()
+    );
+    let began = Instant::now();
+    let mut steps = Vec::new();
+    let (mut returned, mut stopped) = (0, 0);
+    while began.elapsed() < Duration::from_secs(900) && steps.len() < 40 {
+        let work = match harness.next().await {
+            Ok(work) => work,
+            Err(code) => {
+                steps.push(format!("{:?} next:{code}", began.elapsed()));
+                harness.revive().await;
+                continue;
+            }
+        };
+        let kind = work_kind(&work);
+        let output = match kind {
+            "reading" => reading.clone(),
+            "changes" => json!(r#"{"changes":[]}"#),
+            "extraction" => {
+                let prompt: Value =
+                    serde_json::from_str(work["prompt"].as_str().expect("a prompt")).expect("JSON");
+                let decisions: Vec<Value> = prompt["messages"]
+                    .as_array()
+                    .expect("the prompt lists messages")
+                    .iter()
+                    .map(|message| json!({"message_id": message["id"], "memories": []}))
+                    .collect();
+                json!(json!({"version": 1, "decisions": decisions}).to_string())
+            }
+            _ if work["state"] == "ready" => {
+                steps.push(format!("{:?} ready", began.elapsed()));
+                break;
+            }
+            _ => {
+                tokio::time::sleep(Duration::from_secs(1)).await;
+                continue;
+            }
+        };
+        let mut body = harness.submit_body(&work, output);
+        let mut how = "answered".to_owned();
+        if kind == "reading" && returned < given_back {
+            returned += 1;
+            body = harness.body("memory.capture.submit");
+            body["lease"] = work["lease"].clone();
+            body["error"] = json!(code);
+            how = format!("given back as {code}");
+        } else if kind == "reading" && stopped < stops {
+            let held = Stop::of(&harness.fixture);
+            tokio::time::sleep(stop).await;
+            drop(held);
+            stopped += 1;
+            how = format!("answered behind a stop of {stop:?}");
+            harness.revive().await;
+        }
+        let told = match harness.call(body).await {
+            Ok(told) => told["state"].as_str().unwrap_or("none").to_owned(),
+            Err(code) => code,
+        };
+        steps.push(format!("{:?} {kind} {how}: {told}", began.elapsed()));
+    }
+    let stored = harness.stored(901).await[900];
+    let queue = queue(root.path());
+    let Harness {
+        fixture, client, ..
+    } = harness;
+    drop(client);
+    let lines = fixture
+        .shutdown()
+        .stderr
+        .lines()
+        .filter(|line| line.contains("capture") || line.contains("reading"))
+        .map(|line| line.chars().take(200).collect())
+        .collect();
+    ReadingRun {
+        steps,
+        queue,
+        lines,
+        stored,
+    }
+}
+
+impl ReadingRun {
+    fn line(&self, what: &str) -> String {
+        format!(
+            "STOPWAIT reading, {what}: steps {:?}; queue at the end {:?}; the daemon's lines that name capture or a reading: {:?}; memories that hold the statement the reading named: {}",
+            self.steps, self.queue, self.lines, self.stored
+        )
+    }
+}
+
+/// The comparison: the reading is answered at its first issue, and the statement it names is
+/// stored once though the extractor leaves it out.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_statement_that_its_reading_names_is_stored() {
+    let run = reading_run(0, "cancelled", 0, Duration::ZERO).await;
+    println!("{}", run.line("answered at its first issue"));
+    assert_eq!(run.stored, 1, "{:?}", run.steps);
+}
+
+/// A provider that refuses the reading's request twice, as under a rate limit or an overload: the
+/// harness gives each issue back as `provider_unavailable`, which `record_reading` says "records
+/// nothing, and the reading is issued again". The provider then answers. The statement that the
+/// reading names is stored once, as in the comparison.
+///
+/// It fails at `472741789`: `Readings::issue` has counted both issues, so the reading counts as
+/// settled (`MAX_READING_ISSUES`), the message is extracted with no reading, and the statement is
+/// stored 0 times, with a queue row that reads committed, no failure and no error.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_reading_that_the_provider_refuses_twice_is_asked_again() {
+    let run = reading_run(2, "provider_unavailable", 0, Duration::ZERO).await;
+    println!("{}", run.line("given back twice as provider_unavailable"));
+    assert_eq!(
+        run.stored, 1,
+        "the statement that the reading names is stored once: {:?}",
+        run.steps
+    );
+}
+
+/// The same with `cancelled`, as a plugin gives back the work of a flush that its session's end
+/// cut short. It fails at `472741789` as the test above does.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_reading_that_is_cancelled_twice_is_asked_again() {
+    let run = reading_run(2, "cancelled", 0, Duration::ZERO).await;
+    println!("{}", run.line("given back twice as cancelled"));
+    assert_eq!(
+        run.stored, 1,
+        "the statement that the reading names is stored once: {:?}",
+        run.steps
+    );
+}
+
+/// The reading is answered with its statement at each issue, and for the first
+/// `H142_READING_STOPS` (2) issues the daemon's process is stopped for `H142_READING_STOP_S`
+/// seconds (185, past the lease of 180) between the issue and the answer, so the answer arrives
+/// behind its lease. `H142_READING_CANCELS` (0) issues ahead of them are given back as
+/// `cancelled`. The statement that the reading names is stored once.
+///
+/// It fails at `472741789` with two stops, and with one stop behind one issue given back: each
+/// answer is told `stale`, and the statement is stored 0 times. With one stop alone it holds.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore = "six minutes and more: two capture leases of 180 seconds lapse"]
+async fn a_reading_that_is_answered_behind_stops_of_the_daemon() {
+    let stops = env_count("H142_READING_STOPS", 2);
+    let stop = Duration::from_secs(env_count("H142_READING_STOP_S", 185));
+    let cancels = env_count("H142_READING_CANCELS", 0);
+    let run = reading_run(cancels, "cancelled", stops, stop).await;
+    println!(
+        "{}",
+        run.line(&format!(
+            "{cancels} issues given back as cancelled, then {stops} stops of {stop:?}, each between a reading's issue and its answer"
+        ))
+    );
+    assert_eq!(
+        run.stored, 1,
+        "the statement that the reading names is stored once: {:?}",
+        run.steps
+    );
+}

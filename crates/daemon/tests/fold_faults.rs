@@ -2407,3 +2407,100 @@ async fn a_return_in_a_session_whose_window_ends_early_loses_no_prompt() {
         "in a session whose window ends early, the requests behind an edit or the return from it leave prompts out or hold summaries of the branch that the user left: {broken:#?}"
     );
 }
+
+/// Sends `signal` to the daemon's process, which this test started.
+fn signal_daemon(fixture: &FixtureProcess, signal: &str) {
+    let status = std::process::Command::new("kill")
+        .args([signal, &fixture.pid().to_string()])
+        .status()
+        .expect("kill runs");
+    assert!(status.success(), "kill {signal} failed");
+}
+
+/// The daemon's process is stopped (`kill -STOP`) while the model child of a run works, and
+/// continued (`kill -CONT`): the child answers `FOLD_FAULTS_STOP_LATE` (5) seconds into the run,
+/// the stop begins `FOLD_FAULTS_STOP_AT` (1) seconds into it and lasts `FOLD_FAULTS_STOP_FOR` (20)
+/// seconds, so the answer stands whole in the child's pipe before the daemon runs again. The
+/// child is a process of its own and is not stopped. The record tells how the run stands once the
+/// daemon runs again, and how often the model was called. With a stop that ends inside the run's
+/// ten minutes the run publishes its one answer.
+///
+/// Written by the outside seat h142 (`outside-attack-faults`) at `472741789`.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "as long as FOLD_FAULTS_STOP_LATE, FOLD_FAULTS_STOP_AT and FOLD_FAULTS_STOP_FOR say"]
+async fn the_daemon_is_stopped_while_the_model_child_answers() {
+    let (test, started) = ("stopped", Instant::now());
+    let late = env_count("FOLD_FAULTS_STOP_LATE", 5) as u64;
+    let at = Duration::from_secs(env_count("FOLD_FAULTS_STOP_AT", 1) as u64);
+    let stop = Duration::from_secs(env_count("FOLD_FAULTS_STOP_FOR", 20) as u64);
+    let root = Root::new();
+    let fixture = root.start();
+    let mut seat = Seat::open(&fixture).await;
+    let rows = session_rows(40);
+    root.mode(&format!("late {late}"));
+    held_pass(test, started, &root, &mut seat, &rows, 70).await;
+    child_called(&root, 1).await;
+    let run_began = Instant::now();
+    // A later call, if one is made, is answered at once.
+    root.mode("good");
+    tokio::time::sleep(at.saturating_sub(run_began.elapsed())).await;
+    signal_daemon(&fixture, "-STOP");
+    record(
+        test,
+        started,
+        &format!(
+            "stopped {:?} into the run for {stop:?}; the child answers {late} s into the run",
+            run_began.elapsed()
+        ),
+    );
+    tokio::time::sleep(stop).await;
+    let call = root.calls().pop().expect("a call");
+    let pid = call.rsplit(' ').next().expect("pid").to_owned();
+    record(
+        test,
+        started,
+        &format!(
+            "at the stop's end, {:?} into the run: child_alive={} model_calls={}",
+            run_began.elapsed(),
+            alive(&pid),
+            root.calls().len()
+        ),
+    );
+    signal_daemon(&fixture, "-CONT");
+    let ended = seat.run_ended(Duration::from_secs(late + 700)).await;
+    let status = seat.status().await;
+    let state = &status["history_summarizer"];
+    record(
+        test,
+        started,
+        &format!(
+            "behind the stop, {:?} into the run: run ended={ended} model_calls={} state={}",
+            run_began.elapsed(),
+            root.calls().len(),
+            summarizer(&status)
+        ),
+    );
+    let (published, calls, failure) = (
+        state["counters"]["published"].clone(),
+        root.calls().len(),
+        state["last_failure"].clone(),
+    );
+    // The session goes on: what the next passes serve, and what the model is called for.
+    let served = passes_behind_rests(test, started, &root, &mut seat, &rows, 2, false).await;
+    record(
+        test,
+        started,
+        &format!(
+            "behind the stop: summarized={:?} noted={:?} calls: {:?}",
+            served.summarized,
+            served.noted,
+            root.calls()
+        ),
+    );
+    seat.close().await;
+    fixture.shutdown();
+    assert!(
+        ended && published == 1 && calls == 1 && failure.is_null(),
+        "a run whose model child answered {late} s into it, under a stop of the daemon from {at:?} for {stop:?}: ended={ended} published={published} model calls={calls} failure={failure}"
+    );
+}
