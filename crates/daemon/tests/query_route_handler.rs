@@ -1153,24 +1153,21 @@ async fn a_search_answers_its_other_lanes_where_the_embedding_call_outlives_its_
         body(answer.expect("a search ends while the call is held"))
     };
     // The dense lane is complete once the memory's own vector is stored and no call holds the engine, so the next search is the one that meets its gate.
-    let search_until_complete = async || {
-        let started = Instant::now();
-        loop {
-            let fused = search().await;
-            if fused["kind"] == "fused"
-                && !fused["entries"].as_array().unwrap().is_empty()
-                && fused["lanes"]["dense"]["status"] == "complete"
-            {
-                break;
-            }
-            assert!(
-                started.elapsed() < Duration::from_secs(30),
-                "the dense lane never served the committed memory: {fused}"
-            );
-            tokio::time::sleep(Duration::from_millis(100)).await;
+    let started = Instant::now();
+    loop {
+        let fused = search().await;
+        if fused["kind"] == "fused"
+            && !fused["entries"].as_array().unwrap().is_empty()
+            && fused["lanes"]["dense"]["status"] == "complete"
+        {
+            break;
         }
-    };
-    search_until_complete().await;
+        assert!(
+            started.elapsed() < Duration::from_secs(30),
+            "the dense lane never served the committed memory: {fused}"
+        );
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
 
     let mut searches = Vec::new();
     for _ in 0..3 {
@@ -1191,13 +1188,25 @@ async fn a_search_answers_its_other_lanes_where_the_embedding_call_outlives_its_
         let beside = search().await;
         tokio::time::sleep(Duration::from_millis(5_500).saturating_sub(asked.elapsed())).await;
         drop(gate);
-        search_until_complete().await;
-        searches.push((waited, answer, beside));
+        // The held call has the lane until its worker lets go, and every search ahead of that meets `busy`. The first other answer comes behind the call.
+        let released = Instant::now();
+        let after = loop {
+            let after = search().await;
+            if after["lanes"]["dense"]["reason"] != "busy" {
+                break after;
+            }
+            assert!(
+                released.elapsed() < Duration::from_secs(5),
+                "the lane stays busy behind the call: {after}"
+            );
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        };
+        searches.push((waited, answer, beside, after));
     }
     daemon.shutdown().await;
     let answers: Vec<String> = searches
         .iter()
-        .map(|(waited, answer, _)| {
+        .map(|(waited, answer, ..)| {
             format!(
                 "{} ms: kind {}, terminal {}, entries {}, dense {}",
                 waited.as_millis(),
@@ -1214,7 +1223,7 @@ async fn a_search_answers_its_other_lanes_where_the_embedding_call_outlives_its_
             .all(|answer| answer.contains("kind \"fused\"") && !answer.contains("entries 0")),
         "each search answers the stored memory: {answers:#?}"
     );
-    for (waited, answer, beside) in &searches {
+    for (waited, answer, beside, after) in &searches {
         assert_eq!(answer["degraded"], true);
         assert_eq!(
             answer["lanes"]["dense"],
@@ -1239,6 +1248,10 @@ async fn a_search_answers_its_other_lanes_where_the_embedding_call_outlives_its_
             beside["lanes"]["dense"],
             json!({"status": "unavailable", "reason": "busy"}),
             "the call outlives the wait of its own search and holds the lane: {beside}"
+        );
+        assert_eq!(
+            after["lanes"]["dense"]["status"], "complete",
+            "the dense lane serves again once the call has returned: {after}"
         );
     }
 }
