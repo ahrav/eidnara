@@ -8,6 +8,7 @@ use std::time::{Duration, Instant};
 
 use daemon::context_capabilities::CapabilitySource;
 use daemon::dispatch::PreparedOutcome;
+use daemon::kernel_route_fixtures::route_identity;
 use daemon::kernel_routes::KernelState;
 use daemon::{Handler, dev_descriptor_at};
 use host_runtime::{
@@ -211,16 +212,7 @@ impl KernelDaemon {
 
     pub async fn bind_root_as(&self, channel: u16, root: &Path, harness: &str) -> RouteHandle {
         let route = RouteHandle { channel, epoch: 1 };
-        let identity = RouteIdentity {
-            project_root: root.to_path_buf(),
-            harness: harness.to_owned(),
-            session: SESSION.to_owned(),
-            consumer_module_id: None,
-            consumer_launch_nonce: None,
-            consumer_capabilities: Vec::new(),
-            admission_facts: None,
-            credential_fingerprints: std::collections::BTreeMap::new(),
-        };
+        let identity = route_identity(root, harness, SESSION);
         assert!(matches!(
             self.handler.bind(route, identity).await,
             BindOutcome::Accept
