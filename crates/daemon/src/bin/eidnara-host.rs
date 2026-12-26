@@ -252,7 +252,7 @@ impl Versions {
         }
     }
 
-    fn name(&mut self, daemon: Option<DaemonBuild>) {
+    fn set_daemon(&mut self, daemon: Option<DaemonBuild>) {
         if let Some(DaemonBuild { version, wire }) = daemon {
             (self.daemon, self.wire) = (Some(version), wire);
         }
@@ -521,6 +521,11 @@ fn search_lifecycle(operation: &SearchOperation) -> i32 {
                     .to_owned()
                 })?;
                 let answer = async {
+                    let status = client.host_status().await;
+                    let word = status.map_err(|error| error.to_string())?.wire_digest;
+                    if !host_runtime::is_own_wire(word.as_deref()) {
+                        return Err(portable_gateway::ANOTHER_BUILD.to_owned());
+                    }
                     let route = client
                         .open_route(
                             host_runtime::RouteTarget {
@@ -1347,8 +1352,8 @@ fn daemon_version_compatible(daemon_ver: &str) -> bool {
 
 /// Observes the daemon without creating an instance or opening a connection.
 ///
-/// `running` with a contract-conforming publication whose version is inside `supported_daemon_range` is `healthy` with `ok:true`.
-/// A running incarnation outside that range is `incompatible_daemon`.
+/// `running` with a contract-conforming publication that names this build's wire word and a version inside `supported_daemon_range` is `healthy` with `ok:true`.
+/// Any other running incarnation is `incompatible_daemon`.
 /// Proof stays null and the result carries no readiness object. `versions.daemon` is unauthenticated publication diagnostics.
 fn cmd_probe() -> DaemonResult {
     probed().0
@@ -1373,7 +1378,9 @@ fn probed() -> (DaemonResult, Option<String>) {
     };
     let (ok, reason) = probe_verdict(&observed);
     let mut result = DaemonResult::new(command, ok, probe_state(observed.state), reason);
-    result.versions.name(DaemonBuild::published(&observed));
+    result
+        .versions
+        .set_daemon(DaemonBuild::published(&observed));
     (result, observed.publication.map(|judged| judged.daemon_id))
 }
 
@@ -2454,7 +2461,7 @@ fn cmd_start(
             {
                 let mut result =
                     DaemonResult::new(command, false, "running", "incompatible_daemon");
-                result.versions.name(published);
+                result.versions.set_daemon(published);
                 return result;
             }
             let wire = published.and_then(|build| build.wire);
@@ -2486,14 +2493,14 @@ fn cmd_start(
             if !daemon.compatible() {
                 let mut result =
                     DaemonResult::new(command, false, "running", "incompatible_daemon");
-                result.versions.name(Some(daemon));
+                result.versions.set_daemon(Some(daemon));
                 return result;
             }
             if let Some(expected) = payload_manifest_digest
                 && let Err(reason) = running_generation_matches(&observed, expected)
             {
                 let mut result = DaemonResult::new(command, false, "running", reason);
-                result.versions.name(Some(daemon));
+                result.versions.set_daemon(Some(daemon));
                 result.checks.push(Check {
                     id: "artifact.current_generation",
                     status: "fail",
@@ -2542,7 +2549,7 @@ fn cmd_start(
             }
             let left_out = prepared.commit_joined_harness(daemon_id);
             let mut result = DaemonResult::new(command, true, "running", "already_running");
-            result.versions.name(Some(daemon));
+            result.versions.set_daemon(Some(daemon));
             result.versions.proof = Some("current");
             warn_left_out(&mut result, left_out);
             result
@@ -2576,7 +2583,7 @@ fn start_outcome_result(
     effects: Option<Effects>,
 ) -> DaemonResult {
     let mut result = DaemonResult::new(command, outcome.ok, outcome.state, outcome.reason);
-    result.versions.name(outcome.daemon);
+    result.versions.set_daemon(outcome.daemon);
     if outcome.ok {
         result.versions.proof = Some("current");
     }

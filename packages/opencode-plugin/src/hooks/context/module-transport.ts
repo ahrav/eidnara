@@ -1424,7 +1424,10 @@ export class HostModuleTransport {
             };
             // The opening is the session's and not its first caller's: its waits and the starts of its tries share one budget of its own. Momentary target unavailability retries inside it with the facade's managed-route backoff.
             const budget = Deadline.start(ROUTE_OPENING_BUDGET_MS);
-            if (expectedDaemonId === undefined) await this.assertOwnBuild(client, budget);
+            if (expectedDaemonId === undefined) {
+                await this.assertOwnBuild(client, budget);
+                assertWanted();
+            }
             let delayMs = ROUTE_OPEN_RETRY_BASE_MS;
             let refused: HostCallError | undefined;
             let route: RouteHandle;

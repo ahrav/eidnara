@@ -607,7 +607,10 @@ describe("native invocation mapping", () => {
         }
     });
 
-    test("status and doctor pass a daemon whose embedding lane is idle", async () => {
+    test.each([
+        ["idle", "healthy", "pass"],
+        ["unsupported", "local_embeddings_unsupported", "skip"],
+    ] as const)("status and doctor pass a daemon whose embedding lane is %s", async (state, reason, status) => {
         const root = tempDir("eidnara-policy-readiness-idle-");
         const { binary } = fakeBinary(root);
         try {
@@ -619,7 +622,7 @@ describe("native invocation mapping", () => {
                     readiness: {
                         transport: { state: "ready", reason: "healthy" },
                         storage: { state: "ready", reason: "healthy" },
-                        local_embeddings: { state: "idle", reason: "healthy" },
+                        local_embeddings: { state, reason },
                     },
                 }),
             });
@@ -627,15 +630,11 @@ describe("native invocation mapping", () => {
             for (const result of [await policy.status(), await policy.doctor()]) {
                 expect(result.ok).toBe(true);
                 expect(result.reason).toBe("healthy");
-                expect(result.readiness?.local_embeddings?.state).toBe("idle");
+                expect(result.versions.wire).toBe(WIRE_DIGEST);
+                expect(result.readiness?.local_embeddings?.state).toBe(state);
                 expect(
                     result.checks.find((check) => check.id === "readiness.local_embeddings"),
-                ).toEqual({
-                    id: "readiness.local_embeddings",
-                    status: "pass",
-                    reason: "healthy",
-                    remediation: null,
-                });
+                ).toEqual({ id: "readiness.local_embeddings", status, reason, remediation: null });
             }
         } finally {
             rmSync(root, { recursive: true, force: true });

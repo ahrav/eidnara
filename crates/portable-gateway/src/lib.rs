@@ -177,7 +177,7 @@ pub use route::{
 pub use seed::{
     NO_MARKER, SEEDING_MARKER, SeedError, SeedLine, SeedMemory, SeedStatement, Written, seed,
 };
-pub use serve::{Arrival, Ingress, Served, serve, serve_arrivals};
+pub use serve::{ANOTHER_BUILD, Arrival, Ingress, Served, serve, serve_arrivals};
 
 use find::{Clock, Met};
 use identity::Identity;
@@ -552,7 +552,7 @@ impl<D: Daemon> Gateway<D> {
     }
 
     /// Whether the log is to name the daemon's other build now: at the first call behind the mark, and never again.
-    pub(crate) fn names_another_build(&mut self) -> bool {
+    pub(crate) fn take_another_build(&mut self) -> bool {
         *self.met.another_build.get_mut() && !std::mem::replace(&mut self.named_another_build, true)
     }
 

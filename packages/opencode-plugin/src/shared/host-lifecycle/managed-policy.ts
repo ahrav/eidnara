@@ -406,11 +406,9 @@ async function probeManagedReadiness(root: string, budgetMs: number): Promise<Ob
     }
     const { snapshot: compatibility, status } = probe;
     if (status === null) {
-        // The probe short-circuited at the daemon or module stage, so
-        // `host.status` never ran and storage and LocalEmbeddings were never
-        // observed. Report only what the handshake proved and leave the
-        // unobserved components absent rather than asserting failures that
-        // would point remediation away from the version mismatch.
+        // The daemon or its modules are of another build, so the probe hands on
+        // no component state. Leave the components absent rather than asserting
+        // failures that would point remediation away from the mismatch.
         return {
             ...compatibility,
             readiness: { transport: { state: "ready", reason: "healthy" } },

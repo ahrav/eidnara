@@ -1080,11 +1080,15 @@ describe("connection lifecycle", () => {
     test("a daemon of another build is named, and no route is opened to it", async () => {
         for (const wireDigest of [undefined, "0".repeat(64)]) {
             const status = { health: "ok" as const, metrics: { components: {} }, wireDigest };
-            const { deps, recorded } = harness({ status });
-            expect(await runReviewCommand(["list"], deps)).toBe(1);
-            expect(recorded.stdout.join("")).toContain("the running daemon is of another build");
-            expect(recorded.routeOpens).toEqual([]);
-            expect(recorded.closes).toBe(1);
+            for (const command of ["list", "status"]) {
+                const { deps, recorded } = harness({ status });
+                expect(await runReviewCommand([command], deps)).toBe(1);
+                expect(recorded.stdout.join("")).toContain(
+                    "the running daemon is of another build",
+                );
+                expect(recorded.routeOpens).toEqual([]);
+                expect(recorded.closes).toBe(1);
+            }
         }
     });
 

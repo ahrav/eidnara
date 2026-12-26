@@ -577,8 +577,22 @@ async fn a_daemon_with_another_wire_word_or_none_is_incompatible_and_only_stop_t
             );
             assert_eq!(answer["versions"].get("wire"), Some(&named), "{answer}");
         }
+        let search = host_command(host.root.path(), &["search", "status"], &[])
+            .output()
+            .expect("the search command runs");
+        let said = String::from_utf8_lossy(&search.stderr);
+        assert_eq!(search.status.code(), Some(1), "{word:?}: {said}");
+        assert!(said.contains("is of another build"), "{word:?}: {said}");
         assert_eq!(host.run("stop").1["reason"], "stopped", "{word:?}");
     }
+    // A daemon that no longer takes the published key is named by its word all the same.
+    let host = TestHost::start(&format!("{WIRE}{another}")).await;
+    replace_connection_key(&host);
+    let (code, answer, _) = host.run("start");
+    assert_eq!(
+        (code, &answer["reason"]),
+        (1, &Value::from("incompatible_daemon"))
+    );
     let host = TestHost::start(&format!("{WIRE}{}", host_runtime::wire_digest())).await;
     let (code, answer, _) = host.run("status");
     assert_eq!((code, &answer["reason"]), (0, &Value::from("healthy")));

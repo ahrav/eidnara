@@ -247,11 +247,8 @@ export function createStartRefusalAnnouncer(
     const countedAttempts = new WeakSet<object>();
     const pending: [string, string][] = [];
     let deliver: ((notice: string, logged: string) => void) | undefined;
-    let storageAnnounced = false;
-    let foreignDaemonAnnounced = false;
     // Apart from the start's reasons, which are strings of the daemon's.
-    const kernelAnnounced = new Set<KernelStoreRefusal>();
-    const sessionsAnnounced = new Set<string>();
+    const told = new Set<string>();
     // A listener that throws or rejects costs its notice and nothing else: a rejection nobody catches
     // would end the harness, and a throw would fail the daemon demand that raised the notice.
     const hand = (listener: NonNullable<typeof deliver>, notice: string, logged: string): void => {
@@ -260,6 +257,11 @@ export function createStartRefusalAnnouncer(
     const emit = (notice: string, logged = notice): void => {
         if (deliver) hand(deliver, notice, logged);
         else pending.push([notice, logged]);
+    };
+    const once = (key: string, notice: string): void => {
+        if (told.has(key)) return;
+        told.add(key);
+        emit(notice);
     };
     return {
         /** Refusals that share an `attempt` came from one native start or probe and count once. */
@@ -291,27 +293,13 @@ export function createStartRefusalAnnouncer(
             const shown = obstacle && shownPlainText(obstacle, Number.POSITIVE_INFINITY);
             emit(notice(shown), notice());
         },
-        storageUnavailable(): void {
-            if (storageAnnounced) return;
-            storageAnnounced = true;
-            emit(STORAGE_UNAVAILABLE_NOTICE);
-        },
-        foreignDaemon(): void {
-            if (foreignDaemonAnnounced) return;
-            foreignDaemonAnnounced = true;
-            emit(NAMED_DAEMON_OF_ANOTHER_BUILD_NOTICE);
-        },
-        kernelRefused(refusal: KernelStoreRefusal): void {
-            if (kernelAnnounced.has(refusal)) return;
-            kernelAnnounced.add(refusal);
-            emit(KERNEL_NOTICES[refusal]);
-        },
+        storageUnavailable: () => once("storage", STORAGE_UNAVAILABLE_NOTICE),
+        foreignDaemon: () => once("foreign daemon", NAMED_DAEMON_OF_ANOTHER_BUILD_NOTICE),
+        kernelRefused: (refusal: KernelStoreRefusal) =>
+            once(`kernel ${refusal}`, KERNEL_NOTICES[refusal]),
         /** Each session is told once, whatever other sessions were. */
-        sessionStateUnsupported(sessionId: string): void {
-            if (sessionsAnnounced.has(sessionId)) return;
-            sessionsAnnounced.add(sessionId);
-            emit(SESSION_STATE_UNSUPPORTED_NOTICE);
-        },
+        sessionStateUnsupported: (sessionId: string) =>
+            once(`session ${sessionId}`, SESSION_STATE_UNSUPPORTED_NOTICE),
         listen(listener: NonNullable<typeof deliver>): void {
             deliver = listener;
             for (const [notice, logged] of pending.splice(0)) hand(listener, notice, logged);

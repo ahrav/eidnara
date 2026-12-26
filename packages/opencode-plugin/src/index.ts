@@ -55,6 +55,7 @@ import { pluginFoldAuthority, publishOnChange } from "./shared/fold-authority-st
 import { closeProcessHostClients } from "./shared/host-client/owner";
 import {
     createStartRefusalAnnouncer,
+    NAMED_DAEMON_OF_ANOTHER_BUILD_NOTICE,
     OTHER_INSTALL_REMEDY,
     START_NOTICE_REMEDY,
 } from "./shared/host-lifecycle/start-notice";
@@ -105,9 +106,12 @@ function startRefusalToast(notice: string): TuiToast {
     // The last one is the remedy of the notice. A path ahead of it can hold the same words.
     const at = notice.lastIndexOf(` ${remedy}`);
     const detail = at < 0 ? notice : notice.slice(0, at) + notice.slice(at + 1 + remedy.length);
+    const shown = shownPlainText(detail, MAX_SHOWN_START_NOTICE_CHARS);
+    // `eidnara doctor` checks no daemon that `host.connection_file` names.
+    const leads = notice !== NAMED_DAEMON_OF_ANOTHER_BUILD_NOTICE;
     return {
         title: "⚠️ Eidnara is off",
-        message: `${remedy}\n${shownPlainText(detail, MAX_SHOWN_START_NOTICE_CHARS)}`,
+        message: leads ? `${remedy}\n${shown}` : shown,
         variant: "warning",
         duration: LONG_NOTICE_DURATION_MS,
     };

@@ -7,6 +7,7 @@ import {
     FakeDaemon,
     writeConnectionFile,
 } from "@eidnara/opencode/shared/host-client/__tests__/fake-daemon";
+import { WIRE_DIGEST } from "@eidnara/opencode/shared/host-lifecycle/compatibility";
 import { hostClientOptions, type ReviewCommandDependencies, runReviewCommand } from "./review";
 
 const HEX = "c".repeat(64);
@@ -182,7 +183,7 @@ describe("review over the host transport", () => {
         expect(control.json.op).toBe("host.status");
         status.daemon.respondText(
             control.header,
-            '{"op":"host.status","health":"ok","metrics":{"components":{"context":{"status":"ok","metrics":{"storage_state":"ready","memory_reviewer":{"memory_reviewer_state":"ready","activation_state":"open","sampled_at_ms":5,"jobs_ready":9007199254740992,"jobs_reserved":9007199254740993}}}}}}',
+            `{"op":"host.status","health":"ok","wire_digest":"${WIRE_DIGEST}","metrics":{"components":{"context":{"status":"ok","metrics":{"storage_state":"ready","memory_reviewer":{"memory_reviewer_state":"ready","activation_state":"open","sampled_at_ms":5,"jobs_ready":9007199254740992,"jobs_reserved":9007199254740993}}}}}}`,
         );
         expect(await statusRun).toBe(0);
         expect(status.stdout[0]).toContain("MemoryReviewer store: ready");

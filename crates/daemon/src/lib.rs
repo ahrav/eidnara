@@ -34071,7 +34071,7 @@ mod tests {
     }
 
     #[tokio::test(flavor = "current_thread")]
-    async fn a_historical_unit_under_compaction_off_stays_transform_failed() {
+    async fn under_compaction_off_a_historical_unit_fails_the_pass_and_an_unknown_one_is_named() {
         let config = DaemonConfig {
             compaction_enabled: false,
             ..default_test_config()
@@ -34087,11 +34087,21 @@ mod tests {
         let (code, message) = error_frame(call_transform_outcome(&handler, body).await);
         assert_eq!(code, "transform_failed", "{message}");
         assert!(message.contains("historical mutation units"), "{message}");
-        for message in ["compaction-off m0 missing", "compaction-off m1 missing"] {
-            let error = transform::TransformError::UnknownShape(message);
-            assert_eq!(error.code(), "transform_failed");
-        }
+        let error = transform::TransformError::UnknownShape("compaction-off m0 missing");
+        assert_eq!(error.code(), "transform_failed");
         assert_eq!(unsupported_sessions(&handler.health().await), 0);
+
+        // A set of a shape that no pass knows is refused by its own code here too.
+        let mut stored = store.load("ses").unwrap();
+        stored.core.frozen_units.last_mut().unwrap().key = "of-a-newer-build".to_owned();
+        store
+            .commit("ses", stored.row_version, &stored.core, &stored.meta)
+            .unwrap();
+        let body = request(vec![ck("m1", 1, "turn 1")]);
+        let (code, _) = error_frame(call_transform_outcome(&handler, body).await);
+        assert_eq!(code, "session_state_unsupported");
+        assert_eq!(store.load("ses").unwrap().core, stored.core);
+        assert_eq!(unsupported_sessions(&handler.health().await), 1);
     }
 
     #[tokio::test]

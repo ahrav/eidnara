@@ -11,8 +11,8 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use host_runtime::{
-    Client, ClientRoute, ConnectionInfo, RequestOptions, RouteIdentity, RouteTarget, SendOutcome,
-    TargetKind, is_own_wire,
+    CLIENT_ROUTE_OPEN_TIMEOUT, Client, ClientRoute, ConnectionInfo, RequestOptions, RouteIdentity,
+    RouteTarget, SendOutcome, TargetKind, is_own_wire,
 };
 use portable_contract::Refusal;
 use serde::Serialize;
@@ -39,7 +39,7 @@ const INVALID_PARAMS: &str = "host.invalid_params";
 const NOT_DISPATCHED: [&str; 3] = ["host.server_busy", "host.unknown_channel", INVALID_PARAMS];
 
 /// The route could not be opened. Each failed attempt is judged alone: a connect by the internal client's failure
-/// code, and a route's open by its failure alone.
+/// code, and a route's open by its failure and by what the daemon's `host.status` says of its build ahead of it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Unreachable {
     /// The connect failed with `setup_failed`, which the internal client makes behind the daemon's authentication:
@@ -78,8 +78,8 @@ pub enum Cause {
     ConnectFailed,
     /// The connect succeeded, and no usable route stood behind it.
     RouteNotOpened,
-    /// The connect succeeded, and the daemon answered `host.status` with another wire word than this build's, with none,
-    /// or in a form this build does not read. No route was asked for.
+    /// The connect succeeded, and the daemon answered `host.status` with another wire word than this build's or with
+    /// none. No route was asked for.
     AnotherBuild,
 }
 
@@ -128,7 +128,7 @@ fn connect_failed(code: &str) -> Unreachable {
 }
 
 /// A call that gave no page or chain answer. The variant says what became of the connection, which is what Find
-/// needs to know: `Answered` where it stands, `Unanswered` where it ended.
+/// needs to know: `Unanswered` where it ended, and any other where it stands.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CallFailed {
     /// The call failed while the connection to the daemon stands: the daemon or the host answered it with an error,
@@ -484,24 +484,28 @@ impl Route {
             admission_facts: None,
             credential_fingerprints: Default::default(),
         };
-        let cause = match client.host_status().await {
-            Ok(status) if is_own_wire(status.wire_digest.as_deref()) => {
-                if let Ok(route) = client.open_route(target, route_identity).await {
-                    return Ok(Self {
-                        client,
-                        route,
-                        project_root: root.to_path_buf(),
-                        session: session.to_owned(),
-                    });
-                }
-                Cause::RouteNotOpened
+        let opening = async {
+            let status = (client.host_status().await).map_err(|_| Cause::RouteNotOpened)?;
+            if !is_own_wire(status.wire_digest.as_deref()) {
+                return Err(Cause::AnotherBuild);
             }
-            Ok(_) => Cause::AnotherBuild,
-            Err(error) if error.code() == "invalid_host_status_response" => Cause::AnotherBuild,
-            Err(_) => Cause::RouteNotOpened,
+            let route = client.open_route(target, route_identity).await;
+            route.map_err(|_| Cause::RouteNotOpened)
         };
-        let _ = client.close().await;
-        Err(Unreachable::Down(cause))
+        // One bound for both: the contract's document says how long a host waits for a Bind.
+        let opened = tokio::time::timeout(CLIENT_ROUTE_OPEN_TIMEOUT, opening).await;
+        match opened.unwrap_or(Err(Cause::RouteNotOpened)) {
+            Ok(route) => Ok(Self {
+                client,
+                route,
+                project_root: root.to_path_buf(),
+                session: session.to_owned(),
+            }),
+            Err(cause) => {
+                let _ = client.close().await;
+                Err(Unreachable::Down(cause))
+            }
+        }
     }
 
     /// The root the route was opened with.

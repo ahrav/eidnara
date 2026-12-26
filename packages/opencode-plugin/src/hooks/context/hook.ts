@@ -879,24 +879,19 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         { moduleClient },
     );
 
-    const kernelNoticesShown = new Set<KernelStoreRefusal>();
+    const noticesShown = new BoundedSessionMap<true>(MAX_LIVE_USAGE_SESSIONS);
+    /** One toast for each `key` shows `notice`, and one the host refused is sent again at the next call. */
+    const noticeOnce = (key: string, notice: string): void => {
+        if (noticesShown.has(key)) return;
+        noticesShown.set(key, true);
+        void showLongNotice(deps.client, notice).then((shown) => {
+            if (!shown) noticesShown.delete(key);
+        });
+    };
     /** The output this pass published has no memory, since the daemon did not serve its Kernel store.
-     * One toast for each reason says so, and one the host refused is sent again at the next such pass. */
-    const noticeKernelRefusal = (refusal: KernelStoreRefusal): void => {
-        if (kernelNoticesShown.has(refusal)) return;
-        kernelNoticesShown.add(refusal);
-        void showLongNotice(deps.client, KERNEL_NOTICES[refusal]).then((shown) => {
-            if (!shown) kernelNoticesShown.delete(refusal);
-        });
-    };
-    const unsupportedStateNoticed = new BoundedSessionMap<true>(MAX_LIVE_USAGE_SESSIONS);
-    const noticeUnsupportedState = (sessionId: string): void => {
-        if (unsupportedStateNoticed.has(sessionId)) return;
-        unsupportedStateNoticed.set(sessionId, true);
-        void showLongNotice(deps.client, SESSION_STATE_UNSUPPORTED_NOTICE).then((shown) => {
-            if (!shown) unsupportedStateNoticed.delete(sessionId);
-        });
-    };
+     * One toast for each reason says so. */
+    const noticeKernelRefusal = (refusal: KernelStoreRefusal): void =>
+        noticeOnce(`kernel ${refusal}`, KERNEL_NOTICES[refusal]);
     const messagesTransform = async (
         _input: unknown,
         output: { messages: unknown[] },
@@ -912,7 +907,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             noticeKernelRefusal(outcome.kernelStoreRefused);
         if (outcome?.kind === "declined" && outcome.overLimit) noticeOverLimit(sessionId);
         if (outcome?.kind === "declined" && outcome.sessionStateUnsupported)
-            noticeUnsupportedState(sessionId);
+            noticeOnce(`state ${sessionId}`, SESSION_STATE_UNSUPPORTED_NOTICE);
     };
 
     const eventHandler = createEventHandler({
@@ -946,7 +941,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             }
             rustTransform.clearSession(sessionId);
             overLimitNoticed.delete(sessionId);
-            unsupportedStateNoticed.delete(sessionId);
+            noticesShown.delete(`state ${sessionId}`);
             refusalNoticed.delete(sessionId);
             commandLifetimes.end(sessionId);
             dropWaitingAnswers(sessionId);

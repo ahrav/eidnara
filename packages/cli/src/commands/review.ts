@@ -7,7 +7,8 @@ import {
     connectionFilePath,
     resolveLifecycleDataRoot,
 } from "@eidnara/opencode/shared/host-lifecycle";
-import { WIRE_DIGEST } from "@eidnara/opencode/shared/host-lifecycle/compatibility";
+import { evaluateWire } from "@eidnara/opencode/shared/host-lifecycle/compatibility";
+import { OTHER_INSTALL_REMEDY } from "@eidnara/opencode/shared/host-lifecycle/start-notice";
 import { stateKey } from "@eidnara/opencode/shared/kernel-client/state";
 import { shellQuote } from "@eidnara/opencode/shared/shell-quote";
 import { printableBlock, printableLine } from "../lib/terminal-text";
@@ -356,8 +357,16 @@ async function render(
     connection: ReviewConnection,
     projectRoot: string | null,
 ): Promise<{ text: string; ok: boolean }> {
+    const snapshot = await connection.hostStatus();
+    if (!evaluateWire(snapshot.wireDigest).ok) {
+        return {
+            ok: false,
+            text: parsed.json
+                ? toJson({ kind: "incompatible", detail: "daemon of another build" })
+                : `Review access is unavailable: the running daemon is of another build. ${OTHER_INSTALL_REMEDY}`,
+        };
+    }
     if (parsed.command === "status" || projectRoot === null) {
-        const snapshot = await connection.hostStatus();
         const status = decodeReviewStatus(snapshot.metrics);
         return {
             ok: true,
@@ -367,15 +376,6 @@ async function render(
         };
     }
     // Compatibility is discovered on the same connection: the context module must be served before a route is opened to it.
-    const { wireDigest } = await connection.hostStatus();
-    if (wireDigest !== WIRE_DIGEST) {
-        return {
-            ok: false,
-            text: parsed.json
-                ? toJson({ kind: "incompatible", detail: "daemon of another build" })
-                : "Review access is unavailable: the running daemon is of another build. Run `eidnara daemon restart`.",
-        };
-    }
     const catalog = await connection.catalogList();
     if (!catalog.some((entry) => entry.module_id === "context")) {
         return {

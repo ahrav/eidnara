@@ -97,7 +97,7 @@ export interface CompatibilitySnapshot {
     authenticatedDaemonVersion?: string;
     /** Compatibility alias retained for callers fencing from the staged snapshot. */
     authenticatedDaemonId?: Uint8Array;
-    /** The word of the daemon's `host.status`, with which `evaluateDaemonBuild` judges its build. */
+    /** The word of the daemon's `host.status`, with which `evaluateWire` judges its build. */
     wireDigest?: string | undefined;
     catalog: CatalogEntry[];
     epochs: ObservedEpochs;
@@ -381,7 +381,7 @@ function normalizedEnvelope(envelope: NativeStartupEnvelope | undefined): {
 
 /**
  * Only demands with the same envelope identity may share a result. Native `start` checks the managed payload digest
- * before adding a runner: `native_payload_invalid` refuses a different running payload, and changed keys refuse with
+ * before adding a runner: `native_payload_invalid` refuses a different running payload of the same wire, and changed keys refuse with
  * `harness_unavailable`. An admitted join reports `already_running` even if it cannot add a missing runner.
  * Keys are normalized so wire-identical envelopes coalesce however their callers built the object.
  */

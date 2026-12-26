@@ -233,7 +233,8 @@ runner in at its next model call for that harness. If the runner cannot be copie
 the join still succeeds, and the harness runs Eidnara without those calls.
 
 A managed plugin names its Eidnara payload. A different payload from the running
-daemon's is refused with `native_payload_invalid` before any runner can be added.
+daemon's is refused with `native_payload_invalid`, or with `incompatible_daemon`
+where the two builds speak another wire, before any runner can be added.
 That session runs with Eidnara off. Install the same Eidnara release for both
 harnesses, run `eidnara daemon stop`, and open the harness again. For an otherwise
 admissible native `start` that names no payload digest, a different production
@@ -307,8 +308,9 @@ eidnara review status [--json]
 bound to `PATH` or the current directory, resolved to the Git worktree root that
 contains it, or to its real path outside a repository, as the OpenCode and Pi
 routes bind it. Each
-invocation opens one connection to the running daemon, binds one observational
-route under the `cli` harness with a fresh `eidnara-review:` session, sends one
+invocation opens one connection to the running daemon and asks it for its build,
+and at a daemon of another build it says so and ends. Otherwise it binds one
+observational route under the `cli` harness with a fresh `eidnara-review:` session, sends one
 request, prints the validated answer, and closes. Nothing here changes
 canonical memory, accepts a proposal, starts review work, or enrolls the project
 in background work.

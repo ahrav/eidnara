@@ -2010,6 +2010,7 @@ pub enum TransformError {
     OrdinalOutOfRange,
     #[error("non-synthetic item used a reserved eidnara_* id")]
     ReservedId,
+    /// A set that this build knows and that a pass without folds cannot serve. The answer is `transform_failed`.
     #[error("unknown frozen-set shape: {0}")]
     UnknownShape(&'static str),
     /// The session's row holds what this build cannot read, as a newer build can write it: the pass is refused and the

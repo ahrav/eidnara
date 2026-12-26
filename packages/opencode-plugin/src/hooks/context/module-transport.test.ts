@@ -1913,24 +1913,48 @@ describe("the connection of one process", () => {
         }
     });
 
-    test("asks a daemon of another build for no route, also where the user's file names it", async () => {
+    test("asks a daemon of another build that the user's file names for no route, and reports it", async () => {
         for (const wireDigest of [undefined, "0".repeat(64)]) {
             await overOneFile(async ({ transport, bring }) => {
                 const routeOpen = mock(async () => new RouteHandle(7, 1));
                 const hostStatus = async () => ({ health: "ok", metrics: {}, wireDigest });
                 bring(asClient(clientOf(daemonId, { routeOpen, hostStatus })));
-                const reportForeignDaemon = mock(() => {});
+                const onForeignDaemon = mock(() => {});
                 const named = transport();
-                named.demandStart = Object.assign(startCheck().demandStart, {
-                    reportForeignDaemon,
+                named.demandStart = createLazyManagedDemandStart({
+                    declaringModuleUrl: import.meta.url,
+                    parentPackageName: "@eidnara/opencode",
+                    onForeignDaemon,
                 });
                 await expect(status(named)).rejects.toMatchObject({
                     code: "incompatible_daemon",
                 });
-                expect(reportForeignDaemon).toHaveBeenCalledTimes(1);
+                expect(onForeignDaemon).toHaveBeenCalledTimes(1);
                 expect(routeOpen).not.toHaveBeenCalled();
             });
         }
+    });
+
+    test("opens no route for a session that closed while the daemon was asked for its build", async () => {
+        await overOneFile(async ({ transport, bring }) => {
+            const routeOpen = mock(async () => new RouteHandle(7, 1));
+            const asked = Promise.withResolvers<void>();
+            const answers = Promise.withResolvers<void>();
+            const hostStatus = async () => {
+                asked.resolve();
+                await answers.promise;
+                return ownBuildStatus();
+            };
+            bring(asClient(clientOf(daemonId, { routeOpen, hostStatus })));
+            const shared = transport();
+            const closing = status(shared, "a").catch((error: unknown) => error);
+            await asked.promise;
+            shared.closeSession("a");
+            answers.resolve();
+            expect(await closing).toMatchObject({ code: "session_closed" });
+            await Bun.sleep(1);
+            expect(routeOpen).not.toHaveBeenCalled();
+        });
     });
 
     // A process that stands still while the connection file is read lets the time of that dial run out.

@@ -14,7 +14,10 @@ import {
 import { getEidnaraStorageDir } from "./shared/data-path";
 import { HostClient } from "./shared/host-client";
 import * as hostLifecycle from "./shared/host-lifecycle";
-import { STORAGE_UNAVAILABLE_NOTICE } from "./shared/host-lifecycle/start-notice";
+import {
+    NAMED_DAEMON_OF_ANOTHER_BUILD_NOTICE,
+    STORAGE_UNAVAILABLE_NOTICE,
+} from "./shared/host-lifecycle/start-notice";
 import * as logger from "./shared/logger";
 import {
     __resetNotificationStateForTests,
@@ -712,6 +715,11 @@ describe("automatic startup notices", () => {
             await demandStart(demand);
             expect(toasts(sent).slice(1)).toEqual([STORAGE_TOAST]);
             expect(logLines(logErrorSpy, "storage_unavailable")).toHaveLength(1);
+
+            for (let report = 0; report < 2; report++) demandStart.reportForeignDaemon?.();
+            expect(toasts(sent).slice(2)).toEqual([
+                { ...STORAGE_TOAST, message: NAMED_DAEMON_OF_ANOTHER_BUILD_NOTICE },
+            ]);
         } finally {
             policySpy.mockRestore();
             await disposeInstance(hooks, directory);

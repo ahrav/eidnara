@@ -29,8 +29,8 @@ pub enum Served {
     Lost,
 }
 
-/// What the log says once of a daemon of another build. It names no path and holds nothing of a request.
-const ANOTHER_BUILD: &str =
+/// What a party of this build says of a daemon of another one, as the log does once. It names no path and holds nothing of a request.
+pub const ANOTHER_BUILD: &str =
     "the daemon under this data root is of another build: stop it and start this build's";
 
 /// Serves `gateway` on `input` and `output` until the input ends or the daemon is lost.
@@ -60,8 +60,8 @@ const ANOTHER_BUILD: &str =
 ///   `discovery_insecure`, `dial_failed`, `handshake_timeout`, `authentication_failed`, `connection_retired`,
 ///   `connect_failed`, `route_not_opened` or `another_build`.
 ///
-/// Behind the `answered` line of the first Bind that meets a daemon of another build, or of the first Find whose request
-/// for a page the daemon does not take, `serve` logs one `another_build` event, whose `message` says what to do. It logs
+/// Behind the `answered` line of the first Bind that meets a daemon of another build, or of the first Find or Read whose
+/// request for a page the daemon does not take, `serve` logs one `another_build` event, whose `message` says what to do. It logs
 /// that event once.
 ///
 /// A failed write or flush of `log` is ignored; a failed read of `input`, or a failed write or flush of `output`,
@@ -167,7 +167,7 @@ async fn respond<D: Daemon>(
             wait_us: Some(micros(waited)),
         },
     );
-    if gateway.names_another_build() {
+    if gateway.take_another_build() {
         let message = Some(ANOTHER_BUILD);
         note(
             log,
