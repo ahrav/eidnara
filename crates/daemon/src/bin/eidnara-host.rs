@@ -4358,8 +4358,8 @@ mod tests {
     /// member that is `None` here is missing from the reply. A `storage_state` that is none of the wire's three adds no
     /// check of its own, which no test host can send. A reader that needs both members, that ends at a storage warning,
     /// that fails on each state but `ready` and `starting`, that takes a refused commit beside an open store alone, that
-    /// reads `store_unsupported` beside another state than `ready`, or that fails an unavailable block with no reason,
-    /// fails here. Not every pair is one that today's daemon sends.
+    /// reads `store_unsupported` beside another state than `ready`, that fails an unavailable block with no reason, or
+    /// that reads the latch ahead of `store_unsupported`, fails here. Not every pair is one that today's daemon sends.
     #[test]
     fn each_storage_state_and_each_kernel_block_is_read_beside_the_other_and_alone() {
         use serde_json::json;
@@ -4401,6 +4401,16 @@ mod tests {
                 ),
                 Some(unusable),
                 None,
+            ),
+            // The release contract's failing reasons name `kernel_unavailable` ahead of the latch's.
+            (
+                Some(json!({
+                    "kernel_state": "unavailable",
+                    "unavailable_reason": "store_unsupported",
+                    "artifact_ingestion_fail_closed": true,
+                })),
+                Some(unusable),
+                Some(latch),
             ),
             (
                 Some(json!({"kernel_state": "ready", "artifact_ingestion_fail_closed": true})),
