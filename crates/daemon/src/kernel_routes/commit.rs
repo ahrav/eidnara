@@ -50,7 +50,7 @@
 //! reporter taint other than `user_inferred` on a decision the user stated or approved, or a route
 //! of another harness than `cli` whose memory is off answers `admission_policy`; an identity reused
 //! with different bytes answers `operation_key_reused`. Each refusal writes nothing, and a preview
-//! answers the same name its commit would.
+//! answers the same name its commit would. The route's refusal comes ahead of the receipt lookup.
 //!
 //! This route is the validator for plugin-written disputes. Other callers of
 //! `Envelope::record_admission` (the memory classifier, review acceptance,
@@ -1297,6 +1297,8 @@ impl HandlerCore {
             request,
             OPERATION,
             |binding| {
+                // A `cli` route commits also here: the gateway's seeding mode binds with it and writes into a project
+                // whose memory may be off. `harness` is a claim and no authority, so this is no boundary.
                 (!binding.is_observational())
                     .then(|| state_only(KernelOutcome::invalid(InvalidReason::AdmissionPolicy)))
             },

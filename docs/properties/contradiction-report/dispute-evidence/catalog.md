@@ -31,7 +31,7 @@ The evidence a `mark_disputed` or `contradict` disposition carries on
   and both command callers.
 
 The normative text for the route is the `commit.rs` module header section
-"Disputes" (`commit.rs:12-63`). It is a claim under test like every other
+"Disputes" (`commit.rs:14-63`). It is a claim under test like every other
 document.
 
 Ten records carry `Status: active`. Nine are implemented and checked by
@@ -50,7 +50,7 @@ tests of each.
 Every implemented record is `default-production`. The shared evidence is one
 fact: the daemon's method match dispatches `"kernel.commit"` to
 `handle_kernel_commit` with no `#[cfg]` attribute
-(`crates/daemon/src/lib.rs:14679`), and the route parses the evidence
+(`crates/daemon/src/lib.rs:15383`), and the route parses the evidence
 fields on every disposition operation (`commit.rs:155-172`). The command
 that sends them is registered in both harnesses
 (`packages/opencode-plugin/src/features/builtin-commands/commands.ts:50-53`,
@@ -409,7 +409,7 @@ Open questions:
   splits its arguments on `/\s+/` (`memory-mark-command.ts:126-129`), while
   the route accepts such paths (`kernel_routes.rs:5882`). At `511cd6d73`
   the usage text names the limit ("a relative repository path without
-  spaces", `memory-mark-command.ts:51-57`). Whether the command should accept
+  spaces", `packages/opencode-plugin/src/shared/memory-mark-command.ts#MEMORY_MARK_USAGE`). Whether the command should accept
   quoted or escaped paths is open. (needs human input)
 - `evidence_ref.path` accepts C0 and bidi control characters:
   `confined_path::check` refuses NUL only among control bytes
@@ -471,8 +471,8 @@ whose prior classes differ from the caller's derived pair.
 Confidence: high - [evidence](evidence/reporter-class-derived-never-asserted-up.md).
 Read `derive_classes`, `resolve_classes` (`commit.rs:413-446`), the
 handler (`commit.rs:1137-1151`), and the tests.
-Existing check: `kernel_routes.rs:6027`, `:5725`; `commit.rs:1258`
-(`a_plugin_write_is_capped_at_inference_classes`), `:1295`; Status
+Existing check: `kernel_routes.rs:6027`, `:5725`;
+`crates/daemon/src/kernel_routes/commit.rs#a_plugin_write_is_capped_at_inference_classes`. Status
 unaudited.
 Impact: a reporter class above the derived one would give model output
 the standing of a user statement.
@@ -602,7 +602,9 @@ evidence flags in a fixed order); the same request sent again under it, by the
 client's reissue or a redelivered call of the model's tool, replays the stored
 receipt with no second write; other evidence in the same session
 is a second dispute that lands; the same identity with other bytes is
-refused `operation_key_reused`. A user who gives the command again has it judged
+refused `operation_key_reused`. Both answers are of the receipt lookup, which a
+route whose memory is off refuses ahead of, as `admission_policy`, unless it was
+opened with the harness `cli`. A user who gives the command again has it judged
 anew under a fresh identity: `denied`, `unchanged`, a confirmation, or a second
 receipt where it changes the object. A line whose first commit has an unknown
 outcome settles that commit under its own identity first.

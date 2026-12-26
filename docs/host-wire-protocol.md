@@ -3860,7 +3860,9 @@ than `cli`, `kernel.commit` answers `invalid` with `admission_policy`, for a
 commit and for its preview, and writes nothing; a `project_root` the binding
 does not accept answers `invalid`/`project_mismatch` first, and neither the
 Kernel's state nor its store is read. The answer does not tell this refusal from
-another refusal of the admission policy. On a route opened with the harness
+another refusal of the admission policy. It comes ahead of the receipt lookup,
+so a repeat of a commit that was applied earlier is refused there too, and the
+answer does not tell that it was applied. On a route opened with the harness
 `cli`, `kernel.commit` commits as on a route whose memory is on.
 
 An available Kernel answers `chains`, one entry for each position of `ids` in
