@@ -125,6 +125,24 @@ const ADAPTERS = {
         id: "m",
         auth: { ok: true, apiKey: "k", headers: {} },
     },
+    // The adapter reads an account from the key, which has the form of a token. It asks for a WebSocket first and
+    // falls back to a stream.
+    codex: {
+        provider: "openai-codex",
+        api: "openai-codex-responses",
+        id: "m",
+        auth: {
+            ok: true,
+            apiKey: [
+                "head",
+                btoa(
+                    JSON.stringify({ "https://api.openai.com/auth": { chatgpt_account_id: "a" } }),
+                ),
+                "tail",
+            ].join("."),
+            headers: {},
+        },
+    },
     // The adapter signs nothing and speaks HTTP/1.1 to the local peer.
     bedrock: {
         provider: "amazon-bedrock",
@@ -372,8 +390,8 @@ describe("the capture executor at an endpoint whose answer is ended, held or rep
         }
     });
 
-    // The provider's own report that it failed, which pi-ai keeps as the stop reason `failed`, with the
-    // error's code ahead of its text.
+    // The provider's own report that it failed. pi-ai keeps it as the stop reason `failed` with the error's code ahead
+    // of its text, and its Codex adapter keeps the text alone.
     it("reports a response that the provider ends as failed by its error's code", async () => {
         for (const [code, message, word] of [
             ["server_error", "The model did not answer.", "provider_unavailable"],
@@ -396,16 +414,19 @@ describe("the capture executor at an endpoint whose answer is ended, held or rep
                 type: "response.failed",
                 response: { id: "resp_1", status: "failed", error: { code, message } },
             };
-            const url = await peer((socket) =>
-                socket.end(
-                    `${http200("text/event-stream")}event: response.failed\ndata: ${JSON.stringify(failed)}\n\n`,
-                ),
-            );
-            expect([code, message, await reported(url, "responses")]).toEqual([
-                code,
-                message,
-                word,
-            ]);
+            for (const adapter of ["responses", "codex"] as const) {
+                const url = await peer((socket) =>
+                    socket.end(
+                        `${http200("text/event-stream")}event: response.failed\ndata: ${JSON.stringify(failed)}\n\n`,
+                    ),
+                );
+                expect([adapter, code, message, await reported(url, adapter)]).toEqual([
+                    adapter,
+                    code,
+                    message,
+                    word,
+                ]);
+            }
         }
     });
 

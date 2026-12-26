@@ -55,9 +55,6 @@ function isModelFailure(message: AssistantMessage, status: number | undefined): 
     if (isReason(reason) && !FAULT_STOP.test(reason) && !ANSWER_STOP.test(reason)) return true;
     // The Pi Messages adapter passes its peer's text on as it is.
     const text = typeof message.errorMessage === "string" ? message.errorMessage : "";
-    // A failed response whose code alone tells that the model cannot take the prompt. The Codex adapter keeps
-    // neither the reason nor the code, and a stream's `error` event has no reason, so there it is not told.
-    if (reason === "failed" && text.startsWith("invalid_prompt: ")) return true;
     if (status === 413 || status === 429) return status === 413;
     return (
         namesWindow(text) ||
@@ -67,6 +64,8 @@ function isModelFailure(message: AssistantMessage, status: number | undefined): 
 }
 
 type Payload = Record<string, unknown>;
+/** The Responses API's event for an answer that failed, as far as it is read. */
+type ResponseFailed = { type?: unknown; response?: { error?: { code?: unknown } } };
 
 const isRecord = (value: unknown): value is Payload =>
     typeof value === "object" && value !== null && !Array.isArray(value);
@@ -189,10 +188,18 @@ export function piMemoryCaptureExecutor(ctx: ExtensionContext): NativeCaptureExe
                 tools: [],
             };
             let status: number | undefined;
+            let invalidPrompt = false;
             const options: SimpleStreamOptions = {
                 signal: controller.signal,
                 onResponse: (response) => {
                     status = response.status;
+                },
+                // The code of a failed response alone can tell that the model cannot take the prompt. pi-ai's Codex
+                // adapter leaves it off the message.
+                onProviderStreamEvent: (data) => {
+                    const event = data as ResponseFailed | null;
+                    if (event?.type === "response.failed")
+                        invalidPrompt = event.response?.error?.code === "invalid_prompt";
                 },
                 maxTokens: Math.max(
                     1,
@@ -235,7 +242,7 @@ export function piMemoryCaptureExecutor(ctx: ExtensionContext): NativeCaptureExe
                     }
                     if (event.type === "error")
                         throw new NativeCaptureError(
-                            isModelFailure(event.error, status)
+                            invalidPrompt || isModelFailure(event.error, status)
                                 ? "model_failed"
                                 : "provider_unavailable",
                         );
