@@ -450,7 +450,7 @@ impl KernelStore {
         }
     }
 
-    fn unlink_artifact(&self, digest: &str) -> Result<(bool, u64), KernelError> {
+    pub(super) fn unlink_artifact(&self, digest: &str) -> Result<(bool, u64), KernelError> {
         let shard = match self.shard_directory(digest, false) {
             Ok(Some(shard)) => shard,
             Ok(None) => return Ok((false, 0)),

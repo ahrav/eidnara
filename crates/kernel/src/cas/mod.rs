@@ -8,6 +8,7 @@ mod deletion;
 pub(super) mod gc;
 mod ingest;
 pub(super) mod read;
+mod release;
 mod usage;
 
 use std::fmt;
@@ -276,6 +277,10 @@ pub enum ArtifactErrorKind {
     /// A stored object hashes to the payload's digest but holds different bytes. Nothing is
     /// replaced; the offered bytes are refused.
     DigestCollision,
+    /// The evidence row is live and held as a reference alone ([`REFERENCE_RETENTION_CLASS`]): the store gave up
+    /// its bytes on purpose and no live row of another class keeps them. The row still answers the digest and
+    /// the byte length.
+    BytesReleased,
 }
 
 impl ArtifactErrorKind {
@@ -307,6 +312,7 @@ impl ArtifactErrorKind {
         Self::ExactBytesRewritten,
         Self::UnsupportedShape,
         Self::DigestCollision,
+        Self::BytesReleased,
     ];
 }
 
@@ -493,6 +499,11 @@ impl fmt::Display for ArtifactErrorMessage<'_> {
                 "artifact digest {} names stored bytes that differ from the payload",
                 self.digest.as_deref().unwrap_or("unknown")
             ),
+            ArtifactErrorKind::BytesReleased => write!(
+                formatter,
+                "artifact bytes were released for digest {}; the reference alone is kept",
+                self.digest.as_deref().unwrap_or("unknown")
+            ),
         }
     }
 }
@@ -510,6 +521,7 @@ pub(crate) use gc::ObjectPresence;
 pub use ingest::exact_text_refusal;
 pub(crate) use ingest::is_exact_retention;
 pub(crate) use read::egress_facts_tx;
+pub use release::{MAX_RELEASED_PER_COMMIT, REFERENCE_RETENTION_CLASS, ReleasedBytes};
 #[cfg(feature = "test-support")]
 pub(crate) use usage::ReconciliationHook;
 pub(crate) use usage::{ArtifactCensus, ArtifactUsage};
@@ -866,7 +878,8 @@ mod error_kind_tests {
                 | ArtifactErrorKind::PurgeUnlinkPending
                 | ArtifactErrorKind::ExactBytesRewritten
                 | ArtifactErrorKind::UnsupportedShape
-                | ArtifactErrorKind::DigestCollision => {}
+                | ArtifactErrorKind::DigestCollision
+                | ArtifactErrorKind::BytesReleased => {}
             }
         }
         for (index, kind) in ArtifactErrorKind::ALL.iter().enumerate() {

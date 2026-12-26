@@ -66,17 +66,16 @@ impl KernelStore {
             .map_err(metadata_unavailable)?;
         let live = snapshot
             .query_row(
-                "SELECT 1 FROM evidence_meta
+                "SELECT retention_class FROM evidence_meta
                  WHERE evidence_id=?1 AND artifact_digest=?2 AND invalidated_commit_seq IS NULL",
                 [&handle.evidence_id, &handle.digest],
-                |_| Ok(()),
+                |row| row.get::<_, String>(0),
             )
             .optional()
-            .map_err(metadata_unavailable)?
-            .is_some();
-        if !live {
+            .map_err(metadata_unavailable)?;
+        let Some(retention_class) = live else {
             return Err(ArtifactError::new(ArtifactErrorKind::ReferenceUnavailable));
-        }
+        };
         let tombstoned = snapshot
             .query_row(
                 "SELECT 1 FROM artifact_purge_tombstones WHERE artifact_digest=?1",
@@ -91,7 +90,17 @@ impl KernelStore {
         if tombstoned {
             return Err(ArtifactError::new(ArtifactErrorKind::ReferenceUnavailable));
         }
-        self.read_verified_object(&handle.digest)
+        // A reference alone answers its bytes while a live row of another class keeps the object, and says that
+        // they were released where none does; an absent object under any other class stays a missing object.
+        self.read_verified_object(&handle.digest).map_err(|error| {
+            if error.kind() == ArtifactErrorKind::MissingObject
+                && retention_class == super::REFERENCE_RETENTION_CLASS
+            {
+                ArtifactError::for_digest(ArtifactErrorKind::BytesReleased, &handle.digest)
+            } else {
+                error
+            }
+        })
     }
 
     /// Reads the object stored for `digest` under the held `objects` directory and

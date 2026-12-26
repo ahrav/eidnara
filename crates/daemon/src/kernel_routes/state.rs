@@ -318,6 +318,7 @@ impl From<ArtifactErrorKind> for KernelOutcome {
             }
             ArtifactErrorKind::ReAdmissionBlocked
             | ArtifactErrorKind::ReferenceUnavailable
+            | ArtifactErrorKind::BytesReleased
             | ArtifactErrorKind::UnredactableSecret
             | ArtifactErrorKind::ScanIncomplete
             | ArtifactErrorKind::ExactBytesRewritten
@@ -387,6 +388,7 @@ mod tests {
             K::IngestionFailClosed => KernelOutcome::invalid(InvalidReason::IngestionFailClosed),
             K::ReAdmissionBlocked
             | K::ReferenceUnavailable
+            | K::BytesReleased
             | K::UnredactableSecret
             | K::ScanIncomplete
             | K::ExactBytesRewritten

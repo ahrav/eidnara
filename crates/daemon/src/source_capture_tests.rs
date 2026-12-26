@@ -4991,3 +4991,7 @@ async fn a_command_lines_own_id_skips_the_wait_and_a_native_id_does_not() {
     assert_eq!(submit.await.unwrap(), "processed");
     settle(&handler).await;
 }
+
+/// The outside seat h148's measurement of retention classes; it stands on that seat's branch alone.
+#[path = "retention_classes_probe.rs"]
+mod retention_classes_probe;

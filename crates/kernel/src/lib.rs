@@ -85,7 +85,10 @@ pub use cas::{
     ArtifactDeletionFault, ArtifactDeletionHook, ArtifactGcFault, ArtifactIngestFault,
     ArtifactIngestHook, ArtifactStorageStep,
 };
-pub use cas::{HARNESS_CAPTURE_RETENTION_CLASS, MEMORY_REVIEWER_CAPTURE_RETENTION_CLASS};
+pub use cas::{
+    HARNESS_CAPTURE_RETENTION_CLASS, MAX_RELEASED_PER_COMMIT,
+    MEMORY_REVIEWER_CAPTURE_RETENTION_CLASS, REFERENCE_RETENTION_CLASS, ReleasedBytes,
+};
 pub use claim_causality::{
     CLAIM_CAUSALITY_DETAIL_VERSION, CLAIM_CAUSALITY_KIND, CausalClass, CausalEvidence,
     CausalOperation, CausalReading, CausalRecord, ClaimCausalityError, ClaimCausalityOutcome,
