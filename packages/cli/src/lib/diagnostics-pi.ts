@@ -18,6 +18,7 @@ import type { ShownSettings } from "@eidnara/opencode/config/schema/shown-settin
 import { getProjectEidnaraHistorySummarizerDir } from "@eidnara/opencode/shared/data-path";
 import { detectConfigFile } from "@eidnara/opencode/shared/jsonc-parser";
 import {
+    decodeQuotedKey,
     escapeRegex,
     isSecretKey,
     isSecretScalar,
@@ -159,38 +160,6 @@ function getSelfVersion(): string {
     return "unknown";
 }
 
-/**
- * Text like `client_secret: value` is judged by the shared key vocabulary; booleans and
- * null stay, a number may be a PIN. A bare `key=` names a secret the way the shared text
- * redactor reads it, while `key:` keeps the prose carve-out (`press any key: continue`).
- */
-const SIMPLE_ESCAPES: Record<string, string> = {
-    n: "\n",
-    r: "\r",
-    t: "\t",
-    b: "\b",
-    f: "\f",
-    v: "\v",
-    "0": "\0",
-};
-
-/** Decodes JavaScript string escapes and removes line continuations. */
-function decodeQuotedKey(raw: string): string {
-    return raw.replace(
-        /\\(?:(\r\n|[\n\r\u2028\u2029])|u\{([0-9A-Fa-f]{1,6})\}|u([0-9A-Fa-f]{4})|x([0-9A-Fa-f]{2})|(.))/g,
-        (match, lineBreak?: string, braced?: string, u4?: string, x2?: string, ch?: string) => {
-            if (lineBreak !== undefined) return "";
-            if (braced !== undefined) {
-                const codePoint = Number.parseInt(braced, 16);
-                return codePoint <= 0x10ffff ? String.fromCodePoint(codePoint) : match;
-            }
-            if (u4 !== undefined) return String.fromCharCode(Number.parseInt(u4, 16));
-            if (x2 !== undefined) return String.fromCharCode(Number.parseInt(x2, 16));
-            return SIMPLE_ESCAPES[ch ?? ""] ?? ch ?? "";
-        },
-    );
-}
-
 const LINE_END_PATTERN = /\r?\n|$/g;
 
 /** Index just past the bracket closing the structure opened at `start`; an unbalanced structure ends with its line. */
@@ -218,6 +187,11 @@ function structuredValueEnd(text: string, start: number): number {
 const KEYED_VALUE_PATTERN =
     /(?:"((?:[^"\\\r\n]|\\(?:\r\n|[\s\S]))+)"|'((?:[^'\\\r\n]|\\(?:\r\n|[\s\S]))+)'|\b([A-Za-z][A-Za-z0-9_.-]*))(\s*[:=](?:[*`]{1,3}(?=\s))?\s*)("(?:[^"\\\r\n]|\\(?:\r\n|[\s\S]))*"|'(?:[^'\\\r\n]|\\(?:\r\n|[\s\S]))*'|[{[]|[^\s&;,}\]]+)/g;
 
+/**
+ * Text like `client_secret: value` is judged by the shared key vocabulary; booleans and
+ * null stay, a number may be a PIN. A bare `key=` names a secret the way the shared text
+ * redactor reads it, while `key:` keeps the prose carve-out (`press any key: continue`).
+ */
 function redactKeyedText(value: string): string {
     let out = "";
     let last = 0;

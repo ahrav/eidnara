@@ -46,11 +46,11 @@ function readString(value: unknown): string | undefined {
     return undefined;
 }
 
-/** So much of a text is redacted for an excerpt, and an excerpt is far shorter. */
+/** So much of a text is redacted for an excerpt or a field of the log, and both are far shorter. */
 export const CLIP_READS = 40_000;
 
 /** `text` up to `end`, without a word that goes on behind it. */
-function cutAt(text: string, end: number): string {
+export function cutAt(text: string, end: number): string {
     if (end >= text.length) return text;
     let at = end;
     if (!/\s/.test(text.charAt(at))) while (at > 0 && !/\s/.test(text.charAt(at - 1))) at -= 1;

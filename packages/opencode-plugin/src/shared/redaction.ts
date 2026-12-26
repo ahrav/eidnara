@@ -54,7 +54,7 @@ const AUTH_SCHEME_NAMES =
 const AUTH_SCHEME_PATTERN = new RegExp(`^${AUTH_SCHEME_NAMES}$`, "i");
 /** One `name=value` parameter of a `Digest`-style header, with the whitespace RFC 7235 allows around `=`; a quoted value reads escape pairs as one character so `username="a\"b"` does not end at the escaped quote. */
 const AUTH_PARAM = String.raw`${HTTP_TOKEN}\s*=\s*(?:"${DOUBLE_QUOTED_BODY}"|[^\s,"]+)`;
-/** A PEM header with no footer stops the body scan here instead of reading to the end of the input. */
+/** A PEM header with no footer stops the body scan here, or at the next header, instead of reading to the end of the input. */
 const PEM_BODY_MAX = 16_384;
 
 /** `separateWords` splits camel case so `apiKey` yields the same segments as `api_key` and preserves acronym runs in `URLToken`. */
@@ -397,13 +397,28 @@ function quotedAwareAuthorizationReplacement(
         : authorizationReplacement(full, prefix, scheme, space);
 }
 
-const SECRET_TEXT_PATTERNS: Array<{
-    pattern: RegExp;
-    replacement: string | ((match: string, ...groups: string[]) => string);
-}> = [
+const QUOTED_ARGUMENT = `"${DOUBLE_QUOTED_BODY}"|'[^'\\n]*'`;
+
+/** A gap between two signs of JSON, also where that stands in a string and a line break is written out. */
+const JSON_GAP = String.raw`(?:\s|\\+[nrt])*`;
+
+/** The key of a connection to the daemon is a list of bytes in its file. A few numbers under a `key` are none. */
+const KEY_BYTES = String.raw`(keys?(?:\\*["'\`])?${JSON_GAP}[:=]${JSON_GAP})\[(?:${JSON_GAP}\d{1,3}${JSON_GAP},){7,}(?:${JSON_GAP}\d{1,3})?${JSON_GAP}\]?`;
+const HOLDS_KEY_BYTES = new RegExp(KEY_BYTES, "i");
+
+type TextPattern = {
+    readonly pattern: RegExp;
+    readonly replacement: string | ((match: string, ...groups: string[]) => string);
+};
+
+const SECRET_TEXT_PATTERNS: readonly TextPattern[] = [
+    {
+        pattern: new RegExp(KEY_BYTES, "gi"),
+        replacement: "$1[<REDACTED:key>]",
+    },
     {
         pattern: new RegExp(
-            `-----BEGIN[ A-Z0-9_-]{0,100}PRIVATE KEY(?: BLOCK)?-----[\\s\\S]{0,${PEM_BODY_MAX}}?-----END[ A-Z0-9_-]{0,100}PRIVATE KEY(?: BLOCK)?-----`,
+            `-----BEGIN[ A-Z0-9_-]{0,100}PRIVATE KEY(?: BLOCK)?-----(?:(?!-----BEGIN)[\\s\\S]){0,${PEM_BODY_MAX}}?-----END[ A-Z0-9_-]{0,100}PRIVATE KEY(?: BLOCK)?-----`,
             "gi",
         ),
         replacement: "<PRIVATE_KEY_REDACTED>",
@@ -453,7 +468,7 @@ const SECRET_TEXT_PATTERNS: Array<{
         // inside its quotes. Any other value is a credential with no scheme and is redacted up to
         // the next field: a `,` or `;`, a line end, or a following `name:`/`name=`.
         pattern: new RegExp(
-            `\\b(Authorization\\s*:\\s*)(?:(${AUTH_SCHEME_NAMES})([ \\t]+)(?:${AUTH_PARAM}(?:\\s*,\\s*${AUTH_PARAM})*|[A-Za-z0-9._~+/=-]+)|(["'])(?:${DOUBLE_QUOTED_BODY}|[^'\\n]*)\\4|(?!${AUTH_SCHEME_NAMES}(?![A-Za-z0-9]))[A-Za-z0-9._~+/=-]+(?:[ \\t]+(?![A-Za-z][A-Za-z0-9_-]*[ \\t]*[:=])[^\\s,;]+)*)`,
+            `\\b(Authorization\\s*:\\s*)(?:(${AUTH_SCHEME_NAMES})([ \\t]+)(?:${AUTH_PARAM}(?:\\s*,\\s*${AUTH_PARAM})*|[A-Za-z0-9._~+/=-]+)|(["'])(?:${DOUBLE_QUOTED_BODY}|[^'\\n]*)\\4|(?!${AUTH_SCHEME_NAMES}(?![A-Za-z0-9._~+/=-]))[A-Za-z0-9._~+/=-]+(?:[ \\t]+(?![A-Za-z][A-Za-z0-9_-]*[ \\t]*[:=])[^\\s,;]+)*)`,
             "gi",
         ),
         replacement: quotedAwareAuthorizationReplacement,
@@ -480,8 +495,16 @@ const SECRET_TEXT_PATTERNS: Array<{
             }`,
     },
     {
-        pattern: /\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/g,
-        replacement: "<JWT_REDACTED>",
+        // The parts are read as one run, since a dash ahead of an `eyJ` could begin a token too.
+        pattern: /(?<![A-Za-z0-9_-])[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+){2,}/g,
+        replacement: (run: string) => {
+            const parts = run.split(".");
+            for (let at = 0; at + 2 < parts.length; at += 1) {
+                const from = parts[at].search(/\beyJ./);
+                if (from >= 0) parts.splice(at, 3, `${parts[at].slice(0, from)}<JWT_REDACTED>`);
+            }
+            return parts.join(".");
+        },
     },
     {
         // URL userinfo, in a full or protocol-relative (`//user:pw@host`) URL: the user name,
@@ -491,17 +514,28 @@ const SECRET_TEXT_PATTERNS: Array<{
         pattern: /(\/\/[^\s/:@"'`]*:)[^\s/"'`]+@/g,
         replacement: "$1<REDACTED:password>@",
     },
+];
+
+/** The rest of an argument without quotes. A blank behind a backslash is a part of it. */
+const BARE_REST = String.raw`[^\s\\]*(?:\\[\s\S][^\s\\]*)*`;
+
+/**
+ * The secret behind an option. Without quotes it goes to the next blank, so it can take in the name of a secret behind it,
+ * as in `-px;DB_PWD="y z"`. That one is masked ahead of these, or its end would stay with no name.
+ */
+const OPTION_PATTERNS: readonly TextPattern[] = [
     // `--api-key abc` / `--password "a b"`: the value after a secret-bearing flag; a value beginning
-    // with `-` is the next flag.
+    // with `-` is the next flag. The flag is read once: a long one can hold many of these words.
     {
         pattern: new RegExp(
-            String.raw`(^|\s)(--?[A-Za-z0-9-]*(?:${SECRET_WORD_ALTERNATION}|cookie)[A-Za-z0-9-]*)(\s+)(?:"(${DOUBLE_QUOTED_BODY})"|'([^'\n]*)'|([^\s"'-]\S*))`,
+            String.raw`(^|\s)(--?(?=[A-Za-z0-9_-]*(?:${SECRET_WORD_ALTERNATION}|cookie))(?=([A-Za-z0-9_-]+))\3)(\s+)(?:"(${DOUBLE_QUOTED_BODY})"|'([^'\n]*)'|((?:[^\s"'\\-]|\\[\s\S])${BARE_REST}))`,
             "gi",
         ),
         replacement: (
             full: string,
             lead: string,
             flag: string,
+            _name: string,
             space: string,
             doubleQuoted: string | undefined,
             singleQuoted: string | undefined,
@@ -514,6 +548,22 @@ const SECRET_TEXT_PATTERNS: Array<{
             const q = doubleQuoted !== undefined ? '"' : singleQuoted !== undefined ? "'" : "";
             return `${lead}${flag}${space}${q}<REDACTED:${redactionTypeForKey(key)}>${q}`;
         },
+    },
+    // The two programs that take a password behind a letter, where it stands on their line: `mysql -p`, with nothing
+    // between, and `curl -u name:password`.
+    {
+        pattern: new RegExp(
+            String.raw`\b((?:mysql|mariadb)[\w.-]{0,20}[ \t](?:[^\n|;&]{0,254}[ \t])??-p)(?:${QUOTED_ARGUMENT}|(?:[^\s"'$|;&\\-]|\\[\s\S])${BARE_REST})`,
+            "g",
+        ),
+        replacement: "$1<REDACTED:password>",
+    },
+    {
+        pattern: new RegExp(
+            String.raw`\b(curl(?:\.exe)?[ \t](?:[^\n|;]{0,1000}[ \t])??(?:-[A-Za-z]{0,20}[uU]|--(?:proxy-)?user)[ \t=]?)(?:${QUOTED_ARGUMENT}|[^\s"':]*:(?=\S)${BARE_REST})`,
+            "g",
+        ),
+        replacement: "$1<REDACTED:password>",
     },
 ];
 
@@ -575,6 +625,25 @@ function structuredValue(
     return { end: text.length, carriesText: true };
 }
 
+/**
+ * The mark that stands in JSON for `value` where the name `key` makes a secret of it, by the rules for a text that has the
+ * two behind each other. `undefined` where it can be shown: a switch, a count, or a list or a record of these.
+ */
+export function markUnderKey(key: string, value: unknown): string | undefined {
+    const isNamed = textKeyNamesASecret(key);
+    let isSecret: boolean;
+    if (value !== null && typeof value === "object") {
+        const text = isNamed ? JSON.stringify(value) : "";
+        isSecret =
+            isNamed &&
+            (structuredValue(text, 0, key).carriesText || HOLDS_KEY_BYTES.test(`${key}=${text}`));
+    } else {
+        const text = String(value);
+        isSecret = isSecretScalar(key, text) || (isNamed && !keepsScalarValue(key, text));
+    }
+    return isSecret ? `<REDACTED:${redactionTypeForKey(key)}>` : undefined;
+}
+
 /** The index just past the quote closing the string that opens at `start`, or -1 when none does; escape pairs are one character. */
 function quotedStringEnd(text: string, start: number): number {
     const quote = text[start];
@@ -602,6 +671,36 @@ function blockScalarEnd(text: string, indicatorEnd: number, keyIndent: number): 
         end = lineEnd;
     }
     return end;
+}
+
+const SIMPLE_ESCAPES: Record<string, string> = {
+    n: "\n",
+    r: "\r",
+    t: "\t",
+    b: "\b",
+    f: "\f",
+    v: "\v",
+    "0": "\0",
+};
+
+/**
+ * The name that a quoted key has once it is read: it decodes JavaScript's string escapes and takes line
+ * continuations out. Only to judge the key: what is shown of it stays as it was written.
+ */
+export function decodeQuotedKey(raw: string): string {
+    return raw.replace(
+        /\\(?:(\r\n|[\n\r\u2028\u2029])|u\{([0-9A-Fa-f]{1,6})\}|u([0-9A-Fa-f]{4})|x([0-9A-Fa-f]{2})|(.))/g,
+        (match, lineBreak?: string, braced?: string, u4?: string, x2?: string, ch?: string) => {
+            if (lineBreak !== undefined) return "";
+            if (braced !== undefined) {
+                const codePoint = Number.parseInt(braced, 16);
+                return codePoint <= 0x10ffff ? String.fromCodePoint(codePoint) : match;
+            }
+            if (u4 !== undefined) return String.fromCharCode(Number.parseInt(u4, 16));
+            if (x2 !== undefined) return String.fromCharCode(Number.parseInt(x2, 16));
+            return SIMPLE_ESCAPES[ch ?? ""] ?? ch ?? "";
+        },
+    );
 }
 
 /**
@@ -667,14 +766,14 @@ function unquoteSegment(segment: string): string {
  * or `{…}` value is read to its close. In the YAML `key: value` form a block indicator that
  * ends its line takes the indented lines after it, and a bare value is a plain scalar running
  * to the end of the line; otherwise a bare value is one shell word. A quoted value keeps its
- * quotes so `.env`, shell, and JSON stay parseable.
+ * quotes so `.env`, shell, and JSON stay parseable. One that nothing closes runs to the end of the text.
  */
 function keyedValue(
     text: string,
     valueStart: number,
     key: string,
     yaml: boolean,
-    keyIndent: number,
+    keyStart: number,
 ): { end: number; replacement: string | null } | null {
     const marker = `<REDACTED:${redactionTypeForKey(key)}>`;
     const first = text[valueStart];
@@ -685,21 +784,26 @@ function keyedValue(
     }
     SHELL_WORD_PATTERN.lastIndex = valueStart;
     const wordMatch = SHELL_WORD_PATTERN.exec(text);
-    if (!wordMatch) return null;
+    const wordEnd = wordMatch ? SHELL_WORD_PATTERN.lastIndex : valueStart;
+    // A quote that nothing closes: its other end was cut off, or stands in another line.
+    const isLeftOpen = /^["'`]/.test(text.slice(wordEnd, wordEnd + 1));
+    if (!wordMatch) return isLeftOpen ? { end: text.length, replacement: marker } : null;
     const word = wordMatch[0];
-    const wordEnd = SHELL_WORD_PATTERN.lastIndex;
     if (yaml && !/^["'`]/.test(word)) {
         if (
             BLOCK_SCALAR_INDICATOR.test(word) &&
             REST_OF_LINE_IS_BLANK.test(text.slice(wordEnd, lineEndAfter(text, wordEnd)))
         ) {
-            return { end: blockScalarEnd(text, wordEnd, keyIndent), replacement: marker };
+            // Asked for here alone, since it reads back to the start of the line.
+            const indent = keyIndentAt(text, keyStart);
+            return { end: blockScalarEnd(text, wordEnd, indent), replacement: marker };
         }
         YAML_PLAIN_SCALAR_PATTERN.lastIndex = valueStart;
         const scalar = (YAML_PLAIN_SCALAR_PATTERN.exec(text)?.[0] ?? word).trimEnd();
         const end = valueStart + scalar.length;
         return { end, replacement: keepsScalarValue(key, scalar) ? null : marker };
     }
+    if (isLeftOpen) return { end: text.length, replacement: marker };
     if (SINGLE_SEGMENT_PATTERN.test(word)) {
         const quoted = `${word[0]}${marker}${word[0]}`;
         return {
@@ -741,7 +845,8 @@ function redactQuotedKeys(text: string): string {
     let copied = 0;
     for (let match = QUOTED_KEY_PATTERN.exec(text); match; match = QUOTED_KEY_PATTERN.exec(text)) {
         const [, doubleQuotedKey, singleQuotedKey, separator] = match;
-        const key = doubleQuotedKey ?? singleQuotedKey ?? "";
+        const written = doubleQuotedKey ?? singleQuotedKey ?? "";
+        const key = decodeQuotedKey(written);
         const valueStart = QUOTED_KEY_PATTERN.lastIndex;
         const start = text.slice(valueStart, valueStart + 4);
         if (!(textKeyNamesASecret(key) || isPwdSecret(key, start))) continue;
@@ -750,13 +855,13 @@ function redactQuotedKeys(text: string): string {
             valueStart,
             key,
             /^\s*:[ \t]+$/.test(separator),
-            keyIndentAt(text, match.index),
+            match.index,
         );
         if (!value) continue;
         QUOTED_KEY_PATTERN.lastIndex = value.end;
         if (value.replacement === null) continue;
         const keyQuote = doubleQuotedKey === undefined ? "'" : '"';
-        out += `${text.slice(copied, match.index)}${keyQuote}${key}${keyQuote}${separator}${value.replacement}`;
+        out += `${text.slice(copied, match.index)}${keyQuote}${written}${keyQuote}${separator}${value.replacement}`;
         copied = value.end;
     }
     return out + text.slice(copied);
@@ -780,13 +885,7 @@ function redactKeyedAssignments(text: string): string {
         const [, key, separator] = match;
         const valueStart = ASSIGNMENT_KEY_PATTERN.lastIndex;
         if (!assignsASecret(text, match.index, key, separator, valueStart)) continue;
-        const value = keyedValue(
-            text,
-            valueStart,
-            key,
-            /:.*[ \t]$/.test(separator),
-            keyIndentAt(text, match.index),
-        );
+        const value = keyedValue(text, valueStart, key, /:.*[ \t]$/.test(separator), match.index);
         if (!value) continue;
         ASSIGNMENT_KEY_PATTERN.lastIndex = value.end;
         if (value.replacement === null) continue;
@@ -796,8 +895,20 @@ function redactKeyedAssignments(text: string): string {
     return out + text.slice(copied);
 }
 
-/** A quoted key in serialized JSON, where each quote has the same run of backslashes ahead of it. */
-const ESCAPED_KEY_PATTERN = /(?<!\\)(\\+)"([^"\\\n]*)\1"([ \t]*:[ \t]*)/g;
+/**
+ * A quoted key in serialized JSON, where each quote has the same run of backslashes ahead of it. A run that no
+ * quote follows is an escape in the key.
+ */
+const ESCAPED_KEY_PATTERN = /(?<!\\)(\\+)"((?:[^"\\\n]|\\+(?!["\\]))*)\1"([ \t]*:[ \t]*)/g;
+
+/**
+ * The name of a key of `ESCAPED_KEY_PATTERN`. Behind quotes with `width` backslashes an escape has one more, and
+ * a backslash that belongs to the name twice as many as that.
+ */
+function decodeEscapedKey(written: string, width: number): string {
+    const once = (run: string): string => "\\".repeat(Math.ceil(run.length / (width + 1)));
+    return decodeQuotedKey(written.replace(/\\+/g, once));
+}
 
 /**
  * The index just past the string or the bracketed value that opens at `start` in serialized text
@@ -837,7 +948,8 @@ function redactEscapedKeys(text: string): string {
         match;
         match = ESCAPED_KEY_PATTERN.exec(text)
     ) {
-        const [, slashes, key] = match;
+        const [, slashes, written] = match;
+        const key = decodeEscapedKey(written, slashes.length);
         const valueStart = ESCAPED_KEY_PATTERN.lastIndex;
         const opening = `${slashes}"`;
         const isString = text.startsWith(opening, valueStart);
@@ -889,9 +1001,9 @@ function redactSecretNumbers(text: string): string {
     );
 }
 
-export function redactSecretText(value: string): string {
-    let redacted = value;
-    for (const { pattern, replacement } of SECRET_TEXT_PATTERNS) {
+function applyPatterns(text: string, patterns: readonly TextPattern[]): string {
+    let redacted = text;
+    for (const { pattern, replacement } of patterns) {
         if (typeof replacement === "string") {
             redacted = redacted.replace(pattern, replacement);
         } else {
@@ -901,19 +1013,31 @@ export function redactSecretText(value: string): string {
             );
         }
     }
-    return redactSecretNumbers(
-        redactKeyedAssignments(redactQuotedKeys(redactEscapedKeys(redacted))),
-    );
+    return redacted;
 }
 
-/** URL queries and fragments can contain tokens under arbitrary parameter names, so diagnostic output replaces them with `<REDACTED:query>`. */
-const URL_QUERY_PATTERN = /\b([a-z][a-z0-9+.-]*:\/\/[^\s?#"'`]+)[?#][^\s"'`]*/gi;
+export function redactSecretText(value: string): string {
+    const known = applyPatterns(value, SECRET_TEXT_PATTERNS);
+    const named = redactKeyedAssignments(redactQuotedKeys(redactEscapedKeys(known)));
+    return redactSecretNumbers(applyPatterns(named, OPTION_PATTERNS));
+}
+
+/**
+ * URL queries and fragments can contain tokens under arbitrary parameter names, so diagnostic output replaces them with
+ * `<REDACTED:query>`. `run` has no blank and no quote. It is read once, also where it holds many addresses.
+ */
+function hideUrlQuery(run: string): string {
+    for (let at = run.indexOf("://"); at >= 0; at = run.indexOf("://", at + 1)) {
+        const base = /[?#]/.exec(run.slice(at + 3))?.index;
+        if (base === undefined) return run;
+        if (base > 0 && /[a-z0-9+.-]/i.test(run.charAt(at - 1)))
+            return `${run.slice(0, at + 3 + base)}?<REDACTED:query>`;
+    }
+    return run;
+}
 
 export function sanitizeDiagnosticText(value: string): string {
-    return sanitizePathString(redactSecretText(value)).replace(
-        URL_QUERY_PATTERN,
-        (_full, base: string) => `${base}?<REDACTED:query>`,
-    );
+    return sanitizePathString(redactSecretText(value)).replace(/[^\s"'`]+/g, hideUrlQuery);
 }
 
 // `sanitizeDiagnosticText` excludes shareability-only patterns.

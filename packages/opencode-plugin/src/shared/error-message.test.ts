@@ -128,6 +128,12 @@ describe("describeError", () => {
         expect(clip("all of it", Number.POSITIVE_INFINITY)).toBe("all of it");
     });
 
+    it("shows no word of a value whose other quote stands behind what is read", () => {
+        const text = plain(`it says password¦="Zq1 ${"Zq2 ".repeat(CLIP_READS / 4)}" and more`);
+        expect(text.indexOf('" and')).toBeGreaterThan(CLIP_READS);
+        expect(clip(text, 500)).toBe(plain("it says password¦=<REDACTED:password>…"));
+    });
+
     it("redacts each text of a description ahead of its cut", () => {
         for (const [shown, max] of [
             ["stringForm", 400],

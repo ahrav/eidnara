@@ -1,7 +1,9 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { getEidnaraLogPath, getEidnaraTempRoot, getOlderLogPath } from "./data-path";
+import { CLIP_READS, cutAt } from "./error-message";
 import { checkedFields, errorFields, type LogFactKind } from "./log-facts";
+import { markUnderKey, redactSecretText } from "./redaction";
 import { writeAllSync } from "./write-all";
 
 const isTestEnv = process.env.NODE_ENV === "test";
@@ -24,10 +26,19 @@ function isControlChar(code: number): boolean {
 /**
  * Log text carries provider error bodies and model output, which are untrusted.
  * Newlines and control characters would forge or corrupt entries in the newline-delimited file.
+ *
+ * The secrets of each field are masked here, for every caller. That comes first: some are known by the line
+ * that they stand on, and some by their end. Of a very long field the beginning alone is read.
  */
 function sanitizeField(value: string): string {
+    const read = cutAt(value, CLIP_READS);
+    return flatten(redactSecretText(read), read !== value);
+}
+
+/** `masked` in one line and no longer than a field, with a sign where text is left out. */
+function flatten(masked: string, isCut = false): string {
     let flat = "";
-    for (const char of value) {
+    for (const char of masked) {
         const code = char.charCodeAt(0);
         if (code === 0x0a || code === 0x0d || code === 0x09) {
             flat += " ";
@@ -36,7 +47,32 @@ function sanitizeField(value: string): string {
         }
         if (flat.length >= MAX_FIELD_CHARS) return `${flat}…`;
     }
-    return flat;
+    return isCut ? `${flat}…` : flat;
+}
+
+/**
+ * `data` as JSON. Each text in it is masked ahead of the quotes that JSON puts around it, and into it a backslash ahead of
+ * each: behind them the masks would end a value at the first quote in it. What stands under the name of a secret goes
+ * whole. All these texts together are read as far as one field.
+ */
+function maskedJson(data: unknown): string | undefined {
+    let left = CLIP_READS;
+    const masked = (text: string): string => {
+        const read = cutAt(text, left);
+        left -= read.length;
+        return `${redactSecretText(read)}${read === text ? "" : "…"}`;
+    };
+    return JSON.stringify(data, (name, value: unknown) => {
+        const mark = name === "" ? undefined : markUnderKey(name, value);
+        if (mark !== undefined) return mark;
+        if (typeof value === "string") return masked(value);
+        if (value === null || typeof value !== "object" || Array.isArray(value)) return value;
+        const members = Object.entries(value);
+        const names = members.map(([member]) => masked(member));
+        // A copy would hide a circle from JSON, so there is one only where a name has a secret in it.
+        if (members.every(([member], at) => member === names[at])) return value;
+        return Object.fromEntries(members.map(([, inner], at) => [names[at], inner]));
+    });
 }
 
 export interface LoggerDiagnostics {
@@ -233,7 +269,7 @@ function safeErrorText(error: Error): string {
 /**
  * `JSON.stringify` throws on a bigint, a cycle, or a throwing `toJSON`.
  * Those cases yield a marker so `message` is still recorded.
- * Every branch passes through `sanitizeField` because the data may carry untrusted text.
+ * Every branch is masked and flattened because the data may carry untrusted text.
  */
 function serializeData(data: unknown): string {
     if (data === undefined) return "";
@@ -241,8 +277,8 @@ function serializeData(data: unknown): string {
         return ` ${sanitizeField(safeErrorText(data))}${data.stack ? ` | ${sanitizeField(data.stack)}` : ""}`;
     }
     try {
-        // `JSON.stringify` returns `undefined` for a function or symbol; `sanitizeField` needs a string.
-        return ` ${sanitizeField(JSON.stringify(data) ?? "undefined")}`;
+        // `JSON.stringify` returns `undefined` for a function or symbol; `flatten` needs a string.
+        return ` ${flatten(maskedJson(data) ?? "undefined")}`;
     } catch (error) {
         const reason = error instanceof Error ? error.message : String(error);
         return ` [unserializable data: ${sanitizeField(reason)}]`;
