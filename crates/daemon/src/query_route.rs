@@ -971,13 +971,13 @@ pub enum DenseLane<'a> {
 pub enum EmbedFailure {
     /// When the lane is starting, disabled, failing, busy, rejects the input, or serves another identity, the dense lane degrades.
     Unavailable(&'static str),
-    /// Inference ran and failed or broke an invariant; the request ends typed.
+    /// Inference ran and failed or broke an invariant; seen before the share ends, it ends the request typed.
     Faulted,
 }
 
-/// One query embedding, awaited by the route before it submits any blocking scan work.
+/// One query embedding. The route awaits it for at most the embedding's share of the request's budget and submits its blocking scan work once that wait ends, so the future can be dropped ahead of `deadline`.
 pub trait QueryEmbedder: Send + Sync {
-    /// Embeds `text`, finishing by `deadline`.
+    /// Embeds `text`, finishing by `deadline`, the request's own deadline and not the end of the share.
     fn embed<'a>(
         &'a self,
         text: &'a str,
@@ -985,7 +985,7 @@ pub trait QueryEmbedder: Send + Sync {
     ) -> std::pin::Pin<Box<dyn std::future::Future<Output = EmbedResult> + Send + 'a>>;
 }
 
-/// The query waits for the inference slot ahead of background texts; a full query queue or a wait that reaches the deadline degrades the lane as busy.
+/// A full query queue degrades the lane as busy. A wait that reaches `deadline` reads as busy too, but the route ends its own wait earlier, at the embedding's share, and reports `slow`.
 impl QueryEmbedder for LocalEmbeddingsComponent {
     fn embed<'a>(
         &'a self,
@@ -2486,21 +2486,26 @@ impl HandlerCore {
                 drop(budget);
                 return terminal_response(terminal);
             }
-            // The embedding is awaited in place under the request's own budget; scan work is submitted only after it settles. Cancellation drops the wait, which leaves the inference queue; a native call already started stays owned by the lane's tracked worker.
+            // The embedding is awaited in place for at most half of what is left of the request's budget where it yields, which leaves the scan the other half; a poll that holds its thread can take more of both. Scan work is submitted only after the wait ends. The end of the share and cancellation each drop the wait, which leaves the inference queue; a native call already started stays owned by the lane's tracked worker. `timeout_at` polls the embedding ahead of its timer, so an answer first seen behind the share is dropped here.
             let deadline = tokio::time::Instant::from_std(shared.deadline());
-            let result = shared.race(embedder.embed(&query, deadline)).await;
+            let now = tokio::time::Instant::now();
+            let share_end = now + deadline.saturating_duration_since(now) / 2;
+            let wait = tokio::time::timeout_at(share_end, embedder.embed(&query, deadline));
+            let answer = shared.race(wait).await.and_then(Result::ok);
+            let answer = answer.filter(|_| tokio::time::Instant::now() < share_end);
             if shared.is_exhausted() {
                 let terminal = exhaustion(&shared);
                 drop(budget);
                 return terminal_response(terminal);
             }
-            match result {
+            match answer {
                 Some(Ok(vector)) => Embedded::Vector(vector),
                 Some(Err(EmbedFailure::Unavailable(reason))) => Embedded::Unavailable(reason),
-                Some(Err(EmbedFailure::Faulted)) | None => {
+                Some(Err(EmbedFailure::Faulted)) => {
                     drop(budget);
                     return unavailable_response("embedding_failed");
                 }
+                None => Embedded::Unavailable("slow"),
             }
         } else {
             Embedded::Undeclared
@@ -2531,7 +2536,18 @@ impl HandlerCore {
                     }
                 }
             }
-            Embedded::Undeclared | Embedded::Unavailable(_) => (limits, None),
+            Embedded::Undeclared | Embedded::Unavailable(_) => {
+                if self
+                    .query_route
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner)
+                    .is_none()
+                {
+                    drop(budget);
+                    return terminal_response(Terminal::Disabled);
+                }
+                (limits, None)
+            }
         };
         #[cfg(any(test, feature = "test-support"))]
         let last_exact_route = Arc::clone(&self.last_exact_route);

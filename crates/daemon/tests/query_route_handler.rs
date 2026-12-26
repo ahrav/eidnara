@@ -17,12 +17,16 @@ use daemon::query_route::{
     DenseLimits, EmbedFailure, EmbedResult, LimitsRefusal, QueryEmbedder, QueryRouteLimits,
 };
 use host_runtime::local_embeddings::inference::InferenceError;
+use host_runtime::local_embeddings::{
+    LocalEmbeddingsComponent, LocalEmbeddingsLimits, SHIPPED_MAX_WAITING_QUERIES,
+};
 use kernel::{KernelStore, MAX_ELIGIBILITY_CANDIDATES};
 use retrieval::fusion::{FusionParameters, LaneWeights};
 use serde_json::{Value, json};
 use support::embedding_fixtures::{GENERATION, identity, kernel_incarnation_id};
-use support::kernel_daemon::{KernelDaemon, SESSION};
+use support::kernel_daemon::{KernelDaemon, SESSION, StartOptions};
 use support::projection_gate::{campaign_json, manifest_json_with, open_gate, write_records};
+use tokio_util::sync::CancellationToken;
 
 fn limits() -> QueryRouteLimits {
     QueryRouteLimits {
@@ -188,6 +192,13 @@ async fn converged_daemon() -> KernelDaemon {
 
 /// [`converged_daemon`] under a fixture manifest whose `overrides` replace the named limits.
 async fn converged_daemon_with(overrides: &[(&str, u64)]) -> KernelDaemon {
+    converged_daemon_on(overrides, None).await
+}
+
+async fn converged_daemon_on(
+    overrides: &[(&str, u64)],
+    lane: Option<LocalEmbeddingsComponent>,
+) -> KernelDaemon {
     let data = tempfile::tempdir().unwrap();
     let home = data.path().to_owned();
     let kernel_root = home.join("eidnara").join("context");
@@ -222,7 +233,12 @@ async fn converged_daemon_with(overrides: &[(&str, u64)]) -> KernelDaemon {
         .record(&open_gate(), &request_record, now())
         .unwrap();
 
-    let daemon = KernelDaemon::start_in(data, None).await;
+    let daemon = KernelDaemon::start_with(StartOptions {
+        data: Some(data),
+        lane,
+        ..Default::default()
+    })
+    .await;
     daemon
         .handler()
         .set_query_route_limits(Some(limits()))
@@ -293,6 +309,14 @@ async fn the_running_daemon_serves_the_route_from_its_converged_family() {
     daemon.shutdown().await;
 }
 
+async fn until(what: &str, holds: impl Fn() -> bool) {
+    let started = Instant::now();
+    while !holds() {
+        assert!(started.elapsed() < Duration::from_secs(30), "never: {what}");
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+}
+
 struct ScriptedEmbedder {
     outcome: EmbedResult,
     calls: AtomicUsize,
@@ -308,6 +332,31 @@ impl QueryEmbedder for ScriptedEmbedder {
         Box::pin(async move {
             self.calls.fetch_add(1, Ordering::SeqCst);
             tokio::time::sleep(self.delay).await;
+            self.outcome.clone()
+        })
+    }
+}
+
+/// Holds its thread for `held` within one poll and answers `outcome` afterwards, so no timer of the route ends the wait in between. `handed` keeps the deadline it was given and the instant of the call.
+struct UnyieldingEmbedder {
+    outcome: EmbedResult,
+    calls: AtomicUsize,
+    handed: std::sync::OnceLock<(tokio::time::Instant, tokio::time::Instant)>,
+    held: Duration,
+}
+
+impl QueryEmbedder for UnyieldingEmbedder {
+    fn embed<'a>(
+        &'a self,
+        _text: &'a str,
+        deadline: tokio::time::Instant,
+    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = EmbedResult> + Send + 'a>> {
+        Box::pin(async move {
+            self.calls.fetch_add(1, Ordering::SeqCst);
+            self.handed
+                .set((deadline, tokio::time::Instant::now()))
+                .unwrap();
+            std::thread::sleep(self.held);
             self.outcome.clone()
         })
     }
@@ -382,28 +431,208 @@ async fn the_query_is_embedded_by_the_lane_before_the_scan_and_the_lane_degrades
     assert_eq!(terminal(&answer), "lane_unavailable");
     assert_eq!(answer["reason"], "embedding_failed");
 
+    // Behind half of the 4,000 ms budget and ahead of three quarters, so a share of three quarters takes this vector. The scan has the 2 s behind the share.
     let slow = Arc::new(ScriptedEmbedder {
         outcome: Ok(vec![1.0; 8]),
         calls: AtomicUsize::new(0),
-        delay: Duration::from_millis(400),
+        delay: Duration::from_millis(2_500),
     });
     daemon
         .handler()
         .set_query_embedder_for_test(Some(Arc::clone(&slow) as Arc<dyn QueryEmbedder>));
-    let mut lapsing = request(&project, "id:rule explicit contract");
-    lapsing["remaining_ms"] = json!(200);
-    let (outcome, units) = daemon.outcome_observed(lapsing, false).await;
+    let mut outlasted = request(&project, "id:rule explicit contract");
+    outlasted["remaining_ms"] = json!(4_000);
+    let (outcome, units) = daemon.outcome_observed(outlasted, false).await;
     let answer = body(outcome);
+    assert_eq!(answer["kind"], "fused", "{answer}");
+    assert_eq!(answer["degraded"], true);
     assert_eq!(
-        terminal(&answer),
-        "deadline",
-        "a deadline that lapses during the embedding await ends the request before any scan"
+        answer["lanes"]["dense"],
+        json!({"status": "unavailable", "reason": "slow"}),
+        "an embedder that outlasts its share of the budget degrades its lane alone"
     );
     assert_eq!(slow.calls.load(Ordering::SeqCst), 1);
     assert_eq!(
-        units, 0,
-        "no scan unit is submitted after the deadline lapsed"
+        Arc::strong_count(&slow),
+        2,
+        "the wait is dropped, not left to a task: this test and the handler's override hold the embedder"
     );
+    assert_eq!(units, 1, "the other lanes are scanned once");
+
+    // One poll that returns behind the share, at 2,000 ms, and well ahead of the deadline: the timer has had no turn, and the answer comes too late all the same.
+    let mut late = request(&project, "id:rule explicit contract");
+    late["remaining_ms"] = json!(4_000);
+    for outcome in [
+        Ok(vec![1.0 / 8f32.sqrt(); 8]),
+        Err(EmbedFailure::Unavailable("busy")),
+        Err(EmbedFailure::Faulted),
+    ] {
+        let unyielding = Arc::new(UnyieldingEmbedder {
+            outcome,
+            calls: AtomicUsize::new(0),
+            handed: Default::default(),
+            held: Duration::from_millis(2_100),
+        });
+        daemon
+            .handler()
+            .set_query_embedder_for_test(Some(Arc::clone(&unyielding) as Arc<dyn QueryEmbedder>));
+        let asked = tokio::time::Instant::now();
+        let (outcome, units) = daemon.outcome_observed(late.clone(), false).await;
+        // The request's deadline lies 4 s behind the point at which the handler derives its budget, which is behind `asked` and ahead of the embedder's call.
+        let (deadline, called) = *unyielding.handed.get().unwrap();
+        assert!(
+            deadline - asked >= Duration::from_secs(4)
+                && deadline - called <= Duration::from_secs(4),
+            "the embedder is handed the request's deadline: {:?} behind the request and {:?} behind the call",
+            deadline - asked,
+            deadline - called
+        );
+        let answer = body(outcome);
+        assert_eq!(answer["kind"], "fused", "{answer}");
+        assert_eq!(answer["degraded"], true);
+        assert_eq!(
+            answer["lanes"]["dense"],
+            json!({"status": "unavailable", "reason": "slow"}),
+            "an answer first seen behind the share does not decide the search"
+        );
+        assert_eq!(unyielding.calls.load(Ordering::SeqCst), 1);
+        assert_eq!(units, 1);
+    }
+
+    let mut lapsing = request(&project, "id:rule explicit contract");
+    lapsing["remaining_ms"] = json!(200);
+    for outcome in [Ok(vec![1.0; 8]), Err(EmbedFailure::Faulted)] {
+        let unyielding = Arc::new(UnyieldingEmbedder {
+            outcome,
+            calls: AtomicUsize::new(0),
+            handed: Default::default(),
+            held: Duration::from_millis(400),
+        });
+        daemon
+            .handler()
+            .set_query_embedder_for_test(Some(Arc::clone(&unyielding) as Arc<dyn QueryEmbedder>));
+        let (outcome, units) = daemon.outcome_observed(lapsing.clone(), false).await;
+        assert_eq!(
+            terminal(&body(outcome)),
+            "deadline",
+            "a budget that has lapsed when the wait ends is the request's verdict"
+        );
+        assert_eq!(unyielding.calls.load(Ordering::SeqCst), 1);
+        assert_eq!(
+            units, 0,
+            "no scan unit is submitted after the deadline lapsed"
+        );
+    }
+
+    // The refusal is the one that a query gets which waits in the lane's queue while the lane shuts down.
+    for (outcome, delay, ends) in [
+        (
+            Ok(vec![1.0 / 8f32.sqrt(); 8]),
+            Duration::from_millis(1_500),
+            "answers inside",
+        ),
+        (
+            Err(EmbedFailure::Unavailable("disabled")),
+            Duration::from_millis(1_500),
+            "refuses inside",
+        ),
+        (
+            Ok(vec![1.0 / 8f32.sqrt(); 8]),
+            Duration::from_secs(4),
+            "outlasts",
+        ),
+    ] {
+        let waiting = Arc::new(ScriptedEmbedder {
+            outcome,
+            calls: AtomicUsize::new(0),
+            delay,
+        });
+        daemon
+            .handler()
+            .set_query_embedder_for_test(Some(Arc::clone(&waiting) as Arc<dyn QueryEmbedder>));
+        let ((outcome, units), ()) = tokio::join!(
+            daemon.outcome_observed(request(&project, "id:rule explicit contract"), false),
+            async {
+                until("the embedder is called", || {
+                    waiting.calls.load(Ordering::SeqCst) == 1
+                })
+                .await;
+                daemon.handler().set_query_route_limits(None).unwrap();
+            }
+        );
+        assert_eq!(
+            terminal(&body(outcome)),
+            "disabled",
+            "a route disabled inside the wait starts no scan where the embedder {ends} the share"
+        );
+        assert_eq!(units, 0);
+        daemon
+            .handler()
+            .set_query_route_limits(Some(dense_limits()))
+            .unwrap();
+    }
+
+    let waiting = Arc::new(ScriptedEmbedder {
+        outcome: Ok(vec![1.0 / 8f32.sqrt(); 8]),
+        calls: AtomicUsize::new(0),
+        delay: Duration::from_secs(4),
+    });
+    daemon
+        .handler()
+        .set_query_embedder_for_test(Some(Arc::clone(&waiting) as Arc<dyn QueryEmbedder>));
+    let cancel = CancellationToken::new();
+    let started = Instant::now();
+    let ((outcome, units), ()) = tokio::join!(
+        daemon.outcome_cancellable(
+            request(&project, "id:rule explicit contract"),
+            cancel.clone()
+        ),
+        async {
+            until("the embedder is called", || {
+                waiting.calls.load(Ordering::SeqCst) == 1
+            })
+            .await;
+            cancel.cancel();
+        }
+    );
+    assert_eq!(terminal(&body(outcome)), "cancelled");
+    assert!(
+        started.elapsed() < Duration::from_millis(2_500),
+        "a cancelled request leaves its wait ahead of the share: {:?}",
+        started.elapsed()
+    );
+    assert_eq!(units, 0, "no scan unit is submitted after cancellation");
+
+    let faulting = Arc::new(UnyieldingEmbedder {
+        outcome: Err(EmbedFailure::Faulted),
+        calls: AtomicUsize::new(0),
+        handed: Default::default(),
+        held: Duration::from_millis(1_500),
+    });
+    daemon
+        .handler()
+        .set_query_embedder_for_test(Some(Arc::clone(&faulting) as Arc<dyn QueryEmbedder>));
+    let cancel = CancellationToken::new();
+    let canceller = tokio::spawn({
+        let (faulting, cancel) = (Arc::clone(&faulting), cancel.clone());
+        async move {
+            until("the embedder is called", || {
+                faulting.calls.load(Ordering::SeqCst) == 1
+            })
+            .await;
+            cancel.cancel();
+        }
+    });
+    let (outcome, units) = daemon
+        .outcome_cancellable(request(&project, "id:rule explicit contract"), cancel)
+        .await;
+    canceller.await.unwrap();
+    assert_eq!(
+        terminal(&body(outcome)),
+        "cancelled",
+        "a cancellation is the verdict also where the embedder faults behind it"
+    );
+    assert_eq!(units, 0);
 
     let queued = Arc::new(ScriptedEmbedder {
         outcome: Ok(vec![1.0; 8]),
@@ -441,7 +670,7 @@ async fn a_prose_request_is_not_embedded_where_no_family_is_selected() {
     use host_runtime::local_embeddings::LocalEmbeddingsStatus;
     let data = tempfile::tempdir().unwrap();
     let lane = support::embedding_fixtures::lane_of_a_manifest_alone(data.path()).await;
-    let daemon = KernelDaemon::start_with(support::kernel_daemon::StartOptions {
+    let daemon = KernelDaemon::start_with(StartOptions {
         data: Some(data),
         lane: Some(lane.clone()),
         ..Default::default()
@@ -1038,6 +1267,230 @@ async fn installed_records_alone_register_a_family_the_route_serves() {
                 .await
         )["kind"],
         "fused"
+    );
+    daemon.shutdown().await;
+}
+
+/// An embedding call that returns, but later than the search's budget. Under the route's production limits a stored
+/// memory is committed and served; then each of three searches meets a native call that takes 5.5 s, half a second
+/// more than the budget of 5 s. Each search answers the memory from its lexical and exact lanes with the dense lane
+/// reported `slow`, where a wait with the whole budget would answer `deadline` with no entry. The lane is the
+/// fixture's, which lets no query wait, so a second search beside the same call meets `busy` at once, where the
+/// shipped lane lets four wait. Once the call has returned the dense lane serves again.
+#[tokio::test(flavor = "multi_thread", worker_threads = 3)]
+async fn a_search_answers_its_other_lanes_where_the_embedding_call_outlives_its_budget() {
+    let daemon = converged_daemon_with(&[("catchup_lag_commits", 1_000)]).await;
+    daemon
+        .handler()
+        .set_query_route_limits(Some(QueryRouteLimits::production()))
+        .unwrap();
+    let created = daemon
+        .commit(
+            "create",
+            vec![json!({"op": "insert_decision", "spec": {
+                "decision_id": "rule-decision",
+                "object_id": "rule",
+                "domain_id": "memory",
+                "decision_kind": "PROJECT_RULES",
+                "payload": {"summary": "Keep the public contract explicit.", "rationale": "because rule"},
+                "source_id": "rule-lineage",
+                "source_revision": 1,
+            }})],
+        )
+        .await;
+    assert_eq!(created["state"]["kind"], "available", "{created}");
+    daemon.handler().resume_claim_sources_for_test();
+    let project = daemon.project().to_owned();
+    let search = async || {
+        let asked = request(&project, "id:rule explicit contract");
+        let answer = tokio::time::timeout(Duration::from_secs(30), daemon.outcome(asked)).await;
+        body(answer.expect("a search ends while the call is held"))
+    };
+    // The dense lane is complete once the memory's own vector is stored and no call holds the engine, so the next search is the one that meets its gate.
+    let started = Instant::now();
+    loop {
+        let fused = search().await;
+        if fused["kind"] == "fused"
+            && !fused["entries"].as_array().unwrap().is_empty()
+            && fused["lanes"]["dense"]["status"] == "complete"
+        {
+            break;
+        }
+        assert!(
+            started.elapsed() < Duration::from_secs(30),
+            "the dense lane never served the committed memory: {fused}"
+        );
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+
+    let mut searches = Vec::new();
+    for _ in 0..3 {
+        // The call is held until both searches have answered, and for 5.5 s at least.
+        let calls = daemon.engine().calls();
+        let gate = support::embedding_fixtures::GateGuard(daemon.engine().block_calls());
+        // The worker of the search before lets go of the lane just behind its answer, and a search ahead of that meets `busy` with no call of its own. The search that starts the call is the one measured.
+        let started = Instant::now();
+        let (asked, answer) = loop {
+            let asked = Instant::now();
+            let answer = search().await;
+            if daemon.engine().calls() > calls || started.elapsed() > Duration::from_secs(5) {
+                break (asked, answer);
+            }
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        };
+        let waited = asked.elapsed();
+        let beside = search().await;
+        tokio::time::sleep(Duration::from_millis(5_500).saturating_sub(asked.elapsed())).await;
+        drop(gate);
+        // The held call has the lane until its worker lets go, and every search ahead of that meets `busy`. The first other answer comes behind the call.
+        let released = Instant::now();
+        let after = loop {
+            let after = search().await;
+            if after["lanes"]["dense"]["reason"] != "busy" {
+                break after;
+            }
+            assert!(
+                released.elapsed() < Duration::from_secs(5),
+                "the lane stays busy behind the call: {after}"
+            );
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        };
+        searches.push((waited, answer, beside, after));
+    }
+    daemon.shutdown().await;
+    let answers: Vec<String> = searches
+        .iter()
+        .map(|(waited, answer, ..)| {
+            format!(
+                "{} ms: kind {}, terminal {}, entries {}, dense {}",
+                waited.as_millis(),
+                answer["kind"],
+                answer["terminal"],
+                answer["entries"].as_array().map_or(0, Vec::len),
+                answer["lanes"]["dense"]
+            )
+        })
+        .collect();
+    assert!(
+        searches.iter().all(|(_, answer, ..)| {
+            answer["kind"] == "fused"
+                && answer["entries"]
+                    .as_array()
+                    .is_some_and(|entries| !entries.is_empty())
+        }),
+        "each search answers the stored memory: {answers:#?}"
+    );
+    for (waited, answer, beside, after) in &searches {
+        assert_eq!(answer["degraded"], true);
+        assert_eq!(
+            answer["lanes"]["dense"],
+            json!({"status": "unavailable", "reason": "slow"})
+        );
+        let entries = answer["entries"].as_array().unwrap();
+        for entry in entries {
+            assert_eq!(entry["canonical"]["decision_object_id"], "rule", "{answer}");
+            assert!(entry["lanes"].get("dense").is_none(), "{answer}");
+        }
+        for lane in ["exact", "lexical"] {
+            assert!(
+                entries.iter().any(|entry| !entry["lanes"][lane].is_null()),
+                "the {lane} lane serves the memory: {answer}"
+            );
+        }
+        assert!(
+            *waited >= Duration::from_millis(2_500),
+            "the call has half of the 5 s budget: {waited:?}"
+        );
+        assert_eq!(
+            beside["lanes"]["dense"],
+            json!({"status": "unavailable", "reason": "busy"}),
+            "the call outlives the wait of its own search and holds the lane: {beside}"
+        );
+        assert_eq!(
+            after["lanes"]["dense"]["status"], "complete",
+            "the dense lane serves again once the call has returned: {after}"
+        );
+    }
+}
+
+/// The shipped lane lets four queries wait behind the running one. While one native call is held, its own search and
+/// the four behind it each wait their share of 2 s and answer `slow`, a further one meets `busy` ahead of any share,
+/// and the four leave the queue without a call of their own. Once the held call has returned the next search is
+/// complete.
+#[tokio::test(flavor = "multi_thread", worker_threads = 3)]
+async fn searches_queued_behind_a_held_call_wait_their_own_share_on_the_shipped_lane() {
+    let engine = support::embedding_fixtures::TestEngine::new();
+    let lane = support::embedding_fixtures::component(
+        &engine,
+        LocalEmbeddingsLimits {
+            max_waiting_queries: SHIPPED_MAX_WAITING_QUERIES,
+            ..Default::default()
+        },
+    );
+    let daemon = converged_daemon_on(&[], Some(lane.clone())).await;
+    let project = daemon.project().to_owned();
+    daemon
+        .handler()
+        .set_query_route_limits(Some(dense_limits()))
+        .unwrap();
+    let search = async || {
+        let mut asked = request(&project, "id:rule explicit contract");
+        asked["remaining_ms"] = json!(4_000);
+        let started = Instant::now();
+        let answer = tokio::time::timeout(Duration::from_secs(30), daemon.outcome(asked)).await;
+        let answer = body(answer.expect("a search ends while the call is held"));
+        (started.elapsed(), answer)
+    };
+    let (_, answer) = search().await;
+    assert_eq!(answer["lanes"]["dense"]["status"], "complete", "{answer}");
+
+    let calls = engine.calls();
+    let gate = support::embedding_fixtures::GateGuard(engine.block_calls());
+    let (holder, queued, further) = tokio::join!(
+        search(),
+        async {
+            until("the first search holds the engine", || {
+                engine.calls() == calls + 1
+            })
+            .await;
+            tokio::join!(search(), search(), search(), search())
+        },
+        async {
+            until("four searches wait", || {
+                lane.waiting_queries_for_test() == SHIPPED_MAX_WAITING_QUERIES
+            })
+            .await;
+            search().await
+        }
+    );
+    for (waited, answer) in [holder, queued.0, queued.1, queued.2, queued.3] {
+        assert_eq!(answer["kind"], "fused", "{answer}");
+        assert_eq!(answer["degraded"], true);
+        assert_eq!(
+            answer["lanes"]["dense"],
+            json!({"status": "unavailable", "reason": "slow"})
+        );
+        assert!(waited >= Duration::from_secs(2), "{waited:?}");
+    }
+    let (waited, answer) = further;
+    assert_eq!(answer["kind"], "fused", "{answer}");
+    assert_eq!(
+        answer["lanes"]["dense"],
+        json!({"status": "unavailable", "reason": "busy"})
+    );
+    assert!(waited < Duration::from_secs(2), "{waited:?}");
+
+    until("the four leave the queue", || {
+        lane.waiting_queries_for_test() == 0
+    })
+    .await;
+    drop(gate);
+    let (_, answer) = search().await;
+    assert_eq!(answer["lanes"]["dense"]["status"], "complete", "{answer}");
+    assert_eq!(
+        engine.calls(),
+        calls + 2,
+        "the held call and the last search's are the engine's only two"
     );
     daemon.shutdown().await;
 }
