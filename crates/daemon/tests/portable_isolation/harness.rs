@@ -509,7 +509,7 @@ impl Who {
 }
 
 /// The words a row's verdict takes.
-const VERDICTS: [&str; 3] = ["DIFFERS", "host alone", "no way to say"];
+const VERDICTS: [&str; 2] = ["DIFFERS", "no way to say"];
 
 /// The words a row's class takes, in the order of the counts line.
 const CLASSES: [&str; 4] = [
@@ -645,7 +645,8 @@ impl Table {
     pub fn same(&mut self, name: &'static str, probe: &str, answered: &str, basis: &str) {
         assert!(
             ruling(name).is_none_or(|sentence| basis.contains(sentence)),
-            "{name} reports itself `same` without the sentence that rules it"
+            "case {}: {name} reports itself `same` without the sentence that rules it",
+            self.case
         );
         let cells = format!("{probe} | {answered} | {basis} | same | - | -");
         self.report(name, Report::Same, cells);
@@ -657,7 +658,8 @@ impl Table {
     pub fn registered(&mut self, name: &'static str, probe: &str, requires: &str) {
         assert!(
             ruling(name).is_none(),
-            "{name} reports itself registered, and a sentence of the contract rules it `same`"
+            "case {}: {name} reports itself registered, and a sentence of the contract rules it `same`",
+            self.case
         );
         let mut rows = findings().into_iter();
         let row = rows.find(|row| (row.case, row.name) == (self.case, name));
@@ -676,10 +678,18 @@ impl Table {
         self.report(name, Report::NotRun, cells);
     }
 
+    /// Where the case's probes, its `pinned` names and its rows of the registry disagree, and each probe that did not run
+    /// and that this daemon does not leave out. The call counts as the case's last step, so the table may drop behind it.
+    fn faults(&mut self, pinned: &[&str]) -> Vec<String> {
+        self.finished = true;
+        let rows = findings().into_iter().filter(|row| row.case == self.case);
+        let rows: Vec<&str> = rows.map(|row| row.name).collect();
+        faults(pinned, &self.reported, &rows, real_build())
+    }
+
     /// Prints the table, and fails where the case's probes, its `pinned` names and its rows disagree, or where a probe
     /// did not run that this daemon does not leave out.
     pub fn finish(mut self, pinned: &[&str]) {
-        self.finished = true;
         println!(
             "\n### Case {}: {} ({})\n\n\
              | row | probe | answered today | isolation requires, or the contract says | verdict | class | unit |\n\
@@ -689,10 +699,7 @@ impl Table {
             daemon_kind(),
             self.lines.join("\n")
         );
-        let rows = findings().into_iter().filter(|row| row.case == self.case);
-        let rows: Vec<&str> = rows.map(|row| row.name).collect();
-        let faults = faults(pinned, &self.reported, &rows, real_build());
-        assert_eq!(faults, Vec::<String>::new());
+        assert_eq!(self.faults(pinned), Vec::<String>::new());
     }
 }
 
@@ -715,9 +722,10 @@ fn failure(step: impl FnOnce() + std::panic::UnwindSafe) -> String {
 }
 
 /// The check is a part of a case's last step: under a case that holds no row, a table with no name passes, and
-/// one whose pinned name did not report fails with that fault. While the registry has a row, the step holds one: a
-/// table of the first row's case that no probe reported to fails and names that row. A probe that a real build's daemon
-/// leaves out fails the step on the fixture daemon alone.
+/// one whose pinned name did not report fails with that fault. The faults that would print under a case of the registry
+/// or for a probe of the target are read here and not printed. While the registry has a row, a table of the first row's
+/// case that no probe reported to has a fault that names that row. A probe that a real build's daemon leaves out is a
+/// fault on the fixture daemon alone.
 #[test]
 fn the_last_step_of_a_case_fails_on_a_fault() {
     let case = || Table::new("0", "a case that holds no row");
@@ -728,21 +736,18 @@ fn the_last_step_of_a_case_fails_on_a_fault() {
         "{fault}"
     );
     if let Some(row) = findings().first() {
-        let unprobed = failure(|| Table::new(row.case, "a case with no probe").finish(&[]));
+        let faults = Table::new(row.case, "a case with no probe").faults(&[]);
         let fault = format!("{} has a row and no probe", row.name);
-        assert!(unprobed.contains(&fault), "{unprobed}");
+        assert!(
+            faults.iter().any(|held| held.starts_with(&fault)),
+            "{faults:?}"
+        );
     }
-    let not_run = || {
-        let mut table = case();
-        table.not_run("1.9", "a reason");
-        table.finish(&["1.9"]);
-    };
-    if real_build() {
-        not_run();
-    } else {
-        let fault = failure(not_run);
-        assert!(fault.contains("1.9 did not run"), "{fault}");
-    }
+    let mut left_out = case();
+    left_out.not_run("1.9", "a reason");
+    let not_run = "1.9 did not run, which NOT_RUN_ON_A_BUILD does not allow here";
+    let held: &[&str] = if real_build() { &[] } else { &[not_run] };
+    assert_eq!(left_out.faults(&["1.9"]), held);
 }
 
 /// An answer line holds up to the contract's 16,777,216 bytes with its line feed. One that reaches the bound with no
