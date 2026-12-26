@@ -1433,22 +1433,22 @@ async fn status_reads_the_stores_state_beside_the_kernel_block() {
     let mut store_unsupported = store_unavailable.clone();
     store_unsupported["unavailable_reason"] = "store_unsupported".into();
 
-    let check = |id: &str, status: &str, reason: &str, remediation: Option<&str>| serde_json::json!({"id": id, "status": status, "reason": reason, "remediation": remediation});
+    let expected_check = |id: &str, status: &str, reason: &str, remediation: Option<&str>| serde_json::json!({"id": id, "status": status, "reason": reason, "remediation": remediation});
     let inspect = Some("inspect_storage");
-    let did_not_open = check("readiness.storage", "fail", "storage_unavailable", inspect);
-    let opening = check(
+    let did_not_open = expected_check("readiness.storage", "fail", "storage_unavailable", inspect);
+    let opening = expected_check(
         "readiness.storage",
         "warn",
         "storage_starting",
         Some("wait_and_retry"),
     );
-    let latch = check(
+    let latch = expected_check(
         "readiness.kernel",
         "fail",
         "kernel_ingestion_fail_closed",
         Some("run_daemon_restart"),
     );
-    let unusable = check("readiness.kernel", "fail", "kernel_unavailable", inspect);
+    let unusable = expected_check("readiness.kernel", "fail", "kernel_unavailable", inspect);
     let serves = (0, "healthy", None);
     let no_store = (1, "storage_unavailable", inspect);
     let no_kernel = (1, "kernel_unavailable", inspect);
@@ -1492,8 +1492,8 @@ async fn status_reads_the_stores_state_beside_the_kernel_block() {
         let host = TestHost::start(&metrics.to_string()).await;
         let (code, result, _) = host.run("status");
         let mut checks = vec![
-            check("lifecycle.fences", "pass", "healthy", None),
-            check("lifecycle.publication", "pass", "healthy", None),
+            expected_check("lifecycle.fences", "pass", "healthy", None),
+            expected_check("lifecycle.publication", "pass", "healthy", None),
         ];
         checks.extend(added);
         let expected = serde_json::json!([exit, exit == 0, "running", reason, remediation, checks]);
