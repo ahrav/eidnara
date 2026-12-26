@@ -259,8 +259,9 @@ function reportsNativeAuthority(response: Record<string, unknown>): boolean | un
 }
 
 /**
- * Why the daemon composed no project-memory block, where it did not serve its Kernel store. The answer does not tell
- * an open that failed from one read of an open store that failed: both are `store_unavailable`.
+ * Why the daemon composed no project-memory block, where it did not serve its Kernel store and the user is told. The
+ * answer does not tell an open that failed from one read of an open store that failed: both can be
+ * `store_unavailable`. A read that met a lock is `store_busy`, which can pass by the next request and is not told.
  */
 function reportsKernelStoreRefused(
     response: Record<string, unknown>,

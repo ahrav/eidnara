@@ -163,7 +163,7 @@ export const KERNEL_UNSUPPORTED_NOTICE =
     "https://github.com/ahrav/eidnara/blob/main/docs/memory-reviewer-operations.md describes backup, restore, " +
     "and how to begin again with an empty store.";
 
-/** The notice for a Kernel store that did not open for a reason that can pass, or for one read of an open store that failed. */
+/** The notice for a Kernel store that did not open for a reason that can pass, or for a read of an open one that gave the same answer. */
 export const KERNEL_UNAVAILABLE_NOTICE =
     "Eidnara's project memory is off: the daemon runs, but the Kernel store that holds stored statements " +
     "could not be opened or read (kernel_unavailable: store_unavailable), so this session goes on without " +
