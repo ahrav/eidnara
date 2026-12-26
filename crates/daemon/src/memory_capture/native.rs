@@ -109,9 +109,9 @@ struct NativePlan {
     messages: Vec<CaptureMessage>,
     existing: Vec<ExistingCaptureMemory>,
     /// The stored rows a source's request left out of its prompt after two
-    /// recorded failures. Acceptance reads them as the candidates of the
-    /// word-for-word duplicate link a frozen memory names, which
-    /// publication judges like a link the extractor named.
+    /// recorded failures since its pause. Acceptance reads them as the
+    /// candidates of the word-for-word duplicate link a frozen memory names,
+    /// which publication judges like a link the extractor named.
     withheld: Vec<ExistingCaptureMemory>,
     model: String,
     /// What the plan's request asks. A reading and a change reading hold
@@ -119,9 +119,8 @@ struct NativePlan {
     /// extraction and write nothing.
     kind: PlanKind,
     /// For each job, whether this dispatch is its last attempt
-    /// ([`is_last_attempt`]): a failure of it pauses the source, or the
-    /// dispatch is the ninth or a later one, at which a model or output
-    /// failure abandons the source.
+    /// ([`is_last_attempt`]): a model or output failure of it pauses the
+    /// source or abandons it.
     last_attempt: Vec<bool>,
     /// For an extraction plan, the statements read for each job: none for
     /// a job with no reading and while the statement reading is off.
@@ -810,12 +809,10 @@ fn next_source(
 }
 
 /// Whether the dispatch about to be issued is the source's last attempt:
-/// a failure of it would be the source's third recorded failure, which
-/// pauses it, or the dispatch is the ninth or a later one, at which a
-/// model or output failure abandons the source.
+/// a model or output failure of it would be the source's third or sixth
+/// recorded one, which pauses it, or its ninth, which abandons it.
 pub(super) fn is_last_attempt(job: &CaptureJob) -> bool {
-    job.failures.saturating_add(1) >= memory_store::memory_capture::MAX_CAPTURE_FAILURES
-        || job.attempts.saturating_add(1) >= memory_store::memory_capture::MAX_CAPTURE_ATTEMPTS
+    job.failures_since_pause() + 1 == memory_store::memory_capture::MAX_CAPTURE_FAILURES
 }
 
 /// Widens each cut quotation of a user message to the whole sentence that
@@ -1096,18 +1093,19 @@ impl CaptureWork {
         if models.is_empty() {
             return Ok(None);
         }
-        // The model and the request shape follow the head's failures; a
-        // batch shares both, so it holds only sources at the head's stage.
-        // The rest wait for the next drain call rather than skipping their
-        // own primary attempt.
-        let failures = unprepared[0].failures;
-        unprepared.retain(|job| job.failures == failures);
+        // The model and the request shape follow the head's failures since
+        // its last pause; a batch shares both, so it holds only sources at
+        // the head's stage. The rest wait for the next drain call rather
+        // than skipping their own primary attempt.
+        let failures = unprepared[0].failures_since_pause();
+        unprepared.retain(|job| job.failures_since_pause() == failures);
         // A provider that stops an answer judges the whole request, so each
         // recorded failure sends a smaller one. After one failure the head
         // source leaves its batch: the sources that failed beside it keep
         // their place in the queue and are each extracted alone by a later
         // call. After two, the stored rows leave its prompt as well. The
-        // third failure pauses the source, and the pause ends at a batch.
+        // third failure pauses the source, and the pause ends at a batch;
+        // the ninth of all abandons it.
         if failures >= 1 {
             unprepared.truncate(1);
         }

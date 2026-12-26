@@ -28,7 +28,7 @@ that order and splits the fixture-rows item into its two tables.
 | R5 | Give the serialization record a gate-hold observation method | applied to `p2-capture-publish-and-session-delete-are-serialized` |
 | R6 | Narrow the deferred-unit record to "can publish from the memo's `Pending` entry" | applied to `p2-deferred-source-units-publish-on-a-later-pass` |
 | R7 | Mark the receipt-conflict coverage marker test-only | applied to `p2-capture-commit-replays-by-job-key-and-frozen-digest`; superseded once capture bounded the conflict a pruned queue row reaches |
-| R8 | Fix the offset `memory_capture.rs:126` | applied: the prompt's quote rule is at `crates/daemon/src/memory_capture.rs:582` at the branch tip |
+| R8 | Fix the offset `memory_capture.rs:126` | applied: the prompt's quote rule stands in `crates/daemon/src/memory_capture.rs#CAPTURE_SYSTEM_PROMPT` |
 | R9 | Fix the offset `anchor.rs:329` | applied: references to the decoder use `crates/kernel/src/anchor.rs:273` (`AnchorCondition::decode`) and the interval check inside it |
 | R10 | Fix the offset 598 of `source_capture.rs` | applied: `into_job` is `crates/daemon/src/source_capture.rs:728` and `CAPTURE_BUDGET` is `:42` at the branch tip |
 
@@ -51,13 +51,13 @@ catalog's `insert_anchor_inner` reference had named line 320, inside
 
 | Id | Gap | Owner |
 | --- | --- | --- |
-| G1 | Liveness of the capture drain within `MAX_CAPTURE_ATTEMPTS = 9` | unassigned |
+| G1 | Liveness of the capture drain within `MAX_CAPTURE_ATTEMPTS = 9` recorded model failures of a source; a dispatch that records none spends none of them | unassigned |
 | G2 | Cross-pipeline text identity: redacted job text versus retained descriptor bytes (OQ2-13) | U3 ([#1135](https://github.com/ahrav/eidnara/issues/1135)) locates blocks by digest, so redacted job text fails to locate and degrades to `first` with the rule recorded |
 | G3 | Fragment-id derivation versus descriptor entry id and `block_index` (OQ2-3, OQ2-12) | U3 joins the raw entry id per block index and reports hashed ids as `source_id_unjoinable` |
 | G4 | Lineage succession of a re-published message revision and what a narrowed read returns | U3 reads the lineage's one live descriptor, so a re-published revision cites its newest live row; no test publishes two revisions of one message yet |
 | G5 | `snapshot_checkout` HEAD semantics: detached accepted, unborn `NoHead` (OQ2-11) | U2 ([#1134](https://github.com/ahrav/eidnara/issues/1134)) reads HEAD through `git_sources::open` instead and matches the owner decision: detached anchors, unborn is `head_unavailable`; the engine's `snapshot_checkout` stays as it was |
 | G6 | Memo eviction of `Pending` units | U4 ([#1136](https://github.com/ahrav/eidnara/issues/1136)) settles on job end and reads no memo state, so a deferred or evicted `Pending` unit reports `descriptor_not_found` after the job ends (`a_completed_publish_with_a_deferred_unit_reports_descriptor_not_found`); republication after memo eviction stays the receipts' job, as `p2-deferred-source-units-publish-on-a-later-pass` records |
-| G7 | `Deadline` and the other availability and integrity failures of a publish map to `kernel_write_failed` and retry on the dispatch backoff with no dispatch bound; `InvalidInput`, `AdmissionPolicy`, and `NotFound` map to `kernel_write_refused` and a plan the host cannot decode to `invalid_preparation`, each recording one dispatch per refused publication and abandoning the source at `MAX_CAPTURE_ATTEMPTS`; `Conflict` releases the plan for another extraction after the dispatch backoff and abandons the source when met on the last dispatch | unassigned |
+| G7 | `Deadline` and the other availability and integrity failures of a publish map to `kernel_write_failed` and retry on the dispatch backoff with no dispatch bound; `InvalidInput`, `AdmissionPolicy`, and `NotFound` map to `kernel_write_refused` and a plan the host cannot decode to `invalid_preparation`, each recording one dispatch per refused publication and abandoning the source at `MAX_CAPTURE_ATTEMPTS`; `Conflict` releases the plan for another extraction after the dispatch backoff and abandons the source when met at that count of dispatches or above | unassigned |
 
 ## Biases for a human
 
@@ -65,7 +65,8 @@ catalog's `insert_anchor_inner` reference had named line 320, inside
   while the daemon join seams (G2 to G4) have none. The two N1 records add
   two more test-only records until U3 calls the writer.
 - B2: no liveness record covers existing behavior although the code bounds
-  attempts and deadlines; the only liveness record is U4's settlement bound.
+  recorded model failures and deadlines; the only liveness record is U4's
+  settlement bound.
 - B3: the specification carried evidence inline; this part supplies the
   per-record evidence files and the mechanical records-equal-evidence check.
   Evidence files of the records U1 entered as proposed were shorter than

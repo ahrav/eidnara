@@ -27,16 +27,23 @@ pub const MAX_CAPTURE_PREPARED_BYTES: usize = 512 * 1024;
 const MAX_CAPTURE_BATCH_RETAINED_BYTES: usize = 1024 * 1024;
 pub const MAX_PENDING_CAPTURE_PER_PROJECT: i64 = 1024;
 pub const MAX_PENDING_CAPTURE_TOTAL: i64 = 8192;
+/// The recorded model failures between two pauses of a source.
 pub const MAX_CAPTURE_FAILURES: u32 = 3;
+/// The recorded model failures that abandon a source, and the dispatches at
+/// which a refused or conflicting frozen plan abandons it.
 pub const MAX_CAPTURE_ATTEMPTS: u32 = 9;
+// The ninth failure ends a run of three, as each that pauses the source does, so
+// the failures since the last pause alone tell the daemon a last attempt.
+const _: () = assert!(MAX_CAPTURE_ATTEMPTS.is_multiple_of(MAX_CAPTURE_FAILURES));
 /// The jobs in one drain window of `pending_memory_captures`, the `LIMIT` of
 /// each window's statement, and the sources one extraction dispatch records.
 const MAX_CAPTURE_BATCH_JOBS: usize = 32;
 /// Mirrors `kernel::source_identity::HARNESSES`; a daemon test pins the two equal.
 pub const CAPTURE_HARNESSES: [&str; 2] = ["opencode", "pi"];
-/// A source that exhausts [`MAX_CAPTURE_FAILURES`] remains paused for this
-/// duration, then becomes dispatchable with a fresh failure allowance.
-/// Reopening the store clears the pause early.
+/// A source whose recorded model failures reach a multiple of
+/// [`MAX_CAPTURE_FAILURES`] below [`MAX_CAPTURE_ATTEMPTS`] remains paused for
+/// this duration, then becomes dispatchable with a fresh failure allowance.
+/// Reopening the store clears the pause early and keeps the count.
 pub const CAPTURE_FAILURE_PAUSE_MS: i64 = 6 * 60 * 60 * 1000;
 /// How long a completed source keeps its replay identity, measured from its first
 /// enqueue, and an abandoned one, measured from its abandonment: text dropped late
@@ -193,12 +200,19 @@ pub struct CaptureJob {
     pub role: String,
     pub text: String,
     pub prepared: Option<String>,
+    /// The dispatches, whatever their end.
     pub attempts: u32,
+    /// The recorded model failures, across pauses and store owners.
     pub failures: u32,
     pub rowid: i64,
 }
 
 impl CaptureJob {
+    /// The model failures recorded since the source's last pause.
+    pub fn failures_since_pause(&self) -> u32 {
+        self.failures % MAX_CAPTURE_FAILURES
+    }
+
     /// The row this job was read from.
     pub fn row(&self) -> CaptureRow<'_> {
         CaptureRow {
@@ -362,7 +376,7 @@ pub(crate) fn retire_capture_scans_for_session(
 impl MemoryStore {
     pub(crate) fn resume_memory_capture_after_open(&self) -> Result<(), MemoryStoreError> {
         PreparedWrite::new(DurableWriteFamily::MemoryCapture).execute(&self.inner, |tx| {
-            tx.tx().execute("UPDATE memory_capture_jobs SET failures=0,paused_until_ms=0 WHERE commit_seq IS NULL AND prepared_json IS NULL AND abandoned_at_ms IS NULL AND (failures>0 OR paused_until_ms>0)", [])?;
+            tx.tx().execute("UPDATE memory_capture_jobs SET paused_until_ms=0 WHERE commit_seq IS NULL AND prepared_json IS NULL AND abandoned_at_ms IS NULL AND paused_until_ms>0", [])?;
             let highest = tx.tx().query_row(HIGHEST_ROWID_SQL, [], |row| row.get(0))?;
             self.memory_capture_highest_rowid.store(highest, Ordering::Relaxed);
             Ok(WriteDisposition::Applied(()))
@@ -715,6 +729,10 @@ impl MemoryStore {
     }
 
     /// Failures retain the source and any frozen output for later recovery.
+    /// A `model_failure` is counted against the source: every
+    /// [`MAX_CAPTURE_FAILURES`]th pauses it, and the
+    /// [`MAX_CAPTURE_ATTEMPTS`]th abandons it. Any other failure counts
+    /// nothing against it.
     /// The caller supplies a closed error code, never a provider error body.
     /// Abandonment releases the text but keeps identity and error for status.
     pub fn fail_memory_capture(
@@ -730,13 +748,13 @@ impl MemoryStore {
             let tx = tx.tx();
             let changed = tx.execute("UPDATE memory_capture_jobs SET last_error=?3,retry_at_ms=?4,failures=failures+?5 WHERE project=?1 AND job_id=?2 AND rowid=?6 AND commit_seq IS NULL AND abandoned_at_ms IS NULL",params![row.project,row.job_id,code,retry_at_ms, i64::from(model_failure),row.rowid])?;
             if model_failure && changed == 1 {
-                let abandoned = tx.execute("UPDATE memory_capture_jobs SET abandoned_at_ms=?3,text='' WHERE project=?1 AND job_id=?2 AND commit_seq IS NULL AND abandoned_at_ms IS NULL AND prepared_json IS NULL AND attempts>=?4",params![row.project,row.job_id,now_ms,MAX_CAPTURE_ATTEMPTS])?;
+                let abandoned = tx.execute("UPDATE memory_capture_jobs SET abandoned_at_ms=?3,text='' WHERE project=?1 AND job_id=?2 AND commit_seq IS NULL AND abandoned_at_ms IS NULL AND prepared_json IS NULL AND failures>=?4",params![row.project,row.job_id,now_ms,MAX_CAPTURE_ATTEMPTS])?;
                 if abandoned == 1 {
                     retire_capture_scans(tx, row.project, row.job_id)?;
                 }
-                // Reaching the failure limit pauses the job for a bounded window
+                // Every third failure pauses the job for a bounded window
                 // rather than until the next open, so a long-lived writer recovers.
-                tx.execute("UPDATE memory_capture_jobs SET failures=0,paused_until_ms=?3 WHERE project=?1 AND job_id=?2 AND commit_seq IS NULL AND abandoned_at_ms IS NULL AND prepared_json IS NULL AND failures>=?4",params![row.project,row.job_id,now_ms.saturating_add(CAPTURE_FAILURE_PAUSE_MS),MAX_CAPTURE_FAILURES])?;
+                tx.execute("UPDATE memory_capture_jobs SET paused_until_ms=?3 WHERE project=?1 AND job_id=?2 AND commit_seq IS NULL AND abandoned_at_ms IS NULL AND prepared_json IS NULL AND failures%?4=0",params![row.project,row.job_id,now_ms.saturating_add(CAPTURE_FAILURE_PAUSE_MS),MAX_CAPTURE_FAILURES])?;
             }
             Ok(WriteDisposition::Applied(()))
         })
@@ -767,8 +785,8 @@ impl MemoryStore {
     /// Records a kernel refusal of the frozen plan `frozen`, read at the
     /// dispatch count `attempts`, as one dispatch.
     /// The same plan meets the same refusal until canonical state changes, so
-    /// it draws on the [`MAX_CAPTURE_ATTEMPTS`] allowance a model dispatch
-    /// does. Reaching the allowance abandons the source, which releases its
+    /// it is held to [`MAX_CAPTURE_ATTEMPTS`] dispatches, those of the model
+    /// included. Reaching them abandons the source, which releases its
     /// text and plan and keeps its identity and `code`. A job that holds
     /// another plan, a later freeze of the same bytes, or none is left as it
     /// is.
@@ -1065,7 +1083,8 @@ mod tests {
             .unwrap();
         assert_eq!(pending.len(), 1);
         assert_eq!(pending[0].attempts, MAX_CAPTURE_FAILURES);
-        assert_eq!(pending[0].failures, 0);
+        assert_eq!(pending[0].failures, 3, "an open keeps the count");
+        assert_eq!(pending[0].failures_since_pause(), 0);
     }
 
     #[test]
@@ -1105,8 +1124,10 @@ mod tests {
             "the pause lifts on its own once the window passes"
         );
         assert_eq!(resumed[0].attempts, MAX_CAPTURE_FAILURES);
+        assert_eq!(resumed[0].failures, 3, "a pause keeps the count");
         assert_eq!(
-            resumed[0].failures, 0,
+            resumed[0].failures_since_pause(),
+            0,
             "a lifted pause grants a fresh failure allowance"
         );
     }
@@ -1693,6 +1714,100 @@ mod tests {
                 Some("kernel_write_refused".into())
             )
         );
+    }
+
+    /// Eight dispatches end with no recorded failure, two of them with no word of
+    /// their end, and the ninth records one: the source keeps its text. Each
+    /// further failure is recorded behind an open of the store, and the ninth
+    /// recorded one abandons the source.
+    #[test]
+    fn the_ninth_recorded_failure_abandons_a_source_and_other_dispatches_spend_none() {
+        let dir = tempfile::tempdir().unwrap();
+        let descriptor = MemoryStore::test_descriptor(dir.path(), "capture");
+        let mut store = MemoryStore::open(&descriptor).unwrap();
+        let id = accepted(
+            store
+                .enqueue_memory_capture(source("Keep this project fact."), 0)
+                .unwrap(),
+        );
+        let row = store.capture_row_for_test("/project", &id);
+        for end in [
+            Some("provider_unavailable"),
+            Some("cancelled"),
+            Some("provider_unavailable"),
+            None,
+            Some("provider_unavailable"),
+            Some("cancelled"),
+            None,
+            Some("provider_unavailable"),
+        ] {
+            assert!(store.begin_memory_capture_attempt(row, 0).unwrap());
+            if let Some(code) = end {
+                store.fail_memory_capture(row, code, 0, false, 50).unwrap();
+            }
+        }
+        for failure in 1..=9 {
+            assert!(
+                store.begin_memory_capture_attempt(row, 0).unwrap(),
+                "the source still waits ahead of recorded failure {failure}"
+            );
+            store
+                .fail_memory_capture(row, "model_failed", 0, true, 50)
+                .unwrap();
+            assert_eq!(
+                store
+                    .pending_memory_captures("/project", "pi", 100)
+                    .unwrap()
+                    .is_empty(),
+                [3, 6, 9].contains(&failure),
+                "the third and the sixth failure pause the source, at failure {failure}"
+            );
+            drop(store);
+            store = MemoryStore::open(&descriptor).unwrap();
+            let queued: Vec<_> = store
+                .pending_memory_captures("/project", "pi", 100)
+                .unwrap()
+                .into_iter()
+                .map(|job| (job.text, job.attempts, job.failures))
+                .collect();
+            if failure < 9 {
+                let text = "Keep this project fact.".to_owned();
+                assert_eq!(queued, [(text, 8 + failure, failure)]);
+            } else {
+                assert_eq!(queued, []);
+            }
+        }
+        let status = store.memory_capture_status("/project").unwrap();
+        assert_eq!((status.pending, status.failed), (0, 1));
+    }
+
+    /// An outage takes a source past nine dispatches with no failure recorded. The
+    /// first conflict or refusal of the plan it then freezes abandons it.
+    #[test]
+    fn a_plan_frozen_past_nine_dispatches_is_abandoned_by_its_first_refusal() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = MemoryStore::open_for_test(dir.path(), "capture");
+        for (index, conflict) in [(1, true), (2, false)] {
+            let id = accepted(
+                store
+                    .enqueue_memory_capture(numbered_source(index, "The build uses cargo."), 1)
+                    .unwrap(),
+            );
+            let row = store.capture_row_for_test("/project", &id);
+            for _ in 0..10 {
+                assert!(store.begin_memory_capture_attempt(row, 0).unwrap());
+                store
+                    .fail_memory_capture(row, "provider_unavailable", 0, false, 50)
+                    .unwrap();
+            }
+            assert!(store.prepare_memory_capture(row, "[]").unwrap().is_some());
+            let outcome = if conflict {
+                store.retry_memory_capture_reconciliation(row, ("[]", 10), 0, 60)
+            } else {
+                store.refuse_memory_capture_commit(row, ("[]", 10), "kernel_write_refused", 0, 60)
+            };
+            assert_eq!(outcome.unwrap(), CaptureRefusal::Abandoned);
+        }
     }
 
     /// A conflict releases the plan and waits for its retry deadline. The

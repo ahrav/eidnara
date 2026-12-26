@@ -1459,9 +1459,8 @@ content-free `error`: `cancelled`, `provider_unavailable`, `model_failed`, or
 
 `processed` acknowledges processing the proposal, not successful capture of
 every source. For a statement reading it acknowledges that the reading is
-settled (above). On a source's last attempt, the one after two recorded
-failures (before its pause) or any dispatch from its ninth on (before its
-abandonment),
+settled (above). On a source's last attempt, the one after two, five or
+eight recorded failures (before its pause or its abandonment),
 a memory whose quotation is blank, is no exact substring of the source, or
 exceeds 2,048 bytes is dropped alone when the answer holds another memory
 of that source that quotes it exactly within that bound, and the source's
@@ -1482,8 +1481,8 @@ sentence runs they start, for the statements a reading named and their
 leads (above), and for the widening of cut quotations, so a kept quotation
 or a read statement over them is no statement of the user. An answer
 whose memories for the source all have such a defect refuses the source on
-the last attempt too: the source pauses after its third recorded failure or
-is abandoned at its dispatch bound. On an earlier attempt any such defect
+the last attempt too: the source pauses after its third or sixth recorded
+failure or is abandoned at its ninth. On an earlier attempt any such defect
 refuses the source and the extractor is asked again. A decision for the
 source with an empty `memories` array completes it as before; an answer
 that leaves the source's decision out refuses it, on a last attempt as on
@@ -1491,7 +1490,7 @@ any other.
 A malformed extraction document records a failure for every source of its
 batch, and a source-local invalid proposal for its own source; a source
 with a recorded failure is extracted again after its backoff, paused after
-its third recorded failure, or abandoned at its dispatch bound or when it expires; a proposal whose only defect is a link to a
+its third or sixth recorded failure, or abandoned at its ninth or when it expires; a proposal whose only defect is a link to a
 reference memory keeps its fact and loses that link. Valid decisions from other sources may still
 commit. A document whose decisions are exactly one for each source of its batch and, beside them, only
 decisions whose `message_id` is a string that names no source of the batch, is judged on the batch's
@@ -1832,23 +1831,26 @@ included, are equal up to the attribution label, edge whitespace, and closing `.
 and unavailable native auth do not consume that allowance. Dispatch counts
 survive restart and drive exponential retry delay from one second to 128
 seconds; issued work carries its deadline, so a lease lost to a restart is
-retried after that delay, not at once. A new store owner clears pauses and resets failures only for
-unfinished, unprepared sources while preserving dispatch counts and deadlines.
+retried after that delay, not at once. A new store owner clears pauses only for
+unfinished, unprepared sources while preserving failure counts, dispatch counts and deadlines.
 A store refusal of a frozen plan is a recorded model/output failure of that
 source alone; other sources in the batch still commit. A source whose prompt
 exceeds the prompt ceiling even alone is likewise a recorded dispatch and
 model/output failure of that source, so later sources are not held behind it.
-Dispatches are capped at nine per source across owners: a model/output failure
-on or after the ninth dispatch abandons the source. A frozen plan the Kernel
+Recorded model/output failures are capped at nine per source across owners: the
+ninth abandons the source. A dispatch that records none, as one submitted as
+`cancelled` or `provider_unavailable` or one whose lease lapses, spends none of
+the nine. It is still counted as a dispatch, for the retry delay and for the two
+bounds of a frozen plan that follow. A frozen plan the Kernel
 refuses on admission policy, invalid input, or a missing object, and a frozen
 plan the host cannot decode, records one dispatch per refused publication: the
-retry delay doubles with the count, and the refusal that reaches the ninth
-dispatch abandons the source with the error `kernel_write_refused` or
+retry delay doubles with the count, and the refusal that brings the count to
+nine or more abandons the source with the error `kernel_write_refused` or
 `invalid_preparation`. A Kernel conflict, which means a target moved under the
 plan, the Kernel holds another receipt for the source, or a successor id the
 commit derives already holds a row, releases the plan
 with the error `reconciliation_conflict`; unless it expires first (`memory.capture`, above), the source is extracted again after
-the delay of its count, and the conflict met on the ninth dispatch abandons
+the delay of its count, and a conflict met at nine dispatches or more abandons
 it. Any other Kernel failure keeps the plan, records `kernel_write_failed`,
 and retries after the delay of the current count. Each of the three
 recoveries applies to the freeze of the plan the commit read, which the plan

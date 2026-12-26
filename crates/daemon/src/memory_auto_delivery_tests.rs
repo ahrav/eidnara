@@ -3175,7 +3175,7 @@ fn set_retry_at(store: &MemoryStore, jobs: &[&str], retry_at_ms: i64) {
 /// extracted alone: the first is stopped again, and the other two are
 /// captured by their own requests. The first source's third request carries
 /// no stored rows. Its third failure pauses it, and it stays under `failed`
-/// with its error until the ninth dispatch abandons it.
+/// with its error until its ninth recorded failure abandons it.
 #[tokio::test]
 async fn a_source_the_provider_keeps_stopping_is_sent_alone_then_without_stored_rows_while_its_batch_is_captured()
  {
@@ -3280,11 +3280,11 @@ async fn a_source_the_provider_keeps_stopping_is_sent_alone_then_without_stored_
             .iter()
             .map(|job| (job.job_id.as_str(), job.failures))
             .collect::<Vec<_>>(),
-        [(first, 0)],
-        "the pause ends with a fresh failure allowance"
+        [(first, 3)],
+        "the pause keeps the count of recorded failures"
     );
 
-    // The ninth dispatch abandons the source and keeps its error.
+    // A failure of the ninth dispatch, the fourth recorded one, abandons nothing.
     store
         .execute_tag_sql_for_test(&format!(
             "UPDATE memory_capture_jobs SET attempts=8,paused_until_ms=0,retry_at_ms=0 WHERE job_id='{first}'"
@@ -3298,11 +3298,27 @@ async fn a_source_the_provider_keeps_stopping_is_sent_alone_then_without_stored_
         "a fresh allowance reads the stored rows again: {prompt}"
     );
     stop_answer(&handler, FIRST, "s1", &last).await;
+    let (attempts, _, _, abandoned, text, _) = queue_row(&store, first);
+    assert_eq!((attempts, abandoned, text.as_str()), (9, None, stopped));
+
+    // The ninth recorded failure abandons the source and keeps its error.
+    store
+        .execute_tag_sql_for_test(&format!(
+            "UPDATE memory_capture_jobs SET failures=8,retry_at_ms=0 WHERE job_id='{first}'"
+        ))
+        .unwrap();
+    let (last, prompt) = issue(&handler, FIRST, "s1").await;
+    assert_eq!(
+        prompt["existing_memories"],
+        json!([]),
+        "the third request of an allowance carries no stored rows"
+    );
+    stop_answer(&handler, FIRST, "s1", &last).await;
     let (attempts, _, error, abandoned, text, _) = queue_row(&store, first);
-    assert_eq!((attempts, error.as_deref()), (9, Some("model_failed")));
+    assert_eq!((attempts, error.as_deref()), (10, Some("model_failed")));
     assert!(
         abandoned.is_some(),
-        "the ninth dispatch abandons the source"
+        "the ninth recorded failure abandons the source"
     );
     assert_eq!(text, "", "an abandoned source releases its text");
     let status = store.memory_capture_status(&digest).unwrap();
