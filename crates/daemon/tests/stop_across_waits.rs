@@ -1538,10 +1538,13 @@ async fn conflict_run(given_back: u64) -> (Vec<String>, Vec<String>, String, (us
         } else {
             if !moved {
                 moved = true;
-                let corrected = pi_corrects(&harness).await;
-                how = format!(
-                    "answered behind a Pi session's correction of its target ({corrected})"
-                );
+                // By `H142_TARGET_MOVED_BY`, the target is withdrawn by an admission event of the fixture's control
+                // (`quarantine`, `explicit_reject`) in the place of the Pi session's correction.
+                let corrected = match std::env::var("H142_TARGET_MOVED_BY") {
+                    Ok(event) => admission_event(&harness, &event).await,
+                    Err(_) => pi_corrects(&harness).await,
+                };
+                how = format!("answered behind a move of its target ({corrected})");
             }
             harness.submit_body(&work, answer(&work))
         };
@@ -1550,8 +1553,9 @@ async fn conflict_run(given_back: u64) -> (Vec<String>, Vec<String>, String, (us
             Err(code) => code,
         };
         steps.push(format!(
-            "{}s extraction {how}: {told}",
-            began.elapsed().as_secs()
+            "{}s extraction {how}: {told}; queue behind it {:?}",
+            began.elapsed().as_secs(),
+            queue(root.path())
         ));
     }
     let status = harness
@@ -1562,7 +1566,7 @@ async fn conflict_run(given_back: u64) -> (Vec<String>, Vec<String>, String, (us
     (steps, queue(root.path()), status, (state.1, state.2))
 }
 
-/// The comparison: with no outage, the correction whose target was retired under its plan is
+/// The comparison: with no outage, the correction whose target moved under its plan is
 /// planned again and stored.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_correction_whose_target_moved_is_planned_again() {
@@ -1741,4 +1745,32 @@ async fn a_held_write_lock_of_a_store_inside_a_submission_of_corrections() {
         wrong.is_empty(),
         "the memories differ from the run with no lock: {wrong:?}"
     );
+}
+
+/// Records the admission event `event` (`quarantine` or `explicit_reject`) on the stored memory
+/// that holds statement 0, through the fixture's control. Returns the control's answer.
+async fn admission_event(harness: &Harness, event: &str) -> String {
+    use daemon::kernel_route_fixtures::read_request;
+    let project = harness.fixture.root().join("project");
+    let read = harness
+        .call(read_request(
+            &project,
+            &harness.session,
+            "explicit_search",
+            None,
+        ))
+        .await
+        .expect("the read is answered");
+    let Some(target) = read["rows"]
+        .as_array()
+        .and_then(|rows| rows.iter().find(|row| row.to_string().contains(&token(0))))
+        .map(|row| row["object"]["object_id"].clone())
+    else {
+        return "no stored statement".to_owned();
+    };
+    let request = json!({"id": 77, "command": {"name": "memory-admission", "object_id": target, "event": event}});
+    let answer = harness
+        .fixture
+        .control_raw(format!("{request}\n").as_bytes());
+    format!("{event}: {answer}")
 }
