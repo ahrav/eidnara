@@ -37,6 +37,8 @@ fn start_daemon(config_home: &Path) -> (Box<dyn Any>, PathBuf) {
         return start_build();
     }
     let state = private_dir();
+    // The fixture daemon closes its root at its start, so the mode it was made with shows ahead of that alone.
+    assert_eq!(mode_of(state.path()), 0o700, "the state root's mode");
     let root = std::fs::canonicalize(state.path()).expect("the state root resolves");
     let log = std::fs::File::create(root.join("daemon.log")).expect("the daemon's log");
     let launch = Launch::at(root.clone()).config_home(config_home);
@@ -46,6 +48,12 @@ fn start_daemon(config_home: &Path) -> (Box<dyn Any>, PathBuf) {
         panic!("the fixture daemon did not start; its log: {log}")
     });
     (Box::new((fixture, state)), root)
+}
+
+/// The permission bits of `directory`.
+fn mode_of(directory: &Path) -> u32 {
+    let metadata = std::fs::metadata(directory).expect("the directory's metadata");
+    metadata.permissions().mode() & 0o777
 }
 
 /// A daemon that `eidnara-host start` started with a development payload.
@@ -334,9 +342,9 @@ impl Site {
         (process, handle)
     }
 
-    /// Asserts for `probe` that `query` finds nothing through the binding `handle` of `process`, ahead of the first
-    /// note that this writes at `root` and behind it. The binding finds the note, so it reaches `root`; an empty
-    /// answer alone comes from a binding that reached another place as well. A plugin's route writes the note, so the
+    /// Asserts for `probe` that `query` finds nothing through the binding `handle` of `process`, ahead of the note
+    /// that this writes at `root` and behind it. The binding finds the note, so it reaches `root`; an empty answer
+    /// alone comes from a binding that reached another place as well. A plugin's route writes the note, so the
     /// gateway's own choice of a root has no part in it.
     pub async fn finds_nothing(
         &self,
@@ -582,7 +590,13 @@ struct Finding {
 
 /// The registry's rows, in its order.
 fn findings() -> Vec<Finding> {
-    let lines = include_str!("findings.tsv").lines();
+    registry(include_str!("findings.tsv"))
+}
+
+/// The rows of a registry's `text`, in its order. A row fails that has not six fields, whose verdict is none of
+/// [`VERDICTS`], whose unit is no `U` and a number, or whose answer is empty.
+fn registry(text: &'static str) -> Vec<Finding> {
+    let lines = text.lines();
     lines
         .filter(|line| !line.starts_with('#'))
         .map(|line| {
@@ -910,17 +924,21 @@ fn a_search_that_lost_a_file_is_made_again_and_fails_at_the_third() {
     assert_eq!(lost.into_inner(), 3);
 }
 
-/// `bound_handle` and `keys` take a right answer, a bound one also with a member that a later build adds, and fail on
-/// the same answer where it names another version, workspace or principal than its Bind, or refuses as well. `content`
-/// fails on a refusal beside the outcome `content`; the six cases give it its right answers.
+/// `bound_handle`, `keys` and `assert_content` take a right answer, a bound one also with a member that a later build
+/// adds. A bound answer fails where it names a version that its Bind did not offer, below or above the offered one, or
+/// another workspace or principal, and a content where another text stands in one of its three members or in a
+/// further one. Each of the three fails where it refuses as well, and `content` fails on an answer of its process that
+/// holds no content.
 #[test]
 fn a_wrong_answer_fails_the_helper_that_reads_it() {
     let bind = Who::new("ws", "p").request("b-1");
     let scope = json!({"workspace": "ws", "principal": "p", "later": true});
     let bound = json!({"request_id": "b-1", "version": 1, "handle": "h", "scope": scope});
     assert_eq!(bound_handle(&bound, &bind), "h");
+    let above = bind.versions.iter().max().expect("an offered version") + 1;
     for (member, wrong) in [
         ("/version", json!(0)),
+        ("/version", json!(above)),
         ("/scope/workspace", json!("ws-other")),
         ("/scope/principal", json!("p-other")),
     ] {
@@ -944,22 +962,35 @@ fn a_wrong_answer_fails_the_helper_that_reads_it() {
         keys(&found);
     });
     assert!(fault.starts_with("refused: "), "{fault}");
+    let stated = json!({"category": "DECISION", "summary": "a text", "rationale": ""});
+    let read = json!({"request_id": "r-1", "outcome": "content", "revision": 1, "content": stated});
+    assert_content(&read, "r-1", 1, "a text");
+    for member in ["category", "summary", "rationale", "later"] {
+        let mut answer = read.clone();
+        answer["content"][member] = json!("another text");
+        let fault = failure(|| assert_content(&answer, "r-1", 1, "a text"));
+        assert!(fault.contains(&answer.to_string()), "{member}: {fault}");
+    }
+    let mut refused = read.clone();
+    refused["refusal"] = json!("malformed_request");
+    let fault = failure(|| assert_content(&refused, "r-1", 1, "a text"));
+    assert!(fault.starts_with("refused: "), "{fault}");
     let fault = failure(|| {
         let mut command = std::process::Command::new("sh");
-        let answer = r#"{"outcome":"content","refusal":"malformed_request"}"#;
-        command.args(["-c", &format!("read -r line; echo '{answer}'")]);
+        command.args(["-c", r#"read -r line; echo '{"outcome":"content"}'"#]);
         let memory = Written {
             object_id: "k".to_owned(),
             revision: 1,
         };
         content(&mut Process::spawn(command), "h", &memory, "");
     });
-    assert!(fault.starts_with("refused: "), "{fault}");
+    assert!(fault.contains(r#"{"outcome":"content"}"#), "{fault}");
 }
 
 /// A site fails a project whose name is taken, fails a search of a store with no table, and keeps its scratch
-/// directory closed to other users. The mode of the data root shows nothing here: the fixture daemon closes its own at
-/// its start, and `start_build` a real build's ahead of it.
+/// directory closed to other users. The data root's mode is held where the root is made: `start_daemon` asserts it
+/// ahead of the fixture daemon's start, which closes that root, and `start_build` closes a real build's ahead of its
+/// start.
 #[tokio::test]
 async fn a_site_refuses_a_taken_name_and_an_empty_store_and_is_closed_to_others() {
     let site = Site::start().await;
@@ -979,9 +1010,7 @@ async fn a_site_refuses_a_taken_name_and_an_empty_store_and_is_closed_to_others(
     // A real build's data root stands in a scratch directory of its own.
     let scene = real_build().then(|| site.root.parent().expect("the scene's directory"));
     for directory in scene.into_iter().chain([site.scratch.path()]) {
-        let metadata = std::fs::metadata(directory).expect("the directory's metadata");
-        let mode = metadata.permissions().mode() & 0o777;
-        assert_eq!(mode, 0o700, "{}", directory.display());
+        assert_eq!(mode_of(directory), 0o700, "{}", directory.display());
     }
 }
 
@@ -1110,6 +1139,20 @@ fn a_probe_that_did_not_run_is_a_fault_but_for_two_on_a_real_build() {
     }
 }
 
+/// The registry's reader takes a row with one of its two verdict words, and fails on the same row with `host alone`, a
+/// word that no row holds.
+#[test]
+fn a_row_with_a_verdict_of_neither_word_fails_the_reader() {
+    let [row] = &registry("9.1\t9\tno way to say\tnone\tU1\tan answer")[..] else {
+        panic!("not one row");
+    };
+    assert_eq!((row.name, row.verdict), ("9.1", "no way to say"));
+    let refused = failure(|| {
+        registry("9.1\t9\thost alone\tnone\tU1\tan answer");
+    });
+    assert!(refused.contains("a row's verdict is none of"), "{refused}");
+}
+
 /// Prints the counts line: one for each row of the registry, in the row's class.
 #[test]
 fn the_registry_counts_its_rows_by_class() {
@@ -1201,22 +1244,30 @@ fn fresh_id() -> String {
     format!("q-{}", SENT.fetch_add(1, Ordering::Relaxed))
 }
 
-/// The answer to a Read of `memory`, which is its content with the text `summary` and carries no refusal.
+/// The answer to a Read of `memory`, which [`assert_content`] holds to the text `summary`.
 pub fn content(process: &mut Process, handle: &str, memory: &Written, summary: &str) -> Value {
     let id = fresh_id();
     let answer = process.exchange(&read(&id, handle, &memory.object_id, memory.revision));
+    assert_content(&answer, &id, memory.revision, summary);
+    answer
+}
+
+/// Fails unless `answer` carries no refusal and is the content of the Read `id` at `revision`: the text `summary` with
+/// the category `DECISION` and an empty rationale, as each write that a probe reads back states them. Another text
+/// fails in each of the three, and so does a member of the content that no write states.
+fn assert_content(answer: &Value, id: &str, revision: u64, summary: &str) {
     assert!(answer.get("refusal").is_none(), "refused: {answer}");
+    let stated = json!({"category": "DECISION", "summary": summary, "rationale": ""});
     assert_eq!(
         (
             &answer["request_id"],
             &answer["outcome"],
-            &answer["revision"]
+            &answer["revision"],
+            &answer["content"]
         ),
-        (&json!(id), &json!("content"), &json!(memory.revision)),
+        (&json!(id), &json!("content"), &json!(revision), &stated),
         "{answer}"
     );
-    assert_eq!(answer["content"]["summary"], summary, "{answer}");
-    answer
 }
 
 pub fn assert_missing(process: &mut Process, handle: &str, memory: &Written) {

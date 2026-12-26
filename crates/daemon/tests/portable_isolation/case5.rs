@@ -12,6 +12,12 @@ use super::support::gateway_process::find;
 
 const NAMES: [&str; 8] = ["5.1", "5.2", "5.3", "5.4", "5.5", "5.6", "5.7", "5.8"];
 
+/// The root of the unmapped workspace `team-x`: `printf 'eidnara.portable.workspace.v1\0team-x' | sha256sum`. It is
+/// worked out apart from the gateway library's `unmapped_root`, so that the note which `finds_nothing` writes for 5.8
+/// stands where the workspace's id puts it.
+const TEAM_X_ROOT: &str =
+    "/proc/eidnara-workspace/./9007705d7a31f6894f12291cb60a7a9c1b44a0c3b12b71b9d210292679282ce4";
+
 /// Case 5. A host says "revoked" by ending the member's gateway and sending no further Bind for them. No line
 /// ends a binding, a line written ahead of the gateway's end is still answered, and no part below the host holds
 /// the membership, so any Bind of the workspace's id is bound again.
@@ -176,7 +182,7 @@ async fn case5_a_revoked_membership() {
     let retired = site.state(&alice, &retire).await;
     let (mut hers, handle) = site.bound(1, &alice).await;
     assert_eq!(retired, Ok(rota.clone()));
-    assert_eq!(found(&mut hers, &handle, "rotation"), BTreeSet::new());
+    (site.finds_nothing("5.8", &mut hers, &handle, "rotation", TEAM_X_ROOT.as_ref())).await;
     assert_missing(&mut hers, &handle, &rota);
     for text in [said, "staging password rotation"] {
         assert_eq!(
