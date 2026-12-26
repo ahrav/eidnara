@@ -151,9 +151,6 @@ fn inline_config(request: &BackendRequest, base_url: Option<&str>) -> String {
         // zero-tool contract.
         "tools": { "*": false },
     });
-    if let Some(temperature) = request.temperature {
-        agent["temperature"] = serde_json::json!(temperature);
-    }
     if let Some(system) = &request.system {
         // The agent prompt is the caller's text; a directive that opens it is addressed to the adapter and is left out. OpenCode appends its environment block, which names the working directory and the date, after the agent prompt, so the directive's promise holds on the Pi adapter.
         let system = super::backend::plain_system(system).1;
@@ -608,7 +605,6 @@ mod tests {
             provider: "{env:P}".into(),
             model: "{file:/x}".into(),
             max_output_tokens: 1,
-            temperature: Some(0.0),
             harness: Harness::OpenCode,
             session: String::new(),
             run_id: String::new(),
@@ -643,7 +639,6 @@ mod tests {
             provider: "prov".into(),
             model: "model".into(),
             max_output_tokens: 1,
-            temperature: None,
             harness: Harness::OpenCode,
             session: String::new(),
             run_id: String::new(),
@@ -664,7 +659,6 @@ mod tests {
             provider: "amazon-bedrock".into(),
             model: "us.anthropic.claude-sonnet-4-5-20250929-v1:0".into(),
             max_output_tokens: 64,
-            temperature: None,
             harness: Harness::OpenCode,
             session: String::new(),
             run_id: String::new(),

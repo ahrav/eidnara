@@ -683,7 +683,7 @@ fn start_ring_stream_bridge(
             let mut inbound = Vec::new();
             let mut outbound = Vec::new();
             let mut host_goodbye = false;
-            let mut setup_closed_at = None;
+            let mut setup_closed_at: Option<std::time::Instant> = None;
             let mut scratch = [0u8; 64 * 1024];
             loop {
                 match raw_rx.try_recv() {
@@ -694,6 +694,7 @@ fn start_ring_stream_bridge(
                                 &mut bridge_stream,
                                 &mut outbound,
                                 &mut host_goodbye,
+                                &mut setup_closed_at,
                             )
                         });
                         let _ = completed.send(result);
@@ -743,6 +744,7 @@ fn start_ring_stream_bridge(
                     &mut bridge_stream,
                     &mut outbound,
                     &mut host_goodbye,
+                    &mut setup_closed_at,
                 )
                 .is_err()
                 {
@@ -841,11 +843,15 @@ fn publish_raw(
     Ok(())
 }
 
+/// Moves host frames toward the client. The grace behind the setup socket's close, once `setup_closed_at` holds it, is
+/// idle time: a pass that held a frame starts it anew, so frames the host published before the close still pass, however
+/// long they take.
 fn pump_host_output(
     endpoint: &host_runtime::ring_transport::RingClientEndpoint,
     bridge_stream: &mut StdUnixStream,
     outbound: &mut Vec<u8>,
     host_goodbye: &mut bool,
+    setup_closed_at: &mut Option<std::time::Instant>,
 ) -> Result<(), String> {
     // One frame is buffered at a time: a client that stops reading leaves the previous frame
     // unflushed, and the ring stays full so the host's writer sees the stall instead of the bridge absorbing it.
@@ -862,6 +868,9 @@ fn pump_host_output(
         }
     }
     if !outbound.is_empty() {
+        if let Some(closed) = setup_closed_at {
+            *closed = std::time::Instant::now();
+        }
         match bridge_stream.write(outbound) {
             Ok(written) => {
                 outbound.drain(..written);

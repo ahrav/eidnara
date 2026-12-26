@@ -41,10 +41,10 @@ rules: nonempty NUL-free prompt bounded by the body cap (`:231`), provider
 and model bounded by 256 bytes (`:19`, `:233-234`), no `/` in provider
 (`:236-238`), no leading `-` in either (`:241-246`), a `system` that, when
 present, is nonempty and holds text after a plain-system directive
-(`:247-257`), `max_output_tokens` in `1..=1_000_000` (`:259-261`,
-bound at `config.rs:174`), and a temperature that, when present, is finite,
-in `0.0..=2.0`, and positive-signed (`protocol.rs:263-269`, range at
-`config.rs:181`). Run IDs are bounded by 128 bytes
+(`:236-246`), and `max_output_tokens` in `1..=1_000_000` (`:248-250`,
+bound at `config.rs:174`). The generation object names nothing else, so a
+`temperature` is an unknown field.
+Run IDs are bounded by 128 bytes
 (`protocol.rs:18`, `:224-227`).
 
 Bind. `Harness::parse` accepts only `"opencode"` and `"pi"`
@@ -60,18 +60,18 @@ binary that one of CI's workspace nextest jobs runs via `cargo nextest run
 --profile ci --workspace` (`.github/workflows/ci.yml`), Linux-gated at
 `tests/model_execution_protocol.rs:4`:
 
-- `each_valid_operation_decodes_its_exact_schema` (`:71-166`): the five
+- `each_valid_operation_decodes_its_exact_schema` (`:71-165`): the five
   operations decode to their `Request` variants; a system text that opens with
-  the plain-system directive is admitted whole (`:84-94`); a multi-slash model
-  splits at the first slash (`:96-110`); `session.delete` accepts `{}` or no
-  `params` (`:149-165`).
-- `every_malformed_shape_is_rejected_with_schema_violation` (`:169-376`):
-  thirty-six cases including binary body, non-object root, truncation,
+  the plain-system directive is admitted whole (`:83-93`); a multi-slash model
+  splits at the first slash (`:95-109`); `session.delete` accepts `{}` or no
+  `params` (`:148-164`).
+- `every_malformed_shape_is_rejected_with_schema_violation` (`:168-359`):
+  thirty-three cases including binary body, non-object root, truncation,
   trailing content, duplicate `method`, `params`, and `prompt`, unknown
   envelope and params fields, unknown method, array params, empty prompt and
   system, a system of a directive alone, flat model string, slash and flag-shaped provider and model,
-  nonempty and missing `tools`, out-of-range and string-typed generation
-  fields, `from=cursor:3`, missing and oversize `run_id`, junk delete params,
+  nonempty and missing `tools`, a zero and an oversized `max_output_tokens`, a missing
+  `generation`, `from=cursor:3`, missing and oversize `run_id`, junk delete params,
   and an over-depth body. Each is asserted to return `schema_violation`
   (`:372-375`). The `mutate` helper panics if its needle is absent (`:36-42`),
   so a stale case cannot pass by testing an unmutated valid body.
@@ -122,7 +122,7 @@ would close what remains:
 1. A `MapOnly` regression: a positional-sequence `params` for `session.send`
    that happens to have the right arity, so a derive that accepted sequences
    would fill fields positionally. The "array params" case at
-   `tests/model_execution_protocol.rs:216-220` uses
+   `tests/model_execution_protocol.rs:215-219` uses
    an empty array, which fails for arity reasons under either decoder.
 2. A per-case assertion in the host-level test that the resident scratch at
    `mod.rs:382` is released, if a metric for it exists; today the test checks
@@ -132,22 +132,22 @@ would close what remains:
 
 ### Q: Does every malformed case return `schema_violation` and no other code?
 
-- Sources examined: `tests/model_execution_protocol.rs:169-376`; `protocol.rs:159-161`,
+- Sources examined: `tests/model_execution_protocol.rs:168-359`; `protocol.rs:159-161`,
   `:164-175`, `:187-217`, `:224-278`; `local_embeddings/protocol.rs:43`.
 - Findings: yes. Every rejection path in `preflight`, `decode`,
   `decode_request`, `parse_run_id`, and `parse_send` builds its error through
   `schema` at
   `local_embeddings/protocol.rs:43`, and `decode` wraps every `serde_json` error the
   same way (`protocol.rs:160`). The loop at
-  `tests/model_execution_protocol.rs:372-375` asserts the code for
-  all thirty-six cases with the case name in the failure message.
+  `tests/model_execution_protocol.rs:355-358` asserts the code for
+  all thirty-three cases with the case name in the failure message.
 - Missing evidence: none.
 - Conclusion: resolved. There is no path from `parse_request` to a
   non-`schema_violation` error.
 
 ### Q: Does a rejected request leave any supervisor state?
 
-- Sources examined: `mod.rs:374-391`; `tests/model_execution_protocol.rs:1271-1310` (`malformed_requests_over_the_host_create_no_run_state`).
+- Sources examined: `mod.rs:374-391`; `tests/model_execution_protocol.rs:1254-1293` (`malformed_requests_over_the_host_create_no_run_state`).
 - Findings: the parse at `mod.rs:388` precedes every `self.supervisor` call,
   so a `schema_violation` return cannot have admitted, subscribed, or
   cancelled anything. The host-level test confirms `metrics()` is unchanged

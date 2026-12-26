@@ -793,15 +793,16 @@ lists, both pinned in `eval-core` and named together by
   `user-agent`, `x-session-id`, `host`, and `content-length` never reach the
   projection, the digest, or the file.
 - `BACKEND_COVERED_FIELDS` covers the daemon's `BackendRequest`: `prompt`,
-  `system`, `provider`, `model`, `max_output_tokens`, `temperature`, `harness`.
+  `system`, `provider`, `model`, `max_output_tokens`, `harness`, and a
+  `temperature` that only an older record holds: the daemon asks for none, so its
+  requests are recorded with `null` there, and a record that names one is still read.
   `run_id` (a per-incarnation counter) and `session` (a per-run identity that
   would miss on every replay) are dropped; a turn replayed under another
-  session therefore hits, which the daemon suite pins. `temperature` travels as
+  session therefore hits, which the daemon suite pins. A record's `temperature` is
   the exact decimal `f64::to_string` produces (`canonical_decimal_f64`, finite
-  and non-negative), so the request values `0.7` and `0.70` (one `f64`) share
+  and non-negative), so `0.7` and `0.70` (one `f64`) share
   one digest and `0.7` and `0.8` do not. A `BackendRecord.temperature` string
-  written as `0.70` rather than produced by `canonical_decimal_f64` (a
-  hand-edited record, not a request) is refused by `covered()`.
+  written as `0.70` by hand is refused by `covered()`.
 
 `request_digest` is `protocol_digest("eval-cassette-request/v1", projection)`
 over canonical JSON. The file is `{schema, namespace, covered_fields_version,

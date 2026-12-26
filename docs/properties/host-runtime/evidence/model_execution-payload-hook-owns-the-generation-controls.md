@@ -2,13 +2,13 @@
 
 ## Discovery trigger
 
-`crates/host-runtime/src/model_execution/pi.rs:44-45` compiles `assets/pi-model_execution-extension.mjs`
+`crates/host-runtime/src/model_execution/pi.rs:42-43` compiles `assets/pi-model_execution-extension.mjs`
 into the runtime with `include_bytes!`, and the hook's own header
-(`pi-model_execution-extension.mjs:1-32`) states the contract: loaded last, it replaces the
-provider-native output-token and temperature fields with the values ModelExecution
-admitted, sends no temperature to a model Pi's registry marks as refusing it, and
+(`pi-model_execution-extension.mjs:1-28`) states the contract: loaded last, it replaces the
+provider-native output-token fields with the bound ModelExecution
+admitted, writes no temperature, and
 throws on payload shapes it does not recognize. At Pi 0.80.2 the runner logs a handler's throw and sends the payload it had. The hook is the
-only place where the admitted generation controls become provider bytes, and
+only place where the admitted output bound becomes provider bytes, and
 it is JavaScript inside a Rust crate, so the Rust catalog records did not
 reach it. The audit traced the controls from the admitted request to the
 payload the hook returns.
@@ -17,48 +17,38 @@ payload the hook returns.
 
 All references are at the tree this record was last revised with.
 
-Admission. `SendRequest` carries `max_output_tokens: u64` and
-`temperature: Option<f64>` (`model_execution/protocol.rs:43-45`). The wire form's
-generation object carries those two fields and refuses any other (`:104-110`);
-`parse_send` rejects a zero or over-bound token count (`:259-261`) and bounds any
-present temperature (`:263-269`). A request may omit temperature to keep the
-model's native decoding policy, so the hook can receive a bound with no
-temperature.
-
+Admission. `SendRequest` carries `max_output_tokens: u64`
+(`model_execution/protocol.rs:43`). The wire form's
+generation object carries that field and refuses any other (`:101-105`), a
+`temperature` included; `parse_send` rejects a zero or over-bound token count
+(`:248-250`).
 
 Delivery. `run_pi` writes `PI_MODEL_EXECUTION_EXTENSION_BYTES` to a 0600 file in the
 per-run 0700 directory through `PrivateDir::write_private_async` (`pi.rs:430-433`;
 `subprocess.rs:1453-1466`, `create_new` refuses an existing path or symlink), so
 no installed hook can be swapped under the daemon. The argv disables
-extension discovery with `--no-approve --no-extensions` (`pi.rs:502-503`),
-pushes each trusted closure extension (`:505-508`), and pushes the hook last
-(`:509-510`). The admitted bound reaches the child as
-`EIDNARA_MODEL_EXECUTION_MAX_OUTPUT_TOKENS` (`:523-526`); `EIDNARA_MODEL_EXECUTION_TEMPERATURE` is
-set only when the request admitted a temperature (`:527-532`).
+extension discovery with `--no-approve --no-extensions` (`pi.rs:460-461`),
+pushes each trusted closure extension (`:463-466`), and pushes the hook last
+(`:467-468`). The admitted bound reaches the child as
+`EIDNARA_MODEL_EXECUTION_MAX_OUTPUT_TOKENS` (`:481-484`).
 
-The hook. `requiredNumber` (`pi-model_execution-extension.mjs:38`) throws when a
-variable is present but empty or not finite; the bound is always required
-(`:135`), while temperature is read only when its variable exists (`:136-137`) and
-is dropped for a model whose registry entry refuses it (`:138-139`).
-The handler throws on a non-object payload, collects every present spelling
-from `max_output_tokens`, `max_completion_tokens`, `max_tokens`, and
-`maxOutputTokens`, reads Gemini-style `generationConfig` and Bedrock-style
-`inferenceConfig` objects and rejects either when present but not an object
-(`:162-166`), throws when none is present (`:173-177`), rewrites every collected
-spelling, sets `temperature` only when a spelling was present and a temperature
-was admitted (`:185-187`), and rewrites `generationConfig` and `inferenceConfig`
-with the bound and, when admitted, the temperature, preserving their other keys
-(`:191-196`, `:201-206`). For a registry-refusing model it also removes any
-`temperature` already present in those three places (`:188-190`, `:197-199`,
-`:207-209`). With no admitted temperature for any other model the hook neither
+The hook. Every refusal writes a reason to standard error and ends the process
+with status 1 (`pi-model_execution-extension.mjs:53-59`), and so does an exception
+inside the handler (`:228-232`). `requiredNumber` (`:61-68`) refuses a variable that
+is absent, empty, or not finite, and the bound is always required (`:187`).
+The handler refuses a non-object payload (`:188`), collects every place of
+`GENERATION_PLACES` that the payload carries (`:41-49`, `:193-195`), refuses a nested
+generation object that is not an object (`:198-202`), and refuses a payload without
+the place that the request's model API reads (`:207-211`). It rewrites every
+collected place with the bound and preserves the other keys (`:212-225`). It neither
 writes nor removes a `temperature` field, so an earlier handler's value or the
 provider default survives.
 
 Cache markers. A run sends one user message and ends: the argv passes
 `--print`, `--no-session`, and `--no-tools` (`pi.rs:492-500`). The handler passes a
 payload's `messages` array through `withoutConversationCacheMarkers`
-(`pi-model_execution-extension.mjs:179-181`). That function
-(`pi-model_execution-extension.mjs:74-92`) removes the Bedrock Converse
+(`pi-model_execution-extension.mjs:173-175`). That function
+(`pi-model_execution-extension.mjs:68-86`) removes the Bedrock Converse
 `cachePoint` member and the Anthropic `cache_control` member from each content
 block of every message whose role is `user`. A block's other members stay, and
 a block that held only a `cachePoint` is dropped. The function reads a block's
@@ -69,24 +59,22 @@ carry cache markers in a run. `withoutConversationCacheMarkers` in
 to the plugin's capture call through `onPayload` (`:110`).
 
 Check. `pi_model_execution_hook_owns_generation_controls`
-(`tests/model_execution_subprocess.rs:2305`) writes the compiled-in bytes to a
+(`tests/model_execution_subprocess.rs:2283`) writes the compiled-in bytes to a
 scratch file, registers a handler ahead of the hook that sets `temperature: 9`
 and adds `providerTouched`, and drives the payloads under Node or Bun with the
-two environment variables set to `32000` and `0.25`. It asserts the OpenAI-style
-payload carries `max_tokens == 32000`, `temperature == 0.25`, and its unrelated
+output-token variable set to `32000`. It asserts the OpenAI-style
+payload carries `max_tokens == 32000`, the earlier handler's `temperature == 9`, and its unrelated
 fields; the Gemini-style payload carries the rewritten `generationConfig` with
 `topK` preserved; the Bedrock-style payload carries `inferenceConfig.maxTokens ==
-32000`, `temperature == 0.25`, and `topP` preserved, and a non-object
+32000`, with its own `temperature == 1.9` and `topP` preserved, and a non-object
 `inferenceConfig` is rejected; a payload with both `max_completion_tokens` and
 `max_tokens` has both rewritten; and `{ foo: "bar" }` is rejected. It then
-deletes `EIDNARA_MODEL_EXECUTION_TEMPERATURE` and drops the tampering handler
-(`tests/model_execution_subprocess.rs:2330-2331`) to model revision 2: an OpenAI-style payload gains
-`max_output_tokens == 32000` and no `temperature` (`:2396-2397`), and a Bedrock-style
-payload keeps its own `inferenceConfig.temperature == 1` beside the rewritten
-bound (`:2400-2401`). The binary is `harness = false`.
+drops the tampering handler: an OpenAI-style, a Bedrock-style, and a Google-style
+payload without a temperature come back with the rewritten bound and none
+(`tests/model_execution_subprocess.rs:2334-2338`, `:2436-2455`). The binary is `harness = false`.
 
 `pi_model_execution_hook_keeps_cache_writes_to_the_system_prompt`
-(`tests/model_execution_subprocess.rs:2181`) drives the hook with a Bedrock
+(`tests/model_execution_subprocess.rs:2153`) drives the hook with a Bedrock
 Converse payload, an Anthropic Messages payload, and OpenAI-completions
 payloads that carry the system prompt as a `system` and as a `developer`
 message. It asserts each user message comes back with its other blocks and no
@@ -122,7 +110,7 @@ A check in the hook throws inside Pi: the output-token variable is missing, a
 generation-control variable is empty or not finite, the payload is not an
 object, `generationConfig` or `inferenceConfig` is present but not an object,
 or the payload carries no recognized output-token field
-(`pi-model_execution-extension.mjs:38-45`, `:141-145`, `:162-166`, `:173-177`).
+(`pi-model_execution-extension.mjs:32-39`, `:135-139`, `:156-160`, `:167-171`).
 Pi 0.80.2 catches the throw, reports it, and sends the payload it had
 (`pi-coding-agent/dist/core/extensions/runner.js:714-744`), so the request runs
 with the limit Pi or an earlier handler set. Current code reaches this when a
@@ -147,8 +135,8 @@ run.
 
 - Present: a tampering handler ahead of the hook; OpenAI-style, Gemini-style,
   Bedrock-style, and two-spelling payloads; one unrecognized shape; a
-  non-object `inferenceConfig`; the revision 2 path with the temperature
-  variable absent; refusing contexts with a preexisting `temperature` in each
+  non-object `inferenceConfig`; a payload that carries a `temperature` and one
+  that carries none in each
   owned place; user messages and system prompts that carry a cache marker in
   the Bedrock Converse, Anthropic Messages, and OpenAI-completions shapes; a
   user block that carries a marker beside other members.
@@ -162,7 +150,7 @@ run.
 
 ### Q: Can a project-owned extension run after the hook?
 
-- Sources examined: `pi.rs:498-510`; `tests/model_execution_subprocess.rs:1922-1972`.
+- Sources examined: `pi.rs:498-510`; `tests/model_execution_subprocess.rs:1877-1927`.
 - Findings: `--no-extensions` disables discovery, only closure extensions and
   the hook are passed with `--extension`, and the hook is pushed last;
   `pi_project_pi_resources_ignored` asserts exactly one `--extension` ending in
@@ -172,46 +160,34 @@ run.
 
 ### Q: Does the hook trust the environment values?
 
-- Sources examined: `pi-model_execution-extension.mjs:38-45`; `pi.rs:523-532`;
-  `model_execution/protocol.rs:265-280`; Pi 0.80.2
+- Sources examined: `pi-model_execution-extension.mjs:32-39`; `pi.rs:523-532`;
+  `model_execution/protocol.rs:246-258`; Pi 0.80.2
   `pi-coding-agent/dist/core/extensions/runner.js:714-744`.
-- Findings: the values are formatted from the admitted request. The hook throws
-  rather than defaulting when the bound is absent or either value is
-  present but not finite; at Pi 0.80.2 that throw is logged and the request goes out as it stood. An absent temperature variable is the revision 2
-  contract, not a fault: the hook then leaves temperature to the provider.
+- Findings: the bound is formatted from the admitted request. The hook throws
+  rather than defaulting when it is absent or
+  present but not finite; at Pi 0.80.2 that throw is logged and the request goes out as it stood.
 - Missing evidence: no test drives the absent-bound or non-numeric path, and
   no test runs the hook under a runner that catches its throw.
 - Conclusion: unresolved, needs the hook to end the child on these checks. The
   hook's throw does not fail the request at Pi 0.80.2, so a missing or
   non-finite value sends the request without the admitted bound. The
   plain-system check ends the child with a failing exit status instead
-  (`pi-model_execution-extension.mjs:124-134`).
+  (`pi-model_execution-extension.mjs:118-128`).
 
-### Q: Does the hook write a temperature for a model whose API refuses it?
+### Q: Does a request carry a temperature that the model's API refuses?
 
-- Sources examined: `crates/host-runtime/assets/pi-model_execution-extension.mjs:51-60`, `:123-139`, and `:185-209`;
-  Pi 0.80.2 `pi-ai/dist/api/anthropic-messages.js:115` and `:698`, which read
-  `model.compat.supportsTemperature` and send no temperature when it is false;
-  `pi-coding-agent/dist/core/extensions/runner.js:411-441`, where the handler
-  context's `model` getter returns the session model.
-- Findings: `modelRefusesTemperature` (`:54`) reads
-  `ctx.model.compat.supportsTemperature` and returns true only for `false`; a
-  context that throws or carries no model counts as accepting. The handler
-  still validates a present temperature variable (`:136-137`), drops it for a
-  refusing model (`:138-139`), and deletes a `temperature` an earlier handler left
-  on the payload, in `generationConfig`, or in `inferenceConfig` (`:188-190`,
-  `:197-199`, `:207-209`), so such a model keeps its native decoding and the
-  provider sees no refused field whatever ran before the hook. Every other model keeps the admitted
-  temperature, and the host's refusal retry in
-  `crates/host-runtime/src/model_execution/pi.rs` still covers models the
-  registry does not mark.
-  `pi_model_execution_hook_omits_temperature_for_registry_refusing_models`
-  (`tests/model_execution_subprocess.rs:2405`) drives refusing, accepting,
-  unmarked, throwing, and absent contexts, and refusing contexts whose payloads
-  already carry a `temperature` in each of the three places.
+- Sources examined: `crates/host-runtime/assets/pi-model_execution-extension.mjs`;
+  `crates/host-runtime/src/model_execution/protocol.rs`; one Converse request with a
+  temperature of 0.1 to each of ten models on Bedrock (2026-12-24).
+- Findings: all ten models refused the field and answered without it. The wire
+  carries none and the hook writes none, so the daemon asks no model for one and
+  the model decodes by its own policy. A temperature
+  that an owner's provider extension writes is that extension's: the hook sends
+  it as it stands, also to a model whose registry entry sets
+  `compat.supportsTemperature: false`.
 - Missing evidence: the driver passes a context object; no test runs the hook
   inside a real Pi process.
-- Conclusion: resolved; the guarantee names the registry exception.
+- Conclusion: resolved; the daemon asks for no temperature.
 
 ## Dated note (2026-10-12, #989)
 
@@ -254,3 +230,15 @@ The label stays `test-only` until the reclassification of all ModelExecution
 records. A Pi run starts in the state root's shared `cwd/` directory
 (`subprocess.rs:2496-2500`) and keeps its hook file in the per-run private
 directory.
+
+## Dated note (2026-12-24, no temperature is asked for)
+
+Dated note, 2026-12-24: the `session.send` generation object carries
+`max_output_tokens` alone, no variable of the hook holds a temperature, and the
+hook reads no `compat.supportsTemperature`. The clauses of the notes above that
+name an optional `temperature` are invalidated. The hook ends the process on
+every refusal at this head, so the clauses that say it throws, and that Pi then
+sends the payload as it stood, describe an earlier one;
+`pi_model_execution_hook_refuses_before_any_request` drives the refusals,
+with a missing output-token variable among them, under a driver that catches a
+throw as Pi's runner does.
