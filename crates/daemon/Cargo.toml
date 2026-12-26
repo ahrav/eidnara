@@ -118,6 +118,7 @@ test-support = ["host-runtime/test-support", "kernel/test-support", "memory-stor
 
 [dev-dependencies]
 rustix = { workspace = true, features = ["event"] }
+power-cut = { workspace = true }
 storage = { workspace = true, features = ["test-support"] }
 proptest = { workspace = true }
 chrono-tz = "0.10"

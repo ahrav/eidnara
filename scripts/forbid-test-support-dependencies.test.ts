@@ -65,10 +65,11 @@ describe("forbiddenDependencyEdges", () => {
         ]);
     });
 
-    test("rejects eval-core outside [dev-dependencies]", () => {
-        const metadata = workspace([dep({ name: "eval-core" })]);
+    test("rejects eval-core and power-cut outside [dev-dependencies]", () => {
+        const metadata = workspace([dep({ name: "eval-core" }), dep({ name: "power-cut" })]);
         expect(forbiddenDependencyEdges(metadata)).toEqual([
             "daemon [dependencies] depends on dev-only package eval-core",
+            "daemon [dependencies] depends on dev-only package power-cut",
         ]);
     });
 
