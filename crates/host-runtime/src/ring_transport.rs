@@ -4696,36 +4696,59 @@ mod tests {
         assert_eq!(transport.exhaustions.load(Ordering::Relaxed), 1);
     }
 
-    /// Rejects a wait that finds the room of an endpoint that ends at its next look alone, as one that sleeps between
-    /// its looks does: the next look is an hour away here, so the end itself has to wake the connection that waits.
-    /// The first connection ends once the waiting thread has given the processor up, which a wait that spins between
-    /// its looks never does.
-    #[test]
-    fn an_endpoint_that_ends_wakes_the_connection_that_waits_for_its_room() {
-        let mut transport = RingTransport::for_ring_profile(per_connection_limits());
-        transport.room_look = Duration::from_secs(3600);
+    /// Starts a connection that waits for room for an hour at the most, on a thread of its own, and returns once that
+    /// thread has given the processor up in its wait, or has ended: whether it got its rings, its task, and its count of
+    /// voluntary switches from ahead of the wait. A first run through a refused look, the status file or a send can wait
+    /// for the disk, and each such wait counts as a voluntary switch, so the thread runs each once ahead of the count.
+    /// One that the wait never lets go stays in it, on no runtime's thread.
+    fn waiting_for_room(
+        transport: Arc<RingTransport>,
+    ) -> (std::sync::mpsc::Receiver<bool>, rustix::thread::Pid, u64) {
         let prepare = move |room_by: StdInstant| {
             let budget = ByteBudget::new(1 << 20);
             transport.prepare_held(budget, 8, Duration::from_secs(1), None, room_by, false)
         };
-        let first = prepare(StdInstant::now()).expect("ring prepares");
         let (started, start) = std::sync::mpsc::channel();
-        let (done, woken) = std::sync::mpsc::channel();
-        // A thread of its own: one that the wake never reaches stays in its wait.
-        std::thread::spawn(move || {
+        let (done, answer) = std::sync::mpsc::channel();
+        let waiter = std::thread::spawn(move || {
             let task = rustix::thread::gettid();
-            started.send((task, voluntary_switches(task))).unwrap();
+            assert!(prepare(StdInstant::now()).is_err(), "the room is taken");
+            for _ in 0..2 {
+                started.send((task, voluntary_switches(task))).unwrap();
+            }
             let prepared = prepare(StdInstant::now() + Duration::from_secs(3600));
             let _ = done.send(prepared.is_ok());
         });
-        let (task, before) = start.recv().unwrap();
+        let (task, before) = start.iter().nth(1).expect("the waiting thread's start");
         let parked = (0..5_000).any(|_| {
             std::thread::sleep(Duration::from_millis(1));
-            voluntary_switches(task) > before
+            waiter.is_finished() || voluntary_switches(task) > before
         });
         assert!(parked, "the waiting thread gave the processor up");
+        (answer, task, before)
+    }
+
+    /// Rejects a wait that finds the room of an endpoint that ends at its next look alone: the next look is an hour away
+    /// here, so the end itself has to wake the connection that waits. While the first connection has the room the
+    /// waiting thread stays parked for ten looks of the usual period: a wait that sleeps one such period at a time gives
+    /// the processor up ten times and fails, and one that spins between its looks never gives it up and fails too.
+    #[test]
+    fn an_endpoint_that_ends_wakes_the_connection_that_waits_for_its_room() {
+        let mut transport = RingTransport::for_ring_profile(per_connection_limits());
+        transport.room_look = Duration::from_secs(3600);
+        let transport = Arc::new(transport);
+        let first = transport
+            .prepare(ByteBudget::new(1 << 20), 8, Duration::from_secs(1))
+            .expect("ring prepares");
+        let (woken, task, before) = waiting_for_room(Arc::clone(&transport));
+        std::thread::sleep(10 * ROOM_LOOK);
         let early = woken.try_recv();
         assert_eq!(early.ok(), None, "the first one still has the room");
+        let parks = voluntary_switches(task) - before;
+        assert!(
+            parks <= 3,
+            "the waiting thread parked {parks} times while the first one had the room"
+        );
         first.root.cancel();
         drop(first);
         let woken = woken.recv_timeout(Duration::from_secs(10));
@@ -4734,6 +4757,19 @@ mod tests {
             Some(true),
             "the end of the first one woke the wait"
         );
+    }
+
+    /// Rejects a wait that looks again only where an endpoint's end wakes it, or only at its deadline: room that comes
+    /// back with no wake, here a charge that no endpoint holds, is found by the look of the usual period.
+    #[test]
+    fn a_connection_that_waits_finds_room_that_comes_back_with_no_wake() {
+        let transport = Arc::new(RingTransport::for_ring_profile(per_connection_limits()));
+        let held = transport.admission.admit(&transport.profile, None);
+        let held = held.expect("the one room");
+        let (found, _, _) = waiting_for_room(Arc::clone(&transport));
+        drop(held);
+        let found = found.recv_timeout(Duration::from_secs(10));
+        assert_eq!(found.ok(), Some(true), "the look found the room");
     }
 
     /// Rejects a wait that parks for a whole look where less is left until `room_by`: the look is an hour away here, and
@@ -4899,23 +4935,31 @@ mod tests {
     /// processor up once or twice for a peer that writes thirty wake tokens to each of its rings and lets go
     /// behind them. The test takes a third time as slack. A wait that each token wakes, or that looks at the
     /// doorbells every 10 ms, gives it up some thirty times and fails, and so does a wait that spins, which
-    /// never gives it up.
+    /// never gives it up. A peer that writes the same tokens and keeps both ends is not released: a wait that
+    /// takes a doorbell which a token made readable for one at its end answers that it is.
     #[test]
     fn the_wait_for_a_peers_release_parks_past_wake_tokens_until_end_of_file() {
         use std::io::Write;
-        let (released, parked) = wait_beside(Duration::from_secs(30), |mut ends| {
+        let tokens = |ends: &mut [UnixStream; 2]| {
             for _ in 0..30 {
                 std::thread::sleep(Duration::from_millis(10));
-                for end in &mut ends {
+                for end in ends.iter_mut() {
                     end.write_all(&[1]).unwrap();
                 }
             }
-        });
+        };
+        let (released, parked) = wait_beside(Duration::from_secs(30), |mut ends| tokens(&mut ends));
         assert!(released);
         assert!(
             (1..=3).contains(&parked),
             "the waiting thread parked {parked} times"
         );
+        let mut kept = None;
+        let (released, _) = wait_beside(Duration::from_millis(100), |mut ends| {
+            tokens(&mut ends);
+            kept = Some(ends);
+        });
+        assert!(!released, "the peer wrote tokens and kept both of its ends");
     }
 
     /// The two doorbells share one grace of 1 s, and a peer has all of it. One that lets its first ring go 0.3 s
