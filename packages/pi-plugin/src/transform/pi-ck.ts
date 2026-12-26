@@ -14,7 +14,7 @@ import {
 } from "@eidnara/opencode/hooks/context/window-cap";
 
 /** One window row: the message's persisted entry id, or a reserved id, and the message. */
-export interface PiRow {
+interface PiEntryRow {
     readonly id: string;
     /**
      * The session entry's `type`, present when the entry the row was built from could be read
@@ -23,6 +23,10 @@ export interface PiRow {
     readonly type?: string;
     /** The session entry's `parentId`, present beside `type`. */
     readonly parentId?: string | null;
+    readonly message: Record<string, unknown>;
+}
+
+interface PiMarkedRow extends PiEntryRow {
     /**
      * `false` on the row of a user message entry whose offer, as memory capture reads it, is not
      * the stored text: a typed line that differs, or nothing. Nothing covers text the user did
@@ -30,7 +34,7 @@ export interface PiRow {
      * its typing event, so `false` says that the plugin does not offer the stored text as typed,
      * not that the user did not type it. Absent where the plugin holds no such record.
      */
-    readonly userTyped?: false;
+    readonly userTyped: false;
     /**
      * The typed line the entry's stored text begins with, beside `userTyped: false`, as the send of
      * `/eidnara-aug` stores the prompt ahead of the researcher's block. Absent where the offer is
@@ -38,8 +42,12 @@ export interface PiRow {
      * prompt template's body does not.
      */
     readonly typedLine?: string;
-    readonly message: Record<string, unknown>;
 }
+
+/** A typed line stands beside the mark alone: the daemon refuses a row that names one without it. */
+export type PiRow =
+    | PiMarkedRow
+    | (PiEntryRow & { readonly userTyped?: undefined; readonly typedLine?: undefined });
 
 export interface PiCkMessage {
     mid: string;
