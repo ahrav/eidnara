@@ -4641,7 +4641,10 @@ mod tests {
         let mut kept = UnixStream::from(kept);
         kept.write_all(&[1; LOOK + 1]).unwrap();
         assert!(!await_peer_release(&doorbells, Duration::from_millis(100)));
+        // Two looks end at a token ahead of the end-of-file that the third one reads.
+        kept.write_all(&[1; 2 * LOOK + 1]).unwrap();
         drop(kept);
+        assert!(await_peer_release(&doorbells, Duration::from_secs(30)));
     }
 
     #[tokio::test]
