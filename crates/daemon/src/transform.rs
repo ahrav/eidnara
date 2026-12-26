@@ -2867,18 +2867,8 @@ fn newest_fold_below_an_edit(
     store: &MemoryStore,
     session_id: &str,
     served_seq: i64,
-    projection: &wire::MessageProjection<'_>,
-    enforcement: &IdentityEnforcement,
+    ordinals: &[i64],
 ) -> Result<Option<i64>, TransformError> {
-    let edited = enforcement.edited();
-    if edited.is_empty() {
-        return Ok(None);
-    }
-    let ordinals: Vec<i64> = projection
-        .live_messages()
-        .filter(|message| edited.contains(message.mid.as_str()))
-        .filter_map(|message| i64::try_from(message.ordinal).ok())
-        .collect();
     let Some(first) = ordinals.iter().min() else {
         return Ok(None);
     };
@@ -4591,8 +4581,9 @@ fn apply_once(
     timings.identity_enforce = elapsed_ms(identity_enforce_started_at);
     // An edited message is found under a fold by its number, so the folds that moved go first. A lineage
     // whose anchor fails its check waits for the anchor, and nothing is asked of its folds.
+    let may_remove_folds = !req.lineage_switched && !lineage_anchor_failure;
     if authority.eidnara_folds
-        && !lineage_anchor_failure
+        && may_remove_folds
         && let Some(keep) = disproved_folds(store, req)?
     {
         remove_moved_folds(store, &req.session_id, keep, coverage_row_version)?;
@@ -4601,13 +4592,29 @@ fn apply_once(
     // Ahead of the plan, so that the pass composes, compares and commits as if they had never been frozen.
     let outdated_units = &identity_enforcement.outdated_units;
     (loaded.core.frozen_units).retain(|unit| !outdated_units.contains(&unit.key));
-    if let Some(keep_through_seq) = newest_fold_below_an_edit(
+    let edited = identity_enforcement.edited();
+    let edited_messages: Vec<(i64, &str)> = if edited.is_empty() {
+        Vec::new()
+    } else {
+        req.projection
+            .live_messages()
+            .filter(|message| edited.contains(message.mid.as_str()))
+            .filter_map(|message| {
+                Some((i64::try_from(message.ordinal).ok()?, message.mid.as_str()))
+            })
+            .collect()
+    };
+    let edited_ordinals: Vec<i64> = edited_messages
+        .iter()
+        .map(|&(ordinal, _)| ordinal)
+        .collect();
+    let edit_keep = newest_fold_below_an_edit(
         store,
         &req.session_id,
         loaded.meta.served_history_segment_seq(),
-        &req.projection,
-        &identity_enforcement,
-    )? {
+        &edited_ordinals,
+    )?;
+    if may_remove_folds && let Some(keep_through_seq) = edit_keep {
         require_ordered_history_for_removal(store, &req.session_id)?;
         let cut = store.truncate_history_segments_for_revert(
             &req.session_id,
@@ -4620,6 +4627,18 @@ fn apply_once(
             cut.revert_epoch
         );
         return Err(TransformError::HistorySegmentSetMoved);
+    }
+    let mut held_edits = BTreeSet::new();
+    if !may_remove_folds && edit_keep.is_some() {
+        let uncovered: BTreeSet<_> = store
+            .uncovered_ordinals(&req.session_id, &edited_ordinals)?
+            .into_iter()
+            .collect();
+        held_edits.extend(
+            edited_messages
+                .into_iter()
+                .filter_map(|(ordinal, mid)| (!uncovered.contains(&ordinal)).then_some(mid)),
+        );
     }
     let mut pending_overlays = PendingOverlayDecisions::default();
     let terse_text_compression_tagging_requested =
@@ -5118,15 +5137,10 @@ fn apply_once(
         }
         // A prior identity can still prove membership of a stored fold, not authorize a new
         // publication of this provisional message.
-        let firing = &mut meta.history_summarizer;
-        if firing.withdrawn_selected_mid.is_none()
-            && firing
-                .selected_range_identities
-                .iter()
-                .any(|selected| selected.mid == mid)
-        {
-            firing.withdrawn_selected_mid = Some(mid.to_string());
-        }
+        withdraw_firing_member(&mut meta, mid);
+    }
+    for mid in &held_edits {
+        withdraw_firing_member(&mut meta, mid);
     }
     apply_ingress_identities(
         &mut meta,
@@ -5135,11 +5149,12 @@ fn apply_once(
         provisional_tail_mid,
         lineage_anchor_mid,
         &identity_enforcement,
+        &held_edits,
     );
     // A pass that asks nothing of the folds leaves a new message under their numbers unknown, so the next one
     // that asks still sees that no run has read it.
     if authority.eidnara_folds
-        && (req.lineage_switched || lineage_anchor_failure)
+        && !may_remove_folds
         && let Some((_, newest)) = store.history_segment_ends(&req.session_id)?
     {
         let newest_end = u64::try_from(newest.end_message).unwrap_or(0);
@@ -5166,7 +5181,7 @@ fn apply_once(
         coverage.resolved.resolution,
         crate::window_coverage::Resolution::Revert { .. }
     ) && !loaded.core.reconcile_pending;
-    if lineage_anchor_failure || revert_unreconciled {
+    if lineage_anchor_failure || revert_unreconciled || !held_edits.is_empty() {
         core.reconcile_pending = true;
         plan = PassPlan::Defer;
         materialize_reason =
@@ -5406,7 +5421,8 @@ fn apply_once(
                             && names_evicted_end(req, &live, minted))
                         .then(|| newest_live_segment_sequence(store, req, &live))
                         .transpose()?;
-                        if !req.suffix_follows
+                        if may_remove_folds
+                            && !req.suffix_follows
                             && (loaded.core.reconcile_pending || evicted_keep_through.is_some())
                         {
                             // A revert keeps history through the effective anchor; with none
@@ -6818,6 +6834,18 @@ fn apply_ingress_scalars(
     }
 }
 
+fn withdraw_firing_member(meta: &mut ModuleMeta, mid: &str) {
+    let firing = &mut meta.history_summarizer;
+    if firing.withdrawn_selected_mid.is_none()
+        && firing
+            .selected_range_identities
+            .iter()
+            .any(|selected| selected.mid == mid)
+    {
+        firing.withdrawn_selected_mid = Some(mid.to_string());
+    }
+}
+
 /// Identity adoption belongs to the folding path: only folds read stored identities, so a
 /// native-folds session keeps its identity map empty.
 fn apply_ingress_identities(
@@ -6827,6 +6855,7 @@ fn apply_ingress_identities(
     provisional_tail_mid: Option<&str>,
     lineage_anchor_mid: Option<&str>,
     enforcement: &IdentityEnforcement,
+    held_edits: &BTreeSet<&str>,
 ) {
     let projected_vector = |mid: &str| {
         projection
@@ -6835,8 +6864,13 @@ fn apply_ingress_identities(
             .cloned()
             .expect("identity enforcement only re-adopts projected messages")
     };
+    let mut adopted = 0;
+    // A guarded fold still needs its old identity so the next eligible pass can see the edit.
     for re_adoption in &enforcement.tail_re_adoptions {
-        identities.insert(re_adoption.mid.clone(), projected_vector(&re_adoption.mid));
+        if !held_edits.contains(re_adoption.mid.as_str()) {
+            identities.insert(re_adoption.mid.clone(), projected_vector(&re_adoption.mid));
+            adopted += 1;
+        }
     }
     let retry = meta.history_summarizer.chunk_retry.as_ref();
     let mut ordinals = projection.blocks.iter().map(|block| block.ordinal);
@@ -6865,12 +6899,12 @@ fn apply_ingress_identities(
     {
         meta.history_summarizer.chunk_retry = None;
     }
-    meta.tail_identity_re_adopt_count = meta
-        .tail_identity_re_adopt_count
-        .saturating_add(enforcement.tail_re_adoptions.len() as u64);
+    meta.tail_identity_re_adopt_count = meta.tail_identity_re_adopt_count.saturating_add(adopted);
     if let Some(basis_re_adoptions) = &enforcement.basis_re_adoptions {
         for mid in basis_re_adoptions {
-            identities.insert(mid.clone(), projected_vector(mid));
+            if !held_edits.contains(mid.as_str()) {
+                identities.insert(mid.clone(), projected_vector(mid));
+            }
         }
         meta.block_identity_basis = BlockIdentityBasis::Typed;
     }
@@ -17419,6 +17453,7 @@ pub(crate) mod tests {
             None,
             None,
             &enforcement,
+            &BTreeSet::new(),
         );
         assert_eq!(speculative_meta.tail_identity_re_adopt_count, 1);
         assert_eq!(
@@ -17519,6 +17554,7 @@ pub(crate) mod tests {
             None,
             None,
             &enforcement,
+            &BTreeSet::new(),
         );
         assert_eq!(changed.history_summarizer.chunk_retry, None);
 
@@ -17532,6 +17568,7 @@ pub(crate) mod tests {
             None,
             None,
             &enforcement,
+            &BTreeSet::new(),
         );
         assert_eq!(ended_before.history_summarizer.chunk_retry, retry(1, 1));
 
@@ -17544,6 +17581,7 @@ pub(crate) mod tests {
             None,
             None,
             &enforcement,
+            &BTreeSet::new(),
         );
         assert_eq!(unchanged.history_summarizer.chunk_retry, retry(3, 5));
 
@@ -17553,7 +17591,15 @@ pub(crate) mod tests {
         let compacted = [item("new", 1, "summary"), item("tail", 2, "after")];
         let compacted = project_messages(&compacted.map(Arc::new)).unwrap();
         let none = IdentityEnforcement::default();
-        apply_ingress_identities(&mut replaced, &mut window(), &compacted, None, None, &none);
+        apply_ingress_identities(
+            &mut replaced,
+            &mut window(),
+            &compacted,
+            None,
+            None,
+            &none,
+            &BTreeSet::new(),
+        );
         assert_eq!(replaced.history_summarizer.chunk_retry, None);
 
         let longer = [
@@ -17562,7 +17608,15 @@ pub(crate) mod tests {
             item("later", 3, "later"),
         ];
         let longer = project_messages(&longer.map(Arc::new)).unwrap();
-        apply_ingress_identities(&mut appended, &mut window(), &longer, None, None, &none);
+        apply_ingress_identities(
+            &mut appended,
+            &mut window(),
+            &longer,
+            None,
+            None,
+            &none,
+            &BTreeSet::new(),
+        );
         assert_eq!(appended.history_summarizer.chunk_retry, retry(1, 2));
 
         // Both messages have been held before, so the name alone tells that the count is another one's.
@@ -17573,18 +17627,36 @@ pub(crate) mod tests {
                 ..retry
             });
             named.history_summarizer.chunk_retry = count.clone();
-            apply_ingress_identities(&mut named, &mut window(), &longer, None, None, &none);
+            apply_ingress_identities(
+                &mut named,
+                &mut window(),
+                &longer,
+                None,
+                None,
+                &none,
+                &BTreeSet::new(),
+            );
             let kept = count.filter(|_| is_kept);
             assert_eq!(named.history_summarizer.chunk_retry, kept, "{counted}");
         }
 
-        // No pass of a turn under way keeps an identity of the message it can still be writing.
+        // A pass takes away the identity of the message that a turn under way can still be writing, unless a fold covers
+        // it, and adopts none for it. A message without one says nothing of the chunk then.
         let mut mid_turn = before.meta.clone();
         mid_turn.history_summarizer.chunk_retry = retry(1, 2);
         let mut held = window();
         for _ in 0..2 {
             let tail = Some("tail");
-            apply_ingress_identities(&mut mid_turn, &mut held, &longer, tail, None, &none);
+            held.remove("tail");
+            apply_ingress_identities(
+                &mut mid_turn,
+                &mut held,
+                &longer,
+                tail,
+                None,
+                &none,
+                &BTreeSet::new(),
+            );
             assert!(held.get("tail").is_none());
             assert_eq!(mid_turn.history_summarizer.chunk_retry, retry(1, 2));
         }
@@ -17599,7 +17671,15 @@ pub(crate) mod tests {
             item("tail", 3, "before"),
         ];
         let with_note = project_messages(&with_note.map(Arc::new)).unwrap();
-        apply_ingress_identities(&mut noted, &mut window(), &with_note, None, None, &none);
+        apply_ingress_identities(
+            &mut noted,
+            &mut window(),
+            &with_note,
+            None,
+            None,
+            &none,
+            &BTreeSet::new(),
+        );
         assert_eq!(noted.history_summarizer.chunk_retry, retry(1, 3));
 
         let blockless = || {
@@ -17615,7 +17695,15 @@ pub(crate) mod tests {
             counted.history_summarizer.chunk_retry = retry(1, 1);
             let pair = [blockless(), item(mid, 2, "before")];
             let pair = project_messages(&pair.map(Arc::new)).unwrap();
-            apply_ingress_identities(&mut counted, &mut window(), &pair, None, None, &none);
+            apply_ingress_identities(
+                &mut counted,
+                &mut window(),
+                &pair,
+                None,
+                None,
+                &none,
+                &BTreeSet::new(),
+            );
             assert_eq!(counted.history_summarizer.chunk_retry, kept, "{mid}");
         }
     }
@@ -23533,8 +23621,13 @@ pub(crate) mod tests {
                 basis_re_adoptions: Some(vec!["a".to_string()]),
                 outdated_units: HashSet::new(),
             };
-            let window = window_projection(&request);
-            newest_fold_below_an_edit(&s, "ses", 0, &window, &enforcement).unwrap()
+            let edited = enforcement.edited();
+            let ordinals: Vec<i64> = window_projection(&request)
+                .live_messages()
+                .filter(|message| edited.contains(message.mid.as_str()))
+                .map(|message| i64::try_from(message.ordinal).unwrap())
+                .collect();
+            newest_fold_below_an_edit(&s, "ses", 0, &ordinals).unwrap()
         };
         assert_eq!(keeps_through(false), None);
         assert_eq!(keeps_through(true), Some(0));

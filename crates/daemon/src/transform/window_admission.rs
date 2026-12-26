@@ -697,6 +697,7 @@ async fn a_revert_removes_an_archive_that_leaves_a_number_out() {
             reverted["constituents"] = json!([["prior", session(), 2]]);
             let waits = call(&handler, reverted.clone()).await;
             assert_eq!(waits["reconcile_pending"], true, "{waits}");
+            reverted["lineage_switched"] = json!(false);
         }
         let folded = call(&handler, reverted).await;
         assert_eq!(folded["reconcile_pending"], false, "{folded}");
@@ -764,6 +765,73 @@ async fn a_pass_whose_lineage_anchor_fails_its_check_begins_no_run() {
         );
     }
     assert_eq!(store.load_history_segments(session()).unwrap().len(), 2);
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn an_edit_under_an_unrendered_fold_waits_for_lineage_proof() {
+    let (handler, store, _dir) = folded_as("edited-plus-mismatched-lineage").await;
+    store
+        .append_history_segments(session(), &[segment(3, 5, 6)])
+        .unwrap();
+    let old = body(&["m4", "m5", "m6"], anchor("m4", 2));
+    let source: TransformRequest = serde_json::from_value(old.clone()).unwrap();
+    let flattened = crate::wire::project_messages(&source.messages).unwrap();
+    let hash: String = flattened
+        .blocks
+        .iter()
+        .find(|block| block.id == "m4#0")
+        .unwrap()
+        .content_hash
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
+    let mut loaded = store.load(session()).unwrap();
+    loaded.meta.anchor_block_id = Some("m4#0".to_string());
+    loaded.meta.anchor_content_hash = Some(hash);
+    loaded.meta.ordinal_continuation_base = Some(3);
+    loaded.meta.descent_completed = true;
+    store
+        .commit(session(), loaded.row_version, &loaded.core, &loaded.meta)
+        .unwrap();
+    store.with_fenced_conn_for_test(|conn| {
+        conn.execute(
+            "INSERT INTO chunk_transcripts
+                (session_id, history_segment_seq, start_ordinal, end_ordinal, created_at_ms, transcript_deflate)
+             VALUES (?1, 3, 5, 6, 0, X'0102')",
+            rusqlite::params![session()],
+        )
+    }).unwrap();
+    let before = durable(&store);
+    let old_identity = store.all_block_identities_for_test(session())["m5"].clone();
+    let mut corrected = old;
+    corrected["messages"][1]["ck"]["content"][0]["kind"]["text"] = json!("the persistent edit");
+    let mut mismatched = corrected.clone();
+    mismatched["messages"][0]["ck"]["content"][0]["kind"]["text"] = json!("wrong lineage anchor");
+    let deferred = call(&handler, mismatched).await;
+    assert_eq!(deferred["reconcile_pending"], true, "{deferred}");
+    assert_eq!(durable(&store).2, before.2);
+    assert_eq!(durable(&store).1.revert_epoch, before.1.revert_epoch);
+    let transcript = store.with_fenced_conn_for_test(|conn| conn.query_row(
+        "SELECT transcript_deflate FROM chunk_transcripts WHERE session_id = ?1 AND history_segment_seq = 3",
+        rusqlite::params![session()],
+        |row| row.get::<_, Vec<u8>>(0),
+    )).unwrap();
+    assert_eq!(transcript, [1, 2]);
+    assert_eq!(
+        store.all_block_identities_for_test(session())["m5"],
+        old_identity
+    );
+
+    let advanced = call(&handler, corrected).await;
+    assert_eq!(advanced["status"], "ok", "{advanced}");
+    assert_eq!(durable(&store).2, before.2[..2]);
+    assert_eq!(durable(&store).1.revert_epoch, before.1.revert_epoch + 1);
+    assert!(served_mids(&advanced).iter().any(|mid| mid == "m5"));
+    assert!(
+        advanced["messages"]
+            .to_string()
+            .contains("the persistent edit")
+    );
 }
 
 /// Arms `id`'s attempt hook to run `step` on each firing with its 1-based count, re-arming
@@ -927,8 +995,8 @@ async fn a_same_pass_reset_reuses_no_previous_output() {
 
 /// A revert through no anchor that the pending-rewrite arm does not take: a lineage-switched
 /// window over a session that carries a lineage anchor and continuation base, as lineage
-/// descent writes them, so the reset of spec D10 does not run. Its first pass defers; its
-/// second removes every segment, and `interrupt` runs between that removal's commit and the
+/// descent writes them. The switched pass defers; a new pass without the switch removes
+/// every segment, and `interrupt` runs between that removal's commit and the
 /// pass's terminal commit. Returns the window and the interrupted pass's own answer.
 async fn unanchored_revert(
     id: &'static str,
@@ -980,13 +1048,19 @@ async fn unanchored_revert(
     );
     let soft = call(&handler, window.clone()).await;
     assert_eq!(soft["reconcile_pending"], true, "{soft}");
+    window["lineage_switched"] = json!(false);
     let hook_store = Arc::clone(&store);
-    install_transform_attempt_hook(id, move || {
+    arm_steps(id, move |step| {
+        if step == 1 {
+            // The no-survivor reset now runs in its own eligible pass before the fold.
+            return true;
+        }
         assert!(
             hook_store.load_history_segments(id).unwrap().is_empty(),
             "the interruption lands after the removal commit"
         );
         interrupt(&hook_store, id);
+        false
     });
     let answer = call(&handler, window.clone()).await;
     (handler, store, dir, meta.revert_epoch, window, answer)
