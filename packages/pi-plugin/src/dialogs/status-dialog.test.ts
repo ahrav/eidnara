@@ -7,6 +7,7 @@ import {
     renderAntiMemoryContent,
 } from "@eidnara/opencode/shared/kernel-client/anti-memory";
 import { MEMORY_EXTRACTION_WAITS_NOTICE } from "@eidnara/opencode/shared/memory-capture";
+import { refusedModelNotices } from "@eidnara/opencode/shared/summarizer-failure";
 import { fakeContext, fakeKernelResolver } from "../__tests__/test-utils";
 import { buildPiStatusDetail, showStatusDialog } from "./status-dialog";
 
@@ -247,6 +248,41 @@ describe("Pi status dialog", () => {
                 dispose();
             }
         }
+    });
+
+    it("renders each configured model that Pi does not have, whole at any width", async () => {
+        const refused_models = {
+            models: [{ named: "openai/gpt-6", taken: "openai/gpt-6.3-astra" }],
+            summarizer_stopped: true,
+        };
+        const { ctx, rows } = renderingContext("ses-status-refused-models", 60);
+        await showStatusDialog(
+            fakePi,
+            ctx as never,
+            deps(),
+            daemonSource({
+                ...DAEMON_STATUS,
+                wrapup_active: false,
+                history_summarizer: {
+                    model_failures: [{ model: "openai/gpt-6", cause: "refused" }],
+                },
+                refused_models,
+            }),
+        );
+        const words = rows()
+            .map((row) => row.replace(/^│ | *│$/g, "").trim())
+            .join(" ");
+        const [notice] = refusedModelNotices({
+            models: refused_models.models,
+            summarizerStopped: true,
+        });
+        expect(words).toContain(notice?.text ?? "no notice");
+        expect(words).toContain("HistorySummarizer: last try failed");
+        expect(words).not.toContain("The last try to summarize");
+
+        const plain = renderingContext("ses-status-no-refused-models", 60);
+        await showStatusDialog(fakePi, plain.ctx as never, deps(), daemonSource(DAEMON_STATUS));
+        expect(plain.text()).not.toContain("Pi has no model");
     });
 
     it("re-reads the daemon status on each refresh and keeps the counts of the last answer when a read fails", async () => {
