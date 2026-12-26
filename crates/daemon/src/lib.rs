@@ -48539,7 +48539,8 @@ mod tests {
     }
 
     #[tokio::test(flavor = "current_thread")]
-    async fn a_retained_reserved_firing_is_recovered_behind_a_backoff_end_stored_a_day_ahead() {
+    async fn a_retained_reserved_firing_is_taken_up_again_behind_a_backoff_end_stored_a_day_ahead()
+    {
         let producer = Arc::new(ProducerState::default());
         let (handler, store, _dir, _project) = handler_with_store(producer, default_test_config());
         let messages = big_messages();
