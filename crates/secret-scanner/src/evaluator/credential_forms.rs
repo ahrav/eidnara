@@ -909,6 +909,9 @@ fn a_fields_word_that_more_text_follows_is_a_value_where_its_text_holds_a_mixed_
     // No twelve characters of this run hold an upper-case letter and a digit.
     let wide = ["Q", "kjwpmzrthbnvdx", "7"].concat();
     assert_eq!(word_values(&format!("token: {wide} more")), [wide]);
+    // One lower-case letter is enough: a count of two would leave this value.
+    let upper = ["q", "KJWPMZRTHBNVDX", "7"].concat();
+    assert_eq!(word_values(&format!("token: {upper} more")), [upper]);
 }
 
 #[test]
@@ -936,6 +939,7 @@ fn a_fields_word_that_more_text_follows_is_left_where_a_quote_or_a_gate_spares_i
         r#"[\"token: \",\t1234567890E1,\"b c\"]"#,
         r#"[\"token: \",\n1234567890E1,\"b c\"]"#,
         r#"[\"token: \",\r1234567890E1,\"b c\"]"#,
+        r#"{\"token: \":\n1234567890E1,\"b\":\"b c\"}"#,
         r#"[\"token: \",12345678E\u002B16,\"b c\"]"#,
         r#"{\"token: x\":\u00091234567890E1 }"#,
         r#"{\\\"token: x\\\":\\t1234567890E1 }"#,
@@ -948,6 +952,7 @@ fn a_fields_word_that_more_text_follows_is_left_where_a_quote_or_a_gate_spares_i
         r"token: scope\u003dReadAll2 more",
         r"token: \u0022{-}\u0022 more",
         r"{\u0022my token: \u0022:\u0022{} more\u0022}",
+        r#"token: a"b\u0022{} more"#,
         r"[\u0022'token: '\u0022,1,\u0022{} it's\u0022] more",
         "token: {}, more",
         "token: `{}` more",

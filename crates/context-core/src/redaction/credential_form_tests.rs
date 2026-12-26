@@ -544,6 +544,13 @@ fn a_form_reads_its_stated_bounds_and_spellings() {
     let closers = |count: usize| format!("password={digits}{} next", ")".repeat(count));
     assert_redacts(&closers(1007), &digits, PASSWORD);
     assert_exact(&closers(1008));
+    // 1,008 bytes of blanks count as the line's end of a field's value, and 1,007 do not. The
+    // bound counts bytes: 504 blanks of two bytes reach it.
+    let apart =
+        |blank: &str, count: usize| format!("password: {chosen}{}next", blank.repeat(count));
+    assert_exact(&apart(" ", 1007));
+    assert_redacts(&apart(" ", 1008), &chosen, PASSWORD);
+    assert_redacts(&apart("\u{a0}", 504), &chosen, PASSWORD);
 }
 
 #[test]
