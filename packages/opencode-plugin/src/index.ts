@@ -75,7 +75,7 @@ const managedDemandStart: ManagedDemandStart = async (request) => {
     if (result.ok && result.storage !== "unavailable") managedStartsOk += 1;
     return result;
 };
-managedDemandStart.reportRefusedRoot = () => lazyDemandStart.reportRefusedRoot?.();
+managedDemandStart.reportRefusedRoot = (obstacle) => lazyDemandStart.reportRefusedRoot?.(obstacle);
 
 /**
  * How many instances OpenCode runs in this process, one a directory. They share the daemon

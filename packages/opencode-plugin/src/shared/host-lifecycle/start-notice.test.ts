@@ -339,12 +339,14 @@ describe("managed start notice", () => {
             if (!listening) listen();
             const lead =
                 "Eidnara is off in this process: its daemon did not start (data_dir_insecure).";
-            const advice =
-                "Suggested fix: secure data directory. Run `eidnara doctor` for details.";
+            const step = "Suggested fix: secure data directory.";
+            const remedy = "Run `eidnara doctor` for details.";
             // Pi writes a notice to the terminal as it is.
             const shown = obstacle?.replaceAll("\u001b", "\\u001b");
             expect(shown).toContain("'/srv/\\u001b[2Kdata'");
-            expect(seen).toEqual([[`${lead} ${shown} ${advice}`, `${lead} ${advice}`]]);
+            expect(seen).toEqual([
+                [`${lead} ${step} ${shown} ${remedy}`, `${lead} ${step} ${remedy}`],
+            ]);
         }
 
         // A new install would meet the same closed directory, so the notice advises no reinstall. The notice for a damaged package keeps that advice.
@@ -445,6 +447,41 @@ describe("managed start notice", () => {
         // No directory is at fault for a damaged package or for any other reason, so there is no text beside the advice.
         for (const reason of ["native_payload_invalid", "insufficient_storage", "not_running"])
             expect(startObstacle(reason, "/srv/data")).toBeUndefined();
+    });
+
+    it("has the step, the place and the rule of a refused root among the 512 characters that a toast shows", () => {
+        const holder = `/srv/${"d".repeat(195)}`;
+        const fault = "others can write it, and it holds the link 'link'";
+        const open = { directory: holder, fault: "other users can write it", cure: "chmod g-w" };
+        const up = { directory: `${holder}/..`, fault: "its name goes up with `..`" };
+        for (const [root, at, ...wanted] of [
+            [
+                `${holder}/link`,
+                { directory: holder, fault },
+                `'${holder}': ${fault}.`,
+                "not in /tmp itself.",
+            ],
+            [`${holder}/link`, open, `${open.fault}. \`chmod g-w '${holder}'\` takes that away.`],
+            [up.directory, up, `'${up.directory}': ${up.fault}.`],
+        ] as const) {
+            const obstacle = startObstacle("data_dir_insecure", root, undefined, at) ?? "";
+            const notice = managedStartNotice(
+                "data_dir_insecure",
+                "secure_data_directory",
+                {},
+                1,
+                undefined,
+                obstacle,
+            );
+            const shown = notice.slice(0, 512);
+            expect(shown).toContain("Suggested fix: secure data directory.");
+            for (const text of wanted) expect(shown).toContain(text);
+        }
+        // Nothing stands behind a name that is wrong as it is spelled.
+        const spelled = { directory: "/srv/..", fault: "its name goes up with `..`" };
+        expect(startObstacle("data_dir_insecure", "/srv/..", undefined, spelled)).toBe(
+            "Eidnara refuses its data root '/srv/..': its name goes up with `..`.",
+        );
     });
 
     it("gives no command for a path that is not shown as it is", () => {

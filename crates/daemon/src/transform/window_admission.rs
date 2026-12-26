@@ -19,9 +19,13 @@ fn session() -> &'static str {
     SESSION_ID.with(std::cell::Cell::get)
 }
 
-/// A handler over a fresh store bound to `session`, with the clock-dependent m0 inputs off.
+/// A handler over a fresh store bound to `session`, with the clock-dependent m0 inputs off. A
+/// summarizer run that a pass starts waits for its output to the end of the test, so the stored
+/// folds are those that the test wrote.
 fn handler_for(session: &'static str) -> (Handler, Arc<MemoryStore>, tempfile::TempDir) {
-    handler_with_producer(session, &Arc::new(ProducerState::default()))
+    let producer = Arc::new(ProducerState::default());
+    producer.block_output.store(true, Ordering::SeqCst);
+    handler_with_producer(session, &producer)
 }
 
 fn handler_with_producer(
@@ -1058,9 +1062,12 @@ async fn stale_slice_input_keeps_address_the_submitted_native_window() {
     assert_eq!(served, ["m5", "m6"]);
 }
 
-/// A handler over the store at `dir`, bound as `golden_handler` binds it.
+/// A handler over the store at `dir`, bound as `golden_handler` binds it. A run waits as in
+/// [`handler_for`].
 fn reopened(dir: &tempfile::TempDir) -> (Handler, Arc<MemoryStore>) {
-    reopened_with_producer(dir, &Arc::new(ProducerState::default()))
+    let producer = Arc::new(ProducerState::default());
+    producer.block_output.store(true, Ordering::SeqCst);
+    reopened_with_producer(dir, &producer)
 }
 
 fn reopened_with_producer(
