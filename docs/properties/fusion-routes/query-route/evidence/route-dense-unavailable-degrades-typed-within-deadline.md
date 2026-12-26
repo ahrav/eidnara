@@ -46,8 +46,9 @@ Repository: `eidnara`; base `rp27/u3b-query-route` at
   `a_selector_only_request_is_never_embedded_and_leaves_the_dense_lane_undeclared`,
   `an_artifact_fault_during_inference_is_embedding_failed_and_the_lane_is_disabled_after`,
   `a_search_answers_its_other_lanes_where_the_embedding_call_outlives_its_budget`,
+  `searches_queued_behind_a_held_call_wait_their_own_share_on_the_shipped_lane`,
   and
-  `searches_queued_behind_a_held_call_wait_their_own_share_on_the_shipped_lane`.
+  `a_query_the_dense_lane_alone_can_serve_is_no_lane_where_that_lane_is_unavailable_or_slow`.
 
 ## Failure scenario
 
@@ -71,6 +72,9 @@ The embedding's share of the request's budget ends while the native call runs.
   stored that the exact and lexical lanes serve.
 - A selector-only request against a ready lane, and through the handler a
   counting embedder.
+- Through the handler, a prose query of more atoms than `probes` that names no
+  object, beside a scripted embedder that answers `busy` and one that answers
+  behind the share.
 
 ## Investigation log
 
@@ -121,7 +125,8 @@ as `LaneBusy` at the deadline it is given
 passes the request deadline and ends its own wait earlier, at the embedding's share
 of the budget, or on cancellation
 (`crates/daemon/src/query_route.rs#handle_retrieval_query`). A query still waiting at
-the share, for the slot or for its own native call, is `slow`, and the exact and
-lexical lanes answer. A budget that has lapsed by the time the wait ends, or that
+the share, for the slot or for its own native call, is `slow`; the exact and
+lexical lanes answer where one of them serves, and the request is `no_lane` where
+neither does. A budget that has lapsed by the time the wait ends, or that
 lapses in the scan, is `deadline`: that is the request's own exhaustion, not a lane
 degradation.

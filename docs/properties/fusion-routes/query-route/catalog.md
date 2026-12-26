@@ -790,8 +790,9 @@ and `a_coverage_shortfall_and_a_row_bound_leave_the_dense_lane_incomplete`;
 `a_selector_only_request_is_never_embedded_and_leaves_the_dense_lane_undeclared`,
 `an_artifact_fault_during_inference_is_embedding_failed_and_the_lane_is_disabled_after`,
 `a_search_answers_its_other_lanes_where_the_embedding_call_outlives_its_budget`,
+`searches_queued_behind_a_held_call_wait_their_own_share_on_the_shipped_lane`,
 and
-`searches_queued_behind_a_held_call_wait_their_own_share_on_the_shipped_lane`;
+`a_query_the_dense_lane_alone_can_serve_is_no_lane_where_that_lane_is_unavailable_or_slow`;
 `crates/host-runtime/src/local_embeddings/mod.rs`
 `queries_and_batch_texts_share_one_native_call_at_a_time` (a full query queue
 is `LaneBusy`) and
@@ -807,7 +808,8 @@ whose call has not returned at the end of the embedding's share of the request's
 budget, is reported `unavailable` with a closed reason, `slow` for that call and
 otherwise taken from the lane's typed refusal, and never as dense completion; the
 exact and lexical fusion serves that request within the original deadline where
-one of the two lanes serves; a budget that has lapsed when the wait ends, or
+one of the two lanes serves, and the request is `no_lane` where neither does; a
+budget that has lapsed when the wait ends, or
 that lapses in the scan, is still `deadline`; a request without prose outside its
 selector mentions is never embedded and leaves a ready dense lane `undeclared`;
 inference whose failure the handler sees before the share ends, including an
@@ -826,11 +828,12 @@ level with a ready lane and through the handler with a counting embedder,
 reports the dense lane `undeclared`, carries no dense contribution, and makes
 no embedding or producer call; punctuation alone outside the mentions is not
 prose (`!!!` is refused as no probe, `id:rule,id:other` serves with the dense
-lane `undeclared`); a request over the probe bound and one
+lane `undeclared`); a request of more `id:` selectors than `probes` and one
 cancelled before its embedding step starts make no embedding call; no producer
 runs when the lane is unavailable; a prose query the lexical lane refuses is
 served by a ready dense lane alone, `degraded`, and is `no_lane` only when
-every declared lane fails; a live
+every declared lane fails, which through the handler includes a dense lane
+that is `busy` and one that is `slow`; a live
 row without a vector leaves the lane `incomplete` with reason
 `coverage_shortfall` and a `max_rows` of one leaves it `row_bound`, both
 degraded; a NaN tolerance is refused at installation; a budget that has lapsed
