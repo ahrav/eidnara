@@ -268,7 +268,8 @@ fn table_slots(process: Pid) -> u64 {
 /// takes the whole of a higher limit.
 #[test]
 fn a_daemon_starts_with_a_descriptor_table_that_its_third_connection_does_not_grow() {
-    let host = Host::start();
+    // Only a limit above 1,024 tells a table of 1,024 from one of the whole limit.
+    let host = Host::start_under(Some(2048));
     let daemon = host.daemon();
     let started_with = table_slots(daemon);
     assert_eq!(
