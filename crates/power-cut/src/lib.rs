@@ -34,7 +34,7 @@
 //! names a file for the table, with one line for each state in a second file beside it;
 //! `EIDNARA_TEST_POWER_CUT_KEEP` names a directory that keeps the trace and the tree of each distinct state the
 //! store fails behind, with the lines acknowledged before it and the answer. With either, run one test by its name. A
-//! record too long to check whole is thinned to the states behind every n-th operation: a test gives
+//! record too long to check whole is thinned to the states behind every n-th operation and each answer: a test gives
 //! [`check_the_states`] its own n, and `EIDNARA_TEST_POWER_CUT_EVERY=n` stands in its place.
 
 #![cfg(target_os = "linux")]
@@ -1112,8 +1112,8 @@ fn summary(answer: &str) -> String {
 type Group = (usize, BTreeSet<u64>, usize);
 
 /// Records one run of the role `run_role`, checks each state a cut may leave with the role `check_role`, and fails
-/// with the table where the store fails behind a state. The states are those behind every `every`-th operation and
-/// behind the last, unless `EIDNARA_TEST_POWER_CUT_EVERY` names another number.
+/// with the table where the store fails behind a state. The states are those behind every `every`-th operation, each
+/// answer and the last, unless `EIDNARA_TEST_POWER_CUT_EVERY` names another number.
 pub fn check_the_states(run_role: &str, check_role: &str, every: usize) {
     // The tests of one process share the names of the directories below, and each takes every CPU.
     static ALONE: Mutex<()> = Mutex::new(());
@@ -1134,7 +1134,10 @@ pub fn check_the_states(run_role: &str, check_role: &str, every: usize) {
     });
     let mut cuts = cuts(&record);
     let whole_run = record.ops.len() - 1;
-    cuts.retain(|cut| cut.behind % every == 0 || cut.behind == whole_run);
+    cuts.retain(|cut| {
+        let answered = matches!(record.ops[cut.behind].0, Op::Ack(_));
+        answered || cut.behind % every == 0 || cut.behind == whole_run
+    });
     let acks: Vec<&str> = record
         .ops
         .iter()

@@ -163,6 +163,12 @@ fn two_layouts_of_the_same_files_are_two_states() {
 }
 
 #[test]
+fn a_thinned_run_keeps_the_states_behind_each_answer() {
+    let said = failure("a_store_that_is_late_by_one_sync", CHECK, NONE_BETWEEN);
+    assert!(said.expect("a failure").contains("LOST file"));
+}
+
+#[test]
 fn a_write_through_a_copied_descriptor_lands_behind_the_first() {
     let said = failure("a_store_that_writes_through_two_descriptors", CHECK, 1);
     assert_eq!(said, None);
