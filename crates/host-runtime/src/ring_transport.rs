@@ -4629,7 +4629,8 @@ mod tests {
     /// A peer that drops its first ring and keeps the second is not released, also where the second doorbell is
     /// readable during the wait: it holds one token more than a look reads, so a look leaves it readable. A wait
     /// that asks the first doorbell alone, or takes a readable doorbell for one at end-of-file, reads that peer
-    /// as released, and its charge would return while it maps the second ring.
+    /// as released, and its charge would return while it maps the second ring. With under a second left and one
+    /// doorbell at end-of-file the wait still parks: one that spins there parks 0 times.
     #[test]
     fn a_peer_that_keeps_its_second_ring_is_not_released() {
         use std::io::Write;
@@ -4640,11 +4641,21 @@ mod tests {
         let ([_, kept, _], _) = rings.second.attachment().unwrap().into_parts();
         let mut kept = UnixStream::from(kept);
         kept.write_all(&[1; LOOK + 1]).unwrap();
+        let before = voluntary_switches(rustix::thread::gettid());
         assert!(!await_peer_release(&doorbells, Duration::from_millis(100)));
-        // Two looks end at a token ahead of the end-of-file that the third one reads.
+        let parked = voluntary_switches(rustix::thread::gettid()) - before;
+        assert!(
+            (1..=3).contains(&parked),
+            "the waiting thread parked {parked} times"
+        );
+        // Two looks end at a token ahead of the end-of-file that the third one reads. The peer has closed by
+        // then, so none of them is waited for: a wait that sleeps between its looks parks twice.
         kept.write_all(&[1; 2 * LOOK + 1]).unwrap();
         drop(kept);
+        let before = voluntary_switches(rustix::thread::gettid());
         assert!(await_peer_release(&doorbells, Duration::from_secs(30)));
+        let parked = voluntary_switches(rustix::thread::gettid()) - before;
+        assert!(parked <= 1, "the waiting thread parked {parked} times");
     }
 
     #[tokio::test]
