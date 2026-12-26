@@ -9844,9 +9844,9 @@ impl Daemon {
         assert_eq!(ranked, (disabled, 0));
     }
 
-    /// Checks that `route` refuses a commit, its preview and a body that holds no commit by the admission policy, and
-    /// that a root of another project is refused ahead of that.
-    async fn assert_refuses_a_commit(&self, route: RouteHandle) {
+    /// Checks that `route` refuses a commit, its preview, a body that holds no commit and each of the requests that the
+    /// store has `applied` by the admission policy, and that a root of another project is refused ahead of that.
+    async fn assert_refuses_a_commit(&self, route: RouteHandle, applied: &[Value]) {
         let commit = |root, operation| {
             commit_request(root, SESSION, "with-memory-off", vec![operation], vec![])
         };
@@ -9859,10 +9859,17 @@ impl Daemon {
             commit(&self.project, insert_decision(2)),
             preview,
             route_request("kernel.commit", SESSION, &self.project),
-        ] {
+        ]
+        .iter()
+        .chain(applied)
+        {
             // The whole answer, so that no member tells this refusal from another of the admission policy.
             let refused = json!({"state": {"kind": "invalid", "reason": "admission_policy"}});
-            assert_eq!(self.call(route, request).await, refused);
+            assert_eq!(
+                self.call(route, request.clone()).await,
+                refused,
+                "{request}"
+            );
         }
         let foreign = commit(&self.project.join("elsewhere"), insert_decision(2));
         let answer = self.call(route, foreign).await;
@@ -9907,14 +9914,21 @@ fn read_with(root: &Path, members: &Value) -> Value {
 /// the gateway's harness word serves the row to the plugins' routes, one keyed on its surface answers another surface
 /// at the store's snapshot, and one that reads the store first submits a unit or takes a reader of the store, also
 /// where it then drops what it read. `kernel.commit` writes on a `cli` route alone: one that runs a preview ahead of
-/// its refusal takes a reader, and one that writes ahead of it moves the store's tip.
+/// its refusal takes a reader, and one that writes ahead of it moves the store's tip. One that looks for a receipt ahead
+/// of its refusal answers a commit that was applied, and its preview, from what the store recorded.
 #[tokio::test]
 async fn a_route_whose_memory_is_off_reads_a_project_with_no_memory() {
     let daemon = Daemon::start().await;
     let store = daemon.store();
     seed_domain(&store);
-    let commit = daemon.commit("kept", vec![insert_decision(1)], vec![]);
-    assert_state(&commit.await, "available", None);
+    let commit =
+        |key, operation| commit_request(&daemon.project, SESSION, key, vec![operation], vec![]);
+    let kept = commit("kept", insert_decision(1));
+    assert_state(
+        &daemon.call(daemon.route, kept.clone()).await,
+        "available",
+        None,
+    );
     // A reader of the store is taken through its plain lock or under a request's budget, and either way moves one of
     // these two counts. A served read moves the second, and `a_served_read_takes_no_reader_through_the_plain_lock`
     // holds that a plain read moves the first.
@@ -9940,6 +9954,16 @@ async fn a_route_whose_memory_is_off_reads_a_project_with_no_memory() {
     assert_state(&least, "available", None);
     let below = daemon.read("explicit_search", Some(-1)).await;
     assert_state(&below, "invalid", Some("invalid_input"));
+    // A preview takes dispositions alone, so a preview of a recorded commit is one of this mark.
+    let mark = commit("marked", disposition("decision-object-1", "mark_stale"));
+    assert_state(
+        &daemon.call(daemon.route, mark.clone()).await,
+        "available",
+        None,
+    );
+    let mut mark_preview = mark.clone();
+    mark_preview["preview"] = json!(true);
+    let applied = [kept, mark, mark_preview];
 
     turn_memory_off(&daemon.project);
     // The daemon's own passes take readers too. The first of them that finds the store open starts five seconds
@@ -9955,18 +9979,19 @@ async fn a_route_whose_memory_is_off_reads_a_project_with_no_memory() {
     let observer = daemon.bind_as(24, "cli").await;
     daemon.assert_serves_no_memory(observer).await;
     for route in plugins {
-        daemon.assert_refuses_a_commit(route).await;
+        daemon.assert_refuses_a_commit(route, &applied).await;
     }
     assert_eq!(readers(), before, "a reader was taken with memory off");
     assert_eq!(store.tip().unwrap(), tip, "a refused commit wrote");
 
-    let write = commit_request(
-        &daemon.project,
-        SESSION,
-        "written-with-memory-off",
-        vec![insert_decision(2)],
-        vec![],
-    );
+    // The receipts are there to answer from: a route that may commit replays each of the three.
+    for route in [observer, daemon.route] {
+        for request in &applied {
+            let replayed = daemon.call(route, request.clone()).await;
+            assert_eq!(replayed["receipt"]["replayed"], true, "{replayed}");
+        }
+    }
+    let write = commit("written-with-memory-off", insert_decision(2));
     assert_state(&daemon.call(observer, write).await, "available", None);
     // The route opened while memory was on serves both rows.
     let read = daemon.read("explicit_search", None).await;
@@ -9991,7 +10016,7 @@ async fn a_route_whose_memory_is_off_answers_the_same_where_the_store_did_not_op
     turn_memory_off(&daemon.project);
     let off = daemon.bind_as(21, "opencode").await;
     daemon.assert_serves_no_memory(off).await;
-    daemon.assert_refuses_a_commit(off).await;
+    daemon.assert_refuses_a_commit(off, &[]).await;
 
     for request in [
         read_with(&daemon.project, &json!({})),
