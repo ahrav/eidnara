@@ -19275,9 +19275,13 @@ fn cached_boundary_messages<'a>(
                         &block.bytes,
                         &block.content_hash,
                         || match block.wire.kind() {
-                            crate::wire::BlockKind::ToolResult { output, .. } => {
-                                Some(Arc::from(crate::tool_outcome::output_outcome(output)))
-                            }
+                            crate::wire::BlockKind::ToolResult {
+                                tool_name, output, ..
+                            } => Some(Arc::from(crate::tool_outcome::shown_outcome(
+                                tool_name,
+                                output,
+                                crate::tool_outcome::output_outcome,
+                            ))),
                             _ => None,
                         },
                     );

@@ -3107,8 +3107,10 @@ mod digest_tests {
                                 tool_name, output, ..
                             } => SelKind::ToolResult {
                                 tool_name: tool_name.clone(),
-                                outcome: Some(Arc::from(crate::tool_outcome::output_outcome(
+                                outcome: Some(Arc::from(crate::tool_outcome::shown_outcome(
+                                    tool_name,
                                     output,
+                                    crate::tool_outcome::output_outcome,
                                 ))),
                             },
                             _ => SelKind::Text,

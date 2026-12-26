@@ -212,8 +212,15 @@ fn push_excerpts(digest: &mut String, head: Option<&str>, tail: Option<&str>) {
     }
 }
 
-/// The outcome half of the digest of a result whose text is withheld: `; <status>; bytes=N` and no excerpt.
-pub(crate) fn withheld_outcome(output: &memory_store::ToolOutput) -> String {
+/// The outcome half of the digest of `tool_name`'s result as the boundary, the summarizer and the stored transcript are shown it: `shown` renders it, but for a tool whose results are for transient use ([`crate::transient`]), whose text is withheld: `; <status>; bytes=N` and no excerpt.
+pub(crate) fn shown_outcome(
+    tool_name: &str,
+    output: &memory_store::ToolOutput,
+    shown: fn(&memory_store::ToolOutput) -> String,
+) -> String {
+    if !crate::transient::is_transient_tool(tool_name) {
+        return shown(output);
+    }
     let (status, text) = from_output(output);
     digest_prefix(status, joined_len(&text))
 }

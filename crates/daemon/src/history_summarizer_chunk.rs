@@ -1469,11 +1469,7 @@ fn tool_parts(
                 tool_name, output, ..
             } => {
                 let call = crate::tool_outcome::call_summary(pairs, &block.id, tool_name);
-                let outcome = if crate::transient::is_transient_tool(tool_name) {
-                    crate::tool_outcome::withheld_outcome(output)
-                } else {
-                    outcome(output)
-                };
+                let outcome = crate::tool_outcome::shown_outcome(tool_name, output, outcome);
                 parts.push((crate::tool_outcome::digest(&call, &outcome), true));
             }
             _ => {}
