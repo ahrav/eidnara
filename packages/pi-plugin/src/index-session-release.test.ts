@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, mock, spyOn } from "bun:test";
+import { afterEach, describe, expect, it, mock, setSystemTime, spyOn } from "bun:test";
 import { execFileSync } from "node:child_process";
 import {
     appendFileSync,
@@ -3501,6 +3501,26 @@ describe("Pi daemon transport across runtime teardown", () => {
                 ["first", "third", "back"].flatMap((id) => [id, `${id}-answer`]),
             );
         } finally {
+            call.mockRestore();
+        }
+    });
+
+    it("offers a new statement whose clock stepped past 48 hours ahead of its model call", async () => {
+        const branch: unknown[] = [];
+        const { daemon, call, registrations, ctx } = await queueingSession(branch);
+        try {
+            await handlerOf(registrations, "input")(
+                { type: "input", text: "Typed.", source: "interactive" },
+                ctx,
+            );
+            branch.push(userEntry("typed", "Typed."));
+            setSystemTime(Date.now() + 3 * DAY_MS);
+            await handlerOf(registrations, "context")({ type: "context", messages: [] }, ctx);
+            await handlerOf(registrations, "agent_end")({}, ctx);
+            await __test.settleMemoryCapture();
+            expect(daemon.offers).toEqual([["typed"]]);
+        } finally {
+            setSystemTime();
             call.mockRestore();
         }
     });
