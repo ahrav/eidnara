@@ -499,7 +499,8 @@ fn store_and_find(mut host: Host, mut trace: Trace, word: &str, wait: Duration, 
 const HELD: [&str; 1] = ["daemon: kernel store lease held; "];
 
 /// A start while the test holds the kernel store's lease, as a daemon that has not yet ended does. The lease is
-/// released once the log has met the daemon's line of it.
+/// released once the log has met the daemon's line of it. The daemon then tells once of the store that opened behind
+/// its wait, which the trace of the log's writes holds.
 fn start_behind_a_held_lease(refuse_log: bool) -> Arm {
     let mut host = seeded_and_stopped();
     let lease = std::fs::File::open(host.kernel_lease()).expect("the lease file");
@@ -509,7 +510,15 @@ fn start_behind_a_held_lease(refuse_log: bool) -> Arm {
     trace.meets(&HELD);
     assert_eq!(host.search_status(), "unavailable/store_starting");
     drop(lease);
-    store_and_find(host, trace, "open", Duration::from_secs(20), "open")
+    trace.meets(&["daemon: kernel store opened after "]);
+    let arm = store_and_find(host, trace, "open", Duration::from_secs(20), "open");
+    let opened = |line: &&String| writes(line, "daemon: kernel store opened after ");
+    assert_eq!(
+        arm.lines.iter().filter(opened).count(),
+        1,
+        "one line of the store that opened behind its wait on a lease"
+    );
+    arm
 }
 
 /// A daemon that waits on a lease of the store that another process holds opens the store once the lease is free, and
