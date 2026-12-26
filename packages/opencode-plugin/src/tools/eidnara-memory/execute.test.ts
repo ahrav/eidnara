@@ -115,6 +115,28 @@ describe("executeEidnaraMemory", () => {
         expect(kernel.liveRows()).toHaveLength(1);
     });
 
+    test("a redelivered archive whose receipt check is refused does not call the memory missing", async () => {
+        const { kernel, client } = harness();
+        kernel.seedDecision({ object_id: "mem_a", decision_kind: "NAMING", summary: "A." });
+        const archive = (objectId: string, call: string) =>
+            run(client, "archive", { objectId }, call);
+        expect(JSON.parse(await archive("mem_a", "call-archive"))).toMatchObject({
+            outcome: "applied",
+        });
+        // A route whose memory is off serves no row and refuses the commit ahead of the receipt lookup.
+        kernel.nextCommitState = { kind: "invalid", reason: "admission_policy" };
+        expect(await archive("mem_a", "call-archive")).toBe(
+            "Error: The daemon did not answer whether mem_a is there or was archived by an earlier delivery of this call (invalid:admission_policy).",
+        );
+        // With the check answered the same delivery replays, and a memory that never was is missing.
+        expect(JSON.parse(await archive("mem_a", "call-archive"))).toMatchObject({
+            outcome: "already applied",
+        });
+        await expect(archive("mem_never", "call-other")).rejects.toThrow(
+            "memory not found or not visible from this project: mem_never",
+        );
+    });
+
     test("a redelivered merge lists every retired target alongside the survivor", async () => {
         const { kernel, client } = harness();
         kernel.seedDecision({ object_id: "mem_a", decision_kind: "NAMING", summary: "A." });
