@@ -191,7 +191,7 @@ describe("parseMemoryMarkArgs evidence", () => {
             "mark_disputed and contradict cite evidence",
             "invalid_input",
             "not_found",
-            "admission_policy",
+            "admission_policy (also where the daemon has memory off for this project)",
             "class_over_declared",
             "operation_key_reused",
             "visibility only",
