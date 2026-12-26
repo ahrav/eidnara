@@ -447,12 +447,12 @@ fn ripe(daemon: &KernelDaemon, at: i64) -> Vec<(String, u32, u32)> {
         .collect()
 }
 
-/// The first session's eight calls reach no provider and its ninth answer is cut, each for a batch that holds the
-/// second session's statement as well. While a call is out, the second session gets no work, though both sources are
-/// past the delay of that dispatch, which the dispatch itself sets, for a call that is never reported. Each end
-/// doubles the wait, up to 128 s, and the one cut answer counts against both
-/// sources. Once the model answers, the second session drains the queue, one source a request as behind any one
-/// failure, and each statement is stored once.
+/// The first session's eight calls reach no provider and its ninth answer is cut. The first two are for a batch that
+/// holds the second session's statement as well, and each later one is for one of the two in turn. While a call is out,
+/// the second session gets no work, though both sources are past the delay of that dispatch, which the dispatch itself
+/// sets, for a call that is never reported. Each end that reached no provider doubles the wait of both, up to 128 s, and
+/// the one cut answer counts against the source that it was for. Once the model answers, the second session drains the
+/// queue, one source a request as behind any one failure, and each statement is stored once.
 #[tokio::test]
 async fn a_second_sessions_statement_outlives_the_first_sessions_outage_and_its_cut_answer() {
     if ran_in_a_child(
@@ -466,30 +466,50 @@ async fn a_second_sessions_statement_outlives_the_first_sessions_outage_and_its_
     offer_second(&daemon, second).await;
     let next_second =
         json!({"method": "memory.capture.next", "session_id": SECOND, "model": MODEL});
-    for call in 1..=9 {
-        let (end, failures) = if call < 9 {
-            ("provider_unavailable", 0)
+    let mut dispatches = [0_u32; 2];
+    for call in 1..=9_u32 {
+        let end = if call < 9 {
+            "provider_unavailable"
         } else {
-            ("model_failed", 1)
+            "model_failed"
         };
-        let delay = 1_000 << (call - 1).min(7);
+        // Both by the first two calls, and then the first and the second in turn.
+        let is_odd = call % 2 == 1;
+        let held = [call < 3 || is_odd, call < 3 || !is_odd];
+        let own_delay = 1_000 << dispatches[usize::from(!held[0])].min(7);
         let issued = now();
         let work = next(&daemon).await;
         let handed = now();
         assert_eq!(work["state"], "work", "call {call}: {work}");
-        let both = |failures| {
-            [
-                ("typed-1".to_owned(), call, failures),
-                ("typed-2".to_owned(), call, failures),
-            ]
-        };
         let prompt = work["prompt"].as_str().unwrap();
-        assert!(
-            prompt.contains(STATEMENT) && prompt.contains(SECOND_STATEMENT),
-            "call {call} holds both statements"
+        assert_eq!(
+            [STATEMENT, SECOND_STATEMENT].map(|statement| prompt.contains(statement)),
+            held,
+            "call {call}"
         );
-        assert_eq!(ripe(&daemon, issued + delay - 1), [], "call {call} is out");
-        assert_eq!(ripe(&daemon, handed + delay), both(0), "call {call} is out");
+        for (count, held) in dispatches.iter_mut().zip(held) {
+            *count += u32::from(held);
+        }
+        let rows = |are_listed: [bool; 2], failures: u32| -> Vec<(String, u32, u32)> {
+            (0..2)
+                .filter(|at| are_listed[*at])
+                .map(|at| {
+                    let failures = if held[at] { failures } else { 0 };
+                    (format!("typed-{}", at + 1), dispatches[at], failures)
+                })
+                .collect()
+        };
+        let (both, left_out) = ([true; 2], held.map(|held| !held));
+        assert_eq!(
+            ripe(&daemon, issued + own_delay - 1),
+            rows(left_out, 0),
+            "call {call} is out"
+        );
+        assert_eq!(
+            ripe(&daemon, handed + own_delay),
+            rows(both, 0),
+            "call {call} is out"
+        );
         // The lease runs on monotonic time, which no step moves.
         kernel::test_clock::step(PAST_THE_BACKOFF_MS);
         assert_eq!(ripe(&daemon, now()).len(), 2);
@@ -499,8 +519,21 @@ async fn a_second_sessions_statement_outlives_the_first_sessions_outage_and_its_
         let before = now();
         submit(&daemon, &work, End::Reported(end)).await;
         let after = now();
-        assert_eq!(ripe(&daemon, before + delay - 1), [], "behind call {call}");
-        assert_eq!(ripe(&daemon, after + delay), both(failures));
+        // A cut answer is the end of its own source alone, which waits by its own dispatches.
+        let (delay, still_ripe) = match end {
+            "model_failed" => (own_delay, left_out),
+            _ => (1_000 << (call - 1).min(7), [false; 2]),
+        };
+        assert_eq!(
+            ripe(&daemon, before + delay - 1),
+            rows(still_ripe, 0),
+            "behind call {call}"
+        );
+        assert_eq!(
+            ripe(&daemon, after + delay),
+            rows(both, u32::from(end == "model_failed")),
+            "behind call {call}"
+        );
         kernel::test_clock::step(PAST_THE_BACKOFF_MS);
     }
     for (own, other) in [(STATEMENT, SECOND_STATEMENT), (SECOND_STATEMENT, STATEMENT)] {
