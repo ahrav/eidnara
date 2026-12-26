@@ -32,13 +32,14 @@ pub const DAEMON_USER_READS_THE_KEY: &str = "every process that runs as the daem
 fn each_cited_sentence_stands_in_the_contract() {
     let document = include_str!("../../../../docs/portable-contract.md");
     let document = document.split_whitespace().collect::<Vec<_>>().join(" ");
+    // Two clauses of one sentence, held with what joins them, so that no words can enter between them.
+    let within_one_root = format!("{ONE_MEMORY}; and {DAEMON_USER_READS_THE_KEY}");
     for sentence in [
         HOST_SETS_THE_DIRECTORY,
         HOST_CLOSES_THE_INPUT,
         HOST_SENDS_BIND,
         ONE_ORGANIZATION,
-        ONE_MEMORY,
-        DAEMON_USER_READS_THE_KEY,
+        &within_one_root,
     ] {
         assert!(
             document.contains(sentence),

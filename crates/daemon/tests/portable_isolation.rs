@@ -12,10 +12,10 @@
 //! contract defines no write, so these two are the writes a host has.
 //!
 //! A probe is one named row of its case's test. It asserts the answer the build gives today, so a changed answer
-//! fails there, and it reports itself as `same`, where that answer is the one isolation requires, or the contract
-//! leaves the matter to the host or says that a deployment gets that answer, or as registered. A probe that is
-//! `same` by a sentence of the contract cites it from `portable_isolation/cited.rs`, whose test fails once the
-//! document no longer holds it. A registered probe has a row in
+//! fails there, and it reports itself as `same` or as registered. It is `same` where isolation requires that answer,
+//! the contract leaves the matter to the host, or the contract says that a deployment gets that answer. A probe
+//! that is `same` by a sentence of the contract cites it from `portable_isolation/cited.rs`, whose test fails once
+//! the document no longer holds it. A registered probe has a row in
 //! `portable_isolation/findings.tsv` with its verdict, its class, the unit that removes the row and today's answer.
 //! The last step of each test holds the names that reported against the case's pinned list and against the case's
 //! rows, and a test that drops its table without that step fails. A pull request that fixes an answer changes the
