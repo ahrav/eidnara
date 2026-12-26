@@ -184,6 +184,11 @@ pub struct RingTransport {
     /// ceiling refused rather than reading one aggregate count.
     refusals: Mutex<std::collections::BTreeMap<&'static str, u64>>,
     backings: Arc<BackingRegistry>,
+    /// How many endpoints have given their room back, and the wake of a connection that waits for it.
+    room_given: Arc<(Mutex<u64>, std::sync::Condvar)>,
+    /// How often a connection that waits for room looks for it where nothing wakes it: [`ROOM_LOOK`], and longer in
+    /// the test of the wake.
+    room_look: Duration,
     /// Shared with each endpoint thread so a caught panic is counted after
     /// the thread has already left `run_endpoint`.
     endpoint_panics: Arc<AtomicU64>,
@@ -369,7 +374,9 @@ impl From<RingUnavailable> for PrepareError {
     }
 }
 
-/// How often a connection that waits for the room of another one looks for it.
+/// How often a connection that waits for the room of another one looks for it where nothing wakes it. An endpoint that
+/// ends wakes it; a lease of the host's that returns behind its endpoint, and a quarantined peer that lets go, are found
+/// by the look.
 const ROOM_LOOK: Duration = Duration::from_millis(10);
 
 impl RingTransport {
@@ -400,6 +407,8 @@ impl RingTransport {
             exhaustions: AtomicU64::new(0),
             refusals: Mutex::new(std::collections::BTreeMap::new()),
             backings: Arc::new(BackingRegistry::default()),
+            room_given: Arc::default(),
+            room_look: ROOM_LOOK,
             endpoint_panics: Arc::new(AtomicU64::new(0)),
             direct_serialize_failures: Arc::new(AtomicU64::new(0)),
             publish_hook: Mutex::new(None),
@@ -632,6 +641,8 @@ impl RingTransport {
             &self.admission
         };
         let admission = loop {
+            // Read ahead of the look, so an endpoint that gives its room back behind the look ends the wait below.
+            let given = *self.room_given.0.lock().expect("room lock");
             // A quarantined peer that has let go since the last pass gives its capacity back here.
             self.backings.prune(|_| {});
             let error = match limits.admit(&self.profile, None) {
@@ -640,7 +651,9 @@ impl RingTransport {
             };
             let refusal = PrepareError::of(error);
             if refusal == PrepareError::NoRoom && StdInstant::now() < room_by {
-                std::thread::sleep(ROOM_LOOK);
+                let (count, wake) = &*self.room_given;
+                let count = count.lock().expect("room lock");
+                drop(wake.wait_timeout_while(count, self.room_look, |now| *now == given));
                 continue;
             }
             self.exhaustions.fetch_add(1, Ordering::Relaxed);
@@ -688,6 +701,7 @@ impl RingTransport {
         };
         let endpoint_panics = Arc::clone(&self.endpoint_panics);
         let backing_registry = Arc::clone(&self.backings);
+        let room_given = Arc::clone(&self.room_given);
         #[cfg(any(test, feature = "test-support"))]
         let fail_transfer = Arc::clone(&self.fail_next_descriptor_transfer);
         #[cfg(test)]
@@ -800,6 +814,9 @@ impl RingTransport {
                 // the worker charge refunds with the thread.
                 drop(backing_admission);
                 drop(worker_admission);
+                // A connection that waits for this room takes it now, and not at its next look.
+                *room_given.0.lock().expect("room lock") += 1;
+                room_given.1.notify_all();
             });
         if spawned.is_err() {
             return Err(PrepareError::Unavailable);
@@ -4664,6 +4681,39 @@ mod tests {
         drop(first);
         assert!(waiting.await.unwrap().is_ok(), "the room came back");
         assert_eq!(transport.exhaustions.load(Ordering::Relaxed), 1);
+    }
+
+    /// Rejects a wait that finds the room of an endpoint that ends at its next look alone, as one that sleeps between
+    /// its looks does: the next look is an hour away here, so the end itself has to wake the connection that waits.
+    #[tokio::test]
+    async fn an_endpoint_that_ends_wakes_the_connection_that_waits_for_its_room() {
+        let mut transport = RingTransport::for_ring_profile(per_connection_limits());
+        transport.room_look = Duration::from_secs(3600);
+        let transport = Arc::new(transport);
+        let prepare = move |room_by: StdInstant| {
+            let budget = ByteBudget::new(1 << 20);
+            transport.prepare_held(budget, 8, Duration::from_secs(1), None, room_by, false)
+        };
+        let first = prepare(StdInstant::now()).expect("ring prepares");
+        let (done, woken) = std::sync::mpsc::channel();
+        let runtime = tokio::runtime::Handle::current();
+        // A thread of its own: one that the wake never reaches stays in its wait, and holds no runtime's end.
+        std::thread::spawn(move || {
+            let _runtime = runtime.enter();
+            let prepared = prepare(StdInstant::now() + Duration::from_secs(3600));
+            let _ = done.send(prepared.is_ok());
+        });
+        // The wait has looked once and parked by now; a first look behind the end would need no wake.
+        let early = woken.recv_timeout(Duration::from_millis(50));
+        assert_eq!(early.ok(), None, "the first one still has the room");
+        first.root.cancel();
+        drop(first);
+        let woken = woken.recv_timeout(Duration::from_secs(10));
+        assert_eq!(
+            woken.ok(),
+            Some(true),
+            "the end of the first one woke the wait"
+        );
     }
 
     /// Rejects one room for both: other clients would take that of the host's own process, behind connections that have
