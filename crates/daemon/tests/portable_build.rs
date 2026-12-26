@@ -1469,6 +1469,7 @@ fn a_seed_is_sent_again_while_unreachable_or_unknown_and_fails_at_a_repeated_unk
         said.lines().next(),
         Some(&*format!("eidnara-host gateway: seeding {foreign}"))
     );
+    assert_eq!(said.lines().count(), 2, "{said}");
     let unreachable = ["unreachable"; 9].join(" ") + " ok";
     let withheld = ["withheld"; 9].join(" ") + " ok";
     let rows: [(&str, Option<&str>, usize); 11] = [

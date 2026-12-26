@@ -1013,7 +1013,7 @@ type Refusal = (&'static str, &'static str);
 const INVALID_PAYLOAD: Refusal = ("stopped", "native_payload_invalid");
 
 /// Answers `refusal` with its cause in one line on standard error: the reason, the `cause` and, last, the `path`, whose
-/// line breaks are escaped. The cause is static words, a mode or an owner's id, and never a byte of a file.
+/// newlines are escaped. The cause is static words, a mode or an owner's id, and never a byte of a file.
 fn refused(refusal: Refusal, cause: impl std::fmt::Display, path: &Path) -> Refusal {
     let path = path.display().to_string().replace('\n', "\\n");
     bounded_line(format_args!("{}: {cause}: {path}", refusal.1));
@@ -3216,6 +3216,15 @@ mod tests {
             (Duration::from_secs(1)..Duration::from_secs(2)).contains(&took),
             "{took:?}"
         );
+    }
+
+    /// The look names the owner of the entry and not the user who looks.
+    #[test]
+    fn a_look_reads_the_owner_of_the_entry() {
+        use std::os::unix::fs::MetadataExt as _;
+        let owner = std::fs::metadata("/usr").expect("a system directory").uid();
+        let read = stands_at(Path::new("/usr"));
+        assert!(read.contains(&format!("user id {owner} ")), "{read}");
     }
 
     /// A generation's recorded inputs lock must be the launcher's own; a debug launcher also admits the marker of a

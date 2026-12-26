@@ -55,15 +55,14 @@ There are only two `state: LifecycleState::Wedged` constructions in the file
   `inspect_daemon_process` (`:97-103`) while `"unsupported_state_schema"` yields
   `align_versions` (`:92`). Twelve causes therefore share one remediation.
 - **A probe error collapses to the same result.** When `probe()` itself fails,
-  `probed`, whose result `cmd_probe` returns, takes `eidnara-host.rs:1149-1152`
-  and calls `instance_failure` (`:865-885`). Two of
-  its arms - `InstanceError::Insecure` and `InstanceError::NamespaceDrift` at
-  `eidnara-host.rs:878-880` - return exactly `("wedged", "wedged")`, the same
+  `probed` (`crates/daemon/src/bin/eidnara-host.rs#probed`), whose result `cmd_probe` returns,
+  calls `instance_failure` (`crates/daemon/src/bin/eidnara-host.rs#instance_failure`). One of
+  its arms, of `InstanceError::Insecure` and `InstanceError::NamespaceDrift`, returns exactly `("wedged", "wedged")`, the same
   words as the twelve collapsed classifier reasons. Confirmed.
   - **Refinement:** the catalog describes this as "erasing the distinction
     between fence incoherence and an I/O failure." An I/O failure is in fact
     distinguishable: `InstanceError::Io` maps to `("wedged", "internal_error")`
-    at `eidnara-host.rs:881-883`. The indistinguishable pair is
+    there. The indistinguishable pair is
     `Insecure`/`NamespaceDrift` against the twelve collapsed reasons, not `Io`.
 - The crate has no second channel. `crates/host-runtime/Cargo.toml` lists no `tracing`,
   `log`, or `env_logger` dependency, so the crate cannot emit these strings to a
@@ -73,13 +72,12 @@ There are only two `state: LifecycleState::Wedged` constructions in the file
   the error's own text or, for a refused root, the type, the owner and the mode it read there,
   best effort: a standard error that nobody reads loses the line. A probe that
   fails with `Insecure` for the data root itself, or for a directory on the way
-  to it, answers `("unavailable", "data_dir_insecure")` (`eidnara-host.rs:875`)
-  and names its directory there, and `("wedged", "wedged")`
-  (`eidnara-host.rs:878-880`) stands in the result line for an `Insecure` only of
+  to it, answers `("unavailable", "data_dir_insecure")`
+  and names its directory there, and `("wedged", "wedged")` stands in the result line for an `Insecure` only of
   what lies beneath the root, and for `NamespaceDrift`, whose text reaches
   standard error from the two checks that pass it to `instance_failure`
-  (`eidnara-host.rs:851-855`) and from neither check of the start phase
-  (`eidnara-host.rs:1296`, `eidnara-host.rs:1383`). A classifier wedge writes
+  (`crates/daemon/src/bin/eidnara-host.rs#unverified`) and from neither check of the start phase
+  (`crates/daemon/src/bin/eidnara-host.rs#start_phase`). A classifier wedge writes
   nothing there, and its twelve reasons still reach no output.
   `a_refused_data_root_is_named_on_stderr_beside_its_closed_words`
   (`crates/daemon/tests/lifecycle_cli.rs`) runs `status` on a root that is a
@@ -147,14 +145,13 @@ classifier wedge.
 
 ### Q: Does a probe error also collapse to the same output?
 
-- Sources examined: `cmd_probe` and `probed` `eidnara-host.rs:1140-1158`;
-  `instance_failure` `eidnara-host.rs:865-885`;
-  `remediation_for` `eidnara-host.rs:155-195`; the dependency list of
+- Sources examined: `crates/daemon/src/bin/eidnara-host.rs#cmd_probe` and
+  `crates/daemon/src/bin/eidnara-host.rs#probed`;
+  `crates/daemon/src/bin/eidnara-host.rs#instance_failure`;
+  `crates/daemon/src/bin/eidnara-host.rs#remediation_for`; the dependency list of
   `crates/host-runtime/Cargo.toml`.
-- Findings: confirmed for two arms - `Insecure` and `NamespaceDrift` at
-  `eidnara-host.rs:878-880` both emit `("wedged", "wedged")`, identical to a
-  collapsed classifier wedge. `Io` is distinguishable as `"internal_error"` at
-  `eidnara-host.rs:881-883`,
+- Findings: confirmed for two errors - `Insecure` and `NamespaceDrift` both emit `("wedged", "wedged")`, identical to a
+  collapsed classifier wedge. `Io` is distinguishable as `"internal_error"`,
   so the catalog's framing of the erased pair needs the refinement noted above.
   No `tracing` or `log` dependency exists in the crate, so the crate has no
   second channel; the host command names the path of an `Insecure` error on

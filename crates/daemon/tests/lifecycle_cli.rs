@@ -3952,18 +3952,10 @@ fn a_data_root_the_rule_refuses_is_told_from_what_lies_beneath_it() {
     let left = std::fs::read_dir(&shared).expect("data root").count();
     assert_eq!(left, 0, "a refused data root was written to");
 
-    // The look reads a link itself, whose mode is always 0777, and another owner's directory as that owner's.
+    // The look reads a link itself, whose mode is always 0777.
     let link = root.path().join("link");
     std::os::unix::fs::symlink(&link, &link).expect("a link that leads nowhere");
     assert_insecure_root(&run(&link, &["status"]), "status", &link);
-    let user = rustix::process::geteuid();
-    if !user.is_root() {
-        let system = Path::new("/usr");
-        let refused = run(system, &["status"]);
-        assert_eq!(refused.json()["reason"], "data_dir_insecure");
-        let cause = cause_of(&refused, system);
-        assert!(!cause.contains(&user.as_raw().to_string()), "{cause}");
-    }
 
     let beneath = root.path().join("beneath");
     let lifecycle = beneath.join("eidnara").join("lifecycle");
@@ -4553,6 +4545,7 @@ fn a_named_demand_reads_the_running_manifest_and_the_next_launch_refuses_a_chang
 
     let zeros = "0".repeat(64);
     let another = ["start", "--payload-manifest-digest", &zeros];
+    janitor.active = true;
     let stopped = run(&data, &another);
     assert_result(
         &stopped.json(),
@@ -4561,6 +4554,7 @@ fn a_named_demand_reads_the_running_manifest_and_the_next_launch_refuses_a_chang
         "stopped",
         "native_payload_invalid",
     );
+    janitor.active = false;
 
     // The retained launch of the intact generation starts without `--payload-dir`.
     let retained = run(&data, &named);

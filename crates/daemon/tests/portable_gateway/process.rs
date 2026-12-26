@@ -1844,7 +1844,8 @@ async fn the_seeding_gate_takes_only_the_marker_of_the_daemons_own_data_root() {
 }
 
 /// No line says that no daemon runs beside one that does: under a daemon whose connection file others may read, cannot
-/// be looked at or is gone, the statement is refused with the word alone. A killed daemon leaves its connection file, and the statement is `daemon_unreachable`.
+/// be looked at or is gone, the statement is refused with the word alone. A killed daemon leaves its connection file, and
+/// the statement is `daemon_unreachable`.
 #[tokio::test]
 async fn a_statement_refused_beside_a_connection_file_does_not_say_that_no_daemon_runs() {
     let mut daemon = Daemon::start().await;

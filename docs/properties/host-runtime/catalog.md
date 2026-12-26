@@ -1170,7 +1170,7 @@ sole production consumer forwards one and collapses the rest to a bare "wedged".
 Two probe *errors*, `InstanceError::NamespaceDrift` and `InstanceError::Insecure`
 for what lies beneath the data root, also render as "wedged" in the result, erasing there the distinction between fence
 incoherence and those failures; `InstanceError::Io` is distinguishable, rendering as
-`internal_error` (evidence, `eidnara-host.rs:923-925`). Verified: the crate has no tracing or log
+`internal_error` (evidence, `crates/daemon/src/bin/eidnara-host.rs#instance_failure`). Verified: the crate has no tracing or log
 dependency, so there is no second channel for the classifier's reasons. The host command
 names the path of an `Insecure` error on standard error, best effort, where a classifier
 wedge writes nothing.
