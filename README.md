@@ -95,7 +95,8 @@ sessions, and a long session keeps working inside its context window.
   then the oldest leave the request, the one of your first task among them. They stay in the store, and the
   agent can look them up with `eidnara_search`. The history says which messages those are. Beside a message of yours
   that shares words with one of the newest 100, Eidnara can put up to three short pieces of them.
-  Repeat in a message what must still hold.
+  Repeat in a message what must still hold. A summary can be wrong, and you cannot change one: say in a message what is
+  right. The agent is told that the later statement holds, beside the history and in the tool's answer.
   Where the next request would pass the model's limit while a summary is being made, it waits for that summary, for 90
   seconds at most. A notice says so, and Escape ends the wait. A return to a long branch can bring that wait too, since
   an edit takes away the summaries of what stood behind it.
