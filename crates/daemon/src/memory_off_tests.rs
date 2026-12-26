@@ -147,6 +147,13 @@ fn native_turns(harness: &str, turns: &[(&str, &str, &str)], member: Option<bool
     request
 }
 
+/// Marks the project's read report, which a served read clears, and tells whether one came since the last mark.
+fn read_since_mark(handler: &Handler, project: &crate::kernel_routes::ProjectBinding) -> bool {
+    let marked = Observed::Withheld("no read behind this one".to_owned());
+    let reads = handler.kernel.memory_read_report();
+    reads.observe(project, marked).is_some()
+}
+
 /// On a route whose memory is on, a second pass renders behind one that composed the project's memory and recorded it.
 /// With `memory_enabled` as `false` it composes no memory, reads no store, hands nothing to source capture or to the
 /// capture queue, and leaves the use-outcome record as it was. With `true` or no member it does each of these, which
@@ -185,12 +192,7 @@ async fn a_pass_that_carries_memory_off_composes_reads_and_hands_off_nothing() {
                 let status = store.memory_capture_status(&capture_key(&project)).unwrap();
                 status.pending
             };
-            // Marks the project's read report, which a served read clears, and tells whether one came since the last mark.
-            let take_read = || {
-                let marked = Observed::Withheld("no read behind this one".to_owned());
-                let reads = handler.kernel.memory_read_report();
-                reads.observe(&memory_project, marked).is_some()
-            };
+            let take_read = || read_since_mark(&handler, &memory_project);
 
             let first = pass(&handler, native_turns(harness, &turns[..1], None)).await;
             assert!(first.to_string().contains("Rule a."), "{case}: {first}");
@@ -220,6 +222,35 @@ async fn a_pass_that_carries_memory_off_composes_reads_and_hands_off_nothing() {
             answers[0], answers[1],
             "{harness}: no member reads as `true`"
         );
+    }
+}
+
+/// On a route whose memory is off a pass takes no read of the store, with no member and with `memory_enabled` as
+/// `true` alike. `a_pass_that_carries_memory_off_composes_reads_and_hands_off_nothing` sees that read on a route whose
+/// memory is on.
+#[tokio::test]
+async fn a_pass_on_a_route_whose_memory_is_off_reads_no_store_whatever_it_carries() {
+    let producer = Arc::new(ProducerState::default());
+    let (handler, _store, _dir, project) =
+        handler_with_store_and_kernel(producer, default_test_config()).await;
+    let mut bound = binding_with_harness(project.to_str().unwrap(), "pi", "ses");
+    bound.config.memory_enabled = false;
+    let memory_project = bound.kernel_project.clone();
+    handler.bind_route(test_route(7), bound);
+    seed_memories(
+        &handler.kernel.kernel_store().unwrap(),
+        &project,
+        &[("mem-a", "Rule a.")],
+    );
+    read_since_mark(&handler, &memory_project);
+    for (turns, member) in [(1, None), (2, Some(true))] {
+        let window = [
+            ("a1b2c3d1", "user", "Run the suite."),
+            ("a1b2c3d2", "assistant", "The suite passes."),
+        ];
+        let answer = pass(&handler, native_turns("pi", &window[..turns], member)).await;
+        assert_eq!(answer["action"], "HARD", "{member:?}: {answer}");
+        assert!(!read_since_mark(&handler, &memory_project), "{member:?}");
     }
 }
 
