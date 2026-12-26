@@ -1527,8 +1527,8 @@ fn keeps_its_members(before: &Value, after: &Value) -> bool {
     }
 }
 
-/// The mark takes a value of 12 letters and digits with the quotes around it, and no word beside it
-/// but where it takes the whole string, as other rules do behind a name that is a secret's.
+/// The mark takes a value of 12 letters and digits, with the quotes around it or the one ahead of
+/// it, or as other rules do behind the name of a secret, the whole string that holds the value.
 fn is_kept_around_a_mark(before: &str, after: &str) -> bool {
     let around = after
         .split_once("<REDACTED:")
@@ -1537,11 +1537,13 @@ fn is_kept_around_a_mark(before: &str, after: &str) -> bool {
         around.and_then(|(ahead, behind)| before.strip_prefix(ahead)?.strip_suffix(behind));
     before == after
         || replaced.is_some_and(|text| {
-            let words: Vec<&str> = text
-                .split(|character: char| !character.is_ascii_alphanumeric())
-                .filter(|word| !word.is_empty())
-                .collect();
-            words.iter().any(|word| word.len() == 12) && (words.len() == 1 || text == before)
+            let mut words = text.split(|character: char| !character.is_ascii_alphanumeric());
+            let Some(value) = words.find(|word| word.len() == 12) else {
+                return false;
+            };
+            let (open, close) = text.split_once(value).unwrap();
+            text == before
+                || (matches!(open, "" | "\"" | "'") && (close.is_empty() || close == open))
         })
 }
 
@@ -1693,7 +1695,8 @@ fn members(planted: &str, second: &str) -> Vec<Member> {
                 value: scalar.to_owned(),
                 sentence: Some(replaced),
             }));
-            // Split over the member, the sentence keeps a value that two quotes part from its name.
+            // Split over the member, two quotes part the value from its name: the field form leaves
+            // it, and another rule may take the whole string.
             if let Some(value) = sentence.strip_prefix("password: ") {
                 members.push(Member {
                     name: Some("password: ".to_owned()),

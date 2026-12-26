@@ -861,6 +861,9 @@ fn a_fields_word_that_more_text_follows_is_a_value_where_its_text_holds_a_mixed_
         ("token: {}'s more", "{}"),
         ("token: Z-{}!\"[0] more", "Z-{}!"),
         ("token: a\"{}'d more", "a\"{}"),
+        ("token: \"{} more", "\"{}"),
+        ("token: a''{} more", "a''{}"),
+        ("{\"a\":\"token: {}\",\"b\":\"{}\"} more", "{}"),
         ("{\"token: {}\":1 }", "{}"),
         (r#"{\\\"a\\\":\\\"token: {}\\\" }"#, "{}"),
     ] {
@@ -891,7 +894,7 @@ fn a_fields_word_that_more_text_follows_is_a_value_where_its_text_holds_a_mixed_
         "[\"'token: '\",1,\"{} it's\"] more",
         r#"[\\\"'token: '\\\",\\\"{}\\\",\\\"it's\\\"] more"#,
         "{\"a\":\"'token: '\",\"b\":\"{}\",\"c\":\"it's\"} more",
-        "token: {-}\",\"b\":\"{}\" more",
+        "{'a':'token: {-}','b':'{}','c': 1} more",
         r#"{\\\"token: \\\":\\\"{} more\\\"}"#,
         "token: {}, more",
         "token: `{}` more",

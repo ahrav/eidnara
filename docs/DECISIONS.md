@@ -960,7 +960,8 @@ repository, on the evaluation host.
   can stay. Digits in a list stay, as in `passcode: [314159, 271828]`. So does a value behind `pwd` alone. In a sentence
   and with no quotes around it a value stays too, but for two kinds: 4 digits or more, which stay behind `_pwd` alone,
   and a word that holds a run of 12 or more letters, digits, `_`, `+`, `/` and `=` with both cases and a digit in it and
-  has no comma, semicolon or closing bracket behind it. So does the value of such a key in
+  has no comma, semicolon or closing bracket behind it. Of such a word the part behind the first quote after that run
+  stays, and with two double quotes ahead of the run the word stays whole. So does the value of such a key in
   a JSON object that is stored as an object, whose keys `context-core` judges
   by its own words. A literal in code that a user pastes is masked, such as `passphrase: 'top secret'` in a sample.
 - Evidence: `a_passphrase_a_passcode_and_a_pwd_are_redacted` in

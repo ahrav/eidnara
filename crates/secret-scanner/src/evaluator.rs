@@ -2399,11 +2399,11 @@ fn ends_its_line(reader: &mut WordReader<'_>) -> Result<bool, Abort> {
 }
 
 /// Where the value of a field's `word` ends when more text follows the word on its line, or `None`
-/// where the word is left: its text holds no mixed run, or it is a quoted section that holds a
-/// quote of the other kind, or two double quotes stand ahead of the run. An apostrophe behind the
-/// name opens a section that runs over the end of a serialized string to the next apostrophe, and
-/// two double quotes can close one string and open the next. Each byte is read a bounded number of
-/// times, and `read_word` has charged it.
+/// where the word is left: its text holds no mixed run, or it begins with a quoted section that
+/// holds a quote of the other kind, or with no section and has two double quotes ahead of the run.
+/// An apostrophe behind the name opens a section that runs over the end of a serialized string to
+/// the next apostrophe, and two double quotes can close one string and open the next. Each byte is
+/// read a bounded number of times, and `read_word` has charged it.
 fn mid_line_value_end(word: &[u8]) -> Option<usize> {
     let ValueText { text, quote, .. } = value_text(word);
     mixed_run_start(text)?;
