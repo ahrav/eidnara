@@ -30,7 +30,7 @@ function textOf(result: ExecuteResult): string {
 }
 
 describe("createEidnaraSearchTool", () => {
-    it("describes the memory-only tool and exposes only the memory source", () => {
+    it("describes the tool and exposes the memory and the summaries of the session as its sources", () => {
         const { tool } = harness();
         expect(tool.description).toBe(EIDNARA_SEARCH_DESCRIPTION);
         const sources = (
@@ -38,7 +38,7 @@ describe("createEidnaraSearchTool", () => {
                 properties: { sources: { items: { anyOf: Array<{ const: string }> } } };
             }
         ).properties.sources.items.anyOf.map((literal) => literal.const);
-        expect(sources).toEqual(["memory"]);
+        expect(sources).toEqual(["memory", "session"]);
     });
 
     it("rejects oversized queries and ID lists before any work", async () => {
@@ -162,7 +162,7 @@ describe("createEidnaraSearchTool", () => {
         const result = await tool.execute({ query: "appear", sources: ["message"] });
         expect(result.isError).toBe(true);
         expect(textOf(result)).toContain('Error: unknown source: "message"');
-        expect(textOf(result)).toContain("Supported sources: memory.");
+        expect(textOf(result)).toContain("Supported sources: memory, session.");
         expect(tool.transport.calls).toHaveLength(0);
     });
 
