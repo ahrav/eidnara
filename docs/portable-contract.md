@@ -1161,9 +1161,11 @@ Release 1 pins one build of this product. That build's gateway serves:
 - A start of the daemon reads the whole kernel database once, to check its structure, before the store is ready. Until
   then a Bind is bound, and each Find and Read that reads the store answers `unavailable`. The time grows with the
   size of the database, and where its file is not in the machine's memory, as after a reboot, it can be minutes.
-- A daemon whose store did not open when it started answers `unavailable` to each Find and Read that reads the store,
-  until it is started again; while it waits on a lease of the store that another process holds, it answers the same
-  and may still open the store. Bind still binds such a daemon, and a request that reads no record, such as a Find
+- A daemon whose store is not open answers `unavailable` to each Find and Read that reads the store. While it waits
+  on a lease of the store that another process holds, or tries again an open that failed for a cause that may pass,
+  it may still open the store; once it no longer tries, it answers so until it is started again. It tries each of its
+  two stores, one after the other, for about 60 seconds from the first attempt at that store, and an attempt that has
+  begun by then may still open it. Bind still binds such a daemon, and a request that reads no record, such as a Find
   with no term, does not show the failure. An operator sees a store that did not open today as a line of the
   daemon's log that says the store's open failed.
 - Its memory is the daemon's: a workspace mapped to an existing project reaches the memory of the project that

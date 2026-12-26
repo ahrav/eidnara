@@ -522,8 +522,8 @@ fn a_start_behind_a_held_kernel_lease_opens_the_store_whether_or_not_the_log_tak
     );
 }
 
-/// The line of a daemon whose kernel store did not open.
-const FAILED: [&str; 1] = ["daemon: kernel store open failed after "];
+/// The line of a daemon that tries its kernel store's open again.
+const ATTEMPTED: [&str; 1] = ["daemon: kernel store open attempt failed: "];
 
 /// A start whose kernel store refuses every write, as on a full volume, with the log taking its writes or refusing
 /// them too. A log that takes them is outside the trace, whose fault holds for each of its files.
@@ -537,37 +537,76 @@ fn start_on_a_kernel_store_that_refuses_writes(refuse_log: bool) -> Arm {
     }
     let trace = Trace::start(&mut host, &paths, true);
     if refuse_log {
-        trace.meets(&FAILED);
+        trace.meets(&ATTEMPTED);
     } else {
         // The daemon hands the line to a thread that writes it, so the log is read until the line stands in it.
-        let named = format!(": {:?}", host.kernel().join("kernel.sqlite"));
         let deadline = Instant::now() + Duration::from_secs(30);
         loop {
             let log = std::fs::read_to_string(host.log()).expect("the log");
-            if (log.lines()).any(|line| line.starts_with(FAILED[0]) && line.ends_with(&named)) {
+            if log.lines().any(|line| line.starts_with(ATTEMPTED[0])) {
                 break;
             }
             assert!(
                 Instant::now() < deadline,
-                "no line of a failed open ends in {named}: {log}"
+                "no line of an open that is tried again: {log}"
             );
             std::thread::sleep(Duration::from_millis(250));
         }
     }
-    let settled = "unavailable/store_unavailable";
+    let tried = "unavailable/store_starting";
+    store_and_find(host, trace, tried, Duration::from_secs(15))
+}
+
+/// A daemon whose store refuses writes when it starts tries the open again, reads `store_starting` meanwhile, and
+/// serves the Find once the volume has space.
+#[test]
+fn a_store_that_refuses_writes_for_a_while_opens_once_they_land_whether_or_not_the_log_takes_the_line()
+ {
+    hold(
+        start_on_a_kernel_store_that_refuses_writes,
+        &[
+            "unavailable/store_starting",
+            "unavailable, 0 results",
+            "open",
+            "complete, 1 results",
+        ],
+        &ATTEMPTED,
+    );
+}
+
+/// The line of a daemon whose kernel store did not open.
+const FAILED: [&str; 1] = ["daemon: kernel store open failed after "];
+
+/// A start whose kernel store's file is no database, which no later attempt opens.
+fn start_on_a_kernel_store_that_is_no_database(refuse_log: bool) -> Arm {
+    let mut host = seeded_and_stopped();
+    let store = host.kernel().join("kernel.sqlite");
+    std::fs::write(&store, [0x5a; 8192]).expect("the store's file");
+    let log = host.log();
+    let trace = Trace::start(&mut host, &[log], refuse_log);
+    trace.meets(&FAILED);
+    if !refuse_log {
+        let log = std::fs::read_to_string(host.log()).expect("the log");
+        let named = format!(": {store:?}");
+        assert!(
+            (log.lines()).any(|line| line.starts_with(FAILED[0]) && line.contains(&named)),
+            "no line of a failed open names {store:?}: {log}"
+        );
+    }
+    let settled = "unavailable/store_unsupported";
     store_and_find(host, trace, settled, Duration::from_secs(15))
 }
 
-/// A daemon whose store did not open when it started reads `store_unavailable` until it is started again, and never
+/// A daemon whose store did not open when it started reads `unavailable` until it is started again, and never
 /// `store_starting`, the word of a store that is still opening.
 #[test]
 fn a_store_that_did_not_open_reads_unavailable_whether_or_not_the_log_takes_the_line() {
     hold(
-        start_on_a_kernel_store_that_refuses_writes,
+        start_on_a_kernel_store_that_is_no_database,
         &[
-            "unavailable/store_unavailable",
+            "unavailable/store_unsupported",
             "unavailable, 0 results",
-            "unavailable/store_unavailable",
+            "unavailable/store_unsupported",
             "unavailable, 0 results",
         ],
         &FAILED,

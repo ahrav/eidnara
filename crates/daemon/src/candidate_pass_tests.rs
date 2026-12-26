@@ -2582,7 +2582,11 @@ async fn review_candidates_answers_the_store_and_kernel_states_before_any_page()
     starting.kernel.set_expected(true);
     starting
         .kernel
-        .open(blocked, StoreOpenPolicy::default(), starting.cancel.clone())
+        .open(
+            blocked,
+            short_store_open_policy(Duration::from_millis(60)),
+            starting.cancel.clone(),
+        )
         .await;
     let answer = route_call(
         &starting,
