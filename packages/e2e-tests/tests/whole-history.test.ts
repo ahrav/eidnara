@@ -361,8 +361,28 @@ async function openCodeTalk(
             gone = branch.slice(0, -keep);
             branch = branch.slice(-keep);
         },
-        /** One request over the conversation as it stands. */
-        async ask(): Promise<void> {
+        /**
+         * Goes on until a summary is under way, and holds that one until `release`. Each request from here to there is made
+         * over a run that reads the branch as it stood.
+         */
+        async holdsRun(): Promise<() => Promise<void>> {
+            const { blocked } = await stack.backendCounters();
+            await stack.blockNextBackendCall();
+            for (let tries = 0; tries < 15; tries += 1) {
+                this.write(80);
+                await this.ask(true);
+                for (const end = Date.now() + 1_000; Date.now() < end; await Bun.sleep(10))
+                    if ((await stack.backendCounters()).blocked > blocked)
+                        return async () => {
+                            // The daemon can have ended the run by itself.
+                            await stack.releaseBlockedBackendCall();
+                            await settled(stack);
+                        };
+            }
+            throw new Error("no run began");
+        },
+        /** One request over the conversation as it stands. It waits for the run behind it, unless that one is held. */
+        async ask(isHeld = false): Promise<void> {
             const own = summary === undefined ? [] : compaction(summary);
             const output = { messages: [...own, ...branch.map(message)] as unknown[] };
             await transform.run(session, output);
@@ -379,7 +399,7 @@ async function openCodeTalk(
             );
             const raw = new Set(talk.filter(({ id }) => id && served.has(id)).map(({ n }) => n));
             const request = { texts: output.messages.map(textOf), raw };
-            await settled(stack);
+            if (!isHeld) await settled(stack);
             seen.add(this.length(), talk, request, await storedSegments(stack, identity));
         },
         assertRunIsDue: () => assertRunIsDue(stack, identity, branch.length),
@@ -1032,6 +1052,50 @@ describe.skipIf(!active)("the whole history of a long conversation", () => {
             }
         }, 900_000);
     }
+
+    // Every other walk waits for each run. A user does not: they edit or go back while a summary is under way.
+    for (const { name, from } of [
+        { name: "edits an early prompt while a summary is under way", from: "first" },
+        {
+            name: "goes back to the first branch while a summary of the second is under way",
+            from: "last",
+        },
+    ])
+        it(`is told in the array of a user who ${name}`, async () => {
+            const session = `oc-held-${from}`;
+            const { root, stack } = await start(session);
+            const talk = await openCodeTalk(stack, session, join(root, session), "plain", {
+                isFull: true,
+            });
+            try {
+                talk.write(LONG + 1);
+                for (let request = 0; request < 3; request += 1) await talk.goOn();
+                const tip = talk.tip();
+                const edit = async (isHeld: boolean): Promise<void> => {
+                    talk.undoTo(20);
+                    talk.write(2);
+                    await talk.ask(isHeld);
+                };
+                if (from === "last") await edit(false);
+                const release = await talk.holdsRun();
+                if (from === "first") await edit(true);
+                else await talk.goTo(tip);
+                for (let request = 0; request < 2; request += 1) {
+                    talk.write(2);
+                    await talk.ask(true);
+                }
+                // What the run says now is of a branch that nobody is on.
+                await release();
+                for (let request = 0; request < 4; request += 1) await talk.goOn();
+                if (from === "first") await talk.goTo(tip);
+                await talk.foldsHere();
+                for (let request = 0; request < 2; request += 1) await talk.goOn();
+                expectWholeBehindMoves(talk.seen, 14);
+            } finally {
+                talk.close();
+                await stack.stop();
+            }
+        }, 600_000);
 
     it("is told while OpenCode takes the compaction over and gives it back", async () => {
         const session = "oc-authority";
