@@ -5728,7 +5728,7 @@ impl HandlerCore {
         if phase == HistorySummarizerPhase::Idle {
             return Some("recovered");
         }
-        // A reserved firing whose last recovery pass decided nothing armed a backoff; recovery runs on every transform pass, so the backoff is what keeps a stalled reservation from being reconciled once per request.
+        // A reserved firing whose last recovery pass decided nothing armed a backoff; recovery runs on every transform pass, so the backoff is what keeps a stalled reservation from being reconciled once per request. The pass's `now` is older than the load, so it does not judge the backoff.
         if phase == HistorySummarizerPhase::Publishing
             && loaded.meta.history_summarizer.holds_reservation()
             && active_backoff_until(&loaded.meta.history_summarizer, now_ms()).is_some()
@@ -6610,6 +6610,7 @@ impl HandlerCore {
                 ));
             }
         }
+        // The round's `now` is older than the load.
         let loaded_at = now_ms();
         if !allow_unknown_module_retry
             && let Some(until) = active_backoff_until(&loaded.meta.history_summarizer, loaded_at)

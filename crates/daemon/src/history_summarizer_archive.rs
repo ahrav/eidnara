@@ -211,6 +211,7 @@ pub enum ArchiveCause {
     IdleBackoff,
 }
 
+/// Why a window at the cap is archived: the run in flight is past its budget, or a cooldown still runs. Read `now_ms` after loading `summarizer`, as the cooldown's read asks.
 pub fn archive_cause(
     summarizer: &HistorySummarizerDurableState,
     now_ms: i64,
@@ -235,6 +236,7 @@ pub struct Archived {
     pub cause: ArchiveCause,
 }
 
+/// Archives the older span of a window at the cap where [`archive_cause`] names a cause. Read `now_ms` after loading `loaded`: the one value judges the cooldown and the run's budget, dates the archive's rows, and settles the reservation of a run it ends.
 pub fn archive_window(
     store: &MemoryStore,
     loaded: &LoadedState,

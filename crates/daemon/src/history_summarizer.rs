@@ -51,10 +51,12 @@ use host_runtime::model_execution::subprocess::canonical_provider;
 /// `HISTORY_SUMMARIZER_FAILURE_BACKOFF_MS` sets a 60-second cooldown after an abandoned history_summarizer firing.
 pub const HISTORY_SUMMARIZER_FAILURE_BACKOFF_MS: i64 = 60_000;
 
-/// The longest cooldown the daemon stores: one hour, the host's cap of a provider's retry delay.
+/// The longest cooldown that the daemon computes and that a read honors: one hour, the host's cap of a provider's retry delay.
 const MAX_BACKOFF_MS: i64 = 3_600_000;
 
-/// The end of the session's cooldown while it runs. The stored end is a reading of the wall clock, so one further ahead than [`MAX_BACKOFF_MS`] was stamped by a clock that has been set back since, and holds nothing. `now_ms` is read behind the state: a clock read ahead of the write would take an honest hour for more.
+/// The stored end of the session's cooldown, where it is later than `now_ms` by at most [`MAX_BACKOFF_MS`]. An end further from it reads as over, whether the clock was set back after the stamp or a longer end was stored. The read clears nothing, so an end that is still stored holds again once the clock comes within the hour of it.
+///
+/// Every comparison of the stored end with a clock goes through here: a plain `now < end` holds a session for as long as a fast clock was ahead. Read `now_ms` after loading the state. A reading from before the load can stand more than an hour from an honest hour that was stored in between, and reads it as over.
 pub(crate) fn active_backoff_until(
     summarizer: &HistorySummarizerDurableState,
     now_ms: i64,
