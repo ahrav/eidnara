@@ -40,17 +40,18 @@ const SECOND: &str = "second-session";
 /// Whether this process is the parent of the test `name`: it then runs the test in a child whose user tier names
 /// the summarizer chain, and fails with the child's output where the child fails.
 fn ran_in_a_child(name: &str) -> bool {
+    ran_in_a_child_under(name, json!({"history_summarizer": {"model": MODEL}}))
+}
+
+/// [`ran_in_a_child`] for a child whose user tier holds `settings`.
+fn ran_in_a_child_under(name: &str, settings: Value) -> bool {
     if std::env::var_os(CHILD).is_some() {
         return false;
     }
     let config_home = tempfile::tempdir().unwrap();
     let config_dir = config_home.path().join("eidnara");
     std::fs::create_dir(&config_dir).unwrap();
-    std::fs::write(
-        config_dir.join("eidnara.jsonc"),
-        format!(r#"{{ "history_summarizer": {{ "model": "{MODEL}" }} }}"#),
-    )
-    .unwrap();
+    std::fs::write(config_dir.join("eidnara.jsonc"), settings.to_string()).unwrap();
     let output = std::process::Command::new(std::env::current_exe().unwrap())
         .args(["--exact", name, "--nocapture"])
         .env("XDG_CONFIG_HOME", config_home.path())
@@ -819,6 +820,106 @@ async fn a_failure_line_of_a_dropped_value_joins_no_memory() {
     daemon.shutdown().await;
     assert_eq!(
         (old, word, later),
+        (0, 1, 1),
+        "the corrected value is stored {old} times beside the correction"
+    );
+}
+
+/// Takes the work of `session` until its queue is drained. A reading of one message, of its statements or of its
+/// changes, is answered with what `read` gives for its prompt, and an extraction with the memories that `extract`
+/// gives for a message's text and the id of the first offered memory.
+async fn drain_on(
+    daemon: &KernelDaemon,
+    (route, session): (RouteHandle, &str),
+    read: impl Fn(&Value) -> Value,
+    extract: impl Fn(&str, &Value) -> Value,
+) {
+    for _ in 0..8 {
+        let call = json!({"method": "memory.capture.next", "session_id": session, "model": MODEL});
+        let work = daemon.call_on(route, call).await;
+        if work["state"] != "work" {
+            return;
+        }
+        let prompt: Value = serde_json::from_str(work["prompt"].as_str().unwrap()).unwrap();
+        let output = if prompt.get("message").is_some() {
+            read(&prompt)
+        } else {
+            {
+                let offered = &prompt["existing_memories"][0]["id"];
+                let decisions: Vec<Value> = (prompt["messages"].as_array().unwrap().iter())
+                    .map(|message| {
+                        let memories = extract(message["text"].as_str().unwrap(), offered);
+                        json!({"message_id": message["id"], "memories": memories})
+                    })
+                    .collect();
+                json!({"version": 1, "decisions": decisions})
+            }
+        };
+        let settled = daemon
+            .call_on(
+                route,
+                json!({"method": "memory.capture.submit", "session_id": session, "lease": work["lease"],
+                    "model": work["model"], "output": output.to_string()}),
+            )
+            .await;
+        assert_eq!(settled["state"], "processed", "{settled}");
+    }
+    panic!("the queue of {session} did not drain");
+}
+
+/// The first message waits in Pi while its correction is typed and extracted in OpenCode. The late answer for the
+/// first message names the correction as the statement that its first sentence replaces, and a statement reading
+/// names that sentence as the lead of the second. The proposal is dropped, and the lead with it: a build that
+/// keeps a lead ahead of the drop delivers the corrected value in front of the second sentence.
+#[tokio::test]
+async fn a_lead_of_a_dropped_value_is_not_kept() {
+    let settings = json!({
+        "history_summarizer": {"model": MODEL},
+        "memory": {"statement_reading": {"enabled": true}},
+    });
+    if ran_in_a_child_under("a_lead_of_a_dropped_value_is_not_kept", settings) {
+        return;
+    }
+    const STATED: &str = "The staging port is 4321.";
+    const BESIDE: &str = "Nginx restarts nightly.";
+    const LATER: &str = "The staging port is 5000.";
+    let whole = |text: &str| json!({"category": "PROJECT_RULES", "content": text, "quote": text, "speaker": "user"});
+    let daemon = start().await;
+    let first = format!("{STATED} {BESIDE}");
+    offer_on(&daemon, PI_SESSION, ("typed-1", "user", &first)).await;
+    let opencode = bind_opencode(&daemon).await;
+    offer_on(&daemon, (opencode, SECOND), ("typed-2", "user", LATER)).await;
+    drain_on(
+        &daemon,
+        (opencode, SECOND),
+        |_| json!({"statements": []}),
+        |text, _| json!([whole(text)]),
+    )
+    .await;
+    assert_eq!(stored_of(&daemon, LATER).await, 1);
+
+    drain_on(
+        &daemon,
+        PI_SESSION,
+        |_| {
+            json!({"statements": [{"quote": BESIDE, "lead": STATED, "holds": "lasting",
+                "speaker": "user", "category": "PROJECT_RULES"}]})
+        },
+        |_, later| {
+            let mut stated = whole(STATED);
+            stated["replaces"] = later.clone();
+            json!([stated])
+        },
+    )
+    .await;
+    let (old, beside, later) = (
+        stored_of(&daemon, STATED).await,
+        stored_of(&daemon, BESIDE).await,
+        stored_of(&daemon, LATER).await,
+    );
+    daemon.shutdown().await;
+    assert_eq!(
+        (old, beside, later),
         (0, 1, 1),
         "the corrected value is stored {old} times beside the correction"
     );
