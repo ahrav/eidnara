@@ -1103,3 +1103,122 @@ async fn a_reading_that_is_answered_behind_stops_of_the_daemon() {
         run.steps
     );
 }
+
+/// The user tier with the statement reading and the change reading on.
+const CHANGE_TIER: &str = r#"{ "history_summarizer": { "model": "test/model" }, "memory": { "statement_reading": { "enabled": true, "changes": true } } }"#;
+
+/// A statement of the user that is stored through its reading, then a typed message that changes
+/// it. The model answers each statement reading with the message's standing sentence, each
+/// change reading with that sentence as a sure replacement of the delivered statement, and each
+/// extraction with no memory. The first `given_back` issues of the second message's change
+/// reading are given back with the word `code`. Returns the steps of the second message and how
+/// many visible memories hold the first statement's branch and how many the second's.
+async fn change_run(given_back: u64, code: &str) -> (Vec<String>, usize, usize) {
+    let first = format!(
+        "We always tag releases of {} from the main branch.",
+        token(900)
+    );
+    let second = format!(
+        "From now on we tag releases of {} from the stable branch.",
+        token(900)
+    );
+    let root = tempfile::tempdir().expect("fixture state root");
+    let harness = Harness::start_under(root.path(), "change-reading", CHANGE_TIER).await;
+    let mut steps = Vec::new();
+    let mut returned = 0;
+    for (id, said) in [("typed-1", &first), ("typed-2", &second)] {
+        let mut offer = harness.body("memory.capture");
+        offer["messages"] = json!([{"id": id, "role": "user", "text": format!("Please fix the retry test in the scheduler. {said}")}]);
+        harness.call(offer).await.expect("the offer is answered");
+        for _ in 0..12 {
+            let work = harness.next().await.expect("the next is answered");
+            let kind = work_kind(&work);
+            let output = match kind {
+                "reading" => {
+                    json!({"statements": [{"quote": said, "holds": "lasting", "speaker": "user", "category": "PROJECT_RULES"}]})
+                }
+                "changes" => {
+                    let prompt: Value =
+                        serde_json::from_str(work["prompt"].as_str().expect("a prompt"))
+                            .expect("JSON");
+                    let delivered = prompt["delivered"][0]["id"].clone();
+                    json!({"changes": [{"quote": said, "changes": delivered, "how": "replaces", "speaker": "user", "sure": true}]})
+                }
+                "extraction" => {
+                    let prompt: Value =
+                        serde_json::from_str(work["prompt"].as_str().expect("a prompt"))
+                            .expect("JSON");
+                    let decisions: Vec<Value> = prompt["messages"]
+                        .as_array()
+                        .expect("the prompt lists messages")
+                        .iter()
+                        .map(|message| json!({"message_id": message["id"], "memories": []}))
+                        .collect();
+                    json!({"version": 1, "decisions": decisions})
+                }
+                _ => break,
+            };
+            let mut body = harness.submit_body(&work, json!(output.to_string()));
+            let mut how = "answered".to_owned();
+            if kind == "changes" && id == "typed-2" && returned < given_back {
+                returned += 1;
+                body = harness.body("memory.capture.submit");
+                body["lease"] = work["lease"].clone();
+                body["error"] = json!(code);
+                how = format!("given back as {code}");
+            }
+            let told = match harness.call(body).await {
+                Ok(told) => told["state"].as_str().unwrap_or("none").to_owned(),
+                Err(code) => code,
+            };
+            steps.push(format!("{id} {kind} {how}: {told}"));
+        }
+    }
+    use daemon::kernel_route_fixtures::read_request;
+    let project = harness.fixture.root().join("project");
+    let read = harness
+        .call(read_request(
+            &project,
+            &harness.session,
+            "explicit_search",
+            None,
+        ))
+        .await
+        .expect("the read is answered");
+    let rows: Vec<String> = read["rows"]
+        .as_array()
+        .unwrap_or_else(|| panic!("the read answers rows: {read}"))
+        .iter()
+        .filter(|row| row["object"]["domain_id"] == "memory")
+        .map(Value::to_string)
+        .filter(|row| row.contains(&token(900)))
+        .collect();
+    let holds = |branch: &str| rows.iter().filter(|row| row.contains(branch)).count();
+    (steps, holds("the main branch"), holds("the stable branch"))
+}
+
+/// The comparison: the change reading is answered at its first issue, and the statement it
+/// changes gives way to the new one.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_correction_that_its_change_reading_names_replaces_the_statement() {
+    let (steps, old, new) = change_run(0, "cancelled").await;
+    println!(
+        "STOPWAIT change reading, answered at its first issue: steps {steps:?}; visible memories under the first branch: {old}, under the corrected one: {new}"
+    );
+    assert_eq!((old, new), (0, 1), "{steps:?}");
+}
+
+/// A provider that refuses the change reading's request twice. The provider then answers, and
+/// the correction replaces the statement, as in the comparison.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_change_reading_that_the_provider_refuses_twice_is_asked_again() {
+    let (steps, old, new) = change_run(2, "provider_unavailable").await;
+    println!(
+        "STOPWAIT change reading, given back twice as provider_unavailable: steps {steps:?}; visible memories under the first branch: {old}, under the corrected one: {new}"
+    );
+    assert_eq!(
+        (old, new),
+        (0, 1),
+        "the correction replaces the statement: {steps:?}"
+    );
+}
