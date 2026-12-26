@@ -809,14 +809,15 @@ pub(crate) async fn search<D: Daemon>(
         pass.kept.extend(first_pass);
         pass.kept = best(limit, pass.kept);
     }
-    // When `search` omits a row, it preserves any gap cause already set.
     let mut kept = pass.kept;
+    // The order of [`joined`]: a memory stands behind each memory before it and each candidate that holds more terms.
     let mut place = 0;
     kept.retain(|memory| {
         let ahead = (candidates.iter()).filter(|candidate| candidate.matched > memory.matched);
         place += 1;
         place + ahead.count() <= limit
     });
+    // When `search` omits a row, it preserves any gap cause already set.
     let ranked = kept.len();
     let asked: Vec<&mut Memory> = (kept.iter_mut())
         .filter(|memory| named(&memory.object_id))
