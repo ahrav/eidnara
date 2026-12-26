@@ -22,6 +22,9 @@ const MEMORIES: [&str; 3] = [FIRST.2, PROFILE, NEWER_PROFILE];
 const WINDOW: [&str; 4] = ["system", "u2", "u3", "u4"];
 /// The text of the message `system`, which m0 covers.
 const SYSTEM: &str = "Obey the house rules.";
+/// A system message that a later pass covered and m0 does not hold.
+const LATER_SYSTEM: &str = "Paint it blue.";
+const UNRENDERED: &str = "Hung the door.";
 /// What the segment that ends on each of the first three messages of [`WINDOW`] says.
 const SUMMARIES: [&str; 3] = ["Laid the base.", "Built the walls.", "Raised the roof."];
 /// It quotes the tag that opens its own block.
@@ -89,7 +92,7 @@ impl Session {
         self.pass_over(&["u1"], input_tokens, false)
     }
 
-    /// A pass over a user message of each of `ids`, numbered from 1; the id `system` is `SYSTEM`.
+    /// A pass over a user message of each of `ids`, numbered from 1; `system` and `later` are system messages.
     fn pass_over(&self, ids: &[&str], input_tokens: u64, subagent: bool) -> TransformResponse {
         let request = self.request_over(ids, input_tokens, subagent);
         transform(&self.store, &request, &self.ctx).unwrap()
@@ -99,6 +102,7 @@ impl Session {
         let messages = (1..).zip(ids);
         let messages = messages.map(|(ordinal, id)| match *id {
             "system" => system_item(id, ordinal, SYSTEM),
+            "later" => system_item(id, ordinal, LATER_SYSTEM),
             id => item(id, ordinal, "live prompt"),
         });
         let request = req("epoch", self.cfg, messages.collect());
@@ -236,6 +240,20 @@ impl Session {
             assert!(served(&soft).contains(text), "{profile} {text}");
         }
         s
+    }
+
+    /// Publishes a segment behind the rendered ones that says `UNRENDERED`, and records `LATER_SYSTEM`
+    /// at the third message as covered, as a SOFT that extends coverage over a system message does.
+    fn add_rows_that_m0_leaves_out(&self) {
+        let segment = comp(4, 4, 4, WINDOW[3], UNRENDERED);
+        self.store
+            .append_history_segments("epoch", &[segment])
+            .unwrap();
+        let row = format!(
+            "INSERT INTO covered_system_messages (session_id, ordinal, content)
+             VALUES ('epoch', 3, '{LATER_SYSTEM}')"
+        );
+        self.store.execute_tag_sql_for_test(&row).unwrap();
     }
 
     fn turn_memory_off(&mut self) {
@@ -809,6 +827,7 @@ fn a_pass_with_memory_off_that_defers_serves_no_memory() {
                 meta.memory_disabled = recorded;
             });
             s.turn_memory_off();
+            s.add_rows_that_m0_leaves_out();
             let (units, facts) = (s.stored_units(), s.hard_facts());
             assert!(units[0].contains(FIRST.2) && units[1].contains(NEWER_PROFILE));
             assert!(facts.0 == recorded && facts.3.is_some(), "{profile}");
@@ -821,6 +840,10 @@ fn a_pass_with_memory_off_that_defers_serves_no_memory() {
                 assert_eq!(outcome(&answer), DEFERRED, "{case}");
                 assert!(answer.reconcile_pending, "{case}");
                 assert_history_without_memory(&answer, &case);
+                // m0 holds the system message ahead of the window, and not the one at its start, which is live.
+                assert_eq!(served(&answer).matches(SYSTEM).count(), 1, "{case}");
+                assert!(!served(&answer).contains(LATER_SYSTEM), "{case}");
+                assert!(!served(&answer).contains(UNRENDERED), "{case}");
                 // The rebuild stays owed, and nothing composed for the answer is stored or captured.
                 let captured = crate::project_docs::take_reads(Some(documents));
                 assert!(captured.is_none(), "{case}");
@@ -895,8 +918,13 @@ fn a_pass_with_memory_off_that_defers_on_a_revert_serves_no_memory() {
     for profile in NATIVE {
         let mut s = Session::folded(profile);
         s.turn_memory_off();
+        // The branch that was left holds both.
+        s.add_rows_that_m0_leaves_out();
         let (units, facts) = (s.stored_units(), s.hard_facts());
         let answer = s.pass_over(&REVERTED, 1_000, false);
+        for text in [UNRENDERED, LATER_SYSTEM] {
+            assert!(!served(&answer).contains(text), "{profile} {text}");
+        }
         assert_eq!(outcome(&answer), STEADY, "{profile}");
         assert!(answer.reconcile_pending, "{profile}");
         assert_history_without_memory(&answer, profile);
@@ -911,6 +939,16 @@ fn a_pass_with_memory_off_that_defers_on_a_revert_serves_no_memory() {
         let bytes = served(&rebuilt);
         assert!(!MEMORIES.iter().any(|memory| bytes.contains(memory)));
         s.assert_rebuilt_without_memory(&REVERTED);
+
+        // A later system message that the revert kept is served live, and once.
+        let mut kept = Session::folded(profile);
+        kept.turn_memory_off();
+        kept.add_rows_that_m0_leaves_out();
+        let answer = kept.pass_over(&["system", "u2", "later", "u9"], 1_000, false);
+        assert!(answer.reconcile_pending, "{profile}");
+        for text in [SYSTEM, LATER_SYSTEM] {
+            assert_eq!(served(&answer).matches(text).count(), 1, "{profile} {text}");
+        }
     }
 }
 
@@ -1028,7 +1066,6 @@ fn a_deferred_answer_with_memory_off_is_masked_and_the_stored_pair_keeps_its_sum
     let password = ["password=", "hunter-two"].concat();
     for profile in NATIVE {
         let mut s = Session::folded(profile);
-        s.rewrite_meta(|meta| meta.descent_completed = true);
         s.turn_memory_off();
         // Summaries that take the composed m0 past what the store takes and one scan reads.
         let filler = "plain filler line\n".repeat(11_000);
@@ -1044,6 +1081,8 @@ fn a_deferred_answer_with_memory_off_is_masked_and_the_stored_pair_keeps_its_sum
             )
         });
         s.store.append_history_segments("epoch", &long).unwrap();
+        // A pass rendered them, as the watermark of m1 records.
+        s.rewrite_meta(|meta| meta.m1_history_segment_seq = Some(6));
         s.ctx.history_budget_tokens = 10_000_000.0;
         // A build with an older scanner stored a password in the note of m1 and in the system message
         // that m0 covers.
@@ -1058,7 +1097,7 @@ fn a_deferred_answer_with_memory_off_is_masked_and_the_stored_pair_keeps_its_sum
         assert!(s.stored_units()[1].contains(&password), "{profile}");
         let facts = s.hard_facts();
 
-        let answer = s.pass_over(&ids, 1_000, false);
+        let answer = s.pass_over(&["system", "u9"], 1_000, false);
         assert!(answer.reconcile_pending, "{profile}");
         let m0 = m0_bytes(&answer);
         assert!(m0.len() > memory_store::MAX_DURABLE_TEXT_BYTES);

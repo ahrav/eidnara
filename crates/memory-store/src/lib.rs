@@ -13162,20 +13162,21 @@ impl MemoryStore {
         pressure_window: usize,
         horizon: impl FnOnce(&[StoredHistorySegment]) -> usize,
     ) -> Result<HistorySegmentFold, MemoryStoreError> {
-        self.load_history_segment_fold_planned(session_id, legacy_seqs, pressure_window, |newest| {
-            (horizon(newest), |_: usize, _: i32| true)
-        })
+        let plan = |newest: &[_]| (horizon(newest), |_: usize, _: i32| true);
+        self.load_history_segment_fold_planned(session_id, legacy_seqs, None, pressure_window, plan)
     }
 
     /// [`Self::load_history_segment_fold`] whose `plan` also says which rows past the window
     /// keep their text. `plan` gets the window and returns the row count `horizon` would,
     /// with a predicate over a row's 1-based index from the newest non-legacy row and its
     /// importance. A row past the window the predicate rejects comes back with only its
-    /// sequence, importance and claims.
+    /// sequence, importance and claims. `through` leaves out every row of a higher sequence;
+    /// the two ends and the order scan still read the whole session.
     pub fn load_history_segment_fold_planned<R: Fn(usize, i32) -> bool>(
         &self,
         session_id: &str,
         legacy_seqs: Option<&[i64]>,
+        through: Option<i64>,
         pressure_window: usize,
         plan: impl FnOnce(&[StoredHistorySegment]) -> (usize, R),
     ) -> Result<HistorySegmentFold, MemoryStoreError> {
@@ -13189,14 +13190,16 @@ impl MemoryStore {
             };
             let newest = history_segment_edge_tx(conn, session_id, EdgeAt::Newest)?;
             let oldest = history_segment_edge_tx(conn, session_id, EdgeAt::Oldest)?;
+            let through = through.unwrap_or(i64::MAX);
             let mut rows = conn
                 .prepare_cached(&format!(
                     "SELECT {HISTORY_SEGMENT_SELECT_COLUMNS} FROM history_segments
                       WHERE session_id = ?1 AND legacy <> 1 AND {NOT_ARCHIVE_SQL}
+                        AND sequence <= ?3
                       ORDER BY sequence DESC LIMIT ?2"
                 ))?
                 .query_map(
-                    params![session_id, sql_limit(pressure_window)],
+                    params![session_id, sql_limit(pressure_window), through],
                     Self::rendered_history_segment_from_row,
                 )?
                 .collect::<rusqlite::Result<Vec<_>>>()?;
@@ -13232,10 +13235,12 @@ impl MemoryStore {
                 conn,
                 "WHERE session_id = ?1 AND legacy = 1
                    AND sequence IN (SELECT value FROM json_each(?2))
+                   AND sequence <= ?3
                  ORDER BY sequence",
                 params![
                     session_id,
-                    serde_json::to_string(&*legacy_seqs).expect("an integer array serializes")
+                    serde_json::to_string(&*legacy_seqs).expect("an integer array serializes"),
+                    through
                 ],
             )?;
             let legacy_seqs: Vec<i64> = legacy.iter().map(|row| row.sequence).collect();
@@ -26288,7 +26293,7 @@ mod tests {
             .unwrap();
         let asked = std::cell::RefCell::new(Vec::new());
         let planned = store
-            .load_history_segment_fold_planned("ses", None, 5, |newest| {
+            .load_history_segment_fold_planned("ses", None, None, 5, |newest| {
                 assert_eq!(newest.len(), 5);
                 (8, |index: usize, importance: i32| {
                     asked.borrow_mut().push((index, importance));

@@ -70,6 +70,8 @@ pub struct M0ComposeInputs<'a> {
     pub temporal_awareness: bool,
     /// The persisted legacy sequence list; `None` captures it with one scan.
     pub legacy_history_segment_seqs: Option<&'a [i64]>,
+    /// The highest sequence m0 renders; `None` renders every stored segment, as a HARD does.
+    pub through_history_segment_seq: Option<i64>,
 }
 
 /// What one trim of a block charges for the handles of the lines it
@@ -561,6 +563,7 @@ pub fn compose_m0(
     let fold = store.load_history_segment_fold_planned(
         inputs.session_id,
         inputs.legacy_history_segment_seqs,
+        inputs.through_history_segment_seq,
         PRESSURE_WINDOW,
         |newest| {
             let importances: Vec<i32> = newest.iter().map(|row| row.importance).collect();
@@ -1260,6 +1263,7 @@ mod bounded_read_tests {
             document_reads: None,
             temporal_awareness: true,
             legacy_history_segment_seqs: legacy,
+            through_history_segment_seq: None,
         }
     }
 
@@ -2062,6 +2066,7 @@ mod correction_compose_tests {
                 document_reads: None,
                 temporal_awareness: true,
                 legacy_history_segment_seqs: None,
+                through_history_segment_seq: None,
             },
             &[],
             RowHandle::ObjectId,

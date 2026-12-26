@@ -908,7 +908,7 @@ them without creating implementation tickets.
 [tokenizer-dependency]: ../../../crates/daemon/Cargo.toml#L36
 [read-visible]: ../../../crates/daemon/src/kernel_routes/read.rs#L702
 [admission-reference]: ../../../crates/kernel/src/admission.rs#L4669-L5287
-[outer-retry]: ../../../crates/daemon/src/m0_compose.rs#L230-L269
+[outer-retry]: ../../../crates/daemon/src/m0_compose.rs#render_m0_with_decay_pressure_retry
 [tokenizer-reference]: ../../../crates/tokenizer/src/lib.rs#L123-L155
 [cache-reference]: ../../../crates/daemon/src/token_cache.rs#L165-L180
 [soft-core]: ../../../crates/cache-stability/src/lib.rs#L221-L287

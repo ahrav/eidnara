@@ -5082,6 +5082,7 @@ fn apply_once(
         document_reads: ctx.document_reads,
         temporal_awareness: ctx.temporal_awareness,
         legacy_history_segment_seqs: None,
+        through_history_segment_seq: None,
     };
     if req.is_subagent {
         if !matches!(scheduler_outcome.pass, scheduler::PassDecision::Defer) {
@@ -5254,6 +5255,7 @@ fn apply_once(
                                     legacy_history_segment_seqs: meta
                                         .legacy_history_segment_seqs
                                         .as_deref(),
+                                    through_history_segment_seq: None,
                                 },
                                 estimate_tokens,
                                 ctx,
@@ -5449,6 +5451,7 @@ fn apply_once(
                             legacy_history_segment_seqs: meta
                                 .legacy_history_segment_seqs
                                 .as_deref(),
+                            through_history_segment_seq: None,
                         },
                         estimate_tokens,
                         ctx,
@@ -5754,12 +5757,21 @@ fn apply_once(
     let m0_settled = req.is_subagent || matches!(plan, PassPlan::Hard | PassPlan::MigrateHard);
     if memory_disable_due(&loaded.meta, ctx) && !m0_settled {
         let compose_started_at = Instant::now();
+        // The answer serves each message behind `served_from` live, so m0 holds the covered system messages up to it.
+        let first_live = req.projection.live_messages().next();
+        let served_from = match revert_output_coverage(meta.coverage_ordinal, req) {
+            Some(coverage) if !lineage_anchor_failure => coverage.saturating_add(1),
+            _ => first_live.map_or(u64::MAX, |message| message.ordinal),
+        };
         let covered = stored_covered_systems.iter();
+        let covered = covered.filter(|entry| entry.ordinal < served_from);
         let covered: Vec<String> = covered.map(|entry| entry.content.clone()).collect();
         let inputs = crate::m0_compose::M0ComposeInputs {
             covered_system_messages: &covered,
             document_reads: None,
             legacy_history_segment_seqs: meta.legacy_history_segment_seqs.as_deref(),
+            // A later segment stands in no unit yet: its messages are served live, or a revert left them.
+            through_history_segment_seq: Some(loaded.meta.rendered_history_segment_seq()),
             ..m0_inputs
         };
         let m0 = compose_m0_for_context(store, &inputs, estimate_tokens, ctx)?.m0_bytes;
