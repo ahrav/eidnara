@@ -920,6 +920,11 @@ async fn retention_transient_probe() {
     steady(&store);
     print_state("expired", &handler, dir.path(), &made);
     snapshot(dir.path(), "expired");
+    println!(
+        "H148 [expired] sources a reader with the bytes in hand confirms against the row: {} of {}",
+        verified_with_bytes_in_hand(&store, &evidence, &made),
+        made.len()
+    );
 
     // A cited source ends by a purge alone: the sweep kept it, and its retirement is refused.
     let cited: Vec<&(String, String, u64)> = {
