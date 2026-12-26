@@ -5754,17 +5754,17 @@ pub(crate) fn end_reviewed_work(
 
 /// `text` of a message as a record holds it, with what the scanner finds in it masked. A record spells a tab as `\t`,
 /// so the Kernel's redaction of the record reads the value ahead of one where a scan of the typed text finds none. The
-/// text is scanned up to three times more with each tab as the end of a line, but for those in the blanks around a
+/// text is scanned up to four times more with each tab as the end of a line, but for those in the blanks around a
 /// colon: spaces of any kind and tabs. Such a tab is a blank of a field, behind its name or ahead of its value, or it
 /// ends a value: ahead of the next colon, or behind the colon that the value ends in. A field's value stands between
-/// the blanks around its colon and the next blanks around a colon that hold a tab. So the blanks that hold a tab are
-/// taken in turn as blanks and as the end of a line, from the first of them in one reading and from the second in
-/// another: one of the two reads a field's own as blanks and the next as the end of its value. A value in quotation
-/// marks can hold a colon with such blanks, which end nothing: a third reading takes all of them as blanks, and a
-/// fourth takes the one tab next to a colon as a blank and each other tab as a line's end, so that it finds what the
-/// first form of this mask found. The blanks are the scanner's but for U+FEFF. The value
-/// is found, and the word behind the tab stays. A blank and a line's end take one byte each, as the tab does, so what
-/// a reading finds stands at the same place in the text.
+/// the blanks around its colon and the next blanks around a colon that hold a tab. So the first reading takes the
+/// blanks that hold a tab in turn as blanks and as the end of a line, from the first of them. The second takes all of
+/// them as blanks: a value in quotation marks can hold a colon with such blanks, which end nothing. The third takes
+/// them in turn as the first does, from the second of them: one of the first and the third reads a field's own as
+/// blanks and the next as the end of its value. The fourth takes the one tab next to a colon as a blank and each
+/// other tab as a line's end, so that it finds what the first form of this mask found. The blanks are the scanner's
+/// but for U+FEFF. The value is found, and the word behind the tab stays. A blank and a line's end take one byte
+/// each, as the tab does, so what a reading finds stands at the same place in the text.
 /// Every scan reads the typed text, since a mark that one sets can hide a value from the other. Equal readings are
 /// scanned once, so a text with no tab is. Where a scan fails, the placeholder stands for all of the text. The page's
 /// `masked_token` scans a member behind its name instead.
@@ -20330,6 +20330,9 @@ mod tests {
             ":\u{a0}\t",
             "\t\u{a0}: ",
             "\u{2003}\t:\u{3000}\t",
+            // A space of another kind between two tabs: a mask that takes such a space next to the colon alone, and
+            // the plain space and the tab around that, ends the blanks at it.
+            ":\t\u{a0}\t",
         ];
         for (index, colon) in blanks.into_iter().enumerate() {
             let typed = format!("The staging api_key{colon}{}\tprod", made_value());
@@ -20404,6 +20407,13 @@ mod tests {
         let typed = format!("The staging api_key:\t\"{value}:\t{value}\"\t: prod");
         for (stored, names) in records.of_both_writers(&typed) {
             let masked = "The staging api_key:\t<REDACTED:api_key>\t: prod";
+            assert_eq!(records.whole(&stored, names)["quote"], masked);
+        }
+        // The blanks inside such a value are two tabs behind its colon, more than the one tab: the reading that takes
+        // the blanks around every colon as blanks finds the value whole. A mask without it cuts the value at its tabs.
+        let typed = format!("The staging api_key:\t\"{value}:\t\t{value}\"\tdev");
+        for (stored, names) in records.of_both_writers(&typed) {
+            let masked = "The staging api_key:\t<REDACTED:api_key>\tdev";
             assert_eq!(records.whole(&stored, names)["quote"], masked);
         }
     }
