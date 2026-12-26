@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import * as logger from "../../shared/logger";
 import { Database, type SqliteReader } from "../../shared/sqlite";
 import { closeQuietly } from "../../shared/sqlite-helpers";
 import {
@@ -13,9 +14,11 @@ import {
     isMidTurnFromOpenCodeDb as candidateIsMidTurn,
     closeReadOnlySessionDb,
     findLastAssistantModelFromOpenCodeDb,
+    findLastAssistantUsageFromOpenCodeDb,
     getMessageTimesFromOpenCodeDb,
     isMidTurn,
     refreshOpenCodeDbPresence,
+    sessionHasCompactionSummaryInOpenCodeDb,
 } from "./read-session-db";
 
 const tempDirs: string[] = [];
@@ -1078,6 +1081,37 @@ describe("isMidTurn", () => {
         writeFileSync(dbPath, "not a sqlite database");
 
         expect(isMidTurn(undefined, "ses_A")).toBe(true);
+    });
+});
+
+describe("a read of one session that fails", () => {
+    it("is logged with that session, so that a public report on another one leaves it out", () => {
+        const dir = mkdtempSync(join(tmpdir(), "eidnara-session-db-"));
+        tempDirs.push(dir);
+        process.env.OPENCODE_DB = join(dir, "opencode.db");
+        // The file opens and holds none of the tables.
+        new Database(process.env.OPENCODE_DB).close();
+        const ofSession = spyOn(logger, "sessionLog").mockImplementation(() => {});
+        const ofNobody = spyOn(logger, "log").mockImplementation(() => {});
+        try {
+            for (const read of [
+                () => isMidTurn(null, "ses_one"),
+                () => getMessageTimesFromOpenCodeDb("ses_one", ["m1"]),
+                () => findLastAssistantModelFromOpenCodeDb("ses_one"),
+                () => sessionHasCompactionSummaryInOpenCodeDb("ses_one"),
+                () => findLastAssistantUsageFromOpenCodeDb("ses_one"),
+            ]) {
+                ofSession.mockClear();
+                read();
+                expect(ofSession.mock.calls).toEqual([
+                    ["ses_one", expect.any(String), expect.any(Error)],
+                ]);
+            }
+            expect(ofNobody).not.toHaveBeenCalled();
+        } finally {
+            ofSession.mockRestore();
+            ofNobody.mockRestore();
+        }
     });
 });
 

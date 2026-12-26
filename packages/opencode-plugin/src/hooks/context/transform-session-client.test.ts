@@ -2,6 +2,7 @@ import { describe, expect, it, spyOn } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, relative, resolve } from "node:path";
 
+import { checkedFields } from "../../shared/log-facts";
 import * as logger from "../../shared/logger";
 import { canonicalJsonLength } from "./edit-recipe";
 import { untilAborted } from "./module-transport";
@@ -335,6 +336,97 @@ describe("transform session client over plain data", () => {
         });
         expect(outcome.kind).toBe("declined");
         expect(host.published).toHaveLength(0);
+    });
+
+    it("writes each pass as a fact: what the daemon decided, or why the plugin declined", async () => {
+        const host = plainHost(6);
+        const answer = foldReply({ mid: "m3", sequence: 1 });
+        const transport = fakeTransport({
+            "transform.boundary": [() => ({ anchors: [{ mid: "m3", sequence: 1 }] })],
+            transform: [
+                (body) => ({
+                    ...(answer(body) as Record<string, unknown>),
+                    served_from: "transform",
+                    history_summarizer: {
+                        fired: false,
+                        no_fire: "trigger_false: 12 of /home/acme",
+                    },
+                }),
+                () => ({ status: "session_busy", action: "SESSION_BUSY" }),
+            ],
+        });
+        const client = createTransformSessionClient({ moduleClient: transport.client });
+        const admission = new TransformCaptureAdmission();
+        const facts = spyOn(logger, "logFact");
+        try {
+            expect((await pass(client, admission, host)).kind).toBe("applied");
+            expect((await pass(client, admission, host)).kind).toBe("declined");
+            const turns = facts.mock.calls
+                .filter(([kind]) => kind === "pass")
+                .map(([kind, fields, sessionId]) => ({
+                    sessionId,
+                    ...checkedFields(kind, fields),
+                }));
+            expect(turns).toEqual([
+                {
+                    sessionId: "ses",
+                    decision: "HARD",
+                    served_from: "transform",
+                    applied: true,
+                    summary_begun: false,
+                    no_summary: "trigger_false",
+                    elapsed_ms: expect.any(Number),
+                    daemon_ms: 0,
+                    messages: expect.any(Number),
+                },
+                {
+                    sessionId: "ses",
+                    decision: "declined",
+                    declined: "daemon_session_busy",
+                    served_from: "last_applied",
+                    applied: false,
+                    elapsed_ms: expect.any(Number),
+                    daemon_ms: 0,
+                    messages: expect.any(Number),
+                },
+            ] as never);
+        } finally {
+            facts.mockRestore();
+        }
+    });
+
+    it("tells of a summary that a pass began, and not of one whose run never started", async () => {
+        const answer = foldReply({ mid: "m3", sequence: 1 });
+        const facts = spyOn(logger, "logFact");
+        try {
+            for (const [summarizer, begun] of [
+                [{ fired: true, started: true }, true],
+                // The run goes on behind the pass.
+                [{ fired: true }, true],
+                [{ fired: true, started: false }, false],
+                // One that an earlier pass began.
+                [{ fired: false, no_fire: "busy" }, false],
+                [{}, undefined],
+                [undefined, undefined],
+            ] as const) {
+                facts.mockClear();
+                const transport = fakeTransport({
+                    "transform.boundary": [() => ({ anchors: [{ mid: "m3", sequence: 1 }] })],
+                    transform: [
+                        (body) => ({
+                            ...(answer(body) as Record<string, unknown>),
+                            ...(summarizer && { history_summarizer: summarizer }),
+                        }),
+                    ],
+                });
+                const client = createTransformSessionClient({ moduleClient: transport.client });
+                await pass(client, new TransformCaptureAdmission(), plainHost(6));
+                const [, fields] = facts.mock.calls.find(([kind]) => kind === "pass") ?? [];
+                expect(fields?.summary_begun, JSON.stringify(summarizer)).toBe(begun as never);
+            }
+        } finally {
+            facts.mockRestore();
+        }
     });
 
     it("keeps a window's verified tapes", async () => {
@@ -1493,7 +1585,10 @@ const CLIENT_MODULES = [
     "hooks/context/transform-stage-logger.ts",
     "hooks/context/window-cap.ts",
     "shared/atomic-file.ts",
+    "shared/context-limit-provenance.ts",
     "shared/data-path.ts",
+    "shared/error-message.ts",
+    "shared/guarded-read.ts",
     "shared/harness-closure-fit.ts",
     "shared/harness.ts",
     "shared/host-client/aws-source.ts",
@@ -1517,6 +1612,7 @@ const CLIENT_MODULES = [
     "shared/host-lifecycle/bootstrap.ts",
     "shared/host-lifecycle/compatibility.ts",
     "shared/host-lifecycle/contract.ts",
+    "shared/host-lifecycle/daemon-reasons.ts",
     "shared/host-lifecycle/index.ts",
     "shared/host-lifecycle/managed-policy.ts",
     "shared/host-lifecycle/native-launcher.ts",
@@ -1525,10 +1621,12 @@ const CLIENT_MODULES = [
     "shared/host-lifecycle/paths.ts",
     "shared/host-lifecycle/policy.ts",
     "shared/host-release-layout.ts",
+    "shared/log-facts.ts",
     "shared/logger.ts",
     "shared/open-files.ts",
     "shared/path-spelling.ts",
     "shared/record-type-guard.ts",
+    "shared/redaction.ts",
     "shared/regular-file.ts",
     "shared/safe-ancestor.ts",
     "shared/shell-quote.ts",

@@ -13,7 +13,7 @@ behind a flag.
 eidnara setup                # interactive setup; add --dry-run to preview
 eidnara doctor               # check configuration
 eidnara doctor --force       # repair configuration conflicts
-eidnara doctor --issue       # write a redacted diagnostics bundle
+eidnara doctor --issue       # write a report for a public issue
 eidnara daemon <action>      # start | stop | restart | status | doctor
 eidnara review <action>      # list | show <causal-identity> | outcome <decision-object-id> | status
 eidnara --version
@@ -80,8 +80,8 @@ that Eidnara has not finished with. When you set the key to `false` later, a sav
 that is under way can still finish. Setup does not ask where the key is in that file
 already, and shows it; where `memory` or `memory.pasted_text` is there and is no
 object, which it names and leaves as it is; where the plugins refuse that file, as
-with a key that they do not know, or where it is above 1 MiB, and it mentions
-neither; where no block would be kept, as with memory or capture turned off; or
+with a key that they do not know, or where it is above 1 MiB, and it says nothing
+of that at this point; where no block would be kept, as with memory or capture turned off; or
 without a terminal, which it says ahead of its first question. It leaves the key as
 it is then.
 
@@ -92,7 +92,9 @@ the file again ahead of its first write, and once more right before it writes th
 file, since it registers the plugin in between. If the text of the file has changed,
 or a file of another name is your user configuration now, it stops, keeps your edit,
 and takes back what it had written elsewhere. A save in the moment between that last
-look and the write is lost.
+look and the write is lost. It also stops, ahead of any write, where the file with
+your answers would hold more than 1 MiB (1,048,576 bytes), since the plugins and the
+daemon do not read such a file.
 
 Setup reads local files and makes no network request itself. It asks the harness
 for its models, in a dry run too. Pi is started offline for that, so it installs
@@ -147,21 +149,48 @@ It writes nothing.
   no memory.
 
 `doctor --issue` writes `eidnara-issue-*.md` or `eidnara-pi-issue-*.md` in the
-system's directory for temporary files and prints its path. Secrets and personal
-paths are redacted in it. A secret in a text is told by its form, and one in a
-form that the report does not know stays, in whole or in part: two words behind
-`Pwd=`, a passphrase in several pieces, or a list of PINs. `[project]`,
-`[project 2]` stand for the projects that the report knows by its own fields: the
-one you run it in and those of the sessions and summarizer dumps it lists, and
-for Pi those whose start its log holds. A directory that only another line of the
-log names can stay, and so can one inside a `file://` address with encoded signs,
-such as `%20` for a blank. Of your other Pi packages it names the kind alone.
+system's directory for temporary files and prints its path. It holds the title and
+the description that you type, and below them numbers, switches and names from
+Eidnara's own lists: the versions, which keys of `eidnara.jsonc` are set, what is
+registered, the state of the daemon's storage, and, in a report on all sessions,
+why the last summary failed. It shows the value of a key where that is a switch, a
+number or a choice that the key takes, and says of any other key only that it is
+set. A model is named where its provider and every part of its name are on those
+lists; of more than twenty models, the report tells the first twenty and how many
+follow. A report on one session tells of that session's project in each part. Where
+it grows too long for GitHub, the end of your description is cut. Of the log it
+holds the facts alone: lines that the plugins write for it, such as what the daemon
+decided about a request, a start that was refused, or the class and the code of an
+error, with their times in UTC. A session is a number there, and a report on one
+session leaves out a failure whose line names none. It reads the last 4 MiB of the
+log. Every other line in these is counted, and so is each line there that an
+earlier version wrote. The report holds no path, no name of a session, no error
+text and no other line of the log.
+
+In the title and the description, secrets and personal paths are redacted. From
+the first sign of a secret on everything goes, up to the next blank line: a name
+such as `password:`, `Pwd=` or `--token`, the user of a URL, a word behind
+`Bearer`, a key of a known provider, or an option of `curl`, `mysql` and
+programs like them. In a block of code it goes to the end of the block, and
+where the part leaves a quote or a bracket open, to the end of the text. The
+report says how often that was, so look there: you can write in the file what
+was lost. A secret that is said once more without its name goes as well, but a
+password of several words is not found there. A value that stands ahead of its
+name, as in a list of `value` and `name`, is found only where it is short. The
+report cannot know a secret that no word beside it names, such as in "I set it
+to ...", so read the report before you send it. `[project]`, `[project 2]` stand
+for the project that you run it in and those of your last sessions. The
+directory of another project can stay, and so can one inside a `file://` address
+with encoded signs, such as `%20` for a blank.
 
 It then offers to post the report as a GitHub issue through `gh` when it is
 installed and authenticated. The issue is public, and you may not be able to
-delete it yourself, so read the file before you post it. Enter means no. For
-OpenCode without such a `gh`, a yes opens GitHub's form in the browser and posts
-nothing by itself.
+delete it yourself, so read the file before you post it. You can change it while
+the question stands: doctor then asks once more, and posts what the file held at
+your last yes. The title of the issue is the line below `## Title` in the file, so
+change it there. A file without one is not posted, and doctor asks again. Enter
+means no. For OpenCode without such a `gh`, a yes opens GitHub's form in the
+browser and posts nothing by itself.
 
 ## Daemon lifecycle
 

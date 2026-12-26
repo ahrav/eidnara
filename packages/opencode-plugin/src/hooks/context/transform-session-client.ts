@@ -10,7 +10,8 @@
 
 import { randomUUID } from "node:crypto";
 
-import { sessionLog } from "../../shared/logger";
+import type { PASS_DECLINE_REASONS } from "../../shared/log-facts";
+import { logFact, sessionLog } from "../../shared/logger";
 import {
     applyRecipe,
     canonicalJsonLength,
@@ -673,23 +674,7 @@ export function buildTransformRequest(
     };
 }
 
-export type PassDeclineReason =
-    | "cleared"
-    | "stopped"
-    | "summary_late"
-    | "superseded"
-    | "capture_bytes"
-    | "invocation_budget"
-    | "unsupported_source"
-    | "host_container"
-    | "source_changed"
-    | "publication_failed"
-    | "deleted"
-    | "internal_child"
-    | "daemon_session_busy"
-    | "daemon_status_unrecognized"
-    | "boundary_unknown"
-    | "discovery_declined";
+export type PassDeclineReason = (typeof PASS_DECLINE_REASONS)[number];
 
 /**
  * Declines that try `serveLastApplied` before raw output, because raw output carries the whole
@@ -1172,6 +1157,7 @@ export function createTransformSessionClient(
         let emergencyWaitMs = 0;
         let rowVersion = 0;
         let daemonLedger: Record<string, unknown> | undefined;
+        let summarizer: Record<string, unknown> | undefined;
         let appliedAt: number | undefined;
         const finishPass = (applied: boolean): void => {
             const elapsedAt = applied && appliedAt !== undefined ? appliedAt : performance.now();
@@ -1215,6 +1201,30 @@ export function createTransformSessionClient(
                     timings,
                 }),
             );
+            const [outcome, declined] = decision.split(":");
+            const noFire = summarizer?.no_fire;
+            logFact(
+                "pass",
+                {
+                    decision: outcome,
+                    declined,
+                    served_from: servedFrom,
+                    applied,
+                    // `started: false` says that the run which this pass sent out never began. A run behind the pass
+                    // has no `started`, and can still begin.
+                    summary_begun:
+                        typeof summarizer?.fired === "boolean"
+                            ? summarizer.fired && summarizer.started !== false
+                            : undefined,
+                    // What stands behind the first word tells of this session.
+                    no_summary:
+                        typeof noFire === "string" ? /^[a-z_]+/.exec(noFire)?.[0] : undefined,
+                    elapsed_ms: elapsedMs,
+                    daemon_ms: moduleElapsedMs,
+                    messages: host.length,
+                },
+                sessionId,
+            );
         };
         const captureResponseTelemetry = (response: Record<string, unknown>): void => {
             decision =
@@ -1239,6 +1249,9 @@ export function createTransformSessionClient(
                     : "none";
             const timings = isRecord(response.timings) ? response.timings : undefined;
             daemonLedger = isRecord(timings?.ledger) ? timings.ledger : undefined;
+            summarizer = isRecord(response.history_summarizer)
+                ? response.history_summarizer
+                : undefined;
             const applyOnceTotal = timings?.total;
             emergencyWaitMs =
                 typeof timings?.emergency_wait === "number" &&
@@ -1332,6 +1345,7 @@ export function createTransformSessionClient(
         const tellWait = (wait: SummaryWait): void => {
             hasTold = wait;
             sessionLog.info(sessionId, SUMMARY_WAIT_NOTICES[wait]);
+            logFact("summary_wait", { event: wait }, sessionId);
             source.waits?.(wait);
         };
         const charge = (bytes: number, detail: string): void => {

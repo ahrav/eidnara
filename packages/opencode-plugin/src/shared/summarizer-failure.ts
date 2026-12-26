@@ -160,6 +160,9 @@ const CODEX_WORDS: Readonly<Record<string, Words>> = {
     },
 };
 
+/** Every cause that the daemon names. */
+export const FAILURE_CAUSES: readonly string[] = Object.keys(WORDS);
+
 /** The value of `table` under `key`, where `key` is one of its own and not of every object. */
 function own<T>(table: Readonly<Record<string, T>>, key: string): T | undefined {
     return Object.hasOwn(table, key) ? table[key] : undefined;
@@ -270,6 +273,24 @@ export function summarizerNotice(
     };
 }
 
+export interface LastFailedRun {
+    readonly models: FailedRun["models"];
+    /** Whether the run was of the chain that the configuration has now, so that a place in it is that of the model. */
+    readonly isConfiguredChain: boolean;
+}
+
+/** The last run under `host` that gave no summary; `undefined` where there is none, or where `chain` is empty. */
+export function lastFailedRun(
+    failed: FailedRuns | undefined,
+    host: SummarizerHost,
+    chain: readonly string[] | undefined,
+): LastFailedRun | undefined {
+    const run = failed?.[host === "Pi" ? "pi" : "opencode"];
+    if (run === undefined || chain?.length === 0) return undefined;
+    const digest = chain && createHash("sha256").update(JSON.stringify(chain)).digest("hex");
+    return { models: run.models, isConfiguredChain: run.model_chain_digest === digest };
+}
+
 /**
  * What `eidnara doctor` says for `host` where the last run under it gave no summary. The daemon tells the models by their
  * place, and `chain`, the one that the doctor reads in the configuration, has their names where the run was of the same
@@ -282,10 +303,9 @@ export function summarizerDoctorText(
     host: SummarizerHost,
     chain: readonly string[] | undefined,
 ): string | undefined {
-    const run = failed?.[host === "Pi" ? "pi" : "opencode"];
-    if (run === undefined || chain?.length === 0) return undefined;
-    const digest = chain && createHash("sha256").update(JSON.stringify(chain)).digest("hex");
-    const names = chain !== undefined && run.model_chain_digest === digest ? chain : [];
+    const run = lastFailedRun(failed, host, chain);
+    if (run === undefined) return undefined;
+    const names = chain !== undefined && run.isConfiguredChain ? chain : [];
     const lead = `The last try to summarize a session of ${host} failed.`;
     const unnamed =
         chain === undefined

@@ -57,6 +57,7 @@ import { keepResearcher, pickResearcher, standingResearcher } from "../lib/stand
 import {
     assertUserConfigUnchanged,
     editedText,
+    oversizeOf,
     takeUserConfig,
     type UserConfig,
     writeUserConfig,
@@ -718,12 +719,14 @@ export async function runSetup(
     const omoRepairReachable = enabled && omoReachableWhenEnabled;
     log.info(`Fold authority: ${describeFoldAuthority(authority)}`);
     const projectAdmission = loadProjectTierAdmission(process.cwd());
+    // The text was parsed above without the look at its size that the loaders take at a file.
     const rejection =
-        authority.kind === "unresolved"
+        oversizeOf(paths.eidnaraConfig, proposal) ??
+        (authority.kind === "unresolved"
             ? `the proposed user Eidnara config does not load: ${authority.reason}`
             : projectAdmission.status === "unresolved"
               ? `the project Eidnara config does not load: ${projectAdmission.reason}`
-              : null;
+              : null);
     if (rejection !== null || authority.kind === "unresolved") {
         log.error(`Setup edits no host setting because ${rejection}`);
         io.outro("Setup stopped — fix the Eidnara config and rerun setup.");
