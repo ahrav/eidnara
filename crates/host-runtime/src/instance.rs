@@ -111,6 +111,20 @@ impl fmt::Display for InstanceError {
     }
 }
 
+impl InstanceError {
+    /// The directory whose open the system denied on the walk of a managed path, where that is this error.
+    pub fn closed_directory(&self) -> Option<&Path> {
+        match self {
+            Self::Io {
+                op: "open_component",
+                path,
+                source,
+            } if source.kind() == io::ErrorKind::PermissionDenied => Some(path),
+            _ => None,
+        }
+    }
+}
+
 impl std::error::Error for InstanceError {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
@@ -552,6 +566,10 @@ pub(crate) fn open_secure_dir_existing(dir_path: &Path) -> Result<Option<OwnedFd
 /// `secure_runtime_dir` normalizes newly created components to mode 0700.
 /// `secure_runtime_dir` rejects a pre-existing final directory that group or other principals could write (`0o775`, `0o777`); a directory with only wider read or execute bits (`0o755`) is tightened to `0o700`. Every caller — the instance guard, lifecycle coordination, the generation and closure stores, the ModelExecution group registry, and the daemon's directory for SQLite's temporary files — therefore fails closed at startup or open on a writable directory rather than adopting it.
 /// `secure_runtime_dir` returns a pinned descriptor for the final directory after validating its ownership and mode.
+///
+/// A crash can leave a directory that this walk made without its owner's permissions. The walk restores the last
+/// component of `dir_path` that has one of [`lease::MANAGED_DIR_NAMES`] and what stands below it, and nothing ahead of
+/// it: the data root ends there, and a closed root or a closed directory above it is left as it was found.
 pub fn secure_runtime_dir(dir_path: &Path) -> Result<OwnedFd, InstanceError> {
     open_or_create_managed_dir(dir_path, DirectoryAdmission::Runtime)
 }
@@ -599,6 +617,10 @@ fn open_or_create_managed_dir(
         path: dir_path.to_path_buf(),
     })?;
     let saw_component = !names.is_empty();
+    // A data root can itself have a managed name or lie below one, so the last one counts.
+    let managed_from = names
+        .iter()
+        .rposition(|name| lease::MANAGED_DIR_NAMES.iter().any(|made| name == made));
     let mut parent_to_sync = None;
 
     let last = names.len().saturating_sub(1);
@@ -646,7 +668,10 @@ fn open_or_create_managed_dir(
                 fd
             }
             // A crash between `mkdirat` and `chmodat` can leave an owner-owned directory without owner permissions.
-            Err(rustix::io::Errno::ACCESS) if admission == DirectoryAdmission::Runtime => {
+            Err(rustix::io::Errno::ACCESS)
+                if admission == DirectoryAdmission::Runtime
+                    && managed_from.is_some_and(|from| index >= from) =>
+            {
                 if !repair_owner_access(&current, name, S_IFDIR, 0o700)
                     .map_err(|e| io_err("repair_component", &walked, e))?
                 {
@@ -1538,6 +1563,31 @@ mod tests {
             "a foreign-mode directory must not be chmodded"
         );
         std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700)).expect("restore");
+    }
+
+    /// The repair is for the components the product makes under the data root. The root and a directory above it are their owner's: one closed with mode `0000` stays closed, also one that has a managed name, and the start is refused.
+    #[test]
+    fn a_closed_directory_above_the_data_root_is_not_reopened() {
+        for (closed, root) in [
+            ("closed", "closed/data"),
+            ("eidnara", "eidnara/data"),
+            ("data", "data"),
+        ] {
+            let outer = temp_root();
+            let closed = outer.path().join(closed);
+            let root = outer.path().join(root);
+            std::fs::create_dir_all(&root).expect("create dirs");
+            std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o000))
+                .expect("close");
+
+            let started = InstanceGuard::acquire(Some(&root), TEST_DIGEST).map(drop);
+            let mode = mode_of(&closed);
+            std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o700))
+                .expect("restore");
+
+            assert_eq!(mode, 0o000, "{closed:?} must not be chmodded");
+            assert!(started.is_err(), "the start must be refused: {closed:?}");
+        }
     }
 
     #[test]
