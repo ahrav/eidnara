@@ -23,11 +23,74 @@ pub(crate) struct NativeCaptureState {
     waits: CaptureWaits,
     /// The statement readings of sources awaiting extraction.
     readings: super::reading::Readings,
+    /// By queue ([`CaptureWork::reading_queue`]).
+    unanswered: HashMap<u64, Unanswered>,
     #[cfg(test)]
     pub(crate) compact_for_test: Option<bool>,
     /// Runs in each claim before it looks for work.
     #[cfg(test)]
     pub(crate) preparing_for_test: Option<Arc<dyn Fn() + Send + Sync>>,
+}
+
+/// The extractions of a queue that ended with no answer, which is no failure of a source: a model was too slow for the
+/// request, the provider refused it for a reason that it did not name, or nobody could be reached. The same request can
+/// get no answer ever, and what arrives meanwhile would make it larger. So from the second such end in a row on the next
+/// request holds half of the text, down to one source, and goes to the next model of the chain. The sources that it
+/// leaves out wait as those it held do, so a provider that is down is asked no more often for it. The source that was
+/// asked for least often goes first, so those that never get an answer hold up none of the others.
+#[derive(Default)]
+struct Unanswered {
+    in_a_row: u32,
+    /// The most text of the next request, while that is less than a window holds.
+    text_bytes: Option<usize>,
+}
+
+impl Unanswered {
+    /// An extraction of `jobs` got no answer.
+    fn note_silence(&mut self, jobs: &[CaptureJob]) {
+        self.in_a_row = self.in_a_row.saturating_add(1);
+        if self.in_a_row > 1 || self.text_bytes.is_some() {
+            let half = Self::text_of(jobs) / 2;
+            // A source goes whatever its length, so half of it can be more than this request was allowed.
+            self.text_bytes = Some(self.text_bytes.map_or(half, |bytes| bytes.min(half)));
+        }
+    }
+
+    /// An extraction of `jobs` got an answer.
+    fn note_answer(&mut self, jobs: &[CaptureJob]) {
+        self.in_a_row = 0;
+        self.text_bytes = (self.text_bytes)
+            .map(|bytes| bytes.max(Self::text_of(jobs)) * 2)
+            .filter(|bytes| *bytes < memory_store::memory_capture::MAX_CAPTURE_SOURCE_BYTES);
+    }
+
+    fn text_of(jobs: &[CaptureJob]) -> usize {
+        jobs.iter().map(|job| job.text.len()).sum()
+    }
+
+    /// Takes out of `jobs` what the next request leaves to a later one. It holds the first of the sources with the fewest
+    /// dispatches, and each behind it while the text fits.
+    fn leave_out(&self, jobs: &mut Vec<CaptureJob>) -> Vec<CaptureJob> {
+        let Some(mut room) = self.text_bytes else {
+            return Vec::new();
+        };
+        let first = (0..jobs.len()).min_by_key(|&at| jobs[at].attempts);
+        let first = first.unwrap_or(0);
+        let mut left_out: Vec<_> = jobs.drain(..first).collect();
+        let fits = |job: &&CaptureJob| {
+            let left = room.checked_sub(job.text.len());
+            room = left.unwrap_or(0);
+            left.is_some()
+        };
+        let fitting = jobs.iter().take_while(fits).count().max(1);
+        left_out.extend(jobs.drain(fitting..));
+        left_out
+    }
+
+    /// The members of the chain that the next request passes over.
+    fn models_passed(&self) -> u32 {
+        self.in_a_row.saturating_sub(1)
+    }
 }
 
 /// How long capture publication waits: one call's shared allowance for
@@ -136,6 +199,8 @@ struct Displaced {
 struct NativePlan {
     reference_ids: ReferenceIds,
     jobs: Vec<CaptureJob>,
+    /// The sources that the request leaves to a later one because the queue's last request got no answer.
+    left_out: Vec<CaptureJob>,
     messages: Vec<CaptureMessage>,
     existing: Vec<ExistingCaptureMemory>,
     /// The stored rows a source's request left out of its prompt after two
@@ -992,16 +1057,20 @@ impl CaptureWork {
             }
             PlanKind::Extraction => {}
         }
+        let silent = self.note_extraction(&plan.jobs, error);
         if let Some(error) = error {
-            for job in &plan.jobs {
+            // The sources that the request left out wait as well where it got no answer.
+            let left_out = plan.left_out.iter().filter(|_| silent > 0);
+            for job in plan.jobs.iter().chain(left_out) {
+                // Every dispatch backs off, cancellation included, so a
+                // claim/cancel loop cannot spin the store.
+                let before = job.attempts.max(silent.saturating_sub(1));
                 if self
                     .store
                     .fail_memory_capture(
                         job.row(),
                         error,
-                        // Every dispatch backs off, cancellation included, so a
-                        // claim/cancel loop cannot spin the store.
-                        now.saturating_add(capture_retry_delay_ms(job.attempts)),
+                        now.saturating_add(capture_retry_delay_ms(before)),
                         matches!(error, "model_failed" | "output_limit"),
                         now,
                     )
@@ -1024,6 +1093,24 @@ impl CaptureWork {
                 respond(json!({"state":"pending"}))
             }
         }
+    }
+
+    /// Counts how the extraction of `jobs` ended, by `error` or with an answer. Returns how many of this queue have
+    /// ended in a row with no answer, where this is one.
+    fn note_extraction(&self, jobs: &[CaptureJob], error: Option<&str>) -> u32 {
+        let mut state = self.native.lock().expect("native capture leases mutex");
+        let unanswered = state.unanswered.entry(self.reading_queue()).or_default();
+        match error {
+            Some("provider_unavailable") => {
+                unanswered.note_silence(jobs);
+                return unanswered.in_a_row;
+            }
+            Some("cancelled") => {}
+            // The model answered in its time, though of no use.
+            Some(_) => unanswered.in_a_row = 0,
+            None => unanswered.note_answer(jobs),
+        }
+        0
     }
 
     /// Whether every job of `jobs` is still queued and awaits extraction,
@@ -1207,9 +1294,17 @@ impl CaptureWork {
         if stage >= 1 {
             unprepared.truncate(1);
         }
+        let (left_out, passed) = {
+            let state = self.native.lock().expect("native capture leases mutex");
+            let unanswered = state.unanswered.get(&self.reading_queue());
+            unanswered.map_or((Vec::new(), 0), |unanswered| {
+                let left_out = unanswered.leave_out(&mut unprepared);
+                (left_out, unanswered.models_passed())
+            })
+        };
         // A member of the chain that no request can name gives way to the
         // first, with a report, since it is never asked.
-        let next = stage as usize % models.len();
+        let next = stage.saturating_add(passed) as usize % models.len();
         let mut model = &models[next];
         if !valid_capture_model(model) {
             model = &models[0];
@@ -1250,6 +1345,7 @@ impl CaptureWork {
                     NativePlan {
                         reference_ids: ReferenceIds::Canonical,
                         jobs: vec![job.clone()],
+                        left_out: Vec::new(),
                         messages: Vec::new(),
                         existing: Vec::new(),
                         withheld: Vec::new(),
@@ -1297,6 +1393,7 @@ impl CaptureWork {
                         NativePlan {
                             reference_ids: ReferenceIds::Canonical,
                             jobs: vec![job.clone()],
+                            left_out: Vec::new(),
                             messages: Vec::new(),
                             existing: delivered,
                             withheld: Vec::new(),
@@ -1402,6 +1499,7 @@ impl CaptureWork {
             NativePlan {
                 reference_ids,
                 jobs: unprepared,
+                left_out,
                 messages,
                 existing,
                 withheld,

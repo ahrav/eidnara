@@ -3255,6 +3255,281 @@ async fn only_a_recorded_failure_moves_a_source_along_its_chain() {
     assert_eq!(work["model"], "chain/a", "a source with no failure");
 }
 
+/// Sixteen messages of 128 bytes each.
+async fn enqueue_sixteen(handler: &Handler) {
+    let ids: Vec<_> = (0..16).map(|at| format!("m{at}")).collect();
+    let texts: Vec<_> = (0..16)
+        .map(|at| format!("The service number {at} listens on "))
+        .map(|text| format!("{text:x<128}"))
+        .collect();
+    let messages: Vec<_> = (ids.iter().zip(&texts))
+        .map(|(id, text)| (id.as_str(), "user", text.as_str()))
+        .collect();
+    enqueue(handler, FIRST, "s1", &messages).await;
+}
+
+/// Answers `work`: each of its messages is a rule, or none is.
+async fn answer_with(handler: &Handler, work: &Value, prompt: &Value, are_rules: bool) {
+    let decisions: Vec<_> = (prompt["messages"].as_array().unwrap().iter())
+        .map(|message| {
+            let quote = &message["text"];
+            let rule = json!({"category": "PROJECT_RULES", "content": quote, "quote": quote, "speaker": "user"});
+            let memories: Vec<_> = are_rules.then_some(rule).into_iter().collect();
+            json!({"message_id": message["id"], "memories": memories})
+        })
+        .collect();
+    let output = json!({"version": 1, "decisions": decisions}).to_string();
+    submit_capture(handler, FIRST, "s1", work, output).await;
+}
+
+/// From the second end in a row with no answer on, a request holds half of the text of the one ahead of it, down to one
+/// message, and goes to the next model of the chain. An answer doubles the text and starts the chain again. A call that
+/// its harness cancelled says nothing.
+#[tokio::test]
+async fn a_request_behind_two_without_an_answer_is_halved_and_asks_the_next_model() {
+    let config = DaemonConfig {
+        model_chain: vec!["chain/a".into(), "chain/b".into()],
+        ..capture_config()
+    };
+    let (handler, store, _dir, _project) = delivery_handler(config).await;
+    enqueue_sixteen(&handler).await;
+    for (request, (end, size, model)) in [
+        ("provider_unavailable", 16, "chain/a"),
+        ("cancelled", 16, "chain/a"),
+        ("provider_unavailable", 16, "chain/a"),
+        ("provider_unavailable", 8, "chain/b"),
+        ("cancelled", 4, "chain/a"),
+        ("provider_unavailable", 4, "chain/a"),
+        ("provider_unavailable", 2, "chain/b"),
+        ("provider_unavailable", 1, "chain/a"),
+        ("answered", 1, "chain/b"),
+        ("answered", 2, "chain/a"),
+        ("answered", 4, "chain/a"),
+        // The last six of the queue, and then the three with one dispatch more.
+        ("answered", 6, "chain/a"),
+        ("answered", 3, "chain/a"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let (work, prompt) = issue(&handler, FIRST, "s1").await;
+        let asked = prompt_texts(&prompt).len();
+        assert_eq!(
+            (asked, work["model"].as_str()),
+            (size, Some(model)),
+            "request {request}, which ends {end}"
+        );
+        if end == "answered" {
+            answer_with(&handler, &work, &prompt, false).await;
+        } else {
+            end_without_answer(&handler, FIRST, "s1", &work, end).await;
+        }
+        store
+            .execute_tag_sql_for_test("UPDATE memory_capture_jobs SET retry_at_ms=0")
+            .unwrap();
+    }
+}
+
+/// `column` of each message of the queue that is neither read nor given up, in their order.
+fn waiting(store: &MemoryStore, column: &str) -> Vec<i64> {
+    let sql = format!(
+        "SELECT {column} FROM memory_capture_jobs WHERE commit_seq IS NULL AND abandoned_at_ms IS NULL ORDER BY rowid"
+    );
+    store
+        .with_conn_for_test(|conn| {
+            conn.prepare(&sql)?
+                .query_map([], |row| row.get(0))?
+                .collect::<Result<Vec<_>, _>>()
+        })
+        .unwrap()
+}
+
+/// A model that is too slow for more than four of the messages reads all of them. One that a smaller request leaves
+/// out is charged with no failure and no dispatch by it.
+#[tokio::test]
+async fn a_model_that_is_too_slow_for_many_messages_reads_them_all() {
+    let (handler, store, _dir, _project) = delivery_handler(capture_config()).await;
+    enqueue_sixteen(&handler).await;
+    let mut sizes = Vec::new();
+    loop {
+        let before = waiting(&store, "attempts");
+        if before.is_empty() {
+            break;
+        }
+        let (work, prompt) = issue(&handler, FIRST, "s1").await;
+        let size = prompt_texts(&prompt).len();
+        sizes.push(size);
+        if size <= 4 {
+            answer_with(&handler, &work, &prompt, false).await;
+            continue;
+        }
+        end_without_answer(&handler, FIRST, "s1", &work, "provider_unavailable").await;
+        let after = waiting(&store, "attempts");
+        let charged = before.iter().zip(&after).filter(|(b, a)| b != a).count();
+        assert_eq!((charged, after.len()), (size, before.len()));
+        assert!(waiting(&store, "failures").iter().all(|count| *count == 0));
+        store
+            .execute_tag_sql_for_test("UPDATE memory_capture_jobs SET retry_at_ms=0")
+            .unwrap();
+    }
+    assert_eq!(sizes, [16, 16, 8, 4, 4, 8, 4, 4]);
+}
+
+/// A provider that is down is asked no more often for the smaller requests: behind each of them every message waits for
+/// as long as the whole queue did behind the same number of larger ones. Each message has its turn.
+#[tokio::test]
+async fn a_provider_that_is_down_is_asked_for_smaller_requests_no_more_often() {
+    let (handler, store, _dir, _project) = delivery_handler(capture_config()).await;
+    enqueue_sixteen(&handler).await;
+    let mut asked = std::collections::BTreeSet::new();
+    for ends in 0..10 {
+        let (work, prompt) = issue(&handler, FIRST, "s1").await;
+        if ends >= 2 {
+            asked.extend(prompt_texts(&prompt).into_iter().map(str::to_owned));
+        }
+        let before = now_ms();
+        end_without_answer(&handler, FIRST, "s1", &work, "provider_unavailable").await;
+        let retries = waiting(&store, "retry_at_ms");
+        let earliest = before + (1_000 << i64::min(ends, 7));
+        assert_eq!(retries.len(), 16);
+        assert!(
+            retries.iter().all(|retry| *retry >= earliest),
+            "behind {ends} ends: {retries:?} and {earliest}"
+        );
+        store
+            .execute_tag_sql_for_test("UPDATE memory_capture_jobs SET retry_at_ms=0")
+            .unwrap();
+    }
+    assert_eq!(asked.len(), 16, "the smaller requests ask for each message");
+}
+
+/// Moves the queue on to where one of its messages may go, and returns the milliseconds of that wait.
+fn wait_for_the_first(store: &MemoryStore) -> i64 {
+    let first = waiting(store, "retry_at_ms").into_iter().min().unwrap();
+    let wait = (first - now_ms()).max(0);
+    store
+        .execute_tag_sql_for_test(&format!(
+            "UPDATE memory_capture_jobs SET retry_at_ms=retry_at_ms-{wait}"
+        ))
+        .unwrap();
+    wait
+}
+
+/// Three messages are queued together, and the provider refuses each request that holds the first of them, with a status
+/// that names no fault of the model. The other two are stored by the fourth request and the fifth, behind waits of seven
+/// seconds in all. The refused one goes on alone, ever more seldom, and no failure is recorded against it. One that is
+/// typed later goes ahead of it, also at the moment where the refused one may go again.
+#[tokio::test]
+async fn a_message_that_the_provider_refuses_holds_up_none_queued_beside_it_or_later() {
+    let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
+    let refused = "Run the deploy script with the flag --region eu-west-1 each time.";
+    let messages = [
+        ("a", "user", refused),
+        ("b", "user", PNPM),
+        ("c", "user", THURSDAY),
+    ];
+    enqueue(&handler, FIRST, "s1", &messages).await;
+    let steps: [(&[&str], i64); 13] = [
+        (&[refused, PNPM, THURSDAY], 0),
+        (&[refused, PNPM, THURSDAY], 1),
+        (&[refused], 2),
+        (&[PNPM], 4),
+        (&[THURSDAY], 0),
+        (&[refused], 0),
+        // This one is typed at the end of the wait of the refused one.
+        (&[HUGO], 8),
+        (&[refused], 0),
+        (&[refused], 16),
+        (&[refused], 32),
+        (&[refused], 64),
+        (&[refused], 128),
+        (&[refused], 128),
+    ];
+    for (request, (texts, seconds)) in steps.into_iter().enumerate() {
+        let waited = wait_for_the_first(&store);
+        assert!(waited <= seconds * 1_000, "request {request}: {waited} ms");
+        if texts == [HUGO] {
+            enqueue(&handler, FIRST, "s1", &[("d", "user", HUGO)]).await;
+        }
+        let (work, prompt) = issue(&handler, FIRST, "s1").await;
+        assert_eq!(prompt_texts(&prompt), texts, "request {request}");
+        if texts.contains(&refused) {
+            end_without_answer(&handler, FIRST, "s1", &work, "provider_unavailable").await;
+        } else {
+            answer_with(&handler, &work, &prompt, true).await;
+            stored(&handler, &project, &stated(texts[0]));
+        }
+    }
+    let left = ["failures", "attempts", "length(text)"].map(|column| waiting(&store, column));
+    let text_bytes = i64::try_from(refused.len()).unwrap();
+    assert_eq!(left, [vec![0], vec![10], vec![text_bytes]]);
+}
+
+/// Two messages that get no answer ever, one of them long, keep no other one from being read, wherever they stand: the
+/// long one goes alone and does not make the next request larger, and the message that was asked for least often goes
+/// first.
+#[tokio::test]
+async fn two_messages_that_never_get_an_answer_hold_up_none_of_the_others() {
+    let queues: [(&[usize], [usize; 2]); 3] = [
+        (&[600, 40, 40], [0, 1]),
+        (&[40, 600, 40, 40], [1, 2]),
+        (&[40, 40, 40, 40], [0, 2]),
+    ];
+    for (lengths, silent) in queues {
+        let (handler, store, _dir, _project) = delivery_handler(capture_config()).await;
+        let texts: Vec<_> = (lengths.iter().enumerate())
+            .map(|(at, length)| (*length, format!("The service number {at} listens on ")))
+            .map(|(length, text)| format!("{text:x<length$}"))
+            .collect();
+        for (at, text) in texts.iter().enumerate() {
+            let id = format!("m{at}");
+            enqueue(
+                &handler,
+                FIRST,
+                "s1",
+                &[(id.as_str(), "user", text.as_str())],
+            )
+            .await;
+        }
+        let mut requests = 0;
+        while waiting(&store, "failures").len() > silent.len() && requests < 40 {
+            requests += 1;
+            wait_for_the_first(&store);
+            let (work, prompt) = issue(&handler, FIRST, "s1").await;
+            let held = prompt_texts(&prompt);
+            if silent.iter().any(|at| held.contains(&texts[*at].as_str())) {
+                end_without_answer(&handler, FIRST, "s1", &work, "provider_unavailable").await;
+            } else {
+                answer_with(&handler, &work, &prompt, false).await;
+            }
+        }
+        // By the rule these are seven, nine and eleven requests.
+        assert!(requests < 20, "{lengths:?}: {requests} requests");
+        let left = silent.map(|at| i64::try_from(lengths[at]).unwrap());
+        assert_eq!(waiting(&store, "length(text)"), left);
+        assert_eq!(waiting(&store, "failures"), [0, 0]);
+    }
+}
+
+/// A message longer than the text that a request may hold is asked for alone, and one behind it goes ahead of its next
+/// try.
+#[tokio::test]
+async fn a_long_message_that_gets_no_answer_lets_the_one_behind_it_pass() {
+    let (handler, store, _dir, _project) = delivery_handler(capture_config()).await;
+    let long = format!("{:x<4096}", "The first service listens on ");
+    let messages = [("m1", "user", long.as_str()), ("m2", "user", PNPM)];
+    let jobs = enqueue(&handler, FIRST, "s1", &messages).await;
+    for texts in [&[&*long, PNPM][..], &[&*long, PNPM], &[&*long]] {
+        set_retry_at(&store, &[jobs[0].as_str(), jobs[1].as_str()], 0);
+        let (work, prompt) = issue(&handler, FIRST, "s1").await;
+        assert_eq!(prompt_texts(&prompt), texts);
+        end_without_answer(&handler, FIRST, "s1", &work, "provider_unavailable").await;
+    }
+    set_retry_at(&store, &[jobs[0].as_str(), jobs[1].as_str()], 0);
+    let (_, prompt) = issue(&handler, FIRST, "s1").await;
+    assert_eq!(prompt_texts(&prompt), [PNPM]);
+}
+
 /// The models that four requests of one source ask, each ended alike. The third
 /// failure of the model's own pauses the source, and behind the pause the chain
 /// starts again at its first model. A chain of one model is asked each time, and

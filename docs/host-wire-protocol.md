@@ -1105,7 +1105,7 @@ extraction window. The frozen commits of one call share a 10 s budget; a plan
 the budget does not reach stays queued for the next call. A source in the
 extraction window is issued when the call holds the reservation, a history-summarizer model chain is
 configured, the batch fits the prompt ceiling, and the source is at the failure stage of the
-window's first source; when that stage is one or two failures, the first source alone is issued.
+window's first source; when that stage is one or two failures, the first source alone is issued, and behind extractions that got no answer those whose text fits (below).
 
 A `work` response contains:
 
@@ -1876,6 +1876,17 @@ survive restart and drive exponential retry delay from one second to 128
 seconds; issued work carries its deadline, so a lease lost to a restart is
 retried after that delay, not at once. A retry deadline that stands more than 128 seconds ahead of the host's clock, or a pause's end more than six hours ahead of it, holds nothing while it stands so far ahead, since only a clock that read later can have stored it; a nearer one holds the source until that clock reaches it, also after the clock was set back. A new store owner clears pauses only for
 unfinished, unprepared sources while preserving failure counts, dispatch counts and deadlines.
+An extraction that is too large for a slow model ends as `provider_unavailable`,
+as does one that the provider refuses for a source without naming a fault of the
+model, and so records no failure. The daemon counts such ends in a row by project
+and harness, in memory. From the second on, the next extraction of that queue
+holds half of the text of the last one, and never more than that one was allowed,
+though one source always, and goes to the next model of the chain. It begins with
+the source that has the fewest dispatches. The sources that it leaves out wait for
+the delay that belongs to the count, as those it holds do, so a provider that is
+down is asked no more often for smaller requests. An answer starts the count and
+the chain again and doubles the text; `model_failed` and
+`output_limit` start the count alone, and `cancelled` changes nothing.
 A store refusal of a frozen plan is a recorded model/output failure of that
 source alone; other sources in the batch still commit. A source whose prompt
 exceeds the prompt ceiling even alone is likewise a recorded dispatch and
