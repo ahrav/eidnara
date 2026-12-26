@@ -537,7 +537,7 @@ pub async fn run(
     // The registrar starts as soon as the spawn job is queued, with no await between, because `spawn` blocks the spawner thread until the child execs. A job that is refused drops the registrar unstarted, with both of its pipe ends.
     // `abort_registration` is cancelled when the run gives up, when its spawn fails and when the run is dropped. It wakes the waiter of a registrar that has not started. A registrar that has started withholds the exec barrier where it sees the abort ahead of its write, so a stalled record publication does not wedge this task.
     // The pid is reported the moment the child writes it, so an aborting caller can tear down the group without waiting for the registry filesystem.
-    let abort_registration = CancellationToken::new();
+    let abort_registration = cancel.child_token();
     // A run that is dropped gives its handshake up too. A record that is published by then stays for a successor's sweep.
     let _dropped = abort_registration.drop_guard_ref();
     let registrar_abort = abort_registration.clone();
@@ -576,7 +576,7 @@ pub async fn run(
             return None;
         }
         let record = group_registry::GroupRecord::record(&state_root, leader, &group_nonce)?;
-        if registrar_abort.is_cancelled() {
+        if registrar_abort.is_cancelled() || tokio::time::Instant::now() >= run_deadline {
             // The run gave up during publication; the barrier stays withheld so the child aborts, and the published record is returned for the abort path's cleanup task.
             return Some(record);
         }
@@ -744,6 +744,16 @@ pub async fn run(
             }
             // `ECANCELED` comes only from the withheld exec barrier: registration failed, the child aborted before exec, and a later attempt can succeed.
             if err.raw_os_error() == Some(libc::ECANCELED) {
+                // The handshake sees a cancellation without this task, so the refusal can come ahead of the select's own look at it.
+                if cancel.is_cancelled() {
+                    return Ok(SubprocessResult {
+                        stdout: Vec::new(),
+                        stderr: Vec::new(),
+                        end: SubprocessEnd::Cancelled,
+                        prompt_delivered: false,
+                        record_retained: false,
+                    });
+                }
                 return Err(io::Error::other(RegistrationFailed));
             }
             return Err(err);
@@ -4100,6 +4110,73 @@ mod tests {
                 assert!(!result.record_retained);
                 assert!(!has_a_child(), "the run's child is still at the spawner");
                 assert_eq!(executions(data), 0, "the timed-out run executed");
+            });
+        }
+
+        /// Starts a run whose registrar has its slot and waits for the pool's thread, and calls `end` with neither the run nor its waiter polled behind it. The registrar's job then starts, and the child is reaped ahead of the run's next poll.
+        fn ended_unpolled(
+            runtime: &Runtime,
+            data: &Path,
+            limits: SubprocessLimits,
+            cancel: &CancellationToken,
+            end: impl FnOnce(),
+        ) -> io::Result<SubprocessResult> {
+            let release = take_the_pool(runtime);
+            runtime.block_on(async {
+                let mut run = std::pin::pin!(run_marking_in(data, data, limits, cancel));
+                tokio::select! {
+                    _ = &mut run => panic!("the run ended ahead of its registrar"),
+                    () = until_a_child_is_forked() => {}
+                }
+                while blocking_slots().available_permits() == BLOCKING_SLOTS {
+                    sleep(Duration::from_millis(5)).await;
+                }
+                // The runtime's one thread is held from here until the registrar's job has ended.
+                end();
+                drop(release);
+                let started = std::time::Instant::now();
+                while blocking_slots().available_permits() < BLOCKING_SLOTS {
+                    assert!(started.elapsed() < BOUND, "the registrar keeps its slot");
+                    std::thread::sleep(Duration::from_millis(5));
+                }
+                let reaped = async {
+                    while has_a_child() {
+                        sleep(Duration::from_millis(5)).await;
+                    }
+                };
+                timeout(BOUND, reaped)
+                    .await
+                    .expect("the child has passed its barrier");
+                run.await
+            })
+        }
+
+        /// Rejects a registrar that learns of a cancellation or of the run deadline from the run's next poll alone: a job that starts ahead of that poll then lets the harness execute. Rejects a cancelled run that reads its refused barrier as a failed registration, too.
+        #[test]
+        fn a_run_that_ends_while_it_is_not_polled() {
+            in_a_child_of("a_run_that_ends_while_it_is_not_polled", |runtime, data| {
+                let cancel = CancellationToken::new();
+                let limits = SubprocessLimits {
+                    termination_grace: LONG,
+                    ..Default::default()
+                };
+                let ended = ended_unpolled(runtime, data, limits, &cancel, || cancel.cancel());
+                let result = ended.expect("a cancelled run is a result");
+                assert_eq!(result.end, SubprocessEnd::Cancelled);
+                assert!(!result.record_retained);
+                assert_eq!(executions(data), 0, "the cancelled run executed");
+
+                let (run_timeout, cancel) = (SHORT * 5, CancellationToken::new());
+                let limits = SubprocessLimits {
+                    run_timeout,
+                    termination_grace: LONG,
+                    ..Default::default()
+                };
+                let _ = ended_unpolled(runtime, data, limits, &cancel, || {
+                    std::thread::sleep(run_timeout);
+                });
+                assert_eq!(executions(data), 0, "the timed-out run executed");
+                assert_eq!(records(data), 0, "the timed-out run leaves a record");
             });
         }
 
