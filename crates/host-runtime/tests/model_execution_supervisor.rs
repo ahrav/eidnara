@@ -2913,75 +2913,91 @@ fn occupy_blocking_thread(runtime: &tokio::runtime::Runtime) -> std::sync::mpsc:
     release
 }
 
+fn locks_free(data_root: &std::path::Path) -> (bool, bool) {
+    let probe =
+        host_runtime::probe_lifecycle(Some(data_root), &host_runtime::ProbeFreshness::default())
+            .expect("probe");
+    (probe.instance_lock_free, probe.lifetime_lock_free)
+}
+
+/// Starts a host whose ModelExecution sweeps `state`; `None` keeps the harness's initialization deadline.
+fn start_sweeping_host(
+    runtime: &tokio::runtime::Runtime,
+    data_root: &std::path::Path,
+    state: StateRoot,
+    initialize_deadline: Option<Duration>,
+) -> Result<support::CompositeTestHost, host_runtime::HostError> {
+    let composite = host_runtime::StaticComposite::new(
+        support::local_embeddings::EchoPrimary,
+        support::StubComponent::new("local_embeddings", "management_surface"),
+        ModelExecutionComponent::new(ScriptedBackend::completing("unused") as Arc<_>, state),
+    )
+    .expect("distinct component ids");
+    runtime.block_on(support::CompositeTestHost::try_start(composite, |config| {
+        config.data_dir = Some(data_root.to_path_buf());
+        if let Some(deadline) = initialize_deadline {
+            config.timing.lifecycle_callback_deadline = deadline;
+        }
+    }))
+}
+
 /// The startup sweep of crash-orphaned groups stays on the blocking pool when its initialization misses the deadline.
 /// The component's shutdown joins it, so the host's cleanup holds the instance lock and the lifetime lock until it has ended.
 /// The held round occupies the runtime's one blocking thread, which keeps the sweep in the pool's queue.
 #[test]
 fn the_sweep_of_an_aborted_initialization_ends_before_the_locks_are_released() {
-    for hold_the_sweep in [false, true] {
-        let (data_root, state) = own_state_root();
-        let orphan = orphaned_run_dir(&state);
-        let locks_free = || {
-            let probe = host_runtime::probe_lifecycle(
-                Some(data_root.path()),
-                &host_runtime::ProbeFreshness::default(),
-            )
-            .expect("probe");
-            (probe.instance_lock_free, probe.lifetime_lock_free)
-        };
-        let runtime = tokio::runtime::Builder::new_multi_thread()
+    let one_blocking_thread = || {
+        tokio::runtime::Builder::new_multi_thread()
             .worker_threads(2)
             .max_blocking_threads(1)
             .enable_all()
             .build()
-            .expect("runtime");
-        let release = hold_the_sweep.then(|| occupy_blocking_thread(&runtime));
-        let composite = host_runtime::StaticComposite::new(
-            support::local_embeddings::EchoPrimary,
-            support::StubComponent::new("local_embeddings", "management_surface"),
-            ModelExecutionComponent::new(ScriptedBackend::completing("unused") as Arc<_>, state),
-        )
-        .expect("distinct component ids");
-        let started =
-            runtime.block_on(support::CompositeTestHost::try_start(composite, |config| {
-                config.data_dir = Some(data_root.path().to_path_buf());
-                if hold_the_sweep {
-                    config.timing.lifecycle_callback_deadline = Duration::from_millis(500);
-                }
-            }));
-        let Some(release) = release else {
-            let host = started.expect("the host publishes");
-            assert!(!orphan.exists(), "the sweep ran inside the initialization");
-            runtime.block_on(host.shutdown()).expect("the host stops");
-            assert_eq!(locks_free(), (true, true));
-            continue;
-        };
-        let failure = started
-            .err()
-            .expect("the start misses its deadline")
-            .to_string();
-        assert!(failure.contains("initialize deadline expired"), "{failure}");
-        let watched = std::time::Instant::now();
-        while watched.elapsed() < Duration::from_secs(1) {
-            assert!(orphan.exists(), "the held sweep has yet to run");
-            assert_eq!(
-                locks_free(),
-                (false, false),
-                "the instance lock and the lifetime lock are free while the sweep is still to run"
-            );
-            std::thread::sleep(Duration::from_millis(10));
-        }
-        release.send(()).expect("the thread still waits");
-        let released = std::time::Instant::now();
-        while locks_free() != (true, true) {
-            assert!(
-                released.elapsed() < Duration::from_secs(5),
-                "the locks are released once the sweep has ended"
-            );
-            std::thread::sleep(Duration::from_millis(10));
-        }
-        assert!(!orphan.exists(), "the sweep ran ahead of the release");
+            .expect("runtime")
+    };
+
+    // The control round: the pool is free, so the sweep runs inside the initialization.
+    {
+        let (data_root, state) = own_state_root();
+        let orphan = orphaned_run_dir(&state);
+        let runtime = one_blocking_thread();
+        let host = start_sweeping_host(&runtime, data_root.path(), state, None)
+            .expect("the host publishes");
+        assert!(!orphan.exists(), "the sweep ran inside the initialization");
+        runtime.block_on(host.shutdown()).expect("the host stops");
+        assert_eq!(locks_free(data_root.path()), (true, true));
     }
+
+    // The held round.
+    let (data_root, state) = own_state_root();
+    let orphan = orphaned_run_dir(&state);
+    let runtime = one_blocking_thread();
+    let release = occupy_blocking_thread(&runtime);
+    let deadline = Some(Duration::from_millis(500));
+    let failure = start_sweeping_host(&runtime, data_root.path(), state, deadline)
+        .err()
+        .expect("the start misses its deadline")
+        .to_string();
+    assert!(failure.contains("initialize deadline expired"), "{failure}");
+    let watched = std::time::Instant::now();
+    while watched.elapsed() < Duration::from_secs(1) {
+        assert!(orphan.exists(), "the held sweep has yet to run");
+        assert_eq!(
+            locks_free(data_root.path()),
+            (false, false),
+            "the instance lock and the lifetime lock are free while the sweep is still to run"
+        );
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    release.send(()).expect("the thread still waits");
+    let released = std::time::Instant::now();
+    while locks_free(data_root.path()) != (true, true) {
+        assert!(
+            released.elapsed() < Duration::from_secs(5),
+            "the locks are released once the sweep has ended"
+        );
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert!(!orphan.exists(), "the sweep ran ahead of the release");
 }
 
 /// The component's shutdown waits for the sweep of an abandoned initialization with no deadline: it outwaits the settle grace that bounds its registry read.
