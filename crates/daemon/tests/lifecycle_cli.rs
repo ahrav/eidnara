@@ -202,18 +202,32 @@ fn wait_for_log_line(root: &Path, words: &str) -> String {
     }
 }
 
-/// `status` of the daemon under `root`, asked for up to [`BUDGET`] until it exits other than 0: the daemon answers
-/// `host.status` from its last health sample, which can be of the moment ahead of a refused open.
+/// Asks `status` of the daemon under `root`, whose open of one store was refused, for up to [`BUDGET`] until it exits
+/// other than 0, and holds the answer: exit 1 with `reason`, and the failing check `id` alone behind the lifecycle's two.
+/// The daemon answers `host.status` from its last health sample, which can be of the moment ahead of the refusal.
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
-fn wait_for_failing_status(root: &Path) -> CliOutput {
+fn assert_status_fails(root: &Path, id: &str, reason: &str) {
     let deadline = Instant::now() + BUDGET;
-    loop {
+    let out = loop {
         let out = run(root, &["status"]);
         if out.code != 0 || Instant::now() >= deadline {
-            return out;
+            break out;
         }
         std::thread::sleep(Duration::from_millis(20));
-    }
+    };
+    let status = out.json();
+    assert_eq!(out.code, 1, "{status}");
+    assert_result(&status, "status", false, "running", reason);
+    assert_eq!(status["remediation"], "inspect_storage", "{status}");
+    assert_eq!(
+        status["checks"],
+        serde_json::json!([
+            {"id": "lifecycle.fences", "status": "pass", "reason": "healthy", "remediation": null},
+            {"id": "lifecycle.publication", "status": "pass", "reason": "healthy", "remediation": null},
+            {"id": id, "status": "fail", "reason": reason, "remediation": "inspect_storage"},
+        ]),
+        "{status}"
+    );
 }
 
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
@@ -4195,23 +4209,7 @@ async fn a_daemon_started_behind_a_lost_kernel_log_answers_unavailable_and_behin
         content,
         serde_json::json!({"request_id": "r-1", "outcome": "unavailable"})
     );
-    let out = wait_for_failing_status(&data);
-    let status = out.json();
-    assert_eq!(
-        (out.code, &status["ok"], &status["reason"]),
-        (1, &Value::from(false), &Value::from("kernel_unavailable")),
-        "{status}"
-    );
-    assert_eq!(
-        status["checks"].as_array().expect("checks").last(),
-        Some(&serde_json::json!({
-            "id": "readiness.kernel",
-            "status": "fail",
-            "reason": "kernel_unavailable",
-            "remediation": "inspect_storage",
-        })),
-        "{status}"
-    );
+    assert_status_fails(&data, "readiness.kernel", "kernel_unavailable");
 
     end_and_wait(&data, stop);
     std::fs::remove_file(&record).expect("the record is removed");
@@ -4374,14 +4372,26 @@ fn status_does_not_answer_healthy_for_a_daemon_that_refused_a_store_another_buil
     let payload_arg = payload.to_str().expect("payload path");
 
     // The store as the earlier build left it at a clean stop: its main file alone.
-    let context = data.join("eidnara").join("context");
     let descriptor = daemon::managed_store_descriptor(&data).expect("the store's descriptor");
     drop(
         storage::open_sqlite(&descriptor, BASELINE_OF_AN_EARLIER_BUILD)
             .expect("the earlier build's store is laid down"),
     );
-    let store = context.join("store.db");
-    let before = std::fs::read(&store).expect("the earlier build's store");
+    let store = data.join("eidnara/context/store.db");
+    let family = || {
+        ["", "-wal", "-shm", "-journal"].map(|suffix| {
+            match std::fs::read(format!("{}{suffix}", store.display())) {
+                Ok(bytes) => Some(bytes),
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
+                Err(error) => panic!("store.db{suffix}: {error}"),
+            }
+        })
+    };
+    let before = family();
+    assert_eq!(
+        before.each_ref().map(Option::is_some),
+        [true, false, false, false]
+    );
 
     let mut janitor = DaemonJanitor {
         root: data.clone(),
@@ -4410,30 +4420,9 @@ fn status_does_not_answer_healthy_for_a_daemon_that_refused_a_store_another_buil
     let (code, _, stderr) = gateway.finish();
     assert_eq!(code, 0, "{stderr}");
 
-    let out = wait_for_failing_status(&data);
-    let status = out.json();
+    assert_status_fails(&data, "readiness.storage", "storage_unavailable");
     let stopped = run(&data, &["stop"]);
     janitor.active = stopped.code != 0;
-    assert_eq!(
-        (out.code, &status["ok"], &status["reason"]),
-        (1, &Value::from(false), &Value::from("storage_unavailable")),
-        "status answers a daemon that refused its store in another way: {status}"
-    );
-    let checks = status["checks"].as_array().expect("checks");
-    assert_eq!(
-        checks.last(),
-        Some(&serde_json::json!({
-            "id": "readiness.storage",
-            "status": "fail",
-            "reason": "storage_unavailable",
-            "remediation": "inspect_storage",
-        })),
-        "{status}"
-    );
     assert_eq!(stopped.code, 0, "{} {}", stopped.stdout, stopped.stderr);
-    assert_eq!(
-        std::fs::read(&store).expect("the store"),
-        before,
-        "the refused store changed"
-    );
+    assert!(family() == before, "the refused store's files changed");
 }
