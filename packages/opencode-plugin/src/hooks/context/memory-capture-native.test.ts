@@ -57,6 +57,8 @@ function harness(overrides: {
     error?: unknown;
     /** The client answers the prompt with an HTTP error of OpenCode's own server. */
     refused?: unknown;
+    /** What the client returns for the prompt in the place of a usable answer. */
+    answered?: unknown;
     /** Settles before the private session's answer is returned. */
     answerGate?: Promise<void>;
     /** The prompt resolves with OpenCode's aborted-message error once the capture signal aborts. */
@@ -121,6 +123,7 @@ function harness(overrides: {
                 }
                 await overrides.answerGate;
                 if (overrides.refused) return { error: overrides.refused, response: {} };
+                if ("answered" in overrides) return overrides.answered;
                 return {
                     data: {
                         info: {
@@ -196,6 +199,13 @@ const streamError = (code: string) => ({
             type: "error",
             error: { code, message: "not insufficient_quota" },
         }),
+    },
+});
+
+const answerOf = (info: object, more: object[] = []) => ({
+    data: {
+        info: { modelID: "m", providerID: "custom", finish: "stop", ...info },
+        parts: [{ type: "text", text: '{"ok":true}' }, ...more],
     },
 });
 
@@ -294,6 +304,21 @@ describe("OpenCode native memory capture executor", () => {
                 new AbortController().signal,
             ),
         ).rejects.toThrow(`Native memory capture: ${outcome}`);
+    });
+
+    it.each([
+        ["no result", undefined],
+        ["another model's answer", answerOf({ modelID: "other" })],
+        ["another provider's answer", answerOf({ providerID: "other" })],
+        ["an answer without parts", { data: { ...answerOf({}).data, parts: undefined } }],
+        ["an answer with a tool part", answerOf({}, [{ type: "tool" }])],
+    ])("reports %s as model_failed", async (_name, answered) => {
+        const h = harness({ answered });
+        lastClient = h.client;
+        const executor = openCodeMemoryCaptureExecutor(h.client as never, PLUGIN);
+        await expect(executor(work, new AbortController().signal)).rejects.toMatchObject({
+            code: "model_failed",
+        });
     });
 
     it("evicts a project beyond the bound once its captures finish, not only when the next capture starts", async () => {
