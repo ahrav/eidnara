@@ -2399,17 +2399,23 @@ fn ends_its_line(reader: &mut WordReader<'_>) -> Result<bool, Abort> {
 }
 
 /// Where the value of a field's `word` ends when more text follows the word on its line, or `None`
-/// where the word is left: the text the gates read holds no mixed run, or it is a quoted section
-/// that holds a quote of the other kind. An apostrophe behind the name opens a section that runs
-/// over the end of a serialized string to the next apostrophe. Each byte is read a bounded number
-/// of times, and `read_word` has charged it.
+/// where the word is left: its text holds no mixed run, or it is a quoted section that holds a
+/// quote of the other kind, or two double quotes stand ahead of the run. An apostrophe behind the
+/// name opens a section that runs over the end of a serialized string to the next apostrophe, and
+/// two double quotes can close one string and open the next. Each byte is read a bounded number of
+/// times, and `read_word` has charged it.
 fn mid_line_value_end(word: &[u8]) -> Option<usize> {
     let ValueText { text, quote, .. } = value_text(word);
-    if !holds_a_mixed_run(text) {
-        return None;
-    }
+    mixed_run_start(text)?;
     if quote == Quote::Bare {
-        return Some(string_closing_quote(word).unwrap_or(word.len()));
+        let (ahead, value) = word.split_at(mixed_run_start(word)?);
+        if ahead.iter().filter(|byte| **byte == b'"').count() >= 2 {
+            return None;
+        }
+        let closing = value.iter().position(|byte| matches!(byte, b'"' | b'\''));
+        return Some(closing.map_or(word.len(), |quote| {
+            ahead.len() + trim_end(&value[..quote], |byte| byte == b'\\').len()
+        }));
     }
     let other_kind = if word[0] == b'\'' { b'"' } else { b'\'' };
     let quote_len = if word[0] == b'\\' { 2 } else { 1 };
@@ -2420,13 +2426,18 @@ fn mid_line_value_end(word: &[u8]) -> Option<usize> {
 /// sentence.
 const MIN_MIXED_RUN_BYTES: usize = 12;
 
-fn holds_a_mixed_run(text: &[u8]) -> bool {
+/// Where the first run that a generated value is told by begins in `text`.
+fn mixed_run_start(text: &[u8]) -> Option<usize> {
+    let mut next = 0;
     text.split(|byte| !(byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'+' | b'/' | b'=')))
-        .any(|run| {
-            run.len() >= MIN_MIXED_RUN_BYTES
+        .find_map(|run| {
+            let start = next;
+            next += run.len() + 1;
+            (run.len() >= MIN_MIXED_RUN_BYTES
                 && run.iter().any(u8::is_ascii_digit)
                 && run.iter().any(u8::is_ascii_uppercase)
-                && run.iter().any(u8::is_ascii_lowercase)
+                && run.iter().any(u8::is_ascii_lowercase))
+            .then_some(start)
         })
 }
 

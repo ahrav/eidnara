@@ -1,3 +1,5 @@
+use serde_json::Value;
+
 use super::*;
 
 /// The fixtures assemble credential-shaped values at run time so each source literal contains only a fragment.
@@ -1487,6 +1489,58 @@ fn generated(mut seed: u64, len: usize, alphabets: &[&str]) -> String {
         .collect()
 }
 
+fn quoted(text: &str) -> String {
+    Value::from(text).to_string()
+}
+
+/// The record that `text` writes, where it writes one.
+fn record_in(text: &str) -> Option<Value> {
+    serde_json::from_str(text)
+        .ok()
+        .filter(|value: &Value| value.is_object() || value.is_array())
+}
+
+/// Whether `after` holds every member of `before` at every depth of serialization, and each string
+/// as it was but for one mark in the place of a value.
+fn keeps_its_members(before: &Value, after: &Value) -> bool {
+    match (before, after) {
+        (Value::String(before), Value::String(after)) => match record_in(before) {
+            Some(before) => {
+                record_in(after).is_some_and(|after| keeps_its_members(&before, &after))
+            }
+            None => is_kept_around_a_mark(before, after),
+        },
+        (Value::Array(before), Value::Array(after)) => {
+            before.len() == after.len()
+                && before
+                    .iter()
+                    .zip(after)
+                    .all(|(before, after)| keeps_its_members(before, after))
+        }
+        (Value::Object(before), Value::Object(after)) => {
+            before.len() == after.len()
+                && before.iter().zip(after).all(|(before, after)| {
+                    is_kept_around_a_mark(before.0, after.0) && keeps_its_members(before.1, after.1)
+                })
+        }
+        _ => before == after,
+    }
+}
+
+/// The mark may take the quotes around a value of 12 letters and digits, and no letter beside it.
+fn is_kept_around_a_mark(before: &str, after: &str) -> bool {
+    let around = after
+        .split_once("<REDACTED:")
+        .and_then(|(ahead, mark)| Some((ahead, mark.split_once('>')?.1)));
+    let replaced =
+        around.and_then(|(ahead, behind)| before.strip_prefix(ahead)?.strip_suffix(behind));
+    before == after
+        || replaced.is_some_and(|text| {
+            let value = text.trim_matches(|character: char| !character.is_ascii_alphanumeric());
+            value.len() == 12 && value.bytes().all(|byte| byte.is_ascii_alphanumeric())
+        })
+}
+
 #[test]
 fn a_generated_value_mid_line_behind_a_fields_name_is_redacted() {
     let value = generated(1, 12, &[UPPER, LOWER, DIGITS]);
@@ -1528,15 +1582,25 @@ fn a_generated_value_mid_line_behind_a_fields_name_is_redacted() {
         (r#"{"stdout": "api_key: {}", "exit_code": 0}"#, "{}"),
         (r#"{"note": "password: '{}'", "n": 1}"#, "'{}'"),
         (r#"{"note": "password: \"{}\"", "n": 1}"#, r#"\"{}\""#),
+        (r#"{"token: {}":1 }"#, "{}"),
+        (r#"["token: {}",1,"b c"]"#, "{}"),
+        (
+            r#"{"a": "{\"a\": \"{\\\"note\\\":\\\"token: {}\\\" }\"}"}"#,
+            "{}",
+        ),
+        (
+            r#"{"a": "{\"a\": \"{\\\"api_key: {}\\\": 1}\", \"b\": 1}", "b": 1}"#,
+            "{}",
+        ),
     ] {
         let record = record.replace("{}", &value);
         assert_replaced(&record, &reported.replace("{}", &value));
         let redacted = redact_durable_text(&record).text;
-        let members = |text: &str| -> usize {
-            let parsed: serde_json::Value = serde_json::from_str(text).expect(text);
-            parsed.as_object().unwrap().len()
-        };
-        assert_eq!(members(&redacted), members(&record), "{redacted:?}");
+        let after = record_in(&redacted).expect(&redacted);
+        assert!(
+            keeps_its_members(&record_in(&record).unwrap(), &after),
+            "{redacted:?}"
+        );
     }
     // An apostrophe behind the name opens a section that runs over a string's end to the next one.
     let compact = format!(
@@ -1544,11 +1608,12 @@ fn a_generated_value_mid_line_behind_a_fields_name_is_redacted() {
     );
     let spaced = compact.replace("\",", "\", ").replace("\":", "\": ");
     let number = format!(r#"["It asks 'Password: ' first.",1,"{value} don't go"]"#);
-    let quote = |text: &str| serde_json::Value::from(text).to_string();
-    let twice = quote(&quote(&compact));
-    let lines = quote(&number.replace(',', ",\n  "));
-    for record in [compact, spaced, number, twice, lines] {
-        serde_json::from_str::<serde_json::Value>(&record).unwrap();
+    let twice = quoted(&quoted(&compact));
+    let lines = quoted(&number.replace(',', ",\n  "));
+    // Two double quotes ahead of the value close one string and open the next.
+    let named = quoted(&quoted(&format!(r#"{{"Password: ":"{value} now"}}"#)));
+    for record in [compact, spaced, number, twice, lines, named] {
+        serde_json::from_str::<Value>(&record).unwrap();
         assert_exact(&record);
     }
     // Other rules take these also without the field form.

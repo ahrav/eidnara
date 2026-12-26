@@ -903,8 +903,9 @@ repository, on the evaluation host.
 
 - State: in force with the pull request for the owner-queue row that names this entry.
 - Choice: six rules more in the scanner's overlay, and no change to one that stands there. They read `passphrase`,
-  `passcode` and `passwd` behind `=`, behind a colon at the end of a line, as an option, in quotes and as digits, and
-  `pwd` as the last word of a longer name (`DB_PWD`) and as a property of a connection string (`;Pwd=`).
+  `passcode` and `passwd` behind `=`, behind a colon at the end of a line (a generated value also ahead of more text),
+  as an option, in quotes and as digits, and `pwd` as the last word of a longer name (`DB_PWD`) and as a property of a
+  connection string (`;Pwd=`).
 - Reason: the scanner knew no such name, so `GPG_PASSPHRASE=…` in a message was stored as typed and could come back in
   a later session. A word more in the key gate would have changed the old rules and their preselection. The rules are
   new instead, so `scan_earlier` leaves them out and still makes the scan of version 11 (D44). The version of the

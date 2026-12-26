@@ -31,7 +31,7 @@ Embedded document digests:
 | Document | SHA-256 |
 | --- | --- |
 | `default_rules.yaml` | `5249f06114ae7f48b7f049c1735da373bfbda50e96a95db45488778e45bbfc50` |
-| `conservative_overlay.yaml` | `ebfc5c0b3f1cebb1296e26040fc0e83e813495de35402917338a0a312c37924f` |
+| `conservative_overlay.yaml` | `e48eebb338b3eb05f2a8f892e970eb0ffc46e46f8eb2c0efab23d9d64a4384a4` |
 
 The conservative overlay, `conservative_overlay.yaml`, is original policy and
 is not copied from Gossip-rs.

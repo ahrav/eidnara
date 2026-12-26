@@ -857,7 +857,12 @@ fn a_fields_word_that_more_text_follows_is_a_value_where_its_text_holds_a_mixed_
         ("{'a':'token: {}','b': 1}", "{}"),
         ("{\"a\":\"token: {}\"}, more", "{}"),
         ("{\\\"a\\\":\\\"token: {}\\\",\\\"b\\\": 1}", "{}"),
-        ("token: {}\"d more", "{}\"d"),
+        ("token: {}\"d more", "{}"),
+        ("token: {}'s more", "{}"),
+        ("token: Z-{}!\"[0] more", "Z-{}!"),
+        ("token: a\"{}'d more", "a\"{}"),
+        ("{\"token: {}\":1 }", "{}"),
+        (r#"{\\\"a\\\":\\\"token: {}\\\" }"#, "{}"),
     ] {
         let input = template.replace("{}", value);
         assert_eq!(
@@ -887,6 +892,7 @@ fn a_fields_word_that_more_text_follows_is_a_value_where_its_text_holds_a_mixed_
         r#"[\\\"'token: '\\\",\\\"{}\\\",\\\"it's\\\"] more"#,
         "{\"a\":\"'token: '\",\"b\":\"{}\",\"c\":\"it's\"} more",
         "token: {-}\",\"b\":\"{}\" more",
+        r#"{\\\"token: \\\":\\\"{} more\\\"}"#,
         "token: {}, more",
         "token: `{}` more",
         "token: [{}] more",
@@ -949,43 +955,51 @@ const ENDS: [&str; 12] = [
 ];
 
 /// A serialized line break in a word, a line that ends behind a word, a run of the characters that
-/// a generated value is made of, and one quoted section.
-static FIELD_PATTERNS: LazyLock<[regex::Regex; 4]> = LazyLock::new(|| {
+/// a generated value is made of, one quoted section, and a quote with the backslashes ahead of it.
+static FIELD_PATTERNS: LazyLock<[regex::Regex; 5]> = LazyLock::new(|| {
     let escaped_break = r"\\(?:[nr]|u000[aAdD])";
     let line_end = format!(r"^(?:[{BLK}]*(?:$|[{BRK}])|[{BLK}]+(?:#|\\{{0,7}}{escaped_break}))");
     let section = WORD_PATTERNS.0.as_str().strip_suffix('*').unwrap();
-    [escaped_break, &line_end, "[A-Za-z0-9_+/=]{12,}", section]
-        .map(|pattern| regex::Regex::new(pattern).unwrap())
+    let quote = r#"\\*["']"#;
+    [
+        escaped_break,
+        &line_end,
+        "[A-Za-z0-9_+/=]{12,}",
+        section,
+        quote,
+    ]
+    .map(|pattern| regex::Regex::new(pattern).unwrap())
 });
 
 /// Asserts that a field's word, at the start of `text`, is reported over its first `reported`
 /// bytes as the overlay's table says: whole, or where more text follows it on its line and it
-/// holds a mixed run, its first section, or without one the word up to a quote.
+/// holds a mixed run, its first section, or without one the word up to the quote behind that run.
 fn assert_a_field_reports_its_word_or_the_value_in_it(text: &str, reported: usize) {
     let sections = WORD_PATTERNS.0.find(text).unwrap().end();
     let word = WORD_PATTERNS.1.find(text).unwrap().end();
-    let [break_in_word, line_end, long_run, section] = &*FIELD_PATTERNS;
+    let [break_in_word, line_end, long_run, section, quote] = &*FIELD_PATTERNS;
     if break_in_word.is_match(&text[sections..word]) || line_end.is_match(&text[word..]) {
         assert_eq!(reported, word, "{text:?}");
         return;
     }
-    assert!(
-        long_run.find_iter(&text[..reported]).any(|run| {
+    let run = long_run
+        .find_iter(&text[..reported])
+        .find(|run| {
             let holds = |class: fn(&u8) -> bool| run.as_str().as_bytes().iter().any(class);
             holds(u8::is_ascii_digit)
                 && holds(u8::is_ascii_uppercase)
                 && holds(u8::is_ascii_lowercase)
-        }),
-        "{text:?}"
-    );
+        })
+        .expect(text);
     if let Some(section) = section.find(text) {
         assert_eq!(reported, section.end(), "{text:?}");
     } else {
-        let rest = &text[reported..word];
-        assert!(
-            rest.is_empty() || rest.starts_with(['"', '\'']) || rest.starts_with("\\\""),
-            "{text:?}: {rest:?}"
-        );
+        let ahead = &text[..run.start()];
+        assert!(ahead.matches('"').count() < 2, "{text:?}");
+        let end = quote
+            .find_at(&text[..word], run.end())
+            .map_or(word, |quote| quote.start());
+        assert_eq!(reported, end, "{text:?}");
     }
 }
 
