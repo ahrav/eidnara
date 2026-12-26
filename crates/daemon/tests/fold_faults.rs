@@ -1710,3 +1710,53 @@ async fn a_session_that_was_cut_inside_its_summaries_and_went_on_loses_no_prompt
         "behind a cut inside the summaries, and a run of the summarizer that the first pass behind it began, the session's requests leave prompts out and hold summaries of messages that are gone: {broken}"
     );
 }
+
+/// The flow that D78 names, pass by pass: a session of 60 turns is folded, the user edits the prompt
+/// of its turn 20 and works on from there for 30 turns, each with a pass, so that branch is folded
+/// too, and then returns to the first branch. The plugin's boundary is a message of the branch that
+/// the user left, so it declares the newest summary whose end message the first branch holds.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_edit_of_an_early_prompt_and_a_return_lose_no_prompt() {
+    let mut walk = begun_walk("edit-and-return", 60).await;
+    walk.fold_to_the_end(70).await;
+    let first_branch = walk.turns.clone();
+    // The edit: the turns 0 to 19 stay, and the user works on another way.
+    walk.turns.truncate(20);
+    walk.branch = 1;
+    walk.next_turn = 0;
+    for _ in 0..30 {
+        walk.grow(1);
+        walk.pass(70).await.expect("an answer");
+        walk.seat
+            .as_ref()
+            .expect("a client")
+            .run_ended(Duration::from_secs(30))
+            .await;
+    }
+    walk.fold_to_the_end(70).await;
+    let on_the_edit = walk.violations.len();
+    walk.note(&format!(
+        "{on_the_edit} lines of violations on the edited branch; the return follows"
+    ));
+    // The return.
+    walk.turns = first_branch;
+    for _ in 0..4 {
+        walk.pass(70).await.expect("an answer");
+        walk.seat
+            .as_ref()
+            .expect("a client")
+            .run_ended(Duration::from_secs(30))
+            .await;
+    }
+    // The first pass behind the return may serve the summaries as they stood: the daemon defers.
+    let later: Vec<&String> = walk.violations[on_the_edit..]
+        .iter()
+        .skip_while(|line| line.contains("VIOLATION gone"))
+        .collect();
+    let broken = format!("{later:#?}");
+    walk.end().await;
+    assert!(
+        broken == "[]",
+        "behind the return to the first branch the session's requests leave prompts out and hold summaries of the branch that the user left: {broken}"
+    );
+}
