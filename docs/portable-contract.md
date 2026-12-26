@@ -372,9 +372,10 @@ Each entry is an object:
 | `existing_project` | boolean | `true` maps the workspace and needs `directory`; `false` reads as absent | no |
 
 An entry names the workspace whose memory its alias reaches, under Bind's rules for `workspace`, `directory` and
-`existing_project`. The principal and the host session are Bind's. One memory is reached under one source name: a
-`reach` is refused with `malformed_request` where two entries, or an entry and Bind, hold one `workspace` with no
-statement, or statements that map one existing project.
+`existing_project`. For an entry that maps a directory, the host keeps the lookups under users it trusts as in Bind,
+until this `reach` answers or the gateway ends. The principal and the host session are Bind's. One memory is reached
+under one source name: a `reach` is refused with `malformed_request` where two entries, or an entry and Bind, hold one
+`workspace` with no statement, or statements that map one existing project.
 
 What the section on Bind says of memory that is turned off, and of a configuration file that cannot be read whole, holds
 for each alias alone. The configuration of its workspace is read when `reach` maps it and at no later time, and holds
@@ -390,8 +391,9 @@ Every answer holds `request_id`, when the line yielded one, and either `outcome`
 - A refusal: `malformed_request`, or one of Bind's words `directory_unresolved`, `reserved_path_present`,
   `daemon_unreachable` and `daemon_busy`, with Bind's meaning. It maps nothing.
 
-Only the answer `reached` spends the binding's one `reach`. So a host that has had no `reached` on a binding may send it
-another `reach`, with a new `request_id`, and one that has had it may not.
+Only the answer `reached` spends the binding's one `reach`. So a host that has had no `reached` on a binding, and
+`denied` or a refusal for each `reach` it sent, may send it another `reach`, with a new `request_id`, and one that has
+had it may not.
 
 As Bind, `reach` carries no deadline, and the contract promises no bound on its time. A client bounds its own wait for
 the answer, and at that bound, since it cannot tell whether the `reach` took effect, it ends the gateway and starts a
@@ -780,8 +782,8 @@ and writes a new one in its place starts a new key, since no link joins the two.
 | `changed` | Read | Read again with the key and revision it names, within the client rules' bound on follows. |
 | `missing` | Read | Drop the key stored for that source; the record is gone, never was that source's, or is hidden from the binding. |
 | `reached` | `reach` | Each alias that the `reach` named is a source of memory, and one that it left out stays `denied` for the binding's life. Send no second `reach` on this binding. |
-| `denied` | Find, Read, `reach` | Do not resend; the binding does not allow the request. Bind this gateway first if no Bind has bound it, or bind a new gateway if the binding should allow the request. On a binding of version 2 one case differs: where the source is an alias that Bind's `sources` lists, Bind's `operations` lists `reach` and the binding has answered no `reached`, the host sends a `reach` that names the alias and, once it answers `reached`, the request is sent again. For a `reach`: the same line is denied again. Where this binding has answered `reached`, go on with the map it has. Where an entry named a source that Bind's `sources` does not list, send a `reach` without it. Otherwise bind a new gateway with version 2 and with `reach` among `operations`. |
-| `unavailable` | Find, Read | Resend a bounded number of times, each once the earlier line has its answer or on a new gateway, since a line the client gave up still occupies the gateway; an outcome that stays at a deadline long enough for the store may be a provider that is down or no longer serves the binding's project, or the bound on corrections under keys and revisions, among other causes; an `unavailable` the client made at its own cutoff says nothing of the provider. After the gateway's output ends, start a new gateway and bind again, and, where the binding had a map, send its `reach` again, unless the client rule on `version` says to stop. |
+| `denied` | Find, Read, `reach` | Do not resend; the binding does not allow the request. Bind this gateway first if no Bind has bound it, or bind a new gateway if the binding should allow the request. On a binding of version 2 one case differs: where the source is an alias that Bind's `sources` lists, Bind's `operations` lists `reach` and the binding has answered no `reached`, the host sends a `reach` that names the alias and, once it answers `reached`, the request is sent again. For a `reach`: the same line is denied again. Where this binding has answered `reached`, go on with the map it has. Where an entry named a source that Bind's `sources` does not list and other entries are left, send a `reach` without it. Otherwise bind a new gateway with version 2 and with `reach` among `operations`. |
+| `unavailable` | Find, Read | Resend a bounded number of times, each once the earlier line has its answer or on a new gateway, since a line the client gave up still occupies the gateway; an outcome that stays at a deadline long enough for the store may be a provider that is down or no longer serves the binding's project, or the bound on corrections under keys and revisions, among other causes; an `unavailable` the client made at its own cutoff says nothing of the provider. After the gateway's output ends, start a new gateway and bind again, and, where the binding had a map and the new one is of version 2, send its `reach` again, unless the client rule on `version` says to stop. |
 | an unknown outcome | Find, Read, `reach` | For a Find and a Read, read it as `unavailable`. For a `reach`: take no alias as mapped, end the gateway and bind a new one. |
 | `inferred` | label | No verification or approval stands behind the record in the store now. Use it as a claim: show the caution with it, and check what it says before an act rests on it. |
 | `outdated` | label | The store holds the record as stale: what it says may have held once and may hold no longer. Use it as history, and look for the current fact before relying on it. |
@@ -873,12 +875,12 @@ Requests are closed and answers are open.
   as its fallback: an unknown outcome as `unavailable`, an unknown gap as partial coverage, an unknown freshness
   as not current, an unknown label as `disputed`, an unknown scope as no wider than the binding, an unknown
   operation word of a capability as one the build does not serve, and an unknown refusal as not retryable. A word
-  is a JSON string: an `outcome` that is not a string reads as `unavailable`, an entry of a capability's
+  is a JSON string: an `outcome` that is not a string reads as an unknown outcome does, an entry of a capability's
   `operations` that is not a string is dropped as an unknown word is, and any other word that is not a string,
   `null` among them, is no word: where the answer's outcome carries that word, for a held `refusal`, and for a
   `label` of a found answer's result or of a `content` answer's provenance, the line is undecodable and the client
-  discards it. A refusal word of Bind's other than
-  `malformed_request` on a Find or Read answer is an unknown refusal there.
+  discards it. A refusal word of Bind's other than `malformed_request` on a Find or Read answer is an
+  unknown refusal there, and so is `already_bound` or `unsupported_version` on a `reach` answer.
 - **The JSON form of an answer.** A client ignores an unknown member at any depth whatever its value holds, so an
   answer field a later build adds never makes the line undecodable. An object or a list where the contract defines
   another JSON type is no value of its field, as `null` is. A capability entry that is no object, that lacks `source`
