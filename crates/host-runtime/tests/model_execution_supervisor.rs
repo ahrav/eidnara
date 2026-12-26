@@ -2898,14 +2898,28 @@ fn orphaned_run_dir(root: &StateRoot) -> std::path::PathBuf {
     orphan
 }
 
+/// Occupies one thread of `runtime`'s blocking pool until the returned sender is used or dropped.
+/// Declare the sender after the runtime: a failed assertion then frees the thread ahead of the runtime's drop, which waits for it.
+fn occupy_blocking_thread(runtime: &tokio::runtime::Runtime) -> std::sync::mpsc::Sender<()> {
+    let (entered, occupied) = std::sync::mpsc::channel();
+    let (release, held) = std::sync::mpsc::channel::<()>();
+    runtime.spawn_blocking(move || {
+        entered.send(()).expect("the test waits for the thread");
+        let _ = held.recv();
+    });
+    occupied
+        .recv_timeout(Duration::from_secs(5))
+        .expect("the blocking thread is occupied");
+    release
+}
+
 /// The startup sweep of crash-orphaned groups stays on the blocking pool when its initialization misses the deadline.
 /// The component's shutdown joins it, so the host's cleanup holds the instance lock and the lifetime lock until it has ended.
 /// The held round occupies the runtime's one blocking thread, which keeps the sweep in the pool's queue.
 #[test]
 fn the_sweep_of_an_aborted_initialization_ends_before_the_locks_are_released() {
     for hold_the_sweep in [false, true] {
-        let data_root = tempfile::tempdir().expect("temp root");
-        let state = StateRoot::resolve(Some(data_root.path())).expect("state root");
+        let (data_root, state) = own_state_root();
         let orphan = orphaned_run_dir(&state);
         let locks_free = || {
             let probe = host_runtime::probe_lifecycle(
@@ -2921,17 +2935,7 @@ fn the_sweep_of_an_aborted_initialization_ends_before_the_locks_are_released() {
             .enable_all()
             .build()
             .expect("runtime");
-        let (entered, occupied) = std::sync::mpsc::channel();
-        let (release, held) = std::sync::mpsc::channel::<()>();
-        if hold_the_sweep {
-            runtime.spawn_blocking(move || {
-                entered.send(()).expect("the test waits for the thread");
-                let _ = held.recv();
-            });
-            occupied
-                .recv_timeout(Duration::from_secs(5))
-                .expect("the blocking thread is occupied");
-        }
+        let release = hold_the_sweep.then(|| occupy_blocking_thread(&runtime));
         let composite = host_runtime::StaticComposite::new(
             support::local_embeddings::EchoPrimary,
             support::StubComponent::new("local_embeddings", "management_surface"),
@@ -2945,13 +2949,13 @@ fn the_sweep_of_an_aborted_initialization_ends_before_the_locks_are_released() {
                     config.timing.lifecycle_callback_deadline = Duration::from_millis(500);
                 }
             }));
-        if !hold_the_sweep {
+        let Some(release) = release else {
             let host = started.expect("the host publishes");
             assert!(!orphan.exists(), "the sweep ran inside the initialization");
             runtime.block_on(host.shutdown()).expect("the host stops");
             assert_eq!(locks_free(), (true, true));
             continue;
-        }
+        };
         let failure = started
             .err()
             .expect("the start misses its deadline")
@@ -2994,15 +2998,7 @@ fn shutdown_waits_for_an_abandoned_sweep_past_every_grace() {
         .build()
         .expect("the starting runtime");
     // The one blocking thread is busy, so the sweep waits in the pool's queue.
-    let (entered, occupied) = std::sync::mpsc::channel();
-    let (release, parked) = std::sync::mpsc::channel::<()>();
-    starting.spawn_blocking(move || {
-        entered.send(()).expect("the test waits for the thread");
-        let _ = parked.recv();
-    });
-    occupied
-        .recv_timeout(Duration::from_secs(5))
-        .expect("the blocking thread is occupied");
+    let release = occupy_blocking_thread(&starting);
     starting.block_on(async {
         tokio::select! {
             biased;
