@@ -1160,6 +1160,36 @@ async fn fold_corpus(memory_enabled: bool, name: &str) {
             .len()
     );
     snapshot(dir.path(), &format!("{name}-deleted"));
+    // The user comes back to the session: the harness sends the whole window again.
+    let mut again = 0usize;
+    loop {
+        passes += 1;
+        let decoded =
+            codec::pi::decode_pi_rows(&rows.iter().cloned().map(Arc::new).collect::<Vec<_>>())
+                .unwrap();
+        let mut request = request_with_usage(decoded.messages, 180_000, 200_000);
+        request["serializer_profile"] = json!("pi");
+        request["native_messages"] = json!(rows);
+        request["base_revision"] = json!(format!("fold-{passes}"));
+        let response = pass(&handler, request).await;
+        let fired = response["history_summarizer"]["fired"] == true;
+        wait_for_idle(&store).await;
+        if !fired {
+            break;
+        }
+        again += 1;
+        assert!(again < 4_000, "the fold never settled");
+    }
+    let segments = store.load_history_segments(SESSION).unwrap();
+    println!(
+        "H148 [{name}] the session sent again behind its delete: {again} fires, {} segments reach message {}",
+        segments.len(),
+        segments
+            .iter()
+            .map(|segment| segment.end_message)
+            .max()
+            .unwrap_or(0)
+    );
 }
 
 /// What "the fold keeps each message of a session" weighs, with memory on and with memory off.
