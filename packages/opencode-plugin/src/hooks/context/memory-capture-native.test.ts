@@ -864,14 +864,18 @@ describe("OpenCode native memory capture executor at an endpoint at fault", () =
 
     // OpenCode asks a throttled, overloaded, closed or cut endpoint again by itself and answers the prompt
     // with nothing while it does, as it answers nothing for a stream that stalls: no answer of the model's
-    // was seen when the executor's own bound ends the call.
+    // was seen when the executor's own bound ends the call, at the work's time limit and no other time.
     it("reports a prompt that OpenCode does not answer inside the time limit as provider_unavailable", async () => {
         const h = harness({ answerGate: new Promise(() => {}) });
         lastClient = h.client;
         const executor = openCodeMemoryCaptureExecutor(h.client as never, PLUGIN);
+        const start = performance.now();
         await expect(
-            executor({ ...work, maxDurationMs: 50 }, new AbortController().signal),
+            executor({ ...work, maxDurationMs: 1_000 }, new AbortController().signal),
         ).rejects.toMatchObject({ code: "provider_unavailable" });
+        const took = performance.now() - start;
+        expect(took).toBeGreaterThan(950);
+        expect(took).toBeLessThan(2_000);
         expect(h.cleanup).toEqual(["abort", "delete"]);
     });
 

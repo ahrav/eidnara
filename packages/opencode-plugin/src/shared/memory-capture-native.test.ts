@@ -225,10 +225,11 @@ describe("native capture exchange", () => {
                 },
             },
             scope,
+            // The interrupted executor reports a word of its stream's, which the close outranks.
             (_work, signal) =>
                 new Promise((_resolve, reject) => {
                     signal.addEventListener("abort", () =>
-                        reject(new NativeCaptureError("cancelled")),
+                        reject(new NativeCaptureError("model_failed")),
                     );
                 }),
             live.signal,

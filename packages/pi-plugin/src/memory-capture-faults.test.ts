@@ -265,9 +265,14 @@ describe("the capture executor at an endpoint that answers", () => {
             ),
         );
         expect(await reported(quota)).toBe("provider_unavailable");
-        // The status tells this one: no word of its text says that it is a throttle.
-        const status = await peer(
+        // The code in its body tells this one, and the status as well.
+        const coded = await peer(
             anthropicError("429 Too Many Requests", "rate_limit_error", "Too many tokens"),
+        );
+        expect(await reported(coded)).toBe("provider_unavailable");
+        // The status alone tells this one: no code and no word of its text says that it is a throttle.
+        const status = await peer(
+            anthropicError("429 Too Many Requests", "too_many_tokens_error", "Too many tokens"),
         );
         expect(await reported(status)).toBe("provider_unavailable");
     });

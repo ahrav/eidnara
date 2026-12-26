@@ -360,6 +360,14 @@ it("takes a failed stream for the model's failure by its stop reason, whatever i
                 "error.server",
                 "failed",
                 "insufficient_system_resource",
+                // The names of the kind that an OpenAI-compatible server passes through, and a word in capitals.
+                "connection_error",
+                "internal_error",
+                "internal_server_error",
+                "api_error",
+                "provider_error",
+                "engine_error",
+                "FAILED",
             ],
         ],
     ] as const)
@@ -391,6 +399,10 @@ it("takes a failed stream for the model's failure by its stop reason, whatever i
         [`${long} ${throttle}`, "provider_unavailable"],
         [`Too many tokens ${long} ${throttle}`, "provider_unavailable"],
         [`Too many tokens ${long} rate limit`, "provider_unavailable"],
+        // The throttle's words alone tell this one: it has no status, no code, and pi-ai's test takes it.
+        [throttle, "provider_unavailable"],
+        // The code of an invalid prompt tells nothing without the reason `failed`.
+        ["invalid_prompt: The model did not answer.", "provider_unavailable"],
     ] as const) {
         ended = { errorMessage: text };
         expect([text, await codeOf()]).toEqual([text, code]);
@@ -542,6 +554,16 @@ it("ends an answer at the byte limit, and its request with it, and reports the c
         code: "output_limit",
     });
     expect(request?.aborted).toBe(true);
+
+    // An answer of the limit's own size is whole.
+    send = (events) => {
+        events.push(text("abcd"));
+        events.push({ type: "done", reason: "stop", message: captureResult("abcd") });
+    };
+    expect(await executor(work, new AbortController().signal)).toEqual({
+        model: "custom-native/m",
+        text: "abcd",
+    });
 
     for (const reason of ["length", "toolUse"] as const) {
         const caller = new AbortController();
