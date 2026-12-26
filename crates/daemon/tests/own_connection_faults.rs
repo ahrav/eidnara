@@ -2293,3 +2293,85 @@ async fn stops_of_the_daemon_under_runs_one_behind_the_other() {
         others.len()
     );
 }
+
+/// The host's process stopped for three seconds again and again while review requests run one
+/// behind the other, each dialing the connection anew. The requests run in this process over the
+/// daemon's producer and its `OwnConnection`, against the fixture's host, so a stop holds the
+/// host's end of each dial. The test prints what each request that had no answer is told: a
+/// request that ended at its dial has sent nothing, and the review does not count it.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn stops_of_the_host_under_review_requests_one_behind_the_other() {
+    use daemon::memory_reviewer::host_execution::HostExecution;
+    use daemon::memory_reviewer::model_request::ResponseAccounting;
+    use memory_store::memory_reviewer_ledger::ResponseAllowance;
+
+    let requests = env_count("H139_STOP_REQUESTS", 300);
+    let root = tempfile::tempdir().expect("fixture state root");
+    let fixture = Arc::new(FixtureProcess::start_folding_at(root.path().to_path_buf()));
+    let host = HostExecution::new(
+        Arc::new(HostFactory {
+            connection_file: fixture.connection_file(),
+            own: Default::default(),
+        }),
+        root.path().join("project"),
+        "pi".to_owned(),
+        Default::default(),
+        "test/model".to_owned(),
+    )
+    .expect("a host route");
+    let running = Arc::new(std::sync::atomic::AtomicBool::new(true));
+    let stops = {
+        let (running, fixture) = (Arc::clone(&running), Arc::clone(&fixture));
+        std::thread::spawn(move || {
+            let mut stops = 0_u64;
+            while running.load(std::sync::atomic::Ordering::SeqCst) {
+                std::thread::sleep(Duration::from_millis(150 + 3 * stops));
+                if !running.load(std::sync::atomic::Ordering::SeqCst) {
+                    break;
+                }
+                signal(&fixture, "-STOP");
+                std::thread::sleep(Duration::from_secs(3));
+                signal(&fixture, "-CONT");
+                stops += 1;
+            }
+            stops
+        })
+    };
+    let mut told: std::collections::BTreeMap<String, usize> = Default::default();
+    for index in 0..requests {
+        let mut accounting = ResponseAccounting::default();
+        let answered = host
+            .complete(
+                &HostExecution::child_session(&format!("h139-stopped-{index}"), 1, 0),
+                ("You answer one question.", "a prompt for one answer"),
+                256,
+                tokio::time::Instant::now() + Duration::from_secs(30),
+                ResponseAllowance::FULL,
+                &mut accounting,
+            )
+            .await;
+        let word = match answered {
+            Ok(_) => "an answer".to_owned(),
+            Err(failure) => format!("{:?} sent={}", failure.error, failure.sent),
+        };
+        *told.entry(word).or_default() += 1;
+    }
+    running.store(false, std::sync::atomic::Ordering::SeqCst);
+    let stops = stops.join().expect("the thread that stops the host");
+    let counters = fixture.counters(99_000);
+    println!(
+        "REVIEW-STOPS {stops} stops of 3 s under {requests} requests: told {told:?}; backend {counters}"
+    );
+    if let Some(fixture) = Arc::into_inner(fixture) {
+        fixture.shutdown();
+    }
+    let sent_unanswered: usize = told
+        .iter()
+        .filter(|(word, _)| word.ends_with("sent=true"))
+        .map(|(_, count)| *count)
+        .sum();
+    assert_eq!(
+        sent_unanswered, 0,
+        "requests that met a stop were told as sent and unanswered: {told:?}"
+    );
+}
