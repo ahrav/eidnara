@@ -4617,7 +4617,8 @@ impl DurableWriteFamily {
 pub enum RowEnd {
     /// The named sweep deletes the row once it is older than the sweep's bound.
     Clock(&'static str),
-    /// The named call of a client deletes the row.
+    /// The named call deletes the row: a wire call that a client sends, or for a table of the
+    /// Kernel store the function of that store which the daemon calls.
     Call(&'static str),
     /// The row is work that waits: the named function deletes it once the work is done.
     Delivered(&'static str),
