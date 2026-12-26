@@ -485,7 +485,16 @@ describe("managed lifecycle owner", () => {
         };
         const canonicalize = spyOn(fs.realpathSync, "native");
         try {
-            const result = await managedPolicy(f, refused, "mutating", admissionIo).start();
+            const policy = managedPolicy(f, refused, "mutating", admissionIo);
+            const result = await policy.start();
+            const obstacle = policy.obstacle(result) ?? "";
+            expect(obstacle).toBe(
+                `Eidnara refuses its data root at '${holder}': others can write it, and it holds the link 'link'. ` +
+                    "A link on the way must lie in a directory that only its owner can write, so not in /tmp itself. " +
+                    `\`namei -l '${refused}'\` shows owners, modes and links.`,
+            );
+            expect(obstacle).not.toContain("chmod");
+            expect(JSON.stringify(result)).not.toContain(holder);
             expect(result).toMatchObject({
                 ok: false,
                 state: "unavailable",

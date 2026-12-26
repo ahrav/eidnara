@@ -10,7 +10,9 @@
 
 import { randomUUID } from "node:crypto";
 
-import { sessionLog } from "../../shared/logger";
+import type { KernelStoreRefusal } from "../../shared/host-lifecycle/start-notice";
+import type { PASS_DECLINE_REASONS } from "../../shared/log-facts";
+import { logFact, sessionLog } from "../../shared/logger";
 import {
     applyRecipe,
     canonicalJsonLength,
@@ -257,14 +259,18 @@ function reportsNativeAuthority(response: Record<string, unknown>): boolean | un
     return isRecord(diagnostics) ? diagnostics.no_fire === "native_authority" : undefined;
 }
 
-/** Whether the daemon composed no project-memory block because it cannot use its Kernel store. */
-function reportsKernelStoreRefused(response: Record<string, unknown>): boolean {
+/**
+ * Why the daemon composed no project-memory block, where it did not serve its Kernel store and the user is told. The
+ * answer does not tell an open that failed from one read of an open store that failed: both can be
+ * `store_unavailable`. A read that met a lock is `store_busy`, which can pass by the next request and is not told.
+ */
+function reportsKernelStoreRefused(
+    response: Record<string, unknown>,
+): KernelStoreRefusal | undefined {
     const memory = response.project_memory;
-    return (
-        isRecord(memory) &&
-        memory.kind === "withheld" &&
-        memory.state === "unavailable:store_unsupported"
-    );
+    if (!isRecord(memory) || memory.kind !== "withheld") return undefined;
+    if (memory.state === "unavailable:store_unsupported") return "store_unsupported";
+    return memory.state === "unavailable:store_unavailable" ? "store_unavailable" : undefined;
 }
 
 /** One `transform.boundary` page, newest first and strictly below `before`; `undefined` when malformed or over the page cap. */
@@ -407,13 +413,26 @@ function failOpenPrefix(
     return applied.values.length - 1;
 }
 
+/**
+ * The bytes of a Pi row's `typedLine` in its serialized form. The request alone carries the member and no
+ * provider is sent it, so the invocation gate leaves it out of a candidate and of what a decline serves.
+ */
+function typedLineBytes(row: unknown): number {
+    const line = (row as { typedLine?: unknown } | null)?.typedLine;
+    return typeof line === "string" ? ',"typedLine":'.length + canonicalJsonLength(line) : 0;
+}
+
+function servedBytes(slot: unknown): number {
+    return canonicalJsonLength(slot) - typedLineBytes(slot);
+}
+
 function hostBytesBetween(
     source: TransformPassSource,
     start: number,
     end: number,
     needed: number,
     lease: Pick<CaptureLease, "reserve" | "remainingBytes">,
-    measure: (slot: unknown) => number = canonicalJsonLength,
+    measure: (slot: unknown) => number = servedBytes,
 ): number | undefined {
     let bytes = 0;
     for (let to = end; to > start && bytes < needed; ) {
@@ -673,23 +692,7 @@ export function buildTransformRequest(
     };
 }
 
-export type PassDeclineReason =
-    | "cleared"
-    | "stopped"
-    | "summary_late"
-    | "superseded"
-    | "capture_bytes"
-    | "invocation_budget"
-    | "unsupported_source"
-    | "host_container"
-    | "source_changed"
-    | "publication_failed"
-    | "deleted"
-    | "internal_child"
-    | "daemon_session_busy"
-    | "daemon_status_unrecognized"
-    | "boundary_unknown"
-    | "discovery_declined";
+export type PassDeclineReason = (typeof PASS_DECLINE_REASONS)[number];
 
 /**
  * Declines that try `serveLastApplied` before raw output, because raw output carries the whole
@@ -727,14 +730,20 @@ interface DeliveryPlan {
     outcome: TransformPassOutcome;
 }
 
+/**
+ * A turn that is over by now has sent no request with these notes, so nothing more is told of them. A note of which
+ * the daemon hears nothing is given again.
+ */
 async function deliverTransformNotes(
     moduleClient: RustModeModuleClient,
     plan: DeliveryPlan,
+    turn: AbortSignal | undefined,
 ): Promise<void> {
     for (const disposition of ["nack", "ack"] as const) {
         const errors: unknown[] = [];
         for (const id of plan.attempted) {
             if (plan.applied.has(id) !== (disposition === "ack")) continue;
+            if (turn?.aborted) return;
             const method = `transform.${disposition}` as const;
             try {
                 await moduleClient.call({
@@ -742,8 +751,10 @@ async function deliverTransformNotes(
                     projectRoot: plan.projectRoot,
                     method,
                     body: { method, session_id: plan.sessionId, transform_pass_id: id },
+                    ...(turn ? { signal: turn } : {}),
                 });
             } catch (error) {
+                if (turn?.aborted) return;
                 errors.push(error);
             }
         }
@@ -767,6 +778,8 @@ export interface TransformHostView {
      * when a slot may return `id`. Lookups scan hosts that omit `holds`.
      */
     holds?(id: string): boolean;
+    /** Told of the newest page of anchors, newest first, each time that a pass asks for them, also of an empty one. */
+    listed?(anchors: readonly TransformBoundary[]): void;
 }
 
 /** What the adapter computed for one pass after the window was captured. */
@@ -908,8 +921,8 @@ export type TransformPassOutcome =
           /** The daemon's output was published, and `boundary` is the rendered boundary it acknowledged. */
           readonly kind: "applied";
           readonly boundary: TransformBoundary | null | undefined;
-          /** The published output has no project-memory block, since the daemon cannot use its Kernel store. */
-          readonly kernelStoreRefused?: boolean;
+          /** Why the published output has no project-memory block, where the daemon did not serve its Kernel store. */
+          readonly kernelStoreRefused?: KernelStoreRefusal;
           /** The output is over the limit and went out only because its growth is small. */
           readonly grew?: true;
       }
@@ -1172,6 +1185,7 @@ export function createTransformSessionClient(
         let emergencyWaitMs = 0;
         let rowVersion = 0;
         let daemonLedger: Record<string, unknown> | undefined;
+        let summarizer: Record<string, unknown> | undefined;
         let appliedAt: number | undefined;
         const finishPass = (applied: boolean): void => {
             const elapsedAt = applied && appliedAt !== undefined ? appliedAt : performance.now();
@@ -1215,6 +1229,30 @@ export function createTransformSessionClient(
                     timings,
                 }),
             );
+            const [outcome, declined] = decision.split(":");
+            const noFire = summarizer?.no_fire;
+            logFact(
+                "pass",
+                {
+                    decision: outcome,
+                    declined,
+                    served_from: servedFrom,
+                    applied,
+                    // `started: false` says that the run which this pass sent out never began. A run behind the pass
+                    // has no `started`, and can still begin.
+                    summary_begun:
+                        typeof summarizer?.fired === "boolean"
+                            ? summarizer.fired && summarizer.started !== false
+                            : undefined,
+                    // What stands behind the first word tells of this session.
+                    no_summary:
+                        typeof noFire === "string" ? /^[a-z_]+/.exec(noFire)?.[0] : undefined,
+                    elapsed_ms: elapsedMs,
+                    daemon_ms: moduleElapsedMs,
+                    messages: host.length,
+                },
+                sessionId,
+            );
         };
         const captureResponseTelemetry = (response: Record<string, unknown>): void => {
             decision =
@@ -1239,6 +1277,9 @@ export function createTransformSessionClient(
                     : "none";
             const timings = isRecord(response.timings) ? response.timings : undefined;
             daemonLedger = isRecord(timings?.ledger) ? timings.ledger : undefined;
+            summarizer = isRecord(response.history_summarizer)
+                ? response.history_summarizer
+                : undefined;
             const applyOnceTotal = timings?.total;
             emergencyWaitMs =
                 typeof timings?.emergency_wait === "number" &&
@@ -1332,6 +1373,7 @@ export function createTransformSessionClient(
         const tellWait = (wait: SummaryWait): void => {
             hasTold = wait;
             sessionLog.info(sessionId, SUMMARY_WAIT_NOTICES[wait]);
+            logFact("summary_wait", { event: wait }, sessionId);
             source.waits?.(wait);
         };
         const charge = (bytes: number, detail: string): void => {
@@ -1652,6 +1694,7 @@ export function createTransformSessionClient(
                 const page = parseAnchorPage(reply, before);
                 if (!page)
                     throw new PassDeclined(sessionId, "discovery_declined", "malformed page");
+                if (before === undefined) host.listed?.(page);
                 const last = page.at(-1);
                 if (!last) return { boundary: null, index: 0 };
                 // Both paths declare the held anchor latest in the host, the newest by sequence
@@ -2158,8 +2201,8 @@ export function createTransformSessionClient(
                 }
                 // Every candidate entry's canonical length is charged, not the inserted payload alone.
                 const invocation = judge(
-                    application.lengths,
-                    inputLengths,
+                    application.lengths.map((bytes, at) => bytes - typedLineBytes(candidate[at])),
+                    inputLengths.map((bytes, at) => bytes - typedLineBytes(messages[at])),
                     reportedContextLimit,
                     servedBeforeWindow,
                 );
@@ -2214,10 +2257,11 @@ export function createTransformSessionClient(
                 state.initialized = true;
                 state.consecutiveFailures = 0;
                 deliveries.applied = appliedDeliveryPassIds;
+                const kernelStoreRefused = reportsKernelStoreRefused(response);
                 const outcome = {
                     kind: "applied" as const,
                     boundary: nextBoundary,
-                    ...(reportsKernelStoreRefused(response) ? { kernelStoreRefused: true } : {}),
+                    ...(kernelStoreRefused ? { kernelStoreRefused } : {}),
                     ...(invocation.reason === "small_growth" ? { grew: true as const } : {}),
                 };
                 deliveries.outcome = outcome;
@@ -2287,7 +2331,9 @@ export function createTransformSessionClient(
             return execute(sessionId, source, lease)
                 .finally(lease.release.bind(lease))
                 .then(async (plan) => {
-                    await deliverTransformNotes(options.moduleClient, plan);
+                    await deliverTransformNotes(options.moduleClient, plan, source.turn).catch(
+                        () => undefined,
+                    );
                     return plan.outcome;
                 });
         },

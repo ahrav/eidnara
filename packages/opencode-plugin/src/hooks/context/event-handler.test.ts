@@ -1,6 +1,6 @@
 /// <reference types="bun-types" />
 
-import { afterEach, beforeEach, describe, expect, it } from "bun:test";
+import { afterEach, beforeEach, describe, expect, it, spyOn } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -15,6 +15,7 @@ import {
 } from "../../plugin/sidebar-snapshot-cache";
 import { BoundedSessionMap } from "../../shared/bounded-session-map";
 import { _resetHarnessForTesting, setHarness } from "../../shared/harness";
+import * as logger from "../../shared/logger";
 import { createModelLimits, type ModelLimits } from "../../shared/models-dev-cache";
 import type { SidebarSnapshot } from "../../shared/rpc-types";
 import { Database } from "../../shared/sqlite";
@@ -724,6 +725,22 @@ describe("createEventHandler — session.compacted", () => {
     });
 });
 
+describe("createEventHandler: a request that was too long", () => {
+    it("writes a fact for it, and none for another error", async () => {
+        const facts = spyOn(logger, "logFact");
+        try {
+            const { handle } = buildHarness();
+            await handle("session.error", { sessionID: SESSION, error: { message: "boom" } });
+            expect(facts).not.toHaveBeenCalled();
+            const message = "prompt is too long: 210000 tokens > 200000 maximum";
+            await handle("session.error", { sessionID: SESSION, error: { message } });
+            expect(facts.mock.calls).toEqual([["overflow", { reported_limit: 200_000 }, SESSION]]);
+        } finally {
+            facts.mockRestore();
+        }
+    });
+});
+
 describe("createEventHandler: the end of a turn", () => {
     it("reports an idle session and a stop by the user, and no other error", async () => {
         const { deps, handle } = buildHarness();
@@ -736,6 +753,21 @@ describe("createEventHandler: the end of a turn", () => {
         await handle("session.error", error("MessageAbortedError"));
         await handle("session.idle", { sessionID: SESSION });
         expect(over).toEqual([SESSION, SESSION]);
+    });
+
+    it("reports a message of the user ahead of the end of its turn, though nobody waits for either", async () => {
+        const { deps, handle } = buildHarness();
+        const told: string[] = [];
+        deps.onPromptShown = (_, messageId) => told.push(messageId);
+        deps.onTurnOver = () => told.push("over");
+        const updated = (id: string, role: string) =>
+            handle("message.updated", { info: { id, role, sessionID: SESSION } });
+        await Promise.all([
+            updated("m-prompt", "user"),
+            updated("m-answer", "assistant"),
+            handle("session.idle", { sessionID: SESSION }),
+        ]);
+        expect(told).toEqual(["m-prompt", "over"]);
     });
 });
 

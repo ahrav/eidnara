@@ -4,8 +4,9 @@
 //! Logical settlement is distinct from socket-write outcome:
 //! `Settlement` records which terminal won; the writer reports whether bytes were sent.
 
-use std::sync::Arc;
+use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, PoisonError};
 
 use crate::wire::{EnvelopeHeader, Flags, FrameType, HEADER_LEN};
 use tokio::sync::oneshot;
@@ -19,6 +20,7 @@ use crate::frame_channel::{DirectFrame, InboundFrame, OutboundFrame};
 use crate::handler::{
     HostHandler, OutputBuffer, OutputParts, RequestCtx, RequestOutcome, RouteHandle, StreamClosed,
 };
+use crate::model_execution::backend::Harness;
 use crate::routing::{BindInstall, CloseDecision};
 use crate::runtime::HostShared;
 use crate::wire::{FrameId, encode_owned_frame, pure_header_flags, response_flags};
@@ -1293,6 +1295,67 @@ fn cancelled_terminal() -> Terminal {
     }
 }
 
+/// How long the answer to a `route.open` waits for [`HostHandler::harness_unavailable`].
+const RUNNER_QUESTION_BUDGET: std::time::Duration = std::time::Duration::from_millis(250);
+
+/// The last answer to a question about a missing runner, for each harness that has none by it. It is of the harnesses that
+/// this build knows alone, since the harness of a route is free text.
+#[derive(Default)]
+pub struct RunnerAnswers(std::sync::Mutex<HashMap<Harness, &'static str>>);
+
+impl RunnerAnswers {
+    fn answers(&self) -> std::sync::MutexGuard<'_, HashMap<Harness, &'static str>> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn keep(&self, harness: Option<Harness>, answer: Option<&'static str>) {
+        let Some(harness) = harness else { return };
+        match answer {
+            Some(reason) => self.answers().insert(harness, reason),
+            None => self.answers().remove(&harness),
+        };
+    }
+
+    fn last(&self, harness: Option<Harness>) -> Option<&'static str> {
+        self.answers().get(&harness?).copied()
+    }
+}
+
+/// What the handler says of a missing runner. Its question can read a file, so that is asked off the workers and outside of
+/// the bind's deadline, which ends the host. A question that does not end within the budget, or gets no thread, is no answer
+/// that there is a runner: the route opens with the last answer for its harness, and without the word where there was none.
+/// A late question keeps its answer for the next route. The question has a thread of its own, since a runtime that is dropped
+/// waits for every job of its blocking pool: a read that hangs ends with the process and does not hold its exit. The
+/// thread owns the question and not the handler, which the shutdown drops ahead of the instance lock. One question runs at
+/// a time, so such a read costs one thread, and each later route waits for the budget alone.
+async fn missing_runner<H: HostHandler>(
+    shared: &HostShared<H>,
+    identity: &crate::handler::RouteIdentity,
+) -> Option<&'static str> {
+    let ask = crate::panic_boundary::redact_sync(|| shared.handler.harness_unavailable(identity))?;
+    let harness = Harness::parse(&identity.harness);
+    let questions = Arc::clone(&shared.runner_questions);
+    let answers = Arc::clone(&shared.runner_answers);
+    let answer = async move {
+        let question = questions.acquire_owned().await.ok()?;
+        let (say, said) = oneshot::channel();
+        std::thread::Builder::new()
+            .name("runner-question".to_owned())
+            .spawn(move || {
+                let _question = question;
+                let answer = crate::panic_boundary::redact_sync(ask);
+                answers.keep(harness, answer);
+                let _ = say.send(answer);
+            })
+            .ok()?;
+        said.await.ok()
+    };
+    match timeout(RUNNER_QUESTION_BUDGET, answer).await {
+        Ok(Some(answer)) => answer,
+        _ => shared.runner_answers.last(harness),
+    }
+}
+
 pub async fn open_route<H: HostHandler>(
     shared: Arc<HostShared<H>>,
     generation: Arc<GenerationCore>,
@@ -1300,7 +1363,13 @@ pub async fn open_route<H: HostHandler>(
     target: crate::handler::RouteTarget,
     identity: crate::handler::RouteIdentity,
 ) {
-    if shared.draining.load(Ordering::SeqCst) || shared.shutdown.is_cancelled() {
+    let ending = || shared.draining.load(Ordering::SeqCst) || shared.shutdown.is_cancelled();
+    let harness_unavailable = if ending() {
+        None
+    } else {
+        missing_runner(&shared, &identity).await
+    };
+    if ending() {
         emit_error_terminal(
             &shared.terminal_budget,
             &generation,
@@ -1331,15 +1400,17 @@ pub async fn open_route<H: HostHandler>(
     let bind_deadline = shared.timing.lifecycle_callback_deadline;
     let bind_watchdog = Arc::clone(&shared);
     let bind_task = shared.spawn_lifecycle(async move {
-        let callback =
-            crate::panic_boundary::redact_sync(|| handler.bind(handle, target, identity));
+        let (credential_differences, callback) = crate::panic_boundary::redact_sync(|| {
+            let differences = handler.credential_differences(&identity);
+            (differences, handler.bind(handle, target, identity))
+        });
         match crate::lifecycle_deadline::within(
             bind_deadline,
             crate::panic_boundary::redact(callback),
         )
         .await
         {
-            Ok(outcome) => Some(outcome),
+            Ok(outcome) => Some((outcome, credential_differences)),
             Err(crate::lifecycle_deadline::Expired) => {
                 bind_watchdog.fatal.trip(
                     &bind_watchdog.shutdown,
@@ -1349,8 +1420,8 @@ pub async fn open_route<H: HostHandler>(
             }
         }
     });
-    let outcome = match shared.lifecycle_join("bind", bind_task).await {
-        Ok(Some(outcome)) => outcome,
+    let (outcome, credential_differences) = match shared.lifecycle_join("bind", bind_task).await {
+        Ok(Some(answer)) => answer,
         Ok(None) | Err(crate::runtime::LifecycleFailure { running: None }) => {
             close_unpublished_bind(&shared, handle).await;
             return;
@@ -1369,7 +1440,12 @@ pub async fn open_route<H: HostHandler>(
     match outcome {
         crate::handler::BindOutcome::Accept => match shared.registry.install_bound(handle) {
             BindInstall::Installed => {
-                let body = crate::control::route_open_response_json(handle.channel, handle.epoch);
+                let body = crate::control::route_open_response_json(
+                    handle.channel,
+                    handle.epoch,
+                    credential_differences,
+                    harness_unavailable,
+                );
                 if emit_frame(
                     &shared.egress_budget,
                     &generation,

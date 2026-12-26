@@ -31,7 +31,7 @@ const BIN: &str = env!("CARGO_BIN_EXE_eidnara-host");
 /// The lines of one session.
 const LINES: usize = 3;
 
-/// The longest the test waits for the exit. A served line takes under a millisecond.
+/// The longest the test waits for one answer and for the exit. A served line takes under a millisecond.
 const WAIT: Duration = Duration::from_secs(30);
 
 /// A Read before any Bind, under the request id of line `number`.
@@ -42,8 +42,9 @@ fn read(number: usize) -> Value {
 
 /// A gateway whose log is a regular file at its size limit answers each line and exits at the end of its input.
 ///
-/// The wrong implementation this rejects: a gateway that takes the kernel's refusal of a log line as `SIGXFSZ`
-/// with its default action, and so ends behind an answer with later lines unanswered.
+/// The wrong implementations this rejects: a gateway that takes the kernel's refusal of a log line as `SIGXFSZ`
+/// with its default action, and so ends behind an answer with later lines unanswered, and one whose log's writer tries
+/// a refused line again, which holds the exit for the 2 s it gives that writer.
 #[test]
 fn a_gateway_whose_log_file_stands_at_its_size_limit_answers_each_line_and_exits_at_its_input_s_end()
  {
@@ -77,12 +78,15 @@ fn a_gateway_whose_log_file_stands_at_its_size_limit_answers_each_line_and_exits
             .and_then(|()| input.write_all(b"\n"))
             .and_then(|()| input.flush());
     }
+    let mut lines: Vec<String> = (0..LINES)
+        .map_while(|_| answers.recv_timeout(WAIT).ok())
+        .collect();
     drop(input);
-    let until = Instant::now() + WAIT;
+    let closed = Instant::now();
     let status = loop {
         match child.try_wait().expect("the gateway's status") {
             Some(status) => break status,
-            None if Instant::now() < until => std::thread::sleep(Duration::from_millis(5)),
+            None if closed.elapsed() < WAIT => std::thread::sleep(Duration::from_millis(5)),
             None => {
                 let _ = child.kill();
                 let _ = child.wait();
@@ -90,9 +94,11 @@ fn a_gateway_whose_log_file_stands_at_its_size_limit_answers_each_line_and_exits
             }
         }
     };
-    let answered: Vec<Value> = answers
+    let took = closed.elapsed();
+    lines.extend(answers);
+    let answered: Vec<Value> = lines
         .iter()
-        .map(|line| serde_json::from_str(&line).expect("an answer line is JSON"))
+        .map(|line| serde_json::from_str(line).expect("an answer line is JSON"))
         .collect();
     assert!(
         status.signal().is_none(),
@@ -101,6 +107,10 @@ fn a_gateway_whose_log_file_stands_at_its_size_limit_answers_each_line_and_exits
         answered.len()
     );
     assert_eq!(status.code(), Some(0), "the gateway's exit");
+    assert!(
+        took < Duration::from_millis(1500),
+        "the log's refused lines held the exit for {took:?}"
+    );
     assert_eq!(answered.len(), LINES, "{answered:?}");
     for (number, answer) in (1..).zip(&answered) {
         assert_eq!(answer["request_id"], format!("r-{number}"), "{answer}");

@@ -4,6 +4,7 @@ import { COMPACTION_ENABLED_PATH } from "@eidnara/opencode/config/agent-disable"
 import { resolveProjectRootDirectory } from "@eidnara/opencode/features/context/project-identity";
 import type { RustModeModuleClient } from "@eidnara/opencode/hooks/context/transform-session-client";
 import * as loggerModule from "@eidnara/opencode/shared/logger";
+import { plain } from "@eidnara/opencode/testing/plain";
 import { createFakePi, fakeContext, fakeKernelResolver } from "../__tests__/test-utils";
 import { COMPACTION_OFF_COMMAND_UNAVAILABLE } from "./daemon-session-routes";
 import { registerCtxFlushCommand } from "./eidnara-flush";
@@ -283,21 +284,61 @@ describe("Pi /eidnara-status", () => {
         expect(entry?.text).not.toContain("### Module Cache");
     });
 
-    it("shows a failure redacted and logs it as it was, for the report on Pi to redact", async () => {
+    it.each([
+        "lookup",
+        "rendering",
+    ])("redacts a failed %s in what it shows and in what it logs", async (failing) => {
         const { pi, run } = harness();
-        const module = fakeModuleClient(() => ({ result: DAEMON_STATUS }));
+        const lookup = failing === "lookup";
+        const fail = (): never => {
+            throw Object.assign(new TypeError(plain('password¦="hunter2" token¦="hunter3"')), {
+                code: lookup ? "EPIPE" : plain("token¦: hunter3"),
+            });
+        };
+        const module = fakeModuleClient(() => (lookup ? fail() : { result: DAEMON_STATUS }));
+        registerCtxStatusCommand(pi, statusDeps(module.client));
+        const log = spyOn(loggerModule, "sessionLog").mockImplementation(() => {});
+        const fact = spyOn(loggerModule, "logFact").mockImplementation(() => {});
+        try {
+            const [entry] = await run(
+                "eidnara-status",
+                "",
+                lookup ? {} : { getContextUsage: fail },
+            );
+            const shown = plain('password¦="<REDACTED:password>" token¦="<REDACTED:token>"');
+            expect(entry?.text).toContain(shown);
+            const lines = log.mock.calls.map(([, message]) => message);
+            expect(lines.filter((line) => line.includes(shown))).toHaveLength(lookup ? 2 : 1);
+            // An error among the arguments has its text in members that JSON leaves out.
+            expect(Bun.inspect([entry, log.mock.calls])).not.toMatch(/hunter[23]/);
+            expect(fact.mock.calls).toEqual(
+                lookup ? [["error", { class: "TypeError", code: "EPIPE" }, "ses-1"]] : [],
+            );
+        } finally {
+            log.mockRestore();
+            fact.mockRestore();
+        }
+    });
+
+    it.each([
+        ["lookup", 500],
+        ["rendering", 200],
+    ] as const)("shows and logs no word of a secret that the cut of a failed %s goes through", async (failing, max) => {
+        const { pi, run } = harness();
+        const words = "y ".repeat(max / 2 - 10);
+        const fail = (): never => {
+            throw new Error(plain(`${words}password¦="ALPHA ${"b ".repeat(20)}"`));
+        };
+        const lookup = failing === "lookup";
+        const module = fakeModuleClient(() => (lookup ? fail() : { result: DAEMON_STATUS }));
         registerCtxStatusCommand(pi, statusDeps(module.client));
         const log = spyOn(loggerModule, "sessionLog").mockImplementation(() => {});
         try {
-            const [entry] = await run("eidnara-status", "", {
-                getContextUsage: () => {
-                    throw new Error("password: hunter2 token: hunter3");
-                },
-            });
-            expect(entry?.text).toContain('message="password: <REDACTED:password>: hunter3"');
-            expect(log.mock.calls.at(-1)?.[1]).toContain(
-                'message="password: hunter2 token: hunter3"',
-            );
+            const usage = lookup ? {} : { getContextUsage: fail };
+            const [entry] = await run("eidnara-status", "", usage);
+            expect(entry?.text).toContain(`${words}…`);
+            expect(Bun.inspect(log.mock.calls)).toContain(`${words}…`);
+            expect(Bun.inspect([entry, log.mock.calls])).not.toContain("ALPHA");
         } finally {
             log.mockRestore();
         }

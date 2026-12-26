@@ -1,5 +1,5 @@
-import { afterEach, describe, expect, it, mock, spyOn } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { afterEach, describe, expect, it, jest, mock, spyOn } from "bun:test";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
@@ -118,6 +118,163 @@ describe("Pi start notice delivery order", () => {
         expect(notify.mock.calls[0]?.[1]).toBe("warning");
     });
 
+    it("shows once that the daemon was started with another key, and that it has no Pi", async () => {
+        const root = mkdtempSync(join(tmpdir(), "eidnara-pi-credential-notice-"));
+        tempRoots.push(root);
+        process.env.XDG_CONFIG_HOME = join(root, "config");
+        process.env.XDG_DATA_HOME = join(root, "data");
+        delete process.env[EIDNARA_PI_SUBAGENT_ENV];
+        mkdirSync(join(root, "config", "eidnara"), { recursive: true });
+        writeFileSync(
+            join(root, "config", "eidnara", "eidnara.jsonc"),
+            JSON.stringify({ history_summarizer: { model: "anthropic/claude-test" } }),
+        );
+        const clientSpy = spyOn(moduleTransport, "createHostModuleClient");
+        const leftOutSpy = spyOn(moduleTransport, "runnerLeftOut");
+        try {
+            const module = (await import("./index.ts?credential-notice")) as {
+                default: typeof IndexExtension;
+                __test: typeof IndexTest;
+                showPendingStartNotices: (ctx: { hasUI: boolean; ui: unknown }) => void;
+            };
+            activeTest = module.__test;
+            module.__test.clearPiEidnaraActive();
+            await module.default(orderedPi().pi);
+            const answered = clientSpy.mock.calls.at(-1)?.[1];
+            if (answered === undefined) throw new Error("the extension listens to no route answer");
+            const notify = mock((_text: string, _level: string) => undefined);
+            const daemon = Uint8Array.of(1);
+            answered({ credentialDifferences: {} }, daemon);
+            answered(
+                { credentialDifferences: { anthropic: "differs", openai: "differs" } },
+                daemon,
+            );
+            answered({ credentialDifferences: { anthropic: "differs" } }, daemon);
+            module.showPendingStartNotices({ hasUI: true, ui: { notify } });
+            expect(notify.mock.calls).toEqual([
+                [expect.stringContaining("another ANTHROPIC_API_KEY than this session"), "warning"],
+            ]);
+
+            answered({ harnessUnavailable: "descriptor_absent" }, daemon);
+            answered({ harnessUnavailable: "descriptor_absent" }, daemon);
+            module.showPendingStartNotices({ hasUI: true, ui: { notify } });
+            expect(notify.mock.calls.slice(1)).toEqual([
+                [expect.stringContaining("makes its model calls for Pi with Pi "), "warning"],
+            ]);
+
+            leftOutSpy.mockReturnValue("harness_copy_unwritable");
+            answered({ harnessUnavailable: "descriptor_absent" }, Uint8Array.of(2));
+            module.showPendingStartNotices({ hasUI: true, ui: { notify } });
+            expect(notify.mock.calls.slice(2)).toEqual([
+                [expect.stringContaining("this session could not write one"), "warning"],
+            ]);
+        } finally {
+            leftOutSpy.mockRestore();
+            clientSpy.mockRestore();
+        }
+    });
+
+    it.each([
+        "ui",
+        "headless",
+        "stale",
+    ] as const)("handles a route answer after session_start and before the opening drain settles: %s", async (surface) => {
+        const root = mkdtempSync(join(tmpdir(), "eidnara-pi-late-notice-"));
+        tempRoots.push(root);
+        process.env.XDG_CONFIG_HOME = join(root, "config");
+        process.env.XDG_DATA_HOME = join(root, "data");
+        delete process.env[EIDNARA_PI_SUBAGENT_ENV];
+        mkdirSync(join(root, "config", "eidnara"), { recursive: true });
+        writeFileSync(
+            join(root, "config", "eidnara", "eidnara.jsonc"),
+            JSON.stringify({ history_summarizer: { model: "anthropic/claude-test" } }),
+        );
+        const clientSpy = spyOn(moduleTransport, "createHostModuleClient");
+        const claimed = Promise.withResolvers<void>();
+        const letAnswer = Promise.withResolvers<void>();
+        const answeredRoute = Promise.withResolvers<void>();
+        const finish = Promise.withResolvers<void>();
+        const call = spyOn(
+            moduleTransport.HostModuleTransport.prototype,
+            "call",
+        ).mockImplementation(async ({ method }) => {
+            if (method !== "memory.capture.next") return { state: "accepted" };
+            const send = clientSpy.mock.calls.at(-1)?.[1];
+            if (!send) throw new Error("no route listener");
+            claimed.resolve();
+            await letAnswer.promise;
+            try {
+                send({ harnessUnavailable: "descriptor_absent" }, Uint8Array.of(1));
+                answeredRoute.resolve();
+            } catch (error) {
+                answeredRoute.reject(error);
+                throw error;
+            }
+            await finish.promise;
+            return { state: surface === "ui" ? "store_failed" : "pending" };
+        });
+        const { pi, handlers } = orderedPi();
+        const notify = mock((_text: string, _level: string) => undefined);
+        const base = {
+            cwd: root,
+            mode: "tui",
+            model: { provider: "anthropic", id: "claude-test" },
+            sessionManager: { getSessionId: () => "opening", ...branchReader([]) },
+            ui: { notify, setStatus: () => undefined, setWidget: () => undefined },
+        };
+        let stale = false;
+        try {
+            const module = (await import(`./index.ts?late-notice-${surface}`)) as {
+                default: typeof IndexExtension;
+                __test: typeof IndexTest;
+            };
+            activeTest = module.__test;
+            activeTest.clearPiEidnaraActive();
+            await module.default(pi);
+            jest.useFakeTimers();
+            const starts = handlers.get("session_start") ?? [];
+            expect(starts.length).toBeGreaterThan(0);
+            for (const handler of starts)
+                await handler(
+                    { reason: "startup" },
+                    {
+                        ...base,
+                        get hasUI() {
+                            if (stale) throw new Error("ended fixture context");
+                            return surface !== "headless";
+                        },
+                    },
+                );
+            jest.advanceTimersByTime(250);
+            await claimed.promise;
+            expect(notify).not.toHaveBeenCalled();
+            stale = surface === "stale";
+            letAnswer.resolve();
+            await answeredRoute.promise;
+            expect(notify).toHaveBeenCalledTimes(surface === "ui" ? 1 : 0);
+            finish.resolve();
+            await activeTest.settleMemoryCapture();
+
+            // A replacement with a usable UI takes the waiting notice, not one that already went out.
+            for (const handler of starts)
+                await handler({ reason: "resume" }, { ...base, hasUI: true });
+            expect(notify.mock.calls).toEqual([
+                [expect.stringContaining("makes its model calls for Pi with Pi "), "warning"],
+            ]);
+        } finally {
+            letAnswer.resolve();
+            finish.resolve();
+            jest.useRealTimers();
+            try {
+                for (const shutdown of handlers.get("session_shutdown") ?? [])
+                    await shutdown({ reason: "quit" }, { ...base, hasUI: true });
+            } finally {
+                call.mockRestore();
+                clientSpy.mockRestore();
+            }
+        }
+    });
+
     it("shows a root refused before demand once without preparing a start", async () => {
         const root = mkdtempSync(join(tmpdir(), "eidnara-pi-root-refusal-"));
         tempRoots.push(root);
@@ -131,15 +288,26 @@ describe("Pi start notice delivery order", () => {
         );
         const dial = spyOn(HostClient, "connect").mockRejectedValue(new Error("dial observed"));
         const configureSpy = spyOn(moduleTransport, "configureManagedDemandStart");
+        const { pi, handlers } = orderedPi();
+        const notify = mock((_text: string, _level: string) => undefined);
+        const ctx = {
+            cwd: root,
+            hasUI: true,
+            mode: "tui",
+            sessionManager: { getSessionId: () => "pi-root-refusal", ...branchReader([]) },
+            ui: { notify, setStatus: () => undefined, setWidget: () => undefined },
+        };
         try {
             const module = (await import("./index.ts?root-refusal-notice")) as {
                 default: typeof IndexExtension;
                 __test: typeof IndexTest;
-                showPendingStartNotices: (ctx: { hasUI: boolean; ui: unknown }) => void;
             };
             activeTest = module.__test;
             module.__test.clearPiEidnaraActive();
-            await module.default(orderedPi().pi);
+            await module.default(pi);
+            for (const start of handlers.get("session_start") ?? [])
+                await start({ reason: "startup" }, ctx);
+            expect(notify).not.toHaveBeenCalled();
             const demandStart = configureSpy.mock.calls.at(-1)?.[0];
             if (demandStart === undefined)
                 throw new Error("the extension configured no demand start");
@@ -156,18 +324,24 @@ describe("Pi start notice delivery order", () => {
                     }),
                 ).rejects.toMatchObject({ code: "data_dir_insecure" });
             }
-            const notify = mock((_text: string, _level: string) => undefined);
-            module.showPendingStartNotices({ hasUI: true, ui: { notify } });
             expect(notify).toHaveBeenCalledTimes(1);
             expect(notify.mock.calls[0]?.[0]).toContain("data_dir_insecure");
             expect(notify.mock.calls[0]?.[0]).toContain("Suggested fix: secure data directory.");
+            expect(notify.mock.calls[0]?.[0]).toContain(
+                `Eidnara refuses its data root '${root}/..': its name goes up with \`..\`.`,
+            );
             expect(notify.mock.calls[0]?.[1]).toBe("warning");
             expect(prepare).not.toHaveBeenCalled();
             expect(dial).not.toHaveBeenCalled();
         } finally {
-            configureSpy.mockRestore();
-            dial.mockRestore();
-            prepare.mockRestore();
+            try {
+                for (const shutdown of handlers.get("session_shutdown") ?? [])
+                    await shutdown({ reason: "quit" }, ctx);
+            } finally {
+                configureSpy.mockRestore();
+                dial.mockRestore();
+                prepare.mockRestore();
+            }
         }
     });
 
@@ -177,7 +351,7 @@ describe("Pi start notice delivery order", () => {
         process.env.XDG_CONFIG_HOME = join(root, "config");
         process.env.XDG_DATA_HOME = join(root, "data");
         delete process.env[EIDNARA_PI_SUBAGENT_ENV];
-        const started = { ok: true, reason: "started", remediation: null };
+        const started = { ok: true, reason: "started", remediation: null, checks: [] };
         let outcome: unknown = { result: started, storage: "ready" };
         const policySpy = spyOn(hostLifecycle, "createManagedLifecyclePolicy").mockReturnValue({
             demandStart: async () => outcome,

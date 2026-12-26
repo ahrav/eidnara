@@ -9,6 +9,7 @@ import { denyTaskRoutingToCallerAgents } from "./agents/permissions";
 import { type LoadResultDetailed, loadPluginConfigDetailed } from "./config";
 import { isCompactionEnabled } from "./config/agent-disable";
 import { resolveEidnaraUserConfigPath } from "./config/config-paths";
+import { logConfiguration } from "./config/log-configuration";
 import { shownFilePath, shownPlainText, UnknownConfigKeyError } from "./config/schema/eidnara";
 import { getEidnaraBuiltinCommands } from "./features/builtin-commands/commands";
 import { CONTEXT_RESEARCHER_SYSTEM_PROMPT } from "./features/context/context-researcher/agent";
@@ -28,6 +29,8 @@ import {
     createLazyManagedDemandStart,
     type HostModuleClient,
     type ManagedDemandStart,
+    runnerLeftOut,
+    withheldRunner,
 } from "./hooks/context/module-transport";
 import {
     showHostToast,
@@ -46,6 +49,7 @@ import { registerRpcHandlers } from "./plugin/rpc-handlers";
 import { createToolRegistry } from "./plugin/tool-registry";
 import { openCodeConfigRefusalNotice } from "./shared/config-refusal-notice";
 import { type ConflictResult, detectConflicts } from "./shared/conflict-detector";
+import { createRouteNotices } from "./shared/credential-notice";
 import { getEidnaraStorageDir } from "./shared/data-path";
 import { pluginFoldAuthority, publishOnChange } from "./shared/fold-authority-status";
 import { closeProcessHostClients } from "./shared/host-client/owner";
@@ -55,7 +59,7 @@ import {
     START_NOTICE_REMEDY,
 } from "./shared/host-lifecycle/start-notice";
 import { setKeepSubagents } from "./shared/keep-subagents";
-import { flushLogger, log } from "./shared/logger";
+import { flushLogger, log, sessionLog } from "./shared/logger";
 import { endModelLimits, refreshModelLimitsFromApi } from "./shared/models-dev-cache";
 import { createPromptSurfaceRuntime } from "./shared/prompt-surface-runtime";
 import { liveNotification } from "./shared/rpc-notifications";
@@ -75,7 +79,7 @@ const managedDemandStart: ManagedDemandStart = async (request) => {
     if (result.ok && result.storage !== "unavailable") managedStartsOk += 1;
     return result;
 };
-managedDemandStart.reportRefusedRoot = () => lazyDemandStart.reportRefusedRoot?.();
+managedDemandStart.reportRefusedRoot = (obstacle) => lazyDemandStart.reportRefusedRoot?.(obstacle);
 
 /**
  * How many instances OpenCode runs in this process, one a directory. They share the daemon
@@ -84,6 +88,8 @@ managedDemandStart.reportRefusedRoot = () => lazyDemandStart.reportRefusedRoot?.
  * last as long as the process.
  */
 let liveInstances = 0;
+
+const routeNotices = createRouteNotices(withheldRunner, runnerLeftOut);
 
 const MAX_SHOWN_START_NOTICE_CHARS = 512;
 /** OpenCode shows a toast for five seconds by default, too short for a text of several sentences that comes once. */
@@ -130,6 +136,15 @@ function homeDirectoryToast(): TuiToast {
     };
 }
 
+function routeToast(message: string): TuiToast {
+    return {
+        title: "⚠️ Eidnara's daemon does less for this session",
+        message,
+        variant: "warning",
+        duration: LONG_NOTICE_DURATION_MS,
+    };
+}
+
 function desktopServerUrl(ctx: Parameters<Plugin>[0]): string | undefined {
     const serverUrl = (ctx as Record<string, unknown>).serverUrl;
     return serverUrl instanceof URL ? serverUrl.toString().replace(/\/$/, "") : undefined;
@@ -163,6 +178,7 @@ const server: Plugin = async (ctx) => {
         heldRefusal = showTuiToast(toast) ? undefined : { toast, managedStartsOk };
     });
     const pluginConfig = loadedPluginConfig.config;
+    logConfiguration(loadedPluginConfig, pluginConfig.configWarnings?.length ?? 0);
     const foldAuthority = pluginFoldAuthority(
         ctx.directory,
         loadedPluginConfig,
@@ -180,7 +196,7 @@ const server: Plugin = async (ctx) => {
                 warning,
                 desktopServerUrl(ctx),
             ).catch((error) => {
-                log(`[eidnara] fold authority warning for ${sessionId} failed:`, error);
+                sessionLog(sessionId, "fold authority warning failed:", error);
                 return false;
             });
         }, MAX_LIVE_USAGE_SESSIONS),
@@ -218,6 +234,11 @@ const server: Plugin = async (ctx) => {
     // Both transform modes route `eidnara_note`, `eidnara_reduce`, and the session commands through the daemon client; the instance owns the one client every consumer shares so disposal can tear down the connection it dialed.
     const moduleClient: HostModuleClient = createHostModuleClient(
         pluginConfig.host?.connection_file,
+        (answer, daemonId) => {
+            const notice = routeNotices.answered(pluginConfig, answer, daemonId);
+            if (notice !== undefined) log.warn(`[eidnara] ${notice}`);
+            routeNotices.deliver((text) => showTuiToast(routeToast(text)));
+        },
     );
     // The memory tools, commands and sidebar reads share the kernel transports with other instances, so a signal ends them with this one.
     const lifetime = new AbortController();
@@ -266,6 +287,9 @@ const server: Plugin = async (ctx) => {
             log(`[eidnara] RPC server failed to start: ${err}`);
         });
         rpcServer.setHelloHandoff((send) => {
+            routeNotices.deliver((text) =>
+                send(liveNotification("toast", { ...routeToast(text) })),
+            );
             const held = heldRefusal;
             if (held === undefined) return;
             if (

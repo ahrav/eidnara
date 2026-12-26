@@ -240,7 +240,7 @@ Open questions:
 Type: safety
 Reachability: default-production - `domain_decisions_in_serving_order`
 (`canonical_memory.rs:777`) and `read_visible_within` with `RowSelection::DomainDecisions("memory")`
-(`crates/daemon/src/memory_capture.rs:4624-4631`) reach the domain read, both on default paths.
+(`crates/daemon/src/memory_capture.rs:4775-4782`) reach the domain read, both on default paths.
 Status: active
 Exercised: yes - `crates/kernel/tests/kernel_canonical_read.rs:228`, `:502`
 compare the domain selection to the filtered full read and show another
@@ -325,16 +325,16 @@ its reads (`ranked_rows`), under a cap of the ids it names and the whole byte bu
 through `newest_page` (`read.rs:489`); `read_visible`
 (`read.rs:1172`) and `read_visible_within` (`read.rs:1224`) put the capture
 read of the `memory` domain and the classifier's named-id read
-(`crates/daemon/src/lib.rs:15881`) on `read_visible_page`.
+(`crates/daemon/src/lib.rs:15890`) on `read_visible_page`.
 Status: active
 Exercised: yes - on the `newest_page` path,
-`crates/daemon/tests/kernel_routes.rs:2175`, `:8203`, and `:8395` construct
-over-cap row counts, and `:2329` and `:8152` over-budget payloads. On the
-`read_visible_page` path, `crates/daemon/tests/kernel_routes.rs:2297`
+`crates/daemon/tests/kernel_routes.rs:2210`, `:8238`, and `:8430` construct
+over-cap row counts, and `:2364` and `:8187` over-budget payloads. On the
+`read_visible_page` path, `crates/daemon/tests/kernel_routes.rs:2332`
 constructs over-cap inputs for `NewestRows` alone,
 `crates/daemon/src/kernel_routes/read.rs:2786` puts one row more than
 `MAX_READ_ROWS` through `read_visible`, and
-`crates/daemon/src/lib.rs:41948` puts over-budget payloads through
+`crates/daemon/src/lib.rs:42049` puts over-budget payloads through
 `read_visible`.
 Guarantee: after the Kernel read, the optional `before` cursor of
 `kernel.read`, and the daemon `ScopeFilter` (`read.rs:506`, `:1257`),
@@ -381,8 +381,8 @@ Existing check: `a_read_over_the_row_cap_serves_the_newest_rows_and_flags_trunca
 `a_read_over_the_byte_budget_serves_the_newest_rows_that_fit`, and, for the
 cursor under the row cap,
 `paging_with_before_serves_every_row_of_a_surface_over_the_row_cap_once`
-(`crates/daemon/tests/kernel_routes.rs:7228`); for `newest_page`,
-`a_read_continues_past_the_rows_its_scope_filter_drops` (`:7364`),
+(`crates/daemon/tests/kernel_routes.rs:7263`); for `newest_page`,
+`a_read_continues_past_the_rows_its_scope_filter_drops` (`:7399`),
 `a_page_serves_the_decisions_its_chunk_carried_by_size_alone` (`:8152`),
 `the_row_cap_serves_a_surface_of_its_size_whole_and_flags_one_row_more`
 (`:8203`), and
@@ -421,7 +421,7 @@ matching row (`admission.rs:3490-3505`); the only bounds are the daemon's,
 applied afterwards.
 Check: `sometimes` - a campaign must produce at least one history in which
 `rows.len() > MAX_READ_ROWS` is observed on the Kernel API's return value
-inside the over-cap fixture (`kernel_routes.rs:2175`), calling the Kernel
+inside the over-cap fixture (`kernel_routes.rs:2210`), calling the Kernel
 API directly rather than probing `read.rs:1284-1285`, so that the daemon-side
 bound and the plan's OQ5-1 concern are exercised rather than vacuously
 satisfied. `sometimes` because this is situation coverage of the state
@@ -436,7 +436,7 @@ Existing check: none for the Kernel-side count.
 `a_domain_selection_over_the_row_cap_keeps_the_newest_rows`
 (`crates/daemon/src/kernel_routes/read.rs:2786`) constructs the state and
 observes it through the daemon's `truncated` flag. The route cap test
-(`kernel_routes.rs:2175`) constructs over-cap rows, but its `kernel.read`
+(`kernel_routes.rs:2210`) constructs over-cap rows, but its `kernel.read`
 reads them through `visible_chunk_as_of_in_scope`, so it would witness this
 state only by calling the domain read directly. Status unaudited.
 Relied on by #1167: the pass calls
@@ -531,13 +531,13 @@ returns `Deadline` at the first poll after the deadline (units: polls).
 `always` because every budgeted call must honor its budget.
 Fault/timing angle: a deadline that passes after acquisition but during a
 long statement; a parent cancellation of a `linked()` child budget
-(`checkout.rs:162-168`, `open.rs:2150-2159`).
+(`checkout.rs:162-168`, `open.rs:2518-2527`).
 Required faults and enabling state: a held reader pool
-(`hold_readers_for_test`, `open.rs:894`, `test-support`); a deadline placed
+(`hold_readers_for_test`, `open.rs:905`, `test-support`); a deadline placed
 inside the statement; a parent interrupt raised mid-read.
 Confidence: medium - [evidence](evidence/p5dep-budget-exhaustion-stops-a-budgeted-kernel-read.md).
-Read `slice/read.rs:134`, `:243`, `open.rs:841-870`, `:2218-2236`,
-`:2265-2292`, `claim_facts.rs:248`, `:313`, `:326`, `:568`, `:572`. The
+Read `slice/read.rs:134`, `:243`, `open.rs:852-881`, `:2586-2604`,
+`:2633-2660`, `claim_facts.rs:248`, `:313`, `:326`, `:568`, `:572`. The
 statement-interrupt path for claim facts is read in code but not observed by
 a test this pass found.
 Existing check: `an_eligibility_read_against_held_kernel_readers_ends_at_the_budget`,
@@ -748,7 +748,7 @@ Reachability: default-production - `MemoryStore::open` runs on every daemon
 start; `evaluate` runs on every MemoryReviewer pass and before every job
 (`memory-reviewer-operations.md:44`).
 Status: active
-Exercised: yes - `crates/memory-store/tests/baseline.rs:496-518` opens a
+Exercised: yes - `crates/memory-store/tests/baseline.rs:520-547` opens a
 prior-baseline file and observes refusal with unchanged bytes; #1165
 re-exercises it with the fixture frozen at the baseline before
 `contradiction_candidates` (`crates/memory-store/tests/fixtures/prior_baseline.sql`);
@@ -760,7 +760,7 @@ store refuses to open untouched and the MemoryReviewer activation record's
 `memstore_baseline_digest` term no longer matches, closing the gate as
 `identity_mismatch` until the owner renews the record.
 Check: `always` - `marker(file) != baseline_digest() ⇒ open refused as
-StoreError::Baseline with bytes unchanged`; `open Ok ⇒ marker(file) ==
+StoreError::OtherBaseline with bytes unchanged`; `open Ok ⇒ marker(file) ==
 baseline_digest()`; and `evaluate(record, live) ==
 Err(IdentityMismatch("memory store baseline"))` whenever
 `record.memstore_baseline_digest != live.memstore_baseline_digest` and every
@@ -770,7 +770,7 @@ Required faults and enabling state: a store created under the current
 baseline, then a binary with a changed `baseline.sql`; an activation record
 naming the old digest.
 Confidence: high - [evidence](evidence/p5dep-baseline-digest-change-closes-the-activation-gate.md).
-Read `memory-store/src/lib.rs:369-374`, `storage/src/lib.rs:2701`,
+Read `memory-store/src/lib.rs:372-377`, `storage/src/lib.rs:2812`,
 `activation.rs:174-240`, `worker.rs:175`.
 Existing check: the tests above and
 `docs/properties/shared-primitives/catalog.md:676`
@@ -818,7 +818,7 @@ Read `local_file.rs:64-70`, `:245-310`, `:453-501`, `:514-565`;
 `slice/write.rs:582-590`, `:640-679`.
 Existing check: the three tests above. Status unaudited. Re-exercised by
 #1166: `harness_capture_evidence_expires_at_its_deadline_and_replay_never_renews_it`
-(`crates/daemon/tests/harness_sources.rs:3655`) passes at the #1166 tip and
+(`crates/daemon/tests/harness_sources.rs:3698`) passes at the #1166 tip and
 observes the descriptor and evidence retired in one commit, descriptor
 first; the candidate sweep keys a descriptor's liveness on that evidence
 row, so it drops the rows of a swept, uncited capture.
@@ -878,7 +878,7 @@ Open questions:
   as the row is younger than `MAX_CANDIDATE_AGE` (30 days); past that age
   the sweep drops it whatever its evidence says.
   `harness_capture_expiry_keeps_held_and_cited_evidence_and_drains_in_pages`
-  (`crates/daemon/tests/harness_sources.rs:3799`) re-exercises the kept
+  (`crates/daemon/tests/harness_sources.rs:3842`) re-exercises the kept
   evidence with an observation citation at the #1166 tip; a decision-event
   citation is still unexercised.
 
@@ -924,11 +924,11 @@ Impact: P5 U4's owner read "in the same family" inherits this contract; a
 P5 route that parsed its body before the project check, or accepted unknown
 fields, would break the family's stated order. `review.use_outcome` (#1157)
 joined the family after `3a3b916b7`: it reads the Kernel alone and has no
-`disabled` terminal (`host-wire-protocol.md:926`); this record does not
+`disabled` terminal (`host-wire-protocol.md:946`); this record does not
 cover it.
 Open questions:
 - D6: `kind` is stripped as an envelope key (`crates/daemon/src/kernel_routes/mod.rs:586`, `:593-595`) but the doc at
-  `host-wire-protocol.md:896` names three envelope fields. Is a body field
+  `host-wire-protocol.md:916` names three envelope fields. Is a body field
   `kind` meant to be accepted silently? (needs human input)
 
 ### p5dep-observational-routes-read-and-take-no-background-part
@@ -938,7 +938,7 @@ Reachability: default-production - any route opened with harness `cli`.
 Status: active
 Exercised: yes - `memory_reviewer_wire.rs:260`
 `an_observational_route_reads_the_same_outcomes_as_an_ordinary_route`;
-`crates/daemon/src/lib.rs:39752` `an_observational_binding_reads_its_project_and_takes_no_part_in_background_work`.
+`crates/daemon/src/lib.rs:39853` `an_observational_binding_reads_its_project_and_takes_no_part_in_background_work`.
 Guarantee: a binding whose harness is `OBSERVATIONAL_HARNESS` (`"cli"`)
 authorizes and resolves its project like any route and can call the routed
 read family with the same answers, and is excluded from
@@ -954,7 +954,7 @@ participating binding; the observer closing first.
 Required faults and enabling state: two routes on one root, one `cli`; a
 recorded receipt to read.
 Confidence: high - [evidence](evidence/p5dep-observational-routes-read-and-take-no-background-part.md).
-Read `crates/daemon/src/lib.rs:283-286`, `:296-297`, `:409-416`, `:443-449`.
+Read `crates/daemon/src/lib.rs:284-287`, `:297-298`, `:410-417`, `:444-450`.
 Existing check: the two tests above. Status unaudited.
 Re-exercised by #1168: a route bound with `OBSERVATIONAL_HARNESS` reads a
 `review.candidates` page (`crates/daemon/src/candidate_pass_tests.rs:2171`).
@@ -968,7 +968,7 @@ Type: safety
 Reachability: default-production - `eidnara_memory` is registered by default
 in opencode (`packages/opencode-plugin/src/plugin/tool-registry.ts:54-59`)
 and pi (`packages/pi-plugin/src/tools/index.ts:69-75`,
-`packages/pi-plugin/src/index.ts:618`).
+`packages/pi-plugin/src/index.ts#startPiEidnaraRuntime`).
 Status: active
 Exercised: partial - opencode allowlist tests
 (`tools.test.ts:1162-1234`) cover the empty, omitted, and partial

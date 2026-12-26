@@ -1,8 +1,9 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { COMPACTION_ENABLED_PATH } from "@eidnara/opencode/config/agent-disable";
 import type { RustSessionStatus } from "@eidnara/opencode/plugin/rpc-handlers";
-import { cut, describeError } from "@eidnara/opencode/shared/error-message";
-import { sessionLog } from "@eidnara/opencode/shared/logger";
+import { clip, describeError, getErrorMessage } from "@eidnara/opencode/shared/error-message";
+import { errorFields } from "@eidnara/opencode/shared/log-facts";
+import { logFact, sessionLog } from "@eidnara/opencode/shared/logger";
 import {
     formatTailHygiene,
     resolveTailHygieneStatus,
@@ -56,8 +57,9 @@ export function registerCtxStatusCommand(pi: ExtensionAPI, deps: RegisterCtxStat
             try {
                 daemonStatus = await readDaemonStatus();
             } catch (error) {
-                sessionLog(sessionId, "rust session.status failed:", error);
-                statusError = error instanceof Error ? error.message : String(error);
+                statusError = clip(getErrorMessage(error), 500);
+                sessionLog(sessionId, `rust session.status failed: ${statusError}`);
+                logFact("error", errorFields(error), sessionId);
             }
 
             try {
@@ -120,17 +122,11 @@ export function registerCtxStatusCommand(pi: ExtensionAPI, deps: RegisterCtxStat
                     { sessionId, daemonStatus },
                 );
             } catch (error) {
-                const text = (brief: string) => `## Eidnara Status: Failed\n\n${brief}`;
-                sendCtxStatusMessage(
-                    pi,
-                    {
-                        title: "/eidnara-status",
-                        text: text(describeError(error).brief),
-                        level: "error",
-                    },
-                    undefined,
-                    text(describeError(error, cut).brief),
-                );
+                sendCtxStatusMessage(pi, {
+                    title: "/eidnara-status",
+                    text: `## Eidnara Status: Failed\n\n${describeError(error).brief}`,
+                    level: "error",
+                });
             }
         },
     });

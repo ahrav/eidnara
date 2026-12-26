@@ -27,6 +27,7 @@ import {
     Priority,
     type ProcessClientLease,
     processAwsSource,
+    type RouteAnswer,
     type RouteHandle,
     type RouteTarget,
     SocketClosedError,
@@ -45,9 +46,14 @@ import {
     WaiterDetachedError,
 } from "../../shared/host-lifecycle";
 import { remediationForReason } from "../../shared/host-lifecycle/contract";
-import { defaultConnectionFileSelector } from "../../shared/host-lifecycle/paths";
-import { log } from "../../shared/logger";
+import {
+    type ConnectionFileSelector,
+    defaultConnectionFileSelector,
+} from "../../shared/host-lifecycle/paths";
+import { refusedRootObstacle } from "../../shared/host-lifecycle/policy";
+import { log, logFact } from "../../shared/logger";
 import { isRecord } from "../../shared/record-type-guard";
+import type { Withheld } from "../../shared/runner-notice";
 import type { ModuleMethod } from "./module-wire";
 import type { RustModeModuleClient } from "./transform-session-client";
 
@@ -86,8 +92,8 @@ export interface ManagedDemandStart {
         deadlineMs?: number;
         startupEnvelope?: NativeStartupEnvelope;
     }): Promise<ManagedDemandResult>;
-    /** Reports a refused default root through the startup announcer without preparing a launch. */
-    reportRefusedRoot?: () => void;
+    /** Reports a refused default root, with where it was refused, through the startup announcer without preparing a launch. */
+    reportRefusedRoot?: (obstacle?: string) => void;
 }
 
 export interface HostModuleTransportOptions {
@@ -95,7 +101,11 @@ export interface HostModuleTransportOptions {
     moduleId?: string;
     requestTimeoutMs?: number;
     demandStart?: ManagedDemandStart;
+    onRouteAnswer?: RouteAnswerListener;
 }
+
+/** Receives what the host answered about each route that opens, beside the handle. */
+export type RouteAnswerListener = (answer: RouteAnswer, daemonId: Uint8Array | undefined) => void;
 
 export interface LazyManagedDemandStartOptions {
     declaringModuleUrl: string;
@@ -257,7 +267,7 @@ function closureCandidate(
     interpreterVersion: string,
 ):
     | { candidate: { manifest_sha256: string; source_roots: Record<string, string> } }
-    | { withheld: string; otherRelease?: true } {
+    | { withheld: string; otherRelease?: true; otherNode?: true } {
     const platform =
         process.platform === "linux" && process.arch === "x64" ? "linux-x64-gnu" : undefined;
     if (platform === undefined || !closure.platforms.includes(platform)) {
@@ -273,6 +283,7 @@ function closureCandidate(
         ) {
             return {
                 withheld: `Node ${interpreterVersion} is not the pinned Node ${productionInputs.harness_runtimes.node}`,
+                otherNode: true,
             };
         }
         const unresolved = anchor.from === "entrypoint" ? entrypoint : executable;
@@ -313,6 +324,56 @@ function closureCandidate(
     };
 }
 
+/** What a process offers a daemon for its harness: the files of a pinned release, or without them the digest of one and the reason. */
+interface RunnerOffer {
+    candidate?: { manifest_sha256: string; source_roots: Record<string, string> };
+    withheld?: Withheld;
+}
+
+function runnerOffer(
+    closures: readonly HarnessClosure[],
+    executable: string,
+    entrypoint: string | undefined,
+    resolvePath: (path: string) => string,
+    interpreterVersion: string,
+): RunnerOffer {
+    // The offer follows the install on the disk at this moment. Behind an upgrade in place that can be another
+    // release than the one that runs here.
+    const attempts = closures.map((closure) =>
+        closureCandidate(closure, executable, entrypoint, resolvePath, interpreterVersion),
+    );
+    // Where no closure fits, the reason that counts is that of the one whose release is installed.
+    const installed = attempts.findIndex((attempt) => !("otherRelease" in attempt));
+    const result = attempts.find((attempt) => "candidate" in attempt) ??
+        attempts[installed] ?? {
+            withheld: `the installed release is not ${closures.map(({ version }) => version).join(" or ")}`,
+        };
+    if ("candidate" in result) return { candidate: result.candidate };
+    // The daemon can have its copy from before an upgrade. It takes the one of this digest, or of another that it
+    // pins for the harness.
+    const named = closures[installed] ?? newestOf(closures);
+    return {
+        withheld: {
+            reason: result.withheld,
+            ...("otherNode" in result ? { otherNode: true } : {}),
+        },
+        ...(named === undefined
+            ? {}
+            : { candidate: { manifest_sha256: named.manifest_sha256, source_roots: {} } }),
+    };
+}
+
+/** Why this process has no files of a pinned release to offer a daemon; `undefined` where it offers some. */
+export function withheldRunner(harness: ClosureHarness): Withheld | undefined {
+    return runnerOffer(
+        lockedHarnessClosures(harness),
+        process.execPath,
+        process.argv[1],
+        realpathSync.native,
+        process.versions.node,
+    ).withheld;
+}
+
 const reportedWithholds = new Set<string>();
 
 /** Each harness logs a given withholding reason once per process. */
@@ -350,28 +411,17 @@ export function buildManagedStartupEnvelope(
         }
     }
     const harness = harnessForParentPackage(parentPackageName);
-    let candidate: { manifest_sha256: string; source_roots: Record<string, string> } | undefined;
+    let candidate: RunnerOffer["candidate"];
     if (harness !== null) {
-        const closures = closuresOf(harness);
-        // The offer follows the install on the disk at this moment. Behind an upgrade in place that can be another
-        // release than the one that runs here.
-        const attempts = closures.map((closure) =>
-            closureCandidate(closure, executable, entrypoint, resolvePath, interpreterVersion),
+        const offer = runnerOffer(
+            closuresOf(harness),
+            executable,
+            entrypoint,
+            resolvePath,
+            interpreterVersion,
         );
-        // Where no closure fits, the reason that counts is that of the one whose release is installed.
-        const installed = attempts.findIndex((attempt) => !("otherRelease" in attempt));
-        const result = attempts.find((attempt) => "candidate" in attempt) ??
-            attempts[installed] ?? {
-                withheld: `the installed release is not ${closures.map(({ version }) => version).join(" or ")}`,
-            };
-        if ("candidate" in result) candidate = result.candidate;
-        else {
-            reportWithheld(harness, result.withheld);
-            // The daemon can have its copy from before an upgrade. It takes the one of this digest, or of another that it
-            // pins for the harness.
-            const named = closures[installed] ?? newestOf(closures);
-            if (named) candidate = { manifest_sha256: named.manifest_sha256, source_roots: {} };
-        }
+        candidate = offer.candidate;
+        if (offer.withheld !== undefined) reportWithheld(harness, offer.withheld.reason);
     }
     const opencode = harness === "opencode" ? candidate : undefined;
     const pi = harness === "pi" ? candidate : undefined;
@@ -381,6 +431,13 @@ export function buildManagedStartupEnvelope(
         ...(pi === undefined ? {} : { pi }),
         ...binding,
     };
+}
+
+let leftOutRunner: string | undefined;
+
+/** Why the daemon took no runner from the latest managed start of this process, where that start says so. */
+export function runnerLeftOut(): string | undefined {
+    return leftOutRunner;
 }
 
 export function createLazyManagedDemandStart(
@@ -424,8 +481,12 @@ export function createLazyManagedDemandStart(
                 outcome.result.state,
                 attempt.obstacle(outcome.result),
             );
-        } else if (outcome.storage === "unavailable" && outcome.storageReported === true) {
-            options.onStorageUnavailable?.();
+        } else {
+            leftOutRunner = outcome.result.checks.find(
+                ({ id }) => id === "artifact.harness_copy",
+            )?.reason;
+            if (outcome.storage === "unavailable" && outcome.storageReported === true)
+                options.onStorageUnavailable?.();
         }
         return {
             ok: outcome.result.ok,
@@ -436,9 +497,10 @@ export function createLazyManagedDemandStart(
                 : { authenticatedDaemonId: outcome.authenticatedDaemonId }),
         };
     };
-    start.reportRefusedRoot = () => {
+    start.reportRefusedRoot = (obstacle) => {
         const reason = "data_dir_insecure";
-        options.onRefusal?.(reason, remediationForReason(reason), undefined, "unavailable");
+        const remediation = remediationForReason(reason);
+        options.onRefusal?.(reason, remediation, undefined, "unavailable", obstacle);
     };
     return start;
 }
@@ -707,20 +769,35 @@ function refusedRoute(last: HostCallError): HostCallError {
     );
 }
 
+/**
+ * The lanes of a session. A call that hands out or takes back capture work can wait on the daemon's store for seconds, and no
+ * request of the session needs its answer. Such calls keep their order among themselves in a lane of their own, so that no
+ * other call queues behind one.
+ */
+function lanesOf(sessionId: string) {
+    return { calls: sessionId, capture: `${sessionId}\0capture` };
+}
+
+function laneFor(sessionId: string, method: ModuleMethod): string {
+    const { calls, capture } = lanesOf(sessionId);
+    return method === "memory.capture.next" || method === "memory.capture.submit" ? capture : calls;
+}
+
 export class HostModuleTransport {
     private connectionFile: string | null;
-    private readonly selectDefaultConnectionFile: (() => string | null) | undefined;
+    private readonly selectDefaultConnectionFile: ConnectionFileSelector | undefined;
     private readonly connectionOrigin: ConnectionOrigin;
     private readonly demandStart: ManagedDemandStart | undefined;
     private readonly moduleId: string;
     private readonly requestTimeoutMs: number;
+    private readonly onRouteAnswer: RouteAnswerListener | undefined;
     private client: HostClient | null = null;
     /** This transport's part in `client`, which other transports of the process can hold as well. */
     private lease: ProcessClientLease | null = null;
     private routes = new Map<string, CachedRoute>();
     private routeOpenings = new Map<string, OpeningRoute>();
     private canonicalRootCache = new Map<string, string>();
-    // `sessionLanes` preserves request order within each session while independent sessions overlap.
+    // `sessionLanes` preserves request order within each lane of `lanesOf` while independent sessions overlap.
     // Both the aggregate and per-session counts cap queued work; active calls are not waiters.
     private sessionLanes = new Map<string, SerialLane>();
     private queuedLaneWaiters = 0;
@@ -772,6 +849,16 @@ export class HostModuleTransport {
         this.moduleId = options.moduleId ?? DEFAULT_MODULE_ID;
         this.requestTimeoutMs = options.requestTimeoutMs ?? MODULE_SEND_TIMEOUT_MS;
         this.demandStart = options.demandStart ?? configuredManagedDemandStart;
+        this.onRouteAnswer = options.onRouteAnswer;
+    }
+
+    /** If the listener throws, the user gets no notice, and the route is used all the same. */
+    private reportAnswer(client: HostClient, route: RouteHandle): void {
+        try {
+            this.onRouteAnswer?.(route, client.authenticated?.daemonId);
+        } catch (error) {
+            log("[eidnara] notice about a route's answer failed:", error);
+        }
     }
 
     private deadlineError(detail: string): Error & { code?: string } {
@@ -825,27 +912,23 @@ export class HostModuleTransport {
         }
     }
 
-    private cleanupLane(sessionId: string, lane: SerialLane): void {
-        if (
-            !lane.active &&
-            lane.waiters.length === 0 &&
-            this.sessionLanes.get(sessionId) === lane
-        ) {
-            this.sessionLanes.delete(sessionId);
+    private cleanupLane(laneKey: string, lane: SerialLane): void {
+        if (!lane.active && lane.waiters.length === 0 && this.sessionLanes.get(laneKey) === lane) {
+            this.sessionLanes.delete(laneKey);
         }
     }
 
-    private laneRelease(sessionId: string, lane: SerialLane): () => void {
+    private laneRelease(laneKey: string, lane: SerialLane): () => void {
         let released = false;
         return () => {
             if (released) return;
             released = true;
             lane.active = false;
-            this.dispatchNextLaneWaiter(sessionId, lane);
+            this.dispatchNextLaneWaiter(laneKey, lane);
         };
     }
 
-    private dispatchNextLaneWaiter(sessionId: string, lane: SerialLane): void {
+    private dispatchNextLaneWaiter(laneKey: string, lane: SerialLane): void {
         if (lane.active) return;
         while (lane.waiters.length > 0) {
             const waiter = lane.waiters.shift();
@@ -864,10 +947,10 @@ export class HostModuleTransport {
                 continue;
             }
             lane.active = true;
-            waiter.resolve(this.laneRelease(sessionId, lane));
+            waiter.resolve(this.laneRelease(laneKey, lane));
             return;
         }
-        this.cleanupLane(sessionId, lane);
+        this.cleanupLane(laneKey, lane);
     }
 
     private queueFullError(): Error & { code?: string } {
@@ -877,7 +960,7 @@ export class HostModuleTransport {
     }
 
     private acquireCorrectnessLane(
-        sessionId: string,
+        laneKey: string,
         signal: AbortSignal | undefined,
         deadline: Deadline,
     ): Promise<() => void> {
@@ -887,15 +970,15 @@ export class HostModuleTransport {
         if (deadline.remainingMs() < SERIAL_LANE_MIN_REMAINING_MS) {
             return Promise.reject(this.laneTimeoutError());
         }
-        const lane: SerialLane = this.sessionLanes.get(sessionId) ?? {
+        const lane: SerialLane = this.sessionLanes.get(laneKey) ?? {
             active: false,
             waiters: [],
             closeEpoch: 0,
         };
-        this.sessionLanes.set(sessionId, lane);
+        this.sessionLanes.set(laneKey, lane);
         if (!lane.active && lane.waiters.length === 0) {
             lane.active = true;
-            return Promise.resolve(this.laneRelease(sessionId, lane));
+            return Promise.resolve(this.laneRelease(laneKey, lane));
         }
         if (
             this.queuedLaneWaiters >= SERIAL_LANE_MAX_WAITERS ||
@@ -916,7 +999,7 @@ export class HostModuleTransport {
                     this.queuedLaneWaiters = Math.max(0, this.queuedLaneWaiters - 1);
                 }
                 reject(error);
-                this.cleanupLane(sessionId, lane);
+                this.cleanupLane(laneKey, lane);
             };
             waiter.signal = signal;
             waiter.deadline = deadline;
@@ -991,10 +1074,11 @@ export class HostModuleTransport {
         const expectedGeneration =
             args.expectedGeneration ??
             (args.generationSensitive ? this.connectionGeneration : undefined);
+        const laneKey = laneFor(args.sessionId, args.method);
         // The epoch is read before lane admission so a close that lands while this call is queued is observed.
-        const closeEpoch = this.sessionLanes.get(args.sessionId)?.closeEpoch ?? 0;
+        const closeEpoch = this.sessionLanes.get(laneKey)?.closeEpoch ?? 0;
         const sessionClosedSinceStart = (): boolean =>
-            (this.sessionLanes.get(args.sessionId)?.closeEpoch ?? 0) !== closeEpoch;
+            (this.sessionLanes.get(laneKey)?.closeEpoch ?? 0) !== closeEpoch;
         const assertSessionOpen = (): void => {
             if (sessionClosedSinceStart()) throw this.sessionClosedError(args.sessionId);
         };
@@ -1002,7 +1086,7 @@ export class HostModuleTransport {
         this.callsUnderWay.add(isOpen);
         let releaseLane: (() => void) | undefined;
         try {
-            releaseLane = await this.acquireCorrectnessLane(args.sessionId, args.signal, deadline);
+            releaseLane = await this.acquireCorrectnessLane(laneKey, args.signal, deadline);
         } catch (error) {
             finishWrapupTracking();
             this.callsUnderWay.delete(isOpen);
@@ -1101,11 +1185,13 @@ export class HostModuleTransport {
                     const unknownChannel =
                         kind === "terminal" && errorCodeOf(error) === "unknown_channel";
                     // The code treats a facade `not_sent`, a stale handle rejected before write, a request refused by a closed client, or a failure before `request()` as proven pre-send.
+                    // A dial whose time ran out over the connection file sent nothing either. A process that stands still for a moment ends it so, for every call that waits for it, and the next dial is free to begin.
                     const provenNotSent =
                         kind === "not_sent" ||
                         isStaleRouteHandleFailure(error) ||
                         isClosedClientRefusal(error) ||
-                        (!requestInvoked && isConnectionFailure(error));
+                        (!requestInvoked &&
+                            (isConnectionFailure(error) || isSnapshotDeadlineExpiry(error)));
                     const replayEligible = unknownChannel || provenNotSent;
                     const previousGeneration = ensuredRoute?.generation ?? attemptGeneration;
                     let turnedOver = false;
@@ -1227,8 +1313,13 @@ export class HostModuleTransport {
     closeSession(sessionId: string): void {
         const connection = this.client && this.connectionOver(this.client);
         const prefix = `${sessionId}\0`;
-        const lane = this.sessionLanes.get(sessionId);
-        if (lane) lane.closeEpoch += 1;
+        let isCalling = false;
+        for (const laneKey of Object.values(lanesOf(sessionId))) {
+            const lane = this.sessionLanes.get(laneKey);
+            if (!lane) continue;
+            lane.closeEpoch += 1;
+            isCalling ||= lane.active;
+        }
         // Closing the session fences in-flight opens so a late `route.open` success cannot repopulate the cache.
         let closedOpenings = false;
         for (const [key, opening] of [...this.routeOpenings.entries()]) {
@@ -1248,7 +1339,7 @@ export class HostModuleTransport {
             this.routes.size > 0 ||
             this.routeOpenings.size > 0 ||
             [...this.callsUnderWay].some((isOpen) => isOpen());
-        if (routes.length === 0 && !closedOpenings && lane?.active && !wanted) {
+        if (routes.length === 0 && !closedOpenings && isCalling && !wanted) {
             void this.letGo();
         }
     }
@@ -1396,6 +1487,7 @@ export class HostModuleTransport {
             }
             this.metDaemonId ??= client.authenticated?.daemonId;
             this.routes.set(routeKey, { route, generation, credentialSourceVersion: bindVersion });
+            this.reportAnswer(client, route);
             return { ...connection, route, routeKey, projectRoot };
         })();
         this.routeOpenings.set(routeKey, routeOpening);
@@ -1536,7 +1628,10 @@ export class HostModuleTransport {
     private requireConnectionFile(): string {
         const connectionFile = this.connectionFilePath;
         if (connectionFile === null) {
-            if (this.canDemandStart()) this.demandStart?.reportRefusedRoot?.();
+            if (this.canDemandStart()) {
+                const refused = this.selectDefaultConnectionFile?.resolution();
+                this.demandStart?.reportRefusedRoot?.(refusedRootObstacle(refused));
+            }
             throw Object.assign(new Error("managed data directory is insecure"), {
                 code: "data_dir_insecure",
             });
@@ -1911,6 +2006,8 @@ export class HostModuleTransport {
         const client = this.client as Partial<HostClient> | null;
         const { lease } = this;
         const routes = [...this.routes.values()];
+        // Without a connection there is nothing to let go of but a dial under way.
+        if (client) logFact("connection_let_go", { how });
         this.connectionGeneration += 1;
         this.connectionCertification = null;
         this.metDaemonId = undefined;
@@ -1974,6 +2071,7 @@ export const __moduleTransportTest = {
     isStaleOrDeadRouteFailure,
     lockedHarnessClosures,
     managedCredentialSourceVersion,
+    runnerOffer,
     currentManagedDemandStart: () => configuredManagedDemandStart,
 };
 
@@ -1981,8 +2079,14 @@ export const __moduleTransportTest = {
  * The daemon client every harness hands to the transform, tool backends, and session commands.
  * `connectionFile` undefined selects the default connection file for the current harness.
  */
-export function createHostModuleClient(connectionFile: string | undefined): HostModuleClient {
-    const transport = new HostModuleTransport(connectionFile);
+export function createHostModuleClient(
+    connectionFile: string | undefined,
+    onRouteAnswer?: RouteAnswerListener,
+): HostModuleClient {
+    const transport = new HostModuleTransport({
+        ...(connectionFile === undefined ? {} : { connectionFile }),
+        ...(onRouteAnswer ? { onRouteAnswer } : {}),
+    });
     return {
         call: (args) => transport.call(args),
         deleteSession: (sessionId, projectRoot) => transport.deleteSession(sessionId, projectRoot),

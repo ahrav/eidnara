@@ -4,18 +4,29 @@
 //! `--version`, `--help`, `release-info`, `input-lock-digest`, and `build-profile` have no side effects.
 //! `build-profile` prints `debug` when debug assertions are compiled in and `release` otherwise; payload builders match it against the manifest mode.
 //! Each lifecycle command emits exactly one `eidnara.daemon/v1` JSON object on stdout.
-//! Exit 0 means `ok:true`; exit 1 indicates an operational failure.
+//! Exit 0 means `ok:true`; exit 1 indicates an operational failure. A lifecycle command whose stdout has lost its
+//! reader keeps that status with its object unread. Where writing the object reports any other error, as on a full
+//! device, the command exits 1 whatever it did, and the output can be empty or cut short.
 //! Exit 2 indicates a usage error and makes no lifecycle call.
 //! `gateway` serves the portable contract on standard input and output, or writes one seeding statement. Its exit
 //! status is 1 after a lost daemon or a failed seeding statement, and 3 if `gateway_serve` cannot start its runtime,
 //! its log's writer thread or the thread that reads its input, read input, or write output.
 
-#![deny(unsafe_code)]
+#![deny(unsafe_code, clippy::print_stderr)]
 
 /// A transform pass allocates and frees its window's strings across the unit thread and the
 /// per-block map's workers; mimalloc keeps those frees on per-thread pages.
 #[global_allocator]
 static GLOBAL_ALLOCATOR: mimalloc::MiMalloc = mimalloc::MiMalloc;
+
+/// Writes one line to standard error and drops it where the write is refused, so the command keeps its result line
+/// and its exit. `eprintln!` panics there. The write still waits on a full pipe that nobody reads, also in the calls
+/// under the lifecycle lock; `instance_failure` bounds its line with a [`QueuedLog`].
+macro_rules! errln {
+    ($($line:tt)*) => {{
+        let _ = writeln!(std::io::stderr(), $($line)*);
+    }};
+}
 
 #[path = "eidnara_host/serve.rs"]
 mod serve;
@@ -25,6 +36,7 @@ mod spawn;
 use std::collections::BTreeSet;
 use std::io::{Read, Write};
 use std::os::unix::fs::OpenOptionsExt;
+use std::os::unix::process::CommandExt as _;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
@@ -192,7 +204,10 @@ fn remediation_for(reason: &'static str) -> Option<&'static str> {
         "local_embeddings_degraded" => Some("inspect_local_embeddings"),
         "not_running" => Some("run_daemon_start"),
         // Mirrors `warn_remediations` in `RELEASE_CONTRACT_JSON`.
-        "kernel_capacity_warn" | KERNEL_COMMIT_REFUSED => Some("inspect_storage"),
+        "kernel_capacity_warn" | KERNEL_COMMIT_REFUSED | "harness_copy_unwritable" => {
+            Some("inspect_storage")
+        }
+        "harness_inputs_differ" => Some("run_daemon_restart"),
         "kernel_lagging" => Some("inspect_kernel_projector"),
         "host_status_unobserved" => Some("inspect_daemon_process"),
         _ => None,
@@ -538,10 +553,51 @@ fn search_lifecycle(operation: &SearchOperation) -> i32 {
             i32::from(answer["kind"] == "terminal")
         }
         Err(reason) => {
-            eprintln!("eidnara-host: search {}: {reason}", operation.method());
+            errln!("eidnara-host: search {}: {reason}", operation.method());
             1
         }
     }
+}
+
+/// Executes the serving gateway's image again with `MIMALLOC_ALLOW_THP=0`. mimalloc advises transparent huge pages ahead
+/// of `main`, and with them the gateway's few small allocations fault whole huge pages; under `0` it gives no advice.
+/// The process id, the standard streams and the arguments stay. The run is of `/proc/self/exe`, the image that runs now
+/// whatever file stands at its path, and the kernel names the process `exe` for it.
+///
+/// The process serves as it started where the `exec` fails and in four cases without one:
+/// - the system is not Linux, where the option does nothing;
+/// - the option is set, by this function or by the host; mimalloc reads its name in any case;
+/// - the environment holds a name twice: the second run would read its last value, and this one reads the first;
+/// - a host started the binary through the dynamic loader. The loader is then the image that runs, and the kernel's line
+///   holds the loader's arguments beside the gateway's, or cannot be read.
+///
+/// Call it before the process reads its input or starts a thread. The second run reads the bytes that are still in the
+/// pipe; a line that this run has read is lost.
+///
+/// The second run gets the environment in the order of its names, and mimalloc reads the first 10,000 of them alone: a
+/// gateway with that many names ahead of the option runs again, keeps the advice and serves as before.
+///
+/// No command that starts a daemon may run under `0`: mimalloc then also asks the kernel to turn transparent huge pages
+/// off for the process, and each program that it starts inherits that.
+fn rerun_on_small_pages() {
+    const ALLOW_HUGE_PAGES: &str = "MIMALLOC_ALLOW_THP";
+    let mut args = std::env::args_os();
+    let direct = std::fs::read("/proc/self/cmdline")
+        .is_ok_and(|line| line.iter().filter(|byte| **byte == 0).count() == args.len());
+    let mut names = BTreeSet::new();
+    let can_add = std::env::vars_os()
+        .all(|(name, _)| !name.eq_ignore_ascii_case(ALLOW_HUGE_PAGES) && names.insert(name));
+    if !cfg!(target_os = "linux") || !direct || !can_add {
+        return;
+    }
+    let mut again = std::process::Command::new("/proc/self/exe");
+    if let Some(name) = args.next() {
+        again.arg0(name);
+    }
+    let _ = again.args(args).env(ALLOW_HUGE_PAGES, "0").exec();
+    // The run failed. The library's `exec` had set `SIGPIPE` to its default ahead of the call, and with that a write
+    // to a closed output would end the process by the signal and not with the status 3.
+    spawn::ignore_sigpipe();
 }
 
 /// Serves the portable contract on standard input and output through the gateway library: status 0 at the end of
@@ -566,7 +622,7 @@ fn gateway_serve(scan_bound: usize) -> i32 {
         runtime.shutdown_background();
         let _ =
             log.write_all(b"eidnara-host gateway: the thread that reads its input did not start\n");
-        log.finish();
+        log.finish(GATEWAY_LOG_EXIT);
         return 3;
     };
     let (connection_file, error) = match publication_path() {
@@ -605,9 +661,13 @@ fn gateway_serve(scan_bound: usize) -> i32 {
             3
         }
     };
-    log.finish();
+    log.finish(GATEWAY_LOG_EXIT);
     status
 }
+
+/// How long a gateway's exit waits for its log's writer. The wait ends once the last line is written; a full stream that
+/// nobody reads holds the exit this long.
+const GATEWAY_LOG_EXIT: Duration = Duration::from_secs(2);
 
 /// The serving mode's log: a queue of at most 1,024 lines that a thread of its own writes to standard error, so
 /// `serve` never waits on a reader of that stream. A line that finds the queue full is dropped, and the count of
@@ -621,12 +681,25 @@ struct QueuedLog {
 
 impl QueuedLog {
     fn start() -> Result<Self, &'static str> {
+        use std::io::ErrorKind::{Interrupted, WouldBlock};
+
         let (queue, lines) = std::sync::mpsc::sync_channel::<Vec<u8>>(1024);
         let (done, written) = std::sync::mpsc::channel();
         std::thread::Builder::new()
             .spawn(move || {
                 for line in lines {
-                    let _ = std::io::stderr().write_all(&line);
+                    let mut rest = line.as_slice();
+                    // Standard error can be a pipe whose writer does not wait. A full one takes the rest once somebody
+                    // reads, as one whose writer waits does; every other refusal drops it.
+                    while !rest.is_empty() {
+                        match std::io::stderr().write(rest) {
+                            Ok(taken @ 1..) => rest = &rest[taken..],
+                            Err(error) if matches!(error.kind(), WouldBlock | Interrupted) => {
+                                std::thread::sleep(Duration::from_millis(5));
+                            }
+                            _ => break,
+                        }
+                    }
                 }
                 let _ = done.send(());
             })
@@ -648,9 +721,9 @@ impl QueuedLog {
         self.dropped == 0
     }
 
-    /// Gives the count and the queued lines 100 ms to be written; what is left then ends with the process.
-    fn finish(mut self) {
-        let deadline = Instant::now() + Duration::from_millis(100);
+    /// Gives the count and the queued lines at most `bound` to be written; what is left then ends with the process.
+    fn finish(mut self, bound: Duration) {
+        let deadline = Instant::now() + bound;
         while !self.counted() && Instant::now() < deadline {
             std::thread::sleep(Duration::from_millis(1));
         }
@@ -734,7 +807,7 @@ fn gateway_seed(statement: &portable_gateway::SeedLine) -> i32 {
 }
 
 fn gateway_error(reason: &str) {
-    let _ = writeln!(std::io::stderr(), "eidnara-host gateway: {reason}");
+    errln!("eidnara-host gateway: {reason}");
 }
 
 const USAGE: &str = "\
@@ -949,7 +1022,7 @@ fn instance_failure(error: &InstanceError) -> (&'static str, &'static str) {
     // Bounded: a standard error that is closed or that nobody reads must cost neither the result nor the held lock.
     if let Ok(mut log) = QueuedLog::start() {
         let _ = log.write_all(format!("eidnara-host: {error}\n").as_bytes());
-        log.finish();
+        log.finish(Duration::from_millis(100));
     }
     match error {
         InstanceError::NoDataDir => ("unavailable", "no_data_dir"),
@@ -998,6 +1071,25 @@ fn probe_state(state: LifecycleState) -> &'static str {
 
 fn probe() -> Result<LifecycleProbe, InstanceError> {
     host_runtime::probe_lifecycle(None, &ProbeFreshness::default())
+}
+
+/// The id of the daemon whose record `observed` holds.
+fn recorded_daemon(observed: &LifecycleProbe) -> Option<u128> {
+    let record = observed.record.as_ref()?;
+    u128::from_str_radix(&record.daemon_id, 16).ok()
+}
+
+/// Whether `observed` is of a running daemon, and of the one with the id `daemon`.
+fn runs_as(observed: &LifecycleProbe, daemon: u128) -> bool {
+    observed.state == LifecycleState::Running && recorded_daemon(observed) == Some(daemon)
+}
+
+/// Removes the selection of a root whose daemon is stopped. A daemon that was run directly takes no lock of a `stop`, so
+/// it can have the root and have written its own selection by now; that one stays.
+fn clear_stopped_selection() {
+    if !probe().is_ok_and(|fresh| fresh.state != LifecycleState::Stopped) {
+        let _ = serve::clear_active_selection();
+    }
 }
 
 fn settle_probe(deadline: Instant) -> Result<LifecycleProbe, InstanceError> {
@@ -1094,18 +1186,26 @@ impl Runtime {
         }
     }
 
-    /// Authenticates against `publication` before `deadline`, with [`connect_by`]'s error and [`Unconnected::Failed`] for a spent budget.
-    fn authenticate(&self, publication: &Path, deadline: Instant) -> Result<String, Unconnected> {
+    /// Authenticates against `publication` before `deadline` and answers the daemon's version and id, with [`connect_by`]'s
+    /// error and [`Unconnected::Failed`] for a spent budget.
+    fn authenticate(
+        &self,
+        publication: &Path,
+        deadline: Instant,
+    ) -> Result<(String, u128), Unconnected> {
         if deadline <= Instant::now() {
             return Err(Unconnected::Failed);
         }
         let path = publication.to_path_buf();
         self.inner.block_on(async move {
-            // `client.close()` uses `CLOSE_GRACE`, runs after `daemon_ver` is saved and cannot change the returned value.
+            // `client.close()` uses `CLOSE_GRACE`, runs after the answer is saved and cannot change it.
             let client = connect_by(&path, deadline).await?;
-            let daemon_ver = client.daemon_ver().to_owned();
+            let answered = (
+                client.daemon_ver().to_owned(),
+                u128::from_be_bytes(client.daemon_id()),
+            );
             let _ = tokio::time::timeout(CLOSE_GRACE, client.close()).await;
-            Ok(daemon_ver)
+            Ok(answered)
         })
     }
 
@@ -1414,7 +1514,7 @@ fn start_phase(
         // Unix data-root paths can contain non-UTF-8 bytes that JSON cannot represent.
         Err(error) => {
             let root = &envelope.data_dir;
-            let _ = writeln!(std::io::stderr(), "eidnara-host: {root:?}: {error}");
+            errln!("eidnara-host: {root:?}: {error}");
             return resolved_but_failed("stopped", "internal_error");
         }
     };
@@ -1427,8 +1527,8 @@ fn start_phase(
         Err(error) => {
             // The result reason vocabulary is closed, so the cause goes to stderr.
             match error.child_error {
-                Some(child) => eprintln!("eidnara-host: {} ({child})", error.message),
-                None => eprintln!("eidnara-host: {}", error.message),
+                Some(child) => errln!("eidnara-host: {} ({child})", error.message),
+                None => errln!("eidnara-host: {}", error.message),
             }
             return resolved_but_failed("stopped", "internal_error");
         }
@@ -1451,7 +1551,7 @@ fn start_phase(
             .exists()
             .then(|| runtime.authenticate(&publication, deadline));
         let proven = match answer {
-            Some(Ok(daemon_ver)) => Some(Some(daemon_ver)),
+            Some(Ok((daemon_ver, _))) => Some(Some(daemon_ver)),
             Some(Err(Unconnected::Full)) => Some(None),
             _ => None,
         };
@@ -1501,7 +1601,11 @@ fn start_phase(
                     generation_check: Some(("pass", "healthy")),
                 };
             }
-            if launcher_envelope.commit_selection(&publication).is_err() {
+            let started = recorded_daemon(&observed);
+            if launcher_envelope
+                .commit_selection(&publication, started)
+                .is_err()
+            {
                 // Publication may legitimately complete after `outer` once a stop is committed, so this teardown gets its own bounded window instead of an already-expired one.
                 let cleanup_outer = outer.max(Instant::now() + phase_cap(STOP_TEARDOWN));
                 let mut stopped = stop_phase(runtime, cleanup_outer).1;
@@ -1711,7 +1815,7 @@ fn install_search_admission(manifest: &Path, campaign: &Path) -> i32 {
             0
         }
         Err(reason) => {
-            eprintln!("eidnara-host: search admission not installed: {reason}");
+            errln!("eidnara-host: search admission not installed: {reason}");
             1
         }
     }
@@ -1956,6 +2060,29 @@ fn running_generation_matches(
     generation_staged_from(&store, running, expected)
 }
 
+/// Whether the running daemon that `observed` names runs a generation of this launcher's production inputs lock.
+///
+/// That lock fixes the harness closures a build qualifies. A daemon of another one can refuse the digest of a harness
+/// that a join brings, and its own launcher then reads the whole selection as stale. An equal lock does not say that
+/// the daemon takes a harness in while it runs.
+fn running_generation_has_own_inputs(observed: &LifecycleProbe) -> bool {
+    let (Some(record), Ok(target), Ok(Some(store))) = (
+        observed.record.as_ref(),
+        supported_target(),
+        GenerationStore::open_probe(None),
+    ) else {
+        return false;
+    };
+    generation_has_own_inputs(&store, &record.payload_manifest_digest, target)
+}
+
+/// [`generation_identity_matches`] of the staged generation `digest`, read from its manifest alone.
+fn generation_has_own_inputs(store: &GenerationStore, digest: &str, target: &str) -> bool {
+    store
+        .manifest(digest)
+        .is_ok_and(|manifest| generation_identity_matches(&manifest, target).is_ok())
+}
+
 /// Checks that generation `digest` was staged from payload manifest digest `expected`.
 ///
 /// Within the generation directory the check reads only `manifest.json` and verifies that its bytes hash to
@@ -2038,9 +2165,7 @@ fn payload_sources(
     }
     // A release build stages only manifest-bound payloads: an unqualified tree can carry any `payload/bin/eidnara-host`, and the launcher-present branch of `generation_launcher` would exec it without a trusted identity.
     if !cfg!(debug_assertions) {
-        eprintln!(
-            "eidnara-host: --payload-dir requires --payload-manifest-digest in a release build"
-        );
+        errln!("eidnara-host: --payload-dir requires --payload-manifest-digest in a release build");
         return Err(("stopped", "native_payload_invalid"));
     }
     Ok(PayloadSources {
@@ -2290,8 +2415,13 @@ fn cmd_start(
                     return DaemonResult::new(command, false, "stopped", "harness_unavailable");
                 }
             };
+        let left_out = prepared.left_out;
         let outcome = start_phase(&runtime, generation, &anchor, outer, prepared, false);
-        start_outcome_result(command, outcome, None)
+        let mut result = start_outcome_result(command, outcome, None);
+        if result.ok {
+            warn_left_out(&mut result, left_out);
+        }
+        result
     };
     match observed.state {
         LifecycleState::Running => {
@@ -2300,8 +2430,8 @@ fn cmd_start(
                 Err(_) => return DaemonResult::new(command, false, "running", "internal_error"),
             };
             let auth_deadline = phase_deadline(outer, phase_cap(SPAWN_PUBLICATION_AUTH));
-            let daemon_ver = match runtime.authenticate(&publication, auth_deadline) {
-                Ok(daemon_ver) => daemon_ver,
+            let (daemon_ver, daemon_id) = match runtime.authenticate(&publication, auth_deadline) {
+                Ok(answered) => answered,
                 Err(why) => {
                     let fresh = probe().ok().map(|fresh| fresh.state);
                     return match (fresh, why) {
@@ -2335,17 +2465,30 @@ fn cmd_start(
                 });
                 return result;
             }
-            let credential_identity_key = match serve::credential_identity_key(&publication) {
-                Ok(key) => key,
-                Err(_) => {
-                    return DaemonResult::new(command, false, "running", "authentication_failed");
-                }
-            };
+            let (credential_identity_key, key_of) =
+                match serve::credential_identity_key(&publication) {
+                    Ok(read) => read,
+                    Err(_) => {
+                        return DaemonResult::new(
+                            command,
+                            false,
+                            "running",
+                            "authentication_failed",
+                        );
+                    }
+                };
+            // Three reads name the daemon: the probe ahead of the authentication, whose record holds the generation, the
+            // authentication, and the file that the key came from. A harness is brought where all three mean one daemon.
+            let takes_harnesses = key_of == daemon_id
+                && runs_as(&observed, daemon_id)
+                && running_generation_has_own_inputs(&observed);
             let prepared = match prepare_launcher_envelope(
                 launcher_envelope,
                 serve::SelectionMode::Running {
+                    daemon: daemon_id,
                     credential_identity_key: &credential_identity_key,
                     require_previous_credentials: false,
+                    takes_harnesses,
                 },
             ) {
                 Ok(prepared) => prepared,
@@ -2360,9 +2503,11 @@ fn cmd_start(
             if let Some((state, reason)) = unverified(&anchor) {
                 return DaemonResult::new(command, false, state, reason);
             }
+            let left_out = prepared.commit_joined_harness(daemon_id);
             let mut result = DaemonResult::new(command, true, "running", "already_running");
             result.versions.daemon = Some(daemon_ver);
             result.versions.proof = Some("current");
+            warn_left_out(&mut result, left_out);
             result
         }
         LifecycleState::Starting | LifecycleState::Stopping => DaemonResult::new(
@@ -2373,6 +2518,18 @@ fn cmd_start(
         ),
         LifecycleState::Wedged => DaemonResult::new(command, false, "wedged", "wedged"),
         LifecycleState::Stopped => start_from_stopped(launcher_envelope),
+    }
+}
+
+/// Says in the result of a start why the daemon has not got the harness that the session offered.
+fn warn_left_out(result: &mut DaemonResult, left_out: Option<&'static str>) {
+    if let Some(reason) = left_out {
+        result.checks.push(Check {
+            id: "artifact.harness_copy",
+            status: "warn",
+            reason,
+            remediation: remediation_for(reason),
+        });
     }
 }
 
@@ -2500,7 +2657,7 @@ fn cmd_stop() -> DaemonResult {
     match observed.state {
         // The transaction lock confines selector cleanup to stale-state removal.
         LifecycleState::Stopped => {
-            let _ = serve::clear_active_selection();
+            clear_stopped_selection();
             DaemonResult::new(command, true, "stopped", "already_stopped")
         }
         LifecycleState::Wedged => DaemonResult::new(command, false, "wedged", "wedged"),
@@ -2512,7 +2669,7 @@ fn cmd_stop() -> DaemonResult {
         ),
         LifecycleState::Running => match stop_phase(&runtime, outer) {
             (_, Ok(())) => {
-                let _ = serve::clear_active_selection();
+                clear_stopped_selection();
                 DaemonResult::new(command, true, "stopped", "stopped")
             }
             (committed, Err((state, reason))) => {
@@ -2616,7 +2773,7 @@ fn cmd_restart(
         let auth_deadline = phase_deadline(outer, phase_cap(SPAWN_PUBLICATION_AUTH));
         match runtime.authenticate(&publication, auth_deadline) {
             Ok(_) => match serve::credential_identity_key(&publication) {
-                Ok(key) => Some(key),
+                Ok(read) => Some(read),
                 Err(_) => {
                     return DaemonResult::new(command, false, "running", "authentication_failed")
                         .with_effects(effects(false, false));
@@ -2650,9 +2807,11 @@ fn cmd_restart(
     let prepared = match prepare_launcher_envelope(
         launcher_envelope,
         match credential_identity_key.as_ref() {
-            Some(key) => serve::SelectionMode::Running {
+            Some((key, daemon)) => serve::SelectionMode::Running {
+                daemon: *daemon,
                 credential_identity_key: key,
                 require_previous_credentials: true,
+                takes_harnesses: false,
             },
             None => serve::SelectionMode::Fresh,
         },
@@ -2729,8 +2888,7 @@ fn harness_remediation(subreason: &str) -> Option<&'static str> {
         | "closure_incomplete"
         | "argument_variant_invalid"
         | "credential_missing"
-        | "credential_value_too_large"
-        | "credential_snapshot_mismatch" => Some("restart_with_supported_harness"),
+        | "credential_value_too_large" => Some("restart_with_supported_harness"),
         _ => None,
     }
 }
@@ -2756,12 +2914,17 @@ fn envelope_failure_result(
 fn emit(result: DaemonResult) -> i32 {
     let result = result.finish();
     match serde_json::to_string(&result) {
-        Ok(json) => {
-            println!("{json}");
-            if result.ok { 0 } else { 1 }
-        }
+        Ok(json) => match writeln!(std::io::stdout(), "{json}") {
+            // A reader that has gone leaves the answer's own exit. Any other refusal is no success: the caller may still
+            // read the output and find it empty or cut short.
+            Err(error) if error.kind() != std::io::ErrorKind::BrokenPipe => {
+                errln!("eidnara-host: the result was not printed: {}", error.kind());
+                1
+            }
+            _ => i32::from(!result.ok),
+        },
         Err(_) => {
-            eprintln!("eidnara-host: result serialization failed");
+            errln!("eidnara-host: result serialization failed");
             1
         }
     }
@@ -2777,8 +2940,8 @@ fn real_main() -> i32 {
     let command = match parse_args(&args) {
         Ok(command) => command,
         Err(message) => {
-            eprintln!("eidnara-host: {message}");
-            eprintln!("{USAGE}");
+            errln!("eidnara-host: {message}");
+            errln!("{USAGE}");
             return 2;
         }
     };
@@ -2807,7 +2970,10 @@ fn real_main() -> i32 {
             install_search_admission(&manifest, &campaign)
         }
         Command::Search(operation) => search_lifecycle(&operation),
-        Command::Gateway(GatewayMode::Serve { scan_bound }) => gateway_serve(scan_bound),
+        Command::Gateway(GatewayMode::Serve { scan_bound }) => {
+            rerun_on_small_pages();
+            gateway_serve(scan_bound)
+        }
         Command::Gateway(GatewayMode::Seed(statement)) => gateway_seed(&statement),
         Command::BuildProfile => {
             println!(
@@ -2838,7 +3004,7 @@ fn real_main() -> i32 {
                 )),
                 Err(error) => {
                     // The result reason vocabulary is closed, so the cause goes to stderr.
-                    eprintln!("eidnara-host: {}", error.message());
+                    errln!("eidnara-host: {}", error.message());
                     emit(envelope_failure_result("start", &error))
                 }
             }
@@ -2859,7 +3025,7 @@ fn real_main() -> i32 {
                     envelope,
                 )),
                 Err(error) => {
-                    eprintln!("eidnara-host: {}", error.message());
+                    errln!("eidnara-host: {}", error.message());
                     emit(
                         envelope_failure_result("restart", &error).with_effects(Effects {
                             stop_committed: false,
@@ -2872,7 +3038,7 @@ fn real_main() -> i32 {
         Command::Serve => match serve::run() {
             Ok(()) => 0,
             Err(message) => {
-                eprintln!("eidnara-host serve: {message}");
+                errln!("eidnara-host serve: {message}");
                 1
             }
         },
@@ -2887,6 +3053,27 @@ fn main() {
 mod tests {
     use super::*;
     use sha2::Digest;
+
+    /// The wait for a free slot and the wait for the writer share one bound: a log whose queue is full and whose
+    /// writer never ends holds an exit once, not twice. The slot, the lost line and the open ends stand for a stream
+    /// that nobody reads.
+    #[test]
+    fn a_full_log_that_nobody_reads_holds_an_exit_for_one_bound() {
+        let (queue, _unread) = std::sync::mpsc::sync_channel(0);
+        let (_unended, written) = std::sync::mpsc::channel();
+        let log = QueuedLog {
+            queue,
+            dropped: 1,
+            written,
+        };
+        let began = Instant::now();
+        log.finish(Duration::from_secs(1));
+        let took = began.elapsed();
+        assert!(
+            (Duration::from_secs(1)..Duration::from_secs(2)).contains(&took),
+            "{took:?}"
+        );
+    }
 
     /// A generation's recorded inputs lock must be the launcher's own; a debug launcher also admits the marker of a
     /// payload staged without a manifest, and only with that payload's source marker.
@@ -2928,6 +3115,86 @@ mod tests {
                 refused
             }
         );
+    }
+
+    /// A start that joins brings a harness only where the running generation records this launcher's own inputs lock. The
+    /// answer is read from the manifest alone, and a generation that the store does not hold is none of this launcher's.
+    #[test]
+    fn a_join_brings_a_harness_to_a_generation_of_its_own_inputs_lock_alone() {
+        let root = tempfile::tempdir().expect("store root");
+        let root_path = root.path().canonicalize().expect("canonical store root");
+        let sources = tempfile::tempdir().expect("sources");
+        let tool = sources.path().join("tool");
+        std::fs::write(&tool, b"tool").expect("tool");
+        let store = GenerationStore::open(Some(&root_path)).expect("store");
+        let mut staged = BTreeSet::new();
+        let mut stage = |inputs_lock: &str| {
+            let digest = store
+                .stage_and_promote(
+                    &[SourceSpec {
+                        rel_path: "payload/bin/tool".to_owned(),
+                        source: tool.clone(),
+                        executable: true,
+                        expected_size: None,
+                        expected_sha256: None,
+                    }],
+                    &StageMeta {
+                        target: "linux-x64-gnu".to_owned(),
+                        release_contract_sha256: release_contract::release_contract_sha256()
+                            .to_owned(),
+                        inputs_lock_sha256: inputs_lock.to_owned(),
+                        source_payload_manifest_sha256: "c".repeat(64),
+                    },
+                    &staged,
+                )
+                .expect("stage");
+            staged.insert(digest.clone());
+            digest
+        };
+        let own = stage(daemon::production_inputs::production_inputs_lock_sha256());
+        let other = stage(&"b".repeat(64));
+        let brings = |digest: &str| generation_has_own_inputs(&store, digest, "linux-x64-gnu");
+        assert!(brings(&own));
+        assert!(!brings(&other), "a generation of another build");
+        assert!(!brings(&"e".repeat(64)), "no such generation");
+        assert!(!brings(""), "a record without a generation");
+    }
+
+    /// The daemon that a start authenticated is told from one that came in its place, and from one that starts or ends.
+    #[test]
+    fn a_probe_names_the_authenticated_daemon_only_while_it_runs() {
+        use host_runtime::{LifecyclePhase, LifecycleRecord};
+        let probe = |state, daemon_id: Option<&str>| LifecycleProbe {
+            state,
+            reason: "test",
+            record: daemon_id.map(|daemon_id| LifecycleRecord {
+                phase: LifecyclePhase::Running,
+                launch_id: "00".repeat(16),
+                daemon_id: daemon_id.to_owned(),
+                payload_manifest_digest: "a".repeat(64),
+                pid: 1,
+                written_at_ms: 0,
+            }),
+            publication: None,
+            instance_lock_free: false,
+            lifetime_lock_free: false,
+        };
+        // Sixteen different bytes, so that no other order of them names the same daemon.
+        let id = "0102030405060708090a0b0c0d0e0f10";
+        let daemon = u128::from_be_bytes([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]);
+        assert!(runs_as(&probe(LifecycleState::Running, Some(id)), daemon));
+        for (what, other) in [
+            (
+                "a successor",
+                probe(LifecycleState::Running, Some(&"0b".repeat(16))),
+            ),
+            ("no record", probe(LifecycleState::Running, None)),
+            ("one that starts", probe(LifecycleState::Starting, Some(id))),
+            ("one that ends", probe(LifecycleState::Stopping, Some(id))),
+            ("one that is gone", probe(LifecycleState::Stopped, Some(id))),
+        ] {
+            assert!(!runs_as(&other, daemon), "{what}");
+        }
     }
 
     /// A demand against a running generation reads only the generation's `manifest.json`. It refuses a manifest
@@ -3385,6 +3652,8 @@ mod tests {
             "not_running",
             "kernel_capacity_warn",
             KERNEL_COMMIT_REFUSED,
+            "harness_copy_unwritable",
+            "harness_inputs_differ",
             "kernel_lagging",
             "host_status_unobserved",
         ];

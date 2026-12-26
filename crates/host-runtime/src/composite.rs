@@ -17,8 +17,9 @@ use std::sync::Mutex;
 
 use crate::config::HostInit;
 use crate::handler::{
-    BindOutcome, HealthReport, HealthStatus, HostHandler, InitError, ManifestSnapshot, RequestCtx,
-    RequestOutcome, ResourceDeclaration, RouteHandle, RouteIdentity, RouteTarget,
+    BindOutcome, CredentialDifferences, HealthReport, HealthStatus, HostHandler, InitError,
+    ManifestSnapshot, RequestCtx, RequestOutcome, ResourceDeclaration, RouteHandle, RouteIdentity,
+    RouteTarget, RunnerQuestion,
 };
 
 /// The composite reports a `ShutdownError` message's byte length, not its contents.
@@ -40,13 +41,23 @@ impl std::error::Error for ShutdownError {}
 pub trait CompositeComponent: Send + Sync + 'static {
     fn manifest(&self) -> ManifestSnapshot;
 
-    fn install_connection_key(&self, _key: [u8; 32]) {}
+    fn install_connection_key(&self, _key: [u8; 32], _daemon_id: [u8; 16]) {}
 
     /// `resources` declares immutable resources before initialization.
     /// The default returns no resource reservation.
     /// No resource reservation preserves general single-pool admission for existing components.
     fn resources(&self) -> ResourceDeclaration {
         ResourceDeclaration::default()
+    }
+
+    /// [`crate::handler::HostHandler::credential_differences`] by the component that holds the credentials.
+    fn credential_differences(&self, _identity: &RouteIdentity) -> Option<CredentialDifferences> {
+        None
+    }
+
+    /// [`crate::handler::HostHandler::harness_unavailable`] by the component that runs the harnesses.
+    fn harness_unavailable(&self, _identity: &RouteIdentity) -> Option<RunnerQuestion> {
+        None
     }
 
     fn bind(
@@ -62,7 +73,7 @@ pub trait CompositeComponent: Send + Sync + 'static {
     fn health(&self) -> impl Future<Output = HealthReport> + Send;
 
     /// The composite drains all remaining children before returning a failure.
-    /// The composite returns one deterministic redacted shutdown failure after draining all children.
+    /// The composite returns one deterministic redacted shutdown failure after draining all children. The caller ends `initialize` first: it returned, its future was dropped, or its aborted task was awaited.
     fn shutdown(&self) -> impl Future<Output = Result<(), ShutdownError>> + Send;
 }
 
@@ -220,10 +231,10 @@ fn shutdown_failure_note(
 impl<P: PrimaryComponent, S: SecondaryComponent, B: SecondaryComponent> HostHandler
     for StaticComposite<P, S, B>
 {
-    fn install_connection_key(&self, key: [u8; 32]) {
-        self.primary.install_connection_key(key);
-        self.secondary.install_connection_key(key);
-        self.tertiary.install_connection_key(key);
+    fn install_connection_key(&self, key: [u8; 32], daemon_id: [u8; 16]) {
+        self.primary.install_connection_key(key, daemon_id);
+        self.secondary.install_connection_key(key, daemon_id);
+        self.tertiary.install_connection_key(key, daemon_id);
     }
 
     fn manifests(&self) -> Vec<ManifestSnapshot> {
@@ -263,6 +274,31 @@ impl<P: PrimaryComponent, S: SecondaryComponent, B: SecondaryComponent> HostHand
             self.tertiary.activate()
         )?;
         Ok(())
+    }
+
+    fn credential_differences(&self, identity: &RouteIdentity) -> Option<CredentialDifferences> {
+        self.primary
+            .credential_differences(identity)
+            .or_else(|| self.secondary.credential_differences(identity))
+            .or_else(|| self.tertiary.credential_differences(identity))
+    }
+
+    /// The components are asked in their order, and the first reason is the answer.
+    fn harness_unavailable(&self, identity: &RouteIdentity) -> Option<RunnerQuestion> {
+        let questions: Vec<RunnerQuestion> = [
+            self.primary.harness_unavailable(identity),
+            self.secondary.harness_unavailable(identity),
+            self.tertiary.harness_unavailable(identity),
+        ]
+        .into_iter()
+        .flatten()
+        .collect();
+        if questions.is_empty() {
+            return None;
+        }
+        Some(Box::new(move || {
+            questions.into_iter().find_map(|ask| ask())
+        }))
     }
 
     async fn bind(

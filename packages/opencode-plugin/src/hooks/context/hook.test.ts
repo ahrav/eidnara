@@ -14,7 +14,10 @@ import {
 } from "../../features/context/project-identity";
 import { createMessagesTransformHandler } from "../../plugin/messages-transform";
 import { HostCallError } from "../../shared/host-client/errors";
-import { KERNEL_UNSUPPORTED_NOTICE } from "../../shared/host-lifecycle/start-notice";
+import {
+    KERNEL_UNAVAILABLE_NOTICE,
+    KERNEL_UNSUPPORTED_NOTICE,
+} from "../../shared/host-lifecycle/start-notice";
 import { FakeKernel } from "../../shared/kernel-client-testing/fake-kernel";
 import * as logger from "../../shared/logger";
 import {
@@ -180,6 +183,15 @@ function createFakeModuleClient(
         closeSession,
     };
     return { client, calls, deleteSession, closeSession };
+}
+
+/** An error each of whose members throws where it is read. */
+function unreadableError(): Error {
+    return new Proxy(new Error("unreadable"), {
+        get: () => {
+            throw new TypeError("no member of this error can be read");
+        },
+    });
 }
 
 /** A session as OpenCode gives it whole, so that a missing parent says that it has none. */
@@ -812,6 +824,27 @@ describe("eidnara hook", () => {
                     throw new TypeError(`cannot send ${LINE}`);
                 },
                 `${UNCONFIRMED}TypeError`,
+                1,
+            ],
+            [
+                "an error of the daemon whose kind cannot be read",
+                () => {
+                    const error = new HostCallError("terminal", `cannot take ${LINE}`, LINE);
+                    throw Object.defineProperty(error, "kind", {
+                        get: () => {
+                            throw new TypeError("the kind cannot be read");
+                        },
+                    });
+                },
+                `${UNCONFIRMED}daemon call failed, and does not say how`,
+                1,
+            ],
+            [
+                "an error whose members cannot be read",
+                () => {
+                    throw unreadableError();
+                },
+                `${UNCONFIRMED}unknown error`,
                 1,
             ],
         ])("says what became of its line behind %s, without its words", async (_, respond, said, warnings) => {
@@ -2061,6 +2094,45 @@ describe("eidnara hook", () => {
             expect(client.tui.showToast).toHaveBeenCalledTimes(1);
         });
 
+        it("tells of a refused offer whose error cannot be read, and goes on", async () => {
+            useTempDataHome("capture-unreadable-error-");
+            const logSpy = spyOn(logger, "log");
+            const factSpy = spyOn(logger, "logFact");
+            const fake = createFakeModuleClient(({ method }) => {
+                if (method === "memory.capture") throw unreadableError();
+                return { state: "ready" };
+            });
+            const { hook, client } = createCaptureHook(fake, [
+                assistantMessage("native-answer", [{ type: "text", text: "A decision." }]),
+            ]);
+            await hook["chat.message"](
+                { sessionID: SESSION, model: { providerID: "provider", modelID: "model" } },
+                {
+                    message: { id: "native-user", role: "user", sessionID: SESSION },
+                    parts: [{ type: "text", text: "A durable project fact." }],
+                },
+            );
+            for (let turn = 0; turn < 5; turn++) await Bun.sleep(0);
+            await hook.event({
+                event: { type: "session.idle", properties: { sessionID: SESSION } },
+            });
+            await hook.memoryCaptureDrain.settle();
+            const pending = logSpy.mock.calls
+                .map(([message]) => message)
+                .filter((message) => message.includes(" pending: "));
+            expect(pending.sort()).toEqual([
+                "memory capture checkpoint pending: unknown error",
+                "memory capture user checkpoint pending: unknown error",
+            ]);
+            const facts = factSpy.mock.calls.filter(([kind]) => kind === "capture");
+            expect(facts).toEqual([
+                ["capture", { event: "pending" }, SESSION],
+                ["capture", { event: "pending" }, SESSION],
+            ]);
+            expect(fake.calls.at(-1)?.method).toBe("memory.capture.next");
+            expect(client.tui.showToast).toHaveBeenCalled();
+        });
+
         it("isolates a toast that throws synchronously from the idle lifecycle hook", async () => {
             useTempDataHome("capture-toast-throws-");
             const fake = createFakeModuleClient(() => ({ state: "store_failed" }));
@@ -2975,12 +3047,19 @@ describe("eidnara hook", () => {
                 ["session.error", aborted],
             ] as const) {
                 const sessionID = `ses-wait-${type}`;
+                let looks = 0;
                 const fake = createFakeModuleClient(({ method, body }) => {
                     if (method === "session.status") {
-                        // The user stops the turn while the run is waited for.
-                        setTimeout(() => {
-                            const event = { type, properties: { sessionID, ...properties } };
-                            void hook.event({ event } as never);
+                        looks += 1;
+                        // The end of the turn before is reported late. At the second look the user stops this turn.
+                        const id = looks === 1 ? "m-before" : "m-next";
+                        const info = { id, role: "user", sessionID };
+                        setTimeout(async () => {
+                            for (const event of [
+                                { type: "message.updated", properties: { info } },
+                                { type, properties: { sessionID, ...properties } },
+                            ])
+                                await hook.event({ event } as never);
                         }, 0);
                         return { ok: true, history_summarizer: { run_alive: true } };
                     }
@@ -3018,6 +3097,7 @@ describe("eidnara hook", () => {
                 expect(output.messages).toEqual(messages);
                 const asked = fake.calls.map(({ method }) => method);
                 expect(asked.slice(0, 2)).toEqual(["transform", "session.status"]);
+                expect(looks).toBe(2);
                 expect(asked.filter((method) => method === "transform")).toHaveLength(1);
                 const toasts = client.tui.showToast.mock.calls.map(
                     ([toast]) => (toast as { body: { message: string; duration?: number } }).body,
@@ -3093,17 +3173,20 @@ describe("eidnara hook", () => {
         }
     });
 
-    it("holds no prompt up behind a stopped pass that does not wait", async () => {
+    it("serves the prompt behind a stopped one from the daemon", async () => {
         useTempDataHome("hook-stopped-pass-");
         const sessionID = "ses-stopped-pass";
-        let answer = (_reply: unknown): void => {};
-        const fake = createFakeModuleClient(({ method }) =>
-            method === "transform"
-                ? new Promise((resolve) => {
-                      answer = resolve;
-                  })
-                : { ok: true },
-        );
+        const front = { info: { role: "user" }, parts: [{ type: "text", text: "the block" }] };
+        const fake = createFakeModuleClient(({ method, body, signal }) => {
+            if (method !== "transform") return { ok: true };
+            const { native_messages: window } = body as { native_messages: unknown[] };
+            const passes = fake.calls.filter((call) => call.method === "transform").length;
+            if (passes > 1) return recipeResponse(body, [front, ...window]);
+            // The transport ends a call at its signal, whatever the daemon is at.
+            return new Promise((_, reject) =>
+                signal?.addEventListener("abort", () => reject(signal.reason), { once: true }),
+            );
+        });
         const hook = requireHook(
             createEidnaraHook(createDeps({ rustModeModuleClient: fake.client })),
         );
@@ -3119,11 +3202,10 @@ describe("eidnara hook", () => {
             event: { type: "session.idle", properties: { sessionID } },
         } as never);
         const next = send();
-        // The first pass is still with the daemon, and the array of the next prompt stays as it is.
         await next.over;
-        expect(next.output.messages).toEqual(messages);
-        answer({ status: "session_busy" });
+        expect(next.output.messages).toEqual([front, ...messages]);
         await stopped.over;
+        expect(stopped.output.messages).toEqual(messages);
     });
 
     it("counts a request by a complete answer of its own model alone", async () => {
@@ -4426,7 +4508,7 @@ describe("eidnara hook", () => {
         expect(fake.calls.filter((call) => call.method === "transform")).toHaveLength(0);
     });
 
-    it("shows one toast when a pass is answered without memory for a refused Kernel store", async () => {
+    it("shows one toast for each reason when a pass is answered without memory for a Kernel store that is not served", async () => {
         useTempDataHome("hook-kernel-refused-");
         const sessionId = "ses-kernel-refused";
         let state = "unavailable:store_starting";
@@ -4440,6 +4522,8 @@ describe("eidnara hook", () => {
         const client = createClientMock();
         const answers = [
             () => Promise.reject(new Error("no client listens")),
+            () => ({ error: "no TUI" }),
+            () => ({ data: true }),
             () => ({ error: "no TUI" }),
             () => ({ data: true }),
         ];
@@ -4469,8 +4553,22 @@ describe("eidnara hook", () => {
                 duration: 20_000,
             },
         });
+        // A store that could not be opened or read is told in words of its own.
+        state = "unavailable:store_unavailable";
+        expect([await pass(), await pass(), await pass()]).toEqual([4, 5, 5]);
+        expect(client.tui.showToast).toHaveBeenLastCalledWith({
+            body: {
+                title: "Eidnara memory",
+                message: KERNEL_UNAVAILABLE_NOTICE,
+                variant: "warning",
+                duration: 20_000,
+            },
+        });
+        // Neither reason is told a second time, also behind the other.
+        state = "unavailable:store_unsupported";
+        expect(await pass()).toBe(5);
         // Nothing is asked of the daemon for it.
-        expect(fake.calls.map((call) => call.method)).toEqual(Array(6).fill("transform"));
+        expect(fake.calls.map((call) => call.method)).toEqual(Array(10).fill("transform"));
     });
 
     it("clears the transform session and prompt state on session.deleted", async () => {

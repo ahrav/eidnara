@@ -82,11 +82,48 @@ these hold on `main`:
   object (#1744). The daemon's own calls run on Pi 1.11.0 as well (#1720).
 - 2026-12-25: a long stretch of work is summarized in parts, each ending where the text that the summarizer was shown
   ends, and the model is told when the user ran a command (#1744).
+- 2026-12-25: a ranked page of `kernel.read` matches and ranks by the text that it shows, so whether a guess at a masked
+  secret is right does not show in the answer (#1749).
+- 2026-12-25: contract release 1 of the portable memory interface, tag `contract-release-1`, pins the build of 9e3cff10a
+  (#1598).
+- 2026-12-26: a user with umask 002 has a daemon, OpenCode may come from its own install script, and an upgrade of a
+  harness does not stop the folding by itself (#1753, D47).
+- 2026-12-26: a summary that was paid for is kept where a request commits at the same moment, no chunk ends between a
+  tool call and its result, and a refused summary leaves a rest (#1755).
+- 2026-12-26: the daemon serves sixteen terminals at once in place of five, and tells the next one so (#1756, D52).
+- 2026-12-26: each directory of one OpenCode has its own model limits and settings (#1757).
+- 2026-12-26: a text that an older build stored is masked on each road out of the daemon, and `eidnara_search` chooses,
+  orders and cuts by the masked text (#1758, D77).
+- 2026-12-26: a piece of a long message is scanned with the text beside it, so a secret that a cut runs through leaves
+  its mark on both sides (#1762, D45).
+- 2026-12-26: a full log is set aside, so each harness keeps two at most, and a line names the cause of an error (#1763).
+- 2026-12-26: a note with a condition still shows it once it is ready (#1770). Eight small faults of the wrapup, the
+  memory tool and the text compression are cured (#1780), and a refused data directory is named with what helps (#1781).
+- 2026-12-26: a summary has a place of its own at the daemon beside sixteen terminals (#1785), and a project document that
+  cannot be checked for secrets no longer takes the history and the memories out of the request (#1786).
+- 2026-12-26: a return to an earlier branch of a session loses no prompt, and a summarizer run that meets its time limit
+  always counts (#1787, D78).
+- 2026-12-26: Pi reads at its opening what the last session left, and a shown list of memories stays out of the session
+  file (#1788, D70).
+- 2026-12-26: the text that Pi keeps in the place of old turns holds every summary that stands for them, and neither the
+  profile nor the notes (#1790). A public issue report is made of facts, and the log masks each record at one place
+  (#1791).
+- 2026-12-26: Pi and OpenCode have summaries from one daemon, whichever of the two started it (#1792).
 
 ## Next, in order
 
 1. Deliver the campaign rsw-mem1's landed work as pull requests (D15), each with its held-out grades when they stand.
 2. Take the first item of the list below.
+3. The next change that is worth an evaluator's run: a statement keeps the sentence ahead of it that says what it is
+   about. Today "Merge nothing into it after that." reaches a later session without the name of the branch. It changes
+   the extractor's prompt and the words that are stored. It is written on `draft/statement-lead` and lands only where a
+   run beside `main` meets the gate of its entry D28, which stands on that branch.
+
+## Ahead of each release
+
+- No release is tagged unless `packages/e2e-tests/tests/installed-start.test.ts` is green with the built payload. In
+  that test a harness starts the daemon from an install, as it does for a user.
+- The replay of the captured conventions shows no step back (first item of the three below).
 
 ## After the MVP
 
@@ -115,13 +152,18 @@ agree.
 
 Behind the cure, five of the run's long chains ran again with a live agent on the build of #1725: the agent followed the
 rule in 458 of 700 cases, 65.4 percent. On a17fa66db it was 38.8 percent, and on `4c1ab0a65` 72.2, the mean of four
-repeats that read between 456 and 533. So the cured build reads at the lower end of that range.
+repeats that read between 456 and 533. So the cured build reads at the lower end of that range. On 9e3cff10a, the commit
+of contract release 1, the same five chains ran three times: 469 of 704, 469 of 702 and 540 of 703 cases, 70.1 percent
+together. No arm without memory ran beside them, and no chain reached a summary.
 
 No build of `main` was read by an evaluator between the two runs, so no check could show the loss. Three things follow.
 
 1. The replay runs on each day on which the memory path changed, each week, and ahead of each release. It costs about
    5 USD. It holds a build against the mean of two replays on the build of #1725, 1,579.5 conventions, and takes a fall of
-   244 for a step back. Its first two readings, of 2026-12-25: 1,485 on be305f87a and 1,651 on a1d471f5c.
+   244 for a step back. Its readings so far, all without a step back: 1,485 on be305f87a, 1,651 on a1d471f5c, 1,649 on
+   2c9e4a7f7, 1,572 on 34f2169d2, 1,593 on 1dce6a2cc, and 1,669 on 9e3cff10a, the commit of contract release 1. The changes of #1787 and #1788 read 1,582.
+   It reads the first request of a session in Pi. A loss that begins behind that request, or in OpenCode alone, does not
+   show in it, and tests of their own have to hold these.
 2. The count over the 37 messages, with the labels of both readers, goes into the repository, and a change to capture, approval or the memory block states
    it before and after.
 3. A change that admits more is checked with a store that fills the block, at 4,000 and at 1,350 tokens, for the rows that
@@ -143,12 +185,13 @@ and GPT-6.2 Sol. Its findings come first, in the order the maintainer would take
    12,300 characters, and a blind judge rated 869 of 1,008 sampled entries as finished, other or obsolete work.
 3. Time to first request: its median was 1.60 s with Eidnara against 0.27 s for Pi alone, and time to first token
    4.09 s against 2.63 s on Opus. Some first passes on a cold daemon decline with a module-transport deadline and
-   carry no block. Each turn's first `memory.capture.next` holds the session's serial lane in the module transport
-   while the daemon publishes frozen capture plans, and the pass's discovery read waits behind it inside its
-   1,000 ms budget. A separate lane for capture calls removes the wait but can deliver a statement published on that
-   call one turn later; publishing frozen plans at the end of a turn keeps delivered content as it is. A sum of the
-   warm path's per-operation costs, an estimate and not a measurement, is about 0.1 ms, so nearly all of the 1.33 s
-   difference is waiting. #1298 waits for a narrowed design (D21).
+   carry no block. Each turn's first `memory.capture.next` held the session's serial lane in the module transport
+   while the daemon published frozen capture plans, and the pass's discovery read waited behind it inside its
+   1,000 ms budget. Capture calls have a lane of their own now (D70), which removes the wait but can deliver a
+   statement published on that call one turn later; publishing frozen plans at the end of a turn would keep delivered
+   content as it was. The medians are from before that. A sum of the warm path's per-operation costs, an estimate and
+   not a measurement, is about 0.1 ms, so nearly all of the 1.33 s difference is waiting. #1298 waits for a narrowed
+   design (D21).
 4. A store shared by several people: one person's hand-off rule reached another person's work in 537 of 1,830
    cells, against 53 for Claude Code. A statement carries no speaker scope.
 5. Recall of the agent's own earlier answers: 3 of 24 judge points with Eidnara against 14 of 24 for Pi alone.

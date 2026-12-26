@@ -22,7 +22,7 @@ const VALID_TEST_SOURCE = 'import { it } from "bun:test";\nit("x", () => {});\n'
 
 describe("mode manifest validator", () => {
     it("covers every live e2e test exactly once", () => {
-        expect(validation.files.length).toBe(46);
+        expect(validation.files.length).toBe(52);
         expect(validation.manifest.entries).toHaveLength(validation.files.length);
         expect(new Set(validation.manifest.entries.map((entry) => entry.path)).size).toBe(
             validation.files.length,
@@ -38,14 +38,19 @@ describe("mode manifest validator", () => {
         for (const path of [
             "tests/bedrock-only-pi.test.ts",
             "tests/compression-fidelity-pi.test.ts",
+            "tests/daemon-restart-pi.test.ts",
+            "tests/installed-start.test.ts",
             "tests/memory-epoch-pi.test.ts",
             "tests/payload-fused-search.test.ts",
             "tests/payload-gateway-memory.test.ts",
+            "tests/pi-evicted-text.test.ts",
             "tests/pi-rust-delivery.test.ts",
             "tests/pi-rust-eviction.test.ts",
             "tests/pi-rust-folding.test.ts",
             "tests/pi-smoke.test.ts",
             "tests/source-capture-pi.test.ts",
+            "tests/standing-rules-older-store.test.ts",
+            "tests/standing-rules-pi.test.ts",
             "tests/typed-capture-pi.test.ts",
             "tests/untyped-prompt-pi.test.ts",
             "tests/whole-history.test.ts",

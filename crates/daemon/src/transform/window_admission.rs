@@ -209,12 +209,6 @@ async fn boundary_presence_head_sequence_and_duplicates_are_invalid_params() {
             body(&["m4"], anchor("m4", -max_safe - 1)),
         ),
         ("duplicate mid", body(&["m4", "m5", "m5"], anchor("m4", 2))),
-        ("declared newer than rendered", {
-            store
-                .append_history_segments(session(), &[segment(3, 5, 5)])
-                .unwrap();
-            body(&["m5", "m6"], anchor("m5", 3))
-        }),
     ];
     for (name, case) in cases {
         let (code, _) = error_frame(raw(&handler, with_base(case)).await);
@@ -581,6 +575,8 @@ async fn a_revert_under_pressure_defers_then_folds_and_keeps_the_identity_histor
         assert_eq!(folded["status"], "ok", "{end}: {folded}");
         assert_eq!(folded["action"], "HARD", "{end}: {folded}");
         assert_eq!(folded["reconcile_pending"], false, "{end}: {folded}");
+        assert_eq!(folded["boundary"], anchor("m2", 1), "{end}: {folded}");
+        assert_eq!(served_mids(&folded), ["n3"], "{end}: {folded}");
         let after = identity_mids(&store);
         assert!(
             before
@@ -617,6 +613,130 @@ async fn the_reconciling_pass_of_a_revert_serves_the_messages_after_the_declared
     let folded = call(&handler, reverted).await;
     assert_eq!(folded["action"], "HARD", "{folded}");
     assert_eq!(served_mids(&folded), ["n3", "n4", "n5"], "{folded}");
+}
+
+/// The store of a daemon that began a run in the first pass of a revert and ended ahead of the second: the run's
+/// summary stands behind the segment that is to go, over messages that the window holds. The next daemon removes both,
+/// so n3 and n4, which stand under the number of the undone segment, are served again.
+#[tokio::test(flavor = "current_thread")]
+async fn a_revert_removes_a_summary_that_was_published_behind_the_undone_segments() {
+    let (handler, store, dir) = folded().await;
+    let reverted = body(&["m2", "n3", "n4", "n5", "n6", "n7"], anchor("m2", 1));
+    let deferred = call(&handler, reverted.clone()).await;
+    assert_eq!(deferred["reconcile_pending"], true, "{deferred}");
+    store
+        .append_history_segments(
+            session(),
+            &[StoredHistorySegment {
+                start_message_id: "n5#0".to_string(),
+                end_message_id: "n6#0".to_string(),
+                ..segment(3, 5, 6)
+            }],
+        )
+        .unwrap();
+    drop(handler);
+    drop(store);
+    let (handler, store) = reopened(&dir);
+
+    let folded = call(&handler, reverted).await;
+    assert_eq!(folded["action"], "HARD", "{folded}");
+    assert_eq!(folded["reconcile_pending"], false, "{folded}");
+    assert_eq!(folded["boundary"], anchor("m2", 1), "{folded}");
+    assert_eq!(
+        served_mids(&folded),
+        ["n3", "n4", "n5", "n6", "n7"],
+        "{folded}"
+    );
+    let kept = store.load_history_segments(session()).unwrap();
+    let kept: Vec<i64> = kept.iter().map(|segment| segment.sequence).collect();
+    assert_eq!(kept, [1]);
+}
+
+/// An archive begins at the first message that has a block, so it leaves out the number of one without any ahead of it. On
+/// the branch that the session goes back to, that number can be a message with text. The archive goes all the same.
+#[tokio::test(flavor = "current_thread")]
+async fn a_revert_removes_an_archive_that_leaves_a_number_out() {
+    let (handler, store, _dir) = handler_for("admit");
+    let archive = StoredHistorySegment {
+        title: "Archived messages 4-5".to_string(),
+        content: String::new(),
+        p1: None,
+        episode_type: Some(memory_store::ARCHIVE_EPISODE_TYPE.to_string()),
+        ..segment(2, 4, 5)
+    };
+    store
+        .replace_history_segments(session(), &[segment(1, 1, 2), archive])
+        .unwrap();
+    let mut whole = body(&["m1", "m2", "m3", "m4", "m5", "m6"], Value::Null);
+    whole["messages"][2]["ck"]["content"] = json!([]);
+    let first = call(&handler, whole).await;
+    assert_eq!(first["boundary"], anchor("m5", 2), "{first}");
+
+    let reverted = body(&["m2", "n3", "n4", "n5", "n6"], anchor("m2", 1));
+    let deferred = call(&handler, reverted.clone()).await;
+    assert_eq!(deferred["reconcile_pending"], true, "{deferred}");
+    let folded = call(&handler, reverted).await;
+    assert_eq!(folded["reconcile_pending"], false, "{folded}");
+    assert_eq!(folded["boundary"], anchor("m2", 1), "{folded}");
+    assert_eq!(served_mids(&folded), ["n3", "n4", "n5", "n6"], "{folded}");
+    assert_eq!(store.load_history_segments(session()).unwrap().len(), 1);
+}
+
+/// Where an archive that stays leaves out the number of a message with text, the fold fails, and it removes nothing: not the
+/// newest summary either, whose last message is gone.
+#[tokio::test(flavor = "current_thread")]
+async fn a_gap_in_what_a_fold_would_keep_fails_it_ahead_of_the_removal() {
+    let (handler, store, _dir) = handler_for("admit");
+    store
+        .replace_history_segments(session(), &[segment(1, 1, 2)])
+        .unwrap();
+    let first = call(&handler, body(&["m1", "m2", "m3"], Value::Null)).await;
+    assert_eq!(first["boundary"], anchor("m2", 1), "{first}");
+    let archive = StoredHistorySegment {
+        title: "Archived messages 4-5".to_string(),
+        content: String::new(),
+        p1: None,
+        episode_type: Some(memory_store::ARCHIVE_EPISODE_TYPE.to_string()),
+        ..segment(2, 4, 5)
+    };
+    store
+        .append_history_segments(session(), &[archive, segment(3, 6, 7)])
+        .unwrap();
+    let before = durable(&store);
+
+    let mut edited = body(&["m2", "n3", "m4", "m5", "n6", "n7"], anchor("m2", 1));
+    edited["render_config"] = json!("cfg1");
+    for _ in 0..2 {
+        let refused = call(&handler, edited.clone()).await;
+        let message = refused["message"].as_str().unwrap_or_default();
+        assert!(message.contains("n3#0"), "{refused}");
+        assert_eq!(durable(&store), before, "{refused}");
+    }
+}
+
+/// A session that goes on from another one names the message it began at. Where the content of that message is not the
+/// one that was kept, each pass defers with the reconcile pending, and none of them begins a run.
+#[tokio::test(flavor = "current_thread")]
+async fn a_pass_whose_lineage_anchor_fails_its_check_begins_no_run() {
+    let (handler, store, _dir) = folded().await;
+    let loaded = store.load(session()).unwrap();
+    let mut meta = loaded.meta;
+    meta.anchor_block_id = Some("m4#0".to_string());
+    meta.anchor_content_hash = Some("0".repeat(64));
+    meta.ordinal_continuation_base = Some(3);
+    meta.descent_completed = true;
+    store
+        .commit(session(), loaded.row_version, &loaded.core, &meta)
+        .unwrap();
+    for pass in 1..=2 {
+        let answer = call(&handler, body(&["m4", "m5", "m6"], anchor("m4", 2))).await;
+        assert_eq!(answer["reconcile_pending"], true, "{pass}: {answer}");
+        assert_eq!(
+            answer["history_summarizer"]["no_fire"], "reconcile_pending",
+            "{pass}: {answer}"
+        );
+    }
+    assert_eq!(store.load_history_segments(session()).unwrap().len(), 2);
 }
 
 /// Arms `id`'s attempt hook to run `step` on each firing with its 1-based count, re-arming
@@ -1406,6 +1526,106 @@ async fn a_window_that_a_suffix_follows_takes_no_fold_for_undone() {
             let whole = call(&handler, request).await;
             assert_eq!(whole["status"], "ok", "{window:?} {whole}");
         }
+    }
+}
+
+/// A run can publish the next fold while a pass is under way, and it can end on a message behind the
+/// window. That is no fault of the run: the pass asks for the whole array, and the session's state and
+/// summaries stay as they were. The cases are the three places that compose a fold: a full render, a
+/// delta, and a delta that grew past its budget. Without a suffix the first is a delta as well.
+#[tokio::test(flavor = "current_thread")]
+async fn a_fold_published_during_the_pass_of_a_window_that_a_suffix_follows_asks_for_the_whole() {
+    for (name, published, budget) in [
+        ("a full render", true, None),
+        ("a delta", false, None),
+        ("a delta past its budget", false, Some(1.0)),
+    ] {
+        for suffix_follows in [true, false] {
+            let case = format!("{name}, {suffix_follows}");
+            let (handler, store, _dir) = folded_as("suffix-published-late").await;
+            if published {
+                store
+                    .append_history_segments(session(), &[segment(3, 5, 6)])
+                    .unwrap();
+            }
+            store.arm_soft_refresh(session()).unwrap();
+            let before = durable(&store);
+            let late = if published {
+                segment(4, 7, 10)
+            } else {
+                segment(3, 5, 10)
+            };
+            let (hook_store, hook_fold) = (Arc::clone(&store), late.clone());
+            install_transform_attempt_hook("fold_compose:suffix-published-late", move || {
+                hook_store
+                    .append_history_segments(
+                        "suffix-published-late",
+                        std::slice::from_ref(&hook_fold),
+                    )
+                    .unwrap();
+            });
+            let mut window = body(&["m4", "m5", "m6", "m7", "m8"], anchor("m4", 2));
+            window["suffix_follows"] = json!(suffix_follows);
+            if let Some(budget) = budget {
+                window["history_budget_tokens"] = json!(budget);
+            }
+            let answer = call(&handler, window).await;
+            let status = if suffix_follows {
+                "boundary_unknown"
+            } else {
+                "error"
+            };
+            assert_eq!(answer["status"], status, "{case}: {answer}");
+            let after = durable(&store);
+            assert_eq!((after.0, &after.1), (before.0, &before.1), "{case}");
+            let (newest, older) = after.2.split_last().unwrap();
+            assert_eq!(newest.end_message_id, late.end_message_id, "{case}");
+            assert_eq!(older, before.2, "{case}");
+
+            let whole = mids(4..=12);
+            let whole: Vec<&str> = whole.iter().map(String::as_str).collect();
+            let served = call(&handler, body(&whole, anchor("m4", 2))).await;
+            assert_eq!(served["status"], "ok", "{case}: {served}");
+            assert_eq!(
+                served["boundary"],
+                anchor("m10", late.sequence),
+                "{case}: {served}"
+            );
+            assert_eq!(served_mids(&served), ["m11", "m12"], "{case}");
+        }
+    }
+}
+
+/// A run can publish what it has read while the pass behind an undo of that is under way. The fold ends
+/// on a message that is gone, so the pass begins anew, removes it and serves what the user has now.
+#[tokio::test(flavor = "current_thread")]
+async fn a_fold_published_during_the_pass_behind_an_undo_of_its_end_is_removed() {
+    for budget in [None, Some(1.0)] {
+        let (handler, store, _dir) = folded_as("undone-published-late").await;
+        store.arm_soft_refresh(session()).unwrap();
+        let before = store.load_history_segments(session()).unwrap();
+        let hook_store = Arc::clone(&store);
+        install_transform_attempt_hook("fold_compose:undone-published-late", move || {
+            let id = "undone-published-late";
+            hook_store
+                .append_history_segments(id, &[segment(3, 5, 8)])
+                .unwrap();
+            // A publication moves the row in the same write.
+            let loaded = hook_store.load(id).unwrap();
+            hook_store
+                .commit(id, loaded.row_version, &loaded.core, &loaded.meta)
+                .unwrap();
+        });
+        let mut window = body(&["m4", "m5", "m6", "n7"], anchor("m4", 2));
+        if let Some(budget) = budget {
+            window["history_budget_tokens"] = json!(budget);
+        }
+        let served = call(&handler, window).await;
+        assert_eq!(served["status"], "ok", "{budget:?}: {served}");
+        assert_eq!(served_mids(&served), ["m5", "m6", "n7"], "{budget:?}");
+        assert_eq!(served["boundary"], anchor("m4", 2), "{budget:?}");
+        let after = store.load_history_segments(session()).unwrap();
+        assert_eq!(after, before, "{budget:?}");
     }
 }
 

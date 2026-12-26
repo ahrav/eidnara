@@ -24,10 +24,10 @@ on it (investigation log).
   (`crates/daemon/src/kernel_routes/commit.rs:875-884`;
   `refuse_rewriting_user_authority`, `commit.rs:659-672`; the preview's
   receipt lookup, `commit.rs:1062-1064`). Route test
-  `kernel_routes.rs:5542` quarantines `approval-1` (seeded by `seed_approval`,
-  `kernel_routes.rs:4384-4415`, an `adr_accepted` decision admitted under
+  `kernel_routes.rs:5577` quarantines `approval-1` (seeded by `seed_approval`,
+  `kernel_routes.rs:4419-4450`, an `adr_accepted` decision admitted under
   `ExplicitUser`/`UserExplicit`) through the route under `source_kind:
-  "user"` and the commit is `available` (`kernel_routes.rs:5608-5609`).
+  "user"` and the commit is `available` (`kernel_routes.rs:5643-5644`).
 - `record_admission_inner` wraps the write in `with_authority_cascade`
   (`crates/kernel/src/admission.rs:1182-1197`); the bearer list is
   `[subject]` when `subject_grants_authority(subject)` (`:1213-1215`);
@@ -84,7 +84,7 @@ of the preview (`PreviewRun` reads served rows for the targets only,
 ## What a test must construct
 
 - `seed_approval` in scope; a dependent decision promoted to `Verified` by
-  `Verify` citing it (`kernel_routes.rs:4806-4811` shows the shape).
+  `Verify` citing it (`kernel_routes.rs:4841-4846` shows the shape).
 - `kernel.commit` `mark_disputed` on the approval under `source_kind:
   "user"`; under `"assistant"` the same request is refused with
   `admission_policy` and writes nothing.
@@ -95,7 +95,7 @@ of the preview (`PreviewRun` reads served rows for the targets only,
   `disposition_cascade_demoted_dependents`, witnessed in one commit.
 
 `a_dispute_on_an_authority_bearer_copies_its_reason_onto_demoted_dependents`
-(`crates/daemon/tests/kernel_routes.rs:6258`) constructs the first three
+(`crates/daemon/tests/kernel_routes.rs:6293`) constructs the first three
 items: a seeded approval, a dependent verified by `Verify` citing it
 through the store API, and a route dispute with evidence. It asserts the
 dispute refused without a write under `source_kind: "assistant"`, and an
@@ -114,8 +114,8 @@ read `kernel.read`.
   `disposition_request`
   (`crates/daemon/src/kernel_routes/commit.rs:861-908`) and
   `refuse_rewriting_user_authority` (`commit.rs:659-672`); the route header
-  (`commit.rs:50-53`, `commit.rs:60-63`); `docs/host-wire-protocol.md:2839-2844`; route test
-  `kernel_routes.rs:6258`; and
+  (`commit.rs:50-53`, `commit.rs:60-63`); `docs/host-wire-protocol.md:2847-2852`; route test
+  `kernel_routes.rs:6293`; and
   `a_models_disposition_is_refused_on_a_user_statement_and_on_the_record_that_approves_it`
   with `a_disposition_is_applied_for_the_user_and_for_a_model_on_an_agents_note`
   in `crates/daemon/src/memory_auto_delivery_tests.rs`.
@@ -154,7 +154,7 @@ read `kernel.read`.
   usage (`packages/opencode-plugin/src/shared/memory-mark-command.ts:56`)
   and its test (`memory-mark-command.test.ts:181`), and PR A's
   `a_dispute_on_an_authority_bearer_copies_its_reason_onto_demoted_dependents`
-  (`crates/daemon/tests/kernel_routes.rs:6258`).
+  (`crates/daemon/tests/kernel_routes.rs:6293`).
 - Findings: the preview computes `current` and `projected` for the
   subject only and sets `visibility_changes` from that pair; dependents the
   commit demotes in the same `commit_seq` (asserted by the PR A route test)

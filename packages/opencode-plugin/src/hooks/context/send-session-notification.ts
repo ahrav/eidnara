@@ -1,6 +1,6 @@
 import type { PluginContext } from "../../plugin/types";
 import { getErrorMessage } from "../../shared/error-message";
-import { KERNEL_UNSUPPORTED_NOTICE } from "../../shared/host-lifecycle/start-notice";
+import { KERNEL_NOTICES, type KernelStoreRefusal } from "../../shared/host-lifecycle/start-notice";
 import { log, sessionLog } from "../../shared/logger";
 import { resolvedSdkError } from "../../shared/model-suggestion-retry";
 import {
@@ -111,11 +111,15 @@ export async function showHostToast(
 }
 
 /** Tells the user that this session has no project memory. The text is long, so it stays four times OpenCode's default. */
-export function showKernelRefusal(client: PluginContext["client"]): Promise<boolean> {
-    log.error(`[eidnara] ${KERNEL_UNSUPPORTED_NOTICE}`);
+export function showKernelRefusal(
+    client: PluginContext["client"],
+    refusal: KernelStoreRefusal,
+): Promise<boolean> {
+    const message = KERNEL_NOTICES[refusal];
+    log.error(`[eidnara] ${message}`);
     return showHostToast(client, {
         title: "Eidnara memory",
-        message: KERNEL_UNSUPPORTED_NOTICE,
+        message,
         variant: "warning",
         duration: 20_000,
     });
@@ -125,8 +129,8 @@ export function showKernelRefusal(client: PluginContext["client"]): Promise<bool
 export function showTuiToast(toast: TuiToast, sessionId?: string): boolean {
     if (!isTuiConnected(sessionId)) return false;
     const payload = { ...toast };
-    if (sessionId === undefined) broadcastLiveNotification("toast", payload);
-    else pushNotification("toast", payload, sessionId);
+    if (sessionId === undefined) return broadcastLiveNotification("toast", payload);
+    pushNotification("toast", payload, sessionId);
     return true;
 }
 

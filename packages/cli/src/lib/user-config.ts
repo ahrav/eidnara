@@ -1,3 +1,4 @@
+import { MAX_CONFIG_TIER_BYTES } from "@eidnara/opencode/config/config-paths";
 import { stringify as stringifyJsonc } from "comment-json";
 import { writeFileAtomic } from "./atomic-write";
 import { parseJsoncObject, readJsoncTextForUpdate } from "./jsonc-config";
@@ -27,6 +28,13 @@ export function editedText({ text, document }: UserConfig): string {
         if (JSON.stringify(taken) === JSON.stringify(document)) return text;
     }
     return `${stringifyJsonc(document, null, 2)}\n`;
+}
+
+/** Why nothing would read `text` at `path`: its bytes are more than a loader takes. A file of just that size is read. */
+export function oversizeOf(path: string, text: string): string | undefined {
+    const bytes = Buffer.byteLength(text);
+    if (bytes <= MAX_CONFIG_TIER_BYTES) return undefined;
+    return `${path} would hold ${bytes} bytes with your answers, and the plugins and the daemon read none above ${MAX_CONFIG_TIER_BYTES}`;
 }
 
 /**

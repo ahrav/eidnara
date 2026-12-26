@@ -303,13 +303,16 @@ Exercised: yes - `crates/daemon/tests/context_capabilities.rs`
 `without_a_declaration_every_gated_class_is_denied_as_unreadable_and_append_still_works`,
 `an_unavailable_backend_is_an_unreadable_declaration_not_a_closed_one`,
 `the_production_source_reads_each_harness_once_and_every_bind_is_a_lookup`,
+`a_harness_taken_in_after_construction_declares_at_the_next_bind`,
 `the_real_harness_tables_allow_exactly_the_recorded_classes`, and
 `the_declaration_is_latched_at_bind_and_reread_by_a_new_bind`.
 Guarantee: `LlmExecutionBackend::context_capabilities` defaults to the empty
 set; the OpenCode declaration allows exactly suppression and replacement and
 the Pi declaration is empty; the production source reads each harness's
 availability and declaration from the backend once at startup and a bind is
-a lookup; the declaration is latched once at route bind,
+a lookup, except that a harness unavailable at startup declares at the first bind
+after its backend has taken it in, without another availability read; the
+declaration is latched once at route bind,
 held for the route epoch, and re-read from the source by a new bind; a class the latched
 declaration does not allow is `capability_unsupported`, a declaration that
 could not be read is `capability_undeclared` with its reason, and a backend
@@ -322,7 +325,9 @@ Check: `always` - a backend that overrides nothing denies every class for
 both harnesses; a backend whose `unavailable_reason` is `descriptor_absent`
 latches `Unreadable("descriptor_absent")` for both harnesses; the production
 source over a counting backend answers three rounds of binds without a
-further backend read; a daemon
+further availability read; a backend that has taken a harness in after
+construction declares its classes to the next bind, an empty table too,
+and a harness that was refused keeps its reason whatever its table holds; a daemon
 without a source denies every class as
 `no_declaration` and still prepares an append; under the recorded tables an
 `opencode` route prepares `replace` and `suppress` and is denied `reuse`
@@ -407,17 +412,21 @@ Open questions: None.
 
 Type: safety
 Reachability: default-production - the OpenCode and Pi transforms share the
-session client, which calls `validateInvocation` before it publishes at
-`packages/opencode-plugin/src/hooks/context/transform-session-client.ts:1889-1913`.
+session client. Its `judge` calls `validateInvocation`
+(`packages/opencode-plugin/src/hooks/context/transform-session-client.ts#judge`),
+and a pass calls `judge` ahead of `source.publish` and declines on a refusal.
 On Pi the check covers the message array alone, not the system prompt or the
 tool schemas.
 Status: active
 Exercised: partial - `packages/opencode-plugin/src/hooks/context/invocation-budget.test.ts:25-49`
 checks the byte-budget boundary and shrink rule. The publication path is checked
-by `packages/opencode-plugin/src/hooks/context/rust-mode-transform.test.ts:718-919`
-on OpenCode and by `packages/pi-plugin/src/transform/pi-delivery.test.ts:749-1172`
-on Pi. The daemon capacity boundary remains checked by
-`crates/daemon/tests/edit_receipts.rs:842-858`. No test charges Pi's system-prompt slot.
+in `packages/opencode-plugin/src/hooks/context/rust-mode-transform.test.ts` on
+OpenCode, by "publishes when the whole invocation fits the context limit with
+headroom" and the four tests after it, and in
+`packages/pi-plugin/src/transform/pi-delivery.test.ts` on Pi, by "leaves Pi's
+array unchanged when an invocation budget refusal declines the pass". The daemon
+capacity boundary remains checked by `crates/daemon/tests/edit_receipts.rs:842-858`.
+No test charges Pi's system-prompt slot.
 Guarantee: The daemon binds append allowance and replacement capacity before
 preparation; every reachable host adapter charges the whole assembled surface
 under its harness-owned heuristic profile and declines a growing publication

@@ -4,7 +4,7 @@ use rusqlite::{Connection, OpenFlags, OptionalExtension, Transaction, Transactio
 use rustix::fs::OFlags;
 use std::fmt;
 use std::fs::{self, File};
-use std::io::{ErrorKind, Read};
+use std::io::{BufReader, ErrorKind, Read, Sink, sink};
 use std::os::unix::fs::FileExt as _;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
@@ -273,7 +273,11 @@ impl KernelStore {
     /// artifact recovery. Beside the database it can remove what has the form of a killed restore's leftovers, whoever made it: an unlocked file `kernel.sqlite.restore-<number>.tmp`, and an unlocked directory `kernel.sqlite.restore-<number>` of mode 0700 that holds nothing but files of the database's names. A copy to keep belongs outside `root`. Failures use redacted [`KernelError`] classes. A
     /// structurally valid kernel family with a different build identity is
     /// refused with [`KernelError::IdentityMismatch`]; foreign or inconclusive
-    /// content is left untouched. A family that stands below its
+    /// content is left untouched. Where the read of the store's header fails, but
+    /// for a link in its place and a file too short for a header, or the engine
+    /// reports that an I/O failure, a lack of memory or a lock stopped a check
+    /// of the identity, that is no verdict on the store and answers
+    /// [`KernelError::Io`] or [`KernelError::Busy`]. A family that stands below its
     /// record of acknowledged commits, as one whose log was lost does, is
     /// inconclusive, and so is one beside a record that cannot be read or that
     /// holds bytes and no whole position; an empty record reads as none.
@@ -328,6 +332,14 @@ impl KernelStore {
             return Err(KernelError::EngineUnsupported);
         }
         Self::open_supported(root, super::cas::DEFAULT_ARTIFACT_CAP, Some(&mut hook))
+    }
+
+    /// Has `prepare` run once on the read-only connection of this thread's next classification of an existing store, by
+    /// an open or by [`store_refused_by_its_record`], ahead of the connection's first statement on the store. It stays
+    /// set until then; the check of a cut first open for an unused store runs without it.
+    #[cfg(feature = "test-support")]
+    pub fn before_next_classification_for_test(prepare: impl FnOnce(&Connection) + 'static) {
+        BEFORE_CLASSIFICATION.set(Some(Box::new(prepare)));
     }
 
     #[cfg(feature = "test-support")]
@@ -418,15 +430,14 @@ impl KernelStore {
                 hook.as_mut()
                     .map(|hook| &mut **hook as &mut dyn FnMut(OpenPhase)),
             )?,
-            HeaderState::Kernel => match classify_existing_family(&db_path)? {
+            HeaderState::Kernel => match classify_existing_family(&db_path, read_through)? {
                 OpenIdentity::Exact { highest_commit } => {
                     if recorded? > Some(highest_commit.max(0)) {
                         // Ahead of the writer, whose close would move what is left of a damaged log into the store.
                         return Err(KernelError::Inconclusive);
                     }
-                    let conn = open_writer(&db_path).map_err(|_| KernelError::Inconclusive)?;
-                    apply_preclassification_profile(&conn)
-                        .map_err(|_| KernelError::Inconclusive)?;
+                    let conn = open_writer(&db_path).map_err(map_unread_identity)?;
+                    apply_preclassification_profile(&conn).map_err(map_unread_identity)?;
                     conn
                 }
                 OpenIdentity::Mismatch => return Err(KernelError::IdentityMismatch),
@@ -1033,17 +1044,68 @@ fn inspect_header(path: &Path) -> Result<HeaderState, KernelError> {
         return Err(KernelError::Inconclusive);
     }
     // An entry swapped in behind the check above is no link to follow and no FIFO to wait on.
-    classify_header(&read_header(path).map_err(|_| KernelError::Inconclusive)?)
+    classify_header(&read_header(path).map_err(map_unread_header)?)
 }
 
-/// The first 100 bytes of the file at `path`, SQLite's database header, read through no link and without waiting on a
-/// FIFO.
+/// The answer to a failed [`read_header`]. A link, an entry that is no regular file, and a file too short for a header
+/// are no store's file; any other failure is one of the read and says nothing of what the file holds.
+fn map_unread_header(error: std::io::Error) -> KernelError {
+    let link = error.raw_os_error() == Some(rustix::io::Errno::LOOP.raw_os_error());
+    // The kind alone would take a call that failed with `EINVAL` as well.
+    let irregular = error.kind() == ErrorKind::InvalidInput && error.raw_os_error().is_none();
+    if link || irregular || error.kind() == ErrorKind::UnexpectedEof {
+        return KernelError::Inconclusive;
+    }
+    KernelError::Io
+}
+
+/// The answer of the identity check to a failed call of the engine. An I/O failure, a lack of memory and a lock are
+/// failures of the call and no verdict on the store, which can open once they are gone; every other leaves the
+/// identity not established. SQLite hands out some failed reads as a corrupt store, an `EIO` that ends a running
+/// statement among them, and those are not told apart here.
+fn map_unread_identity(error: rusqlite::Error) -> KernelError {
+    use rusqlite::ffi::ErrorCode;
+    match error.sqlite_error_code() {
+        Some(ErrorCode::SystemIoFailure | ErrorCode::OutOfMemory) => KernelError::Io,
+        Some(ErrorCode::DatabaseBusy | ErrorCode::DatabaseLocked) => KernelError::Busy,
+        _ => KernelError::Inconclusive,
+    }
+}
+
+/// The main file at `path`, opened to read: a link in the file's own place is refused, and a FIFO is not waited on. The
+/// opened entry is refused where it is no regular file: it may have taken the file's place since the check of its kind.
+fn open_main_file(path: &Path) -> std::io::Result<File> {
+    let flags = OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::CLOEXEC;
+    let file = File::from(rustix::fs::open(path, flags, rustix::fs::Mode::empty())?);
+    if !file.metadata()?.is_file() {
+        return Err(ErrorKind::InvalidInput.into());
+    }
+    Ok(file)
+}
+
+/// The first 100 bytes of the file at `path`, SQLite's database header.
 fn read_header(path: &Path) -> std::io::Result<[u8; 100]> {
     let mut header = [0_u8; 100];
-    let flags = OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::CLOEXEC;
-    let file = rustix::fs::open(path, flags, rustix::fs::Mode::empty())?;
-    File::from(file).read_exact(&mut header)?;
+    open_main_file(path)?.read_exact(&mut header)?;
     Ok(header)
+}
+
+/// Reads the main file once from its start to the length it had at its open, in pieces of 1 MiB, and returns
+/// what took them, a [`Sink`] for the open: where memory holds the file, the check that follows finds its pages in the
+/// page cache.
+///
+/// `quick_check` reads the pages of the database's trees in the trees' order, one page to a read at scattered
+/// offsets. With the file out of the cache such reads mostly wait for the device one by one, where reads in the file's
+/// order let the system read ahead of them. A `posix_fadvise` with `WILLNEED` does not stand in for the reads: one
+/// call brings a bounded window of the file. The `-wal` is left out, since SQLite reads it in order itself where it
+/// rebuilds the log's index.
+fn read_through<W: std::io::Write + Default>(path: &Path) -> std::io::Result<W> {
+    let file = open_main_file(path)?;
+    let length = file.metadata()?.len();
+    let mut file = BufReader::with_capacity(1 << 20, file.take(length));
+    let mut taken = W::default();
+    std::io::copy(&mut file, &mut taken)?;
+    Ok(taken)
 }
 
 /// The state of a main file whose first 100 bytes, SQLite's database header, are the first of `header`.
@@ -1205,7 +1267,7 @@ fn is_unused_store(path: &Path) -> Result<bool, KernelError> {
             [],
             |row| row.get(0),
         )
-        .map_err(|_| KernelError::Inconclusive)?;
+        .map_err(map_unread_identity)?;
     Ok(unused
         && matches!(
             classify_open_kernel(&mut conn, expected_identity()?)?,
@@ -1256,18 +1318,46 @@ pub fn kernel_baseline_digest() -> Result<&'static str, KernelError> {
 /// it makes one of no bytes, which reads as none.
 ///
 /// A standing `-journal` that is no regular file is refused here: SQLite opens it by name, and would wait on a FIFO
-/// that has no writer.
+/// that has no writer. The check is made again behind the read below, and then of the main file too.
 ///
 /// One journal is rolled back ahead of this: the journal of a first open that its process's end cut ([`CutFirstOpen`]).
 /// A cut first open holds no commit, since a store takes its first commit behind the switch to WAL, the database's
 /// second transaction, which such a journal shows unfinished.
-fn classify_existing_family(path: &Path) -> Result<OpenIdentity, KernelError> {
-    let journal = fs::symlink_metadata(suffix_path(path, "-journal"));
-    if journal.is_ok_and(|journal| !journal.is_file()) {
+///
+/// `read_ahead` reads the main file through ahead of the check. It runs behind that refusal, so a refused family costs
+/// no read, and ahead of the connection, since closing a descriptor of the file drops this process's SQLite locks on
+/// it. A read that fails changes no answer: the check opens the path for itself and answers for the file it finds
+/// there.
+fn classify_existing_family(
+    path: &Path,
+    read_ahead: impl FnOnce(&Path) -> std::io::Result<Sink>,
+) -> Result<OpenIdentity, KernelError> {
+    let journal = suffix_path(path, "-journal");
+    let irregular = |entry: &Path| fs::symlink_metadata(entry).is_ok_and(|found| !found.is_file());
+    if irregular(&journal) {
+        return Err(KernelError::Inconclusive);
+    }
+    let _ = read_ahead(path);
+    // The read of a file out of the page cache can take seconds, and SQLite opens both names anew.
+    if irregular(path) || irregular(&journal) {
         return Err(KernelError::Inconclusive);
     }
     let mut conn = open_for_classification(path, OpenFlags::empty())?;
+    #[cfg(feature = "test-support")]
+    if let Some(prepare) = BEFORE_CLASSIFICATION.take() {
+        prepare(&conn);
+    }
     classify_open_kernel(&mut conn, expected_identity()?)
+}
+
+#[cfg(feature = "test-support")]
+type BeforeClassification = Box<dyn FnOnce(&Connection)>;
+
+#[cfg(feature = "test-support")]
+thread_local! {
+    /// What [`KernelStore::before_next_classification_for_test`] left for [`classify_existing_family`].
+    static BEFORE_CLASSIFICATION: std::cell::Cell<Option<BeforeClassification>> =
+        const { std::cell::Cell::new(None) };
 }
 
 /// A read-only connection to a family whose identity is not yet known; `flags` adds to the read-only open's own.
@@ -1279,13 +1369,13 @@ fn open_for_classification(
         name,
         OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX | flags,
     )
-    .map_err(|_| KernelError::Inconclusive)?;
+    .map_err(map_unread_identity)?;
     conn.pragma_update(None, "query_only", "ON")
-        .map_err(|_| KernelError::Inconclusive)?;
+        .map_err(map_unread_identity)?;
     conn.pragma_update(None, "trusted_schema", "OFF")
-        .map_err(|_| KernelError::Inconclusive)?;
+        .map_err(map_unread_identity)?;
     conn.pragma_update(None, "busy_timeout", BUSY_TIMEOUT_MS)
-        .map_err(|_| KernelError::Inconclusive)?;
+        .map_err(map_unread_identity)?;
     Ok(conn)
 }
 
@@ -1298,13 +1388,16 @@ enum OpenIdentity {
 /// that record is damaged: the paths of the store's file and of the record. Writes to neither. The store opens again
 /// with its directory restored from a backup, or with the record removed, which gives up the commits behind it. To be
 /// asked behind an open that answered [`KernelError::Inconclusive`]: the record is read first,
-/// so a running store that commits between the two reads is not named, and one that restores there can be.
+/// so a running store that commits between the two reads is not named, and one that restores there can be. The
+/// calling process must hold no connection to the store: the header's read closes a descriptor of its file, which
+/// drops every SQLite lock the process holds on it.
 pub fn store_refused_by_its_record(root: &Path) -> Option<[PathBuf; 2]> {
     let store = root.join("kernel.sqlite");
     let recorded = CommitRecord::position(&open_root_directory(root).ok()?);
     let highest_commit = match inspect_header(&store).ok()? {
         HeaderState::Pristine => 0,
-        HeaderState::Kernel => match classify_existing_family(&store).ok()? {
+        // No read ahead: this asks under no lease, and an open that failed at the check or behind it made the read.
+        HeaderState::Kernel => match classify_existing_family(&store, |_| Ok(sink())).ok()? {
             OpenIdentity::Exact { highest_commit } => highest_commit,
             OpenIdentity::Mismatch => return None,
         },
@@ -1327,11 +1420,12 @@ struct FormatMarker {
 /// Verifies page integrity, foreign keys, format marker, and schema identity.
 ///
 /// Returns `IdentityMismatch` only for a structurally valid kernel family with
-/// different identity. Failed integrity or marker checks are inconclusive.
+/// different identity. Failed integrity or marker checks are inconclusive, and so is a page that `integrity_check`
+/// reports as unread. A failed call of the engine answers as [`map_unread_identity`] says.
 pub(super) fn verify_exact_identity(conn: &mut Connection) -> Result<(), KernelError> {
     let integrity_check: String = conn
         .query_row("PRAGMA integrity_check", [], |row| row.get(0))
-        .map_err(|_| KernelError::Inconclusive)?;
+        .map_err(map_unread_identity)?;
     if integrity_check != "ok" {
         return Err(KernelError::Inconclusive);
     }
@@ -1341,7 +1435,7 @@ pub(super) fn verify_exact_identity(conn: &mut Connection) -> Result<(), KernelE
         .query_row("SELECT COUNT(*) FROM pragma_foreign_key_check", [], |row| {
             row.get(0)
         })
-        .map_err(|_| KernelError::Inconclusive)?;
+        .map_err(map_unread_identity)?;
     if foreign_key_violations != 0 {
         return Err(KernelError::Inconclusive);
     }
@@ -1355,36 +1449,58 @@ fn classify_open_kernel(
     conn: &mut Connection,
     expected: &ExpectedIdentity,
 ) -> Result<OpenIdentity, KernelError> {
-    let tx = conn.transaction().map_err(|_| KernelError::Inconclusive)?;
+    let tx = conn.transaction().map_err(map_unread_identity)?;
     let quick_check: String = tx
         .query_row("PRAGMA quick_check(1)", [], |row| row.get(0))
-        .map_err(|_| KernelError::Inconclusive)?;
+        .map_err(map_unread_identity)?;
     if quick_check != "ok" {
-        return Err(KernelError::Inconclusive);
+        return Err(
+            unread_page(&quick_check).map_or(KernelError::Inconclusive, map_unread_identity)
+        );
     }
     let marker = read_valid_marker(&tx)?;
     let application_id: u32 = tx
         .query_row("PRAGMA application_id", [], |row| row.get(0))
-        .map_err(|_| KernelError::Inconclusive)?;
+        .map_err(map_unread_identity)?;
     let user_version: i64 = tx
         .query_row("PRAGMA user_version", [], |row| row.get(0))
-        .map_err(|_| KernelError::Inconclusive)?;
-    let inventory = kernel_schema_object_inventory(&tx).map_err(|_| KernelError::Inconclusive)?;
-    let digest = kernel_schema_digest(&tx).map_err(|_| KernelError::Inconclusive)?;
+        .map_err(map_unread_identity)?;
+    let inventory = kernel_schema_object_inventory(&tx).map_err(map_unread_identity)?;
+    let digest = kernel_schema_digest(&tx).map_err(map_unread_identity)?;
     let exact = application_id == KERNEL_APPLICATION_ID
         && user_version == KERNEL_FORMAT_EPOCH
         && marker.epoch == KERNEL_FORMAT_EPOCH
         && marker.schema_digest == expected.digest
         && digest == expected.digest
         && inventory == expected.inventory;
-    tx.commit().map_err(|_| KernelError::Inconclusive)?;
-    if exact {
-        Ok(OpenIdentity::Exact {
-            highest_commit: KernelStore::tip_on(conn).map_err(|_| KernelError::Inconclusive)?,
-        })
+    let identity = if exact {
+        OpenIdentity::Exact {
+            highest_commit: crate::commit_read::tip(&tx).map_err(map_unread_identity)?,
+        }
     } else {
-        Ok(OpenIdentity::Mismatch)
-    }
+        OpenIdentity::Mismatch
+    };
+    tx.commit().map_err(map_unread_identity)?;
+    Ok(identity)
+}
+
+/// The engine's error behind the `report` of a `quick_check` that stopped at a page it could not read. SQLite answers
+/// it as a row of text beside the findings on pages it did read: with the error's code for a page of a tree, and with
+/// none for an overflow or a free page, whose number it has found to be in the file by then; that row is taken as a
+/// failed read. A store of this build has no pointer map. In one that another tool set to auto-vacuum, the row
+/// `Failed to read ptrmap key=<n>` stands for a failed read and for a bad entry alike, and is left as a finding.
+fn unread_page(report: &str) -> Option<rusqlite::Error> {
+    // The check of the pages alone begins its row so. The other rows hold names that the store chose.
+    let report = report.strip_prefix("*** in database main ***\n")?;
+    let code = match report.rsplit_once("unable to get the page. error code=") {
+        Some((_, code)) => code.parse().ok()?,
+        None if report.contains(": failed to get page ") => rusqlite::ffi::SQLITE_IOERR,
+        None => return None,
+    };
+    Some(rusqlite::Error::SqliteFailure(
+        rusqlite::ffi::Error::new(code),
+        None,
+    ))
 }
 
 fn read_valid_marker(conn: &Connection) -> Result<FormatMarker, KernelError> {
@@ -1395,7 +1511,7 @@ fn read_valid_marker(conn: &Connection) -> Result<FormatMarker, KernelError> {
             |row| row.get(0),
         )
         .optional()
-        .map_err(|_| KernelError::Inconclusive)?;
+        .map_err(map_unread_identity)?;
     if present.is_none() {
         return Err(KernelError::Inconclusive);
     }
@@ -1410,7 +1526,7 @@ fn read_valid_marker(conn: &Connection) -> Result<FormatMarker, KernelError> {
                AND length(marker_digest)=64
              LIMIT 2",
         )
-        .map_err(|_| KernelError::Inconclusive)?;
+        .map_err(map_unread_identity)?;
     let rows = statement
         .query_map([], |row| {
             Ok(FormatMarker {
@@ -1421,9 +1537,9 @@ fn read_valid_marker(conn: &Connection) -> Result<FormatMarker, KernelError> {
                 marker_digest: row.get(4)?,
             })
         })
-        .map_err(|_| KernelError::Inconclusive)?
+        .map_err(map_unread_identity)?
         .collect::<rusqlite::Result<Vec<_>>>()
-        .map_err(|_| KernelError::Inconclusive)?;
+        .map_err(map_unread_identity)?;
     let [marker] = rows.as_slice() else {
         return Err(KernelError::Inconclusive);
     };
@@ -1809,6 +1925,258 @@ mod tests {
         std::thread::spawn(move || answer.send(read_header(&fifo).is_err()));
         let waited = std::time::Duration::from_secs(30);
         assert_eq!(answered.recv_timeout(waited), Ok(true));
+    }
+
+    /// The read ahead of the page check takes the main file's bytes up to the length it had at the open. A link or a
+    /// FIFO put in the file's place behind the check of its kind is refused: neither followed nor waited on.
+    #[test]
+    fn the_read_ahead_of_the_check_takes_the_file_to_its_length_and_refuses_a_link_and_a_fifo() {
+        let dir = tempfile::tempdir().unwrap();
+        let [file, link, fifo] = ["file", "link", "fifo"].map(|name| dir.path().join(name));
+        let bytes: Vec<u8> = (0..2_500_000_u32).map(|at| (at % 251) as u8).collect();
+        fs::write(&file, &bytes).unwrap();
+        std::os::unix::fs::symlink(&file, &link).unwrap();
+        let owner = rustix::fs::Mode::RUSR | rustix::fs::Mode::WUSR;
+        rustix::fs::mkfifoat(rustix::fs::CWD, &fifo, owner).unwrap();
+
+        let taken: Vec<u8> = read_through(&file).unwrap();
+        assert!(taken == bytes, "the read took other bytes than the file's");
+        assert!(read_through::<Sink>(&link).is_err());
+        // A regular file of length 0 that has bytes to read stands for one that grows behind its open.
+        let grown = Path::new("/proc/self/stat");
+        assert!(!fs::read(grown).unwrap().is_empty());
+        assert_eq!(read_through::<Vec<u8>>(grown).unwrap(), b"");
+        // A read that waits on the FIFO never answers, so it runs on a thread of its own.
+        let (answer, answered) = std::sync::mpsc::channel();
+        std::thread::spawn(move || answer.send(read_through::<Sink>(&fifo).is_err()));
+        let waited = std::time::Duration::from_secs(30);
+        assert_eq!(answered.recv_timeout(waited), Ok(true));
+    }
+
+    /// A FIFO that holds the bytes of a header is refused by its kind, and no byte of it is taken.
+    #[test]
+    fn a_fifo_that_holds_bytes_is_neither_read_as_a_header_nor_drained() {
+        let dir = tempfile::tempdir().unwrap();
+        let fifo = dir.path().join("fifo");
+        let owner = rustix::fs::Mode::RUSR | rustix::fs::Mode::WUSR;
+        rustix::fs::mkfifoat(rustix::fs::CWD, &fifo, owner).unwrap();
+        let flags = OFlags::RDWR | OFlags::NONBLOCK | OFlags::CLOEXEC;
+        let mut held = File::from(rustix::fs::open(&fifo, flags, owner).unwrap());
+        std::io::Write::write_all(&mut held, &[7; 100]).unwrap();
+
+        assert!(read_header(&fifo).is_err());
+        assert!(read_through::<Sink>(&fifo).is_err());
+        let mut left = [0; 100];
+        held.read_exact(&mut left).unwrap();
+        assert_eq!(left, [7; 100]);
+    }
+
+    /// The classification runs the read it is given behind the refusal of a `-journal` that is no regular file and
+    /// ahead of its connection, and gives the same answer behind a read that failed. A link or a FIFO put in the main
+    /// file's or the journal's place during the read is refused.
+    #[test]
+    fn the_classification_reads_ahead_behind_its_refusal_and_ignores_a_failed_read() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("kernel");
+        drop(KernelStore::open(&root).unwrap());
+        let store = root.join("kernel.sqlite");
+        let journal = suffix_path(&store, "-journal");
+
+        let mut read = false;
+        let failed = |_: &Path| {
+            read = true;
+            Err(ErrorKind::Other.into())
+        };
+        assert!(matches!(
+            classify_existing_family(&store, failed),
+            Ok(OpenIdentity::Exact { .. })
+        ));
+        assert!(read, "the classification made no read");
+
+        // A connection opened ahead of the read would answer for the store that stood there before it.
+        let aside = dir.path().join("aside");
+        let replaced = |_: &Path| {
+            fs::rename(&store, &aside)?;
+            fs::write(&store, [0x5a; 8192]).map(|()| sink())
+        };
+        let refused = classify_existing_family(&store, replaced);
+        assert!(matches!(refused, Err(KernelError::Inconclusive)));
+        fs::rename(&aside, &store).unwrap();
+
+        // An entry put in either name's place during the read is refused as one that stood there before it.
+        let linked = |_: &Path| {
+            fs::rename(&store, &aside)?;
+            std::os::unix::fs::symlink(&aside, &store).map(|()| sink())
+        };
+        let refused = classify_existing_family(&store, linked);
+        assert!(matches!(refused, Err(KernelError::Inconclusive)));
+        fs::rename(&aside, &store).unwrap();
+        // SQLite waits on a FIFO in the journal's place, so that classification runs on a thread of its own.
+        let (answer, answered) = std::sync::mpsc::channel();
+        let (path, fifo) = (store.clone(), journal.clone());
+        std::thread::spawn(move || {
+            let owner = rustix::fs::Mode::RUSR | rustix::fs::Mode::WUSR;
+            let blocked = |_: &Path| {
+                rustix::fs::mkfifoat(rustix::fs::CWD, &fifo, owner)?;
+                Ok(sink())
+            };
+            answer.send(classify_existing_family(&path, blocked).err())
+        });
+        let waited = std::time::Duration::from_secs(30);
+        let refused = answered.recv_timeout(waited);
+        assert_eq!(refused, Ok(Some(KernelError::Inconclusive)));
+
+        let refused = classify_existing_family(&store, |_| panic!("a refused family was read"));
+        assert!(matches!(refused, Err(KernelError::Inconclusive)));
+    }
+
+    /// A failed call of the engine is a verdict on the store only where the engine gives one: an I/O failure, a lack
+    /// of memory and a lock are answered as themselves, by the primary code.
+    #[test]
+    fn the_identity_check_answers_a_failed_call_by_its_primary_code() {
+        use rusqlite::ffi;
+        for (code, answer) in [
+            (ffi::SQLITE_IOERR, KernelError::Io),
+            (ffi::SQLITE_IOERR_READ, KernelError::Io),
+            (ffi::SQLITE_NOMEM, KernelError::Io),
+            (ffi::SQLITE_BUSY, KernelError::Busy),
+            (ffi::SQLITE_BUSY_RECOVERY, KernelError::Busy),
+            (ffi::SQLITE_LOCKED, KernelError::Busy),
+            (ffi::SQLITE_CORRUPT, KernelError::Inconclusive),
+            (ffi::SQLITE_NOTADB, KernelError::Inconclusive),
+            (ffi::SQLITE_CANTOPEN, KernelError::Inconclusive),
+            (ffi::SQLITE_ERROR, KernelError::Inconclusive),
+        ] {
+            let error = rusqlite::Error::SqliteFailure(ffi::Error::new(code), None);
+            assert_eq!(map_unread_identity(error), answer, "code {code}");
+        }
+        let no_row = rusqlite::Error::QueryReturnedNoRows;
+        assert_eq!(map_unread_identity(no_row), KernelError::Inconclusive);
+    }
+
+    /// The rows are those of the bundled SQLite 3.51.3. The three that a failed read of a store of this build gives are
+    /// of a page of the free list, of a tree, or of a long value, the last taken from the engine here over a log that
+    /// ends ahead of the value. A row that names a finding, an error that is no failed read, the row of a pointer map,
+    /// which does not tell the two apart, and a row that has the words in a name of the store's are no such row.
+    #[test]
+    fn a_quick_check_that_could_not_read_a_page_is_no_finding() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("long.sqlite");
+        let holder = Connection::open(&path).unwrap();
+        holder
+            .execute_batch(
+                "PRAGMA journal_mode=WAL; CREATE TABLE long(value); INSERT INTO long VALUES(zeroblob(60000));
+                 PRAGMA wal_checkpoint(TRUNCATE); UPDATE long SET value=randomblob(60000);",
+            )
+            .unwrap();
+        // The log's header and its first frame, which holds the row's own page.
+        let log = suffix_path(&path, "-wal");
+        let log = fs::OpenOptions::new().write(true).open(log).unwrap();
+        log.set_len(32 + 24 + PAGE_BYTES as u64).unwrap();
+        let long_value: String = Connection::open(&path)
+            .unwrap()
+            .query_row("PRAGMA quick_check(1)", [], |row| row.get(0))
+            .unwrap();
+        assert!(
+            long_value.contains(" cell 0: failed to get page "),
+            "{long_value}"
+        );
+
+        let row = |text: &str| format!("*** in database main ***\n{text}");
+        for (report, expected) in [
+            (long_value, Some(KernelError::Io)),
+            (
+                row("Freelist: failed to get page 265"),
+                Some(KernelError::Io),
+            ),
+            (
+                row("Tree 193 page 193: unable to get the page. error code=266"),
+                Some(KernelError::Io),
+            ),
+            (
+                row("Tree 193 page 193: unable to get the page. error code=11"),
+                Some(KernelError::Inconclusive),
+            ),
+            (row("Tree 5 page 210 cell 3: invalid page number 900"), None),
+            (
+                row("Tree 5 page 210: btreeInitPage() returns error code 11"),
+                None,
+            ),
+            (row("Failed to read ptrmap key=3"), None),
+            ("row 1 missing from index idx_commit_log".to_owned(), None),
+            (
+                "CHECK constraint failed in t: failed to get page 1".to_owned(),
+                None,
+            ),
+            (
+                "CHECK constraint failed in t: unable to get the page. error code=266".to_owned(),
+                None,
+            ),
+        ] {
+            assert_eq!(
+                unread_page(&report).map(map_unread_identity),
+                expected,
+                "{report}"
+            );
+        }
+    }
+
+    /// The commit position is the last read of the identity check. An error of the engine there that is no failed read
+    /// is told as the other statements' are, and not as a reader's of an open store.
+    #[test]
+    fn a_commit_position_that_the_engine_refuses_to_read_is_no_io_failure() {
+        use rusqlite::hooks::{AuthAction, AuthContext, Authorization};
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("kernel");
+        drop(KernelStore::open(&root).unwrap());
+        let mut conn =
+            open_for_classification(root.join("kernel.sqlite"), OpenFlags::empty()).unwrap();
+        let expected = expected_identity().unwrap();
+        assert!(matches!(
+            classify_open_kernel(&mut conn, expected),
+            Ok(OpenIdentity::Exact { .. })
+        ));
+        conn.authorizer(Some(|context: AuthContext<'_>| match context.action {
+            AuthAction::Read {
+                table_name: "commit_log",
+                ..
+            } => Authorization::Deny,
+            _ => Authorization::Allow,
+        }))
+        .unwrap();
+        assert_eq!(
+            classify_open_kernel(&mut conn, expected).map(drop),
+            Err(KernelError::Inconclusive)
+        );
+    }
+
+    /// A link or a FIFO in the main file's place and a file cut below a header are no store's file; a file that cannot be
+    /// read may be one.
+    #[test]
+    fn a_failed_read_of_the_header_is_told_from_a_file_without_one() {
+        let failed = |errno: rustix::io::Errno| map_unread_header(errno.into());
+        assert_eq!(failed(rustix::io::Errno::ACCESS), KernelError::Io);
+        assert_eq!(failed(rustix::io::Errno::IO), KernelError::Io);
+        assert_eq!(failed(rustix::io::Errno::INVAL), KernelError::Io);
+        let dir = tempfile::tempdir().unwrap();
+        let short = dir.path().join("short");
+        fs::write(&short, [7_u8; 99]).unwrap();
+        let error = read_header(&short).unwrap_err();
+        assert_eq!(map_unread_header(error), KernelError::Inconclusive);
+        // The file behind the link has a header, so the link alone is what the read refuses.
+        let (long, link) = (dir.path().join("long"), dir.path().join("link"));
+        fs::write(&long, [7_u8; 100]).unwrap();
+        assert!(read_header(&long).is_ok());
+        std::os::unix::fs::symlink(&long, &link).unwrap();
+        let error = read_header(&link).unwrap_err();
+        assert_eq!(map_unread_header(error), KernelError::Inconclusive);
+        let fifo = dir.path().join("fifo");
+        let owner = rustix::fs::Mode::RUSR | rustix::fs::Mode::WUSR;
+        rustix::fs::mkfifoat(rustix::fs::CWD, &fifo, owner).unwrap();
+        assert_eq!(
+            read_header(&fifo).map_err(map_unread_header),
+            Err(KernelError::Inconclusive)
+        );
     }
 
     #[test]
