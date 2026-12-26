@@ -1,6 +1,6 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { getEidnaraLogPath, getEidnaraTempRoot } from "./data-path";
+import { getEidnaraLogPath, getEidnaraTempRoot, getOlderLogPath } from "./data-path";
 import { writeAllSync } from "./write-all";
 
 const isTestEnv = process.env.NODE_ENV === "test";
@@ -10,6 +10,11 @@ let flushTimer: ReturnType<typeof setTimeout> | null = null;
 export const FLUSH_INTERVAL_MS = 500;
 const BUFFER_SIZE_LIMIT = 50;
 const MAX_FIELD_CHARS = 2048;
+/**
+ * A log of this size is set aside, in the place of the one before it, so two of them are the most that a harness
+ * keeps. A temporary directory can be memory. By a pass's lines of some 1.4 KB that is about twenty thousand passes.
+ */
+export const MAX_LOG_BYTES = 16 * 1024 * 1024;
 
 function isControlChar(code: number): boolean {
     return code <= 0x08 || (code >= 0x0b && code <= 0x1f) || code === 0x7f;
@@ -44,8 +49,12 @@ let lastErrorMessage: string | null = null;
 let lastErrorTime: string | null = null;
 
 function recordSwallowedWrite(error: unknown): void {
+    swallowedWriteCount++;
+    recordError(error);
+}
+
+function recordError(error: unknown): void {
     try {
-        swallowedWriteCount++;
         lastErrorMessage = error instanceof Error ? error.message : String(error);
         lastErrorTime = new Date().toISOString();
     } catch {
@@ -113,8 +122,11 @@ function ensureLogDir(dir: string): boolean {
  * redirecting the append; the requested create mode grants access only to the owner.
  * `O_NONBLOCK` turns a FIFO with no reader into `ENXIO` instead of a hang, and
  * the descriptor is rejected unless it names a regular file.
+ *
+ * A managed log that is full is set aside first. One at a path that the caller chose keeps growing:
+ * whoever named it reads it whole or has a way of their own to cut it.
  */
-function appendPrivate(logFile: string, data: string, managed: boolean): void {
+function appendPrivate(logFile: string, data: string, managed: boolean, isFresh = false): void {
     const { O_WRONLY, O_APPEND, O_CREAT, O_NOFOLLOW, O_NONBLOCK } = fs.constants;
     const flags = O_WRONLY | O_APPEND | O_CREAT | (O_NOFOLLOW ?? 0) | (O_NONBLOCK ?? 0);
     const fd = fs.openSync(logFile, flags, PRIVATE_FILE_MODE);
@@ -127,9 +139,30 @@ function appendPrivate(logFile: string, data: string, managed: boolean): void {
         if (managed && (stat.mode & GROUP_OTHER_BITS) !== 0) {
             fs.fchmodSync(fd, PRIVATE_FILE_MODE);
         }
-        writeAllSync(fd, data);
+        if (!managed || isFresh || stat.size < MAX_LOG_BYTES) {
+            writeAllSync(fd, data);
+            return;
+        }
     } finally {
         fs.closeSync(fd);
+    }
+    setAside(logFile);
+    appendPrivate(logFile, data, managed, true);
+}
+
+/**
+ * Two processes of one harness can both find the log full. The size is read again right ahead of the
+ * rename, so the second one mostly meets the new log and leaves it. Between these two calls it can still
+ * come too late: then the new log's few lines take the place of the older ones, and those are lost.
+ * Where the log cannot be moved the lines go on into it, since a full log is better than none.
+ */
+function setAside(logFile: string): void {
+    try {
+        if (fs.lstatSync(logFile).size < MAX_LOG_BYTES) return;
+        fs.renameSync(logFile, getOlderLogPath(logFile));
+    } catch (error) {
+        // No line is lost by it, so none is counted.
+        recordError(error);
     }
 }
 
@@ -161,6 +194,41 @@ function scheduleFlush(): void {
     flushTimer.unref?.();
 }
 
+/** An error, its causes and the errors that it stands for go this deep into a line, and as many of the latter. */
+const MAX_ERROR_LINKS = 3;
+
+/**
+ * The words of `error` with what a stack leaves out: its code where the words do not have it, the errors
+ * that an `AggregateError` stands for, and behind `<-` its cause in the same form.
+ */
+function errorText(error: Error, depth = 1): string {
+    const { code, errors, cause } = error as { code?: unknown; errors?: unknown; cause?: unknown };
+    let text = error.message;
+    if (typeof code === "string" && !text.includes(code)) text += ` (${code})`;
+    if (depth > MAX_ERROR_LINKS) return text;
+    const inner = (link: unknown) =>
+        link instanceof Error ? errorText(link, depth + 1) : String(link);
+    if (error instanceof AggregateError && Array.isArray(errors)) {
+        const more = errors.length - MAX_ERROR_LINKS;
+        const shown = errors.slice(0, MAX_ERROR_LINKS).map(inner);
+        text += ` [${[...shown, ...(more > 0 ? [`${more} more`] : [])].join("; ")}]`;
+    }
+    if (cause !== undefined && cause !== null) {
+        const behind = inner(cause);
+        if (!text.includes(behind)) text += ` <- ${behind}`;
+    }
+    return text;
+}
+
+/** An error whose members cannot be read keeps its message, which is the most of what it says. */
+function safeErrorText(error: Error): string {
+    try {
+        return errorText(error);
+    } catch {
+        return error.message;
+    }
+}
+
 /**
  * `JSON.stringify` throws on a bigint, a cycle, or a throwing `toJSON`.
  * Those cases yield a marker so `message` is still recorded.
@@ -169,7 +237,7 @@ function scheduleFlush(): void {
 function serializeData(data: unknown): string {
     if (data === undefined) return "";
     if (data instanceof Error) {
-        return ` ${sanitizeField(data.message)}${data.stack ? ` | ${sanitizeField(data.stack)}` : ""}`;
+        return ` ${sanitizeField(safeErrorText(data))}${data.stack ? ` | ${sanitizeField(data.stack)}` : ""}`;
     }
     try {
         // `JSON.stringify` returns `undefined` for a function or symbol; `sanitizeField` needs a string.

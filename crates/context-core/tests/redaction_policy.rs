@@ -5,15 +5,21 @@
 use std::sync::OnceLock;
 
 use context_core::redaction::{
-    DETECTOR_ID, EDGE_MARGIN_BYTES, MAX_REDACTION_LABEL_BYTES, RedactionErrorKind, Redactor,
-    WINDOW_OVERLAP_BYTES, detect_windowed_durable_bytes, detect_windowed_durable_text,
-    redact_durable_text, redact_transaction_durable_text, redact_windowed_durable_text,
-    reject_secret_text, reject_transaction_secret_text,
+    DETECTOR_ID, EDGE_MARGIN_BYTES, FRAGMENT_CONTEXT_BYTES, MAX_REDACTION_LABEL_BYTES,
+    RedactionErrorKind, Redactor, WINDOW_OVERLAP_BYTES, detect_windowed_durable_bytes,
+    detect_windowed_durable_text, redact_durable_fragment, redact_durable_text,
+    redact_transaction_durable_text, redact_windowed_durable_text, reject_secret_text,
+    reject_transaction_secret_text,
 };
 
 fn redactor() -> &'static Redactor {
     static REDACTOR: OnceLock<Redactor> = OnceLock::new();
     REDACTOR.get_or_init(|| Redactor::new().unwrap())
+}
+
+/// A synthetic npm token, whose last six characters are the checksum of the 30 before them.
+fn npm_token() -> String {
+    ["npm_", "A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5", "0Zb5Hm"].concat()
 }
 
 #[test]
@@ -146,8 +152,7 @@ fn a_value_shape_keeps_its_own_label_without_a_key_name() {
     // mapping falls back to the generic label. Every detection names the in-tree scanner.
     let google = ["ya29.", "a0AfH6SMBq7Zt3Kp1", "Lm9Xw2Vb7Ny4Rc6Hd0"].concat();
     let gitlab = ["glpat-", "q8Zt3Kp1Lm9Xw2Vb7Ny4"].concat();
-    // The last six characters are the checksum of the 30 before them.
-    let npm = ["npm_", "A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5", "0Zb5Hm"].concat();
+    let npm = npm_token();
     for (input, expected, secret_type) in [
         (AWS_KEY, "<AWS_ACCESS_KEY_ID_REDACTED>", "aws_access_key_id"),
         (AGE_KEY, "<REDACTED:secret>", "secret"),
@@ -934,4 +939,260 @@ fn a_finding_in_the_shared_overlap_counts_once_against_the_limit() {
     let redaction = redact_windowed_durable_text(&text, 1).unwrap();
     assert_eq!(redaction.detections.len(), 1, "{:?}", redaction.detections);
     assert_eq!(redaction.detections[0].offset, offset + "token=".len());
+}
+
+/// A text cut in two at any place, each half scanned with the other beside it,
+/// reads as the text scanned whole. Only a cut inside a credential shows, by the
+/// placeholder at the end of one half and at the start of the other.
+#[test]
+fn a_cut_leaves_no_part_of_a_credential_in_either_fragment() {
+    let npm = npm_token();
+    let key_line = "MIIEpAIBAAKCAQEA7bq2k0v9xR3sY1nQ4dJ6fH8zL2mW5cP0uT9eG7iK3oB1aV\n";
+    let block = [
+        "-----BEGIN RSA ",
+        "PRIVATE KEY-----\n",
+        key_line,
+        key_line,
+        "-----END RSA ",
+        "PRIVATE KEY-----",
+    ]
+    .concat();
+    for (credential, before, after) in [
+        (npm.as_str(), "The deploy token is ", ", please rotate it."),
+        (
+            "hunter-two-hunter",
+            "Run it with password=",
+            " and π stays.",
+        ),
+        (block.as_str(), "This was pasted:\n", "\nand no more."),
+    ] {
+        let text = format!("{before}{credential}{after}");
+        let whole = redact_durable_text(&text);
+        let [detection] = whole.detections.as_slice() else {
+            panic!("one credential: {:?}", whole.detections);
+        };
+        let span = detection.offset..detection.offset + detection.length;
+        assert!(span.len() >= credential.len() / 2, "{before}");
+        let (kept_before, kept_after) = (&text[..span.start], &text[span.end..]);
+        let placeholder = &whole.text[span.start..whole.text.len() - kept_after.len()];
+        for cut in (0..=text.len()).filter(|cut| text.is_char_boundary(*cut)) {
+            let (left, right) = text.split_at(cut);
+            let halves = [
+                redact_durable_fragment("", left, right),
+                redact_durable_fragment(left, right, ""),
+            ];
+            let times = if span.start < cut && cut < span.end {
+                2
+            } else {
+                1
+            };
+            assert_eq!(
+                halves.each_ref().map(|half| half.text.as_str()).concat(),
+                format!("{kept_before}{}{kept_after}", placeholder.repeat(times)),
+                "cut at {cut}"
+            );
+            let found: Vec<_> = halves.iter().flat_map(|half| &half.detections).collect();
+            assert_eq!(found.len(), times, "cut at {cut}");
+            assert!(
+                found
+                    .iter()
+                    .all(|found| found.secret_type == detection.secret_type)
+            );
+        }
+    }
+}
+
+/// A fragment that stands whole inside a credential is its placeholder, and the
+/// text beside a fragment can be cut at the bound without a change to it.
+#[test]
+fn a_fragment_needs_no_more_than_its_bound_of_the_text_beside_it() {
+    let npm = npm_token();
+    let (head, rest) = npm.split_at(10);
+    let (middle, end) = rest.split_at(10);
+    assert_eq!(
+        redact_durable_fragment(head, middle, end).text,
+        "<NPM_TOKEN_REDACTED>"
+    );
+    let filler = "A plain line of prose.\n".repeat(8 * 1024);
+    let lead = format!("{filler}The token is {head}");
+    let tail = format!("{rest}, please rotate it.\n{filler}");
+    let near = redact_durable_fragment(
+        &lead[lead.len() - FRAGMENT_CONTEXT_BYTES..],
+        middle,
+        &tail[middle.len()..middle.len() + FRAGMENT_CONTEXT_BYTES],
+    );
+    assert_eq!(
+        near,
+        redact_durable_fragment(&lead, middle, &tail[middle.len()..])
+    );
+    assert_eq!(near.text, "<NPM_TOKEN_REDACTED>");
+}
+
+/// A value in quotes that goes on behind the end of `tail` has no closing quote that the scan could
+/// see. It is withheld from its name on, as where its end is seen, and the text ahead of it stays.
+#[test]
+fn a_value_whose_quote_is_open_where_the_text_is_cut_is_withheld() {
+    const FRAGMENT: usize = 16 * 1024;
+    for words in ["plain words ", "plain wörds "] {
+        for (name, sign, quote) in [
+            ("{\"password\"", ": \"", "\""),
+            ("api_key", " = '", "'"),
+            ("{\"passphrase\"", ": \"", "\""),
+            ("DB_PWD", "=\"", "\""),
+        ] {
+            let name = [name, sign].concat();
+            let ahead = "A line ahead of it.\n".repeat(FRAGMENT / 20);
+            let value = format!("{name}{}{quote}, and no more.\n", words.repeat(12_000));
+            let scan = |text: &str| redact_durable_text(text).text;
+            assert_eq!(scan(&value), "<REDACTED:secret>", "{name}");
+            let cut = |at: usize| value.floor_char_boundary(at);
+            for start in [0, FRAGMENT, 3 * FRAGMENT] {
+                let (from, to) = (cut(start), cut(start + FRAGMENT));
+                let tail = &value[to..cut(to + FRAGMENT_CONTEXT_BYTES)];
+                assert!(!tail.contains(quote), "{name}");
+                let withheld = redact_durable_fragment(&value[..from], &value[from..to], tail);
+                assert_eq!(withheld.text, "<REDACTED:secret>", "{name} at {start}");
+            }
+            let tail = &value[..cut(FRAGMENT_CONTEXT_BYTES)];
+            let before = redact_durable_fragment("", &ahead, tail);
+            assert_eq!(before.text, ahead, "{name}");
+            // A tail short of its bound ends with the message, so nothing closes the quote and it
+            // opens no value.
+            let (from, to) = (cut(3 * FRAGMENT), cut(4 * FRAGMENT));
+            let tail = &value[to..cut(to + FRAGMENT)];
+            let ended = redact_durable_fragment(&value[..from], &value[from..to], tail);
+            assert_eq!(ended.text, value[from..to], "{name}");
+        }
+        // The name of a value that is no secret can hold `auth` as well.
+        let bio = format!("\"author_bio\": \"{}", words.repeat(12_000));
+        let (from, to) = (
+            bio.floor_char_boundary(40_000),
+            bio.floor_char_boundary(56_000),
+        );
+        let tail = &bio[to..bio.floor_char_boundary(to + FRAGMENT_CONTEXT_BYTES)];
+        let kept = redact_durable_fragment(&bio[..from], &bio[from..to], tail);
+        assert_eq!(kept.text, bio[from..to]);
+    }
+}
+
+/// A candidate over the match limit withholds the fragments it reaches into and no other. One
+/// whose end its reader did not find counts to the end of its line.
+#[test]
+fn an_overlong_candidate_beside_a_fragment_leaves_it_as_it_is() {
+    let bio = format!("\"author_bio\": \"{}\"", "plain words ".repeat(2_900));
+    assert_eq!(redact_durable_text(&bio).text, "<REDACTED:secret>");
+    let text = &[
+        "Deploy with password",
+        "=",
+        "hunter-two-hunter on Friday.\n",
+    ]
+    .concat();
+    let redacted = redact_durable_text(text);
+    assert_ne!(redacted.text, "<REDACTED:secret>");
+    assert_eq!(redacted.detections.len(), 1);
+    let (ahead, behind) = (format!("{bio},\n"), format!("\n{bio}"));
+    assert_eq!(redact_durable_fragment(&ahead, text, "The end."), redacted);
+    assert_eq!(
+        redact_durable_fragment("A start.\n", text, &behind),
+        redacted
+    );
+    assert_eq!(redact_durable_fragment(&ahead, text, &behind), redacted);
+    let (head, rest) = bio.split_at(20_000);
+    let (middle, end) = rest.split_at(10_000);
+    assert_eq!(
+        redact_durable_fragment(head, middle, end).text,
+        "<REDACTED:secret>"
+    );
+
+    let line = "MIIEpAIBAAKCAQEA7bq2k0v9xR3sY1nQ4dJ6fH8zL2mW5cP0uT9eG7iK3oB1aV\n";
+    let key = ["-----BEGIN RSA ", "PRIVATE KEY-----\n", &line.repeat(600)].concat();
+    assert_eq!(
+        redact_durable_fragment(&key, &line.repeat(4), &line.repeat(4)).text,
+        "<REDACTED:secret>"
+    );
+}
+
+/// The reader of an overlong word or quoted section stops ahead of its end. The lines behind it
+/// are no part of it, nor are those behind an overlong key, so a fragment there stands as if
+/// nothing were beside it.
+#[test]
+fn an_overlong_candidate_whose_end_is_not_read_leaves_the_lines_behind_it() {
+    let text = &[
+        "Deploy with password",
+        "=",
+        "hunter-two-hunter on Friday.\n",
+    ]
+    .concat();
+    let redacted = redact_durable_text(text);
+    assert_ne!(redacted.text, "<REDACTED:secret>");
+    let line = "MIIEpAIBAAKCAQEA7bq2k0v9xR3sY1nQ4dJ6fH8zL2mW5cP0uT9eG7iK3oB1aV\n";
+    let word = format!("deploy --password {}", "Ab3fGh1jKl".repeat(3_400));
+    let section = format!("deploy --password \"{}\"", "a ".repeat(17_000));
+    let key = [
+        "-----BEGIN RSA ",
+        "PRIVATE KEY-----\n",
+        &line.repeat(600),
+        "-----END RSA ",
+        "PRIVATE KEY-----",
+    ]
+    .concat();
+    for (name, candidate) in [("word", &word), ("section", &section), ("key", &key)] {
+        let ahead = format!("{candidate}\nThat is all of it.\n");
+        assert!(ahead.len() <= FRAGMENT_CONTEXT_BYTES, "{name}");
+        assert_eq!(
+            redact_durable_text(&ahead).text,
+            "<REDACTED:secret>",
+            "{name}: over the match limit"
+        );
+        assert_eq!(
+            redact_durable_fragment(&ahead, text, ""),
+            redacted,
+            "{name}"
+        );
+    }
+    for candidate in [&word, &section] {
+        assert_eq!(
+            redact_durable_fragment(candidate, " and the rest of its line\n", "").text,
+            "<REDACTED:secret>"
+        );
+    }
+}
+
+/// A private key and Basic credentials are read to their end, whatever their length, so not even
+/// what the user wrote directly behind one is withheld with it.
+#[test]
+fn a_sentence_directly_behind_an_overlong_value_that_was_read_to_its_end_stays() {
+    let line = "MIIEpAIBAAKCAQEA7bq2k0v9xR3sY1nQ4dJ6fH8zL2mW5cP0uT9eG7iK3oB1aV\n";
+    let key = ["-----BEGIN RSA ", "PRIVATE KEY-----\n", &line.repeat(600)].concat();
+    let basic = ["Authorization: Basic ", &"Ab3fGh1jKl".repeat(3_400)].concat();
+    for (value, text) in [
+        (&key, "Please use staging for this and never prod\n"),
+        (&basic, " and never on a Friday\n"),
+    ] {
+        assert_eq!(redact_durable_text(value).text, "<REDACTED:secret>");
+        let behind = redact_durable_fragment(value, text, "");
+        assert_eq!(behind.text, text);
+        let (within, rest) = value.split_at(value.len() - 100);
+        let across = redact_durable_fragment(within, &[rest, text].concat(), "");
+        assert_eq!(across.text, "<REDACTED:secret>");
+    }
+}
+
+/// What the scan of a fragment alone finds is withheld also where the text beside it moves the
+/// search past it: a search over a row of names and values without a gap takes every second one.
+#[test]
+fn a_fragment_withholds_what_a_scan_of_it_alone_finds() {
+    let row = "token= ".repeat(6);
+    let text = &["token", "= ", "r9!vQ7zLm2\n"].concat();
+    let alone = redact_durable_text(text);
+    assert_eq!(alone.detections.len(), 1);
+    for names in 0..=6 {
+        let lead = &row[..7 * names];
+        assert!(
+            !redact_durable_fragment(lead, text, "The end.")
+                .text
+                .contains("r9!v"),
+            "{names} names ahead"
+        );
+    }
 }

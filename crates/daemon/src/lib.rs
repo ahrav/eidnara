@@ -15321,7 +15321,10 @@ impl HandlerCore {
                 "memory.capture.submit" => {
                     self.handle_native_capture_submit(channel, &request).await
                 }
-                "memory.capture" => self.handle_memory_capture(channel, &request).await,
+                "memory.capture" => {
+                    self.handle_memory_capture_on(channel, &request, entry.meter.reserve())
+                        .await
+                }
                 memory_reviewer::classifier_wire::NEXT => {
                     self.handle_review_classify_next(channel, &request)
                 }
@@ -27622,6 +27625,212 @@ mod tests {
         }
     }
 
+    /// The queued texts of the project's Pi sources, in the order they were queued.
+    fn queued_texts(store: &MemoryStore, project_key: &str) -> Vec<String> {
+        store
+            .pending_memory_captures(project_key, "pi", now_ms())
+            .unwrap()
+            .into_iter()
+            .map(|job| job.text)
+            .collect()
+    }
+
+    /// A message of more than one fragment, with an npm token at the first cut.
+    fn text_with_a_token_at_the_first_cut() -> (String, &'static str) {
+        let line = "A line of a log.\n";
+        let before = format!("{}The deploy token is ", line.repeat(962));
+        assert!((16 * 1024 - 36..16 * 1024).contains(&before.len()));
+        // The last six characters are the checksum of the 30 before them.
+        let token = ["npm_", "A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5", "0Zb5Hm"].concat();
+        (
+            format!("{before}{token}, please rotate it."),
+            "<NPM_TOKEN_REDACTED>",
+        )
+    }
+
+    /// The transform's checkpoint cuts an answer into fragments itself: a token the
+    /// cut runs through is stored in neither.
+    #[tokio::test]
+    async fn a_transform_checkpoint_stores_no_part_of_a_token_its_cut_runs_through() {
+        let state = Arc::new(ProducerState::default());
+        let (handler, store, _dir, project) =
+            handler_with_store(Arc::clone(&state), default_test_config());
+        let pi = capture_binding(&project, "pi");
+        let (text, marker) = text_with_a_token_at_the_first_cut();
+        let messages = [capture_ingress("m1", "assistant", &text, 1)];
+        let request = capture_transform_request(&messages);
+        assert_eq!(
+            handler
+                .checkpoint_transform_sources(Arc::clone(&store), &pi, &request, 1)
+                .await,
+            2
+        );
+        let queued = queued_texts(&store, &capture_key(&project));
+        let [first, second] = queued.as_slice() else {
+            panic!("two fragments: {}", queued.len());
+        };
+        assert!(first.ends_with(&format!("The deploy token is {marker}")));
+        assert_eq!(*second, format!("{marker}, please rotate it."));
+    }
+
+    /// What is stored of a fragment depends on the text beside it. An edit of the first fragment
+    /// that leaves the second as it is changes what the second stores, and an edit of the second
+    /// does the same to the first; each is offered again. An answer that did not change is not.
+    #[tokio::test]
+    async fn a_transform_checkpoint_offers_a_fragment_again_when_the_text_beside_it_changed() {
+        let state = Arc::new(ProducerState::default());
+        let (handler, store, _dir, project) =
+            handler_with_store(Arc::clone(&state), default_test_config());
+        let pi = capture_binding(&project, "pi");
+        let (text, marker) = text_with_a_token_at_the_first_cut();
+        let (left, right) = text.split_at(16 * 1024);
+        let (ahead, behind) = (left.replace("npm_", "npx_"), right.replacen('d', "e", 1));
+        for (first, second, offered) in [
+            (ahead.as_str(), right, 2),
+            (left, right, 2),
+            (left, behind.as_str(), 2),
+            (left, behind.as_str(), 0),
+        ] {
+            let messages = [capture_ingress(
+                "m1",
+                "assistant",
+                &[first, second].concat(),
+                1,
+            )];
+            let request = capture_transform_request(&messages);
+            assert_eq!(
+                handler
+                    .checkpoint_transform_sources(Arc::clone(&store), &pi, &request, 1)
+                    .await,
+                offered
+            );
+        }
+        let queued = queued_texts(&store, &capture_key(&project));
+        let masked = left.replace(&left[left.find("npm_").unwrap()..], marker);
+        let rest = format!("{marker}, please rotate it.");
+        assert_eq!(
+            queued,
+            [
+                ahead.as_str(),
+                right,
+                masked.as_str(),
+                rest.as_str(),
+                left,
+                behind.as_str(),
+            ]
+        );
+    }
+
+    /// A client's fragment is scanned with the `lead` and `tail` that come with it,
+    /// and neither is stored or handed to the extraction. An entry that has one of them and not
+    /// the id of a fragment would be read as a whole message later, so its request is refused.
+    #[tokio::test]
+    async fn a_captured_fragment_is_scanned_with_the_text_beside_it() {
+        let state = Arc::new(ProducerState::default());
+        let (handler, store, _dir, project) =
+            handler_with_store(Arc::clone(&state), default_test_config());
+        handler.bind_route(test_route(7), capture_binding(&project, "pi"));
+        let (text, marker) = text_with_a_token_at_the_first_cut();
+        let (left, right) = text.split_at(16 * 1024);
+        let fragment = |offset: usize| format!("{}:{offset}", "5e".repeat(32));
+        let capture = |messages: Value| {
+            let request = json!({"method":"memory.capture","session_id":"ses","messages":messages});
+            let handler = &handler;
+            async move { handler.handle_memory_capture(test_route(7), &request).await }
+        };
+        let whole = json!({"id":"native-1","role":"user","text":"Use port 4321."});
+        let part = |id: &str, member: &str, value: Value| {
+            let mut entry = json!({"id":id,"role":"user","text":left});
+            entry[member] = value;
+            entry
+        };
+        // Each side is within its bound, and so are the leads of the two together.
+        let two: Vec<Value> = (0..2)
+            .map(|at| {
+                let mut entry = part(&fragment(at), "lead", json!("x".repeat(40_000)));
+                entry["tail"] = json!("x".repeat(40_000));
+                entry
+            })
+            .collect();
+        for refused in [
+            json!([part(&fragment(0), "lead", json!(1))]),
+            json!([part(&fragment(0), "tail", json!(null))]),
+            json!([part(&fragment(0), "lead", json!("x".repeat(65_537)))]),
+            json!([part(&fragment(0), "tail", json!("x".repeat(65_537)))]),
+            json!(two),
+            json!([whole, part("native-2", "lead", json!("Never "))]),
+            json!([whole, part("native-2", "tail", json!("\n"))]),
+        ] {
+            let bytes = refused.to_string().len();
+            assert!(
+                matches!(capture(refused).await, PreparedOutcome::Error { .. }),
+                "{bytes}"
+            );
+        }
+        assert!(queued_texts(&store, &capture_key(&project)).is_empty());
+        let accepted = capture(json!([
+            part(&fragment(0), "tail", json!(right)),
+            {"id":fragment(16_384),"role":"user","text":right,"lead":left},
+            whole,
+            {"id":fragment(32_768),"role":"user","text":"An older plugin's part.","lead":""},
+        ]))
+        .await;
+        assert_eq!(tool_body(accepted)["state"], "accepted");
+        let queued = queued_texts(&store, &capture_key(&project));
+        let [first, second, third, fourth] = queued.as_slice() else {
+            panic!("four sources: {}", queued.len());
+        };
+        assert!(first.ends_with(&format!("The deploy token is {marker}")));
+        assert_eq!(*second, format!("{marker}, please rotate it."));
+        assert_eq!(third, "Use port 4321.");
+        assert_eq!(fourth, "An older plugin's part.");
+    }
+
+    /// The copies that the store works on are charged before they are made, and stay charged while
+    /// that work waits for the gate, also behind the end of the request.
+    #[tokio::test]
+    async fn a_cancelled_capture_stays_charged_until_its_work_has_ended() {
+        let state = Arc::new(ProducerState::default());
+        let (handler, store, _dir, project) =
+            handler_with_store(Arc::clone(&state), default_test_config());
+        handler.bind_route(test_route(7), capture_binding(&project, "pi"));
+        let (text, _) = text_with_a_token_at_the_first_cut();
+        let (left, right) = text.split_at(16 * 1024);
+        let id = format!("{}:16384", "5e".repeat(32));
+        let message = json!({"id":id,"role":"user","text":right,"lead":left,"tail":left});
+        let request = json!({"method":"memory.capture","session_id":"ses","messages":[message]});
+        let room = 256 * 1024;
+        let pool = TestPool::with_capacity(room);
+        let copies = 2 * (right.len() + 2 * left.len());
+
+        // A pool without room for them refuses the request, which can come again.
+        let held = pool.hold(room - copies);
+        let refused = handler
+            .handle_memory_capture_on(test_route(7), &request, &pool)
+            .await;
+        assert!(matches!(refused, PreparedOutcome::Error { code, .. } if code == "queue_full"));
+        drop(held);
+
+        {
+            let _deletion = handler.capture_commit_gate.lock().unwrap();
+            let mut capture =
+                Box::pin(handler.handle_memory_capture_on(test_route(7), &request, &pool));
+            let mut context = std::task::Context::from_waker(std::task::Waker::noop());
+            assert!(capture.as_mut().poll(&mut context).is_pending());
+            drop(capture);
+            assert!(pool.try_reserve(room - copies).is_none());
+        }
+        let released = async {
+            while pool.try_reserve(room).is_none() {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+        };
+        tokio::time::timeout(Duration::from_secs(30), released)
+            .await
+            .expect("the charge ends with the work");
+        assert_eq!(queued_texts(&store, &capture_key(&project)).len(), 1);
+    }
+
     #[tokio::test]
     async fn a_checkpoint_the_scratch_pool_cannot_hold_is_deferred_not_copied() {
         struct Short;
@@ -27659,6 +27868,35 @@ mod tests {
             1,
             "the deferred fragment replays once the pool admits it"
         );
+    }
+
+    /// The text of an answer is charged by itself: a pool that holds its fragment's
+    /// headers and not the text defers the checkpoint, and nothing is copied.
+    #[tokio::test]
+    async fn a_checkpoint_charges_the_text_its_fragments_are_cut_from() {
+        struct Small;
+        impl metered_decode::ResidentReserve for Small {
+            fn try_reserve(&self, bytes: usize) -> Option<host_runtime::wire::ByteCharge> {
+                (bytes < 4 * 1024).then(host_runtime::wire::ByteCharge::none)
+            }
+            fn capacity(&self) -> usize {
+                4 * 1024
+            }
+        }
+        let state = Arc::new(ProducerState::default());
+        let (handler, store, _dir, project) =
+            handler_with_store(Arc::clone(&state), default_test_config());
+        let pi = capture_binding(&project, "pi");
+        for (text, admitted) in [
+            ("Use port 4321.".to_owned(), true),
+            ("x".repeat(20_000), false),
+        ] {
+            let messages = [capture_ingress("m1", "assistant", &text, 1)];
+            let request = capture_transform_request(&messages);
+            let checkpoint =
+                handler.capture_checkpoint(Arc::clone(&store), &pi, &request, 1, &Small);
+            assert_eq!(checkpoint.is_some(), admitted, "{} bytes", text.len());
+        }
     }
 
     #[tokio::test]
