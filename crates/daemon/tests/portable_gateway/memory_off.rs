@@ -248,3 +248,38 @@ async fn a_binding_keeps_the_switch_it_was_made_under_until_it_ends() {
     end(&daemon, made_off).await;
     end(&daemon, made_on).await;
 }
+
+/// Outside seat h131, a pin of what the build does today and no statement of what it should do: a user's file that
+/// both plugins read as "Eidnara is off" (`enabled` at the top), and one that both plugins refuse for a misspelled
+/// switch, each leave the daemon's memory tool on and a mapped Bind served.
+async fn h131_a_user_file_leaves_the_project_served(config: &str) {
+    let daemon = Daemon::start().await;
+    let checkout = checkout(&daemon, "checkout");
+    daemon.plugin_put(&checkout, KEPT).await;
+    let file = user_tier(&daemon, &checkout);
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    std::fs::write(&file, config).unwrap();
+    let tool = memory_tool(&daemon, &checkout).await;
+    assert!(tool.contains(TOOL_ON), "{tool}");
+    assert_served(
+        &served(&daemon, &mapped("b-h131", "ws-switch", &checkout), KEPT).await,
+        KEPT,
+    );
+}
+
+#[tokio::test]
+async fn h131_enabled_false_at_the_top_of_the_users_file_leaves_a_mapped_bind_served() {
+    h131_a_user_file_leaves_the_project_served(r#"{"enabled": false}"#).await;
+}
+
+#[tokio::test]
+async fn h131_a_misspelled_switch_in_the_users_file_leaves_a_mapped_bind_served() {
+    h131_a_user_file_leaves_the_project_served(r#"{"memory": {"Enabled": false}}"#).await;
+}
+
+/// The control of the two: the same steps behind a literal `false` are served nothing.
+#[tokio::test]
+#[should_panic(expected = "memory is disabled for this project")]
+async fn h131_control_a_literal_false_is_not_served() {
+    h131_a_user_file_leaves_the_project_served(r#"{"memory": {"enabled": false}}"#).await;
+}
