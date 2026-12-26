@@ -299,13 +299,14 @@ async fn a_pass_on_a_route_whose_memory_is_off_reads_no_store_whatever_it_carrie
 }
 
 /// With automatic injection off the summarizer's firing alone reads the project's memory. The firing of a pass that
-/// carries `memory_enabled` as `false` takes no read, and its prompt holds no memory and asks for no fact; the firing of
-/// the same pass with no member does each.
+/// carries `memory_enabled` as `false` takes no read, its prompt holds no memory and asks for no fact, and a fact that
+/// its model returns all the same is not judged; the firing of the same pass with no member does each.
 #[tokio::test]
 async fn a_firing_of_a_pass_that_carries_memory_off_reads_no_memory_and_asks_for_no_fact() {
     for (member, on) in [(None, true), (Some(false), false)] {
         let producer = Arc::new(ProducerState::default());
-        let (handler, _store, _dir, project) =
+        *producer.next_fact.lock().unwrap() = Some("A fact nobody asked for.".to_owned());
+        let (handler, store, _dir, project) =
             handler_with_store_and_kernel(Arc::clone(&producer), default_test_config()).await;
         let mut bound = binding(project.to_str().unwrap(), "ses");
         bound.config.memory_auto_inject = false;
@@ -330,6 +331,11 @@ async fn a_firing_of_a_pass_that_carries_memory_off_reads_no_memory_and_asks_for
         assert_eq!(prompt.contains("Rule a."), on, "{member:?}: {prompt}");
         let asks = !prompt.contains("<fact_extraction>disabled</fact_extraction>");
         assert_eq!(asks, on, "{member:?}: {prompt}");
+        wait_for_idle(&store).await;
+        let run = store.load("ses").unwrap().meta.history_summarizer;
+        assert_eq!(run.last_failure, None, "{member:?}");
+        let judgement = run.memory_reviewer_nonadmission.latest;
+        assert_eq!(judgement.is_some(), on, "{member:?}: {judgement:?}");
     }
 }
 
