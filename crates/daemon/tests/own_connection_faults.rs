@@ -827,16 +827,17 @@ async fn a_cut_of_the_daemons_connection_under_three_held_runs() {
         println!("CUT log tail: {line}");
     }
     behind.end();
-    assert!(
-        seen.judging
-            .iter()
-            .any(|line| line.ends_with("session_not_deleted")),
-        "the judging run names its session as not deleted: {:?}",
-        seen.judging
-    );
     assert_eq!(
         held_on, 0,
         "ten seconds behind the cut the host still runs the model calls of {held_on} runs that the daemon ended: {ten}"
+    );
+    assert!(
+        !seen
+            .judging
+            .iter()
+            .any(|line| line.ends_with("session_not_deleted")),
+        "behind the cut the judging run leaves its session, with the prompt, at the host: {:?}",
+        seen.judging
     );
 }
 
