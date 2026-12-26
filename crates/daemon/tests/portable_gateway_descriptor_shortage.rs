@@ -299,12 +299,20 @@ fn a_daemon_starts_with_a_descriptor_table_that_its_third_connection_does_not_gr
 
 /// The daemon starts with the table that covers a soft limit on open files below 1,024: the power of two at or above
 /// the limit, 256 for a limit of 256 and 512 for one of 257. A start that asked for a descriptor past the limit would be
-/// refused it and leave the table at 64, and one that asked for the last but one would leave it at 256 under 257.
+/// refused it and leave the table at 64, and one that asked for the last but one would leave it at 256 under 257. The
+/// slot that the daemon asked for, the limit's last, is closed again.
 #[test]
 fn a_daemon_under_a_lower_descriptor_limit_starts_with_a_table_of_that_limit() {
     for (limit, slots) in [(256, 256), (257, 512)] {
         let host = Host::start_under(Some(limit));
-        let started_with = table_slots(host.daemon());
+        let daemon = host.daemon();
+        let started_with = table_slots(daemon);
         assert_eq!(started_with, slots, "under a soft limit of {limit}");
+        let last = format!("/proc/{}/fd/{}", daemon.as_raw_nonzero(), limit - 1);
+        let read = std::fs::symlink_metadata(&last).map_err(|error| error.kind());
+        assert!(
+            matches!(read, Err(std::io::ErrorKind::NotFound)),
+            "the daemon holds {last}: {read:?}"
+        );
     }
 }
