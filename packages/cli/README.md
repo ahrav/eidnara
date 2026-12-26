@@ -213,6 +213,12 @@ the daemon. `restart` is one serialized lifecycle transaction, not separate
 CLI stop and start calls. `stop` uses authenticated lifecycle control and does
 not signal a publication PID.
 
+Run `restart` while no agent is at work. It ends the calls that the daemon makes.
+Requests that a harness sends in the meantime go out without memory and
+summaries, and a summary that was being written begins anew a minute later and
+is paid for again. Nothing that is stored is lost, and open sessions connect
+again by themselves.
+
 A `start` that meets a daemon which is not confirmed as this install's, as
 behind an upgrade, names `eidnara daemon stop` in its text output. Run it with
 the `HOME` and `XDG_DATA_HOME` that the harness has.
