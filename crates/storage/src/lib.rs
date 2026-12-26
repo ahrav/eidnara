@@ -2005,6 +2005,51 @@ mod sqlite_backend {
         Ok(())
     }
 
+    /// Creates the store's directory `parent` and its missing ancestors, and syncs the directory that holds the name
+    /// of each: a power cut keeps a name only once the directory that holds it is synced, and takes every synced file
+    /// below a name it loses. Other systems than Unix open no directory as a file.
+    fn create_store_directory(parent: &Path) -> Result<(), StoreError> {
+        // The lease refuses a directory another principal can rename in, so a directory
+        // this crate creates is owner-only from the start rather than left to the umask.
+        let mut builder = std::fs::DirBuilder::new();
+        builder.recursive(true);
+        #[cfg(not(unix))]
+        return builder.create(parent).map_err(StoreError::Io);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::DirBuilderExt;
+            builder.mode(0o700);
+            let failed = |call: &str, holder: &Path, error: std::io::Error| {
+                StoreError::Io(std::io::Error::new(
+                    error.kind(),
+                    format!(
+                        "{call} of {}, whose sync keeps the store's directory: {error}",
+                        holder.display()
+                    ),
+                ))
+            };
+            let open = |holder| match std::fs::File::open(holder) {
+                Ok(file) => Ok((holder, file)),
+                Err(error) => Err(failed("open", holder, error)),
+            };
+            // The store's directory is listed where it stands too: its maker may have ended before the sync.
+            let named: Vec<&Path> = std::iter::once(parent)
+                .chain(parent.ancestors().skip(1).take_while(|path| !path.exists()))
+                .collect();
+            let mut holders = named.iter().rev().filter_map(|path| path.parent());
+            // The highest holder stands, and it is opened ahead of the creation: an open refused here leaves no
+            // directory that the next one would take for a synced one.
+            let highest = holders.next().map(open).transpose()?;
+            builder.create(parent).map_err(StoreError::Io)?;
+            for holder in highest.map(Ok).into_iter().chain(holders.map(open)) {
+                let (holder, file) = holder?;
+                file.sync_all()
+                    .map_err(|error| failed("sync", holder, error))?;
+            }
+            Ok(())
+        }
+    }
+
     /// Open a module's SQLite store from its descriptor and its baseline DDL.
     ///
     /// `baseline` is the consumer's complete schema as one DDL text; the store's own
@@ -2070,40 +2115,7 @@ mod sqlite_backend {
             .parent()
             .map(Path::to_path_buf)
             .unwrap_or_else(|| PathBuf::from("."));
-        // The lease refuses a directory another principal can rename in, so a directory
-        // this crate creates is owner-only from the start rather than left to the umask.
-        let mut builder = std::fs::DirBuilder::new();
-        builder.recursive(true);
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::DirBuilderExt;
-            builder.mode(0o700);
-        }
-        // The store's directory, and each ancestor this open makes. A power cut keeps a name only once
-        // the directory that holds it is synced, and takes every synced file below a name it loses. The
-        // store's directory is listed where it stands too: its maker may have ended before the sync.
-        // Other systems than Unix open no directory as a file.
-        #[cfg(unix)]
-        let named: Vec<&Path> = std::iter::once(parent.as_path())
-            .chain(parent.ancestors().skip(1).take_while(|path| !path.exists()))
-            .collect();
-        builder.create(&parent).map_err(StoreError::Io)?;
-        #[cfg(unix)]
-        for holder in named.iter().rev().filter_map(|path| path.parent()) {
-            let failed = |call: &str, error: std::io::Error| {
-                StoreError::Io(std::io::Error::new(
-                    error.kind(),
-                    format!(
-                        "{call} of {}, whose sync keeps the store's directory: {error}",
-                        holder.display()
-                    ),
-                ))
-            };
-            std::fs::File::open(holder)
-                .map_err(|error| failed("open", error))?
-                .sync_all()
-                .map_err(|error| failed("sync", error))?;
-        }
+        create_store_directory(&parent)?;
 
         refuse_unfit_store_files(Path::new(&path))?;
         let db_file_name = Path::new(&path)
@@ -4359,42 +4371,46 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
     }
 
-    /// A store that stands is refused where the directory that holds its own cannot be opened for the sync, and the
-    /// error says so: a write answered there could go with the directory's name behind a power cut.
+    /// A store is refused where the directory that holds its own, or the highest one the open would make, cannot be
+    /// opened for the sync, and the error says so: a write answered there could go with the name behind a power cut.
+    /// A refused first open makes nothing, so that the next one is refused as well.
     #[cfg(unix)]
     #[test]
     fn a_store_whose_holder_cannot_be_read_is_refused() {
         use std::os::unix::fs::PermissionsExt;
         let holder = tempfile::tempdir().expect("a directory");
-        let d = StorageDescriptor {
+        let at = |path: &str| StorageDescriptor {
             backend: StorageBackend::Sqlite {
-                path: (holder.path().join("module/store.db"))
-                    .to_string_lossy()
-                    .into_owned(),
+                path: holder.path().join(path).to_string_lossy().into_owned(),
             },
             ..tmp().1
         };
-        drop(open_sqlite(&d, "").expect("first open"));
+        let (stands, fresh) = (at("module/store.db"), at("made/twice/store.db"));
+        drop(open_sqlite(&stands, "").expect("first open"));
         let mode = |mode| {
             std::fs::set_permissions(holder.path(), std::fs::Permissions::from_mode(mode))
                 .expect("the holder's mode");
         };
         mode(0o300);
         let read_all_the_same = std::fs::File::open(holder.path()).is_ok();
-        let refused = open_sqlite(&d, "").map(drop);
+        let refused = [&stands, &fresh, &fresh].map(|d| open_sqlite(d, "").map(drop));
         mode(0o700);
         if read_all_the_same {
             return; // Root reads a directory of any mode.
         }
-        match refused {
-            Err(StoreError::Io(error)) => {
-                assert_eq!(error.kind(), std::io::ErrorKind::PermissionDenied);
-                let named = format!("open of {}, ", holder.path().display());
-                assert!(error.to_string().starts_with(&named), "{error}");
+        for refused in refused {
+            match refused {
+                Err(StoreError::Io(error)) => {
+                    assert_eq!(error.kind(), std::io::ErrorKind::PermissionDenied);
+                    let named = format!("open of {}, ", holder.path().display());
+                    assert!(error.to_string().starts_with(&named), "{error}");
+                }
+                other => panic!("the open must be refused, got {other:?}"),
             }
-            other => panic!("the open must be refused, got {other:?}"),
         }
-        drop(open_sqlite(&d, "").expect("an open once the holder can be read"));
+        for d in [&stands, &fresh] {
+            drop(open_sqlite(d, "").expect("an open once the holder can be read"));
+        }
     }
 
     /// A relative database path is refused before any directory or file is created, since

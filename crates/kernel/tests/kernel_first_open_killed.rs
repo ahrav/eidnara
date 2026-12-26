@@ -145,6 +145,28 @@ fn a_root_whose_first_open_was_killed_at_a_sync_opens_again() {
     );
 }
 
+/// A first open whose sync of the root's holder fails is refused with nothing made below the root: a sync behind the
+/// first entry, and an error of it that is dropped, each fail here.
+#[test]
+fn a_first_open_whose_sync_of_the_roots_holder_fails_makes_nothing_below_the_root() {
+    let scratch = tempfile::tempdir().expect("a scratch directory");
+    let root = scratch.path().join("kernel");
+    let output = Command::new("strace")
+        .args(["-f", "-qq", "-e", "signal=none", "-P"])
+        .arg(scratch.path())
+        .args(["-e", "trace=fsync", "-e", "inject=fsync:error=EIO"])
+        .arg(std::env::current_exe().expect("this binary"))
+        .args(["--ignored", "--exact", CHILD_ROLE])
+        .env(ROOT_ENV, &root)
+        .output()
+        .expect("the test needs `strace` on the PATH");
+    let trace = String::from_utf8_lossy(&output.stderr);
+    assert_eq!(trace.matches("(INJECTED)").count(), 1, "{trace}");
+    assert!(!output.status.success(), "the open went on: {trace}");
+    let below = std::fs::read_dir(&root).expect("the root").count();
+    assert_eq!(below, 0, "entries below a root whose name is not synced");
+}
+
 /// The main file and the journal below `root`, each by its bytes where it stands.
 fn main_file_and_journal(root: &Path) -> [Option<Vec<u8>>; 2] {
     ["kernel.sqlite", "kernel.sqlite-journal"].map(|name| std::fs::read(root.join(name)).ok())

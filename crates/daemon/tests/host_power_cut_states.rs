@@ -40,7 +40,8 @@ const MEMORIES: [(&str, &str); 2] = [
     ("anchor", "the anchor hangs behind the green door"),
 ];
 
-/// The smallest number for which the test ends inside its bound in `.config/nextest.toml` on a hosted runner.
+/// The states are those behind every `EVERY`-th operation. A working value: with it the test ends inside its bound in
+/// `.config/nextest.toml` on 4 CPUs.
 const EVERY: usize = 47;
 
 /// How long a role repeats a request that a daemon answers while it opens its stores.

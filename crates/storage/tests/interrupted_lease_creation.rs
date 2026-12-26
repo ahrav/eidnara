@@ -94,6 +94,25 @@ fn interrupt_the_first_open(database: &Path) -> PathBuf {
     left
 }
 
+/// A first open whose sync of the directory above the store's fails is refused with nothing made in the store's: a sync
+/// behind the first entry, and an error of it that is dropped, each fail here.
+#[test]
+fn a_first_open_whose_sync_of_the_holder_fails_makes_nothing_in_the_stores_directory() {
+    let scratch = tempfile::tempdir().expect("a scratch directory");
+    let directory = scratch.path().join("module");
+    let holder = scratch.path().to_str().expect("UTF-8");
+    let fault = ["-P", holder, "-e", "inject=fsync:error=EIO"];
+    let (status, calls) = traced(OPENS, &directory.join("store.db"), &fault);
+    assert_eq!(calls.matches("(INJECTED)").count(), 1, "{calls}");
+    assert!(!status.success(), "the open went on: {calls}");
+    let made = std::fs::read_dir(&directory).expect("the store's directory");
+    assert_eq!(
+        made.count(),
+        0,
+        "entries of a directory whose name is not synced"
+    );
+}
+
 /// A lease file that a cut left empty is recovered in place. An open that ends at any of its writes to that file must
 /// leave it to the next one, empty or whole: bytes that hold no epoch are refused for good.
 #[test]

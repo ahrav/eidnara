@@ -22,17 +22,21 @@
 //!
 //! What a pass leaves open: a write that lands in part, the unsynced writes of one file landing out of order, two
 //! files losing bytes in one cut short of `unsynced`, and any path the run does not take. `names` takes a sync of
-//! data alone for a commit of the journal, which a file system need not make. The record follows the run role and
-//! each process it starts, by the descriptors each inherits at its start; a descriptor that reaches a process
-//! another way, and each call the record does not model, is counted in the report's first line. A file written
-//! through a mapping, as SQLite's shared-memory file is, holds none of those bytes in a state.
+//! data alone for a commit of the journal, which a file system need not make. No state loses a change of mode, and a
+//! rename between two directories is kept or lost whole. The record follows the run role and each process it starts,
+//! by the descriptors each inherits at its start. A traced call that the record does not model, or on a descriptor that
+//! reached a process another way, fails the test; a name made by a call outside the traced ones, as a socket's `bind`
+//! makes it, stands in no state and no count. A file written through a mapping, as SQLite's shared-memory file is,
+//! holds none of those bytes in a state.
 //!
 //! The harness needs `strace` on the `PATH` with leave to trace a child of its own. `EIDNARA_TEST_POWER_CUT_REPORT`
 //! names a file for the table, with one line for each state in a second file beside it;
 //! `EIDNARA_TEST_POWER_CUT_KEEP` names a directory that keeps the trace and the tree of each distinct state the
-//! store fails behind, with the lines acknowledged before it and the answer. A record too long to check whole is
-//! thinned to the states behind every n-th operation: a test gives [`check_the_states`] its own n, and
-//! `EIDNARA_TEST_POWER_CUT_EVERY=n` stands in its place.
+//! store fails behind, with the lines acknowledged before it and the answer. With either, run one test by its name. A
+//! record too long to check whole is thinned to the states behind every n-th operation: a test gives
+//! [`check_the_states`] its own n, and `EIDNARA_TEST_POWER_CUT_EVERY=n` stands in its place.
+
+#![forbid(unsafe_code)]
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fmt::Write as _;
@@ -1108,6 +1112,11 @@ type Group = (usize, BTreeSet<u64>, usize);
 /// with the table where the store fails behind a state. The states are those behind every `every`-th operation and
 /// behind the last, unless `EIDNARA_TEST_POWER_CUT_EVERY` names another number.
 pub fn check_the_states(run_role: &str, check_role: &str, every: usize) {
+    // The tests of one process share the names of the directories below, and each takes every CPU.
+    static ALONE: Mutex<()> = Mutex::new(());
+    let _alone = ALONE
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     let (scratch, outside) = (Scratch::new("store"), Scratch::new("harness"));
     let record = record_a_run(run_role, &scratch.0, &outside.0);
     // The report's counts say what was built.
@@ -1289,6 +1298,11 @@ pub fn check_the_states(run_role: &str, check_role: &str, every: usize) {
         .iter()
         .rposition(|cut| cut.kind == "kill")
         .expect("a state");
+    assert!(
+        record.unread.is_empty(),
+        "the record lacks these calls, so its states tell nothing of them: {:?}",
+        record.unread
+    );
     assert_eq!(
         answer(whole_run),
         "OK",

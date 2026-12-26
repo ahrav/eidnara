@@ -299,6 +299,10 @@ impl KernelStore {
     /// the copy counts as many pages and its source's schema takes one change
     /// fewer. A restore cut inside its own switch to WAL is resumed by its
     /// marker ahead of any such rollback.
+    ///
+    /// The open answers [`KernelError::Io`] where the directory that holds
+    /// `root` cannot be opened for reading and synced: a commit answered there
+    /// could go with the root's name behind a power cut.
     pub fn open(root: impl AsRef<Path>) -> Result<Self, KernelError> {
         let identity =
             probe_sqlite_engine_identity_off_path().map_err(|_| KernelError::EngineUnsupported)?;
@@ -1693,11 +1697,18 @@ pub(super) fn suffix_path(path: &Path, suffix: &str) -> PathBuf {
 /// a name only once the directory that holds it is synced, and takes every synced
 /// file below a name it loses.
 fn prepare_root(root: &Path) -> Result<(PathBuf, File), KernelError> {
+    let root = &std::path::absolute(root).map_err(|_| KernelError::Io)?;
     // The root is listed where it stands too: its maker may have ended before
     // this sync.
-    let named: Vec<&Path> = std::iter::once(root)
+    let named: Vec<&Path> = std::iter::once(root.as_path())
         .chain(root.ancestors().skip(1).take_while(|path| !path.exists()))
         .collect();
+    let open = |holder| File::open(holder).map_err(|_| KernelError::Io);
+    let mut holders = named.iter().rev().filter_map(|path| path.parent());
+    // The highest holder stands, and it is opened ahead of the creation: an open
+    // refused here leaves no directory that the next one would take for a synced
+    // one.
+    let highest = holders.next().map(open).transpose()?;
     // Only the ancestors are created here. `create_dir_all` would create the
     // root itself under the process umask, and the owner-only creation in
     // `prepare_private_dir` would then find it already present.
@@ -1705,10 +1716,8 @@ fn prepare_root(root: &Path) -> Result<(PathBuf, File), KernelError> {
         fs::create_dir_all(parent).map_err(|_| KernelError::Io)?;
     }
     let directory = prepare_private_dir(root)?;
-    for holder in named.iter().rev().filter_map(|path| path.parent()) {
-        // The holder of a relative path's first component is the empty path.
-        let holder = File::open(Path::new(".").join(holder)).map_err(|_| KernelError::Io)?;
-        sync_directory(&holder).map_err(|_| KernelError::Io)?;
+    for holder in highest.map(Ok).into_iter().chain(holders.map(open)) {
+        sync_directory(&holder?).map_err(|_| KernelError::Io)?;
     }
     let canonical = fs::canonicalize(root).map_err(|_| KernelError::Io)?;
     Ok((canonical, directory))

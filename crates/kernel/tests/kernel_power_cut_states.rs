@@ -33,6 +33,10 @@ const CHECK_ROLE: &str = "a_process_opens_a_root_behind_a_cut";
 const FOUND_ROOT_RUN_ROLE: &str = "a_process_finds_an_unsynced_root_and_takes_a_commit";
 const FOUND_ROOT_CHECK_ROLE: &str = "a_process_opens_the_found_root_behind_a_cut";
 
+/// The states of the first run are those behind every `EVERY`-th operation, so that the test takes the required lane
+/// about a third of its whole time. `EIDNARA_TEST_POWER_CUT_EVERY=1` checks them all.
+const EVERY: usize = 3;
+
 /// The root of the first run stands two levels below the harness's directory, so its first open makes two
 /// directories: an open that syncs the holder of the root alone loses the upper one.
 fn nested_root() -> PathBuf {
@@ -187,6 +191,15 @@ fn files_holding(directory: &Path, needle: &[u8], found: &mut Vec<String>) {
     }
 }
 
+/// The files below the root's artifacts that hold a line of the artifact `evidence_id`.
+fn bytes_of(root: &Path, evidence_id: &str) -> Vec<String> {
+    let key = evidence_id.strip_prefix("evidence-").unwrap_or(evidence_id);
+    let line = format!("{key}: line 7 of a recorded artifact\n");
+    let mut found = Vec::new();
+    files_holding(&root.join("artifacts"), line.as_bytes(), &mut found);
+    found
+}
+
 /// The commits of this test's producer as `(commit_seq, operation_key)`, and the artifacts that live rows name.
 type Rows = (Vec<(i64, String)>, Vec<(String, String)>);
 
@@ -216,11 +229,7 @@ fn faults_behind_the_cut(root: &Path, acknowledged: &str) -> Vec<String> {
     // A purge the run was answered leaves none of the artifact's bytes, before the next open and behind it.
     let kept = |faults: &mut Vec<String>, when: &str| {
         for (_, evidence_id) in answered(acknowledged, "purged") {
-            let key = evidence_id.strip_prefix("evidence-").unwrap_or(evidence_id);
-            let line = format!("{key}: line 7 of a recorded artifact\n");
-            let mut found = Vec::new();
-            files_holding(&root.join("artifacts"), line.as_bytes(), &mut found);
-            for name in found {
+            for name in bytes_of(root, evidence_id) {
                 faults.push(format!(
                     "KEPT bytes of the purged {evidence_id} {when}, in {name}"
                 ));
@@ -242,6 +251,13 @@ fn faults_behind_the_cut(root: &Path, acknowledged: &str) -> Vec<String> {
         {
             faults.push(format!("LOST artifact {evidence_id}: {error}"));
         }
+    }
+    // The search above sees an artifact's bytes where they stand, so that finding none of a purged one says something.
+    if let Some((_, evidence_id)) =
+        answered(acknowledged, "artifact").find(|(digest, _)| !purging.contains(digest))
+        && bytes_of(root, evidence_id).is_empty()
+    {
+        faults.push(format!("UNSEEN bytes of {evidence_id}"));
     }
     for (digest, evidence_id) in answered(acknowledged, "purged") {
         if store.read_artifact(&handle(digest, evidence_id)).is_ok() {
@@ -328,7 +344,7 @@ fn a_process_opens_the_found_root_behind_a_cut() {
 
 #[test]
 fn the_states_a_power_cut_may_leave_open_and_hold_what_the_run_was_answered() {
-    power_cut::check_the_states(RUN_ROLE, CHECK_ROLE, 1);
+    power_cut::check_the_states(RUN_ROLE, CHECK_ROLE, EVERY);
 }
 
 /// An open that syncs the holders of the directories it made alone fails here.

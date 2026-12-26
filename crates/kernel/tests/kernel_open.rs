@@ -2215,22 +2215,25 @@ fn a_cut_first_open_whose_rollback_fails_is_an_io_failure_and_keeps_its_bytes() 
     drop(KernelStore::open(&root).unwrap());
 }
 
-/// A root that stands is refused where the directory that holds it cannot be opened for the sync of its name: a commit
-/// answered there could go with the name behind a power cut.
+/// A root is refused where the directory that holds it, or the highest one the open would make, cannot be opened for the
+/// sync of the name: a commit answered there could go with the name behind a power cut. A refused first open makes
+/// nothing, so that the next one is refused as well.
 #[test]
 fn a_root_whose_holder_cannot_be_read_is_an_io_failure() {
     if rustix::process::geteuid().is_root() {
         return; // Root reads a directory of any mode.
     }
     let dir = tempfile::tempdir().unwrap();
-    let root = dir.path().join("kernel");
-    drop(KernelStore::open(&root).unwrap());
+    let (stands, fresh) = (dir.path().join("kernel"), dir.path().join("made/kernel"));
+    drop(KernelStore::open(&stands).unwrap());
     let mode = |mode| fs::set_permissions(dir.path(), fs::Permissions::from_mode(mode)).unwrap();
     mode(0o300);
-    let refused = KernelStore::open(&root).map(drop);
+    let refused = [&stands, &fresh, &fresh].map(|root| KernelStore::open(root).map(drop));
     mode(0o700);
-    assert_eq!(refused, Err(KernelError::Io));
-    drop(KernelStore::open(&root).unwrap());
+    assert_eq!(refused, [Err(KernelError::Io); 3]);
+    for root in [&stands, &fresh] {
+        drop(KernelStore::open(root).unwrap());
+    }
 }
 
 /// The incarnation of the store below `root`, whose schema is this build's and whose journal is gone.
