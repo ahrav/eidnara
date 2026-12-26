@@ -716,3 +716,70 @@ async fn a_statement_whose_queue_row_is_gone_stays_replaceable() {
     );
     daemon.shutdown().await;
 }
+
+/// The late answer for the first message quotes the value alone and names the correction as the statement it
+/// replaces. The value shares no word with the correction, so the link is released and the proposal stays. Its
+/// sentence states the value that the correction corrected, so the proposal is stored by its own words: a build
+/// that judges the link on the cut and then widens the cut stores that sentence as the user's statement.
+#[tokio::test]
+async fn a_cut_that_named_the_correction_is_not_stored_as_the_sentence_it_corrects() {
+    if ran_in_a_child("a_cut_that_named_the_correction_is_not_stored_as_the_sentence_it_corrects") {
+        return;
+    }
+    const STATED: &str = "The staging port is 4321.";
+    const LATER: &str = "The staging port is 5000.";
+    let offer = |id: &str, text: &str| {
+        json!({"method": "memory.capture", "session_id": SESSION, "messages": [
+            {"id": id, "role": "user", "text": text},
+        ]})
+    };
+    let submit = |work: &Value, output: String| {
+        json!({"method": "memory.capture.submit", "session_id": SESSION,
+            "lease": work["lease"], "model": work["model"], "output": output})
+    };
+    let daemon = start().await;
+    daemon
+        .call(offer(
+            "typed-1",
+            &format!("{STATED} Nginx restarts nightly."),
+        ))
+        .await;
+    fail_the_next_call(&daemon).await;
+    daemon.call(offer("typed-2", LATER)).await;
+    kernel::test_clock::step(-HOUR_MS);
+    let work = next(&daemon).await;
+    assert_eq!(work["state"], "work", "{work}");
+    let output = whole_answer(&work).as_str().unwrap().to_owned();
+    let settled = daemon.call(submit(&work, output)).await;
+    assert_eq!(settled["state"], "processed", "{settled}");
+    assert_eq!(stored_of(&daemon, LATER).await, 1);
+
+    kernel::test_clock::step(HOUR_MS + PAST_THE_BACKOFF_MS);
+    let work = next(&daemon).await;
+    assert_eq!(work["state"], "work", "{work}");
+    let prompt: Value = serde_json::from_str(work["prompt"].as_str().unwrap()).unwrap();
+    let offered = &prompt["existing_memories"][0];
+    assert!(
+        offered["content"].as_str().unwrap().contains(LATER),
+        "{prompt}"
+    );
+    let answer = json!({"version": 1, "decisions": [{"message_id": prompt["messages"][0]["id"], "memories": [{
+        "category": "PROJECT_RULES",
+        "content": "The staging port was 4321.",
+        "quote": "4321",
+        "speaker": "user",
+        "replaces": offered["id"],
+    }]}]});
+    let settled = daemon.call(submit(&work, answer.to_string())).await;
+    assert_eq!(settled["state"], "processed", "{settled}");
+    let (old, later) = (
+        stored_of(&daemon, STATED).await,
+        stored_of(&daemon, LATER).await,
+    );
+    daemon.shutdown().await;
+    assert_eq!(
+        (old, later),
+        (0, 1),
+        "the sentence of the corrected value is stored {old} times beside the correction"
+    );
+}

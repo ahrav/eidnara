@@ -1425,14 +1425,37 @@ impl CaptureWork {
                     }
                 }
             }
-            let (read, mut proposed): (Vec<_>, Vec<_>) = memories.into_iter().partition(|memory| {
-                memory.stands_alone && memory.replaces.is_none() && memory.contests.is_empty()
-            });
-            let widened = if user_source && !super::cite::is_hashed_source_id(&job.message_id) {
+            let (mut read, mut proposed) = (Vec::new(), Vec::new());
+            let (mut read_as, mut proposed_as) = (Vec::new(), Vec::new());
+            for (memory, written) in memories.into_iter().zip(decision.proposed) {
+                if memory.stands_alone && memory.replaces.is_none() && memory.contests.is_empty() {
+                    read.push(memory);
+                    read_as.push(written);
+                } else {
+                    proposed.push(memory);
+                    proposed_as.push(written);
+                }
+            }
+            let widens = user_source && !super::cite::is_hashed_source_id(&job.message_id);
+            let mut widened = if widens {
                 widen_cut_quotations(prose, &mut proposed, &evidence)
             } else {
                 Vec::new()
             };
+            // The words dropped for a later statement stand in no quotation
+            // that capture made longer, and in no lead. A cut that a run had
+            // joined and that is left as proposed widens to its own sentence
+            // where the rule lets it.
+            if user_source {
+                let (text, rows) = (job.text.as_str(), plan.existing.as_slice());
+                let outdated = decision.outdated.as_slice();
+                super::leave_as_proposed(text, &mut proposed, &proposed_as, outdated, rows);
+                super::leave_as_proposed(text, &mut read, &read_as, outdated, rows);
+                if widens {
+                    widened.extend(widen_cut_quotations(prose, &mut proposed, &evidence));
+                    super::leave_as_proposed(text, &mut proposed, &proposed_as, outdated, rows);
+                }
+            }
             // The categories and quotations of the extractor's proposals. A
             // memory with one of them takes part in the placing of failure
             // lines, as it does with the readings off; a change that no
@@ -1532,7 +1555,7 @@ impl CaptureWork {
             let kept_for_contests = settle_links(&mut memories);
             accepted.push((index, job.clone()));
             settled.push((memories, kept_for_contests));
-            reads.push((read, extracted));
+            reads.push((read, extracted, decision.outdated));
         }
         for (targets, contests) in gave_way.iter_mut().zip(settle_batch_contests(&mut settled)) {
             targets.extend(contests);
@@ -1627,8 +1650,10 @@ impl CaptureWork {
                 &waiting, &gave_way, &repeats, &claims, &restores, &committed,
             );
             let at = waiting.remove(next);
-            let ((((index, mut job), (batch, flags)), (read, extracted)), (own, gave_way)) =
-                sources[at].take().expect("each source freezes once");
+            let (
+                (((index, mut job), (batch, flags)), (read, extracted, outdated)),
+                (own, gave_way),
+            ) = sources[at].take().expect("each source freezes once");
             let mut standing = committed.clone();
             for &by in &waiting {
                 let stands =
@@ -1717,7 +1742,7 @@ impl CaptureWork {
                 .filter(|memory| competes(memory))
                 .cloned()
                 .collect();
-            failure_evidence::attach(&job.text, &mut lined);
+            failure_evidence::attach(&job.text, &mut lined, &outdated);
             let mut lined = lined.into_iter();
             let mut memories: Vec<CapturedMemory> = quoted
                 .iter()

@@ -79,8 +79,12 @@ struct Quote {
 /// only within `MAX_CAPTURE_MEMORY_BYTES`. A source without failure lines, or
 /// whose failure lines no quotation frames or holds, leaves every memory
 /// unchanged. A quotation that occurs more than once receives nothing, since
-/// any copy could be the one meant. Returns whether any memory gained a line.
-pub(super) fn attach(source: &str, memories: &mut [CapturedMemory]) -> bool {
+/// any copy could be the one meant. A line that holds words of a proposal
+/// dropped for a later statement (`outdated`, its quotations) joins no memory,
+/// and neither do the lines behind it in its entry. Returns whether any memory
+/// gained a line.
+pub(super) fn attach(source: &str, memories: &mut [CapturedMemory], outdated: &[String]) -> bool {
+    let dropped = crate::memory_capture::dropped_places(source, outdated);
     let lines = lines(source);
     let failures = failure_evidence(&lines);
     if failures.is_empty() {
@@ -127,6 +131,11 @@ pub(super) fn attach(source: &str, memories: &mut [CapturedMemory]) -> bool {
             continue;
         };
         for line in evidence.lines {
+            // The line is a slice of the source, so its address gives its place.
+            let at = line.as_ptr().addr() - source.as_ptr().addr();
+            if crate::memory_capture::holds_dropped_words(source, &dropped, at, at + line.len()) {
+                break;
+            }
             if memories[target].content.contains(line) {
                 continue;
             }
@@ -469,7 +478,7 @@ mod tests {
     }
 
     fn contents(source: &str, memories: &mut [CapturedMemory]) -> Vec<String> {
-        attach(source, memories);
+        attach(source, memories, &[]);
         memories
             .iter()
             .map(|memory| memory.content.clone())
@@ -486,7 +495,7 @@ mod tests {
             .iter()
             .map(|quote| format!("User stated: {quote}"))
             .collect();
-        assert!(!attach(source, &mut memories), "{source:?}");
+        assert!(!attach(source, &mut memories, &[]), "{source:?}");
         let stored: Vec<_> = memories
             .iter()
             .map(|memory| memory.content.as_str())
@@ -776,7 +785,7 @@ mod tests {
         assert_eq!(mark, TRUNCATION_MARK);
         probe = format!("{probe}\n{text}{mark}");
         memories[1].content = probe;
-        assert!(!attach(&source, &mut memories));
+        assert!(!attach(&source, &mut memories, &[]));
         assert_eq!(memories[0].content, "User stated: Job 12 fails:");
     }
 
@@ -822,7 +831,11 @@ mod tests {
                 memory("User stated", "Build 5 fails:"),
                 memory("User stated", "ok"),
             ];
-            assert_eq!(attach(&source, &mut memories), attaches, "{copies} copies");
+            assert_eq!(
+                attach(&source, &mut memories, &[]),
+                attaches,
+                "{copies} copies"
+            );
         }
     }
 
@@ -1075,7 +1088,7 @@ mod tests {
     fn the_failure_lines_of_a_secret_report_attach_before_the_store_scan() {
         let source = "The release job for PR 812 fails:\n```\nERROR: required secret is empty: NPM_TOKEN=\nError: Process completed with exit code 1.\n```";
         let mut memories = [memory("User stated", "The release job for PR 812 fails:")];
-        assert!(attach(source, &mut memories));
+        assert!(attach(source, &mut memories, &[]));
         assert!(memories[0].content.contains("NPM_TOKEN="));
     }
 
@@ -1100,7 +1113,7 @@ mod tests {
     fn a_quotation_ending_in_its_newline_still_frames_the_block() {
         let source = "Deploy 8 failed:\nERROR migrate: relation exists";
         let mut memories = [memory("User stated", "Deploy 8 failed:\n")];
-        assert!(attach(source, &mut memories));
+        assert!(attach(source, &mut memories, &[]));
         assert_eq!(
             memories[0].content,
             "User stated: Deploy 8 failed:\n\nERROR migrate: relation exists"
@@ -1108,9 +1121,28 @@ mod tests {
         let mut unchanged = [memory("User stated", "Deploy 8 failed.")];
         assert!(!attach(
             "Deploy 8 failed.\nERROR migrate: relation exists",
-            &mut unchanged
+            &mut unchanged,
+            &[]
         ));
         assert_eq!(unchanged[0].content, "User stated: Deploy 8 failed.");
+    }
+
+    /// The quotation holds the failure word and takes the whole line. Where that
+    /// line holds words of a proposal dropped for a later statement, the memory
+    /// keeps its quotation alone.
+    #[test]
+    fn a_line_with_the_words_of_a_dropped_proposal_joins_no_memory() {
+        let source = "error: the staging port is 4321\nNginx restarts nightly.";
+        let mut memories = [memory("User stated", "error")];
+        assert!(attach(source, &mut memories, &[]));
+        assert_eq!(
+            memories[0].content,
+            "User stated: error\nerror: the staging port is 4321"
+        );
+        let mut memories = [memory("User stated", "error")];
+        let dropped = ["the staging port is 4321".to_owned()];
+        assert!(!attach(source, &mut memories, &dropped));
+        assert_eq!(memories[0].content, "User stated: error");
     }
 
     #[test]

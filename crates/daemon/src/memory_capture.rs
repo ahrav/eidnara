@@ -646,6 +646,22 @@ pub struct CapturedMessage {
     /// The further targets the release of unsupported targets dropped for an
     /// earlier source's claim, each after the replacement it was named beside.
     pub given_way: Vec<(String, String)>,
+    /// For each memory, by index, what its proposal held before a run joined
+    /// it ([`leave_as_proposed`]).
+    pub proposed: Vec<AsProposed>,
+    /// The quotations, as proposed, of the proposals dropped for a later
+    /// statement (`replaces_later_statement`).
+    pub outdated: Vec<String>,
+}
+
+/// A memory as its proposal stood before capture made its quotation longer.
+#[derive(Clone)]
+pub struct AsProposed {
+    /// The proposal before a run joined it.
+    memory: CapturedMemory,
+    /// The place, in the batch's rows, of the later statement the proposal
+    /// named under `replaces`, a link the release dropped.
+    later: Option<usize>,
 }
 
 /// The fixed extraction role has no tools. A primary model's willingness to
@@ -1002,6 +1018,7 @@ fn parse_capture_batch(
             let evidence = proposed..decision.memories.len();
             // Sentences quoted one by one are joined before any link is
             // judged, so each link is judged for the statement that is stored.
+            let mut as_written: Vec<CapturedMemory> = decision.memories[..proposed].to_vec();
             let runs = if reads {
                 join_sentence_runs(message, &mut decision.memories, existing)
             } else {
@@ -1020,6 +1037,8 @@ fn parse_capture_batch(
             }
             keep_grounded_leads(&message.text, &mut decision.memories);
             let mut evidence: Vec<CapturedMemory> = decision.memories.drain(evidence).collect();
+            // A statement a reading named joins behind the runs, as it stands here.
+            as_written.extend(decision.memories[proposed..].iter().cloned());
             // Links are dropped before any is checked, so a quotation without
             // standing claims no target.
             if message.role == CaptureRole::User {
@@ -1036,6 +1055,14 @@ fn parse_capture_batch(
                 .memories
                 .iter()
                 .map(|memory| replaces_later_statement(memory, &memory.quote, message, existing))
+                .collect();
+            let later_named: Vec<Option<usize>> = (decision.memories.iter())
+                .map(|memory| {
+                    let target = memory.replaces.as_ref()?;
+                    (existing.iter()).position(|previous| {
+                        previous.id == *target && previous.is_later_statement_for(message)
+                    })
+                })
                 .collect();
             let mut given_way = Vec::new();
             let released = release_unsupported_targets(
@@ -1067,8 +1094,19 @@ fn parse_capture_batch(
             validate_capture_memories(&decision.memories, message, existing, &mut staged)?;
             replaced = staged;
             let mut outdated = outdated.into_iter();
-            let (dropped, kept): (Vec<_>, Vec<_>) = (decision.memories.into_iter())
-                .partition(|_| outdated.next().unwrap_or(false));
+            let (mut dropped, mut kept) = (Vec::new(), Vec::new());
+            let (mut proposed_as, mut outdated_words) = (Vec::new(), Vec::new());
+            for ((memory, written), later) in
+                (decision.memories.into_iter().zip(as_written)).zip(later_named)
+            {
+                if outdated.next().unwrap_or(false) {
+                    outdated_words.push(written.quote);
+                    dropped.push(memory);
+                } else {
+                    kept.push(memory);
+                    proposed_as.push(AsProposed { memory: written, later });
+                }
+            }
             decision.memories = kept;
             // No cut quotation widens to a sentence that holds dropped words.
             evidence.extend(dropped.into_iter().map(|memory| CapturedMemory {
@@ -1080,6 +1118,8 @@ fn parse_capture_batch(
                 memories: decision.memories,
                 evidence,
                 given_way,
+                proposed: proposed_as,
+                outdated: outdated_words,
             })
         })
         .collect())
@@ -1406,6 +1446,97 @@ fn widened_beside<'t>(
             (!shared && !relayed.within(statement)).then_some(statement)
         })
         .collect()
+}
+
+/// The rule of the words dropped for a later statement, judged once behind
+/// the last place where capture makes a quotation longer: the run a
+/// quotation joins ([`join_sentence_runs`]), the sentence a cut quotation
+/// widens to ([`widened_with_evidence`]) and the lead a reading's statement
+/// keeps ([`keep_grounded_leads`]). The failure lines a memory gains are
+/// held to the same words where they join it (`native::failure_evidence`).
+///
+/// `memories` are memories of one source whose text is `text`, each beside
+/// what its proposal held (`proposed`), and `outdated` holds the quotations
+/// of that source's proposals dropped for a later statement. A memory whose
+/// quotation was made longer is left as proposed, with the category and the
+/// copy its proposal named and the links that still share a word with its
+/// own quotation, where the longer text holds a letter or digit of dropped
+/// words, or where its proposal named a later statement under `replaces` and
+/// the longer text states that statement's fact in its category. A proposal
+/// that quotes dropped words itself is stored by its own words. A lead that
+/// holds dropped words is not kept.
+fn leave_as_proposed(
+    text: &str,
+    memories: &mut [CapturedMemory],
+    proposed: &[AsProposed],
+    outdated: &[String],
+    existing: &[ExistingCaptureMemory],
+) {
+    let dropped = dropped_places(text, outdated);
+    let holds = |from: usize, to: usize| holds_dropped_words(text, &dropped, from, to);
+    for (memory, written) in memories.iter_mut().zip(proposed) {
+        if let Some(lead) = memory.lead.as_deref().map(str::trim) {
+            let mut quoted = false;
+            each_occurrence(text, lead, |at| {
+                quoted = holds(at, at + lead.len());
+                !quoted
+            });
+            if quoted {
+                memory.lead = None;
+            }
+        }
+        if memory.quote.trim() == written.memory.quote.trim() {
+            continue;
+        }
+        let mut over = false;
+        each_occurrence(text, &memory.quote, |at| {
+            over = holds(at, at + memory.quote.len());
+            !over
+        });
+        let corrects = (written.later.and_then(|index| existing.get(index))).is_some_and(|later| {
+            later.category == memory.category && same_fact(&memory.quote, later)
+        });
+        if !(over || corrects) {
+            continue;
+        }
+        let own = &written.memory;
+        memory.quote.clone_from(&own.quote);
+        memory.category.clone_from(&own.category);
+        if memory.duplicate_of != own.duplicate_of {
+            memory.duplicate_of = None;
+        }
+        let stands = |target: &String| {
+            (existing.iter())
+                .any(|previous| previous.id == *target && same_fact(&own.quote, previous))
+        };
+        if memory.replaces.take_if(|target| !stands(target)).is_some() {
+            memory.also_replaces.clear();
+        }
+        memory.contests.retain(|target| stands(target));
+    }
+}
+
+/// The places in `text` of the quotations of proposals dropped for a later
+/// statement, each occurrence of each.
+fn dropped_places(text: &str, outdated: &[String]) -> Vec<(usize, usize)> {
+    let mut dropped = Vec::new();
+    for quote in outdated {
+        let words = quote.trim();
+        each_occurrence(text, words, |at| {
+            dropped.push((at, at + words.len()));
+            true
+        });
+    }
+    dropped
+}
+
+/// Whether `text[from..to]` holds a letter or digit of dropped words
+/// ([`dropped_places`]).
+fn holds_dropped_words(text: &str, dropped: &[(usize, usize)], from: usize, to: usize) -> bool {
+    dropped.iter().any(|&(start, end)| {
+        let (first, last) = (from.max(start), to.min(end));
+        first < last && text[first..last].contains(char::is_alphanumeric)
+    })
 }
 
 /// Whether widening leaves a proposal's quotation as it is: one that names
@@ -13806,11 +13937,11 @@ mod tests {
         }
     }
 
-    /// What happens today: two sentences join over dropped words in each case,
+    /// What the parse does: two sentences join over dropped words in each case,
     /// since a join asks for the whole of a dropped quotation, judges it on the
-    /// joined text, and sees no change that a change reading named. A ticket of its
-    /// own is to refuse all three by one check behind the last place where capture
-    /// makes a quotation longer.
+    /// joined text, and sees no change that a change reading named. The check
+    /// behind the last place where capture makes a quotation longer
+    /// ([`leave_as_proposed`]) then leaves each of them as proposed.
     #[test]
     fn three_joins_still_store_the_words_of_a_proposal_dropped_for_a_later_statement() {
         let port = "The staging port is 5000.";
@@ -13868,6 +13999,10 @@ mod tests {
                 .collect();
             let joined = if text.starts_with(run) { run } else { text };
             assert_eq!(stored, [joined, joined], "{text}");
+            let mut memories = source.memories.clone();
+            leave_as_proposed(text, &mut memories, &source.proposed, &source.outdated, &[]);
+            let stored: Vec<_> = memories.iter().map(|memory| &*memory.quote).collect();
+            assert_eq!(stored, others, "{text}");
         }
     }
 
