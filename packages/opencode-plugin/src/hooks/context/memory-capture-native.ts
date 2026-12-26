@@ -207,13 +207,14 @@ const ACCOUNT_FAULTS: ReadonlySet<unknown> = new Set(["insufficient_quota", "usa
 /**
  * Whether an error that OpenCode recorded on the answer says nothing about the model's output, so that it must not
  * spend the daemon's model-failure allowance. A `ProviderAuthError` always does. An `APIError` does where it has a
- * status, is marked retryable or names one of `ACCOUNT_FAULTS` in its body.
+ * status, is marked retryable or names one of `ACCOUNT_FAULTS` in its body. A 400 or 413 whose text or body names the
+ * window is the model's all the same: OpenCode's own list of such texts lacks some.
  *
  * A `ContextOverflowError` keeps no status. It is the model's, since `model_failed` is the word by which the daemon
- * can make a later extraction smaller. OpenCode gives the name for a window's text, for a 413 and for words that count
- * tokens, by which a throttle and a used-up quota are told as well. Such words are the provider's, unless the text or
- * the body names the window. No code of a fault is read there: `rate_limit_exceeded` also stands on one request that is
- * larger than a quota.
+ * can make a later extraction smaller. OpenCode gives the name for a window's text or code, for a 413, for a 400 with
+ * no body and for words that count tokens, by which a throttle and a used-up quota are told as well. Such words are the
+ * provider's, unless the text or the body names the window. No code of a fault is read there: `rate_limit_exceeded`
+ * also stands on one request that is larger than a quota.
  *
  * An error of any other name is the model's.
  */
@@ -226,10 +227,11 @@ function isProviderUnavailable(error: unknown): boolean {
     if (failure.name === "ProviderAuthError") return true;
     const text = String(failure.data?.message);
     const body = String(failure.data?.responseBody);
-    if (failure.name === "ContextOverflowError")
-        return countsTokens(text) && !namesWindow(text) && !namesWindow(body);
+    const isWindow = namesWindow(text) || namesWindow(body);
+    if (failure.name === "ContextOverflowError") return countsTokens(text) && !isWindow;
     if (failure.name !== "APIError") return false;
     const status = failure.data?.statusCode;
+    if (isWindow && (status === 400 || status === 413)) return false;
     return failure.data?.isRetryable === true || typeof status === "number" || isAccountFault(body);
 }
 

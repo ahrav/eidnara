@@ -462,6 +462,31 @@ describe("OpenCode native memory capture executor", () => {
         expect(h.calls).toContain("prompt native-child-1");
     });
 
+    // OpenCode's own list lacks these windows' texts, so it keeps the status of such a refusal. With a 400 they are the
+    // model's, as is a 413.
+    it.each([
+        ["z.ai", "Bad Request", { error: { code: "1261", message: "Prompt exceeds max length" } }],
+        ["LiteLLM", "Context Window exceeded for given call", undefined],
+        ["DashScope", "Range of input length should be [1, 30720]", undefined],
+    ])("judges a window's text of %s by its status", async (_name, message, body) => {
+        for (const [statusCode, code] of [
+            [400, "model_failed"],
+            [413, "model_failed"],
+            [429, "provider_unavailable"],
+            [500, "provider_unavailable"],
+        ] as const) {
+            const data = { message, statusCode, responseBody: JSON.stringify(body) };
+            const h = harness({ error: { name: "APIError", data } });
+            lastClient = h.client;
+            const executor = openCodeMemoryCaptureExecutor(h.client as never, PLUGIN);
+            const ended = await executor(work, new AbortController().signal).catch(
+                (error) => (error as { code?: string }).code,
+            );
+            expect([statusCode, ended]).toEqual([statusCode, code]);
+            expect(h.calls).toContain("prompt native-child-1");
+        }
+    });
+
     it.each([
         ["no result", undefined, "model_failed"],
         ["another model's answer", answerOf({ modelID: "other" }), "model_failed"],
