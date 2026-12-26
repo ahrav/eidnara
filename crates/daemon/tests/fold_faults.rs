@@ -2558,3 +2558,58 @@ async fn the_daemon_is_stopped_while_the_model_child_answers() {
         "a run whose model child answered {late} s into it, under a stop of the daemon from {at:?} for {stop:?}: ended={ended} published={published} model calls={calls} failure={failure}"
     );
 }
+
+/// The daemon's process is stopped while a run begins: for each delay of
+/// `FOLD_FAULTS_BEGIN_DELAYS_MS`, a daemon of its own is stopped that many milliseconds behind the
+/// answer of the pass that fired the run, for `FOLD_FAULTS_BEGIN_STOP` (6) seconds, past the five
+/// seconds the host gives its look at the harness ahead of a send. The model child answers at
+/// once. The record tells how each run stands once the daemon runs again: the model's calls, and
+/// the failure where the run has one.
+///
+/// Written by the outside seat h142 (`outside-attack-faults`) at `472741789`.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "eight seconds a delay, and a rest of a minute behind each run that failed"]
+async fn the_daemon_is_stopped_while_a_run_begins() {
+    let (test, started) = ("stopped-begin", Instant::now());
+    let stop = Duration::from_secs(env_count("FOLD_FAULTS_BEGIN_STOP", 6) as u64);
+    let delays = std::env::var("FOLD_FAULTS_BEGIN_DELAYS_MS")
+        .unwrap_or_else(|_| "0,1,2,3,5,8,12,20,35".to_owned());
+    let mut failed = Vec::new();
+    for delay in delays
+        .split(',')
+        .filter_map(|delay| delay.trim().parse::<u64>().ok())
+    {
+        let root = Root::new();
+        let fixture = root.start();
+        let mut seat = Seat::open(&fixture).await;
+        let rows = session_rows(40);
+        let response = seat.pass(&rows, 70).await;
+        tokio::time::sleep(Duration::from_millis(delay)).await;
+        signal_daemon(&fixture, "-STOP");
+        let calls_at_stop = root.calls().len();
+        tokio::time::sleep(stop).await;
+        signal_daemon(&fixture, "-CONT");
+        let ended = seat.run_ended(Duration::from_secs(40)).await;
+        let status = seat.status().await;
+        let failure = status["history_summarizer"]["last_failure"].clone();
+        record(
+            test,
+            started,
+            &format!(
+                "stopped {delay} ms behind the pass (fired={}) for {stop:?}: model calls at the stop {calls_at_stop}; behind it: run ended={ended} model_calls={} state={}",
+                response["history_summarizer"]["fired"],
+                root.calls().len(),
+                summarizer(&status)
+            ),
+        );
+        if !failure.is_null() || !ended {
+            failed.push(format!("{delay} ms: ended={ended} failure={failure}"));
+        }
+        seat.close().await;
+        fixture.shutdown();
+    }
+    assert!(
+        failed.is_empty(),
+        "runs that began under a stop of {stop:?} and whose model child answers at once failed: {failed:#?}"
+    );
+}

@@ -1408,3 +1408,87 @@ async fn a_stop_of_the_daemon_inside_its_shutdown() {
         "a statement is not stored once: {wrong:?}"
     );
 }
+
+/// One typed statement on the default configuration. The first `given_back` dispatches of its
+/// extraction are given back as `provider_unavailable`, as under an outage of the provider or a
+/// credential that it refuses; the next dispatch is given back as `model_failed`, once; every
+/// later one is answered whole. Returns the steps, the queue at the end, the answer of
+/// `memory.capture.status`, and how many stored memories hold the statement.
+async fn outage_run(given_back: u64) -> (Vec<String>, Vec<String>, String, usize) {
+    let root = tempfile::tempdir().expect("fixture state root");
+    let harness = Harness::start(root.path(), "provider-outage").await;
+    harness.offer(0, 1).await;
+    let began = Instant::now();
+    let mut steps = Vec::new();
+    let (mut returned, mut failed) = (0, false);
+    while began.elapsed() < Duration::from_secs(900) {
+        let work = harness.next().await.expect("the next is answered");
+        if work_kind(&work) != "extraction" {
+            if work["state"] == "ready" {
+                steps.push(format!("{}s ready", began.elapsed().as_secs()));
+                break;
+            }
+            tokio::time::sleep(Duration::from_secs(1)).await;
+            continue;
+        }
+        let (body, how) = if returned < given_back || !failed {
+            let code = if returned < given_back {
+                returned += 1;
+                "provider_unavailable"
+            } else {
+                failed = true;
+                "model_failed"
+            };
+            let mut body = harness.body("memory.capture.submit");
+            body["lease"] = work["lease"].clone();
+            body["error"] = json!(code);
+            (body, format!("given back as {code}"))
+        } else {
+            (
+                harness.submit_body(&work, whole_answer(&work)),
+                "answered".to_owned(),
+            )
+        };
+        let told = match harness.call(body).await {
+            Ok(told) => told["state"].as_str().unwrap_or("none").to_owned(),
+            Err(code) => code,
+        };
+        steps.push(format!(
+            "{}s extraction {how}: {told}",
+            began.elapsed().as_secs()
+        ));
+    }
+    let status = harness
+        .call(harness.body("memory.capture.status"))
+        .await
+        .map_or_else(|code| code, |status| status.to_string());
+    let stored = harness.stored(1).await[0];
+    (steps, queue(root.path()), status, stored)
+}
+
+/// The comparison: with no outage, one `model_failed` costs the statement one more dispatch, and
+/// it is stored once.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_statement_whose_model_failed_once_is_stored() {
+    let (steps, queue, status, stored) = outage_run(0).await;
+    println!(
+        "STOPWAIT outage, no dispatch given back: steps {steps:?}; queue at the end {queue:?}; status {status}; stored {stored}"
+    );
+    assert_eq!(stored, 1, "{steps:?}");
+}
+
+/// Eight dispatches are given back as `provider_unavailable` first, which the wire protocol says
+/// "do not consume that allowance" of failures. The model then fails once and answers from then
+/// on. The statement is stored once, as in the comparison.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore = "five minutes: the delays between nine dispatches double from one second to 128"]
+async fn a_statement_behind_a_provider_outage_survives_one_failure_of_its_model() {
+    let (steps, queue, status, stored) = outage_run(env_count("H142_OUTAGE_DISPATCHES", 8)).await;
+    println!(
+        "STOPWAIT outage, eight dispatches given back as provider_unavailable: steps {steps:?}; queue at the end {queue:?}; status {status}; stored {stored}"
+    );
+    assert_eq!(
+        stored, 1,
+        "the statement is stored once behind the outage: {steps:?}"
+    );
+}
