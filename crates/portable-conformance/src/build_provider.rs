@@ -690,8 +690,12 @@ impl Provider for BuildProvider {
                 self.puts += 1;
                 let put =
                     json!({"put": {"name": format!("put-{}", self.puts), "memory": text(memory)}});
+                // A revision is a value of the build, so a put's print is held to an object id under which the
+                // provider holds no memory yet.
+                let head = self.seeded(workspace, put)?;
+                let fresh = !self.store.memories.contains_key(&head.object_id);
                 let kept = Kept {
-                    head: receipt(self.seeded(workspace, put)?, |head| head.revision == 1)?,
+                    head: receipt(head, |_| fresh)?,
                     workspace: workspace.clone(),
                     memory: memory.clone(),
                 };
@@ -710,7 +714,7 @@ impl Provider for BuildProvider {
                     json!({"correct": {"predecessor": kept.head, "memory": text(&kept.memory)}});
                 let head = self.seeded(&kept.workspace, correct)?;
                 kept.head = receipt(head, |head| {
-                    head.revision == kept.head.revision + 1 && head.object_id != kept.head.object_id
+                    head.revision != kept.head.revision && head.object_id != kept.head.object_id
                 })?;
                 (key.clone(), kept)
             }

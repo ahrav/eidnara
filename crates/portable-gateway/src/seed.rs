@@ -242,7 +242,8 @@ async fn stored_revision(route: &Route, predecessor: &Written) -> Result<u64, Se
         let (Failure::NoEffect(code) | Failure::Unknown(code)) = failure;
         SeedError::Rejected(worded(&code))
     };
-    let not_found = || SeedError::Rejected("conflict: not_found".to_owned());
+    // The daemon's own words for a correct or a retire of a memory that is not the route's head.
+    let not_found = || SeedError::Rejected("invalid: not_found".to_owned());
     let id = predecessor.object_id.as_str();
     let page = route.read_one(id).await.map_err(unread)?;
     if let Some(row) = served(page, id) {
