@@ -435,6 +435,12 @@ export async function runDaemonCommand(
         const loss =
             result.ok && !kept ? restartLoss(replaced?.network, dependencies.env) : undefined;
         if (loss) lines.push(loss);
+        if (result.ok && replaced?.reason === "incompatible_daemon") {
+            lines.push(
+                "The daemon that ran before was of another Eidnara build, so its Bedrock address and network settings " +
+                    "were not read. The daemon has this terminal's now.",
+            );
+        }
         rendered = parsed.json ? JSON.stringify(redacted) : lines.join("\n");
         ok = redacted.ok;
     } catch {

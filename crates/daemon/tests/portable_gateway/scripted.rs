@@ -3130,7 +3130,6 @@ async fn serve_judges_expiry_at_the_wall_time_each_line_was_read() {
     assert_eq!(fixture.calls().len(), 4);
 }
 
-/// A line of `request` as a client writes it, which arrived at `at` on the gateway's clock.
 /// A read by id that the daemon does not take is a request for a page as a scan's is.
 #[tokio::test]
 async fn a_read_the_daemon_does_not_take_names_another_build() {
@@ -3154,6 +3153,7 @@ async fn a_read_the_daemon_does_not_take_names_another_build() {
     assert_eq!(events, ["answered", "another_build", "input_ended"]);
 }
 
+/// A line of `request` as a client writes it, which arrived at `at` on the gateway's clock.
 fn arrival(request: Request, at: Instant) -> std::io::Result<Arrival> {
     Ok(Arrival {
         line: Some(serde_json::to_vec(&request).unwrap()),

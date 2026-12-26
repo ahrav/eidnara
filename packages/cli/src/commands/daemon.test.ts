@@ -749,6 +749,18 @@ describe("daemon command contract", () => {
         }
     });
 
+    test("a restart in the place of another build's daemon says that its settings were not read", async () => {
+        for (const reason of ["incompatible_daemon", "healthy"] as const) {
+            const h = harness((command) =>
+                result(command, command === "status" ? { ok: reason === "healthy", reason } : {}),
+            );
+            expect(await runDaemonCommand(["restart"], h.dependencies)).toBe(0);
+            expect(h.calls).toEqual(["status", "restart"]);
+            const told = h.stdout.pop()?.includes("settings were not read");
+            expect(told).toBe(reason === "incompatible_daemon");
+        }
+    });
+
     test("the production storage reader runs one observational doctor for the CLI", async () => {
         const doctor = mock(async () =>
             result("doctor", {

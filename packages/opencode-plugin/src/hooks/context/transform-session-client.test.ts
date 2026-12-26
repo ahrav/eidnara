@@ -2180,6 +2180,18 @@ describe("a request that the daemon does not answer", () => {
             expect(await goesOut()).toEqual(again);
         });
 
+        it("says nothing more of a session whose stored state the daemon does not know", async () => {
+            const { goesOut, host, passes, send } = await known();
+            for (let request = 0; request < 2; request += 1) {
+                host.values.push({ id: `u${request}`, text: "go on" });
+                passes.push(() => {
+                    throw new HostCallError("terminal", "refused", "session_state_unsupported");
+                });
+                expect(await send()).toEqual({ ...bare, sessionStateUnsupported: true });
+            }
+            expect(await goesOut()).toEqual(bare);
+        });
+
         it("says nothing where no summary is missing", async () => {
             // The daemon has named no summary of this session yet.
             const host = longHost(9);

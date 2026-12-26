@@ -1740,6 +1740,7 @@ mod tests {
             let response: serde_json::Value = serde_json::from_slice(&host_status_response_json(
                 &report,
                 serde_json::json!({"state": "healthy"}),
+                None,
             ))
             .expect("status JSON");
             response["metrics"]["components"]["model_execution"]["metrics"].clone()
@@ -1770,6 +1771,7 @@ mod tests {
             let response: serde_json::Value = serde_json::from_slice(&host_status_response_json(
                 &report,
                 serde_json::json!({"state": "healthy"}),
+                None,
             ))
             .expect("status JSON");
             response["metrics"]["components"]["model_execution"]["metrics"].clone()
