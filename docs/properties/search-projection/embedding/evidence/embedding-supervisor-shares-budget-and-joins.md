@@ -23,7 +23,8 @@ slice or shared LocalEmbeddings EvalBudget bridge exists at the pinned revision.
   retrieval cannot simply call that installer from another crate.
 - `crates/host-runtime/src/handler.rs:526-544` exposes request cancellation.
 - `crates/host-runtime/src/local_embeddings/mod.rs#spawn_query_worker` retains a
-  query permit and text charge in the tracked worker through its joined native call.
+  query permit, and a wire query's text charge, in the tracked worker through its
+  joined native call.
 - `crates/host-runtime/src/local_embeddings/mod.rs:1764-1778` joins tracked work
   and the synchronous CPU holder at stop.
 
@@ -94,9 +95,11 @@ of its request budget and submits no scan unit before that wait ends
 (`crates/daemon/src/query_route.rs#handle_retrieval_query`).
 `LocalEmbeddingsComponent::embed_query` ends its wait at the request deadline and
 leaves the queue (`crates/host-runtime/src/local_embeddings/mod.rs#embed_query`); a
-started native call keeps its grant, admission permit, and input charge in the
-tracked worker until it returns
-(`crates/host-runtime/src/local_embeddings/mod.rs#spawn_query_worker`). Shutdown
+started native call keeps its grant and its admission permit, which budgets the
+worker's copy of the text, in the tracked worker until it returns
+(`crates/host-runtime/src/local_embeddings/mod.rs#spawn_query_worker`). Only a
+query from the wire also hands the worker a text charge
+(`crates/host-runtime/src/local_embeddings/mod.rs#handle_query`). Shutdown
 closes the scheduler, drains the tracker, then waits for the slot to go idle
 before it writes the terminal lane state
 (`crates/host-runtime/src/local_embeddings/mod.rs:1770-1776`). Tests:
