@@ -2592,3 +2592,114 @@ async fn calls_that_begin_while_others_end_on_the_daemons_one_connection_are_ans
         "calls on the daemon's one connection ended in more than one way though each model answered at once: {ends:#?}"
     );
 }
+
+/// A classify task whose caller leaves beside another classify task on the daemon's one
+/// connection (746a0ff96: "a fault of the connection ends each run that is on it", and a run
+/// that ends "in the middle of its own close" leaves none of its routes to the others). Task A's
+/// model is held and its caller waits; task B's model is held and its caller cancels one second
+/// in, which drops B's handler in its wait. Then A's model answers. The fixture's answer is no
+/// classify document, so a whole A ends as `failed` with the message of a document that was
+/// read and refused; an A that B's drop took with it ends another way. The test prints both
+/// receipts over `H135_BESIDE_ROUNDS` (6) rounds.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_dropped_classify_task_leaves_its_neighbour_on_the_connection_its_answer() {
+    use host_runtime::RequestOptions;
+    use tokio_util::sync::CancellationToken;
+    let root = tempfile::tempdir().expect("fixture state root");
+    let fixture = FixtureProcess::start_folding_at(root.path().to_path_buf());
+    let client = std::sync::Arc::new(fixture.client().await);
+    let session = "classify-beside";
+    let route = fixture
+        .open_route(&client, "context", TargetKind::ToolProvider, session)
+        .await;
+    wait_for_store(&client, route, session).await;
+    let memories = seed_memories(&fixture, &client, route, session, 2).await;
+    let generation = module_authority(&client, route, session).await;
+    let rounds = env_count("H135_BESIDE_ROUNDS", 6) as u64;
+    let mut ends: std::collections::BTreeMap<String, usize> = Default::default();
+    for round in 0..rounds {
+        let held = fixture.counters(120_000 + round * 10)["blocked"]
+            .as_u64()
+            .unwrap_or(0);
+        let send = |name: &str, cancel: CancellationToken| {
+            let client = std::sync::Arc::clone(&client);
+            let command = serde_json::to_vec(&json!({
+                "method": "memory_classifier.run_task",
+                "session_id": session,
+                "task": "classify",
+                "command_id": format!("beside-{name}-{round}"),
+                "authority_generation": generation,
+                "payload": {"object_ids": memories, "model_chain": ["test/first"], "timeout_ms": 20_000},
+            }))
+            .expect("request serializes");
+            tokio::spawn(async move {
+                client
+                    .request(
+                        route,
+                        command,
+                        RequestOptions {
+                            timeout: Duration::from_secs(40),
+                            cancellation: Some(cancel),
+                            ..RequestOptions::default()
+                        },
+                    )
+                    .await
+                    .map(|response| String::from_utf8_lossy(&response.body).into_owned())
+                    .map_err(|error| error.code().to_owned())
+            })
+        };
+        let wait_held = |count: u64, id: u64| {
+            let fixture = &fixture;
+            async move {
+                let began = Instant::now();
+                while fixture.counters(id)["blocked"].as_u64().unwrap_or(0) != held + count {
+                    assert!(
+                        began.elapsed() < Duration::from_secs(20),
+                        "a task's call did not reach the backend"
+                    );
+                    tokio::time::sleep(Duration::from_millis(10)).await;
+                }
+            }
+        };
+        assert_eq!(
+            fixture.control(120_001 + round * 10, "block-next-call")["ok"],
+            true
+        );
+        let a = send("a", CancellationToken::new());
+        wait_held(1, 120_002 + round * 10).await;
+        assert_eq!(
+            fixture.control(120_003 + round * 10, "block-next-call")["ok"],
+            true
+        );
+        let leaves = CancellationToken::new();
+        let b = send("b", leaves.clone());
+        wait_held(2, 120_004 + round * 10).await;
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        leaves.cancel();
+        let b = b.await.expect("task B's request ends");
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        // Task A's model answers; the fixture hands the release to the oldest held call.
+        let released = fixture.control(120_005 + round * 10, "release-blocked-call");
+        let a = a.await.expect("task A's request ends");
+        let receipt = store_rows(
+            root.path(),
+            &format!("SELECT state || ' ' || COALESCE(terminal_kind,'(none)') || ' ' || COALESCE(result_json,'(none)') FROM memory_classifier_receipts WHERE command_id = 'beside-a-{round}'"),
+        )
+        .join(";");
+        println!(
+            "BESIDE round {round}: B's caller is told {b:?}; A's caller is told {a:?} (release accepted: {}); A's receipt: {receipt}",
+            released["result"]["accepted"]
+        );
+        *ends.entry(receipt).or_default() += 1;
+        // B's held call stays at the backend (the fault of the classify finding); free it for the next round.
+        fixture.control(120_006 + round * 10, "release-blocked-call");
+    }
+    drop(client);
+    fixture.shutdown();
+    println!("BESIDE task A's receipts over {rounds} rounds: {ends:#?}");
+    assert!(
+        ends.keys()
+            .all(|receipt| receipt.contains("classify producer returned")),
+        "task A did not end by the reading of its model's answer: {ends:#?}"
+    );
+}
