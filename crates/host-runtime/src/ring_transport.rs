@@ -4603,6 +4603,19 @@ mod tests {
         count.trim().parse().unwrap()
     }
 
+    /// Runs the wait once on a spare pair of doorbells, to its deadline and then to a release, and reads the
+    /// status file, on the calling thread. A first run through that code can wait for the disk to bring its
+    /// pages in, and each such wait counts as a voluntary switch; a counted wait comes behind this one.
+    fn warm_the_wait() {
+        let rings = DuplexRing::create(&ring_profile()).unwrap();
+        let doorbells = data_doorbells(&rings).unwrap();
+        let ends = [&rings.first, &rings.second].map(|ring| ring.attachment().unwrap());
+        assert!(!await_peer_release(&doorbells, Duration::from_millis(1)));
+        drop(ends);
+        assert!(await_peer_release(&doorbells, Duration::from_millis(1)));
+        voluntary_switches(rustix::thread::gettid());
+    }
+
     /// The answer of a wait for a peer's release, and how often its thread parked. `peer` takes the peer's ends
     /// of the two doorbells once that thread has parked or ended, or after 5,000 looks for that, so that a wait
     /// that spins ends too.
@@ -4615,9 +4628,11 @@ mod tests {
         });
         let (started, start) = std::sync::mpsc::channel();
         let wait = std::thread::spawn(move || {
+            warm_the_wait();
             let task = rustix::thread::gettid();
+            started.send((task, voluntary_switches(task))).unwrap();
+            // The count starts behind the send, whose first run can wait for the disk as the wait's can.
             let before = voluntary_switches(task);
-            started.send((task, before)).unwrap();
             let released = await_peer_release(&doorbells, grace);
             (released, voluntary_switches(task) - before)
         });
@@ -4705,6 +4720,7 @@ mod tests {
         let left = (&doorbells[1]).read(&mut [0; 2]).ok();
         assert_eq!(left, Some(1), "one look reads LOOK bytes");
         kept.write_all(&[1; LOOK + 1]).unwrap();
+        warm_the_wait();
         let before = voluntary_switches(rustix::thread::gettid());
         assert!(!await_peer_release(&doorbells, Duration::from_millis(100)));
         let parked = voluntary_switches(rustix::thread::gettid()) - before;
