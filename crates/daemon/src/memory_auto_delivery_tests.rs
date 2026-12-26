@@ -3247,6 +3247,11 @@ async fn a_sources_requests_go_through_its_chain_across_a_pause() {
             "provider_unavailable",
             ["chain/up"; 4],
         ),
+        (
+            &["chain/a", "chain/b", "bare", "chain/d"],
+            "provider_unavailable",
+            ["chain/a", "chain/b", "chain/a", "chain/d"],
+        ),
     ] {
         let config = DaemonConfig {
             model_chain: chain.iter().map(|model| (*model).to_owned()).collect(),
@@ -3265,6 +3270,36 @@ async fn a_sources_requests_go_through_its_chain_across_a_pause() {
                 .unwrap();
         }
     }
+}
+
+/// A first model that no request can name gives way to none: a source with no
+/// dispatch waits, with nothing recorded, and is extracted once the chain is
+/// changed.
+#[tokio::test]
+async fn a_source_waits_where_no_request_can_name_the_first_model_of_the_chain() {
+    let config = DaemonConfig {
+        model_chain: vec!["bare".into(), "chain/up".into()],
+        ..capture_config()
+    };
+    let (handler, store, _dir, project) = delivery_handler(config).await;
+    let jobs = enqueue(&handler, FIRST, "s1", &[("m1", "user", THURSDAY)]).await;
+    let next = json!({"method": "memory.capture.next", "session_id": "s1", "model": "custom-native/model"});
+    let answer = body(
+        handler
+            .handle_native_capture_next(test_route(FIRST), &next)
+            .await,
+    );
+    assert_eq!(answer["state"], "pending", "{answer}");
+    let row = (0, 0, None, None, THURSDAY.to_owned(), None);
+    assert_eq!(queue_row(&store, &jobs[0]), row, "nothing is recorded");
+
+    let config = DaemonConfig {
+        model_chain: vec!["chain/up".into()],
+        ..capture_config()
+    };
+    bind(&handler, FIRST, &project, "s1", config);
+    let (work, _) = issue(&handler, FIRST, "s1").await;
+    assert_eq!(work["model"], "chain/up");
 }
 
 /// Three sources share one batch and the provider stops every answer to a

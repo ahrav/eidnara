@@ -1112,15 +1112,12 @@ impl CaptureWork {
         // call that reaches no provider records no failure, and the source's
         // next request still asks the next model of the chain. A member that
         // no request can name gives way to the first.
-        let model = &models[unprepared[0].attempts as usize % models.len()];
-        let model = if valid_capture_model(model) {
-            model.clone()
-        } else {
-            models[0].clone()
-        };
-        if !valid_capture_model(&model) {
-            return Err("invalid_model_configuration");
-        }
+        let next = unprepared[0].attempts as usize % models.len();
+        let model = [&models[next], &models[0]]
+            .into_iter()
+            .find(|model| valid_capture_model(model))
+            .ok_or("invalid_model_configuration")?
+            .clone();
         // Each user message held whole is read for its standing statements
         // before it is extracted, one message per request.
         if self.reading.enabled {
