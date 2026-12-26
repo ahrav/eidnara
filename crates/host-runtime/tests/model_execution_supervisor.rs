@@ -2889,12 +2889,16 @@ async fn shutdown_cancels_a_run_waiting_on_the_source_and_joins_the_refresh() {
 }
 
 /// A run directory of another boot, which the startup sweep removes: it stands until the sweep has run.
+/// Its files keep the sweep at work far longer than a sweep test needs to look again, so a wait that ends with the sweep's start still finds the directory.
 fn orphaned_run_dir(root: &StateRoot) -> std::path::PathBuf {
     let orphan = root
         .run_root()
         .expect("run root")
         .join("model_execution-test-orphan-ffffffffffffffff-2-1-000000000000dead");
     std::fs::create_dir(&orphan).expect("another boot's run directory");
+    for file in 0..2_000 {
+        std::fs::write(orphan.join(file.to_string()), []).expect("a file of the run directory");
+    }
     orphan
 }
 
@@ -2958,7 +2962,7 @@ fn the_sweep_of_an_aborted_initialization_ends_before_the_locks_are_released() {
             .build()
             .expect("runtime")
     };
-    let tick = Duration::from_millis(10);
+    let tick = Duration::from_millis(1);
 
     // The control round: the pool is free, so the sweep runs inside the initialization.
     {
