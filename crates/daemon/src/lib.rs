@@ -22,6 +22,7 @@ pub mod contradiction_candidates;
 pub mod coverage;
 pub mod decay_render;
 mod derived_state;
+pub mod descriptor_table;
 pub mod dispatch;
 pub(crate) mod divergence;
 pub mod edit_receipts;
@@ -214,8 +215,8 @@ use classify::{
 use config::{ConfigCache, DaemonConfig, derive_history_summarizer_chunk_tokens};
 use healing::{SerializerProfile, tail_reclaim};
 use history_summarizer::{
-    HistorySummarizerProducerDriver, HoldsReservation, reattach_history_summarizer_producer,
-    run_history_summarizer_firing,
+    HistorySummarizerProducerDriver, HoldsReservation, active_backoff_until,
+    reattach_history_summarizer_producer, run_history_summarizer_firing,
 };
 use history_summarizer_chunk::{
     AssembleHistorySummarizerFiringOutcome, AssembledHistorySummarizerFiring,
@@ -5734,14 +5735,10 @@ impl HandlerCore {
         if phase == HistorySummarizerPhase::Idle {
             return Some("recovered");
         }
-        // A reserved firing whose last recovery pass decided nothing armed a backoff; recovery runs on every transform pass, so the backoff is what keeps a stalled reservation from being reconciled once per request.
+        // A reserved firing whose last recovery pass decided nothing armed a backoff; recovery runs on every transform pass, so the backoff is what keeps a stalled reservation from being reconciled once per request. The pass's `now` is older than the load, so it does not judge the backoff.
         if phase == HistorySummarizerPhase::Publishing
             && loaded.meta.history_summarizer.holds_reservation()
-            && loaded
-                .meta
-                .history_summarizer
-                .failure_backoff_at_ms
-                .is_some_and(|backoff_at_ms| now < backoff_at_ms)
+            && active_backoff_until(&loaded.meta.history_summarizer, now_ms()).is_some()
         {
             return Some("backoff");
         }
@@ -6079,6 +6076,8 @@ impl HandlerCore {
                 });
             }
         };
+        // A run that failed since the pass read its clock can have stored an end an hour from its own.
+        let loaded_at = now_ms();
         // One load serves the check of the failures and the firing, so an edit between the two cannot clear them for one chain and run another.
         let mut checked_config = None;
         let loaded = if loaded.meta.history_summarizer.model_failures.is_some() {
@@ -6150,7 +6149,7 @@ impl HandlerCore {
                 &parsed.session_id,
                 project_path,
                 projection,
-                now,
+                loaded_at,
             )
         };
         match archived {
@@ -6409,12 +6408,7 @@ impl HandlerCore {
                 ..not_fired
             });
         };
-        if loaded
-            .meta
-            .history_summarizer
-            .failure_backoff_at_ms
-            .is_some_and(|backoff_at_ms| now < backoff_at_ms)
-        {
+        if active_backoff_until(&loaded.meta.history_summarizer, loaded_at).is_some() {
             if !blocked("backoff") {
                 self.record_no_fire(&store, &parsed.session_id, &loaded, "backoff");
             }
@@ -6633,13 +6627,14 @@ impl HandlerCore {
                 ));
             }
         }
+        // The round's `now` is older than the load.
+        let loaded_at = now_ms();
         if !allow_unknown_module_retry
-            && let Some(until) = loaded.meta.history_summarizer.failure_backoff_at_ms
-            && until > now
+            && let Some(until) = active_backoff_until(&loaded.meta.history_summarizer, loaded_at)
         {
             return PreparedWrapupAction::Failed(format!(
                 "history_summarizer failure backoff active for {} ms",
-                until.saturating_sub(now)
+                until.saturating_sub(loaded_at)
             ));
         }
 
@@ -8293,9 +8288,7 @@ impl HandlerCore {
             }));
         }
         let entry_now = now_ms();
-        if let Some(until) = entry_state.meta.history_summarizer.failure_backoff_at_ms
-            && until > entry_now
-        {
+        if let Some(until) = active_backoff_until(&entry_state.meta.history_summarizer, entry_now) {
             return Self::retryable_wrapup_response(
                 RetryableWrapupReason::BackoffActive,
                 format!(
@@ -8478,8 +8471,8 @@ impl HandlerCore {
             }
             let round_now = now_ms();
             if unknown_module_observed_at.is_none()
-                && let Some(until) = current_state.meta.history_summarizer.failure_backoff_at_ms
-                && until > round_now
+                && let Some(until) =
+                    active_backoff_until(&current_state.meta.history_summarizer, round_now)
             {
                 failure = Some((
                     RetryableWrapupReason::BackoffActive,
@@ -48181,6 +48174,56 @@ mod tests {
         );
     }
 
+    /// The entry, each round and the firing of a round ask for the cooldown apart, and one that still reads this end keeps the model from being asked.
+    #[tokio::test(flavor = "current_thread")]
+    async fn wrapup_asks_the_model_behind_a_backoff_end_stored_a_day_ahead() {
+        let producer = Arc::new(ProducerState::default());
+        let (handler, store, _dir, _project) =
+            handler_with_store(Arc::clone(&producer), default_test_config());
+        cache_wrapup_messages(&handler, wrapup_messages(80, 800));
+        seed_abandoned_idle(&store, now_ms() + 86_400_000, "producer failed");
+
+        let request = json!({
+            "method": "session.wrapup",
+            "session_id": "ses",
+            "keep": 5,
+            "command_id": "day-ahead"
+        });
+        let body = tool_body(handler.dispatch_value(test_route(7), request).await);
+        assert!(producer.starts.load(Ordering::SeqCst) > 0, "{body}");
+    }
+
+    /// A reserved firing whose stored end reads as over is still a firing at work: the wrap-up asks for its recovery and starts no run beside it. The test above is the control, where the same request behind the same end finds no firing at work and asks the model.
+    #[tokio::test(flavor = "current_thread")]
+    async fn wrapup_starts_no_run_beside_a_reserved_firing_behind_a_backoff_end_stored_a_day_ahead()
+    {
+        let producer = Arc::new(ProducerState::default());
+        let (handler, store, _dir, _project) =
+            handler_with_store(Arc::clone(&producer), default_test_config());
+        cache_wrapup_messages(&handler, wrapup_messages(80, 800));
+        seed_history_summarizer_phase(&store, HistorySummarizerPhase::Publishing);
+        seed_retained_reservation(&store);
+        store_history_summarizer_backoff(&store, now_ms() + 86_400_000);
+        let seeded = store.load("ses").unwrap().meta.history_summarizer;
+
+        let request = json!({
+            "method": "session.wrapup",
+            "session_id": "ses",
+            "keep": 5,
+            "command_id": "beside-a-firing"
+        });
+        let body = tool_body(handler.dispatch_value(test_route(7), request).await);
+        assert_eq!(body["disposition"], json!("retryable"), "{body}");
+        let summary = body["summary"].as_str().unwrap();
+        assert!(
+            summary.contains("recovery is required from publishing"),
+            "{body}"
+        );
+        assert_eq!(producer.connects.load(Ordering::SeqCst), 0);
+        assert_eq!(producer.starts.load(Ordering::SeqCst), 0);
+        assert_eq!(store.load("ses").unwrap().meta.history_summarizer, seeded);
+    }
+
     #[tokio::test(flavor = "current_thread")]
     async fn wrapup_coverage_beyond_cached_terminal_is_nothing_to_compact() {
         let producer = Arc::new(ProducerState::default());
@@ -48767,6 +48810,75 @@ mod tests {
         assert!(
             waited >= 1_200.0,
             "the live wait survives the rerun: {waited}"
+        );
+    }
+
+    /// The answer of an emergency pass that waits for the run of an earlier pass, which fails in that wait with a delay of an hour. The pass reads its clock ahead of the wait, so the hour that the run stores ends more than an hour from that reading.
+    async fn emergency_pass_behind_a_run_that_fails_for_an_hour(
+        session: &str,
+        messages: Vec<IngressMessage>,
+    ) -> Value {
+        let producer = Arc::new(ProducerState::default());
+        producer.block_output.store(true, Ordering::SeqCst);
+        producer.await_results.lock().unwrap().push_back(Err(
+            HistorySummarizerProducerError::tagged_call(
+                "host.provider_error",
+                "rate limited",
+                history_summarizer_producer::ErrorClass::Transient,
+                Some(3_600),
+            ),
+        ));
+        let (handler, store, _dir, project) =
+            handler_with_store(Arc::clone(&producer), default_test_config());
+        const CHANNEL: u16 = 8;
+        handler.bind_route(
+            test_route(CHANNEL),
+            binding_with_harness(project.to_str().unwrap(), "daemon-test", session),
+        );
+        let transform_at = |used: u64| {
+            let mut request = request_with_usage(messages.clone(), used, 50_000);
+            request["session_id"] = json!(session);
+            call_transform_request_on_channel(&handler, CHANNEL, request)
+        };
+        let first = transform_at(45_000).await;
+        assert_eq!(first["history_summarizer"]["fired"], true);
+        wait_for_count(&producer.starts, 1).await;
+
+        let waiting_at = Arc::new(std::sync::atomic::AtomicI64::new(i64::MAX));
+        let (released, seen) = (Arc::clone(&producer), Arc::clone(&waiting_at));
+        transform::install_transform_attempt_hook(
+            &format!("emergency_wait:{session}"),
+            move || {
+                seen.store(now_ms(), Ordering::SeqCst);
+                let producer = Arc::clone(&released);
+                tokio::spawn(async move {
+                    tokio::time::sleep(Duration::from_millis(100)).await;
+                    producer.block_output.store(false, Ordering::SeqCst);
+                    producer.notify.notify_waiters();
+                });
+            },
+        );
+        let emergency = transform_at(48_000).await;
+        let stored = store.load(session).unwrap().meta.history_summarizer;
+        let ahead_ms = stored.failure_backoff_at_ms.unwrap() - waiting_at.load(Ordering::SeqCst);
+        assert!(
+            ahead_ms > 3_600_000,
+            "by the clock ahead of the wait the end reads as over: {ahead_ms}"
+        );
+        assert_eq!(producer.starts.load(Ordering::SeqCst), 1);
+        emergency
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn an_emergency_pass_asks_no_model_behind_a_run_that_failed_in_its_wait_for_an_hour() {
+        let emergency = emergency_pass_behind_a_run_that_fails_for_an_hour(
+            "ses-failed-in-the-wait",
+            big_messages(),
+        )
+        .await;
+        assert_eq!(
+            emergency["history_summarizer"]["no_fire"], "backoff",
+            "{emergency}"
         );
     }
 
@@ -49585,9 +49697,13 @@ mod tests {
     }
 
     fn expire_history_summarizer_backoff(store: &MemoryStore) {
+        store_history_summarizer_backoff(store, now_ms() - 1);
+    }
+
+    fn store_history_summarizer_backoff(store: &MemoryStore, until_ms: i64) {
         let loaded = store.load("ses").unwrap();
         let mut meta = loaded.meta;
-        meta.history_summarizer.failure_backoff_at_ms = Some(now_ms() - 1);
+        meta.history_summarizer.failure_backoff_at_ms = Some(until_ms);
         store
             .commit("ses", loaded.row_version, &loaded.core, &meta)
             .unwrap();
@@ -49725,6 +49841,93 @@ mod tests {
         wait_for_reattach_to_finish(&handler).await;
         assert_eq!(producer.connects.load(Ordering::SeqCst), 0);
         assert_eq!(producer.starts.load(Ordering::SeqCst), 0);
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_retained_reserved_firing_is_taken_up_again_behind_a_backoff_end_stored_a_day_ahead()
+    {
+        let producer = Arc::new(ProducerState::default());
+        let (handler, store, _dir, _project) = handler_with_store(producer, default_test_config());
+        let messages = big_messages();
+        seed_history_summarizer_phase(&store, HistorySummarizerPhase::Publishing);
+        seed_retained_reservation(&store);
+        store_history_summarizer_backoff(&store, now_ms() + 86_400_000);
+        let seeded = store.load("ses").unwrap().meta.history_summarizer;
+
+        let asked_at = now_ms();
+        let recovering = call_transform(&handler, messages.clone()).await;
+        assert_eq!(recovering["history_summarizer"]["no_fire"], "recovering");
+        wait_for_reattach_to_finish(&handler).await;
+        let retained = store.load("ses").unwrap().meta.history_summarizer;
+        assert_eq!(retained.state, HistorySummarizerPhase::Publishing);
+        assert_eq!(
+            retained.memory_reviewer_reservation,
+            seeded.memory_reviewer_reservation
+        );
+        let until = retained.failure_backoff_at_ms.unwrap();
+        assert!(
+            (asked_at + 60_000..=now_ms() + 60_000).contains(&until),
+            "the recovery stored an end of its own: {until}"
+        );
+
+        let backed_off = call_transform(&handler, messages).await;
+        assert_eq!(backed_off["history_summarizer"]["no_fire"], "backoff");
+        assert!(handler.reattaching_sessions.lock().unwrap().is_empty());
+    }
+
+    /// The pass read its clock a second before an end an hour ahead was stored: the end stands more than an hour from that clock, and within the hour of one read after the load.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_reserved_firing_waits_out_an_hour_that_was_stored_behind_the_pass_s_clock() {
+        let (handler, store, _dir, _project) =
+            handler_with_store(Arc::default(), default_test_config());
+        seed_history_summarizer_phase(&store, HistorySummarizerPhase::Publishing);
+        seed_retained_reservation(&store);
+        let parsed = transform_request(big_messages(), 1, 200_000);
+        let projection = wire::project_messages(&parsed.messages).unwrap();
+        let binding = handler.resolve_binding(test_route(7), "ses").unwrap();
+        let generation = handler.transform_snapshots.lock().unwrap().begin("ses");
+
+        let stored_at = now_ms();
+        store_history_summarizer_backoff(&store, stored_at + 3_600_000);
+        let recovery = handler.maybe_spawn_reattach(
+            Arc::clone(&store),
+            &parsed,
+            generation,
+            &binding,
+            &projection,
+            stored_at - 1_000,
+        );
+        assert_eq!(recovery, Some("backoff"));
+        assert!(handler.reattaching_sessions.lock().unwrap().is_empty());
+    }
+
+    /// As above, for the firing of a wrap-up's round, whose clock is the round's.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_wrapup_firing_waits_out_an_hour_that_was_stored_behind_the_round_s_clock() {
+        let (handler, store, _dir, project) =
+            handler_with_store(Arc::default(), default_test_config());
+        let parsed = transform_request(big_messages(), 1, 200_000);
+        let projection = wire::project_messages(&parsed.messages).unwrap();
+        let binding = handler.resolve_binding(test_route(7), "ses").unwrap();
+        let plan = boundary::resolve_wrapup_boundary(&[], None, 5, 200_000.0, 65.0);
+
+        let stored_at = now_ms();
+        seed_abandoned_idle(&store, stored_at + 3_600_000, "producer failed");
+        let prepared = handler.prepare_wrapup_fire(
+            store,
+            &parsed,
+            &binding,
+            &projection,
+            &plan.boundary,
+            WrapupPrepareContext {
+                now: stored_at - 1_000,
+                project_path: project.to_str().unwrap().to_string(),
+                allow_unknown_module_retry: false,
+            },
+        );
+        assert!(
+            matches!(&prepared, PreparedWrapupAction::Failed(why) if why.contains("backoff active"))
+        );
     }
 
     #[tokio::test(flavor = "current_thread")]

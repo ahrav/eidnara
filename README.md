@@ -306,8 +306,9 @@ version of it serves none of the project's memory until it ends, also where the 
 
 The daemon crate's test target [`portable_isolation`](crates/daemon/tests/portable_isolation.rs), whose head says how to
 set it up, runs six isolation cases against the gateway and a daemon (two users, two overlapping teams, two
-organizations, a shared project, a revoked membership and identical names), with each answer that is not yet
-isolation's held in a [registry](crates/daemon/tests/portable_isolation/findings.tsv):
+organizations, a shared project, a revoked membership and identical names), with each answer that is not the one
+isolation requires, less those that the run's tables mark `same` by a sentence of the contract, held in a
+[registry](crates/daemon/tests/portable_isolation/findings.tsv):
 `cargo +1.98 nextest run --profile ci -p daemon --all-features --locked --test portable_isolation --success-output final`.
 
 What a fresh install does:
@@ -412,11 +413,13 @@ the block; a new shell sets `contract` to the directory's path and defines `host
   exits 0 at the end of its input. Start such a gateway anew.
 
   The gateway writes its log on standard error as JSON lines: one for each answer, behind the answer, and one as it
-  ends with status 0 or 1; where it fails while it serves, it ends with 3 and a plain line. It waits for no reader, so
-  read the log while the gateway runs: a line that finds 1,024 waiting is dropped and counted in a `log_lines_dropped`
-  line, and what still waits 100 ms behind the end is lost. Under a data root that is no absolute path, or that the check
-  at its start finds refused, one plain line ahead of them says so. The reference client leaves the line of each answer
-  the gateway gave it on its own standard error. On the line of a request that the gateway refused with
+  ends with status 0 or 1; where it fails while it serves, it ends with 3 and a plain line. It waits for no reader while
+  it serves, so read the log while the gateway runs: a line that finds 1,024 waiting is dropped and counted in a
+  `log_lines_dropped` line. At its end the gateway of this pinned build waits up to 100 ms for a reader of the lines that
+  still wait, and one built from this checkout's source waits up to 2 s; what is left then is lost. Under a data root
+  that is no absolute path, or that the check at its start finds refused, one plain line ahead of them says so. The
+  reference client leaves the line of each answer the gateway gave it on its own standard error. On the line of a
+  request that the gateway refused with
   `malformed_request`, `fault` names the rule that the request broke and, where there is one, the member: correct the
   request there; no start helps. On the line of a Bind refused with `daemon_unreachable`, `cause` is one word for the step
   that failed. It is no proof of the daemon's state; the usual case behind each word is:

@@ -70,6 +70,17 @@ impl CliOutput {
     }
 }
 
+fn host_command(root: &Path, args: &[&str]) -> Command {
+    let mut command = Command::new(BIN);
+    command
+        .args(args)
+        .env_clear()
+        .env("XDG_DATA_HOME", root)
+        .env("EIDNARA_HOST_TEST_PHASE_CAP_MS", PHASE_CAP_MS)
+        .env("EIDNARA_HOST_TEST_ALLOW_SELF_EXEC", "1");
+    command
+}
+
 fn run(root: &Path, args: &[&str]) -> CliOutput {
     run_with_envelope(root, args, None)
 }
@@ -84,13 +95,8 @@ fn run_with_envelope_and_env(
     envelope: Option<&Value>,
     env: &[(&str, &str)],
 ) -> CliOutput {
-    let mut command = Command::new(BIN);
+    let mut command = host_command(root, args);
     command
-        .args(args)
-        .env_clear()
-        .env("XDG_DATA_HOME", root)
-        .env("EIDNARA_HOST_TEST_PHASE_CAP_MS", PHASE_CAP_MS)
-        .env("EIDNARA_HOST_TEST_ALLOW_SELF_EXEC", "1")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
@@ -2033,6 +2039,10 @@ fn spawn_failures_name_their_cause_on_stderr() {
     let data = root.path().join("data");
     let payload = root.path().join("payload");
     write_payload(&payload);
+    let _janitor = DaemonJanitor {
+        root: data.clone(),
+        active: true,
+    };
     let payload_arg = payload.to_str().expect("payload path");
     let coordination = data.join(".eidnara-coordination");
     std::fs::create_dir_all(coordination.join("eidnara.log")).expect("log path as a directory");
@@ -2046,6 +2056,12 @@ fn spawn_failures_name_their_cause_on_stderr() {
         failed.stderr.contains("daemon log open failed"),
         "the closed reason vocabulary cannot carry the spawn failure, so stderr must: {:?}",
         failed.stderr
+    );
+    let refused = run_with_refused_standard_error(&data, &["start", "--payload-dir", payload_arg]);
+    assert_eq!(
+        (refused.code, refused.stdout),
+        (failed.code, failed.stdout),
+        "the whole answer is the same where standard error refuses the cause"
     );
     assert_eq!(
         run(&data, &["probe"]).json()["state"],
@@ -2324,8 +2340,9 @@ fn a_refused_data_root_is_named_on_stderr_beside_its_closed_words() {
     );
 }
 
-/// A standard error that is full and that nobody reads costs a command neither its result nor its exit. `stop` maps
-/// this error with the lifecycle lock held, so a command that waited for the reader would keep every other one out.
+/// A standard error that is full and that nobody reads costs a command that answers an instance error neither its
+/// result nor its exit. `stop` maps this error with the lifecycle lock held, so a command that waited for the reader
+/// would keep every other one out, and one that gave the line the 2 s of a gateway's exit would hold the lock as long.
 #[cfg(target_os = "linux")]
 #[test]
 fn a_full_standard_error_that_nobody_reads_withholds_no_result() {
@@ -2342,28 +2359,40 @@ fn a_full_standard_error_that_nobody_reads_withholds_no_result() {
 
     let (_unread, mut writer) = std::io::pipe().expect("a pipe");
     fcntl_setfl(&writer, OFlags::NONBLOCK).expect("a writer that does not wait");
-    while writer.write(&[b'.'; 4096]).is_ok() {}
-    fcntl_setfl(&writer, OFlags::empty()).expect("a writer that waits");
-    let mut child = Command::new(BIN)
-        .arg("stop")
-        .env_clear()
-        .env("XDG_DATA_HOME", &data)
-        .stdout(Stdio::piped())
-        .stderr(writer)
-        .spawn()
-        .expect("eidnara-host spawns");
-    let deadline = Instant::now() + Duration::from_secs(10);
-    while child.try_wait().expect("the command's status").is_none() {
-        if Instant::now() >= deadline {
-            child.kill().expect("the command ends");
-            child.wait().expect("the command is reaped");
-            panic!("the command waited for a reader of its standard error");
+    let refused = loop {
+        if let Err(error) = writer.write(&[b'.'; 4096]) {
+            break error;
         }
-        std::thread::sleep(Duration::from_millis(10));
-    }
-    let out = child.wait_with_output().expect("standard output");
-    assert_eq!(out.status.code(), Some(1));
-    assert_eq!(String::from_utf8_lossy(&out.stdout), read.stdout);
+    };
+    assert_eq!(refused.kind(), std::io::ErrorKind::WouldBlock, "{refused}");
+    fcntl_setfl(&writer, OFlags::empty()).expect("a writer that waits");
+    let stop = || {
+        let began = Instant::now();
+        let mut child = host_command(&data, &["stop"])
+            .stdout(Stdio::piped())
+            .stderr(writer.try_clone().expect("the full pipe"))
+            .spawn()
+            .expect("eidnara-host spawns");
+        while child.try_wait().expect("the command's status").is_none() {
+            if began.elapsed() >= Duration::from_secs(10) {
+                child.kill().expect("the command ends");
+                child.wait().expect("the command is reaped");
+                panic!("the command waited for a reader of its standard error");
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        let took = began.elapsed();
+        let out = child.wait_with_output().expect("standard output");
+        assert_eq!(out.status.code(), Some(1));
+        assert_eq!(String::from_utf8_lossy(&out.stdout), read.stdout);
+        took
+    };
+    // A loaded host can slow a run, and a command that gives the line a second or more is never under one.
+    let took: Vec<Duration> = (0..3).map(|_| stop()).collect();
+    assert!(
+        took.iter().any(|took| *took < Duration::from_secs(1)),
+        "each of three commands took a second or more behind a full standard error: {took:?}"
+    );
 }
 
 /// A path of `bytes` bytes below `root`, which is not created.
@@ -4304,5 +4333,204 @@ async fn a_start_raises_a_low_limit_on_open_files_and_says_where_it_may_not() {
         let out = run(&data, &["stop"]);
         assert_eq!(out.code, 0, "stop failed: {} {}", out.stdout, out.stderr);
         janitor.active = false;
+    }
+}
+
+/// Runs the host binary under `root` as [`run`] does, with its standard error on `/dev/full`, which refuses every
+/// write with ENOSPC as a file on a full disk does. The exit code is `-1` where a signal ended the process.
+#[cfg(target_os = "linux")]
+fn run_with_refused_standard_error(root: &Path, args: &[&str]) -> CliOutput {
+    let refusing = std::fs::OpenOptions::new()
+        .write(true)
+        .open("/dev/full")
+        .expect("/dev/full opens for writing");
+    let output = host_command(root, args)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(refusing)
+        .output()
+        .expect("eidnara-host runs");
+    CliOutput {
+        code: output.status.code().unwrap_or(-1),
+        stdout: String::from_utf8(output.stdout).expect("stdout is UTF-8"),
+        stderr: "standard error stood on /dev/full".to_owned(),
+    }
+}
+
+/// An outside seat's probe (h94, attack, hardening): a usage error exits 2 where standard error refuses its text.
+/// A command that writes the text with `eprintln!` panics on the refused write, and the panic's exit is 101.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_usage_error_exits_2_where_standard_error_refuses_its_text() {
+    let root = tempfile::tempdir().expect("root");
+    let out = run_with_refused_standard_error(root.path(), &["bogus"]);
+    assert_eq!(
+        (out.code, out.stdout.as_str()),
+        (2, ""),
+        "a usage error on a refused standard error"
+    );
+}
+
+/// The same where standard error is a pipe whose reader has gone, the other refusal that takes a command's line: the
+/// write fails there with `EPIPE`, where `/dev/full` fails it with `ENOSPC`. A command that drops a full device's
+/// refusal alone and panics on any other exits 101 here.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_usage_error_exits_2_where_standard_error_has_lost_its_reader() {
+    let root = tempfile::tempdir().expect("root");
+    let (reader, writer) = std::io::pipe().expect("a pipe");
+    drop(reader);
+    let out = host_command(root.path(), &["bogus"])
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(writer)
+        .output()
+        .expect("eidnara-host runs");
+    assert_eq!(
+        (out.status.code(), &*String::from_utf8_lossy(&out.stdout)),
+        (Some(2), ""),
+        "a usage error on a standard error with no reader"
+    );
+}
+
+/// An outside seat's probe (h94, attack, hardening): a `start` whose spawn fails answers its result line and
+/// exits 1 where standard error refuses the line that names the cause, as it does where standard error takes it
+/// (`spawn_failures_name_their_cause_on_stderr`). A command that writes the cause with `eprintln!`, ahead of the
+/// result, ends with exit 101 and no result on a full disk under the file that holds standard error.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[test]
+fn a_start_whose_spawn_fails_answers_its_result_where_standard_error_refuses_the_cause() {
+    require_debug_build();
+    let root = tempfile::tempdir().expect("root");
+    let data = root.path().join("data");
+    let payload = root.path().join("payload");
+    write_payload(&payload);
+    let _janitor = DaemonJanitor {
+        root: data.clone(),
+        active: true,
+    };
+    let coordination = data.join(".eidnara-coordination");
+    std::fs::create_dir_all(coordination.join("eidnara.log")).expect("log path as a directory");
+    std::fs::set_permissions(&coordination, std::fs::Permissions::from_mode(0o700))
+        .expect("coordination mode");
+
+    let failed = run_with_refused_standard_error(
+        &data,
+        &[
+            "start",
+            "--payload-dir",
+            payload.to_str().expect("payload path"),
+        ],
+    );
+    assert_eq!(
+        failed.code, 1,
+        "the exit of a start whose spawn failed; its standard output: {:?}",
+        failed.stdout
+    );
+    assert_result(&failed.json(), "start", false, "stopped", "internal_error");
+    assert_eq!(run(&data, &["probe"]).json()["state"], "stopped");
+}
+
+/// An outside seat's probe (h94, attack, hardening): a `restart` that has stopped the running daemon and whose
+/// successor does not spawn answers its result, with the stop it committed, where standard error refuses the line
+/// that names the cause. One that ends with exit 101 and no result leaves its caller untold that the daemon it
+/// asked to restart is stopped.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[test]
+fn a_restart_whose_successor_does_not_spawn_answers_its_committed_stop_where_standard_error_refuses_the_cause()
+ {
+    require_debug_build();
+    let root = tempfile::tempdir().expect("root");
+    let data = root.path().join("data");
+    let payload = root.path().join("payload");
+    write_payload(&payload);
+    let _janitor = DaemonJanitor {
+        root: data.clone(),
+        active: true,
+    };
+    let out = run(
+        &data,
+        &[
+            "start",
+            "--payload-dir",
+            payload.to_str().expect("payload path"),
+        ],
+    );
+    assert_eq!(out.code, 0, "start failed: {} {}", out.stdout, out.stderr);
+    let running = recorded_daemon(&data).expect("the running daemon's record");
+
+    // The running daemon keeps its open log under another name, and no successor can open a directory as its log.
+    let log = coordination_dir(&data).join("eidnara.log");
+    std::fs::rename(&log, log.with_extension("kept")).expect("the log is renamed");
+    std::fs::create_dir(&log).expect("a directory stands at the log's path");
+
+    let failed = run_with_refused_standard_error(&data, &["restart"]);
+    assert_eq!(
+        failed.code, 1,
+        "the exit of a restart whose successor did not spawn; its standard output: {:?}",
+        failed.stdout
+    );
+    let result = failed.json();
+    assert_result(&result, "restart", false, "stopped", "internal_error");
+    assert_eq!(
+        result["effects"],
+        serde_json::json!({"stop_committed": true, "start_committed": false})
+    );
+
+    // The effects are what the processes show: the daemon that ran has ended, and none runs in its place.
+    let process = format!("/proc/{running}/stat");
+    let deadline = Instant::now() + BUDGET;
+    while let Ok(stat) = std::fs::read_to_string(&process)
+        && !stat.rsplit(") ").next().unwrap_or("").starts_with('Z')
+    {
+        assert!(Instant::now() < deadline, "{process} still runs: {stat}");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert_result(
+        &run(&data, &["status"]).json(),
+        "status",
+        false,
+        "stopped",
+        "not_running",
+    );
+}
+
+/// An outside seat's probe (h121, attack, faults): a caller that gave a command up, a wrapper past its own wait or a
+/// pipeline whose reader has ended, has closed the command's standard output. The answer is lost either way, and what
+/// the caller still reads is the exit, which is the answer's own: 1 for `status` and `probe` under a data root with no
+/// daemon and 0 for `stop`. An answer printed with `println!` ends each with 101 and a panic text on standard error.
+/// On a full device each exits 1 and says so on standard error: a `stop` that exits 0 there passes an empty file off as
+/// its answer, and one that says nothing leaves its caller to guess.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[test]
+fn a_command_whose_output_has_no_reader_exits_as_one_whose_output_is_read() {
+    let scratch = tempfile::tempdir().expect("a scratch directory");
+    let root = scratch.path().join("data");
+    std::fs::create_dir(&root).expect("the data root");
+    for (name, code) in [("status", 1), ("probe", 1), ("stop", 0)] {
+        let read = run(&root, &[name]);
+        assert_eq!(read.code, code, "`{name}` with its output read");
+        let (reader, writer) = std::io::pipe().expect("a pipe");
+        drop(reader);
+        let full = std::fs::OpenOptions::new()
+            .write(true)
+            .open("/dev/full")
+            .expect("/dev/full opens for writing");
+        let refused = "eidnara-host: the result was not printed: no storage space\n";
+        for (output, code, said, place) in [
+            (Stdio::from(writer), code, "", "with no reader"),
+            (Stdio::from(full), 1, refused, "on a full device"),
+        ] {
+            let out = host_command(&root, &[name])
+                .stdin(Stdio::null())
+                .stdout(output)
+                .output()
+                .expect("eidnara-host runs");
+            assert_eq!(
+                (out.status.code(), &*String::from_utf8_lossy(&out.stderr)),
+                (Some(code), said),
+                "`{name}` {place}"
+            );
+        }
     }
 }

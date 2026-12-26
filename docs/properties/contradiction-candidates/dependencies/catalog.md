@@ -325,7 +325,7 @@ its reads (`ranked_rows`), under a cap of the ids it names and the whole byte bu
 through `newest_page` (`read.rs:489`); `read_visible`
 (`read.rs:1172`) and `read_visible_within` (`read.rs:1224`) put the capture
 read of the `memory` domain and the classifier's named-id read
-(`crates/daemon/src/lib.rs:15881`) on `read_visible_page`.
+(`crates/daemon/src/lib.rs:15874`) on `read_visible_page`.
 Status: active
 Exercised: yes - on the `newest_page` path,
 `crates/daemon/tests/kernel_routes.rs:2175`, `:8203`, and `:8395` construct
@@ -334,7 +334,7 @@ over-cap row counts, and `:2329` and `:8152` over-budget payloads. On the
 constructs over-cap inputs for `NewestRows` alone,
 `crates/daemon/src/kernel_routes/read.rs:2786` puts one row more than
 `MAX_READ_ROWS` through `read_visible`, and
-`crates/daemon/src/lib.rs:41948` puts over-budget payloads through
+`crates/daemon/src/lib.rs:41941` puts over-budget payloads through
 `read_visible`.
 Guarantee: after the Kernel read, the optional `before` cursor of
 `kernel.read`, and the daemon `ScopeFilter` (`read.rs:506`, `:1257`),
@@ -531,13 +531,13 @@ returns `Deadline` at the first poll after the deadline (units: polls).
 `always` because every budgeted call must honor its budget.
 Fault/timing angle: a deadline that passes after acquisition but during a
 long statement; a parent cancellation of a `linked()` child budget
-(`checkout.rs:162-168`, `open.rs:2150-2159`).
+(`checkout.rs:162-168`, `open.rs:2296-2305`).
 Required faults and enabling state: a held reader pool
 (`hold_readers_for_test`, `open.rs:894`, `test-support`); a deadline placed
 inside the statement; a parent interrupt raised mid-read.
 Confidence: medium - [evidence](evidence/p5dep-budget-exhaustion-stops-a-budgeted-kernel-read.md).
-Read `slice/read.rs:134`, `:243`, `open.rs:841-870`, `:2218-2236`,
-`:2265-2292`, `claim_facts.rs:248`, `:313`, `:326`, `:568`, `:572`. The
+Read `slice/read.rs:134`, `:243`, `open.rs:841-870`, `:2364-2382`,
+`:2411-2438`, `claim_facts.rs:248`, `:313`, `:326`, `:568`, `:572`. The
 statement-interrupt path for claim facts is read in code but not observed by
 a test this pass found.
 Existing check: `an_eligibility_read_against_held_kernel_readers_ends_at_the_budget`,
@@ -938,7 +938,7 @@ Reachability: default-production - any route opened with harness `cli`.
 Status: active
 Exercised: yes - `memory_reviewer_wire.rs:260`
 `an_observational_route_reads_the_same_outcomes_as_an_ordinary_route`;
-`crates/daemon/src/lib.rs:39752` `an_observational_binding_reads_its_project_and_takes_no_part_in_background_work`.
+`crates/daemon/src/lib.rs:39745` `an_observational_binding_reads_its_project_and_takes_no_part_in_background_work`.
 Guarantee: a binding whose harness is `OBSERVATIONAL_HARNESS` (`"cli"`)
 authorizes and resolves its project like any route and can call the routed
 read family with the same answers, and is excluded from
@@ -954,7 +954,7 @@ participating binding; the observer closing first.
 Required faults and enabling state: two routes on one root, one `cli`; a
 recorded receipt to read.
 Confidence: high - [evidence](evidence/p5dep-observational-routes-read-and-take-no-background-part.md).
-Read `crates/daemon/src/lib.rs:283-286`, `:296-297`, `:409-416`, `:443-449`.
+Read `crates/daemon/src/lib.rs:284-287`, `:297-298`, `:410-417`, `:444-450`.
 Existing check: the two tests above. Status unaudited.
 Re-exercised by #1168: a route bound with `OBSERVATIONAL_HARNESS` reads a
 `review.candidates` page (`crates/daemon/src/candidate_pass_tests.rs:2171`).

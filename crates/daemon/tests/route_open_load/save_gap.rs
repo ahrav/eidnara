@@ -9,10 +9,10 @@ use std::sync::{Arc, Mutex};
 
 use daemon::REMOVAL_WAIT;
 use daemon::kernel_route_fixtures::read_request;
-use serde_json::{Value, json};
 
 use super::support::kernel_daemon::{
-    KernelDaemon, SESSION, StartOptions, commit_request, insert_decision, object_ids,
+    KernelDaemon, SESSION, StartOptions, commit_request, foldable_transform, insert_decision,
+    object_ids,
 };
 use super::{CHILD, in_a_process};
 
@@ -253,7 +253,7 @@ async fn a_transform_in_the_gap_answers_from_the_held_document_and_admits_nothin
         let file = fixture.file.clone();
         move_aside(&file);
         fixture.during(|_, _| {});
-        let transform = foldable_transform();
+        let transform = foldable_transform("save-gap");
         let passed = fixture.daemon.call_on(super::route(21), transform).await;
         assert_eq!(fixture.lookups(), [1, 1], "{passed}");
         assert_eq!(passed["history_summarizer"]["fired"], true, "{passed}");
@@ -385,32 +385,4 @@ async fn a_bind_with_no_fault_looks_once_at_each_tier() {
         let absent = fixture.bind(25, GATEWAY, |_, _| {}).await;
         assert_eq!(absent, (true, [1, 1]), "the document left memory on");
     }
-}
-
-/// A transform whose tail is long enough for the summarizer to fire.
-fn foldable_transform() -> Value {
-    let messages: Vec<Value> = (1..=80)
-        .map(|ordinal| {
-            json!({
-                "mid": format!("m{ordinal}"),
-                "ordinal": ordinal,
-                "ck": {
-                    "role": "user",
-                    "content": [{"kind": {"type": "text", "text": "word ".repeat(800)}}],
-                    "meta": {"harness_id": format!("m{ordinal}")},
-                },
-            })
-        })
-        .collect();
-    json!({
-        "method": "transform",
-        "kind": "transform",
-        "boundary": null,
-        "base_revision": "save-gap",
-        "serializer_profile": "owned-llmrunner",
-        "session_id": SESSION,
-        "render_config": "save-gap",
-        "usage": {"current_total_input_tokens": 90_000, "context_limit_tokens": 100_000},
-        "messages": messages,
-    })
 }

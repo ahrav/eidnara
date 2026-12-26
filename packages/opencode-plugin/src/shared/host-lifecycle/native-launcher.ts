@@ -188,9 +188,7 @@ function collectChild(child: ChildProcess, deadlineAt: number): Promise<Collecte
         child.stderr?.on("error", () => {});
         // Stderr is tainted diagnostics: drain it so a child writing more than
         // one pipe buffer cannot block, and discard every byte — it never
-        // reaches an error or result. Draining keeps the read end open for the
-        // child's whole run; closing it early would make the next child-side
-        // write take EPIPE/SIGPIPE and turn a healthy run into a signal exit.
+        // reaches an error or result.
         child.stderr?.resume();
         // `error` also fires when a later `kill` cannot be delivered; by then a
         // process exists and may have begun its command.

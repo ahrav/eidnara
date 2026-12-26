@@ -4,18 +4,29 @@
 //! `--version`, `--help`, `release-info`, `input-lock-digest`, and `build-profile` have no side effects.
 //! `build-profile` prints `debug` when debug assertions are compiled in and `release` otherwise; payload builders match it against the manifest mode.
 //! Each lifecycle command emits exactly one `eidnara.daemon/v1` JSON object on stdout.
-//! Exit 0 means `ok:true`; exit 1 indicates an operational failure.
+//! Exit 0 means `ok:true`; exit 1 indicates an operational failure. A lifecycle command whose stdout has lost its
+//! reader keeps that status with its object unread. Where writing the object reports any other error, as on a full
+//! device, the command exits 1 whatever it did, and the output can be empty or cut short.
 //! Exit 2 indicates a usage error and makes no lifecycle call.
 //! `gateway` serves the portable contract on standard input and output, or writes one seeding statement. Its exit
 //! status is 1 after a lost daemon or a failed seeding statement, and 3 if `gateway_serve` cannot start its runtime,
 //! its log's writer thread or the thread that reads its input, read input, or write output.
 
-#![deny(unsafe_code)]
+#![deny(unsafe_code, clippy::print_stderr)]
 
 /// A transform pass allocates and frees its window's strings across the unit thread and the
 /// per-block map's workers; mimalloc keeps those frees on per-thread pages.
 #[global_allocator]
 static GLOBAL_ALLOCATOR: mimalloc::MiMalloc = mimalloc::MiMalloc;
+
+/// Writes one line to standard error and drops it where the write is refused, so the command keeps its result line
+/// and its exit. `eprintln!` panics there. The write still waits on a full pipe that nobody reads, also in the calls
+/// under the lifecycle lock; `instance_failure` bounds its line with a [`QueuedLog`].
+macro_rules! errln {
+    ($($line:tt)*) => {{
+        let _ = writeln!(std::io::stderr(), $($line)*);
+    }};
+}
 
 #[path = "eidnara_host/serve.rs"]
 mod serve;
@@ -538,7 +549,7 @@ fn search_lifecycle(operation: &SearchOperation) -> i32 {
             i32::from(answer["kind"] == "terminal")
         }
         Err(reason) => {
-            eprintln!("eidnara-host: search {}: {reason}", operation.method());
+            errln!("eidnara-host: search {}: {reason}", operation.method());
             1
         }
     }
@@ -566,7 +577,7 @@ fn gateway_serve(scan_bound: usize) -> i32 {
         runtime.shutdown_background();
         let _ =
             log.write_all(b"eidnara-host gateway: the thread that reads its input did not start\n");
-        log.finish();
+        log.finish(GATEWAY_LOG_EXIT);
         return 3;
     };
     let (connection_file, error) = match publication_path() {
@@ -605,9 +616,13 @@ fn gateway_serve(scan_bound: usize) -> i32 {
             3
         }
     };
-    log.finish();
+    log.finish(GATEWAY_LOG_EXIT);
     status
 }
+
+/// How long a gateway's exit waits for its log's writer. The wait ends once the last line is written; a full stream that
+/// nobody reads holds the exit this long.
+const GATEWAY_LOG_EXIT: Duration = Duration::from_secs(2);
 
 /// The serving mode's log: a queue of at most 1,024 lines that a thread of its own writes to standard error, so
 /// `serve` never waits on a reader of that stream. A line that finds the queue full is dropped, and the count of
@@ -621,12 +636,25 @@ struct QueuedLog {
 
 impl QueuedLog {
     fn start() -> Result<Self, &'static str> {
+        use std::io::ErrorKind::{Interrupted, WouldBlock};
+
         let (queue, lines) = std::sync::mpsc::sync_channel::<Vec<u8>>(1024);
         let (done, written) = std::sync::mpsc::channel();
         std::thread::Builder::new()
             .spawn(move || {
                 for line in lines {
-                    let _ = std::io::stderr().write_all(&line);
+                    let mut rest = line.as_slice();
+                    // Standard error can be a pipe whose writer does not wait. A full one takes the rest once somebody
+                    // reads, as one whose writer waits does; every other refusal drops it.
+                    while !rest.is_empty() {
+                        match std::io::stderr().write(rest) {
+                            Ok(taken @ 1..) => rest = &rest[taken..],
+                            Err(error) if matches!(error.kind(), WouldBlock | Interrupted) => {
+                                std::thread::sleep(Duration::from_millis(5));
+                            }
+                            _ => break,
+                        }
+                    }
                 }
                 let _ = done.send(());
             })
@@ -648,9 +676,9 @@ impl QueuedLog {
         self.dropped == 0
     }
 
-    /// Gives the count and the queued lines 100 ms to be written; what is left then ends with the process.
-    fn finish(mut self) {
-        let deadline = Instant::now() + Duration::from_millis(100);
+    /// Gives the count and the queued lines at most `bound` to be written; what is left then ends with the process.
+    fn finish(mut self, bound: Duration) {
+        let deadline = Instant::now() + bound;
         while !self.counted() && Instant::now() < deadline {
             std::thread::sleep(Duration::from_millis(1));
         }
@@ -734,7 +762,7 @@ fn gateway_seed(statement: &portable_gateway::SeedLine) -> i32 {
 }
 
 fn gateway_error(reason: &str) {
-    let _ = writeln!(std::io::stderr(), "eidnara-host gateway: {reason}");
+    errln!("eidnara-host gateway: {reason}");
 }
 
 const USAGE: &str = "\
@@ -949,7 +977,7 @@ fn instance_failure(error: &InstanceError) -> (&'static str, &'static str) {
     // Bounded: a standard error that is closed or that nobody reads must cost neither the result nor the held lock.
     if let Ok(mut log) = QueuedLog::start() {
         let _ = log.write_all(format!("eidnara-host: {error}\n").as_bytes());
-        log.finish();
+        log.finish(Duration::from_millis(100));
     }
     match error {
         InstanceError::NoDataDir => ("unavailable", "no_data_dir"),
@@ -1414,7 +1442,7 @@ fn start_phase(
         // Unix data-root paths can contain non-UTF-8 bytes that JSON cannot represent.
         Err(error) => {
             let root = &envelope.data_dir;
-            let _ = writeln!(std::io::stderr(), "eidnara-host: {root:?}: {error}");
+            errln!("eidnara-host: {root:?}: {error}");
             return resolved_but_failed("stopped", "internal_error");
         }
     };
@@ -1427,8 +1455,8 @@ fn start_phase(
         Err(error) => {
             // The result reason vocabulary is closed, so the cause goes to stderr.
             match error.child_error {
-                Some(child) => eprintln!("eidnara-host: {} ({child})", error.message),
-                None => eprintln!("eidnara-host: {}", error.message),
+                Some(child) => errln!("eidnara-host: {} ({child})", error.message),
+                None => errln!("eidnara-host: {}", error.message),
             }
             return resolved_but_failed("stopped", "internal_error");
         }
@@ -1711,7 +1739,7 @@ fn install_search_admission(manifest: &Path, campaign: &Path) -> i32 {
             0
         }
         Err(reason) => {
-            eprintln!("eidnara-host: search admission not installed: {reason}");
+            errln!("eidnara-host: search admission not installed: {reason}");
             1
         }
     }
@@ -2038,9 +2066,7 @@ fn payload_sources(
     }
     // A release build stages only manifest-bound payloads: an unqualified tree can carry any `payload/bin/eidnara-host`, and the launcher-present branch of `generation_launcher` would exec it without a trusted identity.
     if !cfg!(debug_assertions) {
-        eprintln!(
-            "eidnara-host: --payload-dir requires --payload-manifest-digest in a release build"
-        );
+        errln!("eidnara-host: --payload-dir requires --payload-manifest-digest in a release build");
         return Err(("stopped", "native_payload_invalid"));
     }
     Ok(PayloadSources {
@@ -2756,12 +2782,17 @@ fn envelope_failure_result(
 fn emit(result: DaemonResult) -> i32 {
     let result = result.finish();
     match serde_json::to_string(&result) {
-        Ok(json) => {
-            println!("{json}");
-            if result.ok { 0 } else { 1 }
-        }
+        Ok(json) => match writeln!(std::io::stdout(), "{json}") {
+            // A reader that has gone leaves the answer's own exit. Any other refusal is no success: the caller may still
+            // read the output and find it empty or cut short.
+            Err(error) if error.kind() != std::io::ErrorKind::BrokenPipe => {
+                errln!("eidnara-host: the result was not printed: {}", error.kind());
+                1
+            }
+            _ => i32::from(!result.ok),
+        },
         Err(_) => {
-            eprintln!("eidnara-host: result serialization failed");
+            errln!("eidnara-host: result serialization failed");
             1
         }
     }
@@ -2777,8 +2808,8 @@ fn real_main() -> i32 {
     let command = match parse_args(&args) {
         Ok(command) => command,
         Err(message) => {
-            eprintln!("eidnara-host: {message}");
-            eprintln!("{USAGE}");
+            errln!("eidnara-host: {message}");
+            errln!("{USAGE}");
             return 2;
         }
     };
@@ -2838,7 +2869,7 @@ fn real_main() -> i32 {
                 )),
                 Err(error) => {
                     // The result reason vocabulary is closed, so the cause goes to stderr.
-                    eprintln!("eidnara-host: {}", error.message());
+                    errln!("eidnara-host: {}", error.message());
                     emit(envelope_failure_result("start", &error))
                 }
             }
@@ -2859,7 +2890,7 @@ fn real_main() -> i32 {
                     envelope,
                 )),
                 Err(error) => {
-                    eprintln!("eidnara-host: {}", error.message());
+                    errln!("eidnara-host: {}", error.message());
                     emit(
                         envelope_failure_result("restart", &error).with_effects(Effects {
                             stop_committed: false,
@@ -2872,7 +2903,7 @@ fn real_main() -> i32 {
         Command::Serve => match serve::run() {
             Ok(()) => 0,
             Err(message) => {
-                eprintln!("eidnara-host serve: {message}");
+                errln!("eidnara-host serve: {message}");
                 1
             }
         },
@@ -2887,6 +2918,27 @@ fn main() {
 mod tests {
     use super::*;
     use sha2::Digest;
+
+    /// The wait for a free slot and the wait for the writer share one bound: a log whose queue is full and whose
+    /// writer never ends holds an exit once, not twice. The slot, the lost line and the open ends stand for a stream
+    /// that nobody reads.
+    #[test]
+    fn a_full_log_that_nobody_reads_holds_an_exit_for_one_bound() {
+        let (queue, _unread) = std::sync::mpsc::sync_channel(0);
+        let (_unended, written) = std::sync::mpsc::channel();
+        let log = QueuedLog {
+            queue,
+            dropped: 1,
+            written,
+        };
+        let began = Instant::now();
+        log.finish(Duration::from_secs(1));
+        let took = began.elapsed();
+        assert!(
+            (Duration::from_secs(1)..Duration::from_secs(2)).contains(&took),
+            "{took:?}"
+        );
+    }
 
     /// A generation's recorded inputs lock must be the launcher's own; a debug launcher also admits the marker of a
     /// payload staged without a manifest, and only with that payload's source marker.
