@@ -13,17 +13,23 @@
 //! plugin does. Version 1 of the contract defines no write, so these three are the writes a host has.
 //!
 //! A probe is one named row of its case's test. It asserts the answer the build gives today, so a changed answer
-//! fails there, and it reports itself as `same`, where that answer is the one isolation requires or the contract
-//! leaves the matter to the host, or as registered. A registered probe has a row in
-//! `portable_isolation/findings.tsv` with its verdict, its class, the unit that removes the row and today's answer.
-//! On a real build's daemon alone, probes 1.8 and 1.9 report instead that they did not run there, with the reason.
+//! fails there, and it reports itself as `same` or as registered. It is `same` where isolation requires that answer,
+//! or where issue #1622 rules that a sentence of the contract settles it: the sentence leaves the matter to the host,
+//! or says that a deployment gets that answer. An answer that a unit of #1622 changes stays registered, also where
+//! the contract describes it. A probe that is `same` by such a ruling cites its sentence from
+//! `portable_isolation/cited.rs`: its report fails without that sentence, and the module's tests fail once the
+//! document no longer holds it. A registered probe has a row in `portable_isolation/findings.tsv` with its verdict,
+//! its class, the unit that removes the row and today's answer. On a real build's daemon alone, probes 1.8 and 1.9
+//! report instead that they did not run there, with the reason.
+//!
 //! The last step of each test holds the names that reported against the case's pinned list and against the case's
 //! rows, and a test that drops its table without that step fails. A pull request that fixes an answer changes the
-//! probe's assertion, reports the probe `same` and removes its row; a new probe takes its case's next free number,
-//! and no probe changes its name.
+//! probe's assertion, reports the probe `same` and removes its row, and one that lands a ruling keeps the
+//! assertion, cites the sentence, pairs the two in `cited::ruling`, reports the probe `same` and removes its row; a
+//! new probe takes its case's next free number, and no probe changes its name.
 //!
 //! Run, with one table a case and the counts line in the output, beside the tables and the failure reports that the
-//! two tests of a case's last step print for cases of their own, which have one probe at most:
+//! harness's own tests print for a case 0 that the registry does not have and for a case with no probe:
 //!
 //! `cargo +1.98 nextest run --profile ci -p daemon --all-features --locked --test portable_isolation
 //! --success-output final`
@@ -64,5 +70,7 @@ mod case4;
 mod case5;
 #[path = "portable_isolation/case6.rs"]
 mod case6;
+#[path = "portable_isolation/cited.rs"]
+mod cited;
 #[path = "portable_isolation/harness.rs"]
 mod harness;
