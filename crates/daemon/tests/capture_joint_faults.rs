@@ -20,7 +20,7 @@ mod support;
 use daemon::kernel_route_fixtures::route_identity;
 use host_runtime::{BindOutcome, CompositeComponent as _, RouteHandle};
 use serde_json::{Value, json};
-use support::kernel_daemon::{KernelDaemon, SESSION, StartOptions, retire_decision};
+use support::kernel_daemon::{KernelDaemon, SESSION, StartOptions};
 
 const CHILD: &str = "EIDNARA_TEST_CAPTURE_JOINT_FAULTS_CHILD";
 const MODEL: &str = "test/model";
@@ -555,10 +555,12 @@ const SECOND_MODEL: &str = "test/second";
 const TWO_MODELS: &str =
     r#"{"history_summarizer": {"model": "test/model", "fallback_models": ["test/second"]}}"#;
 
-/// The three texts of pair 1 under a chain of two models, the second of which this harness cannot reach: it has
-/// no credential for it, which the plugins report as `provider_unavailable`. The first model refuses the second
-/// text by a status and answers every other request whole. The first and the third text are ones the first model
-/// takes.
+/// The texts of pair 1 under a chain of two models, the second of which this harness cannot reach: it has no
+/// credential for it, which the plugins report as `provider_unavailable`. The first model refuses the second text
+/// by a status and answers every other request whole. The first text, and the third where it is typed, are ones
+/// the first model takes. The run with two texts is the one in which a rule that passes to the next model behind
+/// each end with no answer, and asks the text with the fewest dispatches first, sends the first text to the second
+/// model at each of its turns.
 #[tokio::test]
 async fn a_model_of_the_chain_that_cannot_be_reached_holds_back_no_text_the_first_model_takes() {
     if ran_in_a_child_under(
@@ -567,22 +569,29 @@ async fn a_model_of_the_chain_that_cannot_be_reached_holds_back_no_text_the_firs
     ) {
         return;
     }
-    let run = Run {
-        drains: 48,
-        unreachable: Some(SECOND_MODEL),
-        ..Run::default()
-    };
-    let cost = drained_against(refuses_the_second, run).await;
-    print_cost(
-        "a chain of two models, the second out of reach, 48 drains:",
-        &cost,
-    );
-    assert_eq!(
-        [cost.stored[0], cost.stored[2]],
-        [1, 1],
-        "the first and the third text are stored behind {} calls:\n{}",
-        cost.calls,
-        cost.table
+    let mut held = Vec::new();
+    for (texts, typed_at) in [(3, [0, 0, 0]), (2, [0, 0, u32::MAX])] {
+        let run = Run {
+            typed_at,
+            drains: 48,
+            unreachable: Some(SECOND_MODEL),
+            ..Run::default()
+        };
+        let cost = drained_against(refuses_the_second, run).await;
+        let title =
+            format!("a chain of two models, the second out of reach, {texts} texts, 48 drains:");
+        print_cost(&title, &cost);
+        if cost.stored[0] != 1 || (texts == 3 && cost.stored[2] != 1) {
+            held.push(format!(
+                "{title} stored {:?} behind {} calls\n{}{}",
+                cost.stored, cost.calls, cost.first_requests, cost.table
+            ));
+        }
+    }
+    assert!(
+        held.is_empty(),
+        "each text the first model takes is stored:\n{}",
+        held.join("\n")
     );
 }
 
