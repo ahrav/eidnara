@@ -6,13 +6,15 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { createdId } from "../src/memory-tool-results";
 import {
-    assistantTurn,
     awaitStore,
+    callTool,
     memoryId,
     occurrences,
     pluginModules,
-    textOf,
+    type ScriptedPiSession,
+    toolResult,
     userConfig,
 } from "../src/pi-runner/rust-fixture";
 import { detectPiPrereqs } from "../src/pi-runner/spawn";
@@ -31,29 +33,9 @@ const PROJECT_MEMORY = "<project-memory>";
 const RULE = { category: "PROJECT_RULES", text: "Serve every Pi message after m0 and m1." };
 const OFF = '{"memory":{"enabled":false}}';
 
-type PiHarness = {
-    session: { prompt(text: string): Promise<void>; messages: { role?: string }[] };
+type PiHarness = ScriptedPiSession & {
     requests: { messages: unknown[]; systemPrompt: string | undefined }[];
-    respond(steps: unknown[]): void;
-    dispose(): Promise<void>;
 };
-type Open = (options: Record<string, unknown>) => Promise<PiHarness>;
-
-/** One call of the tool `name` in a session of its own; the text of the tool's result. */
-async function callTool(open: Open, name: string, args: Record<string, unknown>): Promise<string> {
-    const setup = await open({ tools: [name] });
-    try {
-        const call = { type: "toolCall", id: "call-tool", name, arguments: args };
-        setup.respond([
-            assistantTurn([call], "toolUse"),
-            assistantTurn([{ type: "text", text: "done" }], "stop"),
-        ]);
-        await setup.session.prompt("Use the tool.");
-        return textOf(setup.session.messages.find((message) => message.role === "toolResult"));
-    } finally {
-        await setup.dispose();
-    }
-}
 
 /** The project's own file when the session starts, and whether the session's request is to carry project memory. */
 const STATES = [
@@ -80,8 +62,7 @@ describe.skipIf(!active)("a Pi session beside the project's own configuration fi
 
     for (const state of STATES) {
         it(`${state.name}: project memory in the request is ${state.served}`, async () => {
-            const root = realpathSync(mkdtempSync(join(tmpdir(), "eidnara-pi-emptied-")));
-            roots.push(root);
+            const root = realpathSync(mkdtempSync(join(tmpdir(), "opencode-e2e-pi-emptied-")));
             const dataDir = join(root, "data");
             mkdirSync(dataDir, { recursive: true });
             const { agent, extension } = await pluginModules();
@@ -102,7 +83,7 @@ describe.skipIf(!active)("a Pi session beside the project's own configuration fi
                 const configHome = join(root, "config");
                 userConfig(configHome, stack.connectionFile, COMPACTION_OFF);
                 process.env.XDG_CONFIG_HOME = configHome;
-                const open: Open = (options) => {
+                const open = (options: Record<string, unknown>): Promise<PiHarness> => {
                     extension.__test.clearPiEidnaraActive();
                     return agent.createTestAgentSession({
                         cwd: project,
@@ -118,9 +99,7 @@ describe.skipIf(!active)("a Pi session beside the project's own configuration fi
                     content: RULE.text,
                     category: RULE.category,
                 });
-                const anchor = /"objectId":"(mem_[0-9a-f]{32})"/.exec(created)?.[1];
-                if (!anchor)
-                    throw new Error(`eidnara_memory create returned no object id: ${created}`);
+                const anchor = createdId(created);
                 const id = memoryId("pi-emptied-project-file");
                 const admitted = await stack.memorySeed(anchor, id, RULE.category, RULE.text);
                 expect([admitted.effectiveMaturity, admitted.visibility]).toEqual([
@@ -131,9 +110,10 @@ describe.skipIf(!active)("a Pi session beside the project's own configuration fi
                 const file = join(project, ".eidnara/eidnara.jsonc");
                 if (state.bytes !== null) writeFileSync(file, state.bytes);
                 const h = await open({
-                    tools: ["eidnara_memory"],
+                    tools: ["eidnara_memory", "eidnara_search"],
                     settings: { compaction: { enabled: false, keepRecentTokens: 1 } },
                 });
+                const query = { query: "Pi message" };
                 try {
                     await h.session.prompt("turn one");
                     const request = JSON.stringify(h.requests.at(-1));
@@ -142,29 +122,31 @@ describe.skipIf(!active)("a Pi session beside the project's own configuration fi
                         [occurrences(request, PROJECT_MEMORY), occurrences(request, RULE.text)],
                         request.slice(0, 900),
                     ).toEqual(state.served ? [1, 1] : [0, 0]);
+                    // The rule is in no other request of the session either.
+                    const all = JSON.stringify(h.requests);
+                    expect(occurrences(all, RULE.text)).toBe(state.served ? 1 : 0);
+                    if (state.bytes !== "") return;
+                    // The extension's own switch reads on here, so the same session's calls reach the daemon, which
+                    // refuses the write and serves no row.
+                    const refused = await toolResult(h, "eidnara_memory", {
+                        action: "create",
+                        content: "Serve no Pi message at all.",
+                        category: RULE.category,
+                    });
+                    expect(refused).toContain(
+                        "this delivery wrote nothing: either the policy refuses this content, or the daemon reads memory as off for this session",
+                    );
+                    const found = await toolResult(h, "eidnara_search", query);
+                    expect(found).toBe(
+                        "Memory: the daemon's ranking is off for this session (disabled): either no ranking route is installed, or the daemon reads memory as off here; results come from the legacy snapshot scan, which reads no memory where memory is off.\n\n" +
+                            'No results found for "Pi message" in project memories.',
+                    );
                 } finally {
                     await h.dispose();
                 }
-                if (state.bytes !== "") return;
-                // The extension's own switch reads on here, so its calls reach the daemon, which refuses the write and
-                // serves no row.
-                const refused = await callTool(open, "eidnara_memory", {
-                    action: "create",
-                    content: "Serve no Pi message at all.",
-                    category: RULE.category,
-                });
-                expect(refused).toContain(
-                    "nothing was written: either the policy refuses this content, or the daemon reads memory as off for this session",
-                );
-                const search = () => callTool(open, "eidnara_search", { query: "Pi message" });
-                const found = await search();
-                expect(found.split("\n\n")).toEqual([
-                    expect.stringContaining("(disabled)"),
-                    'No results found for "Pi message" in project memories.',
-                ]);
                 // Without the file the project's memory is on again, and it holds what it held before.
                 rmSync(file);
-                expect(await search()).toContain(RULE.text);
+                expect(await callTool(open, "eidnara_search", query)).toContain(RULE.text);
                 const session = "behind-the-repair";
                 const page = (await stack.contextRequest(
                     { project_root: project, harness: "pi", session },
@@ -182,6 +164,8 @@ describe.skipIf(!active)("a Pi session beside the project's own configuration fi
                 if (saved === undefined) delete process.env.XDG_CONFIG_HOME;
                 else process.env.XDG_CONFIG_HOME = saved;
                 await stack.stop();
+                // The root holds what a later run needs to end a host that did not stop, so it goes behind the stop.
+                roots.push(root);
             }
         }, 300_000);
     }

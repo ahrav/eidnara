@@ -258,6 +258,48 @@ export function assistantTurn(content: unknown[], stopReason: "stop" | "toolUse"
     };
 }
 
+/** What a scripted tool call needs of an in-process Pi session. */
+export interface ScriptedPiSession {
+    session: { prompt(text: string): Promise<void>; messages: { role?: string }[] };
+    respond(steps: unknown[]): void;
+    dispose(): Promise<void>;
+}
+
+let toolCalls = 0;
+
+/** The text of the result of one call of the tool `name` in the open session `harness`. */
+export async function toolResult(
+    harness: ScriptedPiSession,
+    name: string,
+    args: Json,
+): Promise<string> {
+    toolCalls += 1;
+    const id = `call-tool-${toolCalls}`;
+    harness.respond([
+        assistantTurn([{ type: "toolCall", id, name, arguments: args }], "toolUse"),
+        assistantTurn([{ type: "text", text: "done" }], "stop"),
+    ]);
+    await harness.session.prompt("Use the tool.");
+    const results = harness.session.messages as { role?: string; toolCallId?: string }[];
+    return textOf(
+        results.find(({ role, toolCallId }) => role === "toolResult" && toolCallId === id),
+    );
+}
+
+/** `toolResult` in a session of its own. */
+export async function callTool(
+    open: (options: Json) => Promise<ScriptedPiSession>,
+    name: string,
+    args: Json,
+): Promise<string> {
+    const setup = await open({ tools: [name] });
+    try {
+        return await toolResult(setup, name, args);
+    } finally {
+        await setup.dispose();
+    }
+}
+
 export function userConfig(configHome: string, connectionFile: string, extra: Json = {}): void {
     mkdirSync(join(configHome, "eidnara"), { recursive: true });
     writeFileSync(
