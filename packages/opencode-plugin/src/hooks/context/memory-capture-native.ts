@@ -580,6 +580,7 @@ export function openCodeMemoryCaptureExecutor(
                 result.info?.modelID !== modelID ||
                 result.info?.providerID !== providerID ||
                 !Array.isArray(result.parts) ||
+                result.parts.length === 0 ||
                 result.parts.some((part) => part.type === "tool")
             ) {
                 throw new NativeCaptureError("model_failed");

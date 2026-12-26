@@ -341,6 +341,7 @@ describe("OpenCode native memory capture executor", () => {
         ["another model's answer", answerOf({ modelID: "other" })],
         ["another provider's answer", answerOf({ providerID: "other" })],
         ["an answer without parts", { data: { ...answerOf({}).data, parts: undefined } }],
+        ["an answer with an empty list of parts", { data: { ...answerOf({}).data, parts: [] } }],
         ["an answer with a tool part", answerOf({}, [{ type: "tool" }])],
     ])("reports %s as model_failed", async (_name, answered) => {
         const h = harness({ answered });
