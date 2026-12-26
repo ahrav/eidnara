@@ -1383,6 +1383,36 @@ fn a_failed_start_is_stopped_and_a_daemon_running_already_is_left_alone() {
     );
 }
 
+/// A provider whose last `stop` failed leaves its directory, which can hold the only launcher that stops the daemon.
+/// With the product's directory gone, a later provider refuses the root for that one and leaves it as it is. Rejects a
+/// drop that takes the directory always, and a constructor that works in or removes the directory of another run.
+#[test]
+fn a_directory_that_a_run_left_in_its_data_root_stays_and_refuses_the_next_provider() {
+    let recorded = Recorded::new();
+    let data = recorded.scratch.path().join("data");
+    let mut provider = recorded.provider(&[("STOP", "fail")]);
+    provider.open(None).expect("the launcher starts");
+    drop(provider);
+    let left = data.join("portable-conformance");
+    assert!(left.is_dir(), "a failed stop took the provider's directory");
+    std::fs::remove_dir_all(data.join("eidnara")).expect("the product's directory goes");
+    let launch = Launch {
+        launcher: BIN.into(),
+        ..Launch::default()
+    };
+    let refused = BuildProvider::new(launch, &data).err();
+    assert!(
+        refused
+            .as_ref()
+            .is_some_and(|error| error.0.contains("portable-conformance: File exists")),
+        "{refused:?}"
+    );
+    assert!(
+        left.is_dir(),
+        "a refused provider took another run's directory"
+    );
+}
+
 /// A child's standard output is kept to its bound and read to its end: a status read past 1 MiB, or one whose output
 /// a grandchild holds open past the wait, fails the start, which is then stopped, where it came back empty before;
 /// so does a status read that names `unavailable` with no terminal record.
@@ -1638,9 +1668,9 @@ fn an_answer_with_a_dropped_member_or_no_answer_in_time_fails_the_call() {
     provider.open(None).expect("the launcher starts");
     let refused = provider.bind("g", &sent(request)).err();
     assert!(
-        refused
-            .as_ref()
-            .is_some_and(|error| error.0.contains("does not keep")),
+        refused.as_ref().is_some_and(|error| error.0.contains(
+            "the gateway's answer holds what its decoding does not keep, first at `more`"
+        )),
         "{refused:?}"
     );
     recorded.exited();
@@ -2205,6 +2235,75 @@ fn a_build_file_is_unpacked_and_started_with_its_payload_manifests_digest() {
         !Path::new(payload).exists(),
         "the unpacked build is removed with the provider"
     );
+}
+
+/// A provider for the pinned build whose process a signal ends has a temporary directory that does not exist, and
+/// leaves under its data root the one directory it made beside the product's own two, and nothing beside the data root.
+/// The daemon runs on, and the unpacked launcher stops it by the words on the page of `BuildProvider`. The process is
+/// this test's own, started again with a data root to use. Rejects a provider that makes anything in the temporary
+/// directory, also where it moves it from there.
+#[test]
+fn a_provider_whose_process_ended_with_no_stop_leaves_all_it_made_under_its_data_root() {
+    const NAME: &str =
+        "a_provider_whose_process_ended_with_no_stop_leaves_all_it_made_under_its_data_root";
+    const DATA_ROOT: &str = "PORTABLE_BUILD_UNSTOPPED_DATA_ROOT";
+    if let Some(data) = std::env::var_os(DATA_ROOT) {
+        let repository = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let made = BuildProvider::from_release(&repository, Path::new(&data));
+        let mut provider = made.expect("the pinned build");
+        provider.open(None).expect("the daemon starts");
+        let _ = Command::new("sh").args(["-c", "kill -9 $PPID"]).status();
+        unreachable!("the signal ends this process");
+    }
+    let scratch = tempfile::tempdir().expect("a scratch directory");
+    let root = std::fs::canonicalize(scratch.path()).expect("its real path");
+    let data = root.join("data");
+    std::fs::create_dir(&data).expect("the data root");
+    let ended = Command::new(std::env::current_exe().expect("this test binary"))
+        .args([NAME, "--exact", "--nocapture"])
+        .env(DATA_ROOT, &data)
+        .env("TMPDIR", root.join("absent"))
+        .output()
+        .expect("the process runs");
+    let entries = |directory: &Path| {
+        let read = std::fs::read_dir(directory).expect("the directory reads");
+        let name = |entry: std::io::Result<std::fs::DirEntry>| entry.expect("an entry").file_name();
+        let mut names: Vec<_> = read.map(name).collect();
+        names.sort();
+        names
+    };
+    let left = [&data, &root].map(|directory| entries(directory));
+    let launcher = data.join("portable-conformance/build/build/payload/bin/eidnara-host");
+    let unpacked = launcher.is_file();
+    // Without a launcher in its place this crate's own binary stops the daemon, so that a failing run leaves none.
+    let host = |command: &str| {
+        let program = if unpacked {
+            launcher.as_path()
+        } else {
+            Path::new(BIN)
+        };
+        let ran = Command::new(program)
+            .arg(command)
+            .env_clear()
+            .env("XDG_DATA_HOME", &data)
+            .output();
+        let printed = ran.expect("the launcher runs").stdout;
+        let printed: Value = serde_json::from_slice(&printed).expect("it prints JSON");
+        printed["state"].as_str().expect("a state").to_owned()
+    };
+    let states = ["status", "stop", "status"].map(host);
+    let signal = std::os::unix::process::ExitStatusExt::signal(&ended.status);
+    assert_eq!(signal, Some(9), "{ended:?}");
+    let own = [".eidnara-coordination", "eidnara", "portable-conformance"];
+    assert_eq!(
+        left,
+        [
+            own.map(std::ffi::OsString::from).to_vec(),
+            vec!["data".into()]
+        ]
+    );
+    assert!(unpacked, "the launcher stands in the provider's directory");
+    assert_eq!(states, ["running", "stopped", "stopped"]);
 }
 
 #[path = "../../portable-conformance/tests/faulty/mod.rs"]

@@ -281,7 +281,8 @@ fn the_pinned_build_passes_the_suite_but_the_cases_the_manifest_lists() {
 }
 
 /// `from_release` starts no build file but the pinned one. The planted file is no archive, so a provider that unpacked
-/// it ahead of the check would name the unpacking.
+/// it ahead of the check would name the unpacking. With no manifest at all the error says what `repository` is to be,
+/// and no other error does: one that names the missing file alone leaves a reader with nothing to pass.
 #[cfg(target_os = "linux")]
 #[test]
 fn a_release_whose_build_file_has_another_sum_gives_no_provider() {
@@ -293,6 +294,23 @@ fn a_release_whose_build_file_has_another_sum_gives_no_provider() {
         std::fs::write(file, b"changed").expect("a build file");
     }
     std::os::unix::fs::symlink(&outside, root.join("link")).expect("a link that leaves");
+    let said = || {
+        let made = portable_conformance::BuildProvider::from_release(&root, &scratch.0);
+        made.err().expect("no provider").to_string()
+    };
+    let way_on = "pass the root of a checkout of the release's tag as `repository`";
+    let missing = said();
+    assert!(
+        missing.contains(MANIFEST) && missing.ends_with(way_on),
+        "{missing}"
+    );
+    std::fs::create_dir(root.join(MANIFEST)).expect("a directory in the manifest's place");
+    let unread = said();
+    assert!(
+        unread.contains(MANIFEST) && !unread.contains(way_on),
+        "{unread}"
+    );
+    std::fs::remove_dir(root.join(MANIFEST)).expect("the directory goes");
     let sum = sha256(&outside).expect("a digest");
     let absolute = outside.to_str().expect("a UTF-8 path");
     for (path, sum, fault) in [
@@ -306,8 +324,10 @@ fn a_release_whose_build_file_has_another_sum_gives_no_provider() {
         let build = json!({"path": path, "sha256": sum, "launcher": "l", "payload_dir": "p"});
         std::fs::write(root.join(MANIFEST), json!({"build": build}).to_string())
             .expect("the manifest");
-        let made = portable_conformance::BuildProvider::from_release(&root, &scratch.0);
-        let said = made.err().expect("no provider").to_string();
-        assert!(said.contains(fault), "{path}: {said}");
+        let said = said();
+        assert!(
+            said.contains(fault) && !said.contains(way_on),
+            "{path}: {said}"
+        );
     }
 }
