@@ -168,12 +168,10 @@ async fn plugins_path(site: &Site, table: &mut Table) {
     alice.state_rule().await;
     let delivered = bob.pass().await;
     let operations = delivered["operations"].as_array().expect("a recipe");
-    let inserts: Vec<&Value> = (operations.iter())
-        .filter(|operation| operation["op"] == "insert")
-        .collect();
-    let [insert] = inserts[..] else {
-        panic!("not one insert: {delivered}");
+    let [insert] = &operations[..] else {
+        panic!("not one operation: {delivered}");
     };
+    assert_eq!(insert["op"], "insert", "{delivered}");
     let block = (insert["values"][0]["content"][0]["kind"]["text"].as_str())
         .unwrap_or_else(|| panic!("{delivered}"));
     assert_eq!(holding_rule(&delivered), [block]);
