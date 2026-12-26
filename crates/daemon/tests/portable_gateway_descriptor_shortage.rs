@@ -17,8 +17,8 @@
 //! holds the call that opens that descriptor for an RCU grace period. One of the daemon's first three connections opens
 //! such a descriptor, so the daemon grows its table once, while it is one thread, to 1,024 slots or to those that its
 //! soft limit on open files takes; a limit that it raises later can let the table grow again. The kernel reports the
-//! table's size as `FDSize` in `/proc/<pid>/status`. Found by the outside seat `outside-explore-system` (h102) of the
-//! same campaign.
+//! table's size as `FDSize` in `/proc/<pid>/status`. The tests' fixture daemon makes the same reservation and is held to
+//! the same table. Found by the outside seat `outside-explore-system` (h102) of the same campaign.
 
 #![cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
 #![forbid(unsafe_code)]
@@ -26,13 +26,14 @@
 mod support;
 
 use std::os::unix::fs::PermissionsExt as _;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
 use rustix::process::{Pid, Resource, Rlimit, getrlimit, prlimit};
 use serde_json::Value;
 use sha2::{Digest as _, Sha256};
+use support::direct_host::{FixtureProcess, Launch, under_descriptor_limit};
 use support::gateway_process::{GatewayProcess, bind, gateway_command, handle_of, put};
 
 const BIN: &str = env!("CARGO_BIN_EXE_eidnara-host");
@@ -91,12 +92,7 @@ impl Host {
     fn run_under(&self, descriptors: Option<u64>, args: &[&str]) -> Value {
         let mut command = match descriptors {
             None => Command::new(BIN),
-            Some(limit) => {
-                let lowered = format!("ulimit -S -n {limit} && exec \"$0\" \"$@\"");
-                let mut shell = Command::new("/bin/sh");
-                shell.args(["-c", &lowered, BIN]);
-                shell
-            }
+            Some(limit) => under_descriptor_limit(limit, Path::new(BIN)),
         };
         let output = command
             .args(args)
@@ -317,4 +313,25 @@ fn a_daemon_under_a_lower_descriptor_limit_starts_with_a_table_of_that_limit() {
             "the daemon holds {last}: {read:?}"
         );
     }
+}
+
+/// The fixture daemon's process.
+fn process_of(fixture: &FixtureProcess) -> Pid {
+    Pid::from_raw(fixture.pid().cast_signed()).expect("a process id")
+}
+
+/// The tests' fixture daemon starts with a table of 1,024 descriptors, as the shipped daemon does, under a soft limit
+/// above them that the test sets on its own child. A fixture that grows no table starts with the 64 of a process whose
+/// parent holds its descriptors low.
+#[test]
+fn the_fixture_daemon_starts_with_a_descriptor_table_of_1024_slots() {
+    let root = tempfile::tempdir().expect("a state root");
+    let launch = Launch::at(root.path().to_owned());
+    let fixture = launch.descriptor_limit(2048).start();
+    let started_with = table_slots(process_of(&fixture));
+    assert_eq!(
+        started_with, 1024,
+        "the fixture daemon started with a table of {started_with} descriptors"
+    );
+    fixture.shutdown();
 }
