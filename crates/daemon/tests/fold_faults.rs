@@ -2076,3 +2076,50 @@ async fn a_cut_inside_the_first_summary_loses_no_prompt() {
         "behind a cut inside the first summary the session's requests leave prompts out or hold summaries of messages that are gone"
     );
 }
+
+/// The same question where the branch behind the cut is long: a session of 40 turns is folded, cut
+/// at turn 30, and `more` turns of another branch stand behind the cut, at `percent` of the
+/// window. From 800 blocks on (five a turn here) a window is at the daemon's cap, where a run
+/// begins whatever the pressure (section 7.10.4).
+///
+/// At `d3d265ab7` on the seat's host the pass began no run with 120 turns more (a window of some
+/// 665 blocks) at 10 or 50 percent, one at 50 percent alone with 150 turns more (815 blocks), and
+/// one at 10 and at 50 percent with 160 and 200 turns more. Each session whose pass began a run
+/// had lost four turns.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore = "a measurement of 8 sessions: it asserts nothing"]
+async fn measure_when_the_pass_behind_a_cut_to_a_long_branch_begins_a_run() {
+    let started = Instant::now();
+    for more in [120_u64, 150, 160, 200] {
+        for percent in [10_u64, 50] {
+            let mut walk = begun_walk(&format!("long-{more}-{percent}"), 40).await;
+            walk.fold_to_the_end(70).await;
+            walk.cut_to_branch(30, 1, more);
+            let first = walk.pass(percent).await.expect("an answer");
+            let fired = first["history_summarizer"]["fired"] == true;
+            let no_fire = first["history_summarizer"]["no_fire"].clone();
+            let seat = walk.seat.as_ref().expect("a client");
+            seat.run_ended(Duration::from_secs(30)).await;
+            for _ in 0..3 {
+                walk.pass(percent).await.expect("an answer");
+                let seat = walk.seat.as_ref().expect("a client");
+                seat.run_ended(Duration::from_secs(30)).await;
+            }
+            let lost = walk
+                .violations
+                .iter()
+                .rev()
+                .find(|line| line.contains("VIOLATION lost"))
+                .cloned();
+            record(
+                "long",
+                started,
+                &format!(
+                    "more={more} percent={percent} window_blocks={} fired={fired} no_fire={no_fire} lost={lost:?}",
+                    (30 - 17 + more) * 5
+                ),
+            );
+            walk.end().await;
+        }
+    }
+}
