@@ -57,6 +57,7 @@ fn traced(role: &str, database: &Path, options: &[&str]) -> (Output, String) {
         .arg(std::env::current_exe().expect("this binary"))
         .args(["--ignored", "--exact", role])
         .env(DATABASE_ENV, database)
+        .env_remove("RUST_TEST_NOCAPTURE")
         .output()
         .expect("the test needs `strace` on the PATH");
     (
@@ -100,15 +101,18 @@ fn interrupt_the_first_open(database: &Path) -> PathBuf {
 fn a_first_open_whose_sync_of_a_holder_fails_makes_nothing_below_the_name() {
     for (holder, name) in [("", "made"), ("made", "made/module")] {
         let scratch = tempfile::tempdir().expect("a scratch directory");
-        let at = |path: &str| scratch.path().join(path);
+        // `strace` matches a directory that does not stand yet by its path alone, which must hold no link.
+        let base = scratch.path().canonicalize().expect("its path");
+        let at = |path: &str| base.join(path);
         let holder = at(holder).components().as_path().to_owned();
         let holder = holder.to_str().expect("UTF-8");
         let fault = ["-P", holder, "-e", "inject=fsync:error=EIO"];
         let (output, calls) = traced(OPENS, &at("made/module/store.db"), &fault);
         assert_eq!(calls.matches("(INJECTED)").count(), 1, "{name}: {calls}");
         let said = String::from_utf8_lossy(&output.stdout);
-        let refused = format!("sync of {holder}, ");
-        assert!(said.contains(&refused), "{name}: {said}");
+        for refused in ["the first open: Io(", &format!("sync of {holder}, ")] {
+            assert!(said.contains(refused), "{name}: {said}");
+        }
         let below = std::fs::read_dir(at(name)).expect("the directory").count();
         assert_eq!(below, 0, "entries below {name}, whose name is not synced");
     }

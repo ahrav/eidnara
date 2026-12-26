@@ -23,11 +23,11 @@
 //! What a pass leaves open: a write that lands in part, the unsynced writes of one file landing out of order, two
 //! files losing bytes in one cut short of `unsynced`, and any path the run does not take. `names` takes a sync of
 //! data alone for a commit of the journal, which a file system need not make. No state loses a change of mode, and a
-//! rename between two directories is kept or lost whole. The record follows the run role and each process it starts,
-//! by the descriptors each inherits at its start. A traced call that the record does not model, or on a descriptor that
-//! reached a process another way, fails the test; a name made by a call outside the traced ones, as a socket's `bind`
-//! makes it, stands in no state and no count. A file written through a mapping, as SQLite's shared-memory file is,
-//! holds none of those bytes in a state.
+//! rename between two directories is kept or lost whole. What one thread does while another's sync runs counts as
+//! synced. The record follows the run role and each process it starts, by the descriptors each inherits at its start.
+//! A traced call that the record does not model, or on a descriptor that reached a process another way, fails the test;
+//! a name made by a call outside the traced ones, as a socket's `bind` makes it, stands in no state and no count. A
+//! file written through a mapping, as SQLite's shared-memory file is, holds none of those bytes in a state.
 //!
 //! The harness needs `strace` on the `PATH` with leave to trace a child of its own. `EIDNARA_TEST_POWER_CUT_REPORT`
 //! names a file for the table, with one line for each state in a second file beside it;
@@ -1199,7 +1199,7 @@ pub fn check_the_states(run_role: &str, check_role: &str, every: usize) {
     writeln!(
         report,
         "The record: {} operations: {} writes and cuts of bytes, {} sync calls, {} names made, moved or removed, \
-         {} lines answered. Calls the record does not model: {:?}\n",
+         {} lines answered.\n",
         record.ops.len(),
         count(|op| matches!(op, Op::Write { .. } | Op::Truncate { .. })),
         count(|op| matches!(op, Op::Sync { .. })),
@@ -1208,7 +1208,6 @@ pub fn check_the_states(run_role: &str, check_role: &str, every: usize) {
             Op::Mkdir { .. } | Op::Create { .. } | Op::Link { .. } | Op::Rename { .. } | Op::Unlink { .. }
         )),
         acks.len(),
-        record.unread,
     )
     .expect("a line");
     writeln!(

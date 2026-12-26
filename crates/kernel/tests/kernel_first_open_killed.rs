@@ -157,7 +157,9 @@ fn a_first_open_whose_sync_of_a_holder_fails_makes_nothing_below_the_name() {
         ("stands", ".", "", "stands"),
     ] {
         let scratch = tempfile::tempdir().expect("a scratch directory");
-        let at = |path: &str| scratch.path().join(path);
+        // `strace` matches a directory that does not stand yet by its path alone, which must hold no link.
+        let base = scratch.path().canonicalize().expect("its path");
+        let at = |path: &str| base.join(path);
         std::fs::create_dir_all(at(stands_in)).expect("the working directory");
         let output = Command::new("strace")
             .args(["-f", "-qq", "-e", "signal=none", "-P"])
@@ -166,6 +168,7 @@ fn a_first_open_whose_sync_of_a_holder_fails_makes_nothing_below_the_name() {
             .arg(std::env::current_exe().expect("this binary"))
             .args(["--ignored", "--exact", CHILD_ROLE])
             .env(ROOT_ENV, root)
+            .env_remove("RUST_TEST_NOCAPTURE")
             .current_dir(at(stands_in))
             .output()
             .expect("the test needs `strace` on the PATH");
