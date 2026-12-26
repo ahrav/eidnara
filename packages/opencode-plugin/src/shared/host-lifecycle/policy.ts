@@ -182,13 +182,16 @@ export class WaiterDetachedError extends Error {
      * deadline and must not arm the transport-wide connect backoff.
      */
     readonly code?: string;
+    /** The caller waited for a managed startup. */
+    readonly isOfStartup: boolean;
 
     /** `message` names what the caller waited for where that is no managed startup. */
     constructor(
         readonly cause_kind: "aborted" | "deadline",
-        message = `managed startup waiter detached: ${cause_kind}`,
+        message?: string,
     ) {
-        super(message);
+        super(message ?? `managed startup waiter detached: ${cause_kind}`);
+        this.isOfStartup = message === undefined;
         this.name = "WaiterDetachedError";
         if (cause_kind === "deadline") {
             this.code = "ETIMEDOUT";
@@ -378,8 +381,8 @@ function normalizedEnvelope(envelope: NativeStartupEnvelope | undefined): {
 
 /**
  * Only demands with the same envelope identity may share a result. Native `start` checks the managed payload digest
- * before adding a runner: `native_payload_invalid` refuses a different running payload, and changed keys refuse with
- * `harness_unavailable`. An admitted join reports `already_running` even if it cannot add a missing runner.
+ * before adding a runner: `native_payload_invalid` refuses a different running payload. An admitted join reports
+ * `already_running` even if it cannot add a missing runner or has other credentials, since the daemon retains its own.
  * Keys are normalized so wire-identical envelopes coalesce however their callers built the object.
  */
 function envelopeIdentity(envelope: NativeStartupEnvelope | undefined): string {

@@ -20,6 +20,8 @@ export interface PiTestHarnessOptions {
     promptTemplates?: boolean;
     /** Starts Pi from this file as the user's `pi` command does; see `PiRunnerOptions.command`. */
     command?: string;
+    /** The `ANTHROPIC_API_KEY` that the session shows the daemon. */
+    anthropicKey?: string;
     /** An isolated environment the caller owns and removes; a fresh one when unset. */
     env?: PiIsolatedEnv;
 }
@@ -67,6 +69,7 @@ export class PiTestHarness {
             modelContextLimit: options.modelContextLimit,
             promptTemplates: options.promptTemplates,
             command: options.command,
+            anthropicKey: options.anthropicKey,
         });
         const ownsEnv = options.env === undefined;
 
@@ -133,6 +136,11 @@ export class PiTestHarness {
         } finally {
             unsubscribe();
         }
+    }
+
+    /** Every event of Pi's RPC stream from now on, also behind a turn's end. */
+    onEvent(listener: (event: PiRpcEvent) => void): () => void {
+        return this.rpc.onEvent(listener);
     }
 
     async getState(): Promise<PiState> {

@@ -1313,6 +1313,84 @@ describe("window-scoped fail-open", () => {
         }
     });
 
+    it("waits for a daemon that does not answer where OpenCode's own array is longer than the model takes, but not in a subagent's session", async () => {
+        const limit = 1_000;
+        const limitSpy = spyOn(eventResolvers, "resolveTrustedContextLimit").mockReturnValue(limit);
+        try {
+            for (const [name, words, isSubagent, waits] of [
+                ["long", 1_100, false, ["absent"]],
+                ["fits", 900, false, []],
+                ["subagent", 1_100, true, []],
+            ] as const) {
+                const sessionId = `absent-${name}-${Date.now()}`;
+                let looks = 0;
+                const { client, bodies } = fakeDaemon({
+                    pages: () => {
+                        looks += 1;
+                        if (looks > 1) return { anchors: [] };
+                        throw Object.assign(new Error("connect"), { code: "ECONNREFUSED" });
+                    },
+                });
+                const told: string[] = [];
+                const transform = createRustModeTransform(
+                    {
+                        ...makeDeps(),
+                        isSubagentSession: () => isSubagent,
+                        onSummaryWait: (_, wait) => void told.push(wait),
+                    },
+                    { moduleClient: client },
+                );
+                const host = hostArray(sessionId, 4);
+                Object.assign(host[3]?.info ?? {}, { model: GATED_MODEL });
+                (host[1]?.parts[0] as { text: string }).text = "word ".repeat(words);
+                await transform.run(sessionId, { messages: host });
+                expect([name, told, bodies.length]).toEqual([name, [...waits], waits.length]);
+            }
+        } finally {
+            limitSpy.mockRestore();
+        }
+    });
+
+    it("ends the wait for a daemon with the instance, and leaves the session's place to the next one", async () => {
+        const limitSpy = spyOn(eventResolvers, "resolveTrustedContextLimit").mockReturnValue(1_000);
+        try {
+            const sessionId = `disposed-${Date.now()}`;
+            let looks = 0;
+            const { client, bodies } = fakeDaemon({
+                pages: () => {
+                    looks += 1;
+                    throw Object.assign(new Error("connect"), { code: "ECONNREFUSED" });
+                },
+            });
+            const waits = Promise.withResolvers<void>();
+            const lifetime = new AbortController();
+            const captureAdmission = new TransformCaptureAdmission();
+            const transform = createRustModeTransform(
+                {
+                    ...makeDeps(),
+                    lifetime: lifetime.signal,
+                    onSummaryWait: () => waits.resolve(),
+                },
+                { moduleClient: client, captureAdmission },
+            );
+            const host = hostArray(sessionId, 4);
+            Object.assign(host[3]?.info ?? {}, { model: GATED_MODEL });
+            (host[1]?.parts[0] as { text: string }).text = "word ".repeat(1_100);
+            const waiting = transform.run(sessionId, { messages: host });
+            await waits.promise;
+            expect(captureAdmission.activePasses).toBe(1);
+            const disposedAt = performance.now();
+            lifetime.abort();
+            expect((await waiting)?.kind).toBe("declined");
+            // Well ahead of the end of the pause, which is a second.
+            expect(performance.now() - disposedAt).toBeLessThan(500);
+            expect(captureAdmission.activePasses).toBe(0);
+            expect([looks, bodies.length]).toEqual([1, 0]);
+        } finally {
+            limitSpy.mockRestore();
+        }
+    });
+
     it("serves raw against a mismatched basis anchor or a changed terminal message", async () => {
         const moved = `fail-open-moved-${Date.now()}`;
         const movedDaemon = failAfterFold(moved, { mid: "m-3", sequence: 6 });

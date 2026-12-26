@@ -7,24 +7,12 @@ import {
 } from "../host-client/aws-source";
 import { logFact } from "../logger";
 import { readRegularFileSync } from "../regular-file";
-import { isDaemonReason, remediationForReason } from "./contract";
+import { isPersistentStartRefusal, RETRIED_TIMEOUT_REASONS } from "./contract";
 
-/**
- * A start that ran out of its budget and a compatibility probe that missed the policy budget after a successful start are both retried by the next demand.
- */
-const RETRIED_TIMEOUT_REASONS: ReadonlySet<string> = new Set([
-    "startup_timeout",
-    "native_probe_unavailable",
-]);
 const REPEATED_TIMEOUT_ANNOUNCE_COUNT = 3;
 
 const AWS_CONFIG_MAX_BYTES = 256 * 1024;
 const AWS_MAX_PROFILES = 5;
-
-export function isPersistentStartRefusal(reason: string): boolean {
-    if (RETRIED_TIMEOUT_REASONS.has(reason)) return false;
-    return !(isDaemonReason(reason) && remediationForReason(reason) === "wait_and_retry");
-}
 
 const trimBlank = (text: string): string => text.replace(/^[ \t]+|[ \t]+$/g, "");
 

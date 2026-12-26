@@ -45,7 +45,11 @@ import {
     type StorageReadiness,
     WaiterDetachedError,
 } from "../../shared/host-lifecycle";
-import { remediationForReason } from "../../shared/host-lifecycle/contract";
+import {
+    isDaemonReason,
+    isPersistentStartRefusal,
+    remediationForReason,
+} from "../../shared/host-lifecycle/contract";
 import {
     type ConnectionFileSelector,
     defaultConnectionFileSelector,
@@ -81,6 +85,8 @@ export interface ManagedDemandResult {
     ok: boolean;
     reason: string;
     storage: StorageReadiness | null;
+    /** `false` where no daemon said so: the look for the store failed. */
+    storageReported?: boolean;
     authenticatedDaemonId?: Uint8Array;
 }
 
@@ -492,6 +498,9 @@ export function createLazyManagedDemandStart(
             ok: outcome.result.ok,
             reason: outcome.result.reason,
             storage: outcome.storage,
+            ...(outcome.storageReported === undefined
+                ? {}
+                : { storageReported: outcome.storageReported }),
             ...(outcome.authenticatedDaemonId === undefined
                 ? {}
                 : { authenticatedDaemonId: outcome.authenticatedDaemonId }),
@@ -620,6 +629,72 @@ function hostCallErrorKind(error: unknown): HostCallError["kind"] | undefined {
 function errorCodeOf(error: unknown): string | undefined {
     if (isRecord(error) && typeof error.code === "string") return error.code;
     return undefined;
+}
+
+/**
+ * The codes of a daemon that has no place or no time now, or whose store is not open yet, and of a call whose time ran out
+ * ahead of its sending. A store that did not open at all is the start check's to tell, by another word.
+ */
+const PASSING: ReadonlySet<string> = new Set([
+    CONNECTION_BACKOFF_CODE,
+    "deadline_expired",
+    "queue_full",
+    "replaced_during_read",
+    "server_busy",
+    "store_unavailable",
+]);
+/** The name of the error of a session whose own calls fill its lane. The file system has the code `EBUSY` too. */
+const LANE_FULL = "ModuleLaneFullError";
+/**
+ * Whether `error` refused the call ahead of any work for a place that comes free by itself: in the session's lane, in the
+ * ring to the daemon, or behind the pages of another pass. The connection is sound, so it is no failure of that.
+ */
+function isOutOfPlace(error: unknown): boolean {
+    const code = errorCodeOf(error);
+    if (isHostCallError(error))
+        return error.kind === "terminal"
+            ? code === "authority_transform_page_in_progress"
+            : error.kind === "not_sent" && code === "ring_full";
+    return code === "EBUSY" && error instanceof Error && error.name === LANE_FULL;
+}
+/** What the native addon says of a dial that no daemon took up, or that another one answered. It gives no code. */
+const DIAL_FAILED = /^shared-memory (?:setup failed|identity mismatch)/;
+const DAEMON_FULL = /^shared-memory setup failed: the daemon serves as many connections as it can/;
+
+/** What a failed call says of the same one a moment later. */
+export type Later =
+    /** The daemon is on its way up. */
+    | "starting"
+    /** Nothing answered, and the next call can be answered. */
+    | "absent"
+    /** The daemon has no place until another client closes. */
+    | "full"
+    /** The start has failed for a reason that stays until somebody acts. */
+    | "failed";
+
+/** `undefined` for a failure that says nothing of the daemon, or one that no waiting mends. */
+export function answersLater(error: unknown): Later | undefined {
+    if (error instanceof WaiterDetachedError) return error.isOfStartup ? "starting" : "absent";
+    const code = errorCodeOf(error) ?? "";
+    // The failure that began the pause says more than the pause.
+    if (code === CONNECTION_BACKOFF_CODE && isRecord(error) && error.behind)
+        return answersLater(error.behind);
+    // A call that the daemon answered can fail under a word that a refused start has too.
+    if (!isHostCallError(error) && isDaemonReason(code)) {
+        if (code === "connections_full") return "full";
+        if (isRecord(error) && error.isUnobserved === true) return "absent";
+        if (isPersistentStartRefusal(code)) return "failed";
+        return remediationForReason(code) === "wait_and_retry" ? "starting" : "absent";
+    }
+    const said = error instanceof Error ? error.message : "";
+    if (DAEMON_FULL.test(said)) return "full";
+    return PASSING.has(code) ||
+        isRetryableRouteOpenCode(code) ||
+        DIAL_FAILED.test(said) ||
+        isOutOfPlace(error) ||
+        isConnectionFailure(error)
+        ? "absent"
+        : undefined;
 }
 
 /** The facade throws `HostCallError` only before any body write. */
@@ -806,6 +881,8 @@ export class HostModuleTransport {
     private readonly callsUnderWay = new Set<() => boolean>();
     private ended = false;
     private nextProbeMs = 0;
+    /** What began the time until then. */
+    private failure: unknown;
     // A caller that joins the in-flight dial inherits the dial's demand certification.
     // A caller that joins the in-flight dial does not demand certification again.
     private connectionPromise: Promise<CertifiedConnection> | null = null;
@@ -955,6 +1032,7 @@ export class HostModuleTransport {
 
     private queueFullError(): Error & { code?: string } {
         const error = new Error("module transport queue is full") as Error & { code?: string };
+        error.name = LANE_FULL;
         error.code = "EBUSY";
         return error;
     }
@@ -1663,6 +1741,15 @@ export class HostModuleTransport {
         return checkedProcessDaemon(connectionFile, () => this.clientOptions(connectionFile));
     }
 
+    /**
+     * Lets the next call ask for a daemon that did not answer, however long ago that was. The tries that a caller paces
+     * itself do not lengthen the pause behind them, or the daemon would come back and be kept waiting for half a minute.
+     */
+    endBackoff(): void {
+        this.nextProbeMs = 0;
+        this.backoffMs = CONNECT_BACKOFF_INITIAL_MS;
+    }
+
     private async demandManagedReadiness(
         deadline?: Deadline,
         signal?: AbortSignal,
@@ -1687,8 +1774,9 @@ export class HostModuleTransport {
                 outcome.storage === "starting" ? "storage_starting" : "storage_unavailable";
             const error = new Error(
                 `managed daemon storage is ${outcome.storage ?? "unknown"}`,
-            ) as Error & { code?: string };
+            ) as Error & { code?: string; isUnobserved?: boolean };
             error.code = code;
+            if (outcome.storageReported === false) error.isUnobserved = true;
             throw error;
         }
         if (outcome.authenticatedDaemonId === undefined) {
@@ -1806,10 +1894,7 @@ export class HostModuleTransport {
             // WaiterDetachedError reflects one caller's signal or deadline and must not arm the transport-wide backoff.
             // Arming backoff for WaiterDetachedError would apply one caller's cancellation to later transport demands.
             // is healthy.
-            if (!(error instanceof WaiterDetachedError)) {
-                this.nextProbeMs = performance.now() + this.backoffMs;
-                this.backoffMs = Math.min(this.backoffMs * 2, CONNECT_BACKOFF_MAX_MS);
-            }
+            if (!(error instanceof WaiterDetachedError)) this.beginBackoff(error);
             throw error;
         }
         this.assertGoesOn(generation, assertSessionOpen);
@@ -1946,10 +2031,7 @@ export class HostModuleTransport {
                 // filesystem, which backoff paces.
                 const expiry = isSnapshotDeadlineExpiry(error);
                 this.snapshotExpiries = expiry ? this.snapshotExpiries + 1 : 0;
-                if (!expiry || this.snapshotExpiries > 1) {
-                    this.nextProbeMs = performance.now() + this.backoffMs;
-                    this.backoffMs = Math.min(this.backoffMs * 2, CONNECT_BACKOFF_MAX_MS);
-                }
+                if (!expiry || this.snapshotExpiries > 1) this.beginBackoff(error);
                 throw error;
             }
         })();
@@ -1968,12 +2050,20 @@ export class HostModuleTransport {
         return closingProcessClients(connectionFile, () => this.clientOptions(connectionFile));
     }
 
-    private connectionBackoffError(): Error & { code?: string } {
+    private beginBackoff(failure: unknown): void {
+        this.nextProbeMs = performance.now() + this.backoffMs;
+        this.backoffMs = Math.min(this.backoffMs * 2, CONNECT_BACKOFF_MAX_MS);
+        this.failure = failure;
+    }
+
+    private connectionBackoffError(): Error & { code?: string; behind?: unknown } {
         const remainingMs = Math.max(0, Math.ceil(this.nextProbeMs - performance.now()));
         const error = new Error(
             `daemon connection backoff active for another ${remainingMs} ms`,
-        ) as Error & { code?: string };
+        ) as Error & { code?: string; behind?: unknown };
         error.code = CONNECTION_BACKOFF_CODE;
+        // Not its `cause`: a chain with a lost connection in it reads as one.
+        error.behind = this.failure;
         return error;
     }
 
@@ -2092,6 +2182,7 @@ export function createHostModuleClient(
         deleteSession: (sessionId, projectRoot) => transport.deleteSession(sessionId, projectRoot),
         closeSession: (sessionId) => transport.closeSession(sessionId),
         hasSessionRoute: (sessionId) => transport.hasSessionRoute(sessionId),
+        endBackoff: () => transport.endBackoff(),
         disconnect: () => transport.disconnect(),
         end: () => transport.end(),
     };

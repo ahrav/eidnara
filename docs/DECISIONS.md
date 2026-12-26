@@ -519,9 +519,11 @@ repository, on the evaluation host.
   were queued, and what was stored before was put into the next session. A mistaken off costs statements that can be
   said again. Memory that has gone into a prompt cannot be taken back.
 - Known limits: a link whose target is missing counts as no file, in the user's place and in a project's, so memory
-  stays on there. A file broken over another key means no memory either, until it is repaired. `kernel.commit` and
-  `review.accept` write on such a route as on any whose memory is off, so a plugin that takes memory for on beside a
-  file that the daemon cannot read can still store what its memory tool is told to store.
+  stays on there. A file broken over another key means no memory either, until it is repaired. `review.accept`
+  asks nothing of the switch and writes on such a route as on any other. `kernel.commit` of a route opened with
+  another harness than `cli` is refused there (section 7.12 of `docs/host-wire-protocol.md`), so a plugin that takes
+  memory for on there, beside a file that the daemon cannot read, stores nothing through its memory tool. A client
+  that opens its route with `cli` still commits there, and the daemon checks nothing but that claim.
 - Evidence: `a_file_that_gives_no_object_turns_memory_off_unless_an_earlier_object_stands_in` and
   `a_project_file_that_is_a_link_turns_memory_off` in `crates/daemon/src/config.rs`, and
   `a_project_file_that_gives_no_object_keeps_stored_memory_out_of_the_prompt` in
@@ -778,6 +780,61 @@ repository, on the evaluation host.
   `crates/host-runtime/tests/fixtures/ancestor-vectors.json`, whose rows the host and the plugin both run; the install
   of `scripts/smoke-tarball-install.ts` under both umasks.
 
+### D51. A session with other keys than the daemon's keeps its passes and memory, and leaves no text to a call under another key
+
+- State: in force with the pull request for owner-queue row 299, by the owner's decision of 2026-12-24.
+- Choice: a start that joins a running daemon is admitted whatever API keys or AWS source its session has, and the
+  daemon keeps its own. The start brings the harness of its session only where the session shows each API key and the
+  AWS profile that the daemon was started with. Static AWS keys are renewed, so neither a join nor a restart compares
+  them, and a restart starts the daemon with those of its caller. The host compares the claims that each route carries.
+  Where a provider that the configuration asks has another credential on the route, the daemon binds the route as if the
+  user had turned capture, source capture and the reviewer off for that session alone. It can still list the
+  contradiction candidates of the project, which sends nothing to a model. While the summarizer chain names no model,
+  each provider counts: what is captured waits for the model that the user names later. Where the host has no credential
+  for it, the first one that an accepted session of the harness shows stands in its place until the daemon ends: a
+  session that shows the same keeps all three, and one with another loses them. No daemon can tell a credential from the
+  one before its start, so of what waited then such a session gets its own messages alone, whose whole conversation the
+  harness sends under the credential that is there. A daemon with a key gives out what waits as before. A fold is
+  refused at its model call for the provider whose credential differs, as before, and a fold by another provider goes
+  on. The calls of a review that a session's configuration switches on, and of the scheduled classifier, run under the
+  claims of a session that is not marked as having other keys; one that shows no key counts as before. A review job that
+  the owner recorded uses the credentials that the daemon was started with.
+- Reason: a second terminal with another profile or one key more is an ordinary thing, and it had nothing of Eidnara.
+  But the queue of messages to learn from is kept by project and harness, and the harness that takes one from it sends
+  it under its own key. So such a session may neither leave text there nor take any. The same consents stand in front of
+  the named files, the failed commands and the sources that a review reads, so one place answers for all of them. Where
+  the daemon has no key, as one that the user started without it, their harness still has one and makes the calls
+  of capture with it. To take capture away there cost them every memory.
+- Rejected: an identity on each queued message, which would let such a session be learned from. It needs a store column
+  and a key that outlives the daemon. The store has no migration: one column more makes each store that is there refuse
+  to open.
+- Not taken, two stricter forms. To count each API key that differs from the start, whether a model asks for it or not:
+  a user who sets a key for each project folder would then learn nothing in all projects but one, for a key that Eidnara
+  never uses. And to keep with each message which keys differed: a new stored form for a rare change of the
+  configuration, and it is about two accounts of one user.
+- Known limits: a session that shows no key of its own, one that is signed in through its harness for instance, is not
+  told apart. Neither is one with a key of a provider other than Anthropic, Gemini, OpenAI and Bedrock, since no claim
+  is made for it: two sessions with two such keys share what waits. The first credential counts for the harness in all
+  projects, since the host does not know which directories are one project: a user with a key for each project, and a
+  daemon without one, has memories in the project that came first. Under a daemon without a key, a message that waited
+  at its start is learned from only when its own session is opened again, and expires with its seven days else. Messages
+  that wait in the queue when the user changes their key go out under the new one. The keys are compared when a session
+  opens, for the models named then. So what was kept until the configuration names a model of another provider, or turns
+  the review on, can go to it under the key of any session of the project. A memory that such a session creates by its
+  tool is the project's, and a review may read it. The rule goes by the keys that a session has while it is open:
+  resumed with the daemon's keys, it offers its earlier messages again and they are learned from, as the harness then
+  sends the conversation under those keys itself.
+- Evidence: `a_session_with_other_keys_gives_no_text_to_a_model_and_takes_none` in
+  `crates/daemon/src/memory_auto_delivery_tests.rs`, and there
+  `a_session_with_other_keys_leaves_nothing_for_a_model_that_is_named_later` and
+  `what_waited_at_the_start_of_a_daemon_without_a_key_goes_to_its_own_session`,
+  `a_host_without_a_credential_tells_two_claims_of_one_harness_apart` and `a_refused_route_sets_no_first_claim` in
+  `crates/host-runtime/tests/model_execution_protocol.rs`, `a_session_with_other_keys_publishes_no_source` in
+  `crates/daemon/src/source_capture_tests.rs`, `credential_snapshot_must_match_before_backend_spawn` in
+  `crates/host-runtime/tests/model_execution_protocol.rs` for the model call itself,
+  `other_keys_count_for_each_provider_that_a_configuration_asks` in `crates/daemon/src/config.rs`, and the joins with
+  other keys in `crates/daemon/tests/lifecycle_cli.rs`.
+
 ### D52. The daemon serves sixteen connections, and its ceiling counts what could become resident
 
 - State: in force from the pull request that lands owner-queue row 301.
@@ -923,13 +980,14 @@ repository, on the evaluation host.
   has the same text read a second time. A batch that was handed back three times or more waits longer than the second
   claim does. A session that ends while the model call of its opening runs has spent that call. An extraction counts as
   one of the nine dispatches of each message in its batch, and behind the ninth a failure of the model or of its output
-  drops the text, which the end of a session alone never does. A batch that was given out rests first, for a second and
-  twice as long each time, up to 128. Where `memory.statement_reading` is on, a reading counts as one of the two that a
-  message gets, and behind the second it is extracted without one; the daemon forgets this count when it ends. The
-  daemon takes no count back on `cancelled`, since a claim and a cancel in turn would then never rest. A Pi that ends
-  without a word costs the same, and sooner than behind the 180 seconds. A claim also publishes what an earlier answer
-  left unpublished, and a request that does not wait for it goes out without that, so such a statement can come one turn
-  later. OpenCode asks as before.
+  drops the text, which the end of a session alone never does. Ticket #1680 replaced this count: a source is abandoned
+  at its ninth recorded failure of the model or of its output, and a dispatch that ends another way counts toward none
+  of the nine. A batch that was given out rests first, for a second and twice as long each time, up to 128. Where
+  `memory.statement_reading` is on, a reading counts as one of the two that a message gets, and behind the second it
+  is extracted without one; the daemon forgets this count when it ends. The daemon takes no count back on `cancelled`,
+  since a claim and a cancel in turn would then never rest. A Pi that ends without a word costs the same, and sooner
+  than behind the 180 seconds. A claim also publishes what an earlier answer left unpublished, and a request that does
+  not wait for it goes out without that, so such a statement can come one turn later. OpenCode asks as before.
 - Evidence: owner-queue row 367, and the tests
   `a_lease_whose_route_is_gone_is_free_for_the_next_claim_of_its_queue`,
   `a_claim_that_gets_no_work_leaves_the_lease_of_a_harness_that_is_gone`,
@@ -1095,17 +1153,22 @@ repository, on the evaluation host.
   out the newest answer of a turn that is under way: the daemon keeps no identity of it, and refuses a summary that was
   made of a message without one. While a run is alive the plugin waits for its end, and looks once a second by
   `session.status`, which begins no pass. The pass that waits keeps its answer. Where the run has ended, one pass more
-  is sent, and the request goes out with what that one brings. Where the time runs out first, or the daemon does not
-  say whether the run is alive, the kept answer goes out, and no pass begins while the run can be alive. All of it
-  together takes 90 seconds at most, the last five of them for that last pass. The plugin says so on the screen and in
+  is sent, and the request goes out with what that one brings. Where that is still over the limit and has moved the
+  fold, the next run is asked for and waited for as well, since a run takes 8,000 to 50,000 tokens and a long branch
+  can hold more. Where the time runs out first, or the daemon does not say whether the run is alive, the kept answer
+  goes out, and no pass begins while the run can be alive. All of it together takes 90 seconds at most, the last five of
+  them for that last pass. The plugin says so on the screen and in
   the log ahead of the wait, and once more when it ended without a summary that makes enough room. The end of the turn,
   by Escape or otherwise, ends the wait and the pass behind it, and nothing is published then. A pass that does not
   wait ends with the turn too: in Pi at the stop, since Pi goes back to its prompt behind the pass, and in OpenCode
   where the next prompt comes ahead of its answer and needs its place. The word to the daemon on delivered notes ends
   with the turn as well. Pi still waits for the capture at the end of the stopped run, up to 15 seconds where the daemon
-  is slow. OpenCode's report of the end of a turn names the session alone, so it counts for a prompt only where
-  OpenCode has reported that prompt's message ahead of it. Without a run there is no wait. A request waits once, not
-  once for each try, and where the time ran out no request waits again until a fold has moved the window.
+  is slow. OpenCode's report of the end of a turn names the session alone, so it counts for a prompt only where OpenCode
+  has reported that prompt's message ahead of it. Without a run there is no wait. A request waits once, not once for
+  each try, and where the time ran out no request waits again until a fold has moved the window. Where the daemon has
+  named a fold of the session and the two requests cannot be compared, the text of the whole request counts, by the
+  measure of D84. That is so behind a return to another branch, where the summaries that an edit took away are gone and
+  the messages stand in the request themselves, all of them where no summary is left, and behind a start.
 - Reason: people install Eidnara when a session is full. The first summary takes a call of a model, and until it is
   there the next step can pass the limit. OpenCode's own compaction is off then, so the turn ended in the provider's
   error. The harness's own compaction at that point is one call of a model too, and the user waits for it.
@@ -1117,12 +1180,14 @@ repository, on the evaluation host.
   since that limit is then not the one that counts.
 - Cost: a user can wait up to 90 seconds, and by a wrong count for nothing. Sixteen calls, of two models and over
   37,000 or 90,000 tokens, took 11 to 34 seconds each, on one day and with no queue ahead of them.
-- Known limits: nothing is counted for the first request behind a start where the session has a summary already, where
-  the harness has compacted it, or where another model gave the latest answer. For any other first request behind a
-  start, what Eidnara puts in is not counted, since the request before it can have held the same. A run that takes longer or fails leaves
-  a request that the provider can refuse. Text of another density than 3.5 bytes a token moves the count, by the
-  difference alone. The wait ends where OpenCode reports the session idle, which it does at once when a turn is stopped
-  (seen with 1.19.6).
+- Known limits: where the two requests cannot be compared and the session has no summary, nothing is counted, as where
+  the harness has compacted it or another model gave the latest answer. The same holds behind a start where an edit had
+  taken every summary away before, since the daemon names none then. By the text alone a request between 100 and some
+  107 percent of the limit goes out, and one of code up to some 147. For a first request behind a start in a session
+  without a summary, what Eidnara puts in is not counted, since the request before it can have held the same. A run
+  that takes longer or fails leaves a request that the provider can refuse. Text of another density than 3.5 bytes a
+  token moves the count, by the difference alone. The wait ends where OpenCode reports the session idle, which it does at
+  once when a turn is stopped (seen with 1.19.6).
 - Evidence: owner-queue row 397 and the tests under "a request that would pass the model's limit" in
   `packages/opencode-plugin/src/hooks/context/transform-session-client.test.ts`.
 
@@ -1146,8 +1211,106 @@ repository, on the evaluation host.
 - Known limits: a reader of the change holds that a second scan that passes proves nothing on the first one, since the
   documents may have been one end of the match; the choice was made with that known. Every document goes, also those
   without the value. A covered system message, a profile or a history that cannot be scanned by itself still costs the
-  whole message. The block of what is new since the last fold (m1) is not cut in this way. The user gets no notice; the
-  line stands in the prompt, where the agent reads it.
+  whole message, and D85 says what goes out then. The block of what is new since the last fold (m1) is not cut in this
+  way. The user gets no notice; the line stands in the prompt, where the agent reads it.
 - Evidence: `a_secret_of_the_history_stays_masked_beside_a_document_that_cannot_be_scanned` and
   `a_document_that_cannot_be_scanned_costs_no_other_section_of_m0` in `crates/daemon/src/transform.rs`, and the tests of
   `scannable_m0` in `crates/daemon/src/m0_compose.rs`.
+
+### D84. A request that is too long without the daemon waits for the daemon
+
+- State: in force from 2026-12-26, for OpenCode and Pi while Eidnara folds.
+- Choice: where a pass fails and the harness's own array would go out, the plugin asks two things. Can the daemon still
+  answer? It can where the connection is lost, nobody takes up a new one, a call ran out of time, or the daemon is
+  busy, on its way up or still opening its store. A look for the store or for the release that saw nothing says no more
+  than that. And is the array longer than the model takes? Where both hold, the pass is made again once a second, for
+  90 seconds at most, with a notice ahead of the wait and one where it was in vain. It ends at once where the start of
+  the daemon fails for a reason that stays until somebody acts, as another release or a refused data directory, and the
+  notice says that. A daemon whose places are all taken is not waited for either, though one can come free: the notice
+  says to close a terminal. A wait for a summary (D79) that follows in the same request has what is left of the 90
+  seconds, and a request that has waited for a summary does not wait for the daemon. The end of the turn ends the wait,
+  as in D79. After a wait in vain no request of the session waits until a pass was applied. While a request waits, the
+  look for the boundary has the five seconds of a call and not the one second that it has otherwise, and each try asks
+  for the daemon without waiting out the time between two tries of the transport. That time does not grow by these
+  tries. A pass that was sent and got no answer can have been done all the same, and the daemon can follow a run of the
+  summarizer since. A second pass would take that run's summary away. So behind such a one, and behind a busy session,
+  each try asks by `session.status` first, and the pass is sent again only where the daemon says that no run is alive.
+  A session whose folds the daemon leaves to another binding does not wait.
+- Beside it: a request that is left whole and is not known to be too long goes out at once. At the second one in a row of
+  a session that has a summary, a notice says so, once in a session. The reasons are a daemon that is gone, a look that
+  fails, a limit of bytes, a store that cannot be read. One such request is the price of a daemon that starts anew. A
+  repeated one is a fault that only the log told of. A request that is told of otherwise, as too long or behind a wait,
+  begins the row anew, and so does one in which the harness's own row tells the history. Nothing is said where no answer
+  of the daemon to this process has named the summary, or the last one said that it does not know the boundary, and
+  where a pass is refused ahead of the client, as beside another one of the same session.
+- The measure: the text of the array alone, at five bytes a token, against the whole window of the model. The system
+  prompt, the tools, thinking, signatures and the data of pictures and files do not count, and a run of one blank or
+  sign counts as one. Where the provider has counted the request before this one, that count stands in place of what
+  the two share. A wrong yes costs a user a minute and a half, a wrong no what it cost before, so it says yes late:
+  with text alone from about 107 percent of the limit on for English prose, and from about 147 percent on for code. Two
+  encodings, one of Claude and `o200k_base`, were run over samples of this repository of up to 1.2 MB. With runs
+  counted as one, the piece of 64 KiB with the most bytes a token had at most 4.7 in prose, code, tables and logs, and
+  6.2 in one sample of JSON. The encoding of the newest models of Claude is not public. A request whose count the daemon
+  was given (D79), and whose pass is lost then, waits by that count: at 3.5 bytes a token for the text since the last
+  answer, against what the model takes beside its answer. The array of the harness is the longer one wherever anything
+  is folded, so what the count says of the request it says of the array too. Where nothing is folded the two differ by
+  the memory block, and such a request can wait once without need.
+- Reason: with the daemon gone for one request, a session with summaries sent 903 messages at 123 percent of the window
+  in OpenCode and 625 at 124 percent in Pi, where Pi had dropped none of them. The provider refuses that, and the turn
+  ends in its error.
+- Not taken: to wait for each request that gets no answer. One that fits loses the summaries for one turn, and a user
+  who has stopped the daemon would wait at every prompt. To wait where the start is refused for a reason that has a
+  remedy, or where the store does not open, since no waiting mends that. To send what the daemon answered last on
+  another branch, as it can hold what the user has taken back.
+- Known limits: a session of code between 100 and some 147 percent goes out and is refused, unless the provider's count
+  shows it. Japanese and Chinese have about three bytes a token, so there the measure says no more often. The log has
+  the notices for a run without a screen.
+- Evidence: the tests under "a request that the daemon does not answer" in
+  `packages/opencode-plugin/src/hooks/context/transform-session-client.test.ts`, and "over a slow or a lost daemon" in
+  `packages/e2e-tests/tests/whole-history.test.ts`.
+
+### D85. A history that cannot be read is no answer, unless the conversation is too long to go out whole
+
+- State: in force from 2026-12-26, for OpenCode and Pi while Eidnara folds.
+- Choice: where an answer of the daemon covers messages, the plugin looks at the two texts that tell them (m0 and m1).
+  It declines the pass where one of them is the store's placeholder, has that in the place of each of its summaries, or
+  has its summaries begin and not end, as behind a mask that ran on. The request goes out with the harness's own
+  messages. In OpenCode what went out last stands in their place, with the new messages behind it, where the end of the
+  summaries has not moved since. At the second request in a row with the whole conversation the notice of D84 comes. A
+  summary call of the harness is always declined, since the harness keeps what comes of it.
+- Where the harness's own messages are too long: Pi compacts by itself behind a declined pass, with the last summaries
+  that could be read or with a model. OpenCode does not while Eidnara folds, and each prompt of the session would end in
+  the provider's error. So there the daemon's answer goes out as it is. The plugin chooses between the
+  three in the pass that has the answer: another one would take away the summary of a run that the daemon follows. That
+  is so where the measure of D84 says it, where the model has refused the latest request for its length, or where a
+  request over the limit made room (D79) and the answer that was counted had a fold. Without a fold what Eidnara puts
+  ahead can alone bring the count over the limit, so the harness's own messages are measured. It stays so until a
+  history can be read, the conversation has fewer messages than it had then, another model is asked, or a larger limit
+  is known. Then the whole is judged anew. What went out so is not sent again for a summary call.
+- The notice comes with the first such request, again behind each start of OpenCode, since the session stays in that
+  state, again where a later fold has taken more messages from the model, and again behind a request that had everything
+  in it. In a terminal that shows the session it names the prompt from which on the model has the messages, and what
+  helps. Where none shows it, the other terminals read that it is so of a conversation, with no word of the prompt, and
+  the first one that shows it later is told all.
+- Where the placeholder stands for all of m1, the notes in it did not go out. The daemon is told nothing of them, so it
+  gives them again when it next renders m1.
+- Reason: the model got one word in the place of all that was said, and nobody was told. While the whole conversation
+  fits, nothing has to be missing. Where it does not, a session that can no longer be used is worse than one that goes
+  on and says what it lacks.
+- Rejected: to scan the sections one by one, for the reason in D82. To leave a session that is too long to the
+  provider's error in OpenCode.
+- Known limits: a mask that begins and ends among the summaries, or that begins ahead of them, can take some of them and
+  leave the end of the block. Then the rest goes out as it is, and nobody is told. An edit that makes a message shorter
+  in its place is not noticed: shorter is a conversation with fewer messages. A conversation between 100 and some 147
+  percent of the window can be refused once before the answer without the history goes out. OpenCode's own `/compact` of a
+  session that is too long can be refused as well. The placeholder says nothing to the model of what it stands for.
+  While passes are declined, notes, hints and the memory
+  stay out, and the daemon renders the history anew at its next fold alone. A placeholder without a history, as where
+  Eidnara does not fold, goes out as before: no message is missing there. How often a store has such a history was not
+  counted.
+- Evidence: the tests under "an answer with a placeholder in the place of the history", and "goes out without the
+  history where no scan could read the summary that it made room by", in
+  `packages/opencode-plugin/src/hooks/context/transform-session-client.test.ts`, those of
+  `packages/opencode-plugin/src/hooks/context/history-blocks.test.ts`, "leaves Pi its own turns" in
+  `packages/pi-plugin/src/transform/pi-transform.test.ts` and "sends its own messages for a history that no scan could
+  read" in `packages/opencode-plugin/src/hooks/context/hook.test.ts`.

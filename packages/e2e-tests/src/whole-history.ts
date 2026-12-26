@@ -48,6 +48,10 @@ export const messageId = (block: string): string => block.replace(/#\d+$/, "");
 export const isApplied = ({ texts: [first = ""] }: Request): boolean =>
     first.includes("<session-history>") && !first.startsWith(PI_COMPACTED);
 
+/** Whether `request` begins with a history that Eidnara wrote, from its pass or from the row that Pi keeps of it. */
+export const tellsHistory = ({ texts: [first = ""] }: Request): boolean =>
+    first.includes("<session-history>");
+
 /**
  * The headings of the summaries that `request` shows. A pass that keeps the history as it is puts a newer one into the
  * message behind it, and a later pass takes it from there into the history.

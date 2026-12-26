@@ -23,7 +23,7 @@ const CHILD: &str = "EIDNARA_TEST_CAPTURE_LATE_EXTRACTION_CHILD";
 const MODEL: &str = "test/model";
 /// Longer than the longest dispatch backoff, 128 s.
 const PAST_THE_BACKOFF_MS: i64 = 129_000;
-const HOUR_MS: i64 = 60 * 60 * 1000;
+const MINUTE_MS: i64 = 60 * 1000;
 const FIRST: &str = "Use port 4321 for the staging server.";
 const CORRECTION: &str = "Use port 5000 for the staging server, not 4321.";
 /// A statement that shares no content word with the two.
@@ -225,7 +225,7 @@ async fn a_correction_outlives_the_late_extraction_of_the_statement_it_corrects(
     // The queue holds one ripe source, the correction. The clock set back behind it keeps the first statement in
     // its backoff of one second however slow the host is.
     daemon.call(offer("typed-2", CORRECTION)).await;
-    kernel::test_clock::step(-HOUR_MS);
+    kernel::test_clock::step(-MINUTE_MS);
     let work = next(&daemon).await;
     assert_eq!(work["state"], "work", "{work}");
     let prompt = work["prompt"].as_str().unwrap();
@@ -242,7 +242,7 @@ async fn a_correction_outlives_the_late_extraction_of_the_statement_it_corrects(
     assert_eq!(settled["state"], "processed", "{settled}");
     assert_eq!(stored_of(&daemon, CORRECTION).await, 1);
 
-    kernel::test_clock::step(HOUR_MS + PAST_THE_BACKOFF_MS);
+    kernel::test_clock::step(MINUTE_MS + PAST_THE_BACKOFF_MS);
     let work = next(&daemon).await;
     assert_eq!(work["state"], "work", "{work}");
     let prompt: Value = serde_json::from_str(work["prompt"].as_str().unwrap()).unwrap();
@@ -355,9 +355,9 @@ async fn a_correction_typed_in_another_harness_outlives_the_late_extraction_of_t
     );
 }
 
-/// Types the first statement, whose call reaches no provider, and sets the clock back an hour. Then types `second`
+/// Types the first statement, whose call reaches no provider, and sets the clock back a minute. Then types `second`
 /// as `role`, which is extracted with the members `links` gives and stored, and leaves the first statement ripe for
-/// its retry. The hour keeps the first statement in its backoff however slow the host is.
+/// its retry. The minute keeps the first statement in its backoff however slow the host is.
 async fn store_the_second_first(
     daemon: &KernelDaemon,
     (role, second): (&str, &str),
@@ -365,7 +365,7 @@ async fn store_the_second_first(
 ) {
     offer_on(daemon, PI_SESSION, ("typed-1", "user", FIRST)).await;
     fail_the_next_call(daemon).await;
-    kernel::test_clock::step(-HOUR_MS);
+    kernel::test_clock::step(-MINUTE_MS);
     offer_on(daemon, PI_SESSION, ("typed-2", role, second)).await;
     extract_on(daemon, PI_SESSION, links).await;
     assert_eq!(
@@ -376,7 +376,7 @@ async fn store_the_second_first(
         (0, 1),
         "the second message is stored and the first waits"
     );
-    kernel::test_clock::step(HOUR_MS + PAST_THE_BACKOFF_MS);
+    kernel::test_clock::step(MINUTE_MS + PAST_THE_BACKOFF_MS);
 }
 
 /// Checks that the Pi queue is drained, with `completed` sources settled in the project and none failed.
@@ -413,7 +413,7 @@ fn offered(prompt: &Value) -> Vec<(&str, bool)> {
         .collect()
 }
 
-/// The clock is set back an hour between the two messages, so the correction carries the earlier stamp. A rule that
+/// The clock is set back a minute between the two messages, so the correction carries the earlier stamp. A rule that
 /// orders the two by a stamp takes the replacement.
 ///
 /// An assistant's report is stored ahead of both and offered beside the correction. It is not stored under the
@@ -514,15 +514,15 @@ async fn a_correction_kept_for_search_alone_is_a_later_statement() {
 /// is stored first, and one batch then holds the first and the third, each naming it. The third typed replaces it
 /// and the first does not. A rule that compares the batch's earliest source for both refuses the third.
 ///
-/// A batch lists its messages by their stamps. With the clock set back ahead of the third message, the batch opens
-/// with the third, and a rule that reads the queue behind the batch's first message misses the second.
+/// A batch lists its messages as they arrived, also with the clock set back ahead of the third message. A rule that
+/// orders the queue by a stamp takes the third for the first then, and refuses its replacement.
 #[tokio::test]
 async fn a_third_statement_replaces_the_correction_that_the_first_leaves_in_place() {
     if ran_in_a_child("a_third_statement_replaces_the_correction_that_the_first_leaves_in_place") {
         return;
     }
     const THIRD: &str = "Use port 6000 for the staging server, not 5000.";
-    for (step_ms, batch) in [(0, [FIRST, THIRD]), (-HOUR_MS, [THIRD, FIRST])] {
+    for step_ms in [0, -MINUTE_MS] {
         let daemon = start().await;
         let opencode = (bind_opencode(&daemon).await, SECOND);
         offer_on(&daemon, PI_SESSION, ("typed-1", "user", FIRST)).await;
@@ -539,7 +539,7 @@ async fn a_third_statement_replaces_the_correction_that_the_first_leaves_in_plac
                 &prompt["messages"][0]["text"],
                 &prompt["messages"][1]["text"]
             ],
-            batch,
+            [FIRST, THIRD],
             "one batch holds the two: {prompt}"
         );
         assert_eq!(
