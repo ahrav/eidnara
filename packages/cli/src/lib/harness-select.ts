@@ -4,7 +4,7 @@
  */
 import { getAdapter, getInstalledAdapters } from "../adapters";
 import type { HarnessAdapter, HarnessKind } from "../adapters/types";
-import { log, selectMany, selectOne } from "./prompts";
+import { log, promptIO, selectMany, selectOne } from "./prompts";
 
 type HarnessFlagResult =
     | { kind: "absent" }
@@ -74,6 +74,12 @@ export async function resolveAdaptersForCommand(
 
     // Multiple installed.
     if (options.allowMulti) {
+        // A question without a terminal gets no answer, and the run would end with nothing done.
+        if (promptIO.interactive === false) {
+            const names = installed.map((adapter) => adapter.displayName).join(" and ");
+            log.info(`Detected ${names} — using each for ${options.verb}.`);
+            return installed;
+        }
         const picks = await selectMany(
             `Multiple harnesses detected — which to ${options.verb}?`,
             installed.map((a) => ({ label: a.displayName, value: a.kind })),
