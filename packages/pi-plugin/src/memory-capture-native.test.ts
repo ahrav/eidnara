@@ -315,6 +315,7 @@ it("takes a failed stream for the model's failure by its stop reason, whatever i
                 "tool_use",
                 // A word of the lists inside a reason, behind its dot or at its start is no such reason.
                 "output_validation_failed",
+                "failed_moderation",
                 "content_filter.ERROR_TOXIC",
                 "content_filter.stop",
                 "stopped",
@@ -375,6 +376,15 @@ it("takes a failed stream for the model's failure by its stop reason, whatever i
     for (const [text, code] of [
         [`${overflow}. Requests can be throttled.`, "model_failed"],
         [`${overflow}. See the page on rate limits.`, "model_failed"],
+        [`server_error: ${overflow}`, "model_failed"],
+        // pi-ai's test alone knows the first of these, and takes the others for the window as well.
+        ["Prompt exceeds max length", "model_failed"],
+        ["Error Code rate_limit_exceeded: Too many tokens", "provider_unavailable"],
+        ['{"type":"rate_limit_error","message":"Too many tokens"}', "provider_unavailable"],
+        [
+            '403: {"code":"insufficient_quota","message":"Token limit exceeded"}',
+            "provider_unavailable",
+        ],
         [`${overflow} ${long}`, "model_failed"],
         // A throttle's words can stand behind what is read of a text.
         [`${long} ${throttle}`, "provider_unavailable"],

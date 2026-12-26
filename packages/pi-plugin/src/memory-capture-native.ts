@@ -37,15 +37,19 @@ const FAULT_STOP =
 const ANSWER_STOP =
     /^(?:end|end_turn|pause_turn|stop|stop_sequence|completed|cancelled|in_progress|queued|length|model_length|max_tokens|model_context_window_exceeded|continuation|incomplete$|incomplete\.max_output_tokens)(?:\.|$)/i;
 
-/** A failed response's code of the endpoint's fault, which pi-ai puts ahead of the provider's message. */
-const ENDPOINT_CODE = /^(?:server_error|rate_limit_exceeded|insufficient_quota): /;
+/**
+ * A code of the endpoint's or the account's fault, as pi-ai's texts hold it: ahead of the provider's message,
+ * or in the body of the answer. `rate_limit_exceeded` in a body also names a request larger than a quota.
+ */
+const ENDPOINT_CODE =
+    /^(?:Error Code )?(?:server_error|rate_limit_exceeded|insufficient_quota): |"(?:insufficient_quota|usage_not_included|rate_limit_error)"/;
 
 /**
  * Whether an `error` event is the model's failure: the provider stopped a completed answer, or the prompt was
  * over the model's window, for which the daemon then sends a smaller extraction. A text that names the window
- * tells it, whatever it says of throttles as well. pi-ai's own test knows more providers' texts, and takes
- * some throttles that count tokens for one. So it is asked only of a text that has no throttle's words and
- * that `isThrottle` reads whole. Both of the package's tests read the head of a text alone.
+ * tells it, whatever code or throttle's words stand beside it. pi-ai's own test knows more providers' texts,
+ * and takes some throttles that count tokens for one. So it is asked only of a text that has no such code or
+ * words and that `isThrottle` reads whole. Both of the package's tests read the head of a text alone.
  */
 function isModelFailure(message: AssistantMessage): boolean {
     const reason = message.rawStopReason;
@@ -57,12 +61,15 @@ function isModelFailure(message: AssistantMessage): boolean {
     )
         return true;
     const text = message.errorMessage ?? "";
-    // The one failed response that is no fault of the endpoint's: a prompt that the model cannot take.
+    // The one failed response that is no fault of the endpoint's: a prompt that the model cannot take. The Codex
+    // adapter keeps neither the reason nor the code, so there it is not told.
     if (reason === "failed" && text.startsWith("invalid_prompt: ")) return true;
-    if (ENDPOINT_CODE.test(text)) return false;
     return (
         detectOverflow(text).isOverflow ||
-        (text.length <= MAX_SCAN_CHARS && !isThrottle(text) && isContextOverflow(message))
+        (text.length <= MAX_SCAN_CHARS &&
+            !ENDPOINT_CODE.test(text) &&
+            !isThrottle(text) &&
+            isContextOverflow(message))
     );
 }
 
@@ -160,9 +167,10 @@ async function leasedModel(
  * answer names the lease's model as the daemon wrote it.
  *
  * The daemon counts an extraction's `model_failed` against the turn the user typed, so a failed call is the
- * model's only where its answer was seen to its end: a `done` event that is neither whole nor cut, an `error`
- * event that `isModelFailure` takes, or a result that names another provider or model. An answer cut at an
- * output limit is `output_limit`, and one that the caller ended is `cancelled`. Every other failure is
+ * model's only where its answer was seen to its end, or its prompt was refused as one that the model cannot
+ * take: a `done` event with a reason that is neither whole nor cut, an `error` event that `isModelFailure`
+ * takes, or a result that names another provider or model. An answer cut at an output limit is
+ * `output_limit`, and one that the caller ended is `cancelled`. Every other failure is
  * `provider_unavailable`: a status, a stream that breaks, stalls or is no event stream, a thrown error, and
  * the time limit, which this executor holds from the stream's start. The pump bounds the waits ahead of it.
  */
