@@ -545,3 +545,65 @@ fn a_store_created_under_the_prior_baseline_refuses_to_open_untouched() {
         before
     );
 }
+
+/// A file that does not begin with the engine's header, whatever its length, is refused in the baseline's words ahead
+/// of the engine, which would report it in the words of any failed call; the refusal keeps every byte. An empty file
+/// is one the engine may fill.
+#[test]
+fn a_file_that_is_no_database_is_refused_ahead_of_the_engine() {
+    for bytes in [b"xy".to_vec(), b"no database".repeat(64), vec![0; 4096]] {
+        let dir = tempfile::tempdir().unwrap();
+        let descriptor = MemoryStore::test_descriptor(dir.path(), "eidnara-test");
+        let path = dir.path().join("memory.sqlite");
+        std::fs::write(&path, &bytes).unwrap();
+        let Err(error) = MemoryStore::open(&descriptor) else {
+            panic!("a file of another kind must not open");
+        };
+        assert!(
+            matches!(&error, MemoryStoreError::Store(StoreError::Baseline(_))),
+            "{error:?}"
+        );
+        assert_eq!(
+            error.to_string(),
+            format!(
+                "store: database does not match the baseline: {}: file is not a database",
+                path.display()
+            )
+        );
+        assert_eq!(std::fs::read(&path).unwrap(), bytes);
+        let names = std::fs::read_dir(dir.path()).unwrap().count();
+        assert_eq!(names, 1, "the refusal made a file beside the store's");
+    }
+    for bytes in [b"".as_slice(), b"x"] {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("memory.sqlite"), bytes).unwrap();
+        MemoryStore::open_for_test(dir.path(), "eidnara-test");
+    }
+}
+
+/// A power loss can leave the main file's first page as zeros while the log that holds the page stands whole. The
+/// engine rebuilds the page from the log, so such a store opens with what it held.
+#[test]
+fn a_store_whose_log_holds_its_first_page_opens_behind_a_lost_header() {
+    let dir = tempfile::tempdir().unwrap();
+    let (live, copy) = (dir.path().join("live"), dir.path().join("copy"));
+    std::fs::create_dir(&copy).unwrap();
+    let store = MemoryStore::open_for_test(&live, "eidnara-test");
+    for suffix in ["", "-wal"] {
+        let name = format!("memory.sqlite{suffix}");
+        std::fs::copy(live.join(&name), copy.join(&name)).unwrap();
+    }
+    drop(store);
+    let main = std::fs::File::options()
+        .write(true)
+        .open(copy.join("memory.sqlite"))
+        .unwrap();
+    assert!(
+        main.metadata().unwrap().len() > 0,
+        "the main file has pages"
+    );
+    std::os::unix::fs::FileExt::write_all_at(&main, &[0; 100], 0).unwrap();
+
+    MemoryStore::open(&MemoryStore::test_descriptor(&copy, "eidnara-test"))
+        .expect("the log restores the first page");
+}
