@@ -14081,13 +14081,9 @@ impl HandlerCore {
                 let content = content.filter(|text| is_edit(text, Some(&current.content)));
                 let condition =
                     condition.filter(|text| is_edit(text, current.surface_condition.as_deref()));
-                // Only an update that introduces or CHANGES the condition needs a
-                // live evaluator, because that new condition must be compiled
-                // before it can ever surface. A content-only edit on an
-                // already-conditioned note resets the compiled artifact, which the
-                // evaluator recompiles once it is available again; refusing it here
-                // would make every conditioned note uneditable for as long as the
-                // evaluator is down.
+                // Only a new or changed condition needs a live evaluator. A
+                // content-only edit can wait for recompilation. The ready reason
+                // is no condition, so sending it as one is a change.
                 if condition.is_some() && !self.has_live_note_evaluator(project, now) {
                     return refuse_conditioned_note_without_evaluator(
                         &store,
@@ -18723,6 +18719,23 @@ fn format_tag_numbers(numbers: &[u64]) -> String {
         .join(", ")
 }
 
+/// Appends what a note waits for and, for a ready one, why it is ready. Each text is masked by itself, so that an
+/// update which sends the shown condition back is told from an edit.
+fn append_note_condition_lines(out: &mut String, note: &StoredNote, show_reason: bool) {
+    if let Some(condition) = &note.surface_condition {
+        out.push_str("\n  Condition: ");
+        out.push_str(&served_text::served(condition));
+    }
+    if show_reason {
+        let reason = note
+            .ready_reason
+            .as_deref()
+            .unwrap_or("Condition satisfied");
+        out.push_str("\n  Ready reason: ");
+        out.push_str(&served_text::served(reason));
+    }
+}
+
 fn render_notes(
     session_notes: Vec<StoredNote>,
     conditional_notes: Vec<StoredNote>,
@@ -18745,34 +18758,11 @@ fn render_notes(
             .anchor_ordinal
             .map(|ordinal| format!(" ↳ @msg {ordinal}"))
             .unwrap_or_default();
+        let mut line = format!("- **#{}**{}: {}{}", note.id, status_suffix, content, anchor);
         if note.type_name == "smart" {
-            let condition = if note.status == "ready" {
-                note.ready_reason
-                    .as_deref()
-                    .or(note.surface_condition.as_deref())
-                    .unwrap_or("Condition satisfied")
-            } else {
-                note.surface_condition
-                    .as_deref()
-                    .unwrap_or("No condition recorded")
-            };
-            let condition = served_text::served(condition);
-            format!(
-                "- **#{}**{}: {}{}\n  {}: {}",
-                note.id,
-                status_suffix,
-                content,
-                anchor,
-                if note.status == "ready" {
-                    "Condition met"
-                } else {
-                    "Condition"
-                },
-                condition
-            )
-        } else {
-            format!("- **#{}**{}: {}{}", note.id, status_suffix, content, anchor)
+            append_note_condition_lines(&mut line, note, note.status == "ready");
         }
+        line
     };
     let footer = |total: usize, shown: usize| {
         let remaining = total.saturating_sub(offset.saturating_add(shown));
@@ -34880,6 +34870,81 @@ mod tests {
     }
 
     #[tokio::test(flavor = "current_thread")]
+    async fn ready_note_read_round_trips_the_condition_not_the_reason() {
+        let resolver = FakeSessionResolver::with(&[("ses", FakeResolve::Hit("ses".to_string()))]);
+        let (handler, store, _dir, project) = handler_with_store_and_resolver(
+            Arc::new(ProducerState::default()),
+            default_test_config(),
+            resolver,
+        );
+        let route_root = project.to_str().unwrap();
+        let identity = activate_notes_module_authority_via_finish_prepare(&store, route_root);
+        let condition = "when the build passes";
+        let reason = "condition_true";
+        let check = "return { met: true };";
+        let note = insert_conditioned_note(&store, &identity, route_root, condition, None);
+        let NoteCasOutcome::Applied(ready) = store
+            .write_note_evaluation(NoteEvaluationInput {
+                project_path: &identity,
+                note_id: note.id,
+                source_revision: note.status_version,
+                verdict: true,
+                compiled_check: Some(check),
+                manifest_json: None,
+                check_hash: None,
+                next_due_at: None,
+                now_ms: 2,
+            })
+            .unwrap()
+        else {
+            panic!("expected a ready note");
+        };
+        assert_eq!(ready.status, "ready");
+        assert_eq!(ready.compiled_check.as_deref(), Some(check));
+
+        let read =
+            tool_text(call_facade(&handler, "eidnara_note", json!({"action": "read"})).await);
+        let shown_condition = read
+            .lines()
+            .find_map(|line| line.strip_prefix("  Condition: "))
+            .expect("the read must label the editable condition");
+        let shown_reason = read
+            .lines()
+            .find_map(|line| line.strip_prefix("  Ready reason: "))
+            .expect("the read must label the ready reason separately");
+        assert_eq!(shown_condition, condition);
+        assert_eq!(shown_reason, reason);
+
+        let update =
+            |text: &str| json!({"action": "update", "note_id": note.id, "surface_condition": text});
+        let load = || {
+            store
+                .get_note_by_id(&identity, "ses", note.id)
+                .unwrap()
+                .unwrap()
+        };
+        for live_evaluator in [false, true] {
+            if live_evaluator {
+                register_note_evaluator(&handler, 7, "eval-a", false).await;
+            }
+            assert_eq!(
+                handler.has_live_note_evaluator(&identity, now_ms()),
+                live_evaluator
+            );
+            let echoed = call_facade(&handler, "eidnara_note", update(shown_condition)).await;
+            assert!(!tool_is_error(echoed));
+            assert_eq!(load(), ready);
+        }
+
+        let edited = call_facade(&handler, "eidnara_note", update(shown_reason)).await;
+        assert!(!tool_is_error(edited));
+        let pending = load();
+        assert_eq!(pending.surface_condition.as_deref(), Some(reason));
+        assert_eq!(pending.status, "pending");
+        assert!(pending.compiled_check.is_none());
+    }
+
+    #[tokio::test(flavor = "current_thread")]
     async fn note_evaluation_rejects_forged_oversized_and_phase_smuggled_completions() {
         let resolver = FakeSessionResolver::with(&[("ses", FakeResolve::Hit("ses".to_string()))]);
         let (handler, store, _dir, project) = handler_with_store_and_resolver(
@@ -37343,7 +37408,9 @@ mod tests {
             request(vec![ck("m0", 0, "live input")]),
         )
         .await;
-        assert!(synthetic_text(&rendered, 1).contains("identity note lifecycle"));
+        let delivered = synthetic_text(&rendered, 1);
+        assert!(delivered.contains("identity note lifecycle"));
+        assert!(delivered.contains("\n  Condition: when ready\n  Ready reason: condition_true\n"));
         let pass_id = rendered["note_deliveries"][0]["transform_pass_id"]
             .as_str()
             .unwrap();
