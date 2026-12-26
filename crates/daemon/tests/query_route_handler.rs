@@ -26,6 +26,7 @@ use serde_json::{Value, json};
 use support::embedding_fixtures::{GENERATION, identity, kernel_incarnation_id};
 use support::kernel_daemon::{KernelDaemon, SESSION, StartOptions};
 use support::projection_gate::{campaign_json, manifest_json_with, open_gate, write_records};
+use tokio_util::sync::CancellationToken;
 
 fn limits() -> QueryRouteLimits {
     QueryRouteLimits {
@@ -540,6 +541,67 @@ async fn the_query_is_embedded_by_the_lane_before_the_scan_and_the_lane_degrades
             .set_query_route_limits(Some(dense_limits()))
             .unwrap();
     }
+
+    let waiting = Arc::new(ScriptedEmbedder {
+        outcome: Ok(vec![1.0 / 8f32.sqrt(); 8]),
+        calls: AtomicUsize::new(0),
+        delay: Duration::from_secs(4),
+    });
+    daemon
+        .handler()
+        .set_query_embedder_for_test(Some(Arc::clone(&waiting) as Arc<dyn QueryEmbedder>));
+    let cancel = CancellationToken::new();
+    let started = Instant::now();
+    let ((outcome, units), ()) = tokio::join!(
+        daemon.outcome_cancellable(
+            request(&project, "id:rule explicit contract"),
+            cancel.clone()
+        ),
+        async {
+            until("the embedder is called", || {
+                waiting.calls.load(Ordering::SeqCst) == 1
+            })
+            .await;
+            cancel.cancel();
+        }
+    );
+    assert_eq!(terminal(&body(outcome)), "cancelled");
+    assert!(
+        started.elapsed() < Duration::from_millis(2_500),
+        "a cancelled request leaves its wait ahead of the share: {:?}",
+        started.elapsed()
+    );
+    assert_eq!(units, 0, "no scan unit is submitted after cancellation");
+
+    let faulting = Arc::new(UnyieldingEmbedder {
+        outcome: Err(EmbedFailure::Faulted),
+        calls: AtomicUsize::new(0),
+        held: Duration::from_millis(1_500),
+    });
+    daemon
+        .handler()
+        .set_query_embedder_for_test(Some(Arc::clone(&faulting) as Arc<dyn QueryEmbedder>));
+    let cancel = CancellationToken::new();
+    let canceller = tokio::spawn({
+        let (faulting, cancel) = (Arc::clone(&faulting), cancel.clone());
+        async move {
+            until("the embedder is called", || {
+                faulting.calls.load(Ordering::SeqCst) == 1
+            })
+            .await;
+            cancel.cancel();
+        }
+    });
+    let (outcome, units) = daemon
+        .outcome_cancellable(request(&project, "id:rule explicit contract"), cancel)
+        .await;
+    canceller.await.unwrap();
+    assert_eq!(
+        terminal(&body(outcome)),
+        "cancelled",
+        "a cancellation is the verdict also where the embedder faults behind it"
+    );
+    assert_eq!(units, 0);
 
     let queued = Arc::new(ScriptedEmbedder {
         outcome: Ok(vec![1.0; 8]),
