@@ -3639,6 +3639,24 @@ describe("Pi daemon transport across runtime teardown", () => {
         }
     });
 
+    it("reads no waiting entry for the offer where a branch switch dropped the stored leaf", async () => {
+        const branch: unknown[] = [];
+        const { call, registrations, ctx, turn } = await queueingSession(branch);
+        try {
+            await turn("first");
+            branch.splice(0, branch.length, userEntry("elsewhere", "An entry of another branch."));
+            const input = { type: "input", text: "Typed.", source: "interactive" };
+            await handlerOf(registrations, "input")(input, ctx);
+            branch.push(userEntry("typed", "Typed."));
+            const reads = spyOn(ctx.sessionManager, "getEntry");
+            await handlerOf(registrations, "context")({ type: "context", messages: [] }, ctx);
+            // The one read is the branch index's, which the switch made read the branch again.
+            expect(reads.mock.calls.filter(([id]) => id === "elsewhere")).toHaveLength(1);
+        } finally {
+            call.mockRestore();
+        }
+    });
+
     it("offers a fork's first statement ahead of the model call without the parent's entries", async () => {
         const branch: unknown[] = [userEntry("parent", "A statement the parent offers.")];
         const { daemon, call, registrations, ctx, turn } = await queueingSession(branch);

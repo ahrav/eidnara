@@ -1436,10 +1436,13 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             if (!scope) return undefined;
             const notBefore = Date.now() - CAPTURE_MAX_AGE_MS;
             const stored = checkpointedLeafBySession.get(sessionId);
-            const { entries } = entriesAfter(sessionId, ctx.sessionManager, stored, notBefore);
+            // The pairing has synced the branch's index.
             const switched =
                 stored !== undefined && branchOf(sessionId).indexOf(stored) === undefined;
-            const end = switched ? 0 : entries.findIndex(({ id }) => id === lastRead) + 1;
+            const entries = switched
+                ? []
+                : entriesAfter(sessionId, ctx.sessionManager, stored, notBefore).entries;
+            const end = entries.findIndex(({ id }) => id === lastRead) + 1;
             // The offer's texts are read now, while this process holds the pairing. The mark bounds
             // the messages, and not the records that say what the user typed in them.
             const typed = typedFor(sessionId);
