@@ -21,7 +21,6 @@ import { readRegularFileSync } from "../../shared/regular-file";
 import { withTimeout } from "../../shared/with-timeout";
 import { createChildSession, deleteChildSession } from "./child-session-spawn";
 import type { EidnaraDeps } from "./hook";
-import { isLengthRefusal } from "./refusals";
 
 const AGENT = "eidnara-memory-capture";
 const CLEANUP_MS = 10_000;
@@ -211,9 +210,10 @@ const ACCOUNT_FAULTS: ReadonlySet<unknown> = new Set(["insufficient_quota", "usa
  * status, is marked retryable or names one of `ACCOUNT_FAULTS` in its body.
  *
  * A `ContextOverflowError` keeps no status. It is the model's, since `model_failed` is the word by which the daemon
- * can make a later extraction smaller. OpenCode gives the name to throttles and used-up quotas as well, for words that
- * count tokens. Such words and a throttle's are the provider's, unless the text or the body names the window. No code
- * of a fault is read there: `rate_limit_exceeded` also stands on one request that is larger than a quota.
+ * can make a later extraction smaller. OpenCode gives the name for a window's text, for a 413 and for words that count
+ * tokens, by which a throttle and a used-up quota are told as well. Such words are the provider's, unless the text or
+ * the body names the window. No code of a fault is read there: `rate_limit_exceeded` also stands on one request that is
+ * larger than a quota.
  *
  * An error of any other name is the model's.
  */
@@ -227,11 +227,7 @@ function isProviderUnavailable(error: unknown): boolean {
     const text = String(failure.data?.message);
     const body = String(failure.data?.responseBody);
     if (failure.name === "ContextOverflowError")
-        return (
-            !namesWindow(text) &&
-            !namesWindow(body) &&
-            (countsTokens(text) || !isLengthRefusal(error))
-        );
+        return countsTokens(text) && !namesWindow(text) && !namesWindow(body);
     if (failure.name !== "APIError") return false;
     const status = failure.data?.statusCode;
     return failure.data?.isRetryable === true || typeof status === "number" || isAccountFault(body);
@@ -569,7 +565,8 @@ export function openCodeMemoryCaptureExecutor(
                 } | null,
                 { preferResponseOnMissingData: true },
             );
-            // Another model's or provider's answer is the model's failure, however it ended.
+            // Another model's or provider's answer is the model's failure, however it ended. One that names none is
+            // judged by its error.
             const isOther =
                 (result?.info?.modelID ?? modelID) !== modelID ||
                 (result?.info?.providerID ?? providerID) !== providerID;

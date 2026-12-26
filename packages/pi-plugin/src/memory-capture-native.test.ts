@@ -416,6 +416,18 @@ it.each([
         "model_failed",
     ],
     ["z.ai's window", "Prompt exceeds max length. See the page on rate limits.", "model_failed"],
+    ["z.ai's other text", "Prompt too long. See the page on rate limits.", "model_failed"],
+    [
+        "Anthropic's window with its answer",
+        "input length and `max_tokens` exceed context limit: 188240 + 21333 > 200000",
+        "model_failed",
+    ],
+    [
+        "Cohere's window",
+        "too many tokens: size limit exceeded by 168512 tokens. Try using shorter or fewer inputs.",
+        "model_failed",
+    ],
+    ["a prompt's numeric limit", "Prompt exceeds the limit of 64000 tokens", "model_failed"],
     [
         "LiteLLM's window",
         "Context Window exceeded for given call. See the page on rate limits.",
@@ -427,7 +439,11 @@ it.each([
         "model_failed",
     ],
     // pi-ai's test alone knows these two.
-    ["DashScope's window", "Range of input length should be [1, 98304]", "model_failed"],
+    [
+        "DS4's window",
+        "Prompt has 230000 tokens, but the configured context size is 200000 tokens",
+        "model_failed",
+    ],
     ["a 413 at the head", "413: Request too large", "model_failed"],
     ["a 413's words", "request entity too large", "model_failed"],
     ["a count of tokens", "Too many tokens", "provider_unavailable"],

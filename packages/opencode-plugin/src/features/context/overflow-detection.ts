@@ -241,13 +241,14 @@ function matchOverflowPattern(message: string): RegExp | undefined {
 const WINDOW_PATTERNS = [
     ...OVERFLOW_PATTERNS.filter((pattern) => pattern !== COUNTED_LIMIT),
     /prompt(?: token count of [\d,]+)? exceeds the limit of \d+/i, // GitHub Copilot
-    // z.ai, LiteLLM and Together AI
-    /prompt exceeds max length|context window exceeded|longer than the model'?s context length/i,
+    // z.ai, LiteLLM, Together AI, DashScope, Anthropic and Cohere
+    /prompt (?:too long|exceeds max length)|context window exceeded|longer than the model'?s context length|range of input length should be|exceed context limit|size limit exceeded by \d+ tokens/i,
 ];
 
 /**
- * Whether the head of a provider's text names the model's window or the size of the request. It is stricter than
- * `detectOverflow`, which also takes any numeric limit and a 413 anywhere in the text.
+ * Whether the head of a provider's text names the model's window or the size of the request. Unlike
+ * `detectOverflow` it takes no other numeric limit than a prompt's and no 413 beside a word of a request, by which
+ * quotas and server faults are told as well, and it knows some more providers' wordings.
  */
 export function namesWindow(text: string): boolean {
     const head = text.slice(0, MAX_SCAN_CHARS);
@@ -256,7 +257,7 @@ export function namesWindow(text: string): boolean {
 
 /** Whether a text holds a wording by which providers tell a long request, a throttle and a used-up quota alike. */
 export function countsTokens(text: string): boolean {
-    return /too many tokens|token limit exceeded|exceeds the limit of \d+/i.test(text);
+    return /too many tokens|token limit exceeded/i.test(text) || COUNTED_LIMIT.test(text);
 }
 
 function hasStatus413(message: string): boolean {

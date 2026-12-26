@@ -46,9 +46,9 @@ const isReason = (reason: unknown): reason is string =>
  * over the model's window or the size of a request. `model_failed` is the word by which the daemon can make a later
  * extraction smaller. `status` is the last one that the adapter reported, and an adapter can report none.
  *
- * A text that names the window tells it, whatever code or throttle's words stand beside it. pi-ai's own test knows
- * more providers' texts. It also takes words that count tokens, by which a throttle and a used-up quota are told as
- * well, so those count with a 400 alone.
+ * A stop reason decides first, then a 413 or a 429, then the text. A text that names the window tells it, whatever
+ * code or throttle's words stand beside it. pi-ai's own test knows more providers' texts. It also takes words that
+ * count tokens, by which a throttle and a used-up quota are told as well, so those count with a 400 alone.
  */
 function isModelFailure(message: AssistantMessage, status: number | undefined): boolean {
     const reason = message.rawStopReason;
@@ -248,9 +248,9 @@ export function piMemoryCaptureExecutor(ctx: ExtensionContext): NativeCaptureExe
                                 ? "model_failed"
                                 : "provider_unavailable",
                         );
-                    // The Pi Messages adapter passes its peer's record on as it is, also one with no reason.
                     if (event.type === "done" && event.reason === "length")
                         throw new NativeCaptureError("output_limit");
+                    // The Pi Messages adapter passes its peer's record on as it is, also one with no reason.
                     if (event.type === "done" && event.reason !== "stop")
                         throw new NativeCaptureError(
                             isReason(event.reason) ? "model_failed" : "provider_unavailable",

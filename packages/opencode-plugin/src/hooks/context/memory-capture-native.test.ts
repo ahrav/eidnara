@@ -427,10 +427,16 @@ describe("OpenCode native memory capture executor", () => {
             "provider_unavailable",
         ],
         [
-            "a throttle's words in the body",
-            "Bad Request",
+            "a 413 beside a throttle's words",
+            "Body rejected",
             inBody({ message: RATES }),
-            "provider_unavailable",
+            "model_failed",
+        ],
+        [
+            "Cohere's window",
+            "too many tokens: size limit exceeded by 168512 tokens. Try using shorter or fewer inputs. The limit for this model is 132000 tokens.",
+            undefined,
+            "model_failed",
         ],
         [
             "a count behind a long text",
@@ -459,6 +465,11 @@ describe("OpenCode native memory capture executor", () => {
     it.each([
         ["no result", undefined, "model_failed"],
         ["another model's answer", answerOf({ modelID: "other" }), "model_failed"],
+        [
+            "another model's cut answer",
+            answerOf({ modelID: "other", finish: "length" }),
+            "model_failed",
+        ],
         ["another provider's answer", answerOf({ providerID: "other" }), "model_failed"],
         [
             "an answer without parts",
