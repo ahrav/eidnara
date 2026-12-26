@@ -36,14 +36,26 @@ export function callerOf(request: ConverseRequest): Caller {
     return "conversation";
 }
 
-export function answer(caller: Caller, request: ConverseRequest): string {
+/** A sentence that the scripted extractor quotes from each message of the user that holds it. */
+export interface ScriptedCapture {
+    readonly category: string;
+    readonly quote: string;
+}
+
+const CAPTURES: readonly ScriptedCapture[] = [{ category: "CONFIG_VALUES", quote: CAPTURED_FACT }];
+
+export function answer(
+    caller: Caller,
+    request: ConverseRequest,
+    captures: readonly ScriptedCapture[] = CAPTURES,
+): string {
     switch (caller) {
         case "history_summarizer":
             return scriptedSummary(request.messages) ?? CONVERSATION_ANSWER;
         case "memory_classifier":
             return classifyAnswer(request.messages);
         case "memory_capture":
-            return captureAnswer(request.lastUser);
+            return captureAnswer(request.lastUser, captures);
         case "context_researcher":
             return RESEARCHER_ANSWER;
         case "conversation":
@@ -116,7 +128,10 @@ interface CaptureSource {
     text: string;
 }
 
-export function captureAnswer(prompt: string): string {
+export function captureAnswer(
+    prompt: string,
+    captures: readonly ScriptedCapture[] = CAPTURES,
+): string {
     let sources: CaptureSource[] = [];
     try {
         const parsed = JSON.parse(prompt.slice(prompt.indexOf("{"))) as { messages?: unknown };
@@ -128,17 +143,14 @@ export function captureAnswer(prompt: string): string {
         version: 1,
         decisions: sources.map((source) => ({
             message_id: source.id,
-            memories:
-                source.role === "user" && source.text.includes(CAPTURED_FACT)
-                    ? [
-                          {
-                              category: "CONFIG_VALUES",
-                              content: CAPTURED_FACT,
-                              quote: CAPTURED_FACT,
-                              speaker: "user",
-                          },
-                      ]
-                    : [],
+            memories: captures
+                .filter(({ quote }) => source.role === "user" && source.text.includes(quote))
+                .map(({ category, quote }) => ({
+                    category,
+                    content: quote,
+                    quote,
+                    speaker: "user",
+                })),
         })),
     });
 }

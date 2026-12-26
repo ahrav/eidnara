@@ -422,12 +422,12 @@ export class PiRpcClient {
         const child = spawn(
             "node",
             [
-                PI_CLI,
+                this.options.command ?? PI_CLI,
                 "--mode",
                 "rpc",
-                "--no-extensions",
-                "--extension",
-                this.env.pluginDir,
+                ...(this.options.command === undefined
+                    ? ["--no-extensions", "--extension", this.env.pluginDir]
+                    : []),
                 "--no-skills",
                 ...(this.options.promptTemplates ? ["--approve"] : ["--no-prompt-templates"]),
                 "--no-themes",

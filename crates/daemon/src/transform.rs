@@ -2016,7 +2016,7 @@ pub enum TransformError {
     ReductionConflict,
     #[error("{0}")]
     CoverageGap(String),
-    /// More rows landed above the folded sequence mid-pass than m1 reads, or the pass dropped rows whose end message had moved; retried like a CAS conflict.
+    /// More rows landed above the folded sequence mid-pass than m1 reads, or one that ends outside the window, or the pass dropped rows whose end message had moved; retried like a CAS conflict.
     #[error(
         "history_segment set moved under the pass: more new rows than the m1 row cap, or rows that no longer stood in the window"
     )]
@@ -2970,6 +2970,29 @@ fn holds_fold_end(req: &TransformIngress<'_>, live: &[&FlatBlock], id: &str) -> 
     };
     live.iter().any(|block| block.id() == id)
         || wire::split_block_id(id).is_some_and(|(mid, _)| holds_message(mid))
+}
+
+/// The answer to a pass whose fold would end on a block that the window does not hold. A run can
+/// publish that fold behind [`leaves_absence_open`] and ahead of the read that the pass composes from,
+/// and its last message can stand in the suffix. So the consumer is asked for its whole array, as it
+/// is for a fold that was there before. In a window that no suffix follows, the message is gone, as
+/// behind an undo of what the run has read. Every publication moves the row version past `loaded`, so
+/// the pass begins anew then and finds the fold as one that was there before. Where nothing has moved,
+/// `fault` says what is wrong.
+fn absent_fold_end(
+    store: &MemoryStore,
+    req: &TransformIngress<'_>,
+    loaded: Option<u64>,
+    fault: String,
+) -> TransformError {
+    if req.suffix_follows {
+        return TransformError::BoundaryUnknown;
+    }
+    match store.load_fold_authority(&req.session_id) {
+        Ok(record) if record.row_version != loaded => TransformError::HistorySegmentSetMoved,
+        Ok(_) => TransformError::BoundaryNotPresent(fault),
+        Err(error) => error.into(),
+    }
 }
 
 /// A segment end the host evicted. An empty id or a bare mid is a publisher-vocabulary error,
@@ -5037,6 +5060,8 @@ fn apply_once(
     let mut coverage_shrunk_on_bust = false;
     let compose_m0m1_started_at = Instant::now();
     let mut note_deliveries: Vec<NoteDelivery> = Vec::new();
+    #[cfg(test)]
+    run_transform_attempt_hook(&format!("fold_compose:{}", req.session_id));
 
     if req.is_subagent {
         if !matches!(scheduler_outcome.pass, scheduler::PassDecision::Defer) {
@@ -5132,7 +5157,7 @@ fn apply_once(
                         // fold keeps the newest segment whose end message is live and removes
                         // the rest, or resets coverage when none is, as spec D10's reset does.
                         // A window that a suffix follows shows no eviction and no revert: such a
-                        // pass was answered ahead of this, so here it fails and removes nothing.
+                        // pass asks for the whole array and removes nothing.
                         let evicted_keep_through = (!loaded.core.reconcile_pending
                             && !req.suffix_follows
                             && names_evicted_end(req, &live, minted))
@@ -5252,12 +5277,13 @@ fn apply_once(
                                 }
                             }
                         } else {
-                            return Err(TransformError::BoundaryNotPresent(format!(
+                            let fault = format!(
                                 "fold minted anchor {minted:?} from the folded history_segment's \
                              end_message_id, but no live block carries that id; the anchor \
                              must be the flat block id (`<mid>#<index>`) of the last covered \
                              block; check the publisher's end_message_id"
-                            )));
+                            );
+                            return Err(absent_fold_end(store, req, loaded.row_version, fault));
                         }
                     }
                 }
@@ -5436,12 +5462,13 @@ fn apply_once(
                     if comp.coverage_ordinal.is_some() {
                         let minted = comp.boundary_id.as_str();
                         if minted.is_empty() || !holds_fold_end(req, &live, minted) {
-                            return Err(TransformError::BoundaryNotPresent(format!(
+                            let fault = format!(
                                 "fold minted anchor {minted:?} from the folded history_segment's \
                               end_message_id, but no live block carries that id; the anchor \
                               must be the flat block id (`<mid>#<index>`) of the last covered \
                               block; check the publisher's end_message_id"
-                            )));
+                            );
+                            return Err(absent_fold_end(store, req, loaded.row_version, fault));
                         }
                     }
 
@@ -5539,11 +5566,12 @@ fn apply_once(
                     if let Some((id, _)) = m1.new_coverage.as_ref()
                         && (id.is_empty() || !holds_fold_end(req, &live, id))
                     {
-                        return Err(TransformError::BoundaryNotPresent(format!(
+                        let fault = format!(
                             "coverage-extending delta advanced the anchor to {id:?}, but no \
                          live block carries that id; the anchor must be the flat block id \
                          (`<mid>#<index>`) of the last covered block"
-                        )));
+                        );
+                        return Err(absent_fold_end(store, req, loaded.row_version, fault));
                     }
                     core.step(PassInput {
                         proposed: cache_stability::Action::Soft,

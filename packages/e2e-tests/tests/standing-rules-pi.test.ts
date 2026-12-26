@@ -1,0 +1,85 @@
+/**
+ * A rule that the user stated in one Pi session, in the requests of a later one: in the first, and in those behind a
+ * fold. The replay of recorded sessions counts what stands in a first request, so a rule that is lost only behind
+ * it changes no count there.
+ */
+
+import { afterAll, beforeAll, describe, expect, it } from "bun:test";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { detectHarnessRuntimeSources } from "../src/bedrock-peer/harness-runtime";
+import { piTalk } from "../src/bedrock-peer/pi-talk";
+import { type BedrockProduct, startBedrockProduct } from "../src/bedrock-peer/product";
+import { REQUIRED } from "../src/bedrock-peer/scenario";
+import { createPiIsolatedEnv, detectPiPrereqs, type PiIsolatedEnv } from "../src/pi-runner/spawn";
+import { buildDirectHostFixture, type HermeticHostStack } from "../src/rust-runner/hermetic-host";
+import { rustPrereqs } from "../src/rust-scenario-support";
+import {
+    ASKED,
+    type LaterSession,
+    laterSession,
+    memoryBlock,
+    RULE,
+    RULES,
+    shownAs,
+    standingRules,
+    state,
+} from "../src/standing-rules";
+
+const sources = detectHarnessRuntimeSources();
+const piPrereqs = detectPiPrereqs();
+const active = rustPrereqs.ok && piPrereqs.ok && sources.ok;
+
+describe.skipIf(!active)("a rule that the user stated once, in a later Pi session", () => {
+    let product: BedrockProduct | undefined;
+    let env: PiIsolatedEnv | undefined;
+    let dataDir: string | undefined;
+    let host: HermeticHostStack | undefined;
+    let talk: ReturnType<typeof piTalk> | undefined;
+    let stored: Map<string, unknown>;
+    let later: LaterSession;
+
+    // What fails here was not read, and says nothing of the rule.
+    beforeAll(async () => {
+        product = await startBedrockProduct();
+        dataDir = mkdtempSync(join(tmpdir(), "eidnara-standing-pi-"));
+        env = createPiIsolatedEnv();
+        host = await product.startHost(dataDir, await buildDirectHostFixture());
+        talk = piTalk(product.peers, env, host);
+        stored = await state(talk, RULES);
+        later = await laterSession(talk);
+    }, 1_500_000);
+
+    afterAll(async () => {
+        await talk?.close().catch(() => undefined);
+        await host?.stop().catch(() => undefined);
+        await product?.stop();
+        for (const dir of [dataDir, env?.baseDir])
+            if (dir) rmSync(dir, { recursive: true, force: true });
+    });
+
+    it("is memory's as the user's own statement, and the sentence behind a question is for the search alone", () => {
+        expect(stored.get(shownAs(RULE))).toBe("visible");
+        expect(stored.get(shownAs(ASKED))).toBe("labeled");
+    });
+
+    it("stands in the first request", () => {
+        expect(standingRules(later.first)).toContain(shownAs(RULE));
+        expect(memoryBlock(later.first)).not.toContain(ASKED.quote);
+    });
+
+    it("stands in each request behind a fold", () => {
+        for (const request of later.behindFold)
+            expect(standingRules(request)).toContain(shownAs(RULE));
+    });
+});
+
+describe.skipIf(active || !REQUIRED)("standing rules in Pi: prerequisites", () => {
+    it("are present when EIDNARA_E2E_REQUIRE_PI=1", () => {
+        expect(
+            active,
+            `${rustPrereqs.skipReason ?? ""} ${piPrereqs.skipReason ?? ""} ${sources.ok ? "" : sources.reason}`,
+        ).toBe(true);
+    });
+});

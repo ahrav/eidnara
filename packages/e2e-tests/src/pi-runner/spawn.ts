@@ -17,6 +17,7 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { userEidnaraConfigPath } from "../opencode-runner/spawn";
+import { isSensitiveEnvKey } from "../secret-env-keys";
 
 export const REPO_ROOT = resolve(import.meta.dir, "../../../..");
 export const PI_PLUGIN_ROOT = join(REPO_ROOT, "packages/pi-plugin");
@@ -199,6 +200,12 @@ export interface PiRunnerOptions {
      */
     promptTemplates?: boolean;
     /**
+     * The file that the user's `pi` command runs. Pi is started from it as the user starts it: the plugin comes from
+     * the `packages` of its settings and from no flag, and none of this process's credentials reaches it, as the
+     * OpenCode runner passes none.
+     */
+    command?: string;
+    /**
      * `bedrock` makes `amazon-bedrock` the only credentialed provider: `models.json` points it at
      * `baseUrl` and `anthropic` at `anthropicSentinelUrl`, `model` is the default, and the child
      * gets `env` as its only `AWS_*` variables, with no `ANTHROPIC_API_KEY`.
@@ -334,7 +341,7 @@ const INHERITED_ROLE_MARKERS = new Set([
 
 export function childEnv(
     env: PiIsolatedEnv,
-    opts: Pick<PiRunnerOptions, "bedrock"> = {},
+    opts: Pick<PiRunnerOptions, "bedrock" | "command"> = {},
 ): Record<string, string> {
     const result: Record<string, string> = {};
     for (const [key, value] of Object.entries(process.env)) {
@@ -342,6 +349,7 @@ export function childEnv(
         if (key === "NODE_ENV") continue;
         if (INHERITED_ROLE_MARKERS.has(key)) continue;
         if (opts.bedrock && key.startsWith("AWS_")) continue;
+        if (opts.command !== undefined && isSensitiveEnvKey(key)) continue;
         result[key] = value;
     }
     result.PI_CODING_AGENT_DIR = env.agentDir;
