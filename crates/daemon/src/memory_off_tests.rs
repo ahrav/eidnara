@@ -560,7 +560,7 @@ fn answered_without_the_store(records: &Records) -> Vec<Call> {
         call("11 prepare", MAIN, records.prepare(), ("/kind", json!("prepared")), disabled()),
         call("11 apply", MAIN, records.apply(), ("/state", json!("in_flight")), disabled()),
         main("11 confirm", "retrieval.confirm", forwarded, ("/state", json!("complete")), disabled()),
-        main("11 malformed", "retrieval.confirm", json!({}), invalid_params(), disabled()),
+        main("11 malformed", "retrieval.confirm", json!({"unknown": 1}), invalid_params(), disabled()),
         main("12 list", "review.list", json!({}), ("/kind", json!("page")), disabled()),
         main("12 list malformed", "review.list", json!({"unknown": 1}), invalid_params(), disabled()),
         main("12 read", "review.read", identity, ("/terminal", json!("not_selected")), disabled()),
