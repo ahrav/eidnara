@@ -3608,11 +3608,16 @@ describe("Pi daemon transport across runtime teardown", () => {
             await handlerOf(registrations, "context")({ type: "context", messages: [] }, ctx);
             // The switch waits for the early offer and runs no checkpoint.
             await handlerOf(registrations, "session_before_switch")({}, ctx);
-            expect(offered).toEqual([
+            const expected = [
                 { id: "expanded", role: "user", text: "/release v1" },
                 { id: "late", role: "user", text: "/release v2" },
                 { id: "typed", role: "user", text: "Typed." },
-            ]);
+            ];
+            expect(offered).toEqual(expected);
+            // The run's end reads the records too, and has no other text for one of them.
+            await handlerOf(registrations, "agent_end")({}, ctx);
+            await __test.settleMemoryCapture();
+            expect(offered).toEqual(expected);
         } finally {
             call.mockRestore();
         }
