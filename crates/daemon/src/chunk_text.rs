@@ -134,10 +134,10 @@ pub(crate) fn extract_key_arg(input: &Value) -> Option<String> {
     }
 }
 
-/// The start of the command line of a shell call, on one line. The command is redacted whole
-/// before it is cut.
+/// The start of the command line of a shell call or of the address of a fetched page, on one
+/// line. It is redacted whole before it is cut.
 pub(crate) fn extract_command(input: &Value) -> Option<String> {
-    let command = crate::tool_vocabulary::command_line(input)?;
+    let command = crate::tool_vocabulary::run_or_fetched(input)?;
     let command = normalize_text(&redact_durable_text(command).text);
     Some(truncate_arg(&command, 140))
 }

@@ -1555,7 +1555,7 @@ pub(crate) fn format_tool_summary(name: &str, input: &Value) -> String {
     format_call(name, input, || extract_key_arg(input))
 }
 
-/// The call half of a result's digest. It alone shows a shell call's command line: the summary of a call that stands apart from its result would repeat it.
+/// The call half of a result's digest. It alone shows a shell call's command line and the address of a fetched page: the summary of a call that stands apart from its result would repeat it.
 pub(crate) fn format_answered_call(name: &str, input: &Value) -> String {
     format_call(name, input, || {
         extract_key_arg(input).or_else(|| extract_command(input))
@@ -4491,6 +4491,15 @@ mod digest_chunk_tests {
         assert_eq!(shown(&whole), format!("TC: bash({whole})"));
         assert_eq!(shown(&format!("{whole}z")), format!("TC: bash({whole}…)"));
         assert_eq!(shown(" \n"), "TC: bash");
+        let page = json!({ "url": "https://example.com/docs/a page", "format": "markdown" });
+        assert_eq!(
+            format_answered_call("webfetch", &page),
+            "TC: webfetch(https://example.com/docs/a page)"
+        );
+        assert_eq!(
+            format_answered_call("webfetch", &json!({ "url": " " })),
+            "TC: webfetch"
+        );
 
         let chosen = ["Zx9", "!kq7"].concat();
         let start = format!("{} git clone https://alice:{chosen}", "x".repeat(108));

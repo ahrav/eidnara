@@ -252,6 +252,12 @@ pub(crate) fn command_line(input: &Value) -> Option<&str> {
         .find(|text| !text.trim().is_empty())
 }
 
+/// What a call runs or fetches: its command line, or else the address of a page.
+pub(crate) fn run_or_fetched(input: &Value) -> Option<&str> {
+    command_line(input)
+        .or_else(|| first_string(input, &["url"]).filter(|url| !url.trim().is_empty()))
+}
+
 /// What a call of one of Pi's built-in tools uses, for the named-file
 /// records.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
