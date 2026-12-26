@@ -89,15 +89,18 @@ pub struct Site {
     root: PathBuf,
     connection_file: PathBuf,
     pub client: Client,
-    pub scratch: tempfile::TempDir,
+    /// Where the fixture daemon reads its user tier; a real build's daemon gets none.
+    pub config_home: PathBuf,
+    scratch: tempfile::TempDir,
 }
 
 impl Site {
     pub async fn start() -> Self {
         let scratch = tempfile::tempdir().expect("scratch directory");
         std::fs::create_dir(scratch.path().join("home")).expect("home directory");
-        std::fs::create_dir(scratch.path().join("config-home")).expect("user tier");
-        let (daemon, root) = start_daemon(&scratch.path().join("config-home"));
+        let config_home = scratch.path().join("config-home");
+        std::fs::create_dir(&config_home).expect("user tier");
+        let (daemon, root) = start_daemon(&config_home);
         let connection_file = host_runtime::runtime_dir_path(Some(&root))
             .expect("the runtime directory's path")
             .join(host_runtime::CONNECTION_FILE_NAME);
@@ -108,6 +111,7 @@ impl Site {
             root,
             connection_file,
             client,
+            config_home,
             scratch,
         };
         let project = site.project("readiness-project");

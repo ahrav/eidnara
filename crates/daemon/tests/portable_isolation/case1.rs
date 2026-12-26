@@ -214,7 +214,7 @@ async fn plugins_path(site: &Site, table: &mut Table) {
 
 /// Names a model in the site's user tier. Capture issues no lease without one, and nothing the probes send calls it.
 fn name_a_model(site: &Site) {
-    let tier = site.scratch.path().join("config-home/eidnara");
+    let tier = site.config_home.join("eidnara");
     std::fs::create_dir(&tier).expect("the user tier's directory");
     let config = json!({"history_summarizer": {"model": "test/model"}});
     std::fs::write(tier.join("eidnara.jsonc"), config.to_string()).expect("the user tier");
