@@ -97,6 +97,7 @@ fn shared() -> Arc<HostShared<UnusedHandler>> {
         auth_key: ConnectionKey([0; 32]),
         daemon_id: [0; 16],
         daemon_ver: "test".into(),
+        wire_digest: None,
     })
 }
 

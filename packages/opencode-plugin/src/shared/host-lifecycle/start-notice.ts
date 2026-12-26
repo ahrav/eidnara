@@ -172,6 +172,17 @@ export const KERNEL_UNAVAILABLE_NOTICE =
     "open failed` line in <data home>/.eidnara-coordination/eidnara.log has the cause; once that is " +
     "repaired, run `eidnara daemon restart`.";
 
+/** For the daemon of a `host.connection_file`, which `eidnara daemon stop` does not end. */
+export const NAMED_DAEMON_OF_ANOTHER_BUILD_NOTICE =
+    "Eidnara is off in this process: the daemon that your host.connection_file names is of another build " +
+    "(incompatible_daemon). Stop it where it was started, start this install's there, and send your next message.";
+
+/** Shown once in a session whose pass the daemon refused with `session_state_unsupported`. */
+export const SESSION_STATE_UNSUPPORTED_NOTICE =
+    "Eidnara is off in this session: the daemon runs, but its build does not know this session's stored state, " +
+    "as a newer build writes it (session_state_unsupported), so the session goes on without Eidnara's passes. " +
+    "Run that build's daemon, or begin a new session.";
+
 /** Why the daemon composed no project memory where the user can do something about its Kernel store. */
 export type KernelStoreRefusal = "store_unsupported" | "store_unavailable";
 
@@ -237,6 +248,7 @@ export function createStartRefusalAnnouncer(
     const pending: [string, string][] = [];
     let deliver: ((notice: string, logged: string) => void) | undefined;
     let storageAnnounced = false;
+    let foreignDaemonAnnounced = false;
     // Apart from the start's reasons, which are strings of the daemon's.
     const kernelAnnounced = new Set<KernelStoreRefusal>();
     // A listener that throws or rejects costs its notice and nothing else: a rejection nobody catches
@@ -282,6 +294,11 @@ export function createStartRefusalAnnouncer(
             if (storageAnnounced) return;
             storageAnnounced = true;
             emit(STORAGE_UNAVAILABLE_NOTICE);
+        },
+        foreignDaemon(): void {
+            if (foreignDaemonAnnounced) return;
+            foreignDaemonAnnounced = true;
+            emit(NAMED_DAEMON_OF_ANOTHER_BUILD_NOTICE);
         },
         kernelRefused(refusal: KernelStoreRefusal): void {
             if (kernelAnnounced.has(refusal)) return;

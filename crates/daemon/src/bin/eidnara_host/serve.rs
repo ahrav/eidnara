@@ -3306,6 +3306,7 @@ mod tests {
             daemon_id: OWN_DAEMON.to_be_bytes(),
             pid: std::process::id(),
             daemon_ver: daemon::release_contract::DAEMON_VERSION.to_owned(),
+            wire_digest: Some(host_runtime::wire_digest().to_owned()),
         };
         std::fs::OpenOptions::new()
             .write(true)

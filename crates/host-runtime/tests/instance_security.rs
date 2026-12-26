@@ -120,9 +120,33 @@ async fn discovery_requires_every_publication_field() {
     fields.sort();
     assert_eq!(
         fields,
-        ["daemon_id", "daemon_ver", "key", "pid", "setup_socket"],
+        [
+            "daemon_id",
+            "daemon_ver",
+            "key",
+            "pid",
+            "setup_socket",
+            "wire_digest"
+        ],
         "the publication carries exactly the single-shape fields"
     );
+    assert_eq!(original["wire_digest"], host_runtime::wire_digest());
+    fields.retain(|name| name != "wire_digest");
+    for word in [
+        serde_json::Value::Null,
+        "0123".into(),
+        host_runtime::wire_digest().to_uppercase().into(),
+        serde_json::json!([7]),
+    ] {
+        let path = host.runtime_dir().join("another-word.json");
+        let mut candidate = original.clone();
+        candidate["wire_digest"] = word;
+        std::fs::write(&path, candidate.to_string()).expect("write candidate");
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600))
+            .expect("owner-only candidate");
+        let read = host_runtime::read_connection_file(&path).expect("no word rejects the file");
+        assert_eq!(read.wire_digest, None, "{candidate}");
+    }
 
     for name in &fields {
         let path = host.runtime_dir().join(format!("without-{name}.json"));

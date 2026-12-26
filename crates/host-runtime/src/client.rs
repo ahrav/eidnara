@@ -288,6 +288,8 @@ pub struct Response {
 #[derive(Debug, Clone, PartialEq)]
 pub struct HostStatusSnapshot {
     pub health: HealthStatus,
+    /// The host's wire word, for [`is_own_wire`](crate::is_own_wire); `None` where the answer names none that is well formed.
+    pub wire_digest: Option<String>,
     pub metrics: serde_json::Value,
     pub shared_memory: serde_json::Value,
 }
@@ -830,6 +832,8 @@ impl Client {
         struct WireStatus {
             op: String,
             health: String,
+            #[serde(default, deserialize_with = "crate::wire_digest::published")]
+            wire_digest: Option<String>,
             metrics: WireMetrics,
             shared_memory: serde_json::Value,
         }
@@ -875,7 +879,7 @@ impl Client {
         // §7.1: recognized members appear once, and unknown members count toward the nesting bound.
         if !recognized_keys_are_unique(
             &response.body,
-            &["op", "health", "metrics", "shared_memory"],
+            &["op", "health", "wire_digest", "metrics", "shared_memory"],
         ) {
             return Err(malformed());
         }
@@ -906,6 +910,7 @@ impl Client {
         );
         Ok(HostStatusSnapshot {
             health,
+            wire_digest: decoded.wire_digest,
             metrics: serde_json::Value::Object(metrics),
             shared_memory: decoded.shared_memory,
         })
@@ -3909,7 +3914,7 @@ fn drop_json_iteratively(value: Value) {
 fn control_recognized_keys_are_unique(body: &[u8]) -> bool {
     let recognized: &[&str] = match control_op(body).as_deref() {
         Some(OP_ROUTE_OPEN) => &["op", "route_channel", "route_epoch"],
-        Some(OP_HOST_STATUS) => &["op", "health", "metrics", "shared_memory"],
+        Some(OP_HOST_STATUS) => &["op", "health", "wire_digest", "metrics", "shared_memory"],
         _ => &["op"],
     };
     recognized_keys_are_unique(body, recognized)

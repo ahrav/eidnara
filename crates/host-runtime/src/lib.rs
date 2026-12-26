@@ -42,6 +42,7 @@ mod store_fs;
 // exposes only responses, stream items, and call errors.
 #[doc(hidden)]
 pub mod wire;
+mod wire_digest;
 
 pub use auth::{
     AuthError, AuthStage, Authenticated, CLIENT_AUTH_DOMAIN, ClientAuth, ClientAuthenticated,
@@ -67,9 +68,9 @@ pub use connection_file::{
     ConnectionFileError, ConnectionInfo, DAEMON_ID_LEN, KEY_LEN, MAX_CONNECTION_FILE_LEN,
     MIN_KEY_LEN, read_for_client as read_connection_file,
 };
-pub use control::MAX_FAILED_MODELS;
 #[cfg(feature = "test-support")]
 pub use control::host_status_response_json;
+pub use control::MAX_FAILED_MODELS;
 pub use frame_channel::DirectWrite;
 pub use handler::{
     BindOutcome, BlockingWorkFailed, CancelSignal, CredentialDifference, CredentialDifferences,
@@ -129,6 +130,7 @@ pub fn keep_started<T: Clone>(
 pub use wire::MAX_FRAME_BODY_LEN;
 /// `EIDNARA_LAUNCH_NONCE_ENV` and `EIDNARA_MODULE_ID_ENV` let module-side code use the names injected at spawn.
 pub use wire::{EIDNARA_LAUNCH_NONCE_ENV, EIDNARA_MODULE_ID_ENV};
+pub use wire_digest::{is_own_wire, wire_digest};
 
 pub use tokio_util::sync::CancellationToken;
 

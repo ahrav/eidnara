@@ -73,6 +73,7 @@ const lazyDemandStart = createLazyManagedDemandStart({
     parentPackageName: "@eidnara/opencode",
     onRefusal: startRefusals.refused,
     onStorageUnavailable: () => startRefusals.storageUnavailable(),
+    onForeignDaemon: () => startRefusals.foreignDaemon(),
 });
 const managedDemandStart: ManagedDemandStart = async (request) => {
     const result = await lazyDemandStart(request);
@@ -80,6 +81,7 @@ const managedDemandStart: ManagedDemandStart = async (request) => {
     return result;
 };
 managedDemandStart.reportRefusedRoot = (obstacle) => lazyDemandStart.reportRefusedRoot?.(obstacle);
+managedDemandStart.reportForeignDaemon = () => lazyDemandStart.reportForeignDaemon?.();
 
 /**
  * How many instances OpenCode runs in this process, one a directory. They share the daemon

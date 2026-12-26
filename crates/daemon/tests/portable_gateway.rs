@@ -1952,6 +1952,7 @@ struct Script {
     /// The body of each request, and the answer every request gets, as the bytes the host sends.
     requests: Mutex<Vec<Value>>,
     answer: Mutex<String>,
+    refuse_requests: AtomicBool,
     /// Whether the host takes requests yet.
     active: AtomicBool,
 }
@@ -2009,6 +2010,9 @@ impl HostHandler for Scripted {
     async fn handle(&self, ctx: RequestCtx) -> RequestOutcome {
         let request = serde_json::from_slice(&ctx.body).expect("a request is JSON");
         self.0.requests.lock().unwrap().push(request);
+        if self.0.refuse_requests.load(Ordering::SeqCst) {
+            return RequestOutcome::error("invalid_params", "invalid kernel.read");
+        }
         let answer = self.0.answer.lock().unwrap().clone();
         let Ok(mut body) = ctx.reserve_output(answer.len()).await else {
             return RequestOutcome::error("internal_error", "no output buffer");
@@ -2048,6 +2052,11 @@ struct ScriptedHost {
 
 impl ScriptedHost {
     fn start() -> Self {
+        Self::of_wire(Some(host_runtime::wire_digest()))
+    }
+
+    fn of_wire(word: Option<&str>) -> Self {
+        let wire_digest = word.map(str::to_owned);
         let scratch = tempfile::tempdir().expect("scratch directory");
         let data_dir = scratch.path().join("host");
         let connection_file = host_runtime::runtime_dir_path(Some(data_dir.as_path()))
@@ -2064,6 +2073,7 @@ impl ScriptedHost {
                 .expect("host runtime");
             let config = HostConfig {
                 data_dir: Some(data_dir),
+                wire_digest,
                 ..HostConfig::default()
             };
             let _ = runtime.block_on(host_runtime::run(handler, config, stopped));
@@ -2130,6 +2140,107 @@ macro_rules! reached {
         );
         answer
     }};
+}
+
+/// The answers and the log of a gateway that serves `requests` on `host`.
+async fn served(gateway: &mut Gateway, requests: &[Request]) -> (Vec<Value>, Vec<Value>) {
+    let mut input = Vec::new();
+    for request in requests {
+        serde_json::to_writer(&mut input, request).unwrap();
+        input.push(b'\n');
+    }
+    let (mut answers, mut log) = (Vec::new(), Vec::new());
+    let ended = serve(gateway, input.as_slice(), &mut answers, &mut log).await;
+    assert_eq!(ended.unwrap(), Served::Ended);
+    let lines = |bytes: &[u8]| -> Vec<Value> {
+        (serde_json::Deserializer::from_slice(bytes).into_iter())
+            .map(|line| line.unwrap())
+            .collect()
+    };
+    (lines(&answers), lines(&log))
+}
+
+fn named_another_build(log: &[Value]) -> usize {
+    log.iter()
+        .filter(|line| line["event"] == "another_build")
+        .count()
+}
+
+#[tokio::test]
+async fn bind_at_a_daemon_with_another_wire_word_or_none_asks_for_no_route_and_the_log_says_so_once()
+ {
+    let another = "0".repeat(64);
+    for word in [Some(another.as_str()), Some("no digest"), None] {
+        let host = ScriptedHost::of_wire(word);
+        let mut gateway = Gateway::new(host.config());
+        let bind = |id: &str| Request::Bind(bind_request(id, &[1], "ws-alpha", "p-1"));
+        let (answers, log) = served(&mut gateway, &[bind("b-1"), bind("b-2")]).await;
+        for answer in &answers {
+            assert_eq!(
+                answer["refusal"], "daemon_unreachable",
+                "{word:?}: {answer}"
+            );
+        }
+        assert_eq!(answers.len(), 2);
+        assert!(host.opens().is_empty(), "{word:?}: a route was asked for");
+        assert_eq!(log[0]["cause"], "another_build", "{word:?}");
+        assert_eq!(named_another_build(&log), 1, "{word:?}: {log:?}");
+        let seeded = seed(
+            &host.config(),
+            &bind_request("b-3", &[1], "ws-alpha", "p-1"),
+            &put("m", "never sent"),
+        )
+        .await;
+        assert_eq!(seeded, Err(SeedError::Refused(Refusal::DaemonUnreachable)));
+        assert!(
+            host.opens().is_empty(),
+            "{word:?}: a seed asked for a route"
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_page_request_the_daemon_does_not_take_answers_unavailable_and_is_logged_once() {
+    let host = ScriptedHost::start();
+    let mut gateway = Gateway::new(host.config());
+    let bound = gateway
+        .bind(&bind_request("b-1", &[1], "ws-alpha", "p-1"))
+        .await;
+    let handle = handle_of(&bound);
+    let find = |id: &str| {
+        Request::Find(FindRequest {
+            request_id: id.to_owned(),
+            handle: handle.clone(),
+            query: "harbor lantern".to_owned(),
+            sources: vec!["memory".to_owned()],
+            limit: 5,
+            deadline_ms: 5_000,
+            candidates: None,
+        })
+    };
+    // A store that gives no page is no other build.
+    host.answer(json!({"state": {"kind": "unavailable", "reason": "store_busy"}}));
+    let (answers, log) = served(&mut gateway, &[find("f-1")]).await;
+    assert_eq!(answers[0]["sources"][0]["outcome"], "unavailable");
+    assert_eq!(named_another_build(&log), 0, "{log:?}");
+
+    host.script.requests.lock().unwrap().clear();
+    host.script.refuse_requests.store(true, Ordering::SeqCst);
+    let (answers, log) = served(&mut gateway, &[find("f-2"), find("f-3")]).await;
+    for answer in &answers {
+        assert_eq!(answer["sources"][0]["outcome"], "unavailable", "{answer}");
+    }
+    let asked: Vec<bool> = (host.script.requests.lock().unwrap().iter())
+        .map(|request| request.get("top").is_some())
+        .collect();
+    assert_eq!(
+        asked,
+        [true, false, true, false],
+        "with `top`, then without"
+    );
+    assert_eq!(named_another_build(&log), 1, "{log:?}");
+    assert_eq!(log[1]["event"], "another_build", "behind its Find's line");
+    gateway.close().await;
 }
 
 /// A fresh commit's answer at sequence 7, as the daemon shapes it, whose tokens name `objects`.

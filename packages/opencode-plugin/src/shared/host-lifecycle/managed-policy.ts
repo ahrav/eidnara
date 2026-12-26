@@ -21,6 +21,7 @@ import { BootstrapError, checkPlatform, type PlatformReaders } from "./bootstrap
 import {
     evaluateDaemonCompatibility,
     evaluateModuleCompatibility,
+    evaluateWire,
     observedEpochsFromContextMetrics,
 } from "./compatibility";
 import type { DaemonReason } from "./contract";
@@ -34,6 +35,7 @@ import {
 } from "./paths";
 import {
     type CompatibilitySnapshot,
+    type CompatibilityStage,
     HostLifecyclePolicy,
     type LifecyclePolicyOptions,
     monotonicNow,
@@ -295,83 +297,60 @@ async function readCompatibilityProbe(
     if (authenticated === null || authenticated.daemonId === null) {
         throw new Error("authenticated peer disappeared");
     }
-    const daemon = evaluateDaemonCompatibility(authenticated);
-    if (!daemon.ok) {
-        return {
-            snapshot: {
-                authenticatedPeer: {
-                    ...authenticated,
-                    daemonId: Uint8Array.from(authenticated.daemonId),
-                },
-                authenticatedDaemonVersion: authenticated.daemonVer,
-                authenticatedDaemonId: Uint8Array.from(authenticated.daemonId),
-                catalog: [],
-                epochs: {},
-                evaluatedThrough: "daemon",
-            },
-            status: null,
-        };
-    }
-    const catalogMs = deadline - monotonicNow();
-    if (catalogMs <= 0) throw new Error("compatibility probe deadline expired");
-    const catalog = await client.catalogList({ timeoutMs: catalogMs });
-    if (!samePeer(client.authenticated, authenticated)) {
-        throw new Error("authenticated peer changed during compatibility probe");
-    }
-    if (signal?.aborted) throw signal.reason ?? new Error("compatibility probe aborted");
-    const modules = evaluateModuleCompatibility(catalog);
-    if (!modules.ok) {
-        return {
-            snapshot: {
-                authenticatedPeer: {
-                    ...authenticated,
-                    daemonId: Uint8Array.from(authenticated.daemonId),
-                },
-                authenticatedDaemonVersion: authenticated.daemonVer,
-                authenticatedDaemonId: Uint8Array.from(authenticated.daemonId),
-                catalog,
-                epochs: {},
-                evaluatedThrough: "modules",
-            },
-            status: null,
-        };
-    }
-    // The host publishes `{"components": {}}` until its first health probe completes, so a
-    // status read in that window carries no `context` component and no epochs. That is a
-    // daemon that has not reported yet, not one with a different epoch set; poll until the
-    // component appears or the budget ends, and let the evaluator judge what the last read says.
-    let status: HostStatusSnapshot;
-    for (;;) {
-        const remainingMs = deadline - monotonicNow();
-        if (remainingMs <= 0) throw new Error("compatibility probe deadline expired");
-        status = await client.hostStatus({
-            timeoutMs: remainingMs,
-        });
-        if (!samePeer(client.authenticated, authenticated)) {
-            throw new Error("authenticated peer changed during compatibility probe");
-        }
-        if (signal?.aborted) throw signal.reason ?? new Error("compatibility probe aborted");
-        if (componentRecord(status.metrics, "context") !== null) break;
-        if (deadline - monotonicNow() <= 0) break;
-        await sleepUntilPollOrAbort(deadline, signal);
-        if (signal?.aborted) throw signal.reason ?? new Error("compatibility probe aborted");
-        // The budget ran out while waiting: the last read stands as the observation.
-        if (monotonicNow() >= deadline) break;
-    }
-    const contextMetrics = componentMetrics(status.metrics, "context");
     // The probe reports observations, not a compatibility verdict.
-    const snapshot = {
+    const observed = (
+        evaluatedThrough: CompatibilityStage,
+        status: HostStatusSnapshot | null,
+        catalog: CatalogEntry[] = [],
+    ): CompatibilitySnapshot => ({
         authenticatedPeer: {
             ...authenticated,
             daemonId: Uint8Array.from(authenticated.daemonId),
         },
         authenticatedDaemonVersion: authenticated.daemonVer,
         authenticatedDaemonId: Uint8Array.from(authenticated.daemonId),
+        wireDigest: status?.wireDigest,
         catalog,
-        epochs: observedEpochsFromContextMetrics(contextMetrics),
-        evaluatedThrough: "epochs" as const,
+        epochs:
+            evaluatedThrough === "epochs" && status !== null
+                ? observedEpochsFromContextMetrics(componentMetrics(status.metrics, "context"))
+                : {},
+        evaluatedThrough,
+    });
+    const ask = async <T>(call: (options: { timeoutMs: number }) => Promise<T>): Promise<T> => {
+        const timeoutMs = deadline - monotonicNow();
+        if (timeoutMs <= 0) throw new Error("compatibility probe deadline expired");
+        const answer = await call({ timeoutMs });
+        if (!samePeer(client.authenticated, authenticated)) {
+            throw new Error("authenticated peer changed during compatibility probe");
+        }
+        if (signal?.aborted) throw signal.reason ?? new Error("compatibility probe aborted");
+        return answer;
     };
-    return { snapshot, status };
+    // Another version's daemon can answer `host.status` in any form, so it is judged by its handshake alone.
+    if (!evaluateDaemonCompatibility(authenticated).ok) {
+        return { snapshot: observed("daemon", null), status: null };
+    }
+    let status = await ask((options) => client.hostStatus(options));
+    if (!evaluateWire(status.wireDigest).ok) {
+        return { snapshot: observed("daemon", status), status: null };
+    }
+    const catalog = await ask((options) => client.catalogList(options));
+    if (!evaluateModuleCompatibility(catalog).ok) {
+        return { snapshot: observed("modules", status, catalog), status: null };
+    }
+    // The host publishes `{"components": {}}` until its first health probe completes, so a
+    // status read in that window carries no `context` component and no epochs. That is a
+    // daemon that has not reported yet, not one with a different epoch set; poll until the
+    // component appears or the budget ends, and let the evaluator judge what the last read says.
+    while (componentRecord(status.metrics, "context") === null) {
+        await sleepUntilPollOrAbort(deadline, signal);
+        if (signal?.aborted) throw signal.reason ?? new Error("compatibility probe aborted");
+        // The budget ran out while waiting: the last read stands as the observation.
+        if (monotonicNow() >= deadline) break;
+        status = await ask((options) => client.hostStatus(options));
+    }
+    return { snapshot: observed("epochs", status, catalog), status };
 }
 
 /** `deadline` is a `monotonicNow()` timestamp. */

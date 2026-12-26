@@ -474,28 +474,38 @@ fn settled(kept: &[Memory], limit: usize, terms: usize, unranked_from: u64) -> b
             .is_some_and(|last| last.matched == terms && last.recency > unranked_from)
 }
 
-/// The time a Find or a Read has left at the clock's present instant, and the gateway's mark of a lost daemon.
+/// What the calls of a gateway met of its daemon. Each mark stays once it is set.
+#[derive(Default)]
+pub(crate) struct Met {
+    /// A Find or a Read found its connection ended, as [`Budget::lose`] marks it.
+    pub(crate) lost: AtomicBool,
+    /// The daemon is of another build: a Bind read another wire word than this build's, or none, or the daemon did not
+    /// take a Find's request for a page, which a daemon of this build always takes.
+    pub(crate) another_build: AtomicBool,
+}
+
+/// The time a Find or a Read has left at the clock's present instant, and the gateway's marks of its daemon.
 pub(crate) struct Budget<'a> {
     deadline: Instant,
     clock: &'a Clock,
-    /// [`Budget::lose`] sets this mark when a call finds its connection ended.
-    lost: &'a AtomicBool,
+    /// The gateway's marks of its daemon, which its calls set.
+    met: &'a Met,
 }
 
 impl<'a> Budget<'a> {
     /// The one budget of a request received at `received` on `clock`, which ends `deadline_ms` later and marks
-    /// `lost` where a call finds its connection ended; `None` where the clock holds no such instant.
+    /// `met` where a call finds its connection ended; `None` where the clock holds no such instant.
     pub(crate) fn starting(
         received: Instant,
         deadline_ms: u32,
         clock: &'a Clock,
-        lost: &'a AtomicBool,
+        met: &'a Met,
     ) -> Option<Self> {
         let deadline = received.checked_add(Duration::from_millis(deadline_ms.into()))?;
         Some(Self {
             deadline,
             clock,
-            lost,
+            met,
         })
     }
 
@@ -505,7 +515,7 @@ impl<'a> Budget<'a> {
 
     /// A call invokes `lose` when it finds its connection closed.
     fn lose(&self) -> Lost {
-        self.lost.store(true, Ordering::Relaxed);
+        self.met.lost.store(true, Ordering::Relaxed);
         Lost(())
     }
 
@@ -560,12 +570,12 @@ pub(crate) async fn search<D: Daemon>(
     daemon: &D,
     route: &D::Route,
     clock: &Clock,
-    lost: &AtomicBool,
+    met: &Met,
     request: &FindRequest,
     received: Received,
     scan_bound: usize,
 ) -> (Vec<FindResult>, Coverage) {
-    let Some(budget) = Budget::starting(received.at, request.deadline_ms, clock, lost) else {
+    let Some(budget) = Budget::starting(received.at, request.deadline_ms, clock, met) else {
         return (Vec::new(), Coverage::Unavailable);
     };
     // A query of many terms takes a table to count them: a Find whose budget is spent builds none.
@@ -723,7 +733,8 @@ pub(crate) struct Lost(());
 /// it, the daemon answers it with an error, or the answer holds no page. A ranked page whose call fails is asked for
 /// again whole, once, at the same place, since the daemon can fail it, as with `encode_failed`, and serve the whole one.
 /// One answered with a state that is not available is not: behind a fault of the store, a second read takes the kernel's
-/// replacement of the connection that met the fault, and the next replacement waits.
+/// replacement of the connection that met the fault, and the next replacement waits. A Find's page whose last ask the
+/// daemon refuses with `invalid_params` marks the daemon as another build's.
 ///
 /// A count on the answer to an ask without `top`, the second ask for a ranked page among them, is dropped, since
 /// nothing asked for it: a page this answers has a count only where it was asked for its best rows.
@@ -740,14 +751,19 @@ pub(crate) async fn page<D: Daemon>(
     let mut answer = daemon.read(route, rows, left).await;
     // The rows of a ranked ask, asked for whole; `None` once the answer is one to an ask without `top`.
     let mut ranked = rows.whole();
-    if answer == Err(CallFailed::Answered)
-        && let Some(whole) = ranked.take()
+    if matches!(
+        answer,
+        Err(CallFailed::Answered | CallFailed::InvalidParams)
+    ) && let Some(whole) = ranked.take()
     {
         let left = budget.left();
         if left.is_zero() {
             return Ok(None);
         }
         answer = daemon.read(route, whole, left).await;
+    }
+    if answer == Err(CallFailed::InvalidParams) && !matches!(rows, Rows::Objects { .. }) {
+        budget.met.another_build.store(true, Ordering::Relaxed);
     }
     let mut page = decoded(budget, answer, Page::well_formed)?;
     if ranked.is_none()
@@ -776,7 +792,7 @@ fn decoded<T: DeserializeOwned>(
             _ => Ok(None),
         },
         Err(CallFailed::Unanswered) => Err(budget.lose()),
-        Err(CallFailed::Answered) => Ok(None),
+        Err(CallFailed::Answered | CallFailed::InvalidParams) => Ok(None),
     }
 }
 

@@ -233,6 +233,8 @@ struct Versions {
     release: Option<&'static str>,
     proof: Option<&'static str>,
     daemon: Option<String>,
+    /// The running daemon's wire word, `wire_digest` in its publication; `None` where it names none.
+    wire: Option<String>,
     context: Option<String>,
     local_embeddings: Option<String>,
     model_execution: Option<String>,
@@ -247,6 +249,12 @@ impl Versions {
             local_embeddings: Some(release_contract::LOCAL_EMBEDDINGS_MODULE_VERSION.to_owned()),
             model_execution: Some(release_contract::MODEL_EXECUTION_MODULE_VERSION.to_owned()),
             ..Versions::default()
+        }
+    }
+
+    fn name(&mut self, daemon: Option<DaemonBuild>) {
+        if let Some(DaemonBuild { version, wire }) = daemon {
+            (self.daemon, self.wire) = (Some(version), wire);
         }
     }
 }
@@ -1274,15 +1282,27 @@ impl Runtime {
     }
 }
 
-/// The publication daemon version is unauthenticated: the daemon wrote it, but no handshake proved it.
-///
-/// `status` reads the unauthenticated version fail-closed, so a forged value can withhold `ok` but never grant it.
-/// Start, stop, and selection commit authenticate first and use the handshake's version.
-fn publication_daemon_ver(observed: &LifecycleProbe) -> Option<String> {
-    observed
-        .publication
-        .as_ref()
-        .map(|publication| publication.daemon_ver.clone())
+/// What a running daemon's publication names of its build: its version and its wire word. Both are unauthenticated: the
+/// daemon wrote them, but no handshake proved them, so a forged value can withhold `ok` and never grant it. `start` and
+/// `restart` take the version of the handshake in the place of the published one.
+struct DaemonBuild {
+    version: String,
+    wire: Option<String>,
+}
+
+impl DaemonBuild {
+    fn published(observed: &LifecycleProbe) -> Option<Self> {
+        let publication = observed.publication.as_ref()?;
+        Some(Self {
+            version: publication.daemon_ver.clone(),
+            wire: publication.wire_digest.clone(),
+        })
+    }
+
+    /// Whether the daemon speaks this build's wire and its version is in the contract's range.
+    fn compatible(&self) -> bool {
+        host_runtime::is_own_wire(self.wire.as_deref()) && daemon_version_compatible(&self.version)
+    }
 }
 
 /// Applies the strict semantic-version shape and half-open range the harness lifecycle client mirrors in `evaluateDaemonCompatibility`.
@@ -1353,16 +1373,14 @@ fn probed() -> (DaemonResult, Option<String>) {
     };
     let (ok, reason) = probe_verdict(&observed);
     let mut result = DaemonResult::new(command, ok, probe_state(observed.state), reason);
-    result.versions.daemon = publication_daemon_ver(&observed);
+    result.versions.name(DaemonBuild::published(&observed));
     (result, observed.publication.map(|judged| judged.daemon_id))
 }
 
 fn probe_verdict(observed: &LifecycleProbe) -> (bool, &'static str) {
     match observed.state {
-        LifecycleState::Running => match publication_daemon_ver(observed) {
-            Some(daemon_ver) if !daemon_version_compatible(&daemon_ver) => {
-                (false, "incompatible_daemon")
-            }
+        LifecycleState::Running => match DaemonBuild::published(observed) {
+            Some(build) if !build.compatible() => (false, "incompatible_daemon"),
             _ => (true, "healthy"),
         },
         LifecycleState::Stopped => (false, "not_running"),
@@ -1438,7 +1456,7 @@ struct StartOutcome {
     start_committed: bool,
     state: &'static str,
     reason: &'static str,
-    daemon_ver: Option<String>,
+    daemon: Option<DaemonBuild>,
     generation_check: Option<(&'static str, &'static str)>,
 }
 
@@ -1466,7 +1484,7 @@ fn start_phase(
         start_committed: false,
         state,
         reason,
-        daemon_ver: None,
+        daemon: None,
         generation_check: Some(("fail", reason)),
     };
     let resolved_but_failed = |state: &'static str, reason: &'static str| StartOutcome {
@@ -1474,7 +1492,7 @@ fn start_phase(
         start_committed: false,
         state,
         reason,
-        daemon_ver: None,
+        daemon: None,
         generation_check: Some(("pass", "healthy")),
     };
 
@@ -1558,8 +1576,12 @@ fn start_phase(
         if let Some(named) = proven
             && let Ok(observed) = probe()
             && observed.state == LifecycleState::Running
-            && let Some(daemon_ver) = named.or_else(|| publication_daemon_ver(&observed))
+            && let Some(published) = DaemonBuild::published(&observed)
         {
+            let daemon = DaemonBuild {
+                version: named.unwrap_or(published.version),
+                ..published
+            };
             // A predecessor launcher's orphaned child can win the instance lock, with any generation or harness envelope; `started` is claimed only for the incarnation this command spawned, identified by its unreaped child's PID in the lifecycle record.
             let own_incarnation = observed
                 .record
@@ -1572,11 +1594,11 @@ fn start_phase(
                     start_committed: false,
                     state: "running",
                     reason: "lifecycle_busy",
-                    daemon_ver: Some(daemon_ver),
+                    daemon: Some(daemon),
                     generation_check: Some(("pass", "healthy")),
                 };
             }
-            if !daemon_version_compatible(&daemon_ver) {
+            if !daemon.compatible() {
                 // The incarnation is this command's child, so it is terminated directly; leaving it running would block a corrected start behind a daemon this command reported as a failure.
                 child.terminate(phase_cap(STOP_TEARDOWN));
                 return StartOutcome {
@@ -1584,7 +1606,7 @@ fn start_phase(
                     start_committed: true,
                     state: "stopped",
                     reason: "incompatible_daemon",
-                    daemon_ver: Some(daemon_ver),
+                    daemon: Some(daemon),
                     generation_check: Some(("pass", "healthy")),
                 };
             }
@@ -1597,7 +1619,7 @@ fn start_phase(
                     start_committed: true,
                     state: "wedged",
                     reason: "wedged",
-                    daemon_ver: Some(daemon_ver),
+                    daemon: Some(daemon),
                     generation_check: Some(("pass", "healthy")),
                 };
             }
@@ -1620,7 +1642,7 @@ fn start_phase(
                         start_committed: true,
                         state: "stopped",
                         reason: "internal_error",
-                        daemon_ver: Some(daemon_ver),
+                        daemon: Some(daemon),
                         generation_check: Some(("pass", "healthy")),
                     },
                     Err((state, reason)) => StartOutcome {
@@ -1628,7 +1650,7 @@ fn start_phase(
                         start_committed: true,
                         state,
                         reason,
-                        daemon_ver: Some(daemon_ver),
+                        daemon: Some(daemon),
                         generation_check: Some(("pass", "healthy")),
                     },
                 };
@@ -1638,7 +1660,7 @@ fn start_phase(
                 start_committed: true,
                 state: "running",
                 reason: "started",
-                daemon_ver: Some(daemon_ver),
+                daemon: Some(daemon),
                 generation_check: Some(("pass", "healthy")),
             };
         }
@@ -1662,7 +1684,7 @@ fn start_phase(
                 start_committed: false,
                 state,
                 reason: "startup_timeout",
-                daemon_ver: None,
+                daemon: None,
                 generation_check: Some(("pass", "healthy")),
             };
         }
@@ -2401,7 +2423,7 @@ fn cmd_start(
                         start_committed: false,
                         state,
                         reason,
-                        daemon_ver: None,
+                        daemon: None,
                         generation_check: Some(("fail", reason)),
                     };
                     return start_outcome_result(command, refused, None);
@@ -2425,6 +2447,17 @@ fn cmd_start(
     };
     match observed.state {
         LifecycleState::Running => {
+            // A daemon of another wire is named ahead of any connection to it: no credential or free connection changes that answer.
+            let published = DaemonBuild::published(&observed);
+            if let Some(build) = &published
+                && !host_runtime::is_own_wire(build.wire.as_deref())
+            {
+                let mut result =
+                    DaemonResult::new(command, false, "running", "incompatible_daemon");
+                result.versions.name(published);
+                return result;
+            }
+            let wire = published.and_then(|build| build.wire);
             let publication = match publication_path() {
                 Ok(path) => path,
                 Err(_) => return DaemonResult::new(command, false, "running", "internal_error"),
@@ -2446,17 +2479,21 @@ fn cmd_start(
                     };
                 }
             };
-            if !daemon_version_compatible(&daemon_ver) {
+            let daemon = DaemonBuild {
+                version: daemon_ver,
+                wire,
+            };
+            if !daemon.compatible() {
                 let mut result =
                     DaemonResult::new(command, false, "running", "incompatible_daemon");
-                result.versions.daemon = Some(daemon_ver);
+                result.versions.name(Some(daemon));
                 return result;
             }
             if let Some(expected) = payload_manifest_digest
                 && let Err(reason) = running_generation_matches(&observed, expected)
             {
                 let mut result = DaemonResult::new(command, false, "running", reason);
-                result.versions.daemon = Some(daemon_ver);
+                result.versions.name(Some(daemon));
                 result.checks.push(Check {
                     id: "artifact.current_generation",
                     status: "fail",
@@ -2505,7 +2542,7 @@ fn cmd_start(
             }
             let left_out = prepared.commit_joined_harness(daemon_id);
             let mut result = DaemonResult::new(command, true, "running", "already_running");
-            result.versions.daemon = Some(daemon_ver);
+            result.versions.name(Some(daemon));
             result.versions.proof = Some("current");
             warn_left_out(&mut result, left_out);
             result
@@ -2539,7 +2576,7 @@ fn start_outcome_result(
     effects: Option<Effects>,
 ) -> DaemonResult {
     let mut result = DaemonResult::new(command, outcome.ok, outcome.state, outcome.reason);
-    result.versions.daemon = outcome.daemon_ver;
+    result.versions.name(outcome.daemon);
     if outcome.ok {
         result.versions.proof = Some("current");
     }
@@ -4317,6 +4354,7 @@ mod tests {
             publication: daemon_ver.map(|daemon_ver| host_runtime::PublicationSummary {
                 daemon_id: "00".repeat(16),
                 daemon_ver: daemon_ver.to_owned(),
+                wire_digest: Some(host_runtime::wire_digest().to_owned()),
                 pid: 1,
                 setup_socket: "setup.sock".to_owned(),
             }),
@@ -4456,6 +4494,7 @@ mod tests {
             daemon_id: [7; host_runtime::DAEMON_ID_LEN],
             pid: std::process::id(),
             daemon_ver: release_contract::DAEMON_VERSION.to_owned(),
+            wire_digest: Some(host_runtime::wire_digest().to_owned()),
         };
         std::fs::OpenOptions::new()
             .write(true)

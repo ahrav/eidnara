@@ -747,7 +747,11 @@ pub(crate) async fn handle_control<H: HostHandler>(
                             }),
                         );
                     }
-                    crate::control::host_status_response_json(&report, diagnostics)
+                    crate::control::host_status_response_json(
+                        &report,
+                        diagnostics,
+                        shared_task.wire_digest.as_deref(),
+                    )
                 };
                 // An answer that fits one terminal slice is charged to the terminal reserve, so a client that stops
                 // reading cannot starve it through the egress pool; a larger one is charged to the egress pool, since

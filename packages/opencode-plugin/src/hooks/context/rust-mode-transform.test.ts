@@ -5,6 +5,7 @@ import { dirname, join } from "node:path";
 import { BoundedSessionMap } from "../../shared/bounded-session-map";
 import { HostCallError, type HostClient, RouteHandle } from "../../shared/host-client";
 import { serializedJsonText } from "../../shared/host-client/serialized-json-body";
+import { WIRE_DIGEST } from "../../shared/host-lifecycle/compatibility";
 import * as logger from "../../shared/logger";
 import { createModelLimits } from "../../shared/models-dev-cache";
 import { promptSurfaceConfigIdentity } from "../../shared/prompt-surface";
@@ -1192,6 +1193,7 @@ describe("Rust mode transform request", () => {
         // The transport itself, since its calls of one session stand in one row.
         const transport = new HostModuleTransport(join(tmpdir(), "unused-eidnara-host.json"));
         const host = {
+            hostStatus: async () => ({ health: "ok", metrics: {}, wireDigest: WIRE_DIGEST }),
             routeOpen: async () => new RouteHandle(7, 1),
             closeRoute: async () => {},
             request: (

@@ -45,6 +45,7 @@ import {
     type StorageReadiness,
     WaiterDetachedError,
 } from "../../shared/host-lifecycle";
+import { evaluateWire } from "../../shared/host-lifecycle/compatibility";
 import { remediationForReason } from "../../shared/host-lifecycle/contract";
 import {
     type ConnectionFileSelector,
@@ -94,6 +95,8 @@ export interface ManagedDemandStart {
     }): Promise<ManagedDemandResult>;
     /** Reports a refused default root, with where it was refused, through the startup announcer without preparing a launch. */
     reportRefusedRoot?: (obstacle?: string) => void;
+    /** Reports that the daemon the user's connection file names is of another build. A managed one is judged by the start check. */
+    reportForeignDaemon?: () => void;
 }
 
 export interface HostModuleTransportOptions {
@@ -120,6 +123,7 @@ export interface LazyManagedDemandStartOptions {
     ) => void;
     /** The caller invokes `onStorageUnavailable` only when the daemon reports storage as `unavailable`. */
     onStorageUnavailable?: () => void;
+    onForeignDaemon?: () => void;
 }
 
 let configuredManagedDemandStart: ManagedDemandStart | undefined;
@@ -502,6 +506,7 @@ export function createLazyManagedDemandStart(
         const remediation = remediationForReason(reason);
         options.onRefusal?.(reason, remediation, undefined, "unavailable", obstacle);
     };
+    start.reportForeignDaemon = () => options.onForeignDaemon?.();
     return start;
 }
 
@@ -1375,8 +1380,6 @@ export class HostModuleTransport {
         }
         // The cache key includes credentials so credential rotation invalidates routes, including routes to explicit credential-bearing daemons.
         const credentialSourceVersion = managedCredentialSourceVersion(process.env);
-        // Capturing expectedDaemonId prevents concurrent invalidation from changing the connection fence to no expectation during later awaits.
-        const fence = expectedDaemonId === undefined ? {} : { expectedDaemonId };
         const existing = this.routes.get(routeKey);
         if (
             existing?.generation === generation &&
@@ -1421,6 +1424,7 @@ export class HostModuleTransport {
             };
             // The opening is the session's and not its first caller's: its waits and the starts of its tries share one budget of its own. Momentary target unavailability retries inside it with the facade's managed-route backoff.
             const budget = Deadline.start(ROUTE_OPENING_BUDGET_MS);
+            if (expectedDaemonId === undefined) await this.assertOwnBuild(client, budget);
             let delayMs = ROUTE_OPEN_RETRY_BASE_MS;
             let refused: HostCallError | undefined;
             let route: RouteHandle;
@@ -1432,7 +1436,7 @@ export class HostModuleTransport {
                 routeOpening.credentialSourceVersion = bindVersion;
                 // The facade gives the connection up behind a try that it wrote and that is never answered.
                 const trying = client.routeOpen(target, identity, {
-                    ...fence,
+                    ...(expectedDaemonId === undefined ? {} : { expectedDaemonId }),
                     sendBy: budget,
                     credentialSource,
                     awsSource: managedAwsSource(process.env),
@@ -1975,6 +1979,20 @@ export class HostModuleTransport {
         ) as Error & { code?: string };
         error.code = CONNECTION_BACKOFF_CODE;
         return error;
+    }
+
+    /**
+     * For a connection that no start check named a daemon for, as one over an explicit connection file. A managed one goes
+     * to the daemon whose compatibility the check read, by its id.
+     */
+    private async assertOwnBuild(client: HostClient, budget: Deadline): Promise<void> {
+        const timeoutMs = budget.stageBudgetMs(ROUTE_OPENING_BUDGET_MS);
+        const verdict = evaluateWire((await client.hostStatus({ timeoutMs })).wireDigest);
+        if (verdict.ok) return;
+        if (this.connectionOrigin === "explicit") this.demandStart?.reportForeignDaemon?.();
+        throw Object.assign(new Error(`no route was asked for: ${verdict.detail}`), {
+            code: verdict.reason,
+        });
     }
 
     /** The connection that this transport holds now, whose client is `client`. */

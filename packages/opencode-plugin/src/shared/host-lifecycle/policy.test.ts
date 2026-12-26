@@ -8,6 +8,7 @@ import hostRelease from "../../../../../release/host-release.json";
 import { createLazyManagedDemandStart } from "../../hooks/context/module-transport";
 import type { CatalogEntry } from "../host-client";
 import type { PlatformReaders } from "./bootstrap";
+import { WIRE_DIGEST } from "./compatibility";
 import { parseDaemonResult } from "./contract";
 import * as hostLifecycle from "./index";
 import {
@@ -186,6 +187,7 @@ const compatibleCatalog = [
 function compatibleObservation() {
     return {
         authenticatedPeer: authenticatedPeerAt(hostRelease.versions.daemon),
+        wireDigest: WIRE_DIGEST,
         catalog: compatibleCatalog,
         epochs: { ...hostRelease.epochs },
     };

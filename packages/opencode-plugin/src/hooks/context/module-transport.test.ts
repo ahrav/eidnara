@@ -37,6 +37,7 @@ import {
     leaseProcessHostClient,
     type ProcessClientLease,
 } from "../../shared/host-client/owner";
+import { WIRE_DIGEST } from "../../shared/host-lifecycle/compatibility";
 import { WaiterDetachedError } from "../../shared/host-lifecycle/policy";
 import { createMemoryCaptureCheckpoint, flushMemoryCapture } from "../../shared/memory-capture";
 import { createReviewClassifierPump } from "../../shared/memory-review-classifier";
@@ -56,6 +57,13 @@ import {
 import type { ModuleMethod } from "./module-wire";
 
 const REPO_ROOT = join(import.meta.dir, "../../../../..");
+
+/** `host.status` of a daemon of this build. */
+const ownBuildStatus = async () => ({
+    health: "ok" as const,
+    metrics: {},
+    wireDigest: WIRE_DIGEST,
+});
 
 type TransportInternals = {
     client: HostClient | null;
@@ -190,6 +198,7 @@ describe("the connection of one process", () => {
     /** A client of the daemon `id` that counts its closes. */
     function clientOf(id: Uint8Array, parts: object = {}) {
         const client = {
+            hostStatus: ownBuildStatus,
             isClosed: false,
             authenticated: { daemonId: id } as { daemonId: Uint8Array } | null,
             closeAsync: mock(async (): Promise<void> => {
@@ -1904,6 +1913,26 @@ describe("the connection of one process", () => {
         }
     });
 
+    test("asks a daemon of another build for no route, also where the user's file names it", async () => {
+        for (const wireDigest of [undefined, "0".repeat(64)]) {
+            await overOneFile(async ({ transport, bring }) => {
+                const routeOpen = mock(async () => new RouteHandle(7, 1));
+                const hostStatus = async () => ({ health: "ok", metrics: {}, wireDigest });
+                bring(asClient(clientOf(daemonId, { routeOpen, hostStatus })));
+                const reportForeignDaemon = mock(() => {});
+                const named = transport();
+                named.demandStart = Object.assign(startCheck().demandStart, {
+                    reportForeignDaemon,
+                });
+                await expect(status(named)).rejects.toMatchObject({
+                    code: "incompatible_daemon",
+                });
+                expect(reportForeignDaemon).toHaveBeenCalledTimes(1);
+                expect(routeOpen).not.toHaveBeenCalled();
+            });
+        }
+    });
+
     // A process that stands still while the connection file is read lets the time of that dial run out.
     test("is dialed once more for the calls whose dial ran out over the connection file, and no third time", async () => {
         const late = Object.assign(new Error("connection file snapshot deadline expired"), {
@@ -1919,6 +1948,7 @@ describe("the connection of one process", () => {
                     dials += 1;
                     if (dials <= failing) throw late;
                     return {
+                        hostStatus: ownBuildStatus,
                         isClosed: false,
                         closeAsync: async () => {},
                         closeRoute: async () => {},
@@ -2477,6 +2507,7 @@ describe("a body names the root its route was opened with", () => {
             const transport = internals(new HostModuleTransport("/tmp/unused-eidnara-host.json"));
             const sent: unknown[] = [];
             const client = {
+                hostStatus: ownBuildStatus,
                 routeOpen: async () => ({ channel: 9, epoch: 1 }) as unknown as RouteHandle,
                 request: async (_route: RouteHandle, body: unknown) => sent.push(body),
             } as unknown as HostClient;
@@ -2549,6 +2580,7 @@ describe("a body names the root its route was opened with", () => {
             const opened: string[] = [];
             const sent: Array<Record<string, unknown>> = [];
             const client = {
+                hostStatus: ownBuildStatus,
                 routeOpen: async (_target: unknown, identity: { project_root: string }) => {
                     opened.push(identity.project_root);
                     return { channel: 9, epoch: 1 } as unknown as RouteHandle;
@@ -2614,6 +2646,7 @@ describe("a body names the root its route was opened with", () => {
             const first = realpathSync.native(link);
             const sent: unknown[] = [];
             const client = {
+                hostStatus: ownBuildStatus,
                 routeOpen: async (_target: unknown, identity: { project_root: string }) => {
                     expect(identity.project_root).toBe(first);
                     unlinkSync(link);
@@ -2645,6 +2678,7 @@ describe("transient route-open rejections retry inside the deadline", () => {
         const route = { channel: 4, epoch: 1 } as unknown as RouteHandle;
         let attempts = 0;
         const client = {
+            hostStatus: ownBuildStatus,
             routeOpen: async () => {
                 attempts += 1;
                 if (attempts < 3) {
@@ -2665,6 +2699,7 @@ describe("transient route-open rejections retry inside the deadline", () => {
         const transport = internals(new HostModuleTransport("/tmp/unused-eidnara-host.json"));
         let attempts = 0;
         const client = {
+            hostStatus: ownBuildStatus,
             routeOpen: async () => {
                 attempts += 1;
                 throw new HostCallError("terminal", "no such target", "unknown_target");
@@ -2700,6 +2735,7 @@ describe("what the host answers about a route", () => {
         ];
         let channel = 0;
         const client = {
+            hostStatus: ownBuildStatus,
             authenticated: { daemonVer: "test", daemonId },
             routeOpen: async () => new RouteHandle(++channel, 1, answers[channel - 1]),
         } as unknown as HostClient;
@@ -2724,6 +2760,7 @@ describe("a local close wins over recovery", () => {
         let opens = 0;
         let finishOpen: ((route: RouteHandle) => void) | undefined;
         const client = {
+            hostStatus: ownBuildStatus,
             routeOpen: () =>
                 new Promise<RouteHandle>((resolve) => {
                     opens += 1;
@@ -2754,6 +2791,7 @@ describe("a local close wins over recovery", () => {
         const transport = internals(new HostModuleTransport("/tmp/unused-eidnara-host.json"));
         let opens = 0;
         const client = {
+            hostStatus: ownBuildStatus,
             routeOpen: async () => {
                 opens += 1;
                 return { channel: 9, epoch: 1 } as unknown as RouteHandle;
@@ -2985,6 +3023,7 @@ describe("credential rotation during a route bind", () => {
         const sources: Array<Record<string, string | undefined> | undefined> = [];
         const opened: RouteHandle[] = [];
         const client = {
+            hostStatus: ownBuildStatus,
             routeOpen: async (
                 _target: unknown,
                 _identity: unknown,
@@ -3028,6 +3067,7 @@ describe("route opening observes the caller's abort", () => {
         let finishOpen: ((route: RouteHandle) => void) | undefined;
         const closed: RouteHandle[] = [];
         const client = {
+            hostStatus: ownBuildStatus,
             routeOpen: () =>
                 new Promise<RouteHandle>((resolve) => {
                     finishOpen = resolve;
@@ -3055,6 +3095,7 @@ describe("route opening observes the caller's abort", () => {
         const transport = internals(new HostModuleTransport(file));
         const ends: Deadline[] = [];
         const client = {
+            hostStatus: ownBuildStatus,
             routeOpen: async (_target: unknown, _identity: unknown, options: object) => {
                 ends.push((options as { sendBy: Deadline }).sendBy);
                 if (ends.length === 3) return { channel: 4, epoch: 1 };
@@ -3078,6 +3119,7 @@ describe("route opening observes the caller's abort", () => {
         let finishOpen: ((route: RouteHandle) => void) | undefined;
         const route = { channel: 3, epoch: 1 } as unknown as RouteHandle;
         const client = {
+            hostStatus: ownBuildStatus,
             routeOpen: () =>
                 new Promise<RouteHandle>((resolve) => {
                     finishOpen = resolve;
@@ -3108,6 +3150,7 @@ describe("route opening observes the caller's abort", () => {
         const transport = internals(new HostModuleTransport("/tmp/unused-eidnara-host.json"));
         let opens = 0;
         const client = {
+            hostStatus: ownBuildStatus,
             routeOpen: () => {
                 opens += 1;
                 return new Promise<RouteHandle>(() => {});
@@ -3137,6 +3180,7 @@ describe("route opening observes the caller's abort", () => {
         const transport = internals(new HostModuleTransport("/tmp/unused-eidnara-host.json"));
         let attempts = 0;
         const client = {
+            hostStatus: ownBuildStatus,
             routeOpen: async () => {
                 attempts += 1;
                 throw new HostCallError("terminal", "module is reloading", "module_reloading");
@@ -3165,6 +3209,7 @@ describe("route opening observes the caller's abort", () => {
         const opens: Array<(route: RouteHandle) => void> = [];
         const closed: RouteHandle[] = [];
         const client = {
+            hostStatus: ownBuildStatus,
             routeOpen: () =>
                 new Promise<RouteHandle>((resolve) => {
                     opens.push(resolve);
@@ -3377,6 +3422,7 @@ describe("capture work has a lane of its own", () => {
         const sent: string[] = [];
         let opens = 0;
         const client = {
+            hostStatus: ownBuildStatus,
             routeOpen: () => {
                 opens += 1;
                 return opening.promise;
@@ -3732,6 +3778,7 @@ describe("generation-sensitive not-sent outcomes", () => {
         const transport = internals(new HostModuleTransport("/tmp/unused-eidnara-host.json"));
         const rotated = {} as unknown as HostClient;
         const dialed = {
+            hostStatus: ownBuildStatus,
             routeOpen: () =>
                 Promise.reject(Object.assign(new Error("socket hang up"), { code: "ECONNRESET" })),
             closeRoute: async () => {},
@@ -3768,6 +3815,7 @@ describe("generation-sensitive not-sent outcomes", () => {
         const transport = internals(new HostModuleTransport("/tmp/unused-eidnara-host.json"));
         const replacement = {} as unknown as HostClient;
         const retired = {
+            hostStatus: ownBuildStatus,
             routeOpen: async () => {
                 // While the route opens, another holder retires this client and a second call dials its replacement.
                 void transport.letGo();
@@ -3801,6 +3849,7 @@ describe("generation-sensitive not-sent outcomes", () => {
         const route = { channel: 7, epoch: 1 } as unknown as RouteHandle;
         let opens = 0;
         const client = {
+            hostStatus: ownBuildStatus,
             routeOpen: async () => {
                 opens += 1;
                 if (opens === 1) {

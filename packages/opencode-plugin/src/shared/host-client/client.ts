@@ -1801,9 +1801,11 @@ function parseHostStatusResponse(parsed: Record<string, unknown>): HostStatusSna
             "malformed_control_response",
         );
     }
+    const word = parsed.wire_digest;
     return {
         health,
         metrics: parsed.metrics as Record<string, unknown>,
+        ...(typeof word === "string" && /^[0-9a-f]{64}$/.test(word) ? { wireDigest: word } : {}),
         ...(sharedMemory === undefined
             ? {}
             : { sharedMemory: sharedMemory as Record<string, unknown> }),

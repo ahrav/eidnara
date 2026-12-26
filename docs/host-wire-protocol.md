@@ -10,7 +10,9 @@ This document is the direct-only wire authority. `host-runtime` owns the Rust wi
 
 The host wire has exactly one contract. It carries no version field, numbered revision, negotiation, or skew path, and the daemon, both plugins, the CLI, and the fixtures ship it from one build. Canonical literals are part of this contract; in particular `host_ops`, `connection.json`, `EIDNARA_MODULE_ID`, `EIDNARA_LAUNCH_NONCE`, `eidnara-server`, and `eidnara-client`. A change to any wire name, literal, or shape lands in one change with this document and every Rust and TypeScript peer.
 
-Connection identity, never a version number, fences a stale process. A client authenticates only against the incarnation whose publication it read: the proofs bind that publication's key, daemon ID, and daemon build string (Section 5.2), so a key or daemon ID from another incarnation or a replaced daemon process fails authentication before any envelope is exchanged, and a peer still computing the former proof domains fails the same way. Connection generations and route epochs then fence every later frame (Sections 8 and 12). Build identity across one release is fenced by the lifecycle payload-manifest digest the launcher checks at start (Section 4.3); the one-build rule above keeps every running peer on the same shape.
+A build names its wire by one word, `wire_digest`: the lowercase hexadecimal SHA-256 of the bytes of this document as the build's source tree holds them. The word is an identity that is compared for equality alone: it is no version, has no order, is never negotiated, and opens no skew path. Another word shows another build; an equal word shows the same wire document, and not the same build. A host publishes its word in the connection file (Section 4.1) and in the answer of `host.status` (Section 7.6). A peer that finds there another word than its own, or none, MUST read the host as another build's, MUST report it, and MUST NOT open a route on it or send it a routed request; it MAY still send `host.status` and `host.shutdown`.
+
+Connection identity, never a version number, fences a stale process. A client authenticates only against the incarnation whose publication it read: the proofs bind that publication's key, daemon ID, and daemon build string (Section 5.2), so a key or daemon ID from another incarnation or a replaced daemon process fails authentication before any envelope is exchanged, and a peer still computing the former proof domains fails the same way. Connection generations and route epochs then fence every later frame (Sections 8 and 12). Build identity across one release is fenced by the lifecycle payload-manifest digest the launcher checks at start (Section 4.3); the one-build rule above requires every running peer to hold the same shape, and the wire word shows a peer a host whose wire document is another.
 
 ## 2. Profile, actors, and trust boundary
 
@@ -74,7 +76,8 @@ Clients MUST read `${dataDir}/eidnara/run/connection.json`. Host and client conf
   "key": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31],
   "daemon_id": [96, 97, 98, 99, 100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111],
   "pid": 4242,
-  "daemon_ver": "eidnara-host/0.1.0"
+  "daemon_ver": "eidnara-host/0.1.0",
+  "wire_digest": "<64 lowercase hex>"
 }
 ```
 
@@ -89,6 +92,8 @@ A client MUST:
 5. dial `setup_socket` as a Unix stream socket;
 6. reject a relative `setup_socket`, since the host resolves it from its own data directory and a relative path names a different socket for a client with another working directory;
 7. reject replacement and insecure ownership or permissions.
+
+`wire_digest` is the host's wire word (Section 1). No proof covers it, and authentication needs nothing of it: a client MUST NOT reject the file because the member is absent or is not 64 lowercase hexadecimal digits, and reads such a host, as it reads one with another word than its own, as another build's. A command that judges the host's wire without an authenticated connection, or ahead of one, takes the word from this file and answers a failure where it is not the command's own. Every other peer takes the word from `host.status` on its authenticated connection before it opens a route there. An absent or malformed file digest alone does not make the credential publication corrupt.
 
 The validated descriptor snapshot is the sole source of credentials and setup-socket authority. A client MUST NOT validate by pathname and then reopen that pathname for the key, daemon ID, or setup socket.
 
@@ -406,7 +411,7 @@ The LocalEmbeddings and ModelExecution entries are immutable identity, not readi
 
 ### 7.4 Operation classification
 
-`route.open`, `catalog.list`, `host.shutdown` (Section 7.6), and `host.status` (Section 7.6) are the only required channel-0 operations. Every other operation receives terminal `unsupported_operation`; host stays connected if framing remains valid. `host.status` reads the last completed host-owned health snapshot; it never invokes a handler callback on the requesting connection and exposes only closed component states and sanitized metrics, never handler detail text.
+`route.open`, `catalog.list`, `host.shutdown` (Section 7.6), and `host.status` (Section 7.6) are the only required channel-0 operations. Every other operation receives terminal `unsupported_operation`; host stays connected if framing remains valid. `host.status` reads the last completed host-owned health snapshot; it never invokes a handler callback on the requesting connection and exposes only the host's wire word, closed component states, sanitized metrics and the `shared_memory` diagnostics, never handler detail text.
 
 Canonical error body:
 
@@ -551,8 +556,8 @@ Both languages MUST produce identical bytes: UTF-8 pass-through for non-ASCII, t
 {"op":"host.status"}
 ```
 
-The response has `op:"host.status"`, `health:"ok|degraded|failing"`, and a
-sanitized `metrics.components` object. The fixed profile reports Context
+The response has `op:"host.status"`, `health:"ok|degraded|failing"`, `wire_digest` with the
+host's wire word (Section 1), and a sanitized `metrics.components` object. The fixed profile reports Context
 `storage_state` as `ready | starting | unavailable`, LocalEmbeddings
 `local_embeddings_state` as `ready | idle | starting | degraded | unsupported`, and ModelExecution
 `model_execution_state` as `ready | unavailable`: it is `ready` while the host has a runner for one
@@ -4468,12 +4473,13 @@ An authenticated `host.shutdown` (Section 7.6) initiates this same graceful orde
 1. Host locks runtime state, creates fresh credentials, initializes directly linked components, binds the owner-only setup socket, and publishes the connection file (Section 4.1).
 2. Client validates one descriptor-anchored snapshot and completes all three auth messages.
 3. Client receives two memfds and four stream-socket doorbells, validates both grants, attaches, and commits activation.
-4. Client sends channel-0 `route.open` correlation 1 through the ring.
-5. Host allocates global channel 7, epoch 77, binds the component, and returns the tagged response.
-6. Client sends an opaque request on `(7,77,3)`.
-7. Host dispatches once and returns one terminal on `(7,77,3)`.
-8. Client sends route Goodbye `(7,77,0)`.
-9. Host blocks reuse until task settlement and exactly one route-gone callback complete; any reuse of channel 7 has epoch greater than 77.
+4. Client sends channel-0 `host.status` correlation 1 through the ring and finds its own wire word in the answer's `wire_digest` (Section 1). At another word, or none, the client reports the host as another build's and sends no `route.open`.
+5. Client sends channel-0 `route.open` correlation 2 through the ring.
+6. Host allocates global channel 7, epoch 77, binds the component, and returns the tagged response.
+7. Client sends an opaque request on `(7,77,3)`.
+8. Host dispatches once and returns one terminal on `(7,77,3)`.
+9. Client sends route Goodbye `(7,77,0)`.
+10. Host blocks reuse until task settlement and exactly one route-gone callback complete; any reuse of channel 7 has epoch greater than 77.
 
 ### 13.2 Storage opening
 
@@ -4495,7 +4501,7 @@ Client completes or may partially complete a request write, then deadline expire
 
 ### 13.6 Host restart
 
-Old host fences connection-file removal by daemon ID, closes generations, and drops handler after route-gone. New host creates unrelated key/daemon ID and atomically publishes. Client invalidates old state, rereads file, authenticates, and opens new routes. Old credentials, route handles, correlations, and late frames cannot affect new generation.
+Old host fences connection-file removal by daemon ID, closes generations, and drops handler after route-gone. New host creates unrelated key/daemon ID and atomically publishes. Client invalidates old state, rereads file, authenticates, takes the wire word again as in step 4 of Section 13.1, and opens new routes. Old credentials, route handles, correlations, and late frames cannot affect new generation.
 
 ### 13.7 Source binding
 

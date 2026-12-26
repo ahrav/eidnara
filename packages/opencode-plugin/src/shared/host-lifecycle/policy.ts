@@ -97,6 +97,8 @@ export interface CompatibilitySnapshot {
     authenticatedDaemonVersion?: string;
     /** Compatibility alias retained for callers fencing from the staged snapshot. */
     authenticatedDaemonId?: Uint8Array;
+    /** The word of the daemon's `host.status`, with which `evaluateDaemonBuild` judges its build. */
+    wireDigest?: string | undefined;
     catalog: CatalogEntry[];
     epochs: ObservedEpochs;
     /** Last stage reached by the ordered authenticated compatibility probe. */
@@ -121,6 +123,7 @@ export class ReadinessProbeControlError extends Error {
 function compatibilityInput(snapshot: CompatibilitySnapshot): CompatibilityInput {
     return {
         authenticatedPeer: snapshot.authenticatedPeer,
+        wireDigest: snapshot.wireDigest,
         catalog: snapshot.catalog,
         epochs: snapshot.epochs,
     };
@@ -1283,6 +1286,7 @@ export class HostLifecyclePolicy {
                     ...result.versions,
                     proof,
                     daemon: snapshot.authenticatedPeer.daemonVer,
+                    wire: snapshot.wireDigest ?? null,
                     context: moduleVersion("context"),
                     local_embeddings: moduleVersion("local_embeddings"),
                     model_execution: moduleVersion("model_execution"),

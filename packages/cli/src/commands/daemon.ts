@@ -122,6 +122,7 @@ function redactResult(
             // Although `proof` is typed as a literal, it comes from peer data and must be redacted before casting.
             proof: redact(result.versions.proof) as DaemonResultV1["versions"]["proof"],
             daemon: redact(result.versions.daemon),
+            ...(result.versions.wire === undefined ? {} : { wire: redact(result.versions.wire) }),
             context: redact(result.versions.context),
             local_embeddings: redact(result.versions.local_embeddings),
             model_execution: redact(result.versions.model_execution),

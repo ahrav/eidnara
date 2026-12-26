@@ -149,6 +149,7 @@ pub struct HostShared<H> {
     pub auth_key: ConnectionKey,
     pub daemon_id: [u8; 16],
     pub daemon_ver: String,
+    pub wire_digest: Option<String>,
 }
 
 impl<H: HostHandler> HostShared<H> {
@@ -859,6 +860,7 @@ pub async fn run_with_publish_hook<H: HostHandler>(
             .guard_mut()
             .register_setup_socket(&setup_socket)
             .map_err(HostError::Instance)?;
+        cleanup.guard_mut().wire_digest = config.wire_digest.clone();
         cleanup
             .guard_mut()
             .publish(&setup_socket, &config.daemon_ver)
@@ -967,6 +969,7 @@ pub async fn run_with_publish_hook<H: HostHandler>(
         auth_key,
         daemon_id,
         daemon_ver: config.daemon_ver.clone(),
+        wire_digest: config.wire_digest.clone(),
     });
 
     let mut abandon_guard = AbandonGuard {

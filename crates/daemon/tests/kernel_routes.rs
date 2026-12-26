@@ -292,6 +292,7 @@ fn sanitized_module_metrics(health: &host_runtime::HealthReport) -> serde_json::
         serde_json::from_slice(&host_runtime::host_status_response_json(
             &composite,
             serde_json::json!({"state": "healthy"}),
+            None,
         ))
         .expect("status JSON");
     response["metrics"]["components"][daemon::DEFAULT_MODULE_ID]["metrics"].clone()

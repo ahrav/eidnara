@@ -41,6 +41,7 @@ const HOLDS_STATUS: &str = "holds-host-status";
 const UNSUPPORTED_AND_LATCHED: &str = "unsupported-version-and-latched";
 /// The key of a test host that reports the healthy block and holds its root for [`SLOW_START`] before it publishes.
 const STARTS_SLOWLY: &str = "starts-slowly";
+const WIRE: &str = "wire:";
 const SLOW_START: Duration = Duration::from_secs(2);
 /// The arguments under which this binary runs as a test host.
 const HOST_ARGS: [&str; 4] = [
@@ -62,7 +63,7 @@ fn fixture_block(key: &str) -> Value {
     if let Ok(block @ Value::Object(_)) = serde_json::from_str(key) {
         return block;
     }
-    if key == HOLDS_STATUS || key == STARTS_SLOWLY {
+    if key == HOLDS_STATUS || key == STARTS_SLOWLY || key.starts_with(WIRE) {
         return fixture_block("healthy");
     }
     if key == UNSUPPORTED_AND_LATCHED {
@@ -170,11 +171,14 @@ fn status_query_test_host_reexecuted_by_the_parent() {
     } else {
         daemon::release_contract::DAEMON_VERSION
     };
-    let config = HostConfig {
+    let mut config = HostConfig {
         data_dir: Some(root),
         daemon_ver: daemon_ver.to_owned(),
         ..HostConfig::default()
     };
+    if let Some(word) = key.strip_prefix(WIRE) {
+        config.wire_digest = (!word.is_empty()).then(|| word.to_owned());
+    }
     tokio::runtime::Runtime::new()
         .expect("runtime")
         .block_on(host_runtime::run(handler, config, CancellationToken::new()))
@@ -547,6 +551,38 @@ async fn status_asks_nothing_where_the_probe_finds_no_compatible_running_daemon(
         )
     );
     assert_eq!((status_code, &status), (probe_code, &probed));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_daemon_with_another_wire_word_or_none_is_incompatible_and_only_stop_touches_it() {
+    let another = "0".repeat(64);
+    let upper = host_runtime::wire_digest().to_uppercase();
+    for (word, named) in [
+        (another.as_str(), Value::from(another.as_str())),
+        ("", Value::Null),
+        (upper.as_str(), Value::Null),
+        ("no digest", Value::Null),
+    ] {
+        let host = TestHost::start(&format!("{WIRE}{word}")).await;
+        for command in ["status", "probe", "start"] {
+            let (code, answer, _) = host.run(command);
+            assert_eq!(code, 1, "{command} at {word:?}: {answer}");
+            assert_eq!(
+                answer["state"], "running",
+                "{command} at {word:?}: {answer}"
+            );
+            assert_eq!(
+                answer["reason"], "incompatible_daemon",
+                "{command} at {word:?}: {answer}"
+            );
+            assert_eq!(answer["versions"].get("wire"), Some(&named), "{answer}");
+        }
+        assert_eq!(host.run("stop").1["reason"], "stopped", "{word:?}");
+    }
+    let host = TestHost::start(&format!("{WIRE}{}", host_runtime::wire_digest())).await;
+    let (code, answer, _) = host.run("status");
+    assert_eq!((code, &answer["reason"]), (0, &Value::from("healthy")));
+    assert_eq!(answer["versions"]["wire"], host_runtime::wire_digest());
 }
 
 /// L1 behind the first sample: a daemon's own store, latched by one failed file sync and sampled once, keeps the latch

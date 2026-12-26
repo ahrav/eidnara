@@ -632,6 +632,24 @@ describe("daemon command contract", () => {
         expect(rendered).toContain("start_committed=false");
     });
 
+    test("prints the running daemon's wire word, and nothing where it names none", async () => {
+        const wire = "0123456789abcdef".repeat(4);
+        for (const [versions, line] of [
+            [{ wire }, ` wire=${wire}`],
+            [{ wire: null }, ""],
+            [{}, ""],
+        ] as const) {
+            const h = harness((command) => {
+                const plain = result(command, {});
+                return { ...plain, versions: { ...plain.versions, ...versions } };
+            });
+            await runDaemonCommand(["status"], h.dependencies);
+            const shown = h.stdout.join("\n");
+            expect(shown.includes("wire=")).toBe(line !== "");
+            expect(shown).toContain(line);
+        }
+    });
+
     test("redacts lifecycle roots and secret-shaped native version text", async () => {
         const root = "/private/home/alice/data";
         const h = harness((command) =>

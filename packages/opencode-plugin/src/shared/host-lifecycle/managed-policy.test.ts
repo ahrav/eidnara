@@ -6,7 +6,7 @@ import { pathToFileURL } from "node:url";
 import kernelHealthBlocks from "../../../../../crates/daemon/tests/fixtures/kernel-health-blocks.json";
 import hostRelease from "../../../../../release/host-release.json";
 import { type AuthenticatedPeer, type CatalogEntry, HostClient } from "../host-client";
-import { evaluateCompatibility } from "./compatibility";
+import { evaluateCompatibility, WIRE_DIGEST } from "./compatibility";
 import {
     awsCredentialsObservation,
     type CompatibilityProbeResult,
@@ -60,6 +60,7 @@ function client(options: {
     authenticated?: AuthenticatedPeer;
     catalog?: CatalogEntry[];
     status?: unknown;
+    wireDigest?: string | null;
     calls: string[];
 }): ManagedCompatibilityClient {
     return {
@@ -70,8 +71,10 @@ function client(options: {
         },
         hostStatus: async () => {
             options.calls.push("host.status");
+            const { wireDigest = WIRE_DIGEST } = options;
             return {
                 health: "ok",
+                ...(wireDigest === null ? {} : { wireDigest }),
                 metrics: {
                     components: {
                         context: {
@@ -87,6 +90,7 @@ function client(options: {
 function verdict(snapshot: Awaited<ReturnType<typeof readCompatibilitySnapshot>>) {
     return evaluateCompatibility({
         authenticatedPeer: snapshot.authenticatedPeer,
+        wireDigest: snapshot.wireDigest,
         catalog: snapshot.catalog,
         epochs: snapshot.epochs,
     });
@@ -108,7 +112,7 @@ describe("managed authenticated compatibility probe", () => {
         expect(calls).toEqual([]);
     });
 
-    test("module mismatch stops before the host status request", async () => {
+    test("module mismatch stops behind the catalog", async () => {
         const calls: string[] = [];
         const snapshot = await readCompatibilitySnapshot(
             client({
@@ -127,7 +131,20 @@ describe("managed authenticated compatibility probe", () => {
             reason: "incompatible_module",
         });
         expect(snapshot.evaluatedThrough).toBe("modules");
-        expect(calls).toEqual(["catalog.list"]);
+        expect(calls).toEqual(["host.status", "catalog.list"]);
+    });
+
+    test("a daemon with another wire word, or with none, is another build's ahead of its catalog", async () => {
+        for (const wireDigest of [null, "0".repeat(64), WIRE_DIGEST.toUpperCase()]) {
+            const calls: string[] = [];
+            const snapshot = await readCompatibilitySnapshot(
+                client({ catalog: [], wireDigest, calls }),
+                performance.now() + 1_000,
+            );
+            expect(verdict(snapshot)).toMatchObject({ ok: false, reason: "incompatible_daemon" });
+            expect(snapshot.evaluatedThrough).toBe("daemon");
+            expect(calls).toEqual(["host.status"]);
+        }
     });
 
     test("a fully compatible daemon reaches the epoch stage and passes", async () => {
@@ -140,7 +157,7 @@ describe("managed authenticated compatibility probe", () => {
         expect(verdict(snapshot).ok).toBe(true);
         expect(snapshot.evaluatedThrough).toBe("epochs");
         expect(snapshot.epochs).toEqual({ ...hostRelease.epochs });
-        expect(calls).toEqual(["catalog.list", "host.status"]);
+        expect(calls).toEqual(["host.status", "catalog.list"]);
     });
 
     test("a host that has not published its first health snapshot is polled, not judged", async () => {
@@ -157,9 +174,10 @@ describe("managed authenticated compatibility probe", () => {
                 calls.push("host.status");
                 reads += 1;
                 return reads < 3
-                    ? { health: "degraded", metrics: { components: {} } }
+                    ? { health: "degraded", wireDigest: WIRE_DIGEST, metrics: { components: {} } }
                     : {
                           health: "ok",
+                          wireDigest: WIRE_DIGEST,
                           metrics: { components: { context: { metrics: wireEpochs() } } },
                       };
             },
@@ -168,7 +186,7 @@ describe("managed authenticated compatibility probe", () => {
 
         expect(verdict(snapshot).ok).toBe(true);
         expect(snapshot.epochs).toEqual({ ...hostRelease.epochs });
-        expect(calls).toEqual(["catalog.list", "host.status", "host.status", "host.status"]);
+        expect(calls).toEqual(["host.status", "catalog.list", "host.status", "host.status"]);
     });
 
     test("a host still without a context component at the deadline is judged on the last read", async () => {
@@ -182,7 +200,11 @@ describe("managed authenticated compatibility probe", () => {
                 },
                 hostStatus: async () => {
                     calls.push("host.status");
-                    return { health: "degraded", metrics: { components: {} } };
+                    return {
+                        health: "degraded",
+                        wireDigest: WIRE_DIGEST,
+                        metrics: { components: {} },
+                    };
                 },
             },
             performance.now() + 120,
@@ -209,7 +231,7 @@ describe("managed authenticated compatibility probe", () => {
             reason: "incompatible_epochs",
         });
         expect(snapshot.evaluatedThrough).toBe("epochs");
-        expect(calls).toEqual(["catalog.list", "host.status"]);
+        expect(calls).toEqual(["host.status", "catalog.list"]);
     });
 
     test("daemon rotation rejects a mixed compatibility snapshot", async () => {
@@ -224,7 +246,7 @@ describe("managed authenticated compatibility probe", () => {
                 authenticated = peer(hostRelease.versions.daemon, 8);
                 return catalog;
             },
-            hostStatus: async () => ({ health: "ok", metrics: {} }),
+            hostStatus: async () => ({ health: "ok", wireDigest: WIRE_DIGEST, metrics: {} }),
         };
 
         await expect(
@@ -233,20 +255,20 @@ describe("managed authenticated compatibility probe", () => {
         expect(calls).toEqual(["catalog.list"]);
     });
 
-    test("detachment while catalog is pending sends no host status request", async () => {
+    test("detachment while the first request is pending sends no second one", async () => {
         const calls: string[] = [];
         const controller = new AbortController();
         const detaching = client({ calls });
-        detaching.catalogList = async () => {
-            calls.push("catalog.list");
+        const status = detaching.hostStatus;
+        detaching.hostStatus = async () => {
             controller.abort(new Error("detached"));
-            return catalog;
+            return status();
         };
 
         await expect(
             readCompatibilitySnapshot(detaching, performance.now() + 1_000, controller.signal),
         ).rejects.toThrow("detached");
-        expect(calls).toEqual(["catalog.list"]);
+        expect(calls).toEqual(["host.status"]);
     });
 
     test("detachment during the first-snapshot wait sends no further host status request", async () => {
@@ -262,31 +284,31 @@ describe("managed authenticated compatibility probe", () => {
                 calls.push("host.status");
                 // The abort lands while the probe sleeps before its next read.
                 setTimeout(() => controller.abort(new Error("detached")), 5);
-                return { health: "degraded", metrics: { components: {} } };
+                return { health: "degraded", wireDigest: WIRE_DIGEST, metrics: { components: {} } };
             },
         };
         const startedAt = performance.now();
         await expect(
             readCompatibilitySnapshot(starting, startedAt + 1_000, controller.signal),
         ).rejects.toThrow("detached");
-        expect(calls).toEqual(["catalog.list", "host.status"]);
+        expect(calls).toEqual(["host.status", "catalog.list"]);
         // The sleep ended on the abort, not on the 50 ms poll cadence.
         expect(performance.now() - startedAt).toBeLessThan(45);
     });
 
-    test("an expired probe deadline sends no host status request", async () => {
+    test("an expired probe deadline sends no catalog request", async () => {
         const calls: string[] = [];
         const expired = client({ calls });
-        expired.catalogList = async () => {
-            calls.push("catalog.list");
+        const status = expired.hostStatus;
+        expired.hostStatus = async () => {
             await new Promise((resolve) => setTimeout(resolve, 5));
-            return catalog;
+            return status();
         };
 
         await expect(readCompatibilitySnapshot(expired, performance.now() + 1)).rejects.toThrow(
             "deadline expired",
         );
-        expect(calls).toEqual(["catalog.list"]);
+        expect(calls).toEqual(["host.status"]);
     });
 
     test("catalog collection spends only the time left until the probe deadline", async () => {

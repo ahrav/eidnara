@@ -29,6 +29,10 @@ pub enum Served {
     Lost,
 }
 
+/// What the log says once of a daemon of another build. It names no path and holds nothing of a request.
+const ANOTHER_BUILD: &str =
+    "the daemon under this data root is of another build: stop it and start this build's";
+
 /// Serves `gateway` on `input` and `output` until the input ends or the daemon is lost.
 ///
 /// Each line of `input` holds one request; a last line with no line feed is served when the input ends. The
@@ -54,7 +58,11 @@ pub enum Served {
 ///   this build does not take, `not_served` and that member.
 /// - `cause` for a Bind's `daemon_unreachable`: the word of the [`Cause`]: `discovery_failed`, `discovery_replaced`,
 ///   `discovery_insecure`, `dial_failed`, `handshake_timeout`, `authentication_failed`, `connection_retired`,
-///   `connect_failed` or `route_not_opened`.
+///   `connect_failed`, `route_not_opened` or `another_build`.
+///
+/// Behind the `answered` line of the first Bind that meets a daemon of another build, or of the first Find whose request
+/// for a page the daemon does not take, `serve` logs one `another_build` event, whose `message` says what to do. It logs
+/// that event once.
 ///
 /// A failed write or flush of `log` is ignored; a failed read of `input`, or a failed write or flush of `output`,
 /// ends `serve` with its error, with no `answered` line for that answer and no final event.
@@ -150,6 +158,7 @@ async fn respond<D: Daemon>(
         log,
         &Note {
             event: "answered",
+            message: None,
             request_id: answered.request_id.as_deref(),
             outcome: Some(&answered.outcome),
             fault: answered.fault,
@@ -158,6 +167,16 @@ async fn respond<D: Daemon>(
             wait_us: Some(micros(waited)),
         },
     );
+    if gateway.names_another_build() {
+        let message = Some(ANOTHER_BUILD);
+        note(
+            log,
+            &Note {
+                message,
+                ..Note::event("another_build")
+            },
+        );
+    }
     Ok(())
 }
 
@@ -482,6 +501,8 @@ async fn answer<D: Daemon>(
 struct Note<'a> {
     event: &'a str,
     #[serde(skip_serializing_if = "Option::is_none")]
+    message: Option<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     request_id: Option<&'a str>,
     #[serde(skip_serializing_if = "Option::is_none")]
     outcome: Option<&'a str>,
@@ -499,6 +520,7 @@ impl<'a> Note<'a> {
     fn event(event: &'a str) -> Self {
         Self {
             event,
+            message: None,
             request_id: None,
             outcome: None,
             fault: None,

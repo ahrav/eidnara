@@ -157,7 +157,7 @@ mod serve;
 use std::fmt;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::Ordering;
 
 use portable_contract::{
     BindAnswer, BindBody, BindRequest, BindingScope, Capability, Coverage, FindAnswer, FindBody,
@@ -179,7 +179,7 @@ pub use seed::{
 };
 pub use serve::{Arrival, Ingress, Served, serve, serve_arrivals};
 
-use find::Clock;
+use find::{Clock, Met};
 use identity::Identity;
 
 /// The one source a build of release 1 serves: the workspace's memory.
@@ -375,8 +375,9 @@ pub struct Gateway<D: Daemon = Wire> {
     clock: Clock,
     scan_bound: usize,
     binding: Option<Binding<D>>,
-    /// Set where a Find or a Read finds the daemon lost, as [`Gateway::lost`] states.
-    lost: AtomicBool,
+    met: Met,
+    /// The gateway's log has named the daemon's other build, which it does once.
+    named_another_build: bool,
 }
 
 impl<D: Daemon> fmt::Debug for Gateway<D> {
@@ -415,7 +416,8 @@ impl<D: Daemon> Gateway<D> {
             clock: Arc::new(std::time::Instant::now),
             scan_bound: DEFAULT_SCAN_BOUND,
             binding: None,
-            lost: AtomicBool::new(false),
+            met: Met::default(),
+            named_another_build: false,
         }
     }
 
@@ -501,6 +503,9 @@ impl<D: Daemon> Gateway<D> {
         let (route, project_root) = match route::open(&self.daemon, &self.config, &identity).await {
             Ok(opened) => opened,
             Err((refusal, why)) => {
+                if why == Some(Cause::AnotherBuild) {
+                    *self.met.another_build.get_mut() = true;
+                }
                 *cause = why;
                 return refused(refusal, None);
             }
@@ -546,9 +551,14 @@ impl<D: Daemon> Gateway<D> {
             .ok_or(Denied)
     }
 
+    /// Whether the log is to name the daemon's other build now: at the first call behind the mark, and never again.
+    pub(crate) fn names_another_build(&mut self) -> bool {
+        *self.met.another_build.get_mut() && !std::mem::replace(&mut self.named_another_build, true)
+    }
+
     /// A Find or Read marks the daemon lost when it detects a closed connection.
     pub(crate) fn lost(&self) -> bool {
-        self.lost.load(Ordering::Relaxed)
+        self.met.lost.load(Ordering::Relaxed)
     }
 
     /// Answers a Find received at `received`, checked in the contract's order: a request that carries
@@ -602,7 +612,7 @@ impl<D: Daemon> Gateway<D> {
                     &self.daemon,
                     &binding.route,
                     &self.clock,
-                    &self.lost,
+                    &self.met,
                     request,
                     received,
                     self.scan_bound,
@@ -672,7 +682,7 @@ impl<D: Daemon> Gateway<D> {
                     &self.daemon,
                     &binding.route,
                     &self.clock,
-                    &self.lost,
+                    &self.met,
                     request,
                     received,
                 )

@@ -58,6 +58,10 @@ const AWAITING_CONSUMER = new Map<string, string>([
     ["shared/subagent-runner.ts", "context_researcher (U3)"],
     ["shared/transcript.ts", "hooks (U4)"],
     [
+        "shared/host-lifecycle/wire-digest.macro.ts",
+        "run by the bundler; the bundle holds its value",
+    ],
+    [
         "testing/module-graph-report.ts",
         "test infrastructure: run as a child process, never imported",
     ],

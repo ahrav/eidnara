@@ -212,6 +212,8 @@ pub struct InstanceGuard {
     daemon_id: [u8; DAEMON_ID_LEN],
     launch_id: [u8; 16],
     payload_manifest_digest: String,
+    /// The wire word [`Self::publish`] names; the runtime sets the configuration's.
+    pub(crate) wire_digest: Option<String>,
     publication: Option<PublicationIdentity>,
     setup_socket: Option<SetupSocketIdentity>,
     /// The stable incarnation fence, declared after `dir` so the runtime
@@ -282,6 +284,7 @@ impl InstanceGuard {
             daemon_id,
             launch_id,
             payload_manifest_digest: payload_manifest_digest.to_owned(),
+            wire_digest: None,
             publication: None,
             setup_socket: None,
             _lifetime: lifetime,
@@ -386,6 +389,7 @@ impl InstanceGuard {
             daemon_id: self.daemon_id,
             pid: std::process::id(),
             daemon_ver: daemon_ver.to_owned(),
+            wire_digest: self.wire_digest.clone(),
         };
         // The client reader applies `validate` to every publication, so a file it would refuse is never installed.
         if let Err(error) = info.validate() {

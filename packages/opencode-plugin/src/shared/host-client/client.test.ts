@@ -635,6 +635,29 @@ describe("HostClient", () => {
         expect((await present).metrics).toEqual({ components: { storage_state: "ready" } });
     });
 
+    test("host.status names the host's wire word, and none where it is absent or of another form", async () => {
+        const { client, daemon } = await connected();
+        const word = "0123456789abcdef".repeat(4);
+        for (const [wire_digest, wireDigest] of [
+            [word, word],
+            [undefined, undefined],
+            [word.toUpperCase(), undefined],
+            [word.slice(1), undefined],
+            [7, undefined],
+        ]) {
+            const status = client.hostStatus();
+            const request = await daemon.nextRequest();
+            const metrics = { components: {} };
+            daemon.respond(request.header, {
+                op: "host.status",
+                health: "ok",
+                wire_digest,
+                metrics,
+            });
+            expect((await status).wireDigest).toBe(wireDigest as string | undefined);
+        }
+    });
+
     test("catalog.list requires the fixed host_ops and the ordered module list", async () => {
         const { client, daemon } = await connected();
 

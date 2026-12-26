@@ -4,6 +4,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from "node:
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { HostCallError } from "@eidnara/opencode/shared/host-client";
+import { WIRE_DIGEST } from "@eidnara/opencode/shared/host-lifecycle/compatibility";
 import {
     defaultResolveProjectRoot,
     parseReviewArgs,
@@ -61,7 +62,10 @@ function harness(
             (answers.catalog ?? [
                 { module_id: "context", module_version: "1", roles: [], control_ops: [] },
             ]) as never,
-        hostStatus: async () => answers.status ?? { health: "ok", metrics: { components: {} } },
+        hostStatus: async () => ({
+            wireDigest: WIRE_DIGEST,
+            ...(answers.status ?? { health: "ok", metrics: { components: {} } }),
+        }),
         routeOpen: async (...args) => {
             recorded.routeOpens.push(args);
             return { channel: 7, epoch: 1 } as never;
@@ -1073,6 +1077,17 @@ describe("review status", () => {
 });
 
 describe("connection lifecycle", () => {
+    test("a daemon of another build is named, and no route is opened to it", async () => {
+        for (const wireDigest of [undefined, "0".repeat(64)]) {
+            const status = { health: "ok" as const, metrics: { components: {} }, wireDigest };
+            const { deps, recorded } = harness({ status });
+            expect(await runReviewCommand(["list"], deps)).toBe(1);
+            expect(recorded.stdout.join("")).toContain("the running daemon is of another build");
+            expect(recorded.routeOpens).toEqual([]);
+            expect(recorded.closes).toBe(1);
+        }
+    });
+
     test("transport and route refusals report their code without a payload, and the connection closes on every path", async () => {
         const hostile = harness({
             respond: () => {

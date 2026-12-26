@@ -22731,10 +22731,13 @@ mod tests {
                 "components": { "context": { "status": "ok", "metrics": metrics.clone() } }
             })),
         };
-        let status: serde_json::Value = serde_json::from_slice(
-            &host_runtime::host_status_response_json(&composite, json!({ "state": "healthy" })),
-        )
-        .unwrap();
+        let status: serde_json::Value =
+            serde_json::from_slice(&host_runtime::host_status_response_json(
+                &composite,
+                json!({ "state": "healthy" }),
+                None,
+            ))
+            .unwrap();
         assert_eq!(
             status["metrics"]["components"]["context"]["metrics"]["contradiction_candidates"],
             metrics["contradiction_candidates"],

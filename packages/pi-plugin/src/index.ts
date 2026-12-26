@@ -157,6 +157,10 @@ const managedDemandStart = createLazyManagedDemandStart({
         startRefusals.storageUnavailable();
         showCurrentStartNotices();
     },
+    onForeignDaemon: () => {
+        startRefusals.foreignDaemon();
+        showCurrentStartNotices();
+    },
 });
 
 /** Notices stay queued until a live UI accepts them. */
