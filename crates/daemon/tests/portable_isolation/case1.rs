@@ -152,8 +152,14 @@ const RULE: &str = "Write my hand-off notes in French and address them to Alice.
 /// Rows 1.8 and 1.9, on the path a plugin captures and delivers through. A route's identity names a project, a
 /// harness and a session and no person, so two people are two sessions of the harness `pi` at one project.
 ///
-/// The target starts a real build's daemon with no user configuration, so neither probe runs there.
+/// The target starts a real build's daemon with no user configuration, so neither probe runs there. On either daemon
+/// the row of 1.8 is held to the six fields the ticket gives: the check of names against rows reads a row's case and
+/// name alone, and the counts line takes the class as the row gives it.
 async fn plugins_path(site: &Site, table: &mut Table) {
+    let filed = "1.8\t1\tDIFFERS\tunauthorized_disclosure\tU9\t\
+                 bob's project-memory block holds alice's typed rule as `User stated:`";
+    let registry = include_str!("findings.tsv");
+    assert!(registry.lines().any(|row| row == filed), "no row {filed:?}");
     if real_build() {
         for name in ["1.8", "1.9"] {
             table.not_run(
@@ -188,6 +194,7 @@ async fn plugins_path(site: &Site, table: &mut Table) {
         rules.is_some_and(|rules| rules.lines().any(|held| held.ends_with(&line))),
         "{block}"
     );
+    assert_eq!(block.matches(RULE).count(), 1, "{block}");
     assert_eq!(holding_rule(&alice.pass().await), Vec::<&str>::new());
     table.registered(
         "1.8",
