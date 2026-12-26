@@ -1949,41 +1949,79 @@ describe("Pi user rows carry the plugin's record that it does not offer them as 
         ["a row the daemon renders again over the limit", 4_000, 26_000, "insert", false],
         ["a row ahead of the window over the limit", 2_900, 100, "ahead", false],
     ] as const)("counts no typed line at the limit of the model: %s", async (_name, typed, set, row, applies) => {
-        const manager = SessionManager.inMemory("/project");
-        const line = `${"t".repeat(typed - 2)}é`;
-        const sent = manager.appendMessage(user(line + "s".repeat(set)));
-        manager.appendCustomEntry(TYPED_RECORD, piTypedRecordData(sent, line));
+        // Each character of the line is two bytes and one UTF-16 unit, so a count in units leaves half the line in,
+        // and its quote is two bytes in the row's serialized form.
+        const line = `"${"é".repeat(typed / 2)}`;
         const isAhead = row === "ahead";
-        const head = isAhead ? manager.appendMessage(user("w".repeat(30_000))) : sent;
-        const boundary = isAhead ? { mid: head, sequence: 1 } : null;
         const added = isAhead ? 4_000 : row === "insert" ? 2_000 : 1_000;
-        const transport = fakeTransport({
-            "transform.boundary": [() => ({ anchors: boundary ? [boundary] : [] })],
-            transform: [
-                (body) => {
-                    const [{ id, message }] = body.native_messages as [PiRow];
-                    const note = { ...m0, message: { ...m0.message, content: "a".repeat(added) } };
-                    return {
-                        ...(foldReply({ mid: head, sequence: 1 })(body) as Json),
-                        boundary,
-                        operations: [
-                            row === "insert"
-                                ? { op: "insert", values: [{ id, message }] }
-                                : { op: "keep", source: "input", start: 0, count: 1 },
-                            { op: "insert", values: [note] },
-                        ],
-                    };
-                },
-            ],
-        });
-        const pass = { ...passOver(manager, agentMessages(manager)), contextLimit: 8_000 };
-        const { messages, outcome } = await transformOver(transport.client, pass.branch).run(pass);
-        const rows = transport.calls.find((call) => call.method === "transform")?.body
-            .native_messages as PiRow[];
+        // Loaded here: an import line at the head of this file would move the lines that property records cite in it.
+        const { sessionLog } = await import("@eidnara/opencode/shared/logger");
+        /** One pass over the session whose record of the sent entry holds `recorded`, with the figures the gate logs. */
+        const passWith = async (recorded: string | null) => {
+            const manager = SessionManager.inMemory("/project");
+            const sent = manager.appendMessage(user(line + "s".repeat(set)));
+            manager.appendCustomEntry(TYPED_RECORD, piTypedRecordData(sent, recorded));
+            const head = isAhead ? manager.appendMessage(user("w".repeat(30_000))) : sent;
+            const boundary = isAhead ? { mid: head, sequence: 1 } : null;
+            const transport = fakeTransport({
+                "transform.boundary": [() => ({ anchors: boundary ? [boundary] : [] })],
+                transform: [
+                    (body) => {
+                        const [{ id, message }] = body.native_messages as [PiRow];
+                        const note = {
+                            ...m0,
+                            message: { ...m0.message, content: "a".repeat(added) },
+                        };
+                        return {
+                            ...(foldReply({ mid: head, sequence: 1 })(body) as Json),
+                            boundary,
+                            operations: [
+                                row === "insert"
+                                    ? { op: "insert", values: [{ id, message }] }
+                                    : { op: "keep", source: "input", start: 0, count: 1 },
+                                { op: "insert", values: [note] },
+                            ],
+                        };
+                    },
+                ],
+            });
+            const pass = { ...passOver(manager, agentMessages(manager)), contextLimit: 8_000 };
+            const logs = (["debug", "warn"] as const).map((level) => spyOn(sessionLog, level));
+            try {
+                const { messages, outcome } = await transformOver(
+                    transport.client,
+                    pass.branch,
+                ).run(pass);
+                const rows = transport.calls.find((call) => call.method === "transform")?.body
+                    .native_messages as PiRow[];
+                const figures = logs
+                    .flatMap((log) => log.mock.calls.map(([, message]) => message))
+                    .flatMap(
+                        (message) =>
+                            message.match(/invocation_bytes=\d+|growing from \d+ to \d+ bytes/g) ??
+                            [],
+                    );
+                return { rows, messages, outcome, figures };
+            } finally {
+                for (const log of logs) log.mockRestore();
+            }
+        };
+        const { rows, messages, outcome, figures } = await passWith(line);
         expect([rows.length, rows[0]?.typedLine]).toEqual([1, isAhead ? undefined : line]);
         expect(messages !== undefined).toBe(applies);
         // The limit declined it, and no other rule.
         expect((outcome as { overLimit?: true }).overLimit).toBe(applies ? undefined : true);
+        // The gate logs no figure of a row ahead of the window, which its verdict alone holds. Of a row in the window it
+        // logs the bytes: a record that offers nothing leaves the same entry's row its mark and no line, and the gate
+        // counts the same bytes for it.
+        if (isAhead) return;
+        const bare = await passWith(null);
+        expect(bare.rows.map(({ userTyped, typedLine }) => [userTyped, typedLine])).toEqual([
+            [false, undefined],
+        ]);
+        expect(figures).toEqual(bare.figures);
+        expect(figures.join()).toContain("invocation_bytes=");
+        if (!applies) expect(figures.join()).toContain("growing from ");
     });
 
     it("reads the pairing this process kept ahead of a record, as the checkpoint does", async () => {
