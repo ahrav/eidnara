@@ -485,19 +485,24 @@ function hostBytesBetween(
         const from = Math.max(start, to - HOST_BYTES_BEFORE_CHUNK);
         const slotBytes = (to - from) * CANDIDATE_SLOT_BYTES;
         if (!lease.reserve(slotBytes)) return undefined;
-        const slots = source.readWindow(from, to);
-        if (slots === undefined) return undefined;
-        const inspection = inspectReferenceableMessages(slots, lease.remainingBytes, 0, false);
-        if (!inspection.ok || !lease.reserve(inspection.estimatedBytes)) return undefined;
+        let charge = slotBytes;
         try {
-            for (let index = slots.length - 1; index >= 0 && bytes < needed; index -= 1)
-                bytes += measure(slots[index]);
-        } catch (error) {
-            if (error instanceof TypeError) return undefined;
-            throw error;
+            const slots = source.readWindow(from, to);
+            if (slots === undefined) return undefined;
+            const inspection = inspectReferenceableMessages(slots, lease.remainingBytes, 0, false);
+            if (!inspection.ok || !lease.reserve(inspection.estimatedBytes)) return undefined;
+            charge += inspection.estimatedBytes;
+            try {
+                for (let index = slots.length - 1; index >= 0 && bytes < needed; index -= 1)
+                    bytes += measure(slots[index]);
+            } catch (error) {
+                if (error instanceof TypeError) return undefined;
+                throw error;
+            }
+        } finally {
+            // Nothing of the chunk is kept, even when the caller cannot use its size.
+            lease.giveBack(charge);
         }
-        // Nothing of the chunk is kept but its size.
-        lease.giveBack(slotBytes + inspection.estimatedBytes);
         to = from;
     }
     return bytes;
@@ -1484,6 +1489,7 @@ export function createTransformSessionClient(
         let isLate = false;
         /** Whether what went out last went out once more, where this attempt has tried that. */
         let hasServedLast: boolean | undefined;
+        let rawOverLimitAfterWait = false;
         /**
          * Whether an attempt before this one found the harness's own array too long: by its text, or by a count of an
          * answer with a fold, since the array is the longer one then. Without a fold what the daemon puts ahead can alone
@@ -1518,6 +1524,7 @@ export function createTransformSessionClient(
         let newestAnswer = -1;
         /** The text of the user rows that came together last, whether the window holds them or not. */
         const latestInputBytes = (): number | undefined => {
+            newestAnswer = -1;
             let bytes: number | undefined;
             for (let index = host.length - 1; index >= 0; index -= 1) {
                 const found = source.userBytesAt?.(index);
@@ -2096,8 +2103,14 @@ export function createTransformSessionClient(
                 boundaryIndex = discovered.index;
             }
             // A decline serves the whole host array, so the slots before the window weigh with it.
-            const servedBeforeWindow = (needed: number): number | undefined =>
-                hostBytesBetween(source, 0, boundaryIndex, needed, lease);
+            const servedBeforeWindow = (needed: number): number | undefined => {
+                try {
+                    return hostBytesBetween(source, 0, boundaryIndex, needed, lease);
+                } catch (error) {
+                    if (error instanceof CaptureBudgetExceeded) return undefined;
+                    throw error;
+                }
+            };
             // A rerun goes to the end of the host: the daemon takes no message for gone that can stand
             // behind the window, and asks for the whole where it would have to.
             const flags = source.sessionFlags?.();
@@ -2528,20 +2541,23 @@ export function createTransformSessionClient(
                     reportedContextLimit,
                     servedBeforeWindow,
                 ] as const;
-                /**
-                 * The text of what goes out up to the end of the window: a candidate that the gate refuses
-                 * below leaves the harness its own array, from its first message on.
-                 */
-                const bytesOfRequest = (): number | undefined =>
-                    verdictOn(...asked).ok
-                        ? candidateBytes()
-                        : bytesBetween(
-                              0,
-                              boundaryIndex + messages.length,
-                              window,
-                              textBytes,
-                              lease,
-                          );
+                const boundaryId = response.boundary_id;
+                if (typeof boundaryId === "string" && boundaryId.length > 0) {
+                    source.validateOutput?.(candidate, boundaryId);
+                }
+                // The prefix read gets the headroom before the optional retained copy. The same
+                // verdict decides what to count and what to publish until another wait changes it.
+                let invocation = judge(...asked);
+                const countOutgoing = (usesCandidate: boolean): number | undefined =>
+                    countPast(
+                        limit,
+                        window,
+                        hadFolds,
+                        usesCandidate
+                            ? candidateBytes
+                            : () => bytesBetween(0, end, window, textBytes, lease),
+                        () => (usesCandidate ? candidate : undefined),
+                    );
                 // Asked for only where requests are counted: an id can cost the host a walk.
                 const newestId = source.requestTokensAt ? host.idAt(hostLength - 1) : undefined;
                 const hasWaited =
@@ -2551,9 +2567,8 @@ export function createTransformSessionClient(
                 const past =
                     hasWaited || appliedDeliveryPassIds.size > 0
                         ? undefined
-                        : countPast(limit, window, hadFolds, bytesOfRequest, () =>
-                              verdictOn(...asked).ok ? candidate : undefined,
-                          );
+                        : countOutgoing(invocation.ok);
+                let waitedWithoutFold = false;
                 if (past !== undefined) {
                     const ahead = rerun?.ahead;
                     // One request waits no longer than that in all, for the daemon and for a summary.
@@ -2616,18 +2631,45 @@ export function createTransformSessionClient(
                         if (source.turn?.aborted) throw new PassDeclined(sessionId, "stopped");
                         assertCurrentPass();
                         if (end === "ended") return again(true);
-                        assertPreviousOutput();
                         // The next pass begins from the boundary of this answer.
                         if (end === "late") state.waitedAt = { boundary: nextBoundary ?? null };
-                        tellWait("without");
+                        waitedWithoutFold = true;
                     } else if (ahead?.isTold) {
                         // A pass that is over sends nothing, and one whose time is over is told of below.
                         assertCurrentPass();
-                        tellWait("without");
+                        waitedWithoutFold = true;
                     }
                 }
-                // The previous-output check above ran with no source code since, so values kept
-                // from the previous output reuse its snapshots.
+                if (waitedWithoutFold) {
+                    tellWait("without");
+                    // The await and notification can change host rows or shared headroom. If the
+                    // gate now refuses the candidate, measure the raw array but start no second wait.
+                    recheckCapture("after-summary-wait");
+                    assertPreviousOutput();
+                    if (reportedContextLimit !== undefined)
+                        restBytes = behindWindow(
+                            end,
+                            reportedContextLimit * BYTE_BUDGET_BYTES_PER_TOKEN,
+                        );
+                    invocation = judge(...asked);
+                    if (!invocation.ok) {
+                        try {
+                            rawOverLimitAfterWait = countOutgoing(false) !== undefined;
+                        } catch (error) {
+                            if (!(error instanceof CaptureBudgetExceeded)) throw error;
+                        }
+                    }
+                }
+                if (!invocation.ok) {
+                    throw new PassDeclined(
+                        sessionId,
+                        "invocation_budget",
+                        `${invocation.candidate.chargedTokens} charged tokens over ${invocation.limit}, growing from ${invocation.incoming.bytes} to ${invocation.candidate.bytes} bytes${heldBack(state)}, under ${invocation.candidate.profile.identity} ${invocation.candidate.profile.revision}`,
+                        "warn",
+                    );
+                }
+                // A reused snapshot is valid only if no source code ran since this check.
+                assertPreviousOutput();
                 const reserved = captureReserved(
                     candidate,
                     lease,
@@ -2644,20 +2686,6 @@ export function createTransformSessionClient(
                         reserved.bytes,
                     isWithoutHistory,
                 };
-                const boundaryId = response.boundary_id;
-                if (typeof boundaryId === "string" && boundaryId.length > 0) {
-                    source.validateOutput?.(candidate, boundaryId);
-                }
-                // Every candidate entry's canonical length is charged, not the inserted payload alone.
-                const invocation = judge(...asked);
-                if (!invocation.ok) {
-                    throw new PassDeclined(
-                        sessionId,
-                        "invocation_budget",
-                        `${invocation.candidate.chargedTokens} charged tokens over ${invocation.limit}, growing from ${invocation.incoming.bytes} to ${invocation.candidate.bytes} bytes${heldBack(state)}, under ${invocation.candidate.profile.identity} ${invocation.candidate.profile.revision}`,
-                        "warn",
-                    );
-                }
                 // Final synchronous guards, after the last read of host values: ownership, source
                 // membership and content, and the host container contract.
                 applyLap();
@@ -2762,7 +2790,7 @@ export function createTransformSessionClient(
             isLate ||= reason === "summary_late" || reason === "answer_late";
             if (reason === "summary_late") state.waitedAt = { boundary: state.boundary ?? null };
             // However a wait ended without the summary, the user is told so, but for a turn that is over.
-            const hasBegun = rerun?.ahead?.isTold || hasTold === "begins";
+            const hasBegun = rerun?.ahead?.isTold || hasTold === "begins" || hasTold === "without";
             const isOver = source.turn?.aborted || lease.signal.aborted;
             const isUnreadable = reason === "history_unreadable";
             if (hasBegun && hasTold !== "without" && !isOver) tellWait("without");
@@ -2816,7 +2844,9 @@ export function createTransformSessionClient(
             const isTooLongItself = canWait && (isKnownTooLong || looksTooLong());
             // The count that the daemon was given is over the limit, with what it puts ahead at the most.
             const isTooLong =
-                isTooLongItself || (canWait && Boolean(rerun?.absent || rerun?.ahead));
+                isTooLongItself ||
+                (isWhole && rawOverLimitAfterWait) ||
+                (canWait && Boolean(rerun?.absent || rerun?.ahead));
             if (
                 isTooLong &&
                 (later === "starting" || later === "absent" || later === "unasked") &&

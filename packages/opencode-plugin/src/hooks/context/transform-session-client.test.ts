@@ -5,8 +5,13 @@ import { HostCallError } from "../../shared/host-client";
 import { checkedFields } from "../../shared/log-facts";
 import * as logger from "../../shared/logger";
 import { canonicalJsonLength } from "./edit-recipe";
+import { chargeInvocation } from "./invocation-budget";
 import { untilAborted } from "./module-transport";
-import { type CaptureLease, TransformCaptureAdmission } from "./transform-capture";
+import {
+    type CaptureLease,
+    inspectReferenceableMessages,
+    TransformCaptureAdmission,
+} from "./transform-capture";
 import {
     createTransformSessionClient,
     isOtherFront,
@@ -1548,6 +1553,82 @@ describe("a request that would pass the model's limit", () => {
             expect((await send({ ...longest, measure })).kind).toBe("applied");
             expect(asked()).toEqual(["pass", "look", expect.any(Number)]);
             expect(told).toEqual(["begins"]);
+        });
+
+        it("judges an anchored candidate before reserving its optional retained copy", async () => {
+            const maxBytes = 150_000;
+            for (const mode of ["shrinks", "refused", "changed during the wait"] as const) {
+                const host = plainHost(4);
+                const prefix = { id: "m1", text: "word ".repeat(12_000) };
+                host.values[0] = prefix;
+                const window = host.values.slice(1);
+                const words = mode === "shrinks" ? 7_500 : mode === "refused" ? 13_000 : 11_000;
+                const block = { id: "eidnara:synthetic:memory", text: "note ".repeat(words) };
+                const candidate = [block, ...window];
+                const charged = chargeInvocation(candidate.map(canonicalJsonLength), {
+                    headroomPermille: 250,
+                    profile: "pi-heuristic",
+                });
+                expect(charged.chargedTokens).toBeGreaterThan(LIMIT);
+                expect(canonicalJsonLength(candidate)).toBeGreaterThan(canonicalJsonLength(window));
+                expect(block.text.length < prefix.text.length).toBe(mode !== "refused");
+                expect(block.text.length < LIMIT * 5).toBe(mode === "shrinks");
+                expect(prefix.text.length).toBeGreaterThan(LIMIT * 5);
+                if (mode === "shrinks") {
+                    const before = inspectReferenceableMessages([prefix]);
+                    const retained = inspectReferenceableMessages(candidate);
+                    if (!before.ok || !retained.ok) throw new Error("unreadable fixture");
+                    // The small window has room for either operation, but not for both at once.
+                    expect(Math.max(before.estimatedBytes, retained.estimatedBytes)).toBeLessThan(
+                        maxBytes - 10_000,
+                    );
+                    expect(before.estimatedBytes + retained.estimatedBytes).toBeGreaterThan(
+                        maxBytes,
+                    );
+                }
+                const anchor = { mid: "m2", sequence: 1 };
+                const look: Reply = (body) => {
+                    if (mode === "changed during the wait") {
+                        host.values[0] = { id: "m1", text: "word ".repeat(8_000) };
+                        return {};
+                    }
+                    return over(body);
+                };
+                const { send, told, asked, discoveries } = edge(
+                    host,
+                    [withBlock(BUSY, block.text), foldedWith(IDLE, anchor.mid)],
+                    [look],
+                    NOW,
+                    "ses",
+                    new TransformCaptureAdmission({ maxPasses: 1, maxBytes }),
+                );
+                discoveries.splice(0, 1, () => ({ anchors: [anchor] }));
+                const outcome = await send({
+                    ...longest,
+                    contextLimit: () => LIMIT,
+                    measure: () => () => ({ bytes: 1, blocks: 1 }),
+                });
+                if (mode === "shrinks") {
+                    expect(outcome).toEqual({ kind: "applied", boundary: anchor });
+                    expect(host.published).toEqual([candidate]);
+                    expect(asked()).toEqual(["pass"]);
+                    expect(told).toEqual([]);
+                } else if (mode === "refused") {
+                    expect(outcome).toEqual({ kind: "applied", boundary: anchor });
+                    expect(ids(host.published[0])).toEqual(["eidnara:synthetic:m0", "m3", "m4"]);
+                    expect(asked()).toEqual(["pass", "look", expect.any(Number)]);
+                    expect(told).toEqual(["begins"]);
+                } else {
+                    expect(outcome).toEqual({
+                        kind: "declined",
+                        servedLastApplied: false,
+                        overLimit: true,
+                    });
+                    expect(host.published).toEqual([]);
+                    expect(asked()).toEqual(["pass", "look"]);
+                    expect(told).toEqual(["begins", "without"]);
+                }
+            }
         });
 
         it("counts the array of the harness where the answer of the daemon is too large to go out", async () => {
