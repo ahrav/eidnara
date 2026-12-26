@@ -194,7 +194,7 @@ export function piMemoryCaptureExecutor(ctx: ExtensionContext): NativeCaptureExe
                 tools: [],
             };
             let status: number | undefined;
-            let invalidPrompt = false;
+            let refusedPrompt = false;
             const options: SimpleStreamOptions = {
                 signal: controller.signal,
                 onResponse: (response) => {
@@ -204,8 +204,9 @@ export function piMemoryCaptureExecutor(ctx: ExtensionContext): NativeCaptureExe
                 // cannot take the prompt. pi-ai's Codex adapter leaves it off the message.
                 onProviderStreamEvent: (data) => {
                     const event = data as Failed | null;
-                    const failure = event?.response?.error ?? event?.error ?? event;
-                    if (failure?.code === "invalid_prompt") invalidPrompt = true;
+                    const code = (event?.response?.error ?? event?.error ?? event)?.code;
+                    if (code === "invalid_prompt" || code === "context_length_exceeded")
+                        refusedPrompt = true;
                 },
                 maxTokens: Math.max(
                     1,
@@ -250,7 +251,7 @@ export function piMemoryCaptureExecutor(ctx: ExtensionContext): NativeCaptureExe
                     }
                     if (event.type === "error")
                         throw new NativeCaptureError(
-                            invalidPrompt || isModelFailure(event.error, status)
+                            refusedPrompt || isModelFailure(event.error, status)
                                 ? "model_failed"
                                 : "provider_unavailable",
                         );

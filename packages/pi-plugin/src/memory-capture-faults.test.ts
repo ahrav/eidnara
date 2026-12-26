@@ -438,6 +438,7 @@ describe("the capture executor at an endpoint whose answer is ended, held or rep
             ],
             ["insufficient_quota", "Token limit exceeded", "provider_unavailable"],
             ["invalid_prompt", "The model did not answer.", "model_failed"],
+            ["context_length_exceeded", "The model did not answer.", "model_failed"],
             [
                 "context_length_exceeded",
                 "Your input exceeds the context window of this model.",
