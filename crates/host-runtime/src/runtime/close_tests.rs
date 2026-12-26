@@ -1305,7 +1305,9 @@ async fn read_two_requests(drained: bool) -> (crate::connection::ReadExit, bool,
 
 /// A stop that finds its connection's bound held closes the connection, also where a place comes free right behind that
 /// look: another thread takes and gives back the one place all the while. A stop that is then refused as other requests
-/// are looks at the bound a second time, is answered `server_busy` by the luck of that place, and fails here.
+/// are looks at the bound a second time, is answered `server_busy` by the luck of that place, and fails here. The close
+/// discards the writer with the token, so that nothing the connection had queued, or queues behind it, is sent; a close
+/// that cancels the token alone fails here too.
 #[tokio::test]
 async fn a_stop_at_its_connections_bound_is_never_answered_busy() {
     let shared = shared();
@@ -1345,7 +1347,13 @@ async fn a_stop_at_its_connections_bound_is_never_answered_busy() {
         });
         let stop = crate::control::ControlAction::HostShutdown;
         crate::connection::handle_control(&shared, &generation, 1, stop).await;
-        closed += usize::from(generation.token.is_cancelled());
+        let met = generation.token.is_cancelled();
+        assert_eq!(
+            queue.discard.is_cancelled(),
+            met,
+            "a stop that met the bound ({met}) discards what its connection's writer had queued, and no other does"
+        );
+        closed += usize::from(met);
         // A task that would answer busy runs here; a stop that was admitted waits.
         for _ in 0..3 {
             tokio::task::yield_now().await;
