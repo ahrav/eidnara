@@ -784,10 +784,11 @@ fn await_peer_release(doorbells: &[UnixStream; 2], grace: Duration) -> bool {
 /// Whether `doorbell` reads end-of-file, waited for until `deadline`. One last look follows the deadline, so
 /// a release right behind it still counts. Between two looks the thread parks until the peer closes its end.
 /// A queued wake token ends no park, so a peer that keeps writing them does not set the pace of the looks,
-/// and the look behind the close reads through the tokens. A `poll` that fails is followed by a look after
-/// 10 ms at the most, so a repeated failure does not spin.
+/// and the look behind the close reads through the tokens. An interrupted `poll` is followed by a look at
+/// once, and a failed one by a look 10 ms later, or at the deadline, so a repeated failure does not spin.
 fn doorbell_reaches_eof(doorbell: &UnixStream, deadline: StdInstant) -> bool {
     use rustix::event::{PollFd, PollFlags, Timespec, poll};
+    use rustix::io::Errno;
     loop {
         if doorbell_at_eof(doorbell) {
             return true;
@@ -800,8 +801,9 @@ fn doorbell_reaches_eof(doorbell: &UnixStream, deadline: StdInstant) -> bool {
             tv_sec: left.as_secs().try_into().unwrap_or(i64::MAX),
             tv_nsec: left.subsec_nanos().into(),
         };
+        // Each error but an interruption returns at once, so `left` is still what is left.
         let mut end = [PollFd::new(doorbell, PollFlags::RDHUP)];
-        if poll(&mut end, Some(&timeout)).is_err() {
+        if poll(&mut end, Some(&timeout)).is_err_and(|error| error != Errno::INTR) {
             std::thread::sleep(left.min(Duration::from_millis(10)));
         }
     }
