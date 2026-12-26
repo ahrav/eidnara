@@ -46919,6 +46919,37 @@ mod tests {
         assert!(producer.starts.load(Ordering::SeqCst) > 0, "{body}");
     }
 
+    /// A reserved firing whose stored end reads as over is still a firing at work: the wrap-up asks for its recovery and starts no run beside it. The test above is the control, where the same request behind the same end finds no firing at work and asks the model.
+    #[tokio::test(flavor = "current_thread")]
+    async fn wrapup_starts_no_run_beside_a_reserved_firing_behind_a_backoff_end_stored_a_day_ahead()
+    {
+        let producer = Arc::new(ProducerState::default());
+        let (handler, store, _dir, _project) =
+            handler_with_store(Arc::clone(&producer), default_test_config());
+        cache_wrapup_messages(&handler, wrapup_messages(80, 800));
+        seed_history_summarizer_phase(&store, HistorySummarizerPhase::Publishing);
+        seed_retained_reservation(&store);
+        store_history_summarizer_backoff(&store, now_ms() + 86_400_000);
+        let seeded = store.load("ses").unwrap().meta.history_summarizer;
+
+        let request = json!({
+            "method": "session.wrapup",
+            "session_id": "ses",
+            "keep": 5,
+            "command_id": "beside-a-firing"
+        });
+        let body = tool_body(handler.dispatch_value(test_route(7), request).await);
+        assert_eq!(body["disposition"], json!("retryable"), "{body}");
+        let summary = body["summary"].as_str().unwrap();
+        assert!(
+            summary.contains("recovery is required from publishing"),
+            "{body}"
+        );
+        assert_eq!(producer.connects.load(Ordering::SeqCst), 0);
+        assert_eq!(producer.starts.load(Ordering::SeqCst), 0);
+        assert_eq!(store.load("ses").unwrap().meta.history_summarizer, seeded);
+    }
+
     #[tokio::test(flavor = "current_thread")]
     async fn wrapup_coverage_beyond_cached_terminal_is_nothing_to_compact() {
         let producer = Arc::new(ProducerState::default());

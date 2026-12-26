@@ -633,6 +633,20 @@ mod tests {
         assert_eq!(archive_cause(&abandoned, NOW + 61_000), backoff);
         assert_eq!(archive_cause(&abandoned, NOW + 299_999), backoff);
         assert_eq!(archive_cause(&abandoned, NOW + 300_000), None);
+        // The abandon kept no deadline beside the end it stored, so no later failure stores this one again.
+        assert_eq!(abandoned.source_retry_at_ms, None);
+    }
+
+    /// A run at work holds a source deadline beside no stored end. Until an abandon stores it the deadline is no cooldown: the window is archived for the run's budget alone.
+    #[test]
+    fn a_source_deadline_that_a_run_at_work_holds_is_no_cause_to_archive() {
+        let awaiting = HistorySummarizerDurableState {
+            state: HistorySummarizerPhase::AwaitingProducer,
+            fired_at_ms: Some(NOW),
+            source_retry_at_ms: Some(NOW + 300_000),
+            ..HistorySummarizerDurableState::default()
+        };
+        assert_eq!(archive_cause(&awaiting, NOW + 1), None);
     }
 
     fn store_with(
