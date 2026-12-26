@@ -256,7 +256,9 @@ async function laterSessionBlock(away: boolean): Promise<string> {
             .requests()
             .find((request) => capturePrompt(request.body) === undefined);
         const sent = JSON.stringify(asked?.body ?? {});
-        return /<project-memory>[\s\S]*?<\/project-memory>/.exec(sent)?.[0] ?? sent;
+        const block = /<project-memory>[\s\S]*?<\/project-memory>/.exec(sent)?.[0];
+        if (block === undefined) throw new Error(`no project-memory block in: ${sent}`);
+        return block;
     } finally {
         await close(run);
     }
