@@ -341,6 +341,22 @@
             ]
         },
         {
+            "path": "tests/start-directory-opencode.test.ts",
+            "tier": "rust-only",
+            "rationale": "an OpenCode session in a subdirectory of a checkout goes by the project's `.eidnara/eidnara.jsonc` at the checkout's root, as Pi does and as the memory tools bind it: with the opt-out at the root the memory tool answers that memory is disabled and writes nothing into that project; a file in the subdirectory alone is not the project's, and the tool writes",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
+            "path": "tests/start-directory-pi.test.ts",
+            "tier": "pi-rust",
+            "rationale": "Pi started in a subdirectory of a checkout goes by the project's `.eidnara/eidnara.jsonc` at the checkout's root: with the opt-out at the root the memory tool answers that memory is disabled; a file in the subdirectory alone is not the project's, and the tool writes",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
             "path": "tests/typed-capture-pi.test.ts",
             "tier": "pi-rust",
             "rationale": "capture offers what the user typed (#1379): the Pi RPC process, with the project's prompt templates on and the project trusted, offers the typed line of a template and not its body, before the first model call and at the run's end, and stores the product's record of the typed line beside the user entry in its session file",

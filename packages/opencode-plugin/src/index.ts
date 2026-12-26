@@ -12,6 +12,7 @@ import { resolveEidnaraUserConfigPath } from "./config/config-paths";
 import { shownFilePath, shownPlainText, UnknownConfigKeyError } from "./config/schema/eidnara";
 import { getEidnaraBuiltinCommands } from "./features/builtin-commands/commands";
 import { CONTEXT_RESEARCHER_SYSTEM_PROMPT } from "./features/context/context-researcher/agent";
+import { resolveProjectRootDirectory } from "./features/context/project-identity";
 import { stopHandledCommand } from "./hooks/context/command-handler";
 import { disconnectKernelTransports } from "./hooks/context/kernel-transport";
 import {
@@ -148,7 +149,8 @@ const server: Plugin = async (ctx) => {
     }
     let loadedPluginConfig: LoadResultDetailed;
     try {
-        loadedPluginConfig = loadPluginConfigDetailed(ctx.directory);
+        // The project's tier is that of the checkout's root, as in Pi and as the memory tools bind it, also for a session in a subdirectory.
+        loadedPluginConfig = loadPluginConfigDetailed(resolveProjectRootDirectory(ctx.directory));
     } catch (error) {
         if (!(error instanceof UnknownConfigKeyError)) throw error;
         log.error(`[eidnara] ${openCodeConfigRefusalNotice(error)}`);

@@ -1,0 +1,26 @@
+/**
+ * A checkout whose own `.eidnara/eidnara.jsonc` turns memory off, for a session that starts in a subdirectory of
+ * it. The project's tier is the file at the checkout's root: Pi loads it from there, the memory tools bind that
+ * root, and the daemon reads the file under the root a route names. A file in the subdirectory is not the project's.
+ */
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+
+/** What the memory tool answers where the plugin read `memory.enabled` as `false`. */
+export const MEMORY_DISABLED = "Memory is disabled by configuration";
+
+/**
+ * Makes `checkout` a checkout with a subdirectory `sub` and writes the opt-out at its root (`"."`) or in the
+ * subdirectory (`"sub"`). Returns the subdirectory, where the session starts.
+ */
+export function checkoutWithOptOut(checkout: string, where: "." | "sub"): string {
+    mkdirSync(join(checkout, ".git"), { recursive: true });
+    const start = join(checkout, "sub");
+    mkdirSync(start, { recursive: true });
+    mkdirSync(join(checkout, where, ".eidnara"), { recursive: true });
+    writeFileSync(
+        join(checkout, where, ".eidnara", "eidnara.jsonc"),
+        '{ "memory": { "enabled": false } }\n',
+    );
+    return start;
+}
