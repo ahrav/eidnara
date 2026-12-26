@@ -725,9 +725,15 @@ fn anon_huge_pages(pid: u32) -> u64 {
     kilobytes.parse().expect("kilobytes")
 }
 
+/// The environment that the process `pid` was last executed with.
+#[cfg(target_os = "linux")]
+fn environment(pid: u32) -> String {
+    std::fs::read_to_string(format!("/proc/{pid}/environ")).expect("the process's environment")
+}
+
 /// A started gateway holds no huge page behind its first answered line. A gateway whose environment tells the
-/// allocator to take huge pages is the control: where it holds none either, this host gives a gateway no huge page
-/// and the test says that it showed nothing.
+/// allocator to take huge pages keeps that setting and is the control: where it holds none either, this host gives a
+/// gateway no huge page and the test says that it showed nothing.
 #[cfg(target_os = "linux")]
 #[test]
 fn a_started_gateway_holds_no_huge_page() {
@@ -737,6 +743,8 @@ fn a_started_gateway_holds_no_huge_page() {
     advised.env("MIMALLOC_ALLOW_THP", "1");
     let mut advised = Process::spawn(advised);
     assert_eq!(advised.exchange(&bind("b-1", "ws-pages")), unreachable);
+    let kept = environment(advised.pid()).contains("MIMALLOC_ALLOW_THP=1");
+    assert!(kept, "the gateway overrode its host's setting");
     let control = anon_huge_pages(advised.pid());
     let mut process = Process::start(root.path(), &[]);
     assert_eq!(process.exchange(&bind("b-1", "ws-pages")), unreachable);
@@ -753,8 +761,8 @@ fn a_started_gateway_holds_no_huge_page() {
 }
 
 /// A gateway that cannot run itself again serves as it started: it answers, and a write to its closed output fails and
-/// ends it with the status 3, not with `SIGPIPE`. The binary's file is gone once the gateway runs, as behind an update
-/// that removed it.
+/// ends it with the status 3, not with `SIGPIPE`. It is started from an open file whose name is gone, as behind an
+/// update that removed the binary, so the path it finds for itself names no file.
 #[cfg(target_os = "linux")]
 #[test]
 fn a_gateway_whose_binary_is_gone_serves_as_it_started() {
@@ -783,11 +791,17 @@ fn a_gateway_whose_binary_is_gone_serves_as_it_started() {
     let mut answer = String::new();
     output.read_line(&mut answer).expect("an answer line");
     assert!(answer.contains("daemon_unreachable"), "{answer}");
-    let environment = std::fs::read_to_string(format!("/proc/{}/environ", child.id()));
-    let environment = environment.expect("the process's environment");
-    assert!(!environment.contains("MIMALLOC"), "the gateway ran again");
+    let ran_again = environment(child.id()).contains("MIMALLOC");
+    assert!(!ran_again, "the gateway ran again");
     drop(output);
-    writeln!(input, "{}", bind("b-2", "ws-gone")).expect("the second line");
+    // A child that another test of this process starts holds a copy of the output's read end until its `exec`, so an
+    // answer can still be written; the lines go on until the gateway has ended.
+    for _ in 0..1000 {
+        if writeln!(input, "{}", bind("b-2", "ws-gone")).is_err() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
     drop(input);
     let status = child.wait().expect("the process exits");
     assert_eq!(status.code(), Some(3), "{status}");
