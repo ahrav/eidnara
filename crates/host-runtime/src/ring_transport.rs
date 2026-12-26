@@ -4627,9 +4627,10 @@ mod tests {
     }
 
     /// A peer that drops its first ring and keeps the second is not released, also where the second doorbell is
-    /// readable during the wait: it holds one token more than a look reads, so a look leaves it readable. A wait
-    /// that asks the first doorbell alone, or takes a readable doorbell for one at end-of-file, reads that peer
-    /// as released, and its charge would return while it maps the second ring. With under a second left and one
+    /// readable during the wait: it holds one token more than a look reads, so a look leaves it readable. The
+    /// peer's end of the second doorbell stands for the ring it keeps. A wait that asks the first doorbell alone,
+    /// or takes a readable doorbell for one at end-of-file, answers that the peer released; an endpoint would then
+    /// leave the charge out of quarantine while the peer holds that ring. With under a second left and one
     /// doorbell at end-of-file the wait still parks: one that spins there parks 0 times.
     #[test]
     fn a_peer_that_keeps_its_second_ring_is_not_released() {
