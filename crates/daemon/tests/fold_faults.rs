@@ -2407,3 +2407,179 @@ async fn a_return_in_a_session_whose_window_ends_early_loses_no_prompt() {
         "in a session whose window ends early, the requests behind an edit or the return from it leave prompts out or hold summaries of the branch that the user left: {broken:#?}"
     );
 }
+
+/// The threads of process `pid` that carry the name of a ring client's bridge (`host-ring-client`,
+/// which the kernel cuts to fifteen bytes). The daemon's own connection is the one client that
+/// runs inside the daemon's process, so each such thread is a bridge of that connection.
+#[cfg(target_os = "linux")]
+fn bridge_threads(pid: u32) -> Vec<u32> {
+    let mut found = Vec::new();
+    let Ok(tasks) = std::fs::read_dir(format!("/proc/{pid}/task")) else {
+        return found;
+    };
+    for task in tasks.flatten() {
+        let name = std::fs::read_to_string(task.path().join("comm")).unwrap_or_default();
+        if name.trim() == "host-ring-clien"
+            && let Some(thread) = task.file_name().to_str().and_then(|id| id.parse().ok())
+        {
+            found.push(thread);
+        }
+    }
+    found.sort_unstable();
+    found
+}
+
+/// Ends the bridge of the daemon's own connection from outside: `strace` answers the bridge
+/// thread's wait with "nothing ready" and its next look at the setup socket with "end of file",
+/// which is what the bridge reads where the host has closed the connection. Returns whether the
+/// bridge thread is gone.
+#[cfg(target_os = "linux")]
+fn cut_the_daemons_connection(fixture: &FixtureProcess, record: &Path) -> bool {
+    let threads = bridge_threads(fixture.pid());
+    assert_eq!(
+        threads.len(),
+        1,
+        "one bridge of the daemon's own connection: {threads:?}"
+    );
+    let mut strace = std::process::Command::new("strace")
+        .args(["-p", &threads[0].to_string(), "-o"])
+        .arg(record)
+        .args([
+            "-e",
+            "trace=ppoll,recvfrom",
+            "-e",
+            "inject=ppoll:retval=0",
+            "-e",
+            "inject=recvfrom:retval=0",
+        ])
+        .stdin(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .expect("strace starts");
+    // The one thread it traces ends with the bridge, and strace with it.
+    let began = Instant::now();
+    while strace.try_wait().expect("strace's status").is_none() {
+        if began.elapsed() > Duration::from_secs(15) {
+            let _ = strace.kill();
+            let _ = strace.wait();
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    !bridge_threads(fixture.pid()).contains(&threads[0])
+}
+
+/// The daemon's one connection to its own host is cut while the model child of a fold works. The
+/// firing fails at once and asks the host to cancel its run, as every failed wait for an output
+/// does, and the model child of a run that was cancelled is ended. The record tells how the run
+/// stands behind the cut, whether the child still works five seconds later, and, with
+/// `FOLD_FAULTS_CUT_WATCH_S` set, what the pass behind the rest begins beside it and when the
+/// first child ends. Then the child answers a whole document and the session folds.
+#[cfg(target_os = "linux")]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_daemons_connection_is_cut_while_the_model_child_works() {
+    let (test, started) = ("connection-cut", Instant::now());
+    let root = Root::new();
+    let rows = session_rows(40);
+    root.mode("hold");
+    let fixture = root.start();
+    let mut seat = Seat::open(&fixture).await;
+    held_pass(test, started, &root, &mut seat, &rows, 70).await;
+    child_called(&root, 1).await;
+    let first_call = root.calls().pop().expect("a call");
+    let first = first_call.rsplit(' ').next().expect("pid").to_owned();
+    record(
+        test,
+        started,
+        &format!(
+            "the child works: call {first_call}; run_alive={} state={}",
+            seat.run_alive().await,
+            summarizer(&seat.status().await)
+        ),
+    );
+    let cut = cut_the_daemons_connection(&fixture, &root.dir.path().join("strace-cut.txt"));
+    let cut_at = Instant::now();
+    assert!(
+        seat.run_ended(Duration::from_secs(10)).await,
+        "the firing ends behind the cut"
+    );
+    record(
+        test,
+        started,
+        &format!(
+            "cut={cut}: run_alive=false {:?} behind the cut; model_calls={} state={}",
+            cut_at.elapsed(),
+            root.calls().len(),
+            summarizer(&seat.status().await)
+        ),
+    );
+    tokio::time::sleep(Duration::from_secs(5)).await;
+    let works_on = alive(&first);
+    record(
+        test,
+        started,
+        &format!("five seconds behind the failed firing: child {first} alive={works_on}"),
+    );
+    let watch = Duration::from_secs(env_count("FOLD_FAULTS_CUT_WATCH_S", 0) as u64);
+    if !watch.is_zero() {
+        // The rest of the failed run passes, and the next pass asks about the same messages.
+        tokio::time::sleep(REST).await;
+        held_pass(test, started, &root, &mut seat, &rows, 70).await;
+        child_called(&root, 2).await;
+        let second_call = root.calls().pop().expect("a call");
+        let second = second_call.rsplit(' ').next().expect("pid").to_owned();
+        record(
+            test,
+            started,
+            &format!(
+                "behind the rest: call {second_call}; child {first} alive={} beside child {second} alive={}",
+                alive(&first),
+                alive(&second)
+            ),
+        );
+        while alive(&first) && cut_at.elapsed() < watch {
+            tokio::time::sleep(Duration::from_secs(5)).await;
+        }
+        record(
+            test,
+            started,
+            &format!(
+                "{:?} behind the cut: child {first} alive={}, child {second} alive={}; state={}",
+                cut_at.elapsed(),
+                alive(&first),
+                alive(&second),
+                summarizer(&seat.status().await)
+            ),
+        );
+    }
+    std::fs::write(root.child().join("release"), "").expect("release");
+    root.mode("good");
+    settled(test, started, &root, &seat, Duration::from_secs(30)).await;
+    let healed = passes_behind_rests(test, started, &root, &mut seat, &rows, 2, false).await;
+    record(
+        test,
+        started,
+        &format!(
+            "behind the fault: summarized={:?} noted={:?}",
+            healed.summarized, healed.noted
+        ),
+    );
+    record(test, started, &format!("calls: {:?}", root.calls()));
+    seat.close().await;
+    let output = fixture.shutdown();
+    for line in output
+        .stderr
+        .lines()
+        .filter(|line| line.contains("history_summarizer firing"))
+    {
+        record(
+            test,
+            started,
+            &format!("log: {}", line.chars().take(330).collect::<String>()),
+        );
+    }
+    assert!(
+        !works_on,
+        "the firing failed behind the cut and its cancel did not reach the host: the model child of the failed run still worked five seconds later"
+    );
+}
