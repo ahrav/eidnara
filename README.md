@@ -82,6 +82,12 @@ sessions, and a long session keeps working inside its context window.
   drops spent tool output with `eidnara_reduce`. Setting `compaction.enabled` to `false` stops Eidnara's folding and
   leaves the memory layer on; the harness's own compaction then runs as its settings stand, and
   [Turning Eidnara off](#turning-eidnara-off) lists the settings Eidnara changes.
+  The summaries have a limit of their own: 15 percent of what a session may fill before Eidnara folds it, some 19,500
+  tokens of a window of 200,000 (`history_budget_percentage`). In a very long session the older ones get shorter, and
+  then the oldest leave the request, the one of your first task among them. They stay in the store, but in Pi and
+  OpenCode the agent cannot look them up: `eidnara_search` reads the project's memory there and no summary. Beside a
+  message of yours that shares words with one of the newest 100, Eidnara can put up to three short pieces of them.
+  Repeat in a message what must still hold.
   Where the next request would pass the model's limit while a summary is being made, it waits for that summary, for 90
   seconds at most. A notice says so, and Escape ends the wait.
   Where eight tries that begin at the same message bring no usable summary, a note takes the place of the first
