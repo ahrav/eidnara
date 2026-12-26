@@ -661,7 +661,7 @@ export async function runSetup(
 
     // From the text and not from the loaders, which give no chain for a file with a key that they do not know.
     const existingChain = normalizeSummarizerChain(user.document.history_summarizer);
-    const summarizer = await pickSummarizer(io, allModels, existingChain, true);
+    const summarizer = await pickSummarizer(io, allModels, existingChain, "opencode");
     if (summarizer === undefined) return 1;
     const summarizerModel = summarizer.kind === "model" ? summarizer.model : null;
     const pastedText = await askPastedText(

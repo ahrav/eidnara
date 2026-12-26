@@ -45,6 +45,7 @@ Runs before 2026-11-29 have no total in the sources read for this file.
 | 2026-12-25 | Two replays of the same messages on the build of #1725 | about 11 |
 | 2026-12-25 | Five of the run's long chains, live, on the build of #1725 | about 99 |
 | 2026-12-25 | The replay as a standing check, on `main` at be305f87a and at a1d471f5c | about 10 |
+| 2026-12-25 | The same check at 2c9e4a7f7, 34f2169d2, 1dce6a2cc and, on 2026-12-26, at the release's commit 9e3cff10a. A try whose machine did not build is not in the figure | about 21 |
 
 Review-panel rounds of the MVP run, priced from the `usage.cost` field of each round's `report.json`:
 
@@ -59,7 +60,7 @@ Review-panel rounds of the MVP run, priced from the `usage.cost` field of each r
 
 The review-panel rounds of the two earlier runs stay unpriced in this file.
 
-**Recorded total of the recorded runs: about 19,400 USD** (4,040 + 12,000 + 2,481 of evaluator runs and feeds + 876
+**Recorded total of the recorded runs: about 19,400 USD** (4,040 + 12,000 + 2,502 of evaluator runs and feeds + 876
 of review rounds).
 
 ## Campaign rsw-mem1 (running)
@@ -69,8 +70,6 @@ A research campaign of one lead agent and ten helper agents on one workstation, 
 ledgers at list prices.
 
 - Recorded at 2026-12-11T19:01Z: 108,264 USD.
-- Stop of new work, set by the owner on 2026-12-08: 300,000 USD, counting two side workstreams at their ceilings
-  (9,500 USD). On 2026-12-11 the owner set quality above cost; the stop now reads 950,000 USD.
 - The campaign's full figures and their sources stay in the campaign's own records; this file takes its total at
   the close.
 
