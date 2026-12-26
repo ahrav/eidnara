@@ -2073,9 +2073,7 @@ WP-P06: a run under way is withdrawn as well where a message that it does not
 read stands under a number of its range
 (`crates/daemon/src/transform.rs#withdraw_selection_outside_window`), and a
 publication that commits first goes again in the pass whose window lacks its
-last message. WP-P10:
-each page carries `cut_epoch` beside the anchors, and an `ok` answer carries the
-same number. In [fault-map.md](fault-map.md), the marker of WP-FM01 is no
+last message. In [fault-map.md](fault-map.md), the marker of WP-FM01 is no
 `SOFT+` with `reconcile_pending` true any more: the pass that meets the revert
 answers `HARD`, with `revert_epoch` one higher and the later segments gone. The
 checks are listed in the note of the same name in

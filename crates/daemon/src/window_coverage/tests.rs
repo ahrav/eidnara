@@ -475,13 +475,11 @@ fn a_declared_row_without_a_rendered_boundary_is_unknown() {
 
 /// A revert truncate that removes the rendered row leaves the reconcile pending in its own write, and
 /// the newest surviving row as the rendered boundary (spec D10): the declared survivor is `Normal`
-/// and discovery lists it, with the epoch that the truncate moved.
+/// and discovery lists it.
 #[test]
 fn a_truncate_that_takes_the_rendered_row_leaves_the_newest_one_rendered() {
     let (_dir, store) = open_store();
     seed_coverage(&store, 5, Some(5), None);
-    let epoch = boundary_page(&store, SESSION, None).unwrap()["cut_epoch"].clone();
-    assert_eq!(epoch, 0);
     store
         .truncate_history_segments_for_revert(SESSION, 3, Some(1))
         .unwrap();
@@ -495,7 +493,6 @@ fn a_truncate_that_takes_the_rendered_row_leaves_the_newest_one_rendered() {
         page["anchors"][0],
         serde_json::json!({ "mid": "m6", "sequence": 3 })
     );
-    assert_eq!(page["cut_epoch"], 1);
 }
 
 /// WP-P02 snapshot clause: a publish that commits between the session-row read and the
@@ -945,7 +942,6 @@ fn the_sql_anchor_grammar_matches_split_block_id() {
         let paged = store
             .coverage_anchor_page(SESSION, i64::MIN..=i64::MAX, 10)
             .unwrap()
-            .anchors
             .iter()
             .any(|(sequence, _)| *sequence == 1);
         let mid = id.rsplit_once('#').map_or(id, |(mid, _)| mid);

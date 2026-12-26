@@ -689,8 +689,6 @@ impl Faults {
         self.same(&format!("{when}, stored folds"), &kept[..], cell.kept);
         let loaded = store.load(session()).unwrap();
         self.same(&format!("{when}, epoch"), loaded.meta.revert_epoch, epoch);
-        let named = &answer["cut_epoch"];
-        self.same(&format!("{when}, cut epoch"), named, &json!(epoch));
         let pending = loaded.core.reconcile_pending;
         self.same(&format!("{when}, stored pending"), pending, false);
         if let Some((_, sequence)) = cell.names {
@@ -702,8 +700,8 @@ impl Faults {
     }
 }
 
-/// Looks at the page that a walk gets: no fold that the window has disproved, and the epoch beside them.
-async fn look_at_walk(faults: &mut Faults, handler: &Handler, cell: &Cell, epoch: u64) {
+/// Looks at the page that a walk gets: no fold that the window has disproved.
+async fn look_at_walk(faults: &mut Faults, handler: &Handler, cell: &Cell) {
     let request = json!({ "method": "transform.boundary", "session_id": session() });
     let PreparedOutcome::Response(bytes) = handler.dispatch_value(test_route(7), request).await
     else {
@@ -716,7 +714,6 @@ async fn look_at_walk(faults: &mut Faults, handler: &Handler, cell: &Cell, epoch
         .map(|sequence| anchor(read_by(sequence)[1], sequence))
         .collect();
     faults.same("walk, anchors", &page["anchors"], &json!(anchors));
-    faults.same("walk, cut epoch", &page["cut_epoch"], &json!(epoch));
 }
 
 async fn faults_of(state: Held, cell: &Cell) -> Faults {
@@ -751,7 +748,7 @@ async fn faults_of(state: Held, cell: &Cell) -> Faults {
     if answer["status"] != "ok" {
         return faults;
     }
-    look_at_walk(&mut faults, &handler, cell, epoch).await;
+    look_at_walk(&mut faults, &handler, cell).await;
 
     array.push("z1");
     let boundary = answer["boundary"].clone();

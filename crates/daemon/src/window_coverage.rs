@@ -16,8 +16,7 @@
 //! the session has held and that took the place of a covered one, so that the numbers are right.
 
 use memory_store::{
-    CoverageAnchorPage, CoverageSnapshot, HistorySegmentEdge, MemoryStore, MemoryStoreError,
-    WindowMid,
+    CoverageSnapshot, HistorySegmentEdge, MemoryStore, MemoryStoreError, WindowMid,
 };
 use serde_json::{Value, json};
 
@@ -327,23 +326,19 @@ pub fn boundary_page(
     session_id: &str,
     before_sequence: Option<i64>,
 ) -> Result<Value, MemoryStoreError> {
-    let CoverageAnchorPage { cut_epoch, anchors } = store.coverage_anchor_page(
-        session_id,
-        -MAX_SAFE_INTEGER..=before_sequence.map_or(MAX_SAFE_INTEGER, |before| before - 1),
-        BOUNDARY_PAGE_LIMIT,
-    )?;
-    let anchors: Vec<Value> = anchors
+    let anchors: Vec<Value> = store
+        .coverage_anchor_page(
+            session_id,
+            -MAX_SAFE_INTEGER..=before_sequence.map_or(MAX_SAFE_INTEGER, |before| before - 1),
+            BOUNDARY_PAGE_LIMIT,
+        )?
         .iter()
         .filter_map(|(sequence, end_id)| {
             let (mid, _) = split_block_id(end_id)?;
             Some(json!({ "mid": mid, "sequence": sequence }))
         })
         .collect();
-    let mut page = json!({ "anchors": anchors });
-    if let Some(cut_epoch) = cut_epoch {
-        page["cut_epoch"] = json!(cut_epoch);
-    }
-    Ok(page)
+    Ok(json!({ "anchors": anchors }))
 }
 
 #[cfg(test)]

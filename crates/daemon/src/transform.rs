@@ -1710,10 +1710,6 @@ pub struct TransformResponse {
         deserialize_with = "crate::deserialize_nullable"
     )]
     pub boundary: Option<Option<BoundaryAnchor>>,
-    /// The session's revert epoch at the commit that made this output, which each removal of a segment
-    /// moves. A page of `transform.boundary` with the same one says that no segment has gone since.
-    #[serde(skip_serializing_if = "Option::is_none", default)]
-    pub cut_epoch: Option<u64>,
     /// The project-memory composition the served m0 was frozen with; while that read is withheld,
     /// the verdict of the latest pass. Absent until the first HARD and when memory is disabled.
     #[serde(skip_serializing_if = "Option::is_none", default)]
@@ -1792,7 +1788,6 @@ impl TransformResponse {
             surface_state: SurfaceState::Inactive,
             committed: false,
             boundary: None,
-            cut_epoch: None,
             project_memory: None,
             project_memory_epoch: None,
             lineage_switch_consumed_id: None,
@@ -2497,7 +2492,6 @@ fn apply_once_with_estimator(
                 // once and declares its retained anchor, which resolves against the new state.
                 #[cfg(test)]
                 run_transform_attempt_hook(&format!("rendered_boundary:{}", req.session_id));
-                output.response.cut_epoch = Some(output.revert_epoch);
                 match rendered_boundary(store, &req.session_id) {
                     Ok(boundary) => output.response.boundary = Some(boundary),
                     Err(error) => output.boundary_read_error = Some(error),
@@ -4120,7 +4114,6 @@ fn apply_additive_only(
             surface_state: SurfaceState::Inactive,
             committed: commit_required,
             boundary: None,
-            cut_epoch: None,
             project_memory: if epoch_hold == Some(EpochHold::Withheld) {
                 ctx.project_memory_composition()
             } else {
@@ -6498,7 +6491,6 @@ fn apply_once(
             surface_state,
             committed: commit_required,
             boundary: None,
-            cut_epoch: None,
             project_memory: meta.project_memory.clone(),
             project_memory_epoch: None,
             lineage_switch_consumed_id: lineage_state.acknowledge_edge,
@@ -14548,7 +14540,6 @@ pub(crate) mod tests {
             store
                 .coverage_anchor_page(&req.session_id, i64::MIN..=i64::MAX, 4_096)
                 .unwrap()
-                .anchors
                 .into_iter()
                 .find_map(|(sequence, end_id)| {
                     let at = position(&end_id)?;

@@ -2994,15 +2994,6 @@ pub struct CoverageSnapshot {
     pub first_visible_gap: Option<usize>,
 }
 
-/// One page of the anchors that a consumer can declare, by [`MemoryStore::coverage_anchor_page`].
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct CoverageAnchorPage {
-    /// `meta.revert_epoch`, which each removal of a history_segment moves; `None` when the session has no row.
-    pub cut_epoch: Option<u64>,
-    /// `(sequence, end_message_id)` pairs, newest first.
-    pub anchors: Vec<(i64, String)>,
-}
-
 /// The rows a decay fold renders plus the set's two ends, read in one snapshot by
 /// [`MemoryStore::load_history_segment_fold`].
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -13313,42 +13304,36 @@ impl MemoryStore {
     }
 
     /// At most `limit` `(sequence, end_message_id)` pairs of rows at or below the rendered
-    /// boundary and within `sequences`, newest first, with the session's cut epoch, in one read
-    /// transaction; empty when the daemon holds no coverage. Only rows whose end id is `<mid>#<digits>` with no other `#`
+    /// boundary and within `sequences`, newest first, in one read transaction; empty when the
+    /// daemon holds no coverage. Only rows whose end id is `<mid>#<digits>` with no other `#`
     /// count toward `limit`, so a run of rows without a message id cannot end a walk early.
     pub fn coverage_anchor_page(
         &self,
         session_id: &str,
         sequences: std::ops::RangeInclusive<i64>,
         limit: usize,
-    ) -> Result<CoverageAnchorPage, MemoryStoreError> {
+    ) -> Result<Vec<(i64, String)>, MemoryStoreError> {
         Ok(self.inner.with_conn(|conn| {
             let RenderedCoverage {
-                cut_epoch,
                 rendered,
                 deferred_boundary,
                 ..
             } = rendered_coverage_tx(conn, session_id, &self.row_memo)?;
             let Some(rendered) = deferred_boundary.unwrap_or(rendered) else {
-                return Ok(CoverageAnchorPage {
-                    cut_epoch,
-                    anchors: Vec::new(),
-                });
+                return Ok(Vec::new());
             };
             let through = rendered.sequence.min(*sequences.end());
-            let anchors = conn
-                .prepare_cached(
-                    "SELECT sequence, end_message_id FROM history_segments
+            conn.prepare_cached(
+                "SELECT sequence, end_message_id FROM history_segments
                   WHERE session_id = ?1 AND sequence BETWEEN ?4 AND ?2
                     AND end_message_id GLOB '?*#[0-9]*' AND end_message_id NOT GLOB '*#*[^0-9]*'
                   ORDER BY sequence DESC LIMIT ?3",
-                )?
-                .query_map(
-                    params![session_id, through, sql_limit(limit), sequences.start()],
-                    |row| Ok((row.get(0)?, row.get(1)?)),
-                )?
-                .collect::<rusqlite::Result<_>>()?;
-            Ok(CoverageAnchorPage { cut_epoch, anchors })
+            )?
+            .query_map(
+                params![session_id, through, sql_limit(limit), sequences.start()],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )?
+            .collect()
         })?)
     }
 
@@ -19170,8 +19155,6 @@ fn history_segment_edge_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Hi
 #[derive(Default)]
 struct RenderedCoverage {
     row_version: Option<u64>,
-    /// `meta.revert_epoch`; `None` when the session has no row.
-    cut_epoch: Option<u64>,
     continuation_base: Option<u64>,
     anchor_mid: Option<String>,
     history_identity_runs: Vec<(i64, i64)>,
@@ -19321,7 +19304,6 @@ fn rendered_coverage_tx(
     };
     Ok(RenderedCoverage {
         row_version: Some(row_version),
-        cut_epoch: Some(revert_epoch),
         continuation_base: base,
         anchor_mid,
         history_identity_runs,

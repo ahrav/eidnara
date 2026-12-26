@@ -418,7 +418,6 @@ async fn each_resolution_outcome_runs_through_the_handler_with_its_effects() {
     assert_eq!(hard["action"], "HARD");
     let with_revert: Vec<&str> = observed.iter().copied().chain(["n3"]).collect();
     assert_eq!(identity_mids(&store), with_revert);
-    assert_eq!(hard["cut_epoch"], epoch + 1);
     assert_eq!(hard["reconcile_pending"], false);
     assert_eq!(hard["boundary"], anchor("m2", 1));
     assert_eq!(served_mids(&hard), ["n3"]);
@@ -428,7 +427,6 @@ async fn each_resolution_outcome_runs_through_the_handler_with_its_effects() {
     assert_eq!(store.load_history_segments(session()).unwrap().len(), 1);
     let steady = call(&handler, reverted).await;
     assert_eq!(steady["action"], "SOFT+");
-    assert_eq!(steady["cut_epoch"], epoch + 1);
 
     // Unknown: the declared sequence names no row; no recipe and nothing written.
     let before = durable(&store);
