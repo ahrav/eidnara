@@ -248,7 +248,9 @@ impl<'a> Session<'a> {
         request_json(&self.site.client, self.route, body).await
     }
 
-    /// Captures [`RULE`] as the message this session's user typed, with the extraction a model would answer.
+    /// Sends [`RULE`] as the message this session's user typed and submits an extraction that the probe writes itself,
+    /// so it shows nothing of what a model extracts. `processed` acknowledges the proposal and no stored record: a
+    /// caller reads the rule back.
     async fn state_rule(&self) {
         let mut capture = route_request("memory.capture", self.id, self.project);
         capture["messages"] = json!([{"id": "typed-1", "role": "user", "text": RULE}]);
