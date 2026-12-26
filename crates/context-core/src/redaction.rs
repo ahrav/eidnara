@@ -21,6 +21,9 @@ pub const DETECTOR_ID: &str = "eidnara-secret-scanner";
 /// instead of redacting it, since the placeholder is not recoverable.
 pub const MAX_REDACTABLE_BYTES: usize = secret_scanner::MAX_INPUT_BYTES;
 
+/// The placeholder of a secret whose kind no rule names, and of a whole text that is withheld.
+pub const SECRET_PLACEHOLDER: &str = "<REDACTED:secret>";
+
 const LABEL_WORDS: &[&str] = &[
     "key",
     "token",
@@ -502,7 +505,7 @@ fn redact_with(redactor: Result<&Redactor, RedactionError>, input: &str) -> Reda
 
 fn whole_placeholder(input: &str) -> Redaction {
     Redaction {
-        text: "<REDACTED:secret>".to_owned(),
+        text: SECRET_PLACEHOLDER.to_owned(),
         detections: vec![Detection {
             detector_id: DETECTOR_ID,
             secret_type: "secret".to_owned(),

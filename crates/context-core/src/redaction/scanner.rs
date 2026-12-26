@@ -262,7 +262,7 @@ fn describe(
         end,
         specificity: GENERIC_PRECEDENCE,
         secret_type: "secret".to_owned(),
-        replacement: "<REDACTED:secret>".to_owned(),
+        replacement: super::SECRET_PLACEHOLDER.to_owned(),
     })
 }
 
