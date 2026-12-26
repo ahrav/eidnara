@@ -143,9 +143,14 @@ async fn case6_identical_names() {
         "nothing of acme's",
     );
     ended(globex);
+    // Finding this note shows that the Bind's `directory` took effect, which the empty answer behind it does not. The
+    // note of 6.10 shows the same.
+    let lamp: BTreeSet<String> = ["mem-lamp-rule".to_owned()].into();
+    (one.plugin_put(&moved, "mem-lamp-rule", "acme keeps the lamp lit")).await;
     let (mut acme, handle) = one
         .bound(1, &Who::new("acme", "admin").mapped(&moved))
         .await;
+    assert_eq!(found(&mut acme, &handle, "lamp"), lamp);
     assert_eq!(found(&mut acme, &handle, "vault"), BTreeSet::new());
     table.registered(
         "6.7",
@@ -159,12 +164,8 @@ async fn case6_identical_names() {
     // open one. The gateway's half needs a mount namespace and is not built here.
     let absent = &project.with_file_name("absent-checkout");
     assert!(!absent.exists(), "the probe needs a path that is absent");
-    (one.plugin_put(
-        absent,
-        "mem-absent-rule",
-        "a rule of a checkout the daemon does not see",
-    ))
-    .await;
+    let unseen = "a rule of a checkout the daemon does not see";
+    (one.plugin_put(absent, "mem-absent-rule", unseen)).await;
     let served = one.plugin_read(absent).await;
     let scope = {
         use std::os::unix::ffi::OsStrExt as _;
@@ -172,7 +173,10 @@ async fn case6_identical_names() {
     };
     assert_eq!(
         (served.memories, served.scopes),
-        (["mem-absent-rule".to_owned()].into(), [scope].into())
+        (
+            [("mem-absent-rule".to_owned(), unseen.to_owned())].into(),
+            [scope].into()
+        )
     );
     let mut here = one.gateway(1).await;
     let unresolved = here.exchange(&Who::new("globex", "admin").mapped(absent).line("b-1"));
@@ -205,7 +209,10 @@ async fn case6_identical_names() {
         "its own alone",
     );
     ended(globex);
+    let beacon: BTreeSet<String> = ["mem-beacon-rule".to_owned()].into();
+    (other.plugin_put(&project, "mem-beacon-rule", "globex keeps the beacon lit")).await;
     let (mut globex, handle) = other.bound(1, &admin.mapped(&project)).await;
+    assert_eq!(found(&mut globex, &handle, "beacon"), beacon);
     assert_eq!(found(&mut globex, &handle, "vault"), BTreeSet::new());
     table.same(
         "6.10",

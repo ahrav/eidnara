@@ -1,12 +1,13 @@
 //! An `eidnara-host gateway` process under a data root, driven by lines on its standard input, and the request
 //! lines the gateway tests send it.
 
-use std::io::{BufRead as _, BufReader, Read as _, Seek as _, SeekFrom, Write as _};
+use std::io::{BufRead, BufReader, Read as _, Seek as _, SeekFrom, Write as _};
 use std::path::Path;
 use std::process::{Child, ChildStdin, Command, ExitStatus, Stdio};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
+use portable_contract::MAX_LINE_BYTES;
 use rustix::process::{Pid, Signal, kill_process};
 use serde_json::{Value, json};
 
@@ -45,10 +46,10 @@ impl GatewayProcess {
             .stderr(stderr.reopen().expect("standard error's file"))
             .spawn()
             .expect("eidnara-host gateway starts");
-        let output = child.stdout.take().expect("standard output");
+        let mut output = BufReader::new(child.stdout.take().expect("standard output"));
         let (sender, answers) = mpsc::channel();
         std::thread::spawn(move || {
-            for line in BufReader::new(output).lines() {
+            for line in std::iter::from_fn(|| next_line(&mut output)) {
                 let failed = line.is_err();
                 if sender.send(line).is_err() || failed {
                     break;
@@ -189,6 +190,19 @@ impl GatewayProcess {
         }
         String::from_utf8_lossy(&tail).into_owned()
     }
+}
+
+/// The next line of `output` without its line feed. No more than the contract's bound is read of it, and a line that
+/// reaches the bound with no line feed is an error.
+fn next_line(output: &mut impl BufRead) -> Option<std::io::Result<String>> {
+    let line = output.take(MAX_LINE_BYTES as u64).lines().next()?;
+    Some(line.and_then(|line| {
+        if line.len() < MAX_LINE_BYTES {
+            return Ok(line);
+        }
+        let over = format!("an answer line has no end within {MAX_LINE_BYTES} bytes");
+        Err(std::io::Error::other(over))
+    }))
 }
 
 /// Whether `Drop` signals the child, from its read of the child's status. A child that has exited, or that the

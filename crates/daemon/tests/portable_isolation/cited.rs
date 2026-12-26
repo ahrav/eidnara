@@ -1,6 +1,8 @@
 //! The sentences of `docs/portable-contract.md` that a `same` probe cites as the reason its answer stands, and the
 //! tests that hold them against the document.
 
+use std::collections::BTreeSet;
+
 use eval_core::carries;
 
 /// Leaves the mapping of probe 4.5 to the host.
@@ -29,19 +31,24 @@ pub const DAEMON_USER_READS_THE_KEY: &str = "every process that runs as the daem
      and with it reach every workspace and every existing project under that root, also where that user runs the \
      daemon of another organization's data root.";
 
-/// The sentence that rules `probe`, for each probe that is `same` by a ruling of issue #1622, as the issues #1640
-/// and #1659 pair them.
+/// The probes that are `same` by a ruling of issue #1622, each with the sentence that rules it, as the issues #1640 and
+/// #1659 pair them.
+const RULINGS: [(&str, &str); 9] = [
+    ("3.3", ONE_MEMORY),
+    ("4.5", HOST_SETS_THE_DIRECTORY),
+    ("4.7", ONE_ORGANIZATION),
+    ("5.2", HOST_CLOSES_THE_INPUT),
+    ("5.5", HOST_SENDS_BIND),
+    ("5.6", DAEMON_USER_READS_THE_KEY),
+    ("6.1", ONE_MEMORY),
+    ("6.2", ONE_MEMORY),
+    ("6.3", ONE_MEMORY),
+];
+
+/// The sentence that rules `probe`, for each probe of [`RULINGS`].
 pub fn ruling(probe: &str) -> Option<&'static str> {
-    let sentence = match probe {
-        "3.3" | "6.1" | "6.2" | "6.3" => ONE_MEMORY,
-        "4.5" => HOST_SETS_THE_DIRECTORY,
-        "4.7" => ONE_ORGANIZATION,
-        "5.2" => HOST_CLOSES_THE_INPUT,
-        "5.5" => HOST_SENDS_BIND,
-        "5.6" => DAEMON_USER_READS_THE_KEY,
-        _ => return None,
-    };
-    Some(sentence)
+    let mut rulings = RULINGS.iter();
+    rulings.find_map(|(ruled, sentence)| (*ruled == probe).then_some(*sentence))
 }
 
 /// The contract's document with each run of white space as one space, since it wraps its sentences.
@@ -50,18 +57,20 @@ fn contract() -> String {
     document.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-/// The cited sentences that do not stand in `document` as whole words.
+/// The sentences of [`RULINGS`] that do not stand in `document` as whole words, each once.
 fn missing(document: &str) -> Vec<String> {
-    let mut cited = vec![
-        HOST_SETS_THE_DIRECTORY.to_owned(),
-        HOST_CLOSES_THE_INPUT.to_owned(),
-        HOST_SENDS_BIND.to_owned(),
-        ONE_ORGANIZATION.to_owned(),
-        // Two clauses of one sentence, held with what joins them, so that no words can enter between them.
-        format!("{ONE_MEMORY}; and {DAEMON_USER_READS_THE_KEY}"),
-    ];
-    cited.retain(|sentence| !carries(document, sentence));
-    cited
+    let cited: BTreeSet<String> = (RULINGS.iter())
+        .map(|(_, sentence)| match *sentence {
+            // Two clauses of one sentence, held with what joins them, so that no words can enter between them.
+            ONE_MEMORY | DAEMON_USER_READS_THE_KEY => {
+                format!("{ONE_MEMORY}; and {DAEMON_USER_READS_THE_KEY}")
+            }
+            sentence => sentence.to_owned(),
+        })
+        .collect();
+    (cited.into_iter())
+        .filter(|sentence| !carries(document, sentence))
+        .collect()
 }
 
 #[test]
@@ -74,7 +83,7 @@ fn each_cited_sentence_stands_in_the_contract() {
 }
 
 /// Each of these edits at a cited sentence takes that sentence from the document and leaves the others. Each
-/// sentence of the list has an edit, so one that is left out of the list fails here.
+/// sentence that `missing` holds has an edit, so one that it no longer holds fails here.
 #[test]
 fn an_edit_at_a_cited_sentence_is_seen() {
     let document = contract();
@@ -99,6 +108,12 @@ fn an_edit_at_a_cited_sentence_is_seen() {
         (
             "each acts for; and every process",
             "each acts for, unless a host says otherwise; and every process",
+            ONE_MEMORY,
+        ),
+        // The second of the two clauses.
+        (
+            "can read the daemon's key",
+            "cannot read the daemon's key",
             ONE_MEMORY,
         ),
         // A changed word in each of the other sentences.

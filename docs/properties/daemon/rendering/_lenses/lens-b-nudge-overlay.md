@@ -1027,7 +1027,7 @@ Open questions:
    `eidnara_search` each turn". This repository's root README described the hint
    as "a search hint beside a user message when a stored memory matches it".
    Closed for those texts by owner-queue row 139: both schema descriptions and
-   `README.md:602` name the session's own folded history.
+   `README.md:660` name the session's own folded history.
    Code side: `run_user_hint_lexical_search` (`transform.rs:9149-9263`) reads
    exactly one source, `store.load_history_segment_candidates` (`:9174`), and scores
    it with a local inverse-document-frequency sum (`:9193-9226`). No note table
