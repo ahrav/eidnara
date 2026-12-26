@@ -1818,8 +1818,9 @@ describe("a substituted key or value in a loader's diagnostics", () => {
             word,
             "admitted",
             "substitution-failure",
-            // The first failure's message ends ahead of the second failure's key path. Sorted by message or by key path, the two change places.
-            `${UNSET_TOO}); using empty string\ncommand.<key>.template`,
+            // Behind the empty admission reason stand the failures, each as its key path and its message. The array's failure is
+            // the first of them, with its index; sorted by message or by key path it would be the second.
+            "\n\ncontext_researcher.fallback_models.[1]\n",
         ],
     ];
 
