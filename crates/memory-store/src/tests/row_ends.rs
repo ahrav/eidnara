@@ -1449,3 +1449,89 @@ fn write_state_sync(store: &MemoryStore, _at_ms: i64) {
         })
         .unwrap();
 }
+
+fn capture_rows(dir: &Path) -> Vec<(String, String, Option<i64>, Option<i64>)> {
+    let conn =
+        Connection::open_with_flags(dir.join("memory.sqlite"), OpenFlags::SQLITE_OPEN_READ_ONLY)
+            .unwrap();
+    conn.prepare(
+        "SELECT job_id, text, commit_seq, abandoned_at_ms FROM memory_capture_jobs
+          WHERE session_id = ?1",
+    )
+    .unwrap()
+    .query_map([SESSION], |row| {
+        Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?))
+    })
+    .unwrap()
+    .collect::<Result<_, _>>()
+    .unwrap()
+}
+
+/// A captured message that reached its commit keeps a row whose text is empty and whose id is a
+/// digest of that text and of the row's own columns: whoever reads the row confirms a guess of
+/// what was typed.
+#[test]
+fn row_ends_capture_digest() {
+    let (dir, _keep) = run_dir("capture-digest");
+    let store = MemoryStore::open(&descriptor(&dir)).unwrap();
+    write_memory_capture_completed(&store, now_ms());
+    let rows = capture_rows(&dir);
+    let (job_id, stored, commit_seq, _) = &rows[0];
+    let right = capture_job_id_of(&capture_said()) == *job_id;
+    let wrong = capture_job_id_of(&text("stated fact. Use staging port 4322.")) == *job_id;
+    println!(
+        "DIGEST completed capture: text {stored:?}, commit_seq {commit_seq:?}, job_id {job_id}; \
+         the digest of the typed message equals it: {right}; of a message one digit off: {wrong}"
+    );
+    assert!(stored.is_empty() && right && !wrong);
+}
+
+/// The capture queue's clock ticks inside an enqueue alone: a message that waits for extraction
+/// keeps its text through a restart and through any time in which no later message is captured.
+#[test]
+fn row_ends_capture_clock() {
+    use crate::memory_capture::CaptureSource;
+    let (dir, _keep) = run_dir("capture-clock");
+    let store = MemoryStore::open(&descriptor(&dir)).unwrap();
+    write_memory_capture(&store, long_ago_ms());
+    let show = |when: &str| {
+        let rows = capture_rows(&dir);
+        match rows.first() {
+            Some((_, stored, _, abandoned)) => println!(
+                "CLOCK {when}: the row stands, its text holds the word: {}, abandoned: {}",
+                stored.contains(WORD),
+                abandoned.is_some()
+            ),
+            None => println!("CLOCK {when}: the row is gone"),
+        }
+    };
+    show("queued 400 days ago and never extracted");
+    drop(store);
+    let store = MemoryStore::open(&descriptor(&dir)).unwrap();
+    show("behind a reopen of the store today");
+    let now = now_ms();
+    let hour = 60 * 60 * 1000;
+    let later = |at_ms: i64, message: &str| {
+        store
+            .enqueue_memory_capture(
+                CaptureSource {
+                    project: PROJECT,
+                    harness: "pi",
+                    session_id: &format!("ses-{HELPER}"),
+                    message_id: message,
+                    role: "user",
+                    text: "another message of another session",
+                },
+                at_ms,
+            )
+            .unwrap();
+    };
+    later(now, "m-a");
+    show("behind the first later message, today");
+    later(now + 3 * hour, "m-b");
+    show("behind a second later message, three hours on");
+    later(now + 4 * hour + hour / 2, "m-c");
+    show("behind a third later message, ninety minutes behind the second");
+    later(now + 31 * 24 * hour, "m-d");
+    show("behind a fourth later message, 31 days on");
+}
