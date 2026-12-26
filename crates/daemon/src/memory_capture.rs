@@ -1030,8 +1030,8 @@ fn parse_capture_batch(
                     }
                 }
             }
-            // Judged on the links as they stand here, and dropped once
-            // nothing below names a memory by its index.
+            // Judged on the links as they stand here, and dropped once each
+            // proposal is checked and nothing below names a memory by its index.
             let outdated: Vec<bool> = decision
                 .memories
                 .iter()
@@ -1058,6 +1058,14 @@ fn parse_capture_batch(
             // A run takes its category from the links that passed their
             // checks.
             unify_run_categories(&mut decision.memories, &runs);
+            if released > 0 {
+                reportln!(
+                    "daemon: native memory capture released {released} target links that failed their checks"
+                );
+            }
+            let mut staged = replaced.clone();
+            validate_capture_memories(&decision.memories, message, existing, &mut staged)?;
+            replaced = staged;
             let mut outdated = outdated.into_iter();
             let (dropped, kept): (Vec<_>, Vec<_>) = (decision.memories.into_iter())
                 .partition(|_| outdated.next().unwrap_or(false));
@@ -1067,14 +1075,6 @@ fn parse_capture_batch(
                 speaker: None,
                 ..memory
             }));
-            if released > 0 {
-                reportln!(
-                    "daemon: native memory capture released {released} target links that failed their checks"
-                );
-            }
-            let mut staged = replaced.clone();
-            validate_capture_memories(&decision.memories, message, existing, &mut staged)?;
-            replaced = staged;
             Ok(CapturedMessage {
                 source_id: message.id.clone(),
                 memories: decision.memories,
@@ -13621,6 +13621,7 @@ mod tests {
         proposals: &[Value],
     ) -> CapturedMessage {
         captured_beside_readings(role, text, "The staging port is 5000.", proposals, &[])
+            .expect("the source is settled")
     }
 
     /// The same for a `mem_later` of other words, beside the user's statements that
@@ -13632,7 +13633,7 @@ mod tests {
         later: &str,
         proposals: &[Value],
         read: &[(&str, bool)],
-    ) -> CapturedMessage {
+    ) -> Result<CapturedMessage, &'static str> {
         let row = |id: &str, content: &str, ahead: &[&str]| ExistingCaptureMemory {
             id: id.into(),
             category: "CONFIG_VALUES".into(),
@@ -13707,8 +13708,7 @@ mod tests {
             &|_| false,
         )
         .unwrap();
-        let first = parsed.into_iter().next().unwrap();
-        first.expect("the source is settled")
+        parsed.into_iter().next().unwrap()
     }
 
     /// In the four places here no proposal of a source is stored with the words of a
@@ -13769,6 +13769,27 @@ mod tests {
         }
     }
 
+    /// A proposal that is to be dropped for a later statement is checked as each
+    /// other is, so a malformed answer is refused and its source extracted again.
+    #[test]
+    fn a_malformed_proposal_for_a_later_statement_refuses_its_source() {
+        let text = "Use port 4321 for staging.";
+        for malformed in [
+            json!({"replaces": "mem_later", "quote": format!(" {text}")}),
+            json!({"replaces": "mem_later", "content": " "}),
+        ] {
+            let port = "The staging port is 5000.";
+            let parsed = captured_beside_readings(
+                CaptureRole::User,
+                text,
+                port,
+                std::slice::from_ref(&malformed),
+                &[],
+            );
+            assert!(parsed.is_err(), "{malformed}");
+        }
+    }
+
     /// What happens today: two sentences join over dropped words in each case,
     /// since a join asks for the whole of a dropped quotation, judges it on the
     /// joined text, and sees no change that a change reading named. A ticket of its
@@ -13816,7 +13837,8 @@ mod tests {
                 later,
                 &proposals,
                 &Vec::from_iter(by_change.then_some((dropped, true))),
-            );
+            )
+            .unwrap();
             let evidence: Vec<_> = source
                 .evidence
                 .iter()
@@ -13923,7 +13945,8 @@ mod tests {
             "The staging port is 5000.",
             &[json!({"replaces": "mem_later"})],
             &[(text, false)],
-        );
+        )
+        .unwrap();
         assert!(
             matches!(&*read.memories, [statement]
                 if statement.quote == text && statement.stands_alone && statement.replaces.is_none()),
