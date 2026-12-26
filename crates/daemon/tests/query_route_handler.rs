@@ -718,21 +718,21 @@ async fn a_prose_request_is_not_embedded_where_no_family_is_selected() {
 /// refuses it, so the dense lane alone can serve it. A ready lane answers it `fused` and `degraded`. Where the
 /// embedding lane is `busy`, or its call outlasts the embedding's share of the budget, every declared lane has
 /// failed and the request ends as `lane_unavailable` with `no_lane`: not as `deadline`, not as a fused answer with no
-/// lane behind it, and not under the dense lane's own reason.
+/// lane behind it, and not under the dense lane's own reason. Beside the same embedders the lexical lane still serves
+/// short prose, with the dense lane's reason in the answer.
 #[tokio::test(flavor = "multi_thread", worker_threads = 3)]
-async fn a_query_the_dense_lane_alone_can_serve_is_no_lane_where_that_lane_is_unavailable_or_slow()
-{
+async fn a_query_the_dense_lane_alone_can_serve_is_no_lane_where_that_lane_is_busy_or_slow() {
     let daemon = converged_daemon().await;
-    let project = daemon.project().to_owned();
     let limits = dense_limits();
     let words: Vec<String> = (0..=limits.probes.get())
         .map(|i| format!("word{i}"))
         .collect();
+    let query = words.join(" ");
     daemon
         .handler()
         .set_query_route_limits(Some(limits))
         .unwrap();
-    let mut asked = request(&project, &words.join(" "));
+    let mut asked = request(daemon.project(), &query);
     asked["remaining_ms"] = json!(4_000);
 
     let answer = body(daemon.outcome(asked.clone()).await);
@@ -748,17 +748,19 @@ async fn a_query_the_dense_lane_alone_can_serve_is_no_lane_where_that_lane_is_un
         "a ready dense lane serves the query alone"
     );
 
-    // The second embedder answers a vector the lane would serve, 2,500 ms in: behind the share's end at 2,000 ms and ahead of the deadline, so a wait with the whole budget answers `fused`. The scan has the 2 s behind the share.
-    for (outcome, delay, fails) in [
+    // The second embedder would answer, 2,500 ms in, the vector that the fixture's engine gives this query and the ready lane served above: behind the share's end at 2,000 ms and ahead of the deadline, so a handler that takes it answers `fused`. The row does not show when the wait ended. The scan has the 2 s behind the share.
+    let mut short = request(daemon.project(), "word0 word1");
+    short["remaining_ms"] = json!(4_000);
+    for (outcome, delay, reason) in [
         (
             Err(EmbedFailure::Unavailable("busy")),
             Duration::ZERO,
-            "is busy",
+            "busy",
         ),
         (
-            Ok(vec![1.0 / 8f32.sqrt(); 8]),
+            Ok(support::embedding_fixtures::TestEngine::vector_for(&query)),
             Duration::from_millis(2_500),
-            "outlasts its share",
+            "slow",
         ),
     ] {
         let embedder = Arc::new(ScriptedEmbedder {
@@ -769,17 +771,32 @@ async fn a_query_the_dense_lane_alone_can_serve_is_no_lane_where_that_lane_is_un
         daemon
             .handler()
             .set_query_embedder_for_test(Some(Arc::clone(&embedder) as Arc<dyn QueryEmbedder>));
-        let answer = body(daemon.outcome(asked.clone()).await);
+        // Beside the same embedder the lexical lane serves prose it does not refuse: what leaves no lane below is its refusal with the dense lane's failure, not that failure beside a query that names no object.
+        let answer = body(daemon.outcome(short.clone()).await);
+        assert_eq!(answer["kind"], "fused", "{answer}");
+        assert_eq!(answer["lanes"]["lexical"]["status"], "complete");
+        assert_eq!(
+            answer["lanes"]["dense"],
+            json!({"status": "unavailable", "reason": reason})
+        );
+
+        let (outcome, units) = daemon.outcome_observed(asked.clone(), false).await;
+        let answer = body(outcome);
         assert_eq!(
             terminal(&answer),
             "lane_unavailable",
-            "no lane is left where the embedding lane {fails}: {answer}"
+            "no lane is left where the dense lane is {reason}: {answer}"
         );
         assert_eq!(answer["reason"], "no_lane", "{answer}");
+        assert_eq!(answer.get("lanes"), None, "{answer}");
+        assert_eq!(
+            units, 1,
+            "the scan decides that no lane is left, not the handler ahead of it"
+        );
         assert_eq!(
             embedder.calls.load(Ordering::SeqCst),
-            1,
-            "the query is embedded, so the dense lane's failure is what leaves no lane"
+            2,
+            "each of the two requests is embedded once"
         );
     }
     daemon.shutdown().await;
@@ -834,7 +851,7 @@ async fn a_selector_only_request_is_never_embedded_and_leaves_the_dense_lane_und
     assert_eq!(
         embedder.calls.load(Ordering::SeqCst),
         0,
-        "a request over the probe bound is refused before it is embedded"
+        "a request of more `id:` selectors than `probes` is refused before it is embedded"
     );
 
     let refused = daemon.outcome(request(&project, "!!!")).await;
