@@ -558,6 +558,9 @@ it("judges a stream by its last event, and one without a last event by its messa
 
 it("ends a stream that still sends text at the time limit, and its request with it", async () => {
     let request: AbortSignal | undefined;
+    // The executor's timer is the first one behind the stream's start.
+    const timers = spyOn(globalThis, "setTimeout");
+    let earlier = 0;
     let events = createAssistantMessageEventStream();
     const executor = piMemoryCaptureExecutor({
         modelRegistry: {
@@ -584,14 +587,20 @@ it("ends a stream that still sends text at the time limit, and its request with 
                     clearInterval(sending);
                     events.push({ type: "done", reason: "stop", message });
                 }, 5);
+                earlier = timers.mock.calls.length;
                 return events;
             },
         },
     } as never);
-    const work = { ...CAPTURE_WORK, model: "custom-native/m", maxDurationMs: 50 };
-    await expect(executor(work, new AbortController().signal)).rejects.toMatchObject({
-        code: "provider_unavailable",
-    });
+    const work = { ...CAPTURE_WORK, model: "custom-native/m", maxDurationMs: 53 };
+    try {
+        await expect(executor(work, new AbortController().signal)).rejects.toMatchObject({
+            code: "provider_unavailable",
+        });
+        expect(timers.mock.calls[earlier]?.[1]).toBe(53);
+    } finally {
+        timers.mockRestore();
+    }
     expect(request?.aborted).toBe(true);
     // The text that still comes is not kept: a reader meets the stream's end.
     expect((await events[Symbol.asyncIterator]().next()).done).toBe(true);

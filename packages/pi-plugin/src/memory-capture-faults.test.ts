@@ -216,9 +216,8 @@ async function reported(
 }
 
 /**
- * The word for a call of one second to a peer that sends `bytes` and holds its answer open. The call ends at
- * that second and no other time. `dropped` settles once the call's connection has gone, ahead of the test's
- * end.
+ * The word for a call of one second to a peer that sends `bytes` and holds its answer open. The whole call takes
+ * between 0.95 s and 2 s. `dropped` settles once the call's connection has gone, ahead of the test's end.
  */
 async function held(bytes: string, adapter?: keyof typeof ADAPTERS) {
     const { promise: dropped, resolve } = Promise.withResolvers<void>();

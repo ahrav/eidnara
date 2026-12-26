@@ -38,6 +38,8 @@ const PLUGIN = "file:///opt/eidnara/dist/index.js";
 interface Harness {
     client: unknown;
     cleanup: string[];
+    /** The calls that name a session, each with the session it named. */
+    calls: string[];
     directories: string[];
     disposed: string[];
 }
@@ -60,6 +62,8 @@ function harness(overrides: {
     answered?: unknown;
     /** Settles before the private session's answer is returned. */
     answerGate?: Promise<void>;
+    /** Runs once the prompt has passed the client's checks. */
+    onPrompt?: () => void;
     /** The prompt resolves with OpenCode's aborted-message error once the capture signal aborts. */
     abortedAnswer?: boolean;
     /** The private root is created without `git`; the harness skips the `.git` expectation. */
@@ -68,6 +72,7 @@ function harness(overrides: {
     const directories: string[] = [];
     const disposed: string[] = [];
     const cleanup: string[] = [];
+    const calls: string[] = [];
     const sessions = new Map<string, string>();
     const client = {
         config: {
@@ -97,14 +102,18 @@ function harness(overrides: {
                 return { data: { id } };
             },
             prompt: async (input: {
+                path: { id: string };
                 query: { directory: string };
                 body: { model: unknown; system?: unknown; parts: unknown };
                 signal?: AbortSignal;
             }) => {
-                expect(directories).toContain(input.query.directory);
+                expect(sessions.get(input.path.id)).toBe(input.query.directory);
                 expect(input.body.model).toEqual({ providerID: "custom", modelID: "m" });
                 expect(input.body.system).toBeUndefined();
                 expect(input.body.parts).toEqual([{ type: "text", text: work.prompt }]);
+                // A check that fails above rejects the prompt, which the executor reports as an endpoint's fault.
+                calls.push(`prompt ${input.path.id}`);
+                overrides.onPrompt?.();
                 if (overrides.abortedAnswer) {
                     await new Promise<void>((resolve) =>
                         input.signal?.addEventListener("abort", () => resolve(), { once: true }),
@@ -143,10 +152,12 @@ function harness(overrides: {
             abort: async (input: { path: { id: string }; query: { directory: string } }) => {
                 expect(sessions.get(input.path.id)).toBe(input.query.directory);
                 cleanup.push("abort");
+                calls.push(`abort ${input.path.id}`);
             },
             delete: async (input: { path: { id: string }; query: { directory: string } }) => {
                 expect(sessions.get(input.path.id)).toBe(input.query.directory);
                 cleanup.push("delete");
+                calls.push(`delete ${input.path.id}`);
                 await overrides.delete?.(input.query.directory);
             },
         },
@@ -159,7 +170,7 @@ function harness(overrides: {
             },
         },
     };
-    return { client, cleanup, directories, disposed };
+    return { client, cleanup, calls, directories, disposed };
 }
 
 let lastClient: unknown;
@@ -303,6 +314,7 @@ describe("OpenCode native memory capture executor", () => {
                 new AbortController().signal,
             ),
         ).rejects.toThrow(`Native memory capture: ${outcome}`);
+        expect(h.calls).toContain("prompt native-child-1");
     });
 
     // OpenCode gives a refused prompt this name for its words, for a 413 or for the code of the window, and keeps no
@@ -411,6 +423,7 @@ describe("OpenCode native memory capture executor", () => {
         await expect(executor(work, new AbortController().signal)).rejects.toMatchObject({
             code: outcome,
         });
+        expect(h.calls).toContain("prompt native-child-1");
     });
 
     it.each([
@@ -914,6 +927,7 @@ describe("OpenCode native memory capture executor at an endpoint at fault", () =
                 new AbortController().signal,
             );
         } catch (error) {
+            expect(h.calls).toContain("prompt native-child-1");
             return (error as { code?: string }).code;
         }
         return "answered";
@@ -939,19 +953,31 @@ describe("OpenCode native memory capture executor at an endpoint at fault", () =
 
     // OpenCode asks a throttled, overloaded, closed or cut endpoint again by itself and answers the prompt
     // with nothing while it does, as it answers nothing for a stream that stalls: no answer of the model's
-    // was seen when the executor's own bound ends the call, at the work's time limit and no other time.
+    // was seen when the executor's own bound ends the call. Its timer is the first one behind the prompt.
     it("reports a prompt that OpenCode does not answer inside the time limit as provider_unavailable", async () => {
-        const h = harness({ answerGate: new Promise(() => {}) });
+        const timers = spyOn(globalThis, "setTimeout");
+        let earlier = 0;
+        const h = harness({
+            answerGate: new Promise(() => {}),
+            onPrompt: () => {
+                earlier = timers.mock.calls.length;
+            },
+        });
         lastClient = h.client;
         const executor = openCodeMemoryCaptureExecutor(h.client as never, PLUGIN);
-        const start = performance.now();
-        await expect(
-            executor({ ...work, maxDurationMs: 1_000 }, new AbortController().signal),
-        ).rejects.toMatchObject({ code: "provider_unavailable" });
-        const took = performance.now() - start;
-        expect(took).toBeGreaterThan(950);
-        expect(took).toBeLessThan(2_000);
-        expect(h.cleanup).toEqual(["abort", "delete"]);
+        try {
+            await expect(
+                executor({ ...work, maxDurationMs: 1_017 }, new AbortController().signal),
+            ).rejects.toMatchObject({ code: "provider_unavailable" });
+            expect(timers.mock.calls[earlier]?.[1]).toBe(1_017);
+        } finally {
+            timers.mockRestore();
+        }
+        expect(h.calls).toEqual([
+            "prompt native-child-1",
+            "abort native-child-1",
+            "delete native-child-1",
+        ]);
     });
 
     // Without `throwOnError` the SDK's client returns the error of a status and throws nothing.
