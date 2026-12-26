@@ -1000,7 +1000,7 @@ mod tests {
     }
 
     /// The host's drain is a wait beside every writer from its start, which it signals, to its end, and takes no bytes.
-    /// A drain recorded under a small number is no wait beside the writer that has it.
+    /// A drain recorded under any other number is no wait beside the writer that has it, and one beside the last.
     #[test]
     fn a_drain_waits_beside_every_writer_until_it_ends() {
         let budget = ByteBudget::new(1);
@@ -1011,6 +1011,10 @@ mod tests {
             "the drain's start is signalled"
         );
         assert!((0..64).all(|writer| budget.waits_beside(writer)));
+        assert!(
+            !budget.waits_beside(u64::MAX),
+            "the drain's one record stands under the last id"
+        );
         assert_eq!(budget.available(), 1, "the drain takes no bytes");
         drop(drain);
         assert!((0..64).all(|writer| !budget.waits_beside(writer)));

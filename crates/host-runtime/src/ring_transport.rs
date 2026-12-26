@@ -3376,6 +3376,17 @@ mod tests {
     /// frames and their bytes for as long as it lasts and fails here.
     #[tokio::test]
     async fn a_peer_that_reads_is_published_to_inside_a_delivery_wait() {
+        published_to_inside_a_delivery_wait(false).await;
+    }
+
+    /// The same while the endpoint waits to hand over a rejection, which arrives in its turn once the receiver reads. One
+    /// that is dropped at the full channel fails here, where the retirement alone would pass.
+    #[tokio::test]
+    async fn a_peer_that_reads_is_published_to_inside_the_wait_to_hand_over_a_rejection() {
+        published_to_inside_a_delivery_wait(true).await;
+    }
+
+    async fn published_to_inside_a_delivery_wait(oversize: bool) {
         let bound = Duration::from_secs(20);
         let transport = RingTransport::for_ring_profile(per_connection_limits());
         let ingress = ByteBudget::new(1 << 20);
@@ -3388,7 +3399,7 @@ mod tests {
             io: _io,
             ..
         } = prepared;
-        block_the_delivery(&peer, false).await;
+        block_the_delivery(&peer, oversize).await;
         let mut queued = frame(FrameType::StreamData, 7, 200, b"queued");
         queued.charge = spent.split(1).expect("a byte for the queued frame");
         sender.send(queued).await.expect("the frame queues");
@@ -3400,16 +3411,22 @@ mod tests {
             matches!(granted, Ok(Ok(Some(_)))),
             "both frames' bytes reach the other connection inside the delivery wait"
         );
-        for corr in [100, 200] {
-            let (header, _) = peer.try_recv().unwrap().expect("the frame landed");
-            assert_eq!(header.corr, corr);
+        for (corr, body) in [(100, b"held".as_slice()), (200, b"queued")] {
+            assert_published(&peer.from_host, corr, body);
         }
-        for corr in 1..=HELD_QUEUE_FRAMES as u64 + 1 {
+        let last = HELD_QUEUE_FRAMES as u64 + 1;
+        for corr in 1..=last {
             let event = tokio::time::timeout(Duration::from_secs(10), receiver.recv()).await;
-            assert!(
-                matches!(&event, Ok(Ok(InboundEvent::Frame(frame))) if frame.header.corr == corr),
-                "request {corr} is handed over"
-            );
+            let handed_over = match &event {
+                Ok(Ok(InboundEvent::Frame(frame))) => {
+                    frame.header.corr == corr && !(oversize && corr == last)
+                }
+                Ok(Ok(InboundEvent::Rejected(rejected))) => {
+                    rejected.corr == corr && oversize && corr == last
+                }
+                _ => false,
+            };
+            assert!(handed_over, "request {corr} is handed over");
         }
         assert!(!sender.is_retired());
     }
@@ -3419,7 +3436,7 @@ mod tests {
     /// bound all the same. A wait that reads the rule behind its stall wake alone ends at its own deadline here.
     #[tokio::test]
     async fn an_ingress_wait_with_a_frame_ready_at_every_pass_retires_its_writer_at_the_bound() {
-        let bound = Duration::from_millis(400);
+        let bound = Duration::from_secs(2);
         let rings = DuplexRing::create(&ring_profile()).unwrap();
         let consumer = rings.first.attachment().unwrap().attach().unwrap();
         let held = exhaust_smallest_class(&rings.first, &consumer);
@@ -3430,7 +3447,10 @@ mod tests {
             let mut ping = std::pin::pin!(tokio::task::unconstrained(ping));
             let mut context = std::task::Context::from_waker(std::task::Waker::noop());
             assert!(
-                ping.as_mut().poll(&mut context).is_ready(),
+                matches!(
+                    ping.as_mut().poll(&mut context),
+                    std::task::Poll::Ready(Ok(_))
+                ),
                 "the queue takes a Ping"
             );
         };
@@ -3441,8 +3461,11 @@ mod tests {
             static PEER: std::cell::OnceCell<Ring> = const { std::cell::OnceCell::new() };
         }
         assert!(PEER.with(|peer| peer.set(consumer).is_ok()));
+        let pings = Arc::new(AtomicU64::new(0));
+        let published = Arc::clone(&pings);
         let hook: PublishHook = Arc::new(move |ty, _| {
             assert_eq!(ty, FrameType::Ping, "the held frame stays unpublished");
+            published.fetch_add(1, Ordering::SeqCst);
             let ping = PEER.with(|peer| peer.get().unwrap().try_receive().unwrap());
             ping.expect("the Ping landed").release().unwrap();
             queue_a_ping();
@@ -3465,13 +3488,16 @@ mod tests {
             egress: egress.clone(),
             bound,
         });
+        let mut begun = egress.wait_begun();
         let waiter = tokio::spawn({
             let egress = egress.clone();
             async move { egress.charge_for(1, u64::MAX).await }
         });
-        while !egress.waits_beside(0) {
-            tokio::task::yield_now().await;
-        }
+        tokio::time::timeout(Duration::from_secs(10), begun.changed())
+            .await
+            .expect("the charge that waits is signalled")
+            .expect("the budget stands");
+        assert!(egress.waits_beside(0), "the wait stands beside writer 0");
         let header = EnvelopeHeader {
             len: 1,
             ty: FrameType::Request,
@@ -3509,6 +3535,10 @@ mod tests {
             taken.elapsed()
         );
         assert!(taken.elapsed() >= bound, "{:?}", taken.elapsed());
+        assert!(
+            pings.load(Ordering::SeqCst) > 1,
+            "the wait took a Ping and the one queued behind it"
+        );
         waiter.abort();
         drop(held);
     }
