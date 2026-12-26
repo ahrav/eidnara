@@ -515,6 +515,33 @@ describe("Pi doctor", () => {
         );
     });
 
+    it("names each file whose memory.enabled turns the project's memory off", async () => {
+        const root = makeTempRoot();
+        const repository = makeTempRoot("eidnara-pi-doctor-cwd-");
+        const agentDir = setEnv(root, repository);
+        writeHealthyFiles(agentDir, repository);
+        const userFile = join(root, ".config", "eidnara", "eidnara.jsonc");
+        const projectFile = join(repository, ".eidnara", "eidnara.jsonc");
+        const said = async (user: unknown, project: unknown) => {
+            writeFileSync(userFile, JSON.stringify(user));
+            writeFileSync(projectFile, JSON.stringify(project));
+            const prompts = new MockPrompts();
+            await runDoctor(baseOptions(root, repository, prompts));
+            return prompts.messages.filter((message) => message.includes("Memory is off"));
+        };
+        const off = { memory: { enabled: false } };
+        const line = (files: string) =>
+            `info:INFO Memory is off for this project: memory.enabled is false in ${files}. A new session here is given no project memory and stores none.`;
+
+        expect(await said({}, off)).toEqual([line(projectFile)]);
+        expect(await said(off, {})).toEqual([line(userFile)]);
+        expect(await said(off, off)).toEqual([line(`${userFile} and in ${projectFile}`)]);
+        // A project's true turns nothing on, so the user's file is the one to open.
+        expect(await said(off, { memory: { enabled: true } })).toEqual([line(userFile)]);
+        expect(await said({}, {})).toEqual([]);
+        expect(await said({ memory: { enabled: true } }, {})).toEqual([]);
+    });
+
     it("fails on a project configuration that does not load, and goes on, from the root and below it", async () => {
         const root = makeTempRoot();
         const repository = makeTempRoot("eidnara-pi-doctor-cwd-");

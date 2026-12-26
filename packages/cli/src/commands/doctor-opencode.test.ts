@@ -678,6 +678,41 @@ describe("doctor OpenCode read-only checks", () => {
         }
     });
 
+    it("names each file whose memory.enabled turns the project's memory off", async () => {
+        const { configDir, opencodeConfigPath } = installIsolatedHome();
+        writeJsonc(opencodeConfigPath, REGISTERED_PLUGIN);
+        writeJsonc(join(configDir, "tui.jsonc"), REGISTERED_TUI);
+        const cwd = makeTempDir("eidnara-doctor-project-");
+        const userFile = join(configDir, "..", "eidnara", "eidnara.jsonc");
+        const projectFile = join(cwd, ".eidnara", "eidnara.jsonc");
+        mkdirSync(join(cwd, ".eidnara"), { recursive: true });
+        const { restore } = captureDoctorLog();
+        const infos: string[] = [];
+        const infoSpy = spyOn(log, "info").mockImplementation((message: string) => {
+            infos.push(message);
+        });
+        const said = async (user: unknown, project: unknown) => {
+            infos.length = 0;
+            writeJsonc(userFile, user);
+            writeJsonc(projectFile, project);
+            await runDoctor({ cwd, force: false });
+            return infos.filter((message) => message.includes("Memory is off"));
+        };
+        const off = { memory: { enabled: false } };
+        const line = (files: string) =>
+            `Memory is off for this project: memory.enabled is false in ${files}. A new session here is given no project memory and stores none.`;
+
+        try {
+            expect(await said({}, off)).toEqual([line(projectFile)]);
+            expect(await said(off, {})).toEqual([line(userFile)]);
+            expect(await said(off, off)).toEqual([line(`${userFile} and in ${projectFile}`)]);
+            expect(await said({}, {})).toEqual([]);
+        } finally {
+            infoSpy.mockRestore();
+            restore();
+        }
+    });
+
     it("warns that the daemon may open too few files, and says nothing of a daemon that may open enough", async () => {
         const { configDir, opencodeConfigPath } = installIsolatedHome();
         writeJsonc(opencodeConfigPath, REGISTERED_PLUGIN);
