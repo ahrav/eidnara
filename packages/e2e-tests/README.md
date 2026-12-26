@@ -282,6 +282,12 @@ Environment:
   thirtieth. It is meant for a nightly run and the one ahead of a release.
   Every run of the file prints a table behind its tests: in which states of its
   history a conversation stood, which move followed, and where none ever did.
+- `EIDNARA_E2E_LOST_DAEMON=1` makes `whole-history` make each move once more while the
+  daemon stands still for four seconds, while it is gone, and behind a new start of it.
+  It prints a line for each: what went out, how much of the model's window it takes, how many
+  messages stood in it themselves, what the user was told of a wait, and after how many
+  requests the history was back. A request that is longer than the window is a failure. It
+  is a drill and no part of CI.
 - `EIDNARA_E2E_DIRECT_HOST_FIXTURE_BIN` and `EIDNARA_E2E_EVAL_RUNNER_BIN`
   override the daemon example binaries (defaults
   `target/debug/examples/direct_host_fixture` and

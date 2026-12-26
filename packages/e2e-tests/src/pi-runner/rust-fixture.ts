@@ -227,14 +227,17 @@ export async function awaitStore(stack: HermeticHostStack, root: string): Promis
 
 export async function pluginModules() {
     const opencode = join(REPO_ROOT, "packages/opencode-plugin/src");
-    const [adapter, transport, maps, agent, extension] = await Promise.all([
+    const [adapter, transport, maps, limits, ahead, logger, agent, extension] = await Promise.all([
         import(join(opencode, "hooks/context/opencode-transform-adapter.ts")),
         import(join(opencode, "hooks/context/module-transport.ts")),
         import(join(opencode, "shared/bounded-session-map.ts")),
+        import(join(opencode, "hooks/context/event-resolvers.ts")),
+        import(join(opencode, "hooks/context/request-ahead.ts")),
+        import(join(opencode, "shared/logger.ts")),
         import(join(PI_PLUGIN_ROOT, "src/__tests__/agent-session.ts")),
         import(join(PI_PLUGIN_ROOT, "src/index.ts")),
     ]);
-    return { adapter, transport, maps, agent, extension };
+    return { adapter, transport, maps, limits, ahead, logger, agent, extension };
 }
 
 /** A turn that a faux provider answers with. */
