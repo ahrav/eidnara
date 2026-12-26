@@ -1419,10 +1419,11 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
      * one the pairing last read. Where the branch no longer holds that leaf or that last entry,
      * the offer is the new entries alone. Those carry no age bound: the run's end skips one that a
      * clock's step put past 48 hours. Where the daemon refuses an offer for what it holds, the new
-     * entries go alone, so that an entry it never takes holds back no statement typed behind it.
-     * The offer does not wait for the daemon; the run's end, a switch and the shutdown await it
-     * before they read the branch or close the session's routes, and the checkpoint's receipts
-     * then skip the same message.
+     * entries go alone, so that an entry it never takes holds back no newly typed statement; a full
+     * queue, a failed store or a lost call keeps the order for a later offer. The offer does not
+     * wait for the daemon; the run's end, a switch and the shutdown await it before they read the
+     * branch or close the session's routes, and the checkpoint's receipts then skip the same
+     * message.
      */
     function prepareTypedOffer(sessionId: string, ctx: ExtensionContext): (() => void) | undefined {
         // The pairing moves this mark past the entries it pairs.
@@ -1449,11 +1450,9 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                     await previous;
                     try {
                         await send([...earlier, ...added]).catch((error) => {
-                            const refused = ["invalid_params", "store_failed"].includes(
-                                error?.code,
-                            );
-                            if (refused && earlier.length > 0) return send(added);
-                            throw error;
+                            if (error?.code !== "invalid_params" || earlier.length === 0)
+                                throw error;
+                            return send(added);
                         });
                     } catch (error) {
                         warn("memory capture of typed input pending:", error);

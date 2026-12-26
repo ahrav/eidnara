@@ -3516,8 +3516,9 @@ describe("Pi daemon transport across runtime teardown", () => {
 
     it.each([
         { code: "invalid_params", queued: ["second", "third"] },
-        { code: "store_failed", queued: ["second", "third"] },
-        // No refusal of an entry: a later offer sends all of them, in order.
+        // No refusal of the call for an entry: a later offer sends all of them, in order.
+        { code: "store_failed", queued: [] },
+        { code: "store_unavailable", queued: [] },
         { code: "queue_full", queued: [] },
     ])("queues the statements typed behind an entry the daemon refuses with $code: $queued", async ({
         code,
@@ -3605,6 +3606,7 @@ describe("Pi daemon transport across runtime teardown", () => {
             // The event of a steer still queued keeps the pairing's mark at the entry it read.
             await input({ type: "input", text: "Queued.", source: "interactive" }, ctx);
             await handlerOf(registrations, "context")({ type: "context", messages: [] }, ctx);
+            await Bun.sleep(10);
             const elsewhere = userEntry("elsewhere", "An entry of another branch.");
             elsewhere.message.timestamp -= 60_000;
             elsewhere.timestamp = new Date(elsewhere.message.timestamp).toISOString();
