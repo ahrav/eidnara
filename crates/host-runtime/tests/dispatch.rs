@@ -5,13 +5,14 @@ mod support;
 
 use std::collections::HashSet;
 use std::process::Command;
-use std::sync::{Arc, Condvar, Mutex};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use host_runtime::{ResourceDeclaration, RouteClass, StaticComposite};
 use support::raw_client::{
     FLAGS_INTERACTIVE, FLAGS_PURE_HEADER, RawClient, RawFrame, TY_CANCEL, TY_ERROR, TY_GOODBYE,
-    TY_REQUEST, TY_RESPONSE, TY_STREAM_DATA, TY_STREAM_END,
+    TY_REQUEST, TY_RESPONSE, TY_STREAM_DATA, TY_STREAM_END, control_response_violation,
 };
 use support::{CompositeTestHost, LINKED_MODULE_ID, TestHost, mode_body};
 
@@ -1629,14 +1630,50 @@ async fn a_committed_host_shutdown_is_answered_while_blocking_work_holds_the_egr
 /// Leaves `client`, which then reads nothing, with an answer of the whole egress budget that its writer cannot publish:
 /// its bridge holds the first such answer, its ring the second, and each reservation is granted once the answer before
 /// it is out of the way. The connection opened behind the last one takes turns of this one-thread runtime in which that
-/// answer's handler sends, and is returned.
-async fn leave_an_answer_unread(host: &TestHost, client: &mut RawClient) -> RawClient {
+/// answer's handler sends, and is returned with the client's route.
+async fn leave_an_answer_unread(
+    host: &TestHost,
+    client: &mut RawClient,
+) -> (RawClient, (u16, u32)) {
     let route = open(client, "still").await;
     for _ in 0..3 {
         hold_egress_budget(host, client, route).await;
         host.handler.release_completion();
     }
-    host.client().await
+    (host.client().await, route)
+}
+
+/// Sends an echo on `route` of a client that reads nothing and returns once the host has dispatched it: the connection
+/// stands, and what the client sent ahead of the echo has been taken up. The host reads one connection's requests in
+/// order, and this one-thread runtime polls the task of an earlier one first.
+async fn echo_is_dispatched(host: &TestHost, client: &mut RawClient, route: (u16, u32)) {
+    let dispatched = host.handler.dispatch_count();
+    send_echo(client, route).await;
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+    while host.handler.dispatch_count() == dispatched {
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "the still client's request is dispatched"
+        );
+        tokio::time::sleep(Duration::from_millis(1)).await;
+    }
+}
+
+/// Reads a client that [`leave_an_answer_unread`] left still, once its host has ended, to its close: it was retired with
+/// a frame unwritten. A writer that got everything out ends with the third answer and the host's `Goodbye`.
+async fn assert_retired_unread(still: &mut RawClient) {
+    let mut answers = 0;
+    let closed = loop {
+        match still.frame_within(Duration::from_secs(30)).await {
+            Ok(frame) => {
+                assert_ne!(frame.ty, TY_GOODBYE, "the still client was not retired");
+                answers += usize::from(frame.ty == TY_RESPONSE);
+            }
+            Err(error) => break error,
+        }
+    };
+    assert!(!closed.starts_with("timed out"), "{closed}");
+    assert!(answers < 3, "{answers} answers got through");
 }
 
 /// A `host.shutdown` beside a client that stands still, behind which no other connection waits, ends the host inside its
@@ -1653,6 +1690,62 @@ async fn a_signalled_stop_beside_a_still_client_ends_with_nobody_else_waiting() 
     stopped_beside_a_still_client(false).await;
 }
 
+/// A still client whose unread answer is past the stall bound as the stop comes is retired at once. A drain that counts a
+/// frame's age from its own start holds the host for a whole bound more, past the shutdown deadline set here.
+#[tokio::test]
+async fn a_stop_retires_a_client_that_is_past_the_bound_already_at_once() {
+    let host = TestHost::start_with(|config| {
+        config.timing.frame_deadline = Duration::from_secs(40);
+        config.timing.shutdown_deadline = Duration::from_secs(8);
+        config.timing.stall_bound = Duration::from_secs(10);
+    })
+    .await;
+    let mut still = host.client().await;
+    let (_other, route) = leave_an_answer_unread(&host, &mut still).await;
+    tokio::time::sleep(Duration::from_secs(11)).await;
+    echo_is_dispatched(&host, &mut still, route).await;
+    let ended = host.shutdown().await;
+    assert!(ended.is_ok(), "the host ends in {ended:?}");
+    assert_retired_unread(&mut still).await;
+}
+
+/// A client that stands still owns the shutdown attempt, its answer behind one it has not read, and another client's stop
+/// waits on that attempt as a signal starts the drain. The drain retires the owner, and the stop that waited takes the
+/// attempt and is answered once, ahead of the host's `Goodbye`. A drain that ends waiting stops loses that answer.
+#[tokio::test]
+async fn a_waiting_stop_is_answered_once_the_drain_retires_the_still_client_it_waits_on() {
+    let within = Duration::from_secs(30);
+    let host = TestHost::start_with(|config| {
+        config.timing.frame_deadline = within;
+        config.timing.shutdown_deadline = Duration::from_secs(10);
+        config.timing.stall_bound = Duration::from_millis(300);
+    })
+    .await;
+    let shutdown = serde_json::json!({"op": "host.shutdown"});
+    let mut still = host.client().await;
+    let (mut other, route) = leave_an_answer_unread(&host, &mut still).await;
+    still.control(&shutdown).await.expect("send the first stop");
+    echo_is_dispatched(&host, &mut still, route).await;
+    let stop = other.control(&shutdown).await.expect("send a stop");
+    let unknown = other
+        .control(&serde_json::json!({"op": "no.such.operation"}))
+        .await
+        .expect("send an unknown operation");
+    let (ahead, _) = other
+        .frames_until_corr(unknown, within)
+        .await
+        .expect("the unknown operation is answered");
+    assert!(ahead.is_empty(), "the second stop waits: {ahead:?}");
+
+    let ended = tokio::spawn(host.shutdown());
+    let rest = other.drain_until_close(within).await;
+    let rest: Vec<_> = rest.iter().map(|frame| (frame.ty, frame.corr)).collect();
+    assert_eq!(rest, [(TY_RESPONSE, stop), (TY_GOODBYE, 0)]);
+    let ended = ended.await.expect("the shutdown joins");
+    assert!(ended.is_ok(), "the host ends in {ended:?}");
+    assert_retired_unread(&mut still).await;
+}
+
 async fn stopped_beside_a_still_client(requested: bool) {
     let host = TestHost::start_with(|config| {
         config.timing.frame_deadline = Duration::from_secs(30);
@@ -1661,8 +1754,8 @@ async fn stopped_beside_a_still_client(requested: bool) {
     })
     .await;
     let mut still = host.client().await;
-    let mut stopper = leave_an_answer_unread(&host, &mut still).await;
-    if requested {
+    let (mut stopper, _) = leave_an_answer_unread(&host, &mut still).await;
+    let ended = if requested {
         let stop = stopper
             .control(&serde_json::json!({"op": "host.shutdown"}))
             .await
@@ -1672,9 +1765,13 @@ async fn stopped_beside_a_still_client(requested: bool) {
             .await
             .expect("the stop is answered");
         assert_eq!(answer.ty, TY_RESPONSE);
-    }
-    let ended = host.shutdown().await;
+        assert_eq!(control_response_violation(&answer), None);
+        host.ended().await
+    } else {
+        host.shutdown().await
+    };
     assert!(ended.is_ok(), "the host ends in {ended:?}");
+    assert_retired_unread(&mut still).await;
 }
 
 /// The drain holds each frame to its own age: a client that had left answers unread as the stop began, more than its ring
@@ -1682,12 +1779,26 @@ async fn stopped_beside_a_still_client(requested: bool) {
 /// whoever holds bytes as it begins loses the answers that had not reached the ring.
 #[tokio::test]
 async fn a_client_that_reads_inside_the_bound_keeps_every_answer_through_the_drain() {
-    let host = TestHost::start_with(|config| {
-        config.timing.frame_deadline = Duration::from_secs(30);
-        config.timing.shutdown_deadline = Duration::from_secs(18);
-        config.timing.stall_bound = Duration::from_secs(12);
-    })
-    .await;
+    let published = Arc::new(AtomicUsize::new(0));
+    let hook: host_runtime::ring_transport::PublishHook = {
+        let published = Arc::clone(&published);
+        Arc::new(move |ty, channel| {
+            if ty as u8 == TY_RESPONSE && channel != 0 {
+                published.fetch_add(1, Ordering::SeqCst);
+            }
+        })
+    };
+    let host = TestHost::try_start_with_publish_hook(
+        support::TestHandler::new(),
+        |config| {
+            config.timing.frame_deadline = Duration::from_secs(30);
+            config.timing.shutdown_deadline = Duration::from_secs(18);
+            config.timing.stall_bound = Duration::from_secs(12);
+        },
+        Some(hook),
+    )
+    .await
+    .expect("host must publish");
     let publication = host.publication_path();
     let mut slow = host.client().await;
     // The bridge and the ring take at most 12 of these, one for each of the 11 blocks that hold a MiB.
@@ -1717,25 +1828,35 @@ async fn a_client_that_reads_inside_the_bound_keeps_every_answer_through_the_dra
     let ended = tokio::spawn(host.shutdown());
     // The drain removes the publication behind the start of its wait.
     let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
-    while publication.exists() {
+    while publication
+        .try_exists()
+        .expect("the publication's path reads")
+    {
         assert!(
             tokio::time::Instant::now() < deadline,
             "the drain removes the publication"
         );
         tokio::time::sleep(Duration::from_millis(5)).await;
     }
+    let reached = published.load(Ordering::SeqCst);
+    assert!(reached < OWED_ANSWERS, "all {reached} answers fit the ring");
     while !owed.is_empty() {
         let frame = slow
             .frame_within(Duration::from_secs(10))
             .await
             .unwrap_or_else(|error| panic!("{} answers are lost: {error}", owed.len()));
-        assert_eq!(frame.ty, TY_RESPONSE);
+        assert_eq!(
+            (frame.ty, frame.channel, frame.epoch),
+            (TY_RESPONSE, channel, epoch)
+        );
         assert!(owed.remove(&frame.corr), "one answer for each call");
     }
     let last = slow.frame_within(Duration::from_secs(10)).await;
-    assert_eq!(last.map(|frame| frame.ty), Ok(TY_GOODBYE));
+    let last = last.map(|frame| (frame.ty, frame.channel));
+    assert_eq!(last, Ok((TY_GOODBYE, 0)));
     let ended = ended.await.expect("the shutdown joins");
     assert!(ended.is_ok(), "the host ends in {ended:?}");
+    assert_eq!(published.load(Ordering::SeqCst), OWED_ANSWERS);
 }
 
 /// A `host.shutdown` takes its permit from its own connection's bound: a client that stands still with `catalog.list`
@@ -1769,6 +1890,7 @@ async fn a_stop_is_answered_while_a_still_client_holds_every_pending_permit() {
             .frames_until_corr(unknown, within)
             .await
             .expect("the unknown operation is answered");
+        assert_eq!((answer.ty, answer.channel), (TY_ERROR, 0));
         if answer.error_code() == "server_busy" {
             break;
         }
@@ -1788,7 +1910,8 @@ async fn a_stop_is_answered_while_a_still_client_holds_every_pending_permit() {
         .expect("the stop is answered");
     assert_eq!(answer.json(), serde_json::json!({"op": "host.shutdown"}));
     assert_eq!(answer.ty, TY_RESPONSE);
-    let ended = host.shutdown().await;
+    assert_eq!(control_response_violation(&answer), None);
+    let ended = host.ended().await;
     assert!(ended.is_ok(), "the host ends in {ended:?}");
 }
 
@@ -1801,17 +1924,17 @@ async fn a_stop_is_answered_while_a_still_client_holds_every_pending_permit() {
 #[tokio::test]
 async fn a_33rd_unsettled_stop_or_rejection_closes_its_connection() {
     let within = Duration::from_secs(30);
-    let released = Arc::new((Mutex::new(false), Condvar::new()));
+    // Dropped to let the first stop's answer commit, and by a failed assertion too, which leaves no thread in the hook.
+    let (release, released) = std::sync::mpsc::channel::<()>();
+    let released = Mutex::new(released);
     let attempt = Arc::new(tokio::sync::Notify::new());
     let hook: host_runtime::ring_transport::PublishHook = {
-        let (released, attempt) = (Arc::clone(&released), Arc::clone(&attempt));
+        let attempt = Arc::clone(&attempt);
         // Holds the first stop's answer between its publication and its commit.
         Arc::new(move |ty, channel| {
             if ty as u8 == TY_RESPONSE && channel == 0 {
                 attempt.notify_one();
-                let (released, changed) = &*released;
-                let released = released.lock().unwrap();
-                drop(changed.wait_while(released, |released| !*released).unwrap());
+                let _ = released.lock().unwrap().recv();
             }
         })
     };
@@ -1848,9 +1971,13 @@ async fn a_33rd_unsettled_stop_or_rejection_closes_its_connection() {
                 .expect("send a request to no route");
         }
         let answer = client.frame_within(within).await;
-        let answer = answer.map(|frame| (frame.corr, frame.error_code()));
+        let answer = answer.map(|frame| {
+            let address = (frame.ty, frame.channel, frame.epoch, frame.corr);
+            (address, frame.error_code())
+        });
         if stops == 31 {
-            assert_eq!(answer, Ok((32, "unknown_channel".to_owned())));
+            let refused = ((TY_ERROR, 9, 1, 32), "unknown_channel".to_owned());
+            assert_eq!(answer, Ok(refused));
             waiting.push(client);
         } else {
             assert!(
@@ -1859,8 +1986,7 @@ async fn a_33rd_unsettled_stop_or_rejection_closes_its_connection() {
             );
         }
     }
-    *released.0.lock().unwrap() = true;
-    released.1.notify_all();
+    drop(release);
     for mut client in waiting {
         let mut settled = HashSet::new();
         while settled.len() < 31 {
@@ -1868,16 +1994,21 @@ async fn a_33rd_unsettled_stop_or_rejection_closes_its_connection() {
                 .frame_within(within)
                 .await
                 .expect("a waiting stop settles");
-            assert_eq!(frame.json(), shutdown);
+            assert_eq!((frame.ty, frame.json()), (TY_RESPONSE, shutdown.clone()));
+            assert_eq!(control_response_violation(&frame), None);
             assert!(settled.insert(frame.corr), "one answer for each stop");
         }
         assert_eq!(settled, (1..=31).collect());
+        let rest = client.drain_until_close(within).await;
+        let rest: Vec<_> = rest.iter().map(|frame| (frame.ty, frame.corr)).collect();
+        assert_eq!(rest, [(TY_GOODBYE, 0)], "no stop is answered twice");
     }
-    let ended = host.shutdown().await;
+    let ended = host.ended().await;
     assert!(ended.is_ok(), "the host ends in {ended:?}");
 }
 
 const STALL_CHILD_ENV: &str = "EIDNARA_HOST_STALL_LINE_CHILD";
+const STALL_CHILD_CORRUPT: &str = "the stall line's child saw its corrupt close";
 const STALL_CHILD_END: &str = "the stall line's child is done";
 const STALL_LINE: &str = "eidnara-host: closed a connection that left answers unread past the stall bound while another \
                           answer or the host's stop waited";
@@ -1897,18 +2028,25 @@ fn a_stall_retirement_writes_one_line_and_another_corrupt_close_writes_none() {
         .spawn()
         .expect("the child starts");
     // The child ends itself at its own bound, which ends this read, and stays until its last report is read here.
-    let lines: Vec<String> = std::io::BufReader::new(child.stderr.take().unwrap())
-        .lines()
-        .map_while(Result::ok)
-        .take_while(|line| line != STALL_CHILD_END)
-        .collect();
+    let mut lines = Vec::new();
+    for line in std::io::BufReader::new(child.stderr.take().unwrap()).lines() {
+        let line = line.expect("the child's standard error reads to its last report");
+        lines.push(line);
+        if lines.last().is_some_and(|line| line == STALL_CHILD_END) {
+            break;
+        }
+    }
     drop(child.stdin.take());
     let status = child.wait().expect("the child ends");
     assert!(status.success(), "the child failed: {lines:#?}");
+    // The host's queue keeps the child's own marks in order with its reports.
     let reports = lines
         .iter()
-        .filter(|line| line.starts_with("eidnara-host: "));
-    assert_eq!(reports.collect::<Vec<_>>(), [STALL_LINE]);
+        .filter(|line| line.starts_with("eidnara-host") || line.starts_with("the stall line's"));
+    assert_eq!(
+        reports.collect::<Vec<_>>(),
+        [STALL_CHILD_CORRUPT, STALL_LINE, STALL_CHILD_END]
+    );
 }
 
 #[tokio::test]
@@ -1939,6 +2077,7 @@ async fn stall_line_child() {
         matches!(&closed, Err(error) if !error.starts_with("timed out")),
         "{closed:?}"
     );
+    host_runtime::reportln!("{STALL_CHILD_CORRUPT}");
 
     let mut other = host.client().await;
     let beside = open(&mut other, "beside").await;

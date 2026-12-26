@@ -635,7 +635,7 @@ fn start_ring_stream_bridge(
             let mut inbound = Vec::new();
             let mut outbound = Vec::new();
             let mut host_goodbye = false;
-            let mut setup_closed_at = None;
+            let mut setup_closed_at: Option<std::time::Instant> = None;
             let mut scratch = [0u8; 64 * 1024];
             loop {
                 match raw_rx.try_recv() {
@@ -646,8 +646,8 @@ fn start_ring_stream_bridge(
                                 &mut bridge_stream,
                                 &mut outbound,
                                 &mut host_goodbye,
+                                &mut setup_closed_at,
                             )
-                            .map(drop)
                         });
                         let _ = completed.send(result);
                     }
@@ -691,19 +691,16 @@ fn start_ring_stream_bridge(
                     inbound.drain(..consumed);
                 }
 
-                match pump_host_output(
+                if pump_host_output(
                     &endpoint,
                     &mut bridge_stream,
                     &mut outbound,
                     &mut host_goodbye,
-                ) {
-                    // The grace behind the setup socket's close is idle time: frames the host published before it
-                    // still pass, however long they take.
-                    Ok(true) => {
-                        setup_closed_at = setup_closed_at.map(|_| std::time::Instant::now());
-                    }
-                    Ok(false) => {}
-                    Err(_) => break,
+                    &mut setup_closed_at,
+                )
+                .is_err()
+                {
+                    break;
                 }
                 if host_goodbye && outbound.is_empty() {
                     break;
@@ -798,13 +795,16 @@ fn publish_raw(
     Ok(())
 }
 
-/// Moves host frames toward the client and returns whether it held one to move.
+/// Moves host frames toward the client. The grace behind the setup socket's close, once `setup_closed_at` holds it, is
+/// idle time: a pass that held a frame starts it anew, so frames the host published before the close still pass, however
+/// long they take.
 fn pump_host_output(
     endpoint: &host_runtime::ring_transport::RingClientEndpoint,
     bridge_stream: &mut StdUnixStream,
     outbound: &mut Vec<u8>,
     host_goodbye: &mut bool,
-) -> Result<bool, String> {
+    setup_closed_at: &mut Option<std::time::Instant>,
+) -> Result<(), String> {
     // One frame is buffered at a time: a client that stops reading leaves the previous frame
     // unflushed, and the ring stays full so the host's writer sees the stall instead of the bridge absorbing it.
     if outbound.is_empty() {
@@ -819,8 +819,10 @@ fn pump_host_output(
             Err(error) => return Err(error.to_string()),
         }
     }
-    let held = !outbound.is_empty();
-    if held {
+    if !outbound.is_empty() {
+        if let Some(closed) = setup_closed_at {
+            *closed = std::time::Instant::now();
+        }
         match bridge_stream.write(outbound) {
             Ok(written) => {
                 outbound.drain(..written);
@@ -829,7 +831,7 @@ fn pump_host_output(
             Err(error) => return Err(error.to_string()),
         }
     }
-    Ok(held)
+    Ok(())
 }
 
 fn wait_for_setup_close(setup: &mut StdUnixStream, scratch: &mut [u8], budget: Duration) {

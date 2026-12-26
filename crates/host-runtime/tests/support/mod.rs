@@ -939,8 +939,13 @@ impl TestHost {
             .expect("negotiated connection")
     }
 
-    pub async fn shutdown(mut self) -> Result<(), HostError> {
+    pub async fn shutdown(self) -> Result<(), HostError> {
         self.shutdown.cancel();
+        self.ended().await
+    }
+
+    /// Joins a host that something else has stopped, such as a client's `host.shutdown`, and signals nothing itself.
+    pub async fn ended(mut self) -> Result<(), HostError> {
         let join = self.join.take().expect("host runs once");
         tokio::time::timeout(Duration::from_secs(20), join)
             .await
