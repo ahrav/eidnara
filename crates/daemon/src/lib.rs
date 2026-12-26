@@ -696,6 +696,12 @@ fn store_open_error_may_pass(error: &MemoryStoreError) -> bool {
     }
 }
 
+/// The words of `error` as a line of the log holds them. They can quote a path, or a name that the engine read in the
+/// store's file, and either can hold a line break.
+fn printed_store_error(error: &MemoryStoreError) -> String {
+    error.to_string().replace(char::is_control, "?")
+}
+
 /// What the log says of a memory store that did not open. Where the file is another baseline's, which no later start
 /// opens, it also says what the operator can do.
 fn store_open_failure(error: &MemoryStoreError) -> String {
@@ -707,7 +713,7 @@ fn store_open_failure(error: &MemoryStoreError) -> String {
         }
         _ => "",
     };
-    format!("store open failed: {error}{remedy}")
+    format!("store open failed: {}{remedy}", printed_store_error(error))
 }
 
 /// The channel-0 SDK health callback reads data-plane health without a handler lock or store access.
@@ -4494,7 +4500,8 @@ impl HandlerCore {
 
         if !store_open_error_is_live_lease(&last_error) && started.elapsed() < policy.wait_window {
             host_runtime::stderr_line(format!(
-                "daemon: store open attempt failed: {last_error}; trying again for up to {}s",
+                "daemon: store open attempt failed: {}; trying again for up to {}s",
+                printed_store_error(&last_error),
                 policy.wait_window.as_secs()
             ));
         }
@@ -4530,8 +4537,9 @@ impl HandlerCore {
             }
             if elapsed >= policy.wait_window {
                 host_runtime::stderr_line(format!(
-                    "daemon: {label} expired after {:.2}s; store open failed: {last_error}",
-                    elapsed.as_secs_f64()
+                    "daemon: {label} expired after {:.2}s; {}",
+                    elapsed.as_secs_f64(),
+                    store_open_failure(&last_error)
                 ));
                 coordinator.phase.store(STORE_OPEN_IDLE, Ordering::Release);
                 return false;
@@ -21817,6 +21825,17 @@ mod tests {
         drop(holder);
         wait_for_store_open(&handler).await;
         assert_eq!(storage_state(&handler).await, "ready");
+    }
+
+    /// The engine quotes a name that the store's file holds, which can hold a line break; the log's line stays one line.
+    #[test]
+    fn the_line_of_a_store_that_did_not_open_is_one_line_whatever_its_error_quotes() {
+        let quoted = "malformed database schema (a\nb\u{1b}[2J) - near \"x\": syntax error";
+        let error = MemoryStoreError::Store(StoreError::Backend(quoted.to_owned()));
+        assert_eq!(
+            store_open_failure(&error),
+            "store open failed: store: storage backend: malformed database schema (a?b?[2J) - near \"x\": syntax error"
+        );
     }
 
     /// The causes that may pass are the held lease, the engine's errors and an I/O error that carries the operating
