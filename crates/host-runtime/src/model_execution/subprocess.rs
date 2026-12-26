@@ -18,8 +18,8 @@ use std::process::Stdio;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::Duration;
 
-use tokio::io::unix::AsyncFd;
-use tokio::io::{AsyncReadExt, AsyncWriteExt, Interest};
+use rustix::event::{PollFd, PollFlags, Timespec, poll};
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio_util::sync::CancellationToken;
 use zeroize::Zeroizing;
 
@@ -448,7 +448,7 @@ pub async fn run(
         .collect();
     // SAFETY: `pre_exec` runs after `fork` and before `exec`, so its closure must avoid allocation and locking.
     // Every error is built from a raw errno; `io::Error::other` would allocate.
-    // The closure names the handshake's pipe ends by number: the spawn job holds the child's two through the fork, and the registrar or its waiter holds the other two until the child has reported or no child was forked. A dropped runtime or a failed epoll registration closes those two sooner; the child then ends ahead of `exec`.
+    // The closure names the handshake's pipe ends by number: the spawn job holds the child's two through the fork, and the registrar or its waiter holds the other two until the child has reported or no child was forked. A dropped runtime closes those two sooner; the child then ends ahead of `exec`.
     #[allow(unsafe_code)]
     unsafe {
         command.pre_exec(move || {
@@ -581,9 +581,10 @@ pub async fn run(
         else {
             return registrar.await;
         };
-        // Both pipe ends stay open until the child has closed its copies by number and reported its pid. Behind an earlier close the report has no reader and the numbers can name descriptors that `spawn` opened, so the child would end without its error reaching `spawn`. The report turns readable with the pid, or when no child was forked.
-        if let Ok(report) = AsyncFd::with_interest(pid_report_read, Interest::READABLE) {
-            let _ = report.readable().await;
+        // Both pipe ends stay open until the child has closed its copies by number and reported its pid. Behind an earlier close the report has no reader and the numbers can name descriptors that `spawn` opened, so the child would end without its error reaching `spawn`. The report turns readable with the pid, or when no child was forked. The poll needs no slot, no pool thread and no epoll watch, which the system can refuse.
+        let mut report = [PollFd::new(&pid_report_read, PollFlags::IN)];
+        while !matches!(poll(&mut report, Some(&Timespec::default())), Ok(1)) {
+            tokio::time::sleep(MEMBER_POLL_MIN).await;
         }
         Ok(None)
     });
@@ -3665,6 +3666,7 @@ mod tests {
     mod spawn_handshake {
         use super::super::*;
         use rustix::process::{Resource, Rlimit, WaitId, WaitIdOptions, getrlimit, setrlimit};
+        use tokio::io::{Interest, unix::AsyncFd};
         use tokio::runtime::Runtime;
         use tokio::time::{sleep, timeout};
 
@@ -3878,7 +3880,7 @@ mod tests {
             assert!(took < Duration::from_secs(1), "{took:?}");
         }
 
-        /// Rejects a pipe end, either of the two, that closes at the deadline ahead of the run's fork: the child's error then never reaches `spawn`, and the run ends with an unproven teardown.
+        /// Rejects a pipe end, either of the two, that closes at the deadline ahead of the run's fork, also where epoll refuses to watch the pid pipe: the child's error then never reaches `spawn`, and the run ends with an unproven teardown.
         #[test]
         fn a_late_fork_behind_the_deadline() {
             in_a_child_of("a_late_fork_behind_the_deadline", |runtime, data| {
@@ -3896,12 +3898,19 @@ mod tests {
                         _ = &mut first => panic!("the first run ended ahead of its deadline"),
                         () = until_a_child_is_forked() => {}
                     }
+                    let pid_report_read = handshake[0].as_raw_fd();
                     drop(handshake);
                     let mut late = std::pin::pin!(run_marking(data, SHORT, &cancel));
+                    let behind_the_deadline = async {
+                        // The runtime's epoll refuses a second watch of one descriptor.
+                        let watched = AsyncFd::with_interest(pid_report_read, Interest::READABLE);
+                        let _watch = watched.expect("the late run's pid pipe is open");
+                        sleep(SHORT * 2).await;
+                    };
                     tokio::select! {
                         biased;
-                        () = sleep(SHORT * 2) => {}
                         _ = &mut late => panic!("the late run ended ahead of its fork"),
+                        () = behind_the_deadline => {}
                     }
                     drop(spawned);
                     assert_transient(first.await);
