@@ -539,7 +539,7 @@ pub async fn run(
     // The pid is reported the moment the child writes it, so an aborting caller can tear down the group without waiting for the registry filesystem.
     let abort_registration = CancellationToken::new();
     // A run that is dropped gives its handshake up too. A record that is published by then stays for a successor's sweep.
-    let _dropped = abort_registration.clone().drop_guard();
+    let _dropped = abort_registration.drop_guard_ref();
     let registrar_abort = abort_registration.clone();
     let (pid_reported_send, mut pid_reported) = tokio::sync::oneshot::channel::<i32>();
     // The registrar's job takes these ends when it starts ahead of the abort and of the handshake's deadline. Until then its waiter can take them back, and a job that starts later leaves them to it, so a run does not depend on a free slot or a free pool thread to end its handshake.
