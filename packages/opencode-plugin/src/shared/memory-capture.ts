@@ -16,12 +16,13 @@ const BATCH_MESSAGES = 32;
 const ACK_CACHE_ENTRIES = 8192;
 
 /** Splits at UTF-8 boundaries without dropping oversized messages. A fragment's
- * identity includes the native message id and byte offset, never model output. */
+ * identity includes the native message id and byte offset, never model output. Each text is
+ * well-formed UTF-8: the daemon refuses a whole call for half of a surrogate pair in one message. */
 export function* captureFragments(message: CaptureMessage): Generator<CaptureMessage> {
     if (!message.text.trim()) return;
     const bytes = Buffer.from(message.text, "utf8");
     if (bytes.length <= CHUNK_BYTES && Buffer.byteLength(message.id) <= 256) {
-        yield message;
+        yield { ...message, text: bytes.toString("utf8") };
         return;
     }
     const source = createHash("sha256").update(message.id).digest("hex");

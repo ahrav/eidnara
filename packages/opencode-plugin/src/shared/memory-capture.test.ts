@@ -99,6 +99,13 @@ describe("memory capture checkpoint", () => {
         expect(received.map((part) => part.text).join("")).toBe(large.text);
     });
 
+    it("sends half of a surrogate pair as the replacement character, which the daemon's JSON reader takes", () => {
+        const cut = { ...message, text: "Use port 4321 \ud83d for staging 🦀." };
+        expect([...captureFragments(cut)]).toEqual([
+            { ...message, text: "Use port 4321 \ufffd for staging 🦀." },
+        ]);
+    });
+
     it("does not silently accept malformed replies or transport failures", async () => {
         for (const response of [null, {}, { state: "something_secret" }]) {
             const capture = createMemoryCaptureCheckpoint({ call: async () => response });
