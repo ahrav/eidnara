@@ -211,6 +211,13 @@ describe("the capture executor at an endpoint that answers", () => {
             ),
         );
         expect(await reported(over)).toBe("model_failed");
+        const full = await peer((socket) =>
+            socket.end(
+                http200("text/event-stream") +
+                    events(CUT_ANSWER, "model_context_window_exceeded").join(""),
+            ),
+        );
+        expect(await reported(full)).toBe("model_failed");
         const throttled = await peer(
             bedrockError(
                 "429 Too Many Requests",

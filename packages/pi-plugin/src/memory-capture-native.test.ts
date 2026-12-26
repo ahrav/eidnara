@@ -268,7 +268,7 @@ it("resolves a google-antigravity lease in a registry that holds google-antigrav
     expect(streamed).toEqual(["google-antigravity/gemini-2.5-flash"]);
 });
 
-it("takes a failed stream for the model's failure by its stop reason and never by its text", async () => {
+it("takes a failed stream for the model's failure by its stop reason, whatever its text says of auth or the network", async () => {
     let ended: Pick<AssistantMessage, "errorMessage" | "rawStopReason"> = {};
     let thrown = false;
     const executor = piMemoryCaptureExecutor({
@@ -350,7 +350,7 @@ it("takes a failed stream for the model's failure by its stop reason and never b
         }
 });
 
-it("judges a stream by its last event, and one without a last event as broken", async () => {
+it("judges a stream by its last event, and one without a last event by its message", async () => {
     let finish: (events: ReturnType<typeof createAssistantMessageEventStream>) => void = () => {};
     const executor = piMemoryCaptureExecutor({
         modelRegistry: {
@@ -389,9 +389,9 @@ it("judges a stream by its last event, and one without a last event as broken", 
         "model_failed",
     );
     // An extension's stream can end with a message and no last event.
-    expect(await codeOf((s) => s.end({ ...whole, stopReason: "error" }))).toBe(
-        "provider_unavailable",
-    );
+    for (const stopReason of ["error", "length"] as const)
+        expect(await codeOf((s) => s.end({ ...whole, stopReason }))).toBe("provider_unavailable");
+    expect(await codeOf((s) => s.end(whole))).toBe("resolved");
 });
 
 it("ends a stream that still sends text at the time limit, and its request with it", async () => {

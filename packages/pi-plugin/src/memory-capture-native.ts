@@ -1,6 +1,7 @@
 import { isContextOverflow } from "@earendil-works/pi-ai";
 import {
     type Api,
+    type AssistantMessage,
     type Context,
     type Model,
     type SimpleStreamOptions,
@@ -25,6 +26,17 @@ import { withTimeout } from "@eidnara/opencode/shared/with-timeout";
  */
 const NOT_THE_MODELS_STOP =
     /error|failed|insufficient_system_resource|^(?:end|end_turn|pause_turn|stop|stop_sequence|completed|in_progress|queued|length|model_length|max_tokens|model_context_window_exceeded|continuation|incomplete$|incomplete\.max_output_tokens)(?:\.|$)/i;
+
+/**
+ * Whether an `error` event is the model's failure: the provider stopped a completed answer, or the prompt was
+ * over the model's window, for which the daemon then sends a smaller one. pi-ai's test of the second takes
+ * some throttles that count tokens for one as well, and those are the provider's.
+ */
+function isModelFailure(message: AssistantMessage): boolean {
+    const reason = message.rawStopReason;
+    if (reason && !NOT_THE_MODELS_STOP.test(reason)) return true;
+    return isContextOverflow(message) && !isThrottle(message.errorMessage ?? "");
+}
 
 type Payload = Record<string, unknown>;
 
@@ -121,11 +133,10 @@ async function leasedModel(
  *
  * The daemon counts a `model_failed` against the turn the user typed, so a failed call is the model's only
  * where its answer was seen to its end: the stream ended with a stop reason that is neither whole nor cut,
- * or the result names another provider or model. A prompt over the model's window is the model's as well,
- * since the daemon then sends a smaller one; pi-ai's own test recognizes it, and takes some throttles that
- * count tokens for one. Every other failure is `provider_unavailable`: a status, a stream that breaks,
- * stalls or is no event stream, a thrown error, and the time limit, which this executor holds from the
- * stream's start. The pump bounds the waits ahead of it.
+ * or the result names another provider or model. A prompt over the model's window is the model's as well.
+ * Every other failure is `provider_unavailable`: a status, a stream that breaks, stalls or is no event
+ * stream, a thrown error, and the time limit, which this executor holds from the stream's start. The pump
+ * bounds the waits ahead of it.
  */
 export function piMemoryCaptureExecutor(ctx: ExtensionContext): NativeCaptureExecutor {
     return async (work, signal) => {
@@ -188,16 +199,10 @@ export function piMemoryCaptureExecutor(ctx: ExtensionContext): NativeCaptureExe
                             throw new NativeCaptureError("output_limit");
                         text += event.delta;
                     }
-                    if (event.type === "error") {
-                        const reason = event.error.rawStopReason;
-                        const isModels =
-                            (reason && !NOT_THE_MODELS_STOP.test(reason)) ||
-                            (isContextOverflow(event.error) &&
-                                !isThrottle(event.error.errorMessage ?? ""));
+                    if (event.type === "error")
                         throw new NativeCaptureError(
-                            isModels ? "model_failed" : "provider_unavailable",
+                            isModelFailure(event.error) ? "model_failed" : "provider_unavailable",
                         );
-                    }
                     if (event.type === "done" && event.reason !== "stop")
                         throw new NativeCaptureError(
                             event.reason === "length" ? "output_limit" : "model_failed",
@@ -205,7 +210,7 @@ export function piMemoryCaptureExecutor(ctx: ExtensionContext): NativeCaptureExe
                 }
                 if (controller.signal.aborted) throw new NativeCaptureError("cancelled");
                 const result = await stream.result();
-                // A stream can end with a message and no `done` or `error` event, which reports no end.
+                // A stream can end with a message alone, and no `done` or `error` event.
                 if (result.stopReason !== "stop")
                     throw new NativeCaptureError("provider_unavailable");
                 if (result.provider !== model.provider || result.model !== model.id)

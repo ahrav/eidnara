@@ -186,6 +186,19 @@ async function privateProjectHooks(
     }
 }
 
+/** An error that the provider sends inside its stream, as OpenCode 1.19.6 records it: the code stands in the body. */
+const streamError = (code: string) => ({
+    name: "APIError",
+    data: {
+        message: "refused",
+        isRetryable: false,
+        responseBody: JSON.stringify({
+            type: "error",
+            error: { code, message: "not insufficient_quota" },
+        }),
+    },
+});
+
 describe("OpenCode native memory capture executor", () => {
     it("isolates native auth/model execution from repository config and denies tools", async () => {
         const configs: string[] = [];
@@ -260,39 +273,9 @@ describe("OpenCode native memory capture executor", () => {
             "provider_unavailable",
         ],
         [{ name: "APIError", data: { message: "refused", isRetryable: false } }, "model_failed"],
-        [
-            {
-                name: "APIError",
-                data: {
-                    message: "refused",
-                    isRetryable: false,
-                    responseBody: '{"type":"error","error":{"code":"insufficient_quota"}}',
-                },
-            },
-            "provider_unavailable",
-        ],
-        [
-            {
-                name: "APIError",
-                data: {
-                    message: "refused",
-                    isRetryable: false,
-                    responseBody: '{"type":"error","error":{"code":"usage_not_included"}}',
-                },
-            },
-            "provider_unavailable",
-        ],
-        [
-            {
-                name: "APIError",
-                data: {
-                    message: "refused",
-                    isRetryable: false,
-                    responseBody: '{"type":"error","error":{"code":"invalid_prompt"}}',
-                },
-            },
-            "model_failed",
-        ],
+        [streamError("insufficient_quota"), "provider_unavailable"],
+        [streamError("usage_not_included"), "provider_unavailable"],
+        [streamError("invalid_prompt"), "model_failed"],
         [{ name: "ContextOverflowError", data: { message: "too long" } }, "model_failed"],
         [
             {
