@@ -15,7 +15,8 @@
 //! key may hold capitals, spaces, another alphabet, more bytes than a claim key, or nothing. The
 //! agent reads every line of the form as a status of the work, so every such line follows the
 //! rules below. The key is the bytes up to the line's first `):`. Two lines name one item when
-//! their keys hold a character other than whitespace and are equal byte for byte. The state is
+//! their keys hold a character other than whitespace and no redaction mark, and are equal byte for
+//! byte: a mark does not tell what it stands for. The state is
 //! derived at render, so a row stored with any key renders under these rules. A constraint whose
 //! key lies outside the claim-key grammar stands while its segment renders: a lift needs a stored
 //! claim with the constraint's key, and a stored claim's key is in that grammar.
@@ -23,7 +24,8 @@
 //! Waiting and constraint lines are open; decided and lifted lines settle. The state of every key
 //! is derived from the stored segments, newest to oldest, each time the renderer builds its rows,
 //! so it follows a session across folds with the rows themselves. The stored rows keep the lines
-//! as written, and the summarizer's reference window and search read them there. A rendered row
+//! as written, and the summarizer's reference window and search read them there. The keys are read
+//! as they are stored, and what is left of a row is masked behind that. A rendered row
 //! retires an open line under these rules:
 //!
 //! - **Waiting lines** speak for the end of their own segment. A waiting line renders while its
@@ -72,9 +74,12 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use context_core::redaction::contains_redaction_token;
 use memory_store::{Claim, StoredHistorySegment};
 
 use crate::decay_render::{Correction, DecayRenderHistorySegment};
+use crate::serve_history_segment;
+use crate::served_text::served_lines;
 
 /// The form of a status line.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -121,24 +126,28 @@ pub(crate) fn status_line(line: &str) -> Option<(Status, &str)> {
 }
 
 /// A settling line settles the waiting lines that carry its key, so two lines with blank keys
-/// stay separate items.
+/// stay separate items, and so do two whose keys were stored with a mark.
 fn names_item(key: &str) -> bool {
-    !key.trim().is_empty()
+    !key.trim().is_empty() && !contains_redaction_token(key)
 }
 
-/// `memchr_lines` preserves [`str::lines`] semantics.
 fn memchr_lines(text: &str) -> impl Iterator<Item = &str> {
+    memchr_lines_at(text).map(|(_, line)| line)
+}
+
+/// The lines of `text` as [`str::lines`] gives them, each with the offset that it starts at.
+fn memchr_lines_at(text: &str) -> impl Iterator<Item = (usize, &str)> {
     let mut start = 0;
     memchr::memchr_iter(b'\n', text.as_bytes())
         .map(Some)
         .chain(std::iter::once(None))
         .filter_map(move |end| match end {
             Some(end) => {
-                let line = &text[start..end];
+                let (at, line) = (start, &text[start..end]);
                 start = end + 1;
-                Some(line.strip_suffix('\r').unwrap_or(line))
+                Some((at, line.strip_suffix('\r').unwrap_or(line)))
             }
-            None => (start < text.len()).then(|| &text[start..]),
+            None => (start < text.len()).then(|| (start, &text[start..])),
         })
 }
 
@@ -242,13 +251,14 @@ fn retirements(segments: &[StoredHistorySegment]) -> Vec<Option<Retired>> {
     out
 }
 
-/// `text` after `retired` takes its open lines and each waiting line that a settling line with
-/// its key follows in `text`, or `None` when every line stays. A blank line that a removal
-/// leaves at the start or the end of the text, or next to another blank line, goes with the
-/// removed line.
+/// The stored `text` after `retired` takes its open lines and each waiting line that a settling
+/// line with its key follows in `text`, masked; `None` when every line stays. A blank line that a
+/// removal leaves at the start or the end of the text, or next to another blank line, goes with
+/// the removed line.
 fn retire_lines(text: &str, retired: &Retired) -> Option<String> {
-    let lines: Vec<&str> = memchr_lines(text).collect();
-    let parsed: Vec<Option<(Status, &str)>> = lines.iter().map(|line| status_line(line)).collect();
+    let lines: Vec<(usize, &str)> = memchr_lines_at(text).collect();
+    let parsed: Vec<Option<(Status, &str)>> =
+        lines.iter().map(|(_, line)| status_line(line)).collect();
     let mut last_settling: BTreeMap<&str, usize> = BTreeMap::new();
     for (at, status) in parsed.iter().enumerate() {
         if let Some((status, key)) = status
@@ -267,62 +277,54 @@ fn retire_lines(text: &str, retired: &Retired) -> Option<String> {
         Some((Status::Constraint, key)) => retired.lifted.contains(key),
         _ => false,
     };
-    let mut kept: Vec<&str> = Vec::with_capacity(lines.len());
+    let mut kept: Vec<(usize, &str)> = Vec::with_capacity(lines.len());
     // Whether the line before the current one left.
     let mut removed = false;
     let mut any = false;
+    let is_blank = |(_, line): &(usize, &str)| line.trim().is_empty();
     for (at, line) in lines.iter().enumerate() {
         if leaves(at) {
             removed = true;
             any = true;
             continue;
         }
-        let blank = line.trim().is_empty();
-        if blank && removed && kept.last().is_none_or(|last| last.trim().is_empty()) {
+        if is_blank(line) && removed && kept.last().is_none_or(is_blank) {
             continue;
         }
         removed = false;
-        kept.push(line);
+        kept.push(*line);
     }
     if !any {
         return None;
     }
     if removed {
-        while kept.last().is_some_and(|line| line.trim().is_empty()) {
+        while kept.last().is_some_and(is_blank) {
             kept.pop();
         }
     }
-    Some(kept.join("\n"))
+    let kept: Vec<_> = (kept.iter())
+        .map(|(start, line)| *start..start + line.len())
+        .collect();
+    Some(served_lines(text, &kept))
 }
 
-/// `row` with the tiers retirement leaves. A tier that retirement empties becomes one space, which
-/// the renderer trims: the tier still counts as text, so the row renders from its tiers with its
-/// heading and corrections, and a sparser tier the row stores no text for renders this one. The
-/// flat `content` follows `p1`.
-fn retire(
-    mut row: DecayRenderHistorySegment,
-    retired: Option<Retired>,
-) -> DecayRenderHistorySegment {
-    let Some(retired) = retired else {
-        return row;
-    };
-    let mut p1_changed = false;
-    for (tier, is_p1) in [
-        (&mut row.p1, true),
-        (&mut row.p2, false),
-        (&mut row.p3, false),
-        (&mut row.p4, false),
-    ] {
-        if let Some(text) = tier
-            .as_deref()
-            .and_then(|text| retire_lines(text, &retired))
-        {
+/// The tiers `p1` to `p4` that retirement took a line from, as [`retire_lines`] leaves them.
+type LeftTiers = [Option<String>; 4];
+
+/// `row` with the tiers that retirement leaves. A tier that retirement empties becomes one space,
+/// which the renderer trims: the tier still counts as text, so the row renders from its tiers with
+/// its heading and corrections, and a sparser tier the row stores no text for renders this one.
+/// The flat `content` follows `p1`.
+fn retire(mut row: DecayRenderHistorySegment, left: LeftTiers) -> DecayRenderHistorySegment {
+    let p1_changed = left[0].is_some();
+    let tiers = [&mut row.p1, &mut row.p2, &mut row.p3, &mut row.p4];
+    for (tier, text) in tiers.into_iter().zip(left) {
+        if let Some(text) = text {
             *tier = Some(if text.is_empty() {
                 " ".to_owned()
             } else {
                 text
             });
-            p1_changed |= is_p1;
         }
     }
     if p1_changed && let Some(p1) = &row.p1 {
@@ -331,39 +333,42 @@ fn retire(
     row
 }
 
-/// The render rows of `segments` in their given order, oldest first, each with the tiers that
-/// retirement leaves.
-pub(crate) fn rows(
-    segments: &[StoredHistorySegment],
-) -> impl Iterator<Item = DecayRenderHistorySegment> + '_ {
-    segments
-        .iter()
-        .map(DecayRenderHistorySegment::from)
-        .zip(retirements(segments))
-        .map(|(row, retired)| retire(row, retired))
-}
-
-/// [`rows`] over owned segments, with `corrections`, aligned with them, passed through
-/// [`beside_open_lines`] before the segments move.
+/// The render rows of the stored `segments` in their given order, oldest first, each masked and
+/// with the tiers that retirement leaves. Each correction of `corrections`, aligned with them, is
+/// taken [`beside_open_lines`].
 pub(crate) fn owned_rows(
-    segments: Vec<StoredHistorySegment>,
-    corrections: &mut Vec<Vec<Correction>>,
+    mut segments: Vec<StoredHistorySegment>,
+    corrections: &mut [Vec<Correction>],
 ) -> impl Iterator<Item = DecayRenderHistorySegment> + use<> {
-    *corrections = beside_open_lines(&segments, std::mem::take(corrections));
-    let retired = retirements(&segments);
+    let left: Vec<LeftTiers> = (segments.iter())
+        .zip(retirements(&segments))
+        .map(|(segment, retired)| {
+            let Some(retired) = retired else {
+                return LeftTiers::default();
+            };
+            [&segment.p1, &segment.p2, &segment.p3, &segment.p4]
+                .map(|tier| retire_lines(tier.as_deref()?, &retired))
+        })
+        .collect();
+    segments.iter_mut().for_each(serve_history_segment);
+    for ((segment, left), corrections) in segments.iter().zip(&left).zip(corrections) {
+        beside_open_lines(segment, left, corrections);
+    }
     segments
         .into_iter()
         .map(DecayRenderHistorySegment::from)
-        .zip(retired)
-        .map(|(row, retired)| retire(row, retired))
+        .zip(left)
+        .map(|(row, left)| retire(row, left))
 }
 
-/// `beside_open_lines` clears the anchor of each correction, aligned with `segments`, whose
-/// anchor touches an open line of its row.
-pub(crate) fn beside_open_lines(
-    segments: &[StoredHistorySegment],
-    mut corrections: Vec<Vec<Correction>>,
-) -> Vec<Vec<Correction>> {
+/// Clears the anchor of each of a row's `corrections` that touches an open line of the row: of the
+/// masked `segment`, or of what retirement has `left` of it, where a removal can move the first
+/// occurrence of an anchor.
+fn beside_open_lines(
+    segment: &StoredHistorySegment,
+    left: &LeftTiers,
+    corrections: &mut [Correction],
+) {
     // Whether one of the lines that the first occurrence of `anchor` in the trimmed tier touches,
     // the occurrence a splice replaces, is an open status line.
     let in_open_line = |text: &str, anchor: &str| {
@@ -377,41 +382,24 @@ pub(crate) fn beside_open_lines(
                 .any(|line| status_line(line).is_some_and(|(status, _)| status.is_open()))
         })
     };
-    let mut retired: Option<Vec<Option<Retired>>> = None;
-    for (at, (segment, corrections)) in segments.iter().zip(&mut corrections).enumerate() {
-        let tiers = [&segment.p1, &segment.p2, &segment.p3, &segment.p4];
-        for correction in corrections {
-            let Some(anchor) = correction.anchor.as_deref() else {
-                continue;
-            };
-            let stored = tiers
-                .into_iter()
-                .flatten()
-                .any(|text| in_open_line(text, anchor));
-            let can_move = anchor.contains('\n') || anchor.trim() != anchor;
-            let beside = stored
-                || (can_move
-                    && retired.get_or_insert_with(|| retirements(segments))[at]
-                        .as_ref()
-                        .is_some_and(|retired| {
-                            tiers.into_iter().flatten().any(|text| {
-                                retire_lines(text, retired)
-                                    .is_some_and(|left| in_open_line(&left, anchor))
-                            })
-                        }));
-            if beside {
-                correction.anchor = None;
-            }
+    let tiers = [&segment.p1, &segment.p2, &segment.p3, &segment.p4];
+    for correction in corrections {
+        let Some(anchor) = correction.anchor.as_deref() else {
+            continue;
+        };
+        let mut texts = tiers.into_iter().chain(left).flatten();
+        if texts.any(|text| in_open_line(text, anchor)) {
+            correction.anchor = None;
         }
     }
-    corrections
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::decay_render::{
-        render_history_segment_at_tier, render_owned_rows, render_rows as render_borrowed_rows,
+        escape_xml_content, render_history_segment_at_tier, render_owned_rows,
+        render_rows as render_borrowed_rows,
     };
     use proptest::prelude::*;
 
@@ -437,6 +425,11 @@ mod tests {
             assert_eq!(at_tier(&borrowed), at_tier(&owned), "tier {tier}");
         }
         borrowed
+    }
+
+    /// The rows of `segments` with no correction.
+    fn rows(segments: &[StoredHistorySegment]) -> impl Iterator<Item = DecayRenderHistorySegment> {
+        owned_rows(segments.to_vec(), &mut [])
     }
 
     /// A claim for `key` anchored on `anchor`.
@@ -1192,6 +1185,63 @@ mod tests {
             render_history_segment_at_tier(&rendered[0], 1),
             "## 10-19 \u{b7} row 1\nThe tests use port 5432.\n[corrections: db.port = v @21]"
         );
+    }
+
+    /// Two texts that differ in a secret alone, and what both are shown as.
+    fn alike() -> ([String; 2], &'static str) {
+        let secret = crate::served_text::tests::secret();
+        let stored = ["", "8"].map(|end| format!("GPG_PASSPHRASE={secret}{end} set"));
+        (stored, "GPG_PASSPHRASE=<REDACTED:password> set")
+    }
+
+    #[test]
+    fn a_correction_whose_span_holds_a_mark_lists_on_the_footer() {
+        let ([one, two], shown) = alike();
+        let p1 = |[one, two]: [&str; 2]| {
+            format!("Staging runs with {one}.\nProduction runs with {two}.\nThe port is 5432.")
+        };
+        let claims = |[production, port]: [Option<&str>; 2]| {
+            vec![claim("db.production", production), claim("db.port", port)]
+        };
+        let port = "[corrected @1: db.port = v]";
+        // Stored with the secrets, and with the marks of a build that knew them.
+        for (texts, anchor) in [([&*one, &*two], &*two), ([shown, shown], shown)] {
+            let first = same(1, &p1(texts), claims([Some(anchor), Some("5432")]));
+            let rendered = render_rows(&[first, same(2, "Both moved.", claims([None; 2]))], false);
+            assert_eq!(
+                render_history_segment_at_tier(&rendered[0], 1),
+                format!(
+                    "## 10-19 \u{b7} row 1\n{}\n[corrections: db.production = v @1]",
+                    escape_xml_content(&p1([shown, shown])).replace("5432", port)
+                )
+            );
+        }
+    }
+
+    #[test]
+    fn a_waiting_line_is_settled_by_the_key_that_it_was_stored_with() {
+        let ([one, two], shown) = alike();
+        let waiting = |key: &str| format!("Waiting on user ({key}): Which one?");
+        let decided = |key: &str| format!("Decided ({key}): The old one.");
+        let text = [waiting(&one), waiting(&two), decided(&two)].join("\n");
+        let left = [waiting(shown), decided(shown)].join("\n");
+        assert_eq!(p1s(&[same(1, &text, vec![])]), std::slice::from_ref(&left));
+        // A mark in the stored key does not tell which item it names.
+        assert_eq!(p1s(&[same(1, &left, vec![])]), [left]);
+    }
+
+    /// The secret in the anchor changes nothing of what the anchor says.
+    #[test]
+    fn a_lift_whose_words_hold_a_secret_retires_its_constraint() {
+        let ([one, _], shown) = alike();
+        let lifted = |what: &str| format!("{LIFTED} It runs with {what}.");
+        let words = lifted(&one);
+        let lifting = claim("policy.measurement-fixes", Some(&words));
+        let segments = [
+            same(1, &format!("{CONSTRAINT}\nThe run began."), vec![]),
+            same(2, &words, vec![lifting]),
+        ];
+        assert_eq!(p1s(&segments), ["The run began.".to_owned(), lifted(shown)]);
     }
 
     #[test]

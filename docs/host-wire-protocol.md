@@ -973,12 +973,42 @@ A checkpoint is:
 {"method":"memory.capture","session_id":"session-1","project_root":"/workspace/project","messages":[{"id":"native-message-1","role":"user","text":"Project conversation text."}]}
 ```
 
-`messages` contains 1 to 32 entries with exactly `id`, `role`, and `text`.
+`messages` contains 1 to 32 entries with exactly `id`, `role`, and `text`, and
+optional `lead` and `tail`.
 IDs are distinct, nonempty, at most 256 UTF-8 bytes, and contain no control
 characters. Role is `user` or `assistant`. Text is nonblank and its aggregate
 size is at most 65,536 bytes. Clients split larger native text on UTF-8
-boundaries. Reasoning, tool output, and synthetic summaries are excluded.
-A `pi` transform also checkpoints the text of its window. Pi gives the wire
+boundaries. The id of such a part is the SHA-256 digest of the native message id in
+lower-case hex, `:`, and the part's byte offset in the message; it tells the daemon
+that the text is a part, and a part that comes under another id is read as a whole
+message.
+
+`lead` and `tail` are the text of the same message directly before and directly
+behind the entry's `text`: strings of at most 65,536 bytes each, and of 131,072 bytes
+together in one request. An entry that has one of them not empty and no such id is
+refused with `invalid_params`, and the request with it. A client that splits a message
+gives each part as much of both as the message holds and the bound allows, and splits
+its requests by bytes, since the body limit of 1 MiB covers them. The daemon scans the
+three together for credentials, stores the redacted `text`, and keeps nothing of the
+other two. A credential that a cut runs through leaves its placeholder in the part on
+each side of the cut and none of its bytes in either, with two limits. One that runs on
+for more than 65,536 bytes behind the header or the name that shows it is not seen in
+the parts past that. One that stands in an unbroken row of candidates, which begins
+ahead of `lead`, can be missed where a scan of the whole message finds it. A `tail`
+of 65,533 bytes or more can end inside the message, so a named value in quotes that is
+still open there counts as one that goes on to its end.
+
+A candidate of more than 32,768 bytes is not judged: each part that it reaches is
+withheld whole. It ends where its value ends, and a word or a quoted section, which is
+not read to its end, with its line at the latest.
+
+A part that comes without `lead` and `tail` is scanned alone, and a credential across its cut can
+then be stored in pieces. A daemon that does not know the members refuses the whole
+checkpoint with `invalid_params` and stores none of it.
+
+Reasoning, tool output, and synthetic summaries are excluded.
+A `pi` transform also checkpoints the text of its window, and the daemon splits
+and scans a long message of it by the same rule. Pi gives the wire
 role `user` to bash executions, extension messages, and branch and compaction
 summaries, and it stores the body of a prompt template or a skill as the
 user's message; a window message is a source only when its wire role and its
@@ -1046,7 +1076,7 @@ refused at its submit. The line of a subtask command, above, asks for no name, s
 an agent submits no command; it waits only for what was typed ahead of it.
 
 `accepted` with `jobs` acknowledges source text that is queued, redacted and durable, or was before, not
-a saved memory. Exact replay is idempotent, also for a source that the build before queued and redacted less of: the answer then names that build's job, whose text stays as it was queued. `disabled` writes nothing. An `accepted` whose `jobs` is empty answers a request of a deleted session, also when the request reached the daemon before the deletion ended: nothing is stored, and nothing is to be offered again. The daemon keeps the ids of the last 4,096 deleted sessions and forgets them when it stops, so a session that comes back under its old id, as by an import, is captured again after the daemon restarts or behind 4,096 later deletions. The id is added once the memory store's delete of the session has committed, and `ok` waits for one step more, the truncation of the memory store's write-ahead log. A deletion that fails ahead of that delete, or in it, adds no id and takes none out, and the session is captured, or is not, as it was before the call; one that fails in that delete has already retired the session's sources in the Kernel. A deletion that fails behind that delete has retired those sources and has added the id: a `memory.capture` request of the session stores nothing, as behind a deletion that answered `ok`. `store_write_failed` answers a delete that failed and also a truncation that failed, as behind another connection's open read of the store's file, and `store_unavailable` answers a store that is not open and also a deletion whose work did not report back, so neither answer says whether the id was added; of the handler's errors these two alone can stand behind the delete, and a call that was cancelled or that ends with no answer says nothing of the id either. A caller that holds one of the two takes the session as one that may be captured no longer; a later `session.delete` of the session that passes the delete runs the truncation again, and one that answers `ok` has added the id. `memory.capture` alone asks for these ids; what a transform stores of a session does not.
+a saved memory. Exact replay is idempotent, also for a source that a build of scanner version 11 queued and redacted less of, and for one that a later build queued whose rules redact the same of it as this build's: the answer then names that build's job, whose text stays as it was queued. Any other source of an earlier build, such as one that names a passphrase which that build left in it, can be queued for extraction once more behind the update. `disabled` writes nothing. An `accepted` whose `jobs` is empty answers a request of a deleted session, also when the request reached the daemon before the deletion ended: nothing is stored, and nothing is to be offered again. The daemon keeps the ids of the last 4,096 deleted sessions and forgets them when it stops, so a session that comes back under its old id, as by an import, is captured again after the daemon restarts or behind 4,096 later deletions. The id is added once the memory store's delete of the session has committed, and `ok` waits for one step more, the truncation of the memory store's write-ahead log. A deletion that fails ahead of that delete, or in it, adds no id and takes none out, and the session is captured, or is not, as it was before the call; one that fails in that delete has already retired the session's sources in the Kernel. A deletion that fails behind that delete has retired those sources and has added the id: a `memory.capture` request of the session stores nothing, as behind a deletion that answered `ok`. `store_write_failed` answers a delete that failed and also a truncation that failed, as behind another connection's open read of the store's file, and `store_unavailable` answers a store that is not open and also a deletion whose work did not report back, so neither answer says whether the id was added; of the handler's errors these two alone can stand behind the delete, and a call that was cancelled or that ends with no answer says nothing of the id either. A caller that holds one of the two takes the session as one that may be captured no longer; a later `session.delete` of the session that passes the delete runs the truncation again, and one that answers `ok` has added the id. `memory.capture` alone asks for these ids; what a transform stores of a session does not.
 `queue_full`, `project_mismatch`, and `store_failed` include `accepted`, the
 identities queued before refusal; on `store_failed` an empty `accepted` does not
 prove that nothing was queued. A conversation previously captured under a
@@ -3980,10 +4010,20 @@ object whose member `source` is the string `memory_capture`, what was said in
 it, which is its members `lead` and `quote`, each where it decodes as a string,
 joined by ` […] ` where both do, as `said` in
 `crates/portable-gateway/src/find.rs` reads them. A page, plain or matching,
-masks in a decision's two texts what the secret scanner of the running build
-finds: an earlier build stored what its own scanner did not know. The page of
-history segments of `session.status`, `mirror.pull`, `note.evaluation.next` and
-the notes that `eidnara_note` reads give stored text without that scan. The term
+masks in a decision's kind and its two texts what the secret scanner of the
+running build finds, each by itself: an earlier build stored what its own
+scanner did not know. So do the page
+of history segments of `session.status`, the row snapshots of `mirror.pull`,
+whose `content_hash` stays that of the stored row, the content and the condition
+of the note that `note.evaluation.next` hands out, and the notes that
+`eidnara_note` reads; a text whose scan fails is one placeholder there. A hash
+agrees with the texts beside it. In a row of `mirror.pull` where a note's
+`surface_condition`, `compiled_check`, `manifest_json` or `check_cron` is masked,
+the last three and the `check_hash` that was made from all four are null. The
+`check_hash` in a claim of `note.evaluation.next` is that of the condition as it
+is handed out, and `note.evaluation.complete` judges the hash of a new check by
+the same text. An `update` of `eidnara_note` compares a text with the one that a
+read shows: an equal one changes nothing, and any other is an edit. The term
 test reads the texts as the page serves them, so a term that stands inside such a
 secret alone is no match, and a word that a placeholder alone brings is one. The
 rows are the same JSON

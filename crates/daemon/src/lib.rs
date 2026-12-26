@@ -101,6 +101,7 @@ pub mod search_seed;
 pub mod search_writer;
 pub mod selection;
 pub mod served_json;
+pub(crate) mod served_text;
 pub mod session_resolver;
 pub(crate) mod source_capture;
 mod staged_body;
@@ -2642,7 +2643,8 @@ const SCOPE_LIST_SLOTS: u64 = 1_024;
 /// The named-file memo holds each session's recorded path digests, each write slot holds one pass's paths, and the history reader's kept answers, queue and at most four workers, each with a copy of one root's answers and an estimate of its read's Git heap, count in it too (`named_files::RETAINED_BYTES_BOUND`); that estimate bounds no repository whose content needs more, since gix limits each object and nothing in aggregate, as the wire text states.
 /// The block-order judging holds the mark ids it asked about and the project digests of its runs, and each of its two runs reserves a capture worker's bytes, which count the payloads of the read of the project's memories and the texts of the model call; the registry and decision fields of the rows that read returns and the project's serving-order list are outside the reservation, as they are for a capture worker (`block_order::RETAINED_BYTES_BOUND`).
 /// The duplicate tool-call report table holds one session id and its last reported count for each tracked session (`transform::DUPLICATE_TOOL_USE_REPORT_RETAINED_BYTES_BOUND`).
-/// `kernel.read` remembers what a scan for secrets found in each decision: the hash of one that is clean, and the masked texts of any other (`kernel_routes::read::SCANNED_RETAINED_BYTES_BOUND`).
+/// What gives stored text out keeps the hash of each text that a scan for secrets found nothing in (`served_text::RETAINED_BYTES_BOUND`).
+/// `kernel.read` keeps the masked texts of each decision that a scan found one in (`kernel_routes::read::SCANNED_RETAINED_BYTES_BOUND`).
 /// Each started after-pass job holds its pass's identity strings after the response released its charges (`use_outcome_writer::AFTER_PASS_RETAINED_BYTES_BOUND`).
 /// Each of the host's routes holds one slot of the lists of scopes its kernel reads work by (`SCOPE_LIST_SLOTS` of `kernel::ScopeListSlot::RETAINED_BYTES_BOUND`).
 /// Each in-flight use-outcome serve write holds the served set it records after the pass's response released its charges; `use_outcome_writer::RETAINED_SERVED_SET_BYTES_BOUND` covers every write slot at the id bytes a block the Memory Store commit admits can hold, which a numbered block's trim holds its served ids to as well.
@@ -2672,6 +2674,7 @@ pub const DECLARED_RETAINED_RESIDENT_BYTES: u64 = TRANSFORM_SERVE_CACHE_COMBINED
     + kernel_routes::eligibility::CACHE_BUDGET_BYTES
     + kernel_routes::chain_memo::RETAINED_BYTES_BOUND
     + kernel_routes::read::SCANNED_RETAINED_BYTES_BOUND
+    + served_text::RETAINED_BYTES_BOUND
     + SCOPE_LIST_SLOTS * kernel::ScopeListSlot::RETAINED_BYTES_BOUND
     + named_files::RETAINED_BYTES_BOUND
     + memory_reviewer::worker::RETAINED_CREDENTIAL_BYTES
@@ -7987,24 +7990,7 @@ impl HandlerCore {
             let history_segments = page
                 .history_segments
                 .into_iter()
-                .map(|history_segment| {
-                    json!({
-                        "sequence": history_segment.sequence,
-                        "start_message": history_segment.start_message,
-                        "end_message": history_segment.end_message,
-                        "start_message_id": history_segment.start_message_id,
-                        "end_message_id": history_segment.end_message_id,
-                        "title": history_segment.title,
-                        "content": history_segment.content,
-                        "p1": history_segment.p1,
-                        "p2": history_segment.p2,
-                        "p3": history_segment.p3,
-                        "p4": history_segment.p4,
-                        "importance": history_segment.importance,
-                        "episode_type": history_segment.episode_type,
-                        "created_at": history_segment.created_at,
-                    })
-                })
+                .map(history_segment_row)
                 .collect::<Vec<_>>();
             let body = response
                 .as_object_mut()
@@ -8157,10 +8143,12 @@ impl HandlerCore {
         respond(payload)
     }
 
-    fn replayed_wrapup_response(row: memory_store::WrapupCommandRow) -> PreparedOutcome {
+    fn replayed_wrapup_response(mut row: memory_store::WrapupCommandRow) -> PreparedOutcome {
         if row.disposition == "failed"
-            && let Some((reason, summary, detail)) = terminal_wrapup_failure_fields(&row.summary)
+            && let Some((reason, mut summary, mut detail)) =
+                terminal_wrapup_failure_fields(&row.summary)
         {
+            served_text::serve([&mut summary, &mut detail]);
             return respond(json!({
                 "ok": false,
                 "disposition": "failed",
@@ -8171,6 +8159,7 @@ impl HandlerCore {
                 "replayed": true,
             }));
         }
+        served_text::serve([&mut row.summary]);
         respond(json!({
             "ok": row.disposition != "failed",
             "disposition": row.disposition,
@@ -9000,7 +8989,12 @@ impl HandlerCore {
         }
         let page = store.pull_changefeed(domain, cursor, limit);
         match page {
-            Ok(page) => respond(json!({ "ok": true, "page": page })),
+            Ok(mut page) => {
+                for row in &mut page.rows {
+                    serve_feed_snapshot(&mut row.full_row_snapshot);
+                }
+                respond(json!({ "ok": true, "page": page }))
+            }
             Err(error) => PreparedOutcome::Error {
                 code: "mirror_pull_failed".to_string(),
                 message: error.to_string(),
@@ -13169,7 +13163,9 @@ impl HandlerCore {
             conversation_key,
             query,
             limit,
-        ) {
+        )
+        .await
+        {
             Ok(results) => {
                 let rendered = results
                     .into_iter()
@@ -14075,25 +14071,24 @@ impl HandlerCore {
                         "Error: Note #{note_id} not found in your session/project or has no compatible fields to update."
                     ));
                 };
+                // The agent read the note as `served_text` gives it out. A text that is
+                // equal to what it was shown is no edit and reaches the store in no form.
+                // Any other text is one, also the stored text itself, so the answer does
+                // not tell whether a guess at a masked secret is right.
+                let is_edit = |text: &str, stored: Option<&str>| {
+                    stored.is_none_or(|stored| text != served_text::served(stored).trim())
+                };
+                let content = content.filter(|text| is_edit(text, Some(&current.content)));
+                let condition =
+                    condition.filter(|text| is_edit(text, current.surface_condition.as_deref()));
                 // Only an update that introduces or CHANGES the condition needs a
                 // live evaluator, because that new condition must be compiled
                 // before it can ever surface. A content-only edit on an
                 // already-conditioned note resets the compiled artifact, which the
                 // evaluator recompiles once it is available again; refusing it here
                 // would make every conditioned note uneditable for as long as the
-                // evaluator is down. The trimmed comparison mirrors the store's
-                // own change predicate, so a whitespace-only re-supply is not
-                // refused for an update the store would treat as a no-op.
-                let current_condition = current
-                    .surface_condition
-                    .as_deref()
-                    .map(str::trim)
-                    .filter(|value| !value.is_empty());
-                let condition_changed = condition.is_some_and(|value| {
-                    let next_condition = Some(value.trim()).filter(|value| !value.is_empty());
-                    next_condition != current_condition
-                });
-                if condition_changed && !self.has_live_note_evaluator(project, now) {
+                // evaluator is down.
+                if condition.is_some() && !self.has_live_note_evaluator(project, now) {
                     return refuse_conditioned_note_without_evaluator(
                         &store,
                         session,
@@ -14125,8 +14120,13 @@ impl HandlerCore {
                                 )
                                 ?
                             {
+                                // An update of the condition alone leaves the content as it was stored.
                                 NoteCasOutcome::Applied(note) => facade_text_response(
-                                    format!("Updated note #{}: {}", note.id, note.content),
+                                    format!(
+                                        "Updated note #{}: {}",
+                                        note.id,
+                                        served_text::served(&note.content)
+                                    ),
                                     false,
                                 ),
                                 NoteCasOutcome::Conflict { .. } => Ok(facade_text_response(
@@ -15321,7 +15321,10 @@ impl HandlerCore {
                 "memory.capture.submit" => {
                     self.handle_native_capture_submit(channel, &request).await
                 }
-                "memory.capture" => self.handle_memory_capture(channel, &request).await,
+                "memory.capture" => {
+                    self.handle_memory_capture_on(channel, &request, entry.meter.reserve())
+                        .await
+                }
                 memory_reviewer::classifier_wire::NEXT => {
                     self.handle_review_classify_next(channel, &request)
                 }
@@ -17643,6 +17646,110 @@ fn note_evaluation_response_value(response: Option<String>) -> Value {
     }
 }
 
+/// A stored history segment as `session.status` gives it.
+fn history_segment_row(mut history_segment: StoredHistorySegment) -> Value {
+    serve_history_segment(&mut history_segment);
+    json!({
+        "sequence": history_segment.sequence,
+        "start_message": history_segment.start_message,
+        "end_message": history_segment.end_message,
+        "start_message_id": history_segment.start_message_id,
+        "end_message_id": history_segment.end_message_id,
+        "title": history_segment.title,
+        "content": history_segment.content,
+        "p1": history_segment.p1,
+        "p2": history_segment.p2,
+        "p3": history_segment.p3,
+        "p4": history_segment.p4,
+        "importance": history_segment.importance,
+        "episode_type": history_segment.episode_type,
+        "created_at": history_segment.created_at,
+    })
+}
+
+/// Puts the texts of `segment` as this build gives them out in the place of the stored ones. What tells an archive
+/// from a summary reads the stored type, so it is asked ahead of this.
+pub(crate) fn serve_history_segment(segment: &mut StoredHistorySegment) {
+    let present = [
+        &mut segment.start_date,
+        &mut segment.end_date,
+        &mut segment.p1,
+        &mut segment.p2,
+        &mut segment.p3,
+        &mut segment.p4,
+        &mut segment.episode_type,
+    ];
+    served_text::serve(
+        [&mut segment.title, &mut segment.content]
+            .into_iter()
+            .chain(present.into_iter().flatten()),
+    );
+}
+
+/// Puts the texts of a row of `mirror.pull` as this build gives them out in the place of the stored ones. The
+/// `check_hash` of a note was made from its stored condition, check, manifest and time plan. Where one of these is
+/// masked, no reader could verify the hash, so it is null, and with it the check, the manifest and the time plan.
+fn serve_feed_snapshot(row: &mut Value) {
+    let is_masked = |name: &str| {
+        let text = row[name].as_str();
+        text.is_some_and(|text| matches!(served_text::served(text), std::borrow::Cow::Owned(_)))
+    };
+    let has_masked_input = [
+        "surface_condition",
+        "compiled_check",
+        "manifest_json",
+        "check_cron",
+    ]
+    .into_iter()
+    .any(is_masked);
+    served_text::serve_json(row);
+    if has_masked_input {
+        for name in [
+            "compiled_check",
+            "manifest_json",
+            "check_cron",
+            "check_hash",
+        ] {
+            row[name] = Value::Null;
+        }
+    }
+}
+
+/// The condition of `note` as a claim hands it out. The evaluator hashes what it was given, so the completion is judged
+/// by this text and not by the stored one.
+fn claimed_condition(note: &StoredNote) -> Option<std::borrow::Cow<'_, str>> {
+    note.surface_condition.as_deref().map(served_text::served)
+}
+
+/// The note that an evaluator claims. `compiled_check` and `manifest_json` stay as they are stored, since the evaluator
+/// wrote them. `check_hash` holds for them and for the condition beside it: where that is masked, it is made anew.
+fn note_snapshot(note: &StoredNote) -> Value {
+    let condition = claimed_condition(note);
+    let check_hash = match (&condition, &note.compiled_check, &note.check_hash) {
+        (Some(std::borrow::Cow::Owned(condition)), Some(check), Some(_)) => {
+            Some(memory_store::note_check_digest(
+                Some(condition),
+                check,
+                note.manifest_json.as_deref(),
+                note.check_cron.as_deref(),
+            ))
+        }
+        (_, _, stored) => stored.clone(),
+    };
+    json!({
+        "content": served_text::served(&note.content),
+        "surface_condition": condition,
+        "compiled_check": note.compiled_check,
+        "manifest_json": note.manifest_json,
+        "check_hash": check_hash,
+        "check_cron": note.check_cron,
+        "check_status": note.check_status,
+        "check_failure_count": note.check_failure_count,
+        "check_network_failure_count": note.check_network_failure_count,
+        "check_false_since_at": note.check_false_since_at,
+    })
+}
+
 fn note_evaluation_acquire_response(outcome: NoteEvalAcquireOutcome) -> PreparedOutcome {
     match outcome {
         NoteEvalAcquireOutcome::Claim {
@@ -17661,18 +17768,7 @@ fn note_evaluation_acquire_response(outcome: NoteEvalAcquireOutcome) -> Prepared
             "protocol_epoch": claim.protocol_epoch,
             "authority_generation": claim.authority_generation,
             "replayed": replayed,
-            "snapshot": {
-                "content": note.content,
-                "surface_condition": note.surface_condition,
-                "compiled_check": note.compiled_check,
-                "manifest_json": note.manifest_json,
-                "check_hash": note.check_hash,
-                "check_cron": note.check_cron,
-                "check_status": note.check_status,
-                "check_failure_count": note.check_failure_count,
-                "check_network_failure_count": note.check_network_failure_count,
-                "check_false_since_at": note.check_false_since_at,
-            },
+            "snapshot": note_snapshot(&note),
         })),
         NoteEvalAcquireOutcome::NoWork {
             replayed,
@@ -17858,7 +17954,7 @@ fn apply_note_evaluation_outcome(
         _ => None,
     };
     if let Some(artifact) = compiled_artifact {
-        let expected = conditional_note_check_digest(note.surface_condition.as_deref(), artifact);
+        let expected = conditional_note_check_digest(claimed_condition(note).as_deref(), artifact);
         if expected != artifact.check_hash {
             return Err("check_hash does not match the canonical artifact digest".to_string());
         }
@@ -18639,6 +18735,7 @@ fn render_notes(
         return "## Notes\n\nNo session notes or conditional notes.".to_string();
     }
     let format_note = |note: &StoredNote| {
+        let content = served_text::served(&note.content);
         let status_suffix = if note.status == "active" {
             String::new()
         } else {
@@ -18659,11 +18756,12 @@ fn render_notes(
                     .as_deref()
                     .unwrap_or("No condition recorded")
             };
+            let condition = served_text::served(condition);
             format!(
                 "- **#{}**{}: {}{}\n  {}: {}",
                 note.id,
                 status_suffix,
-                note.content,
+                content,
                 anchor,
                 if note.status == "ready" {
                     "Condition met"
@@ -18673,10 +18771,7 @@ fn render_notes(
                 condition
             )
         } else {
-            format!(
-                "- **#{}**{}: {}{}",
-                note.id, status_suffix, note.content, anchor
-            )
+            format!("- **#{}**{}: {}{}", note.id, status_suffix, content, anchor)
         }
     };
     let footer = |total: usize, shown: usize| {
@@ -18868,14 +18963,20 @@ fn facade_command_outcome(
             PreparedOutcome::Response(PreparedOutput::cached_bytes(bytes))
         }
         Ok(FacadeMutationOutcome::Duplicate(bytes)) => {
-            let Ok(mut envelope) = serde_json::from_slice::<Value>(&bytes) else {
-                return PreparedOutcome::Response(PreparedOutput::cached_bytes(bytes));
+            // The ledger holds the answer as the build that gave it stored it, with the note's text in it.
+            let mut answer = match serde_json::from_slice(&bytes) {
+                Ok(answer @ Value::Object(_)) => answer,
+                _ => json!({
+                    "content": [{
+                        "type": "text",
+                        "text": "Error: this command was run before, and the answer stored for it cannot be read. Read the notes to see what it did.",
+                    }],
+                    "isError": true,
+                }),
             };
-            if let Some(object) = envelope.as_object_mut() {
-                object.insert("replayed".to_string(), Value::Bool(true));
-                return respond(envelope);
-            }
-            PreparedOutcome::Response(PreparedOutput::cached_bytes(bytes))
+            served_text::serve_json(&mut answer);
+            answer["replayed"] = json!(true);
+            respond(answer)
         }
         Err(error) if store_error_is_authority_draining(&error) => authority_draining_error(domain),
         Err(error) => tool_error_result(format!("Error: {error}")),
@@ -27524,6 +27625,212 @@ mod tests {
         }
     }
 
+    /// The queued texts of the project's Pi sources, in the order they were queued.
+    fn queued_texts(store: &MemoryStore, project_key: &str) -> Vec<String> {
+        store
+            .pending_memory_captures(project_key, "pi", now_ms())
+            .unwrap()
+            .into_iter()
+            .map(|job| job.text)
+            .collect()
+    }
+
+    /// A message of more than one fragment, with an npm token at the first cut.
+    fn text_with_a_token_at_the_first_cut() -> (String, &'static str) {
+        let line = "A line of a log.\n";
+        let before = format!("{}The deploy token is ", line.repeat(962));
+        assert!((16 * 1024 - 36..16 * 1024).contains(&before.len()));
+        // The last six characters are the checksum of the 30 before them.
+        let token = ["npm_", "A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5", "0Zb5Hm"].concat();
+        (
+            format!("{before}{token}, please rotate it."),
+            "<NPM_TOKEN_REDACTED>",
+        )
+    }
+
+    /// The transform's checkpoint cuts an answer into fragments itself: a token the
+    /// cut runs through is stored in neither.
+    #[tokio::test]
+    async fn a_transform_checkpoint_stores_no_part_of_a_token_its_cut_runs_through() {
+        let state = Arc::new(ProducerState::default());
+        let (handler, store, _dir, project) =
+            handler_with_store(Arc::clone(&state), default_test_config());
+        let pi = capture_binding(&project, "pi");
+        let (text, marker) = text_with_a_token_at_the_first_cut();
+        let messages = [capture_ingress("m1", "assistant", &text, 1)];
+        let request = capture_transform_request(&messages);
+        assert_eq!(
+            handler
+                .checkpoint_transform_sources(Arc::clone(&store), &pi, &request, 1)
+                .await,
+            2
+        );
+        let queued = queued_texts(&store, &capture_key(&project));
+        let [first, second] = queued.as_slice() else {
+            panic!("two fragments: {}", queued.len());
+        };
+        assert!(first.ends_with(&format!("The deploy token is {marker}")));
+        assert_eq!(*second, format!("{marker}, please rotate it."));
+    }
+
+    /// What is stored of a fragment depends on the text beside it. An edit of the first fragment
+    /// that leaves the second as it is changes what the second stores, and an edit of the second
+    /// does the same to the first; each is offered again. An answer that did not change is not.
+    #[tokio::test]
+    async fn a_transform_checkpoint_offers_a_fragment_again_when_the_text_beside_it_changed() {
+        let state = Arc::new(ProducerState::default());
+        let (handler, store, _dir, project) =
+            handler_with_store(Arc::clone(&state), default_test_config());
+        let pi = capture_binding(&project, "pi");
+        let (text, marker) = text_with_a_token_at_the_first_cut();
+        let (left, right) = text.split_at(16 * 1024);
+        let (ahead, behind) = (left.replace("npm_", "npx_"), right.replacen('d', "e", 1));
+        for (first, second, offered) in [
+            (ahead.as_str(), right, 2),
+            (left, right, 2),
+            (left, behind.as_str(), 2),
+            (left, behind.as_str(), 0),
+        ] {
+            let messages = [capture_ingress(
+                "m1",
+                "assistant",
+                &[first, second].concat(),
+                1,
+            )];
+            let request = capture_transform_request(&messages);
+            assert_eq!(
+                handler
+                    .checkpoint_transform_sources(Arc::clone(&store), &pi, &request, 1)
+                    .await,
+                offered
+            );
+        }
+        let queued = queued_texts(&store, &capture_key(&project));
+        let masked = left.replace(&left[left.find("npm_").unwrap()..], marker);
+        let rest = format!("{marker}, please rotate it.");
+        assert_eq!(
+            queued,
+            [
+                ahead.as_str(),
+                right,
+                masked.as_str(),
+                rest.as_str(),
+                left,
+                behind.as_str(),
+            ]
+        );
+    }
+
+    /// A client's fragment is scanned with the `lead` and `tail` that come with it,
+    /// and neither is stored or handed to the extraction. An entry that has one of them and not
+    /// the id of a fragment would be read as a whole message later, so its request is refused.
+    #[tokio::test]
+    async fn a_captured_fragment_is_scanned_with_the_text_beside_it() {
+        let state = Arc::new(ProducerState::default());
+        let (handler, store, _dir, project) =
+            handler_with_store(Arc::clone(&state), default_test_config());
+        handler.bind_route(test_route(7), capture_binding(&project, "pi"));
+        let (text, marker) = text_with_a_token_at_the_first_cut();
+        let (left, right) = text.split_at(16 * 1024);
+        let fragment = |offset: usize| format!("{}:{offset}", "5e".repeat(32));
+        let capture = |messages: Value| {
+            let request = json!({"method":"memory.capture","session_id":"ses","messages":messages});
+            let handler = &handler;
+            async move { handler.handle_memory_capture(test_route(7), &request).await }
+        };
+        let whole = json!({"id":"native-1","role":"user","text":"Use port 4321."});
+        let part = |id: &str, member: &str, value: Value| {
+            let mut entry = json!({"id":id,"role":"user","text":left});
+            entry[member] = value;
+            entry
+        };
+        // Each side is within its bound, and so are the leads of the two together.
+        let two: Vec<Value> = (0..2)
+            .map(|at| {
+                let mut entry = part(&fragment(at), "lead", json!("x".repeat(40_000)));
+                entry["tail"] = json!("x".repeat(40_000));
+                entry
+            })
+            .collect();
+        for refused in [
+            json!([part(&fragment(0), "lead", json!(1))]),
+            json!([part(&fragment(0), "tail", json!(null))]),
+            json!([part(&fragment(0), "lead", json!("x".repeat(65_537)))]),
+            json!([part(&fragment(0), "tail", json!("x".repeat(65_537)))]),
+            json!(two),
+            json!([whole, part("native-2", "lead", json!("Never "))]),
+            json!([whole, part("native-2", "tail", json!("\n"))]),
+        ] {
+            let bytes = refused.to_string().len();
+            assert!(
+                matches!(capture(refused).await, PreparedOutcome::Error { .. }),
+                "{bytes}"
+            );
+        }
+        assert!(queued_texts(&store, &capture_key(&project)).is_empty());
+        let accepted = capture(json!([
+            part(&fragment(0), "tail", json!(right)),
+            {"id":fragment(16_384),"role":"user","text":right,"lead":left},
+            whole,
+            {"id":fragment(32_768),"role":"user","text":"An older plugin's part.","lead":""},
+        ]))
+        .await;
+        assert_eq!(tool_body(accepted)["state"], "accepted");
+        let queued = queued_texts(&store, &capture_key(&project));
+        let [first, second, third, fourth] = queued.as_slice() else {
+            panic!("four sources: {}", queued.len());
+        };
+        assert!(first.ends_with(&format!("The deploy token is {marker}")));
+        assert_eq!(*second, format!("{marker}, please rotate it."));
+        assert_eq!(third, "Use port 4321.");
+        assert_eq!(fourth, "An older plugin's part.");
+    }
+
+    /// The copies that the store works on are charged before they are made, and stay charged while
+    /// that work waits for the gate, also behind the end of the request.
+    #[tokio::test]
+    async fn a_cancelled_capture_stays_charged_until_its_work_has_ended() {
+        let state = Arc::new(ProducerState::default());
+        let (handler, store, _dir, project) =
+            handler_with_store(Arc::clone(&state), default_test_config());
+        handler.bind_route(test_route(7), capture_binding(&project, "pi"));
+        let (text, _) = text_with_a_token_at_the_first_cut();
+        let (left, right) = text.split_at(16 * 1024);
+        let id = format!("{}:16384", "5e".repeat(32));
+        let message = json!({"id":id,"role":"user","text":right,"lead":left,"tail":left});
+        let request = json!({"method":"memory.capture","session_id":"ses","messages":[message]});
+        let room = 256 * 1024;
+        let pool = TestPool::with_capacity(room);
+        let copies = 2 * (right.len() + 2 * left.len());
+
+        // A pool without room for them refuses the request, which can come again.
+        let held = pool.hold(room - copies);
+        let refused = handler
+            .handle_memory_capture_on(test_route(7), &request, &pool)
+            .await;
+        assert!(matches!(refused, PreparedOutcome::Error { code, .. } if code == "queue_full"));
+        drop(held);
+
+        {
+            let _deletion = handler.capture_commit_gate.lock().unwrap();
+            let mut capture =
+                Box::pin(handler.handle_memory_capture_on(test_route(7), &request, &pool));
+            let mut context = std::task::Context::from_waker(std::task::Waker::noop());
+            assert!(capture.as_mut().poll(&mut context).is_pending());
+            drop(capture);
+            assert!(pool.try_reserve(room - copies).is_none());
+        }
+        let released = async {
+            while pool.try_reserve(room).is_none() {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+        };
+        tokio::time::timeout(Duration::from_secs(30), released)
+            .await
+            .expect("the charge ends with the work");
+        assert_eq!(queued_texts(&store, &capture_key(&project)).len(), 1);
+    }
+
     #[tokio::test]
     async fn a_checkpoint_the_scratch_pool_cannot_hold_is_deferred_not_copied() {
         struct Short;
@@ -27561,6 +27868,35 @@ mod tests {
             1,
             "the deferred fragment replays once the pool admits it"
         );
+    }
+
+    /// The text of an answer is charged by itself: a pool that holds its fragment's
+    /// headers and not the text defers the checkpoint, and nothing is copied.
+    #[tokio::test]
+    async fn a_checkpoint_charges_the_text_its_fragments_are_cut_from() {
+        struct Small;
+        impl metered_decode::ResidentReserve for Small {
+            fn try_reserve(&self, bytes: usize) -> Option<host_runtime::wire::ByteCharge> {
+                (bytes < 4 * 1024).then(host_runtime::wire::ByteCharge::none)
+            }
+            fn capacity(&self) -> usize {
+                4 * 1024
+            }
+        }
+        let state = Arc::new(ProducerState::default());
+        let (handler, store, _dir, project) =
+            handler_with_store(Arc::clone(&state), default_test_config());
+        let pi = capture_binding(&project, "pi");
+        for (text, admitted) in [
+            ("Use port 4321.".to_owned(), true),
+            ("x".repeat(20_000), false),
+        ] {
+            let messages = [capture_ingress("m1", "assistant", &text, 1)];
+            let request = capture_transform_request(&messages);
+            let checkpoint =
+                handler.capture_checkpoint(Arc::clone(&store), &pi, &request, 1, &Small);
+            assert_eq!(checkpoint.is_some(), admitted, "{} bytes", text.len());
+        }
     }
 
     #[tokio::test]
@@ -34068,6 +34404,88 @@ mod tests {
         assert_eq!(error_code(stale_heartbeat), "registration_unknown");
     }
 
+    /// The reader of a note is shown its texts as this build gives them out. Given back, they are no edit. Any other text
+    /// is one, also the stored text itself, so an answer tells nothing of a guess at the secret.
+    #[tokio::test(flavor = "current_thread")]
+    async fn an_update_is_compared_with_the_note_as_its_reader_was_shown_it() {
+        use served_text::tests::{older, secret};
+
+        let resolver = FakeSessionResolver::with(&[("ses", FakeResolve::Hit("ses".to_string()))]);
+        let (handler, store, _dir, project) = handler_with_store_and_resolver(
+            Arc::new(ProducerState::default()),
+            default_test_config(),
+            resolver,
+        );
+        let route_root = project.to_str().unwrap().to_string();
+        let identity = activate_notes_module_authority_via_finish_prepare(&store, &route_root);
+        let (content, condition) = (older("the note"), older("the condition"));
+        let read = |id: i64| store.get_note_by_id(&identity, "ses", id).unwrap().unwrap();
+        // A note as an older build stored it, with a check that was compiled from it.
+        let laid = || {
+            let id = insert_conditioned_note(&store, &identity, &route_root, "later", None).id;
+            store
+                .execute_tag_sql_for_test(&format!(
+                    "UPDATE notes SET content='{}', surface_condition='{}', compiled_check='check',
+                            check_hash='hash', check_status='compiled' WHERE id={id}",
+                    content.0, condition.0
+                ))
+                .unwrap();
+            read(id)
+        };
+        let update = |id: i64, members: Value| {
+            let mut args = json!({"action": "update", "note_id": id});
+            for (name, text) in members.as_object().unwrap() {
+                args[name] = text.clone();
+            }
+            call_facade(&handler, "eidnara_note", args)
+        };
+
+        let note = laid();
+        let answer = format!("Updated note #{}: {}", note.id, content.1);
+        for shown in [
+            json!({"content": content.1}),
+            json!({"surface_condition": condition.1}),
+            json!({"content": content.1, "surface_condition": format!(" {} ", condition.1)}),
+        ] {
+            let given = tool_body(update(note.id, shown.clone()).await);
+            assert_eq!(given["content"][0]["text"], json!(answer), "{shown}");
+            assert_eq!(given["isError"], json!(false), "{shown}");
+            assert_eq!(read(note.id), note, "{shown}");
+        }
+
+        let other = ["Qw7", "!mn4"].concat();
+        let guesses = |stored: &str| [stored.to_owned(), stored.replace(&secret(), &other)];
+        let mut refusals = Vec::new();
+        for guess in guesses(&condition.0) {
+            let refused = tool_text(update(note.id, json!({"surface_condition": guess})).await);
+            assert!(refused.contains("the note was not updated"), "{refused}");
+            assert_eq!(read(note.id), note);
+            refusals.push(refused);
+        }
+        assert_eq!(refusals[0], refusals[1], "no evaluator lives");
+
+        register_note_evaluator(&handler, 7, "eval-a", false).await;
+        for (name, stored) in [("content", &content.0), ("surface_condition", &condition.0)] {
+            let mut ends = Vec::new();
+            for guess in guesses(stored) {
+                let id = laid().id;
+                let mut members = json!({});
+                members[name] = json!(guess);
+                let text = tool_text(update(id, members).await);
+                assert!(!text.contains(&secret()), "{text}");
+                let note = read(id);
+                assert_eq!(note.compiled_check, None, "{name}: an edit");
+                ends.push((
+                    text.replace(&format!("#{id}:"), "#:"),
+                    note.content,
+                    note.surface_condition,
+                    note.status_version,
+                ));
+            }
+            assert_eq!(ends[0], ends[1], "{name}");
+        }
+    }
+
     #[tokio::test(flavor = "current_thread")]
     async fn conditioned_write_replays_recorded_response_without_live_evaluator() {
         let resolver = FakeSessionResolver::with(&[("ses", FakeResolve::Hit("ses".to_string()))]);
@@ -34338,6 +34756,130 @@ mod tests {
         .await;
         assert_eq!(no_work["result"], "no_work");
         assert_eq!(no_work["replayed"], json!(false));
+    }
+
+    /// An evaluator sees the condition as the claim hands it out, and hashes that. The hash of the stored condition, which
+    /// it was not shown, is refused as any other wrong one. A claim of a note that is compiled gives the hash for what
+    /// it hands out, whichever text the stored one was made from.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_check_is_judged_by_the_condition_that_the_claim_handed_out() {
+        let resolver = FakeSessionResolver::with(&[("ses", FakeResolve::Hit("ses".to_string()))]);
+        let (handler, store, _dir, project) = handler_with_store_and_resolver(
+            Arc::new(ProducerState::default()),
+            default_test_config(),
+            resolver,
+        );
+        let route_root = project.to_str().unwrap().to_string();
+        let identity = activate_notes_module_authority_via_finish_prepare(&store, &route_root);
+        let id = insert_conditioned_note(&store, &identity, &route_root, "later", None).id;
+        let (stored, shown) = served_text::tests::older("the condition");
+        store
+            .execute_tag_sql_for_test(&format!(
+                "UPDATE notes SET surface_condition='{stored}' WHERE id={id}"
+            ))
+            .unwrap();
+        let (generation, token) = register_note_evaluator(&handler, 7, "eval-a", false).await;
+        let artifact = CompiledCheckArtifact {
+            compiled_check: "return { met: true };".to_string(),
+            manifest_json: "{}".to_string(),
+            check_hash: String::new(),
+            check_cron: "0 * * * *".to_string(),
+        };
+        let hash = |condition: &str| conditional_note_check_digest(Some(condition), &artifact);
+        for (attempt, hashed, result) in [("1", &stored, "invalid"), ("2", &shown, "applied")] {
+            let next = note_evaluation_next_body(&token, generation, "eval-a", attempt);
+            let claim = call_dispatch_request(&handler, next).await;
+            assert_eq!(claim["snapshot"]["surface_condition"], json!(shown));
+            assert_eq!(claim["snapshot"]["check_hash"], Value::Null);
+            let completed = call_dispatch_request(
+                &handler,
+                json!({
+                    "method": "note.evaluation.complete",
+                    "token": token,
+                    "registration_generation": generation,
+                    "evaluator_instance": "eval-a",
+                    "evaluator_slot": 0,
+                    "claim_id": claim["claim_id"],
+                    "completion_id": attempt,
+                    "outcome": {
+                        "phase": "compile",
+                        "kind": "compiled_false",
+                        "artifact": {
+                            "compiled_check": artifact.compiled_check,
+                            "manifest_json": artifact.manifest_json,
+                            "check_hash": hash(hashed),
+                            "check_cron": artifact.check_cron,
+                        },
+                    },
+                }),
+            )
+            .await;
+            assert_eq!(completed["result"], result, "{completed}");
+        }
+
+        let mut note = store.get_note_by_id(&identity, "ses", id).unwrap().unwrap();
+        assert_eq!(note.surface_condition.as_ref(), Some(&stored));
+        assert_eq!(note.check_hash, Some(hash(&shown)));
+        for made_from in [&shown, &stored] {
+            note.check_hash = Some(hash(made_from));
+            assert_eq!(note_snapshot(&note)["check_hash"], json!(hash(&shown)));
+        }
+        note.check_hash = None;
+        assert_eq!(note_snapshot(&note)["check_hash"], Value::Null);
+        note.surface_condition = Some("a clean condition".to_string());
+        note.check_hash = Some("as stored".to_string());
+        assert_eq!(note_snapshot(&note)["check_hash"], json!("as stored"));
+    }
+
+    #[test]
+    fn a_note_in_the_feed_has_no_check_where_what_its_hash_was_made_from_is_masked() {
+        use served_text::tests::older;
+
+        let note = json!({
+            "id": 1,
+            "content": "a note",
+            "surface_condition": "a condition",
+            "compiled_check": "return 1",
+            "manifest_json": "{}",
+            "check_cron": "0 * * * *",
+            "check_hash": "hash",
+            "check_status": "compiled",
+        });
+        let given = |mut row: Value| {
+            serve_feed_snapshot(&mut row);
+            row
+        };
+        assert_eq!(given(note.clone()), note);
+        let with = |name: &str, text: String| {
+            let mut row = note.clone();
+            row[name] = json!(text);
+            row
+        };
+        let (stored, shown) = older("a text");
+        assert_eq!(
+            given(with("content", stored.clone())),
+            with("content", shown.clone()),
+            "no hash is made from the content"
+        );
+        for input in [
+            "surface_condition",
+            "compiled_check",
+            "manifest_json",
+            "check_cron",
+        ] {
+            let mut expected = with(input, shown.clone());
+            for name in [
+                "compiled_check",
+                "manifest_json",
+                "check_cron",
+                "check_hash",
+            ] {
+                expected[name] = Value::Null;
+            }
+            assert_eq!(given(with(input, stored.clone())), expected, "{input}");
+        }
+        let other = json!({"id": 1, "text": stored});
+        assert_eq!(given(other), json!({"id": 1, "text": shown}));
     }
 
     #[tokio::test(flavor = "current_thread")]
@@ -35127,8 +35669,11 @@ mod tests {
         assert!(resolver.calls().is_empty());
         assert_eq!(
             store
-                .search_notes_like(project_root, "opencode-session", "route identity")
+                .notes_for_test(project_root, "opencode-session")
                 .unwrap()
+                .into_iter()
+                .filter(|note| note.content.contains("route identity"))
+                .collect::<Vec<_>>()
                 .len(),
             1
         );
@@ -35988,8 +36533,11 @@ mod tests {
         assert!(resolver.calls().is_empty());
         assert!(
             !store
-                .search_notes_like(project.to_str().unwrap(), "ses-no-lineage", "bound session")
+                .notes_for_test(project.to_str().unwrap(), "ses-no-lineage")
                 .unwrap()
+                .into_iter()
+                .filter(|note| note.content.contains("bound session"))
+                .collect::<Vec<_>>()
                 .is_empty()
         );
     }
@@ -36022,8 +36570,11 @@ mod tests {
         );
         assert!(
             !store
-                .search_notes_like(project.to_str().unwrap(), "pi-ses", "pi session")
+                .notes_for_test(project.to_str().unwrap(), "pi-ses")
                 .unwrap()
+                .into_iter()
+                .filter(|note| note.content.contains("pi session"))
+                .collect::<Vec<_>>()
                 .is_empty()
         );
     }
@@ -36253,8 +36804,11 @@ mod tests {
         assert!(!tool_is_error(written));
         assert_eq!(
             store
-                .search_notes_like(&identity, "ses", "under authority")
+                .notes_for_test(&identity, "ses")
                 .unwrap()
+                .into_iter()
+                .filter(|note| note.content.contains("under authority"))
+                .collect::<Vec<_>>()
                 .len(),
             1,
             "eidnara_note stores session notes under the authority project"
@@ -36272,8 +36826,11 @@ mod tests {
         assert_eq!(deleted["ok"], json!(true));
         assert!(
             store
-                .search_notes_like(&identity, "ses", "under authority")
+                .notes_for_test(&identity, "ses")
                 .unwrap()
+                .into_iter()
+                .filter(|note| note.content.contains("under authority"))
+                .collect::<Vec<_>>()
                 .is_empty(),
             "session.delete must delete notes from the project they were written under"
         );
@@ -36681,8 +37238,11 @@ mod tests {
         assert_eq!(resolver.calls(), vec!["claude-instance-token"]);
         assert_eq!(
             store
-                .search_notes_like("/repo", "claude-conversation", "resolver semantics")
+                .notes_for_test("/repo", "claude-conversation")
                 .unwrap()
+                .into_iter()
+                .filter(|note| note.content.contains("resolver semantics"))
+                .collect::<Vec<_>>()
                 .len(),
             1
         );
@@ -36811,8 +37371,11 @@ mod tests {
         );
         assert!(
             store
-                .search_notes_like("/repo", "ses", "identity note lifecycle")
+                .notes_for_test("/repo", "ses")
                 .unwrap()
+                .into_iter()
+                .filter(|note| note.content.contains("identity note lifecycle"))
+                .collect::<Vec<_>>()
                 .is_empty()
         );
     }
@@ -36867,6 +37430,231 @@ mod tests {
         assert!(page.contains("ready note 4"));
         assert!(page.contains("ready note 0"));
         assert!(!page.contains("ready note 104"));
+    }
+
+    /// The store masks what it takes in, so each text here is written past it, as a build stored it whose scanner did
+    /// not know the name. Each road gives the words around the secret, and none the secret.
+    #[tokio::test(flavor = "current_thread")]
+    async fn what_an_older_build_stored_leaves_the_memory_store_masked() {
+        use served_text::tests::{older, secret};
+
+        let resolver =
+            FakeSessionResolver::with(&[("token", FakeResolve::Hit("session".to_string()))]);
+        let (handler, store, _dir, _project) = handler_with_store_and_resolver(
+            Arc::new(ProducerState::default()),
+            default_test_config(),
+            resolver,
+        );
+        handler.bind_route(test_route(7), binding("/repo", "token"));
+        store
+            .insert_note(NoteInput {
+                project_path: "/repo",
+                route_project_root: None,
+                session_id: "session",
+                content: "a note",
+                surface_condition: None,
+                anchor_block_id: None,
+                now_ms: 1,
+            })
+            .unwrap();
+        let conditional = store
+            .insert_project_note(NoteWriteInput {
+                project_path: "/repo",
+                route_project_root: None,
+                session_id: Some("session"),
+                content: "a conditional note",
+                surface_condition: Some("condition"),
+                anchor_block_id: None,
+                anchor_ordinal: None,
+                compiled_provider: None,
+                compiled_config: None,
+                compiled_at: None,
+                compile_status: None,
+                now_ms: 2,
+            })
+            .unwrap();
+        store
+            .write_note_evaluation(NoteEvaluationInput {
+                project_path: "/repo",
+                note_id: conditional.id,
+                source_revision: conditional.status_version,
+                verdict: true,
+                compiled_check: None,
+                manifest_json: None,
+                check_hash: None,
+                next_due_at: None,
+                now_ms: 3,
+            })
+            .unwrap();
+        let of = |what: &str| older(what).0;
+        store
+            .execute_tag_sql_for_test(&format!(
+                "UPDATE notes SET content='{}' WHERE type<>'smart';
+                 UPDATE notes SET content='{}', surface_condition='{}', ready_reason='{}'
+                  WHERE type='smart';",
+                of("the note"),
+                of("the smart note"),
+                of("the condition"),
+                of("the reason"),
+            ))
+            .unwrap();
+        let gives = |road: &str, text: &str, whats: &[&str]| {
+            assert!(!text.contains(&secret()), "{road}: {text}");
+            for what in whats {
+                assert!(text.contains(&older(what).1), "{road}, {what}: {text}");
+            }
+        };
+
+        let ready = call_facade(&handler, "eidnara_note", json!({"action": "read"})).await;
+        gives(
+            "the notes",
+            &tool_text(ready),
+            &["the note", "the smart note", "the reason"],
+        );
+        let feed = tool_body(handler.handle_mirror_pull_value(&json!({"domain": "notes"})));
+        gives(
+            "the feed",
+            &feed.to_string(),
+            &["the note", "the smart note", "the condition", "the reason"],
+        );
+        let claimed = store
+            .get_note_by_id("/repo", "session", conditional.id)
+            .unwrap()
+            .unwrap();
+        gives(
+            "the claim",
+            &note_snapshot(&claimed).to_string(),
+            &["the smart note", "the condition"],
+        );
+        store
+            .execute_tag_sql_for_test("UPDATE notes SET status='pending' WHERE type='smart'")
+            .unwrap();
+        let pending = json!({"action": "read", "filter": "pending"});
+        gives(
+            "the pending notes",
+            &tool_text(call_facade(&handler, "eidnara_note", pending).await),
+            &["the smart note", "the condition"],
+        );
+    }
+
+    /// A command that is sent twice gets its first answer again, which holds the text of the note.
+    #[tokio::test(flavor = "current_thread")]
+    async fn an_answer_that_an_older_build_stored_is_given_again_masked() {
+        use served_text::tests::{older, secret};
+
+        let resolver =
+            FakeSessionResolver::with(&[("token", FakeResolve::Hit("session".to_string()))]);
+        let (handler, store, _dir, _project) = handler_with_store_and_resolver(
+            Arc::new(ProducerState::default()),
+            default_test_config(),
+            resolver,
+        );
+        handler.bind_route(test_route(7), binding("/repo", "token"));
+        let plain = json!({"action": "write", "content": "a note", "command_id": "plain"});
+        // No evaluator is registered, so this one is answered from the ledger ahead of the write.
+        let conditioned = json!({
+            "action": "write",
+            "content": "a note",
+            "surface_condition": "a condition",
+            "command_id": "plain",
+        });
+        let first = tool_body(call_facade(&handler, "eidnara_note", plain.clone()).await);
+        assert_eq!(first["isError"], json!(false), "{first}");
+        let store_answer = |answer: &str| {
+            store
+                .execute_tag_sql_for_test(&format!(
+                    "UPDATE facade_mutation_ledger SET response_json=CAST('{answer}' AS BLOB)"
+                ))
+                .unwrap();
+        };
+        let text =
+            |of: String| json!({"content": [{"type": "text", "text": of}], "isError": false});
+        let (stored, shown) = older("Created note #1: deploy");
+        store_answer(&text(stored).to_string());
+        let mut expected = text(shown);
+        expected["replayed"] = json!(true);
+        for command in [&plain, &conditioned] {
+            let again = tool_body(call_facade(&handler, "eidnara_note", command.clone()).await);
+            assert_eq!(again, expected);
+        }
+        // Bytes that are no answer can hold anything, so none of them goes out.
+        for unreadable in [older("{").0, json!(older("text").0).to_string()] {
+            store_answer(&unreadable);
+            let again = tool_body(call_facade(&handler, "eidnara_note", plain.clone()).await);
+            assert!(!again.to_string().contains(&secret()), "{again}");
+            assert_eq!(
+                (&again["replayed"], &again["isError"]),
+                (&json!(true), &json!(true))
+            );
+        }
+        let notes = store
+            .read_project_notes("/repo", Some("session"), &["active"], 100, 0)
+            .unwrap();
+        assert_eq!(notes.len(), 1, "a replay writes nothing");
+    }
+
+    #[test]
+    fn the_end_of_a_wrapup_that_an_older_build_stored_is_given_again_masked() {
+        use served_text::tests::older;
+
+        let end = |disposition: &str, summary: String| {
+            tool_body(HandlerCore::replayed_wrapup_response(
+                memory_store::WrapupCommandRow {
+                    disposition: disposition.to_string(),
+                    rounds: 1,
+                    summary,
+                    created_at: 1,
+                },
+            ))
+        };
+        let done = end("completed", older("the end").0);
+        assert_eq!(done["summary"], json!(older("the end").1));
+        let stored = terminal_wrapup_failure_summary(
+            "no_models",
+            &older("the summary").0,
+            &older("the detail").0,
+        );
+        let failed = end("failed", stored);
+        assert_eq!(failed["summary"], json!(older("the summary").1));
+        assert_eq!(failed["detail"], json!(older("the detail").1));
+        assert_eq!(failed["reason"], json!("no_models"));
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_history_page_masks_what_an_older_build_stored_and_leaves_the_rest_of_a_row() {
+        use served_text::tests::{older, secret};
+
+        let (handler, store, _dir, _project) =
+            handler_with_store(Arc::new(ProducerState::default()), default_test_config());
+        store
+            .append_history_segments("ses", &[stored_comp(1, 1, 2, "m2", "body")])
+            .unwrap();
+        let page = || {
+            tool_body(handler.handle_session_status_value(
+                test_route(7),
+                &json!({
+                    "method": "session.status",
+                    "session_id": "ses",
+                    "include_history_segments_after_seq": -1,
+                }),
+            ))["history_segments"][0]
+                .clone()
+        };
+        let mut expected = page();
+        let columns = ["title", "content", "p1", "p2", "p3", "episode_type"];
+        for column in columns {
+            store
+                .execute_tag_sql_for_test(&format!(
+                    "UPDATE history_segments SET {column}='{}'",
+                    older(column).0
+                ))
+                .unwrap();
+            expected[column] = json!(older(column).1);
+        }
+        let shown = page();
+        assert_eq!(shown, expected);
+        assert_eq!(shown["p4"], Value::Null);
+        assert!(!shown.to_string().contains(&secret()));
     }
 
     #[tokio::test(flavor = "current_thread")]

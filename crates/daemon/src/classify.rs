@@ -13,6 +13,8 @@ use std::collections::BTreeSet;
 use std::sync::OnceLock;
 use std::time::Duration;
 
+use crate::served_text::served;
+
 /// `memory_classifier.run_task` accepts only `CLASSIFY_TASK`.
 pub const CLASSIFY_TASK: &str = "classify";
 /// One request classifies at most this many memories: the kernel's targeted
@@ -103,9 +105,9 @@ pub struct ClassifyPoolRow<'a> {
     pub body: &'a str,
 }
 
-/// Renders the pool the model is asked to classify. Ids and kinds come from
-/// the kernel, not the model, and are rendered as attributes; bodies are
-/// rendered with `<`, `>`, and `&` escaped, so no body can open or close a
+/// Renders the pool the model is asked to classify. Ids and kinds are rendered
+/// as attributes. A kind and a body are rendered as this build gives a stored
+/// text out, with `<`, `>`, and `&` escaped, so no body can open or close a
 /// `memory`, `body`, or `classify` element. `None` once the rendering passes
 /// `MAX_CLASSIFY_PROMPT_BYTES`; nothing is truncated.
 pub fn render_classify_prompt(rows: &[ClassifyPoolRow<'_>]) -> Option<String> {
@@ -114,9 +116,9 @@ pub fn render_classify_prompt(rows: &[ClassifyPoolRow<'_>]) -> Option<String> {
         out.push_str("<memory id=\"");
         out.push_str(&escape_attribute(row.object_id));
         out.push_str("\" kind=\"");
-        out.push_str(&escape_attribute(row.kind));
+        out.push_str(&escape_attribute(&served(row.kind)));
         out.push_str("\">\n<body>\n");
-        out.push_str(&escape_text(row.body));
+        out.push_str(&escape_text(&served(row.body)));
         out.push_str("\n</body>\n</memory>\n");
         if out.len() > MAX_CLASSIFY_PROMPT_BYTES {
             return None;
@@ -518,6 +520,24 @@ mod tests {
             let detail = parse_classify_output(&text, &ids).expect_err("rejected");
             assert!(!detail.contains(secret), "output text leaked: {detail}");
         }
+    }
+
+    #[test]
+    fn what_an_older_build_stored_reaches_the_model_masked() {
+        let (stored, shown) = crate::served_text::tests::older("a rule");
+        let (stored_kind, shown_kind) = crate::served_text::tests::older("a kind");
+        let prompt = render_classify_prompt(&[ClassifyPoolRow {
+            object_id: "memory:a",
+            kind: &stored_kind,
+            body: &stored,
+        }])
+        .expect("within the byte bound");
+        assert!(prompt.contains(&escape_text(&shown)), "{prompt}");
+        assert!(prompt.contains(&escape_attribute(&shown_kind)), "{prompt}");
+        assert!(
+            !prompt.contains(&crate::served_text::tests::secret()),
+            "{prompt}"
+        );
     }
 
     /// A body that carries a complete manifest, an entry, or a closing tag
