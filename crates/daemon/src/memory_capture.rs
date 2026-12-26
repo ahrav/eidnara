@@ -14523,6 +14523,23 @@ mod tests {
             [format!("{USER_STATED}: {redacted}")],
             "the statement keeps its standing"
         );
+
+        // The daemon extracts from the queued text: such a plan freezes, and its statement arrives.
+        let (_, plan) = stated_job("job-1", std::slice::from_ref(&queued[0].text));
+        let frozen = serde_json::to_string(&plan).unwrap();
+        assert_eq!(
+            store
+                .prepare_memory_capture(queued[0].row(), &frozen)
+                .unwrap(),
+            Some(frozen)
+        );
+        let root = dir.path().join("queued-kernel");
+        published_rows(&root, &project, &queued[0], &plan);
+        let kernel = kernel::KernelStore::open(root).unwrap();
+        assert_eq!(
+            delivered_rows(&kernel, &project),
+            [format!("{USER_STATED}: {redacted}")]
+        );
     }
 
     /// A message with as many statements as one extraction returns is parsed

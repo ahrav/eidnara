@@ -1338,6 +1338,7 @@ mod tests {
                 let dir = tempfile::tempdir().unwrap();
                 let store = MemoryStore::open_for_test(dir.path(), "capture");
                 let earlier = earlier_row(&store, &source(&raw), &stored_then, finished);
+                let before = job_rows(&store);
                 assert_eq!(
                     store.enqueue_memory_capture(source(&raw), 2).unwrap(),
                     CaptureEnqueue::Accepted {
@@ -1346,13 +1347,37 @@ mod tests {
                     },
                     "{stored_now}"
                 );
-                assert_eq!(job_rows(&store).len(), 1, "{stored_now}");
+                assert_eq!(job_rows(&store), before, "{stored_now}");
             }
             let dir = tempfile::tempdir().unwrap();
             let store = MemoryStore::open_for_test(dir.path(), "capture");
             let id = accepted(store.enqueue_memory_capture(source(&raw), 1).unwrap());
             assert_eq!(id, job_id(JOB_ID_DOMAIN, &source(&raw), &stored_now));
             assert_eq!(job_rows(&store), [(id, stored_now)]);
+        }
+    }
+
+    /// A build with scanner version 14 stored a field's value mid-line and gave the job an id that no
+    /// lookup makes today. Offered again, the message is a second row, and the old one stays as it is.
+    #[test]
+    fn a_source_that_version_14_queued_with_a_value_mid_line_is_a_second_row() {
+        let sentence = |value: &str| format!("The api_key: {value} is good until Friday.");
+        let raw = sentence(&["Qd6Gj5", "Cc3Ly4"].concat());
+        let stored_now = sentence("<REDACTED:api_key>");
+        for finished in [false, true] {
+            let dir = tempfile::tempdir().unwrap();
+            let store = MemoryStore::open_for_test(dir.path(), "capture");
+            row_before(&store, JOB_ID_DOMAIN, &source(&raw), &raw, finished);
+            let [before] = <[_; 1]>::try_from(job_rows(&store)).unwrap();
+            let id = job_id(JOB_ID_DOMAIN, &source(&raw), &stored_now);
+            assert_eq!(
+                store.enqueue_memory_capture(source(&raw), 2).unwrap(),
+                CaptureEnqueue::Accepted {
+                    job_id: id.clone(),
+                    replayed: false
+                }
+            );
+            assert_eq!(job_rows(&store), [before, (id, stored_now.clone())]);
         }
     }
 
