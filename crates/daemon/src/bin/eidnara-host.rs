@@ -2899,6 +2899,27 @@ mod tests {
     use super::*;
     use sha2::Digest;
 
+    /// The wait for a free slot and the wait for the writer share one bound: a log whose queue is full and whose
+    /// writer never ends holds an exit once, not twice. The slot, the lost line and the open ends stand for a stream
+    /// that nobody reads.
+    #[test]
+    fn a_full_log_that_nobody_reads_holds_an_exit_for_one_bound() {
+        let (queue, _unread) = std::sync::mpsc::sync_channel(0);
+        let (_unended, written) = std::sync::mpsc::channel();
+        let log = QueuedLog {
+            queue,
+            dropped: 1,
+            written,
+        };
+        let began = Instant::now();
+        log.finish(Duration::from_secs(1));
+        let took = began.elapsed();
+        assert!(
+            (Duration::from_secs(1)..Duration::from_secs(2)).contains(&took),
+            "{took:?}"
+        );
+    }
+
     /// A generation's recorded inputs lock must be the launcher's own; a debug launcher also admits the marker of a
     /// payload staged without a manifest, and only with that payload's source marker.
     #[test]

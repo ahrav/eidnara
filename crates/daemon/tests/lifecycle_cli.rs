@@ -2384,10 +2384,11 @@ fn a_full_standard_error_that_nobody_reads_withholds_no_result() {
         assert_eq!(String::from_utf8_lossy(&out.stdout), read.stdout);
         took
     };
-    // A loaded host can slow a run, and a command that gives the line 2 s is never under them.
+    // A loaded host can slow a run, and a command that gives the line a second or more is never under one.
+    let took: Vec<Duration> = (0..3).map(|_| stop()).collect();
     assert!(
-        (0..3).any(|_| stop() < Duration::from_secs(2)),
-        "each of three commands took the 2 s of a gateway's exit"
+        took.iter().any(|took| *took < Duration::from_secs(1)),
+        "each of three commands took a second or more behind a full standard error: {took:?}"
     );
 }
 
