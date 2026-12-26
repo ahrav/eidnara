@@ -1139,8 +1139,9 @@ statement reading is one `work` item for that one source: `system` holds the
 fixed reading instructions and `prompt` is `{"message": <the source's redacted
 text>}`. `model` is `memory.statement_reading.model` (user-only, a literal
 `provider/model` under the bounds of every model a work item names) or,
-absent, the model that extracts the source. A source whose reading prompt
-would pass the prompt ceiling is extracted with no reading.
+absent, the model that an extraction issued in place of the reading would
+name. A source whose reading prompt would pass the prompt ceiling is
+extracted with no reading.
 
 With `memory.statement_reading.changes` (user-only, default false) on a
 route whose `memory.statement_reading.enabled` is on, a source
