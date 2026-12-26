@@ -6,7 +6,7 @@ set -u
 : "${OUT:?set OUT}" "${A:?set A}" "${B:?set B}"
 HERE=$(cd "$(dirname "$0")" && pwd)
 . "$HERE/lib.sh"
-N=${N:-200} SESSIONS=${SESSIONS:-3} NOTES=${NOTES:-300}
+N=${N:-200} SESSIONS=${SESSIONS:-3} NOTES=${NOTES:-300} # LIMIT is the Find's limit, 8 unless set
 mkdir -p "$OUT"
 
 host_start > /dev/null || exit 1
@@ -21,7 +21,7 @@ session() { # session <name> <payload dir>: N Finds and N Reads through one gate
     found=$(gw_find ferry)
     key=$(printf '%s' "$found" | jq -r '.results[0].key') rev=$(printf '%s' "$found" | jq -r '.results[0].revision')
     for i in $(seq 1 "$N"); do
-        gw_ask "{\"find\":{\"request_id\":\"f-$i\",\"handle\":\"$HANDLE\",\"query\":\"ferry\",\"sources\":[\"memory\"],\"limit\":8,\"deadline_ms\":5000}}" > /dev/null
+        gw_ask "{\"find\":{\"request_id\":\"f-$i\",\"handle\":\"$HANDLE\",\"query\":\"ferry\",\"sources\":[\"memory\"],\"limit\":${LIMIT:-8},\"deadline_ms\":5000}}" > /dev/null
         gw_ask "{\"read\":{\"request_id\":\"r-$i\",\"handle\":\"$HANDLE\",\"source\":\"memory\",\"key\":\"$key\",\"revision\":$rev,\"deadline_ms\":5000}}" > /dev/null
     done
     gw_close
