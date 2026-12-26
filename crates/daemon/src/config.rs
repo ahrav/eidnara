@@ -234,7 +234,7 @@ pub struct DaemonConfig {
     /// Compaction resolution determines the component that controls request context-window compaction.
     pub compaction_enabled: bool,
     pub memory_enabled: bool,
-    /// A route's load alone sets this, and the route's open then loads once more. Set where the load's last read of a tier found no file where a held document that turns memory off was read, whether that document stood in for the file or the absence was admitted; and where the load gave up a document that turns memory off to read its tier again, its last read of the tier found no file there, and what it read instead leaves memory on. An `eidnara.json` read for a missing `eidnara.jsonc` counts as no file there.
+    /// A route's load alone sets this, and the route's open then loads once more. Set where the load's last read of a tier found no file where a held document that turns memory off was read, whether that document stood in for the file or the absence was admitted; and where the load, or another one less than [`REMOVAL_WAIT`] before, gave up a document that turns memory off to read its tier again, the last read of the tier found no file there, and what it read instead leaves memory on. An `eidnara.json` read for a missing `eidnara.jsonc` counts as no file there.
     pub opt_out_missing: bool,
     /// User-only switch for the automatic `<project-memory>` and user-profile
     /// blocks.
@@ -522,6 +522,8 @@ pub struct ConfigCache {
     evicted: u64,
     /// The highest load number begun when a load last found no file for a root and left it no entry, or was behind this number a second time and answered a document that it did not admit; or [`Admitted::at`] of an evicted entry without a document where that is higher. A load of no higher number, of a root that holds no entry, may have read its file ahead of that, so it reads again. A document that [`Self::evicted`] alone keeps from being admitted moves no number and leaves no trace, so a load beside it can admit an older version of the file. The number is one for all roots, and loads of other roots move it as well. So it sends a load back once, and a load that is behind it again admits nothing.
     unheld_absence: u64,
+    /// The file of each opt-out that a load read and gave up, where its last read of the tier found no file there, and when that lookup ended. A save may have moved the file aside, so until [`REMOVAL_WAIT`] is over, every load that misses the file has memory off ([`Self::misses_given_up`]). It holds the file's path and no document, so it admits nothing and no broken file recovers to it.
+    given_up: Vec<(PathBuf, Instant)>,
     merged: Option<MergedConfig>,
 }
 
@@ -861,7 +863,7 @@ impl MergedConfig {
 
 impl ConfigCache {
     /// Loads user config from the platform path and project config below `project_root`.
-    /// Warnings go to stderr. `read` runs with `cache` unlocked, and the user document is admitted ahead of the project read, so a project file that does not answer hides it from no other root; the merge reads the user's guidance override under the lock. A tier that cannot be ordered against the one admitted beside the load is read again ([`Admitted::takes_in`]), and the load answers its last read, with memory off where the file of an opt-out it had read is gone by then. That ends once the tier's files stand still, and has no bound of its own. For a root that holds no entry it is one reread ([`ConfigCache::unheld_absence`]). Only these loads let a held document stand in for its missing file ([`Admitted::misses_file`]).
+    /// Warnings go to stderr. `read` runs with `cache` unlocked, and the user document is admitted ahead of the project read, so a project file that does not answer hides it from no other root; the merge reads the user's guidance override under the lock. A tier that cannot be ordered against the one admitted beside the load is read again ([`Admitted::takes_in`]), and the load answers its last read, with memory off where the file of an opt-out that it or a load beside it had read is gone by then ([`Self::misses_given_up`]). That ends once the tier's files stand still, and has no bound of its own. For a root that holds no entry it is one reread ([`ConfigCache::unheld_absence`]). Only these loads let a held document stand in for its missing file ([`Admitted::misses_file`]).
     pub fn effective_for_project(
         cache: &Mutex<Self>,
         read: &TierReader,
@@ -869,7 +871,7 @@ impl ConfigCache {
     ) -> Arc<DaemonConfig> {
         let (mut load, mut held_user, mut held_project) =
             cache.lock().expect("config mutex").begin_load();
-        // Whether the load's last read of a tier missed the file of a held opt-out, whether it missed that of an opt-out the load had read and given up, and the files of both kinds that an earlier read missed or gave up.
+        // Whether the load's last read of a tier missed the file of a held opt-out, whether it missed that of an opt-out that the load or one beside it had read and given up, and the files of both kinds that an earlier read of this load missed or gave up.
         let (mut missing, mut opt_out_gone) = (false, false);
         let (mut missed_before, mut given_up) = (Vec::new(), Vec::new());
         let user = loop {
@@ -887,7 +889,7 @@ impl ConfigCache {
                     continue;
                 }
                 missing |= missed || missed_before.iter().any(|path| user.misses(path));
-                opt_out_gone |= given_up.iter().any(|path| user.misses(path));
+                opt_out_gone |= admitting.misses_given_up(&given_up, user, looked);
             }
             admitting.admit_user(load, user.as_ref());
             break user;
@@ -930,7 +932,7 @@ impl ConfigCache {
                 continue;
             }
             missing |= missed_before.iter().any(|path| project.1.misses(path));
-            opt_out_gone |= given_up.iter().any(|path| project.1.misses(path));
+            opt_out_gone |= cache.misses_given_up(&given_up, &project.1, looked);
             let absent = project.1.is_absent();
             let merged = cache.merge_load(load, user, project, project_root);
             // An absence that the cache holds orders the loads of its root by its own entry.
@@ -940,7 +942,7 @@ impl ConfigCache {
             }
             break merged;
         };
-        // The file of an opt-out that the load gave up may be aside for an instant, so the opt-out holds for this load. A whole file in its place or over it is the tier's own, and the load answers that.
+        // The file of an opt-out that a load gave up may be aside for an instant, so the opt-out holds for the loads of that save gap. A whole file in its place or over it is the tier's own, and the load answers that.
         if opt_out_gone && effective.memory_enabled {
             Arc::make_mut(&mut effective).memory_enabled = false;
             missing = true;
@@ -950,6 +952,25 @@ impl ConfigCache {
         }
         emit_warnings(warnings);
         effective
+    }
+
+    /// Whether `read`, whose lookup began and ended at `looked`, misses the file of an opt-out that this load gave up, which `given_up` names, or that another load did less than [`REMOVAL_WAIT`] before. Later misses do not extend that wait, and a lookup behind the miss that finds the file ends it. A lookup that began inside the wait can merge behind it, so a mark is kept for as long as an open can still wait for its load. A load that merged ahead of the one that gave the opt-out up learns nothing of it.
+    fn misses_given_up(
+        &mut self,
+        given_up: &[PathBuf],
+        read: &TierConfig,
+        (began, ended): (Instant, Instant),
+    ) -> bool {
+        self.given_up.retain(|(path, missed)| {
+            let found = began >= *missed && read.path == *path && !read.is_absent();
+            !found
+                && ended.saturating_duration_since(*missed) < crate::OPEN_LOAD_BOUND + REMOVAL_WAIT
+        });
+        let gone = given_up.iter().filter(|path| read.misses(path));
+        self.given_up.extend(gone.map(|path| (path.clone(), ended)));
+        self.given_up.iter().any(|(path, missed)| {
+            read.misses(path) && began.saturating_duration_since(*missed) < REMOVAL_WAIT
+        })
     }
 
     /// The key is user-tier only, so the merge names the filesystem root as its project and its
@@ -9079,9 +9100,9 @@ mod interleaved_loads {
         assert_the_json_stands(&fixture, &json, false);
     }
 
-    /// The load reads an opt-out. Its file is then gone, and a load beside it admits what stands below: no file, with no held document to stand in, or an `eidnara.json` that leaves memory on or turns it off as well. The load reads that again. The opt-out holds for the load, and where the reread left memory on, the route's open is told to look once more, since a save may have moved the file aside.
+    /// The load reads an opt-out. Its file is then gone, and a load beside it admits what stands below: no file, with no held document to stand in, or an `eidnara.json` that leaves memory on or turns it off as well. The load reads that again. The opt-out holds for the load and for the next one in the same save gap, and where memory was left on below it, the route's open is told to look once more, since a save may have moved the file aside. It holds for no load of another root by a project's file. Once the wait is over the file counts as removed, and a load that finds it back, with memory on, ends the wait at once. The test sets the time of the miss by hand in place of waiting.
     #[test]
-    fn an_opt_out_that_a_load_read_ahead_of_its_reread_holds_for_that_load() {
+    fn an_opt_out_that_a_load_read_ahead_of_its_reread_holds_for_the_save_gap() {
         for (user_tier, below) in [true, false].into_iter().flat_map(|user_tier| {
             [None, Some("{}"), Some(MEMORY_OFF)].map(|below| (user_tier, below))
         }) {
@@ -9110,8 +9131,85 @@ mod interleaved_loads {
             assert_eq!(reads.load(std::sync::atomic::Ordering::SeqCst), 2, "{row}");
             assert!(!last.memory_enabled, "{row}");
             assert_eq!(last.opt_out_missing, !off_below, "{row}");
-            let next = fixture.load_discovered();
-            assert_eq!(next.memory_enabled, !off_below, "{row}: the next load");
+            let missed = |at: Instant| {
+                let mut cache = fixture.cache.lock().unwrap();
+                assert_eq!(cache.given_up.len(), 1, "{row}");
+                cache.given_up[0].1 = at;
+            };
+            // Ahead of the next lookups' beginning by any delay of the test.
+            missed(Instant::now() + Duration::from_secs(60));
+            for look in 0..2 {
+                let next = fixture.load_discovered();
+                assert!(!next.memory_enabled, "{row}: load {look} in the gap");
+                assert_eq!(next.opt_out_missing, !off_below, "{row}: load {look}");
+            }
+            let other = fixture.load(&fixture.other_root);
+            assert_eq!(other.memory_enabled, !user_tier, "{row}: another root");
+
+            missed(Instant::now().checked_sub(REMOVAL_WAIT).unwrap());
+            let removed = fixture.load_discovered();
+            assert_eq!(removed.memory_enabled, !off_below, "{row}: removed");
+            assert!(!removed.opt_out_missing, "{row}: removed");
+        }
+    }
+
+    /// A load has given up an opt-out whose file is gone. Another load of the root begins its lookup inside the wait, and a load of another root begins and ends behind the wait ahead of the first one's merge. The first still has memory off. A cache that drops the mark at the first lookup behind the wait answers it with memory on. The mark is set by hand, so that the wait ends between the two lookups.
+    #[test]
+    fn an_opt_out_given_up_holds_for_a_lookup_that_merges_behind_the_wait() {
+        for user_tier in [true, false] {
+            let fixture = Fixture::new();
+            let file = fixture.tier_file(user_tier);
+            std::fs::remove_file(&file).unwrap();
+            assert!(fixture.load_discovered().memory_enabled);
+            let nested = fixture.clone();
+            let marked = std::sync::atomic::AtomicBool::new(false);
+            let reader = move |project_root: Option<&Path>, held: &Arc<TierConfig>| {
+                let read = nested.read(project_root, held);
+                if project_root.is_none() == user_tier
+                    && !marked.swap(true, std::sync::atomic::Ordering::SeqCst)
+                {
+                    // The lookup began ahead of this instant, and so less than the wait behind the miss.
+                    std::thread::sleep(Duration::from_millis(1));
+                    let missed = Instant::now().checked_sub(REMOVAL_WAIT).unwrap();
+                    nested.cache.lock().unwrap().given_up = vec![(file.clone(), missed)];
+                    assert!(nested.load(&nested.other_root).memory_enabled);
+                }
+                read
+            };
+            let config = ConfigCache::effective_for_project(&fixture.cache, &reader, &fixture.root);
+            assert!(!config.memory_enabled, "user tier: {user_tier}");
+            assert!(config.opt_out_missing, "user tier: {user_tier}");
+        }
+    }
+
+    /// The opt-out's file is back in the same save gap, whole and with memory on. The load that finds it answers memory on, and one that finds the file gone again behind it does too: the last version of the file turned no memory off.
+    #[test]
+    fn an_opt_out_given_up_holds_no_longer_once_its_file_is_back() {
+        for user_tier in [true, false] {
+            let fixture = Fixture::new();
+            let file = fixture.tier_file(user_tier);
+            std::fs::write(&file, MEMORY_OFF).unwrap();
+            let (nested, gone) = (fixture.clone(), file.clone());
+            let reader = move |project_root: Option<&Path>, held: &Arc<TierConfig>| {
+                let read = nested.read(project_root, held);
+                if project_root.is_none() == user_tier && gone.exists() {
+                    std::fs::remove_file(&gone).unwrap();
+                    nested.load_discovered();
+                }
+                read
+            };
+            let last = ConfigCache::effective_for_project(&fixture.cache, &reader, &fixture.root);
+            assert!(!last.memory_enabled, "user tier: {user_tier}");
+            for text in [Some("{}"), None] {
+                match text {
+                    Some(text) => std::fs::write(&file, text).unwrap(),
+                    None => std::fs::remove_file(&file).unwrap(),
+                }
+                let config = fixture.load_discovered();
+                assert!(config.memory_enabled, "user tier: {user_tier}, {text:?}");
+                assert!(!config.opt_out_missing, "user tier: {user_tier}, {text:?}");
+                assert!(fixture.cache.lock().unwrap().given_up.is_empty());
+            }
         }
     }
 
