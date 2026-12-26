@@ -335,7 +335,9 @@ describe("automatic startup notices", () => {
         refuseStart("data_dir_insecure", "secure_data_directory", {}, "unavailable", knew);
         const shown = toasts(sent).map((toast) => toast.message);
         expect(shown).toHaveLength(1);
-        expect(shown[0]).toContain("What it knew of '/srv/data'. Suggested fix: ");
+        expect(shown[0]).toEndWith(
+            "Suggested fix: secure data directory. What it knew of '/srv/data'.",
+        );
         expect(logLines(logErrorSpy, "(data_dir_insecure)")).toHaveLength(1);
         expect(logLines(logErrorSpy, "/srv/data")).toEqual([]);
 
@@ -344,7 +346,7 @@ describe("automatic startup notices", () => {
         refuseStart("wedged", "inspect_daemon", {}, "wedged", odd);
         const last = toasts(sent).at(-1)?.message;
         expect(last).toStartWith("Run `eidnara doctor` for details.\n");
-        expect(last).toEndWith(` ${odd} Suggested fix: inspect daemon.`);
+        expect(last).toEndWith(` Suggested fix: inspect daemon. ${odd}`);
         await disposeInstance(hooks, directory);
     });
 
@@ -495,8 +497,10 @@ describe("automatic startup notices", () => {
         const dial = spyOn(HostClient, "connect").mockRejectedValue(new Error("dial observed"));
         const server = await freshPluginServer();
         const hooks = await server({ directory, client: titledSessionClient().client });
+        // A long home. The toast shows 512 characters of the notice, and the step has to be among them.
+        const root = `${dataHome}/${"d".repeat(Math.max(1, 236 - dataHome.length))}/..`;
         try {
-            process.env.XDG_DATA_HOME = `${dataHome}/..`;
+            process.env.XDG_DATA_HOME = root;
             const transport = new moduleTransport.HostModuleTransport({
                 demandStart: configuredDemandStart(),
             });
@@ -515,6 +519,10 @@ describe("automatic startup notices", () => {
             expect(notices).toHaveLength(1);
             expect(notices[0]?.message).toContain("data_dir_insecure");
             expect(notices[0]?.message).toContain("Suggested fix: secure data directory.");
+            // The root is the one that this transport was made with, also where the environment names another by now.
+            expect(notices[0]?.message).toContain(
+                `Eidnara refuses its data root '${root}': its name goes up with \`..\`.`,
+            );
             expect(prepare).not.toHaveBeenCalled();
             expect(dial).not.toHaveBeenCalled();
         } finally {
