@@ -154,6 +154,8 @@ interface RetainedOutput {
     readonly inputLengths: readonly number[];
     /** The size of the first of them, from which the next window at the basis is measured on. */
     readonly measured?: MeasuredSlots;
+    /** The exact request window recorded when this output went out, if any. */
+    readonly sentAs?: NonNullable<SentRequest["window"]>;
     /** Cleared only by `RetainedOutputs`, which owns the charge. */
     readonly applied?: AppliedOutput;
     /**
@@ -1882,11 +1884,12 @@ export function createTransformSessionClient(
                 const own = counted - putAhead / BYTE_BUDGET_BYTES_PER_TOKEN;
                 return own + since / MOST_BYTES_A_TOKEN > longest;
             }
-            const windowEnd = sent ? scanHostIds(host, (id) => id === sent.endId) : -1;
-            // The output that is kept is that of the latest request that has one.
-            const isKept = state.requests.filter(({ window }) => window).at(-1)?.window === sent;
-            const values = isKept ? retainedOutputs.peek(sessionId)?.applied?.values : undefined;
-            if (!values || windowEnd < 0 || newest < windowEnd || newest >= answer) return false;
+            const retained = retainedOutputs.peek(sessionId);
+            if (!sent || !retained?.applied || retained.sentAs !== sent) return false;
+            const { values, capture } = retained.applied;
+            if (!capturedMessagesUnchanged(values, capture)) return false;
+            const windowEnd = scanHostIds(host, (id) => id === sent.endId);
+            if (windowEnd < 0 || newest < windowEnd || newest >= answer) return false;
             const behind = sureBytesBetween(windowEnd + 1, newest + 1, held);
             if (behind === undefined) return false;
             const own = new Set<string>();
@@ -2680,15 +2683,17 @@ export function createTransformSessionClient(
                 noteServed(invocation, nextBoundary);
                 const endId = source.idOf(messages.at(-1));
                 // A turn that was stopped while the daemon answered sends nothing.
-                if (newestId !== undefined && !source.summarizes && !source.turn?.aborted)
+                let sentAs: SentRequest["window"];
+                if (newestId !== undefined && !source.summarizes && !source.turn?.aborted) {
+                    if (endId !== undefined) sentAs = { endId, bytes: candidateBytes() };
                     noteRequest(state.requests, {
                         newestId,
-                        ...(endId === undefined
-                            ? {}
-                            : { window: { endId, bytes: candidateBytes() } }),
+                        ...(sentAs ? { window: sentAs } : {}),
                     });
+                }
                 const record: RetainedOutput = {
                     basis: boundary,
+                    ...(sentAs ? { sentAs } : {}),
                     rawCount: messages.length,
                     rawHistory: captured.history,
                     ...(captured.terminal ? { rawTerminal: captured.terminal } : {}),

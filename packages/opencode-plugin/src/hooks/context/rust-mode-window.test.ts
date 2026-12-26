@@ -1316,6 +1316,100 @@ describe("window-scoped fail-open", () => {
         }
     });
 
+    it("does not wait on a provider count paired with a stopped turn's shorter output", async () => {
+        const limit = 10_000;
+        const limitSpy = spyOn(eventResolvers, "resolveTrustedContextLimit").mockReturnValue(limit);
+        try {
+            for (const mode of ["stopped", "matched", "raw"] as const) {
+                const sessionId = `sent-window-${mode}`;
+                const before = { mid: "m-0", sequence: 1 };
+                const after = { mid: "m-4", sequence: 2 };
+                const row = (index: number, text: string, input?: number): MessageLike => ({
+                    info: {
+                        id: `m-${index}`,
+                        sessionID: sessionId,
+                        ...(input === undefined
+                            ? { role: "user", model: GATED_MODEL }
+                            : {
+                                  role: "assistant",
+                                  ...GATED_MODEL,
+                                  time: { created: 1, completed: 2 },
+                                  finish: "stop",
+                                  tokens: { input },
+                              }),
+                    },
+                    parts: [{ type: "text", text }],
+                });
+                const first = [row(0, "begin"), row(1, "word ".repeat(1_500)), row(2, "ask")];
+                const next = [...first, row(3, "answer", 9_500), row(4, "stop")];
+                const inFlight = Promise.withResolvers<void>();
+                const release = Promise.withResolvers<void>();
+                const { client, bodies } = fakeDaemon({
+                    transform: async (body, index) => {
+                        if (index === 0) {
+                            return keepAll(body, before, {
+                                operations: [
+                                    { op: "insert", values: [folded(sessionId)] },
+                                    { op: "keep", source: "input", start: 1, count: 2 },
+                                ],
+                            });
+                        }
+                        if (index === 1 && mode !== "matched") {
+                            inFlight.resolve();
+                            await release.promise;
+                            return keepAll(body, after, {
+                                operations: [{ op: "insert", values: [folded(sessionId)] }],
+                            });
+                        }
+                        throw Object.assign(new Error("connect"), { code: "ECONNREFUSED" });
+                    },
+                });
+                const told: string[] = [];
+                const transform = createRustModeTransform(
+                    {
+                        ...makeDeps(),
+                        onSummaryWait: (_, wait) => {
+                            told.push(wait);
+                            // Stop a control's wait as soon as it is observed.
+                            if (wait === "absent") transform.turnOver(sessionId);
+                        },
+                    },
+                    { moduleClient: client },
+                );
+                const output = { messages: [...first] };
+                expect((await transform.run(sessionId, output))?.kind).toBe("applied");
+                expect(output.messages).toEqual([folded(sessionId), ...first.slice(1)]);
+                if (mode !== "matched") {
+                    const stopped = { messages: [...next] };
+                    const pending = transform.run(sessionId, stopped);
+                    await inFlight.promise;
+                    transform.turnOver(sessionId);
+                    release.resolve();
+                    expect((await pending)?.kind).toBe("applied");
+                    expect(stopped.messages).toEqual([folded(sessionId)]);
+                    expect(transform.getState(sessionId).boundary).toEqual(after);
+                    expect(
+                        transform.getState(sessionId).requests.map((request) => request.newestId),
+                    ).toEqual(["m-2"]);
+                }
+                // With the first kept output, 9,500 plus a few words fits. Its 1,500 words would
+                // be counted anew against the shorter output. The controls add 750 words against
+                // the matching output or make the raw transcript alone longer than the limit.
+                const words = mode === "raw" ? 10_500 : mode === "matched" ? 750 : 1;
+                const raw = [...next, row(5, "word ".repeat(words))];
+                const final = { messages: [...raw] };
+                const outcome = await transform.run(sessionId, final);
+                expect(outcome).toMatchObject({ kind: "declined", servedLastApplied: false });
+                expect(final.messages).toEqual(raw);
+                expect(bodies).toHaveLength(mode === "matched" ? 2 : 3);
+                expect(bodies.at(-1)?.boundary).toEqual(mode === "matched" ? before : after);
+                expect(told).toEqual(mode === "stopped" ? [] : ["absent"]);
+            }
+        } finally {
+            limitSpy.mockRestore();
+        }
+    });
+
     it("waits for a daemon that does not answer where OpenCode's own array is longer than the model takes, but not in a subagent's session", async () => {
         const limit = 1_000;
         const limitSpy = spyOn(eventResolvers, "resolveTrustedContextLimit").mockReturnValue(limit);
