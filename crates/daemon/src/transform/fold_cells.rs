@@ -318,6 +318,60 @@ async fn a_provisional_tail_keeps_the_identity_that_a_fold_already_read() {
     assert_eq!(durable(&store).2.len(), 1);
 }
 
+#[tokio::test(flavor = "current_thread")]
+async fn a_no_survivor_reset_refuses_disordered_ranges_without_writing() {
+    for (id, disordered) in [("reset-disordered", true), ("reset-ordered-control", false)] {
+        let (handler, store, _dir) = holding_as(id, Held::InUse).await;
+        store.with_fenced_conn_for_test(|conn| {
+            if disordered {
+                conn.execute(
+                    "UPDATE history_segments SET start_message = 1 WHERE session_id = ?1 AND sequence = 2",
+                    rusqlite::params![session()],
+                )?;
+            }
+            conn.execute(
+                "INSERT INTO chunk_transcripts
+                    (session_id, history_segment_seq, start_ordinal, end_ordinal, created_at_ms, transcript_deflate)
+                 VALUES (?1, 2, 3, 4, 0, X'0102')",
+                rusqlite::params![session()],
+            )?;
+            Ok(())
+        }).unwrap();
+        let transcript = || {
+            store
+                .with_fenced_conn_for_test(|conn| {
+                    conn.query_row(
+                "SELECT MAX(transcript_deflate) FROM chunk_transcripts WHERE session_id = ?1",
+                rusqlite::params![session()],
+                |row| row.get::<_, Option<Vec<u8>>>(0),
+            )
+                })
+                .unwrap()
+        };
+        let before = durable(&store);
+        assert_eq!(transcript(), Some(vec![1, 2]));
+        let request = body(&["x", "m2", "m3", "m4"], Value::Null);
+        assert_eq!(
+            resolution(&store, &request).resolution,
+            crate::window_coverage::Resolution::Revert {
+                keep_through_seq: None
+            }
+        );
+        let answer = call(&handler, request).await;
+        if disordered {
+            assert_eq!(answer["code"], "transform_failed", "{answer}");
+            assert_eq!(durable(&store), before);
+            assert_eq!(transcript(), Some(vec![1, 2]));
+        } else {
+            assert_eq!(answer["boundary"], Value::Null, "{answer}");
+            assert_eq!(served_mids(&answer), ["x", "m2", "m3", "m4"], "{answer}");
+            assert!(durable(&store).2.is_empty());
+            assert_eq!(durable(&store).1.revert_epoch, before.1.revert_epoch + 1);
+            assert_eq!(transcript(), None);
+        }
+    }
+}
+
 /// What a cell got wrong.
 #[derive(Default)]
 struct Faults(Vec<String>);

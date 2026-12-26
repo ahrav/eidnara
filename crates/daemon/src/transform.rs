@@ -2449,6 +2449,7 @@ fn apply_once_with_estimator(
                     found: coverage_row_version.unwrap_or_default(),
                 }));
             }
+            require_ordered_history_for_removal(store, &req.session_id)?;
             match reset_coverage(store, &req.session_id, coverage_row_version, cause) {
                 Ok(row_version) => {
                     reset_row_version = Some(row_version);
@@ -2537,6 +2538,18 @@ const NO_SURVIVOR: crate::window_coverage::Resolution =
         keep_through_seq: None,
     };
 
+/// Check the current rows before an automatic destructive cut. Its subsequent CAS must still
+/// match the loaded session version. An explicit `session.recomp` does not require this proof.
+fn require_ordered_history_for_removal(
+    store: &MemoryStore,
+    session_id: &str,
+) -> Result<(), TransformError> {
+    match store.history_segment_order_violation(session_id)? {
+        Some(violation) => Err(TransformError::CoverageGap(violation)),
+        None => Ok(()),
+    }
+}
+
 /// A `null` window that matches no segment while the session holds coverage is a revert before
 /// the first anchor (spec D10): the `session.recomp` reset, after which the same request
 /// resolves again as a first pass. The host already removed the segments' end messages, or its own
@@ -2553,7 +2566,7 @@ fn reset_coverage(
     row_version: Option<u64>,
     cause: &str,
 ) -> Result<u64, TransformError> {
-    // The reset's CAS fails if a writer moved the row after this read, so the range is exact.
+    // The caller of a no-survivor cut checked the ranges under the version this reset uses.
     let range = removed_sequence_range(store.history_segment_ends(session_id)?);
     #[cfg(test)]
     run_transform_attempt_hook(session_id);
@@ -2633,10 +2646,8 @@ fn disproved_folds(
         keep_through_seq: Some(keep),
     }) = resolution
     {
-        return match store.history_segment_order_violation(&req.session_id)? {
-            Some(violation) => Err(TransformError::CoverageGap(violation)),
-            None => Ok(Some(Some(keep))),
-        };
+        require_ordered_history_for_removal(store, &req.session_id)?;
+        return Ok(Some(Some(keep)));
     }
     Ok(match later_folds(store, req)? {
         LaterFolds::Moved(keep) => Some(keep),
@@ -4597,6 +4608,7 @@ fn apply_once(
         &req.projection,
         &identity_enforcement,
     )? {
+        require_ordered_history_for_removal(store, &req.session_id)?;
         let cut = store.truncate_history_segments_for_revert(
             &req.session_id,
             keep_through_seq,
@@ -5421,6 +5433,7 @@ fn apply_once(
                                     kept_end
                                 )));
                             }
+                            require_ordered_history_for_removal(store, &req.session_id)?;
                             let outcome = store.truncate_history_segments_for_revert(
                                 &req.session_id,
                                 keep_through_seq,
