@@ -202,6 +202,20 @@ fn wait_for_log_line(root: &Path, words: &str) -> String {
     }
 }
 
+/// Holds that the portable contract's "Deployment" has each of `sentences`, with the section's white space joined.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+fn assert_deployment_says(sentences: &[String]) {
+    let document = include_str!("../../../docs/portable-contract.md");
+    let section = document
+        .split("\n## ")
+        .find_map(|section| section.strip_prefix("Deployment\n"));
+    let section = section.expect("the contract's Deployment section");
+    let section = section.split_whitespace().collect::<Vec<_>>().join(" ");
+    for sentence in sentences {
+        assert!(section.contains(sentence), "Deployment lacks: {sentence}");
+    }
+}
+
 /// Asks `status` of the daemon under `root`, whose open of one store was refused, for up to [`BUDGET`] until it exits
 /// other than 0, and holds the answer: exit 1 with `reason`, and the failing check `id` alone behind the lifecycle's two.
 /// The daemon answers `host.status` from its last health sample, which can be of the moment ahead of the refusal.
@@ -4191,7 +4205,17 @@ async fn a_daemon_started_behind_a_lost_kernel_log_answers_unavailable_and_behin
     });
     std::fs::remove_file(&log).expect("the killed daemon's log is removed");
     start(&[]);
-    let line = wait_for_log_line(&data, "kernel store open failed after ");
+    // The check, its reason and the log's words are held as the contract gives them to an operator.
+    let (check, reason, words) = (
+        "readiness.kernel",
+        "kernel_unavailable",
+        "kernel store open failed",
+    );
+    assert_deployment_says(&[
+        format!("`status` shows the failing check `{check}`, whose reason is `{reason}`"),
+        format!("the daemon's log has a line that holds the words `{words}`"),
+    ]);
+    let line = wait_for_log_line(&data, &format!("{words} after "));
     for path in [&store, &record] {
         assert!(line.contains(path.to_str().expect("path")), "{line}");
     }
@@ -4208,7 +4232,7 @@ async fn a_daemon_started_behind_a_lost_kernel_log_answers_unavailable_and_behin
         content,
         serde_json::json!({"request_id": "r-1", "outcome": "unavailable"})
     );
-    assert_status_fails(&data, "readiness.kernel", "kernel_unavailable");
+    assert_status_fails(&data, check, reason);
 
     end_and_wait(&data, stop);
     std::fs::remove_file(&record).expect("the record is removed");
@@ -4399,8 +4423,20 @@ fn status_does_not_answer_healthy_for_a_daemon_that_refused_a_store_another_buil
     let out = run(&data, &["start", "--payload-dir", payload_arg]);
     assert_eq!(out.code, 0, "start failed: {} {}", out.stdout, out.stderr);
 
-    // The refusal stands in the log.
-    let refusal = wait_for_log_line(&data, "store open failed");
+    // The refusal stands in the log. The log's words, the check and its reason are held as the contract gives them to
+    // an operator.
+    let (check, reason, words) = (
+        "readiness.storage",
+        "storage_unavailable",
+        "store open failed",
+    );
+    assert_deployment_says(&[
+        format!(
+            "the failing check `{check}` of the host's `status` command, whose reason is `{reason}`"
+        ),
+        format!("a line of the daemon's log that holds the words `{words}`"),
+    ]);
+    let refusal = wait_for_log_line(&data, words);
     assert!(
         refusal.contains("database does not match the baseline")
             && refusal.contains(store.to_str().expect("the store's path")),
@@ -4419,7 +4455,7 @@ fn status_does_not_answer_healthy_for_a_daemon_that_refused_a_store_another_buil
     let (code, _, stderr) = gateway.finish();
     assert_eq!(code, 0, "{stderr}");
 
-    assert_status_fails(&data, "readiness.storage", "storage_unavailable");
+    assert_status_fails(&data, check, reason);
     let stopped = run(&data, &["stop"]);
     janitor.active = stopped.code != 0;
     assert_eq!(stopped.code, 0, "{} {}", stopped.stdout, stopped.stderr);
