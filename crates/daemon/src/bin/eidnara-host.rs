@@ -25,6 +25,7 @@ mod spawn;
 use std::collections::BTreeSet;
 use std::io::{Read, Write};
 use std::os::unix::fs::OpenOptionsExt;
+use std::os::unix::process::CommandExt as _;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
@@ -542,6 +543,47 @@ fn search_lifecycle(operation: &SearchOperation) -> i32 {
             1
         }
     }
+}
+
+/// Executes the serving gateway's image again with `MIMALLOC_ALLOW_THP=0`. mimalloc advises transparent huge pages ahead
+/// of `main`, and with them the gateway's few small allocations fault whole huge pages; under `0` it gives no advice.
+/// The process id, the standard streams and the arguments stay. The run is of `/proc/self/exe`, the image that runs now
+/// whatever file stands at its path, and the kernel names the process `exe` for it.
+///
+/// The process serves as it started where the `exec` fails and in four cases without one:
+/// - the system is not Linux, where the option does nothing;
+/// - the option is set, by this function or by the host; mimalloc reads its name in any case;
+/// - the environment holds a name twice: the second run would read its last value, and this one reads the first;
+/// - a host started the binary through the dynamic loader. The loader is then the image that runs, and the kernel's line
+///   holds the loader's arguments beside the gateway's, or cannot be read.
+///
+/// Call it before the process reads its input or starts a thread. The second run reads the bytes that are still in the
+/// pipe; a line that this run has read is lost.
+///
+/// The second run gets the environment in the order of its names, and mimalloc reads the first 10,000 of them alone: a
+/// gateway with that many names ahead of the option runs again, keeps the advice and serves as before.
+///
+/// No command that starts a daemon may run under `0`: mimalloc then also asks the kernel to turn transparent huge pages
+/// off for the process, and each program that it starts inherits that.
+fn rerun_on_small_pages() {
+    const ALLOW_HUGE_PAGES: &str = "MIMALLOC_ALLOW_THP";
+    let mut args = std::env::args_os();
+    let direct = std::fs::read("/proc/self/cmdline")
+        .is_ok_and(|line| line.iter().filter(|byte| **byte == 0).count() == args.len());
+    let mut names = BTreeSet::new();
+    let can_add = std::env::vars_os()
+        .all(|(name, _)| !name.eq_ignore_ascii_case(ALLOW_HUGE_PAGES) && names.insert(name));
+    if !cfg!(target_os = "linux") || !direct || !can_add {
+        return;
+    }
+    let mut again = std::process::Command::new("/proc/self/exe");
+    if let Some(name) = args.next() {
+        again.arg0(name);
+    }
+    let _ = again.args(args).env(ALLOW_HUGE_PAGES, "0").exec();
+    // The run failed. The library's `exec` had set `SIGPIPE` to its default ahead of the call, and with that a write
+    // to a closed output would end the process by the signal and not with the status 3.
+    spawn::ignore_sigpipe();
 }
 
 /// Serves the portable contract on standard input and output through the gateway library: status 0 at the end of
@@ -2807,7 +2849,10 @@ fn real_main() -> i32 {
             install_search_admission(&manifest, &campaign)
         }
         Command::Search(operation) => search_lifecycle(&operation),
-        Command::Gateway(GatewayMode::Serve { scan_bound }) => gateway_serve(scan_bound),
+        Command::Gateway(GatewayMode::Serve { scan_bound }) => {
+            rerun_on_small_pages();
+            gateway_serve(scan_bound)
+        }
         Command::Gateway(GatewayMode::Seed(statement)) => gateway_seed(&statement),
         Command::BuildProfile => {
             println!(
