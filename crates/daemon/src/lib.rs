@@ -1311,6 +1311,8 @@ impl StateSyncSeedCoordinator {
 
 #[derive(Debug)]
 struct PendingTransformPage {
+    route: RouteHandle,
+    sequence: u64,
     transform_id: String,
     generation: u64,
     total: usize,
@@ -1382,6 +1384,7 @@ struct TransformPageCoordinator {
     completed_bytes: usize,
     max_completed_bytes: usize,
     next_completed_sequence: u64,
+    next_collection_sequence: u64,
 }
 
 impl Default for TransformPageCoordinator {
@@ -1395,6 +1398,7 @@ impl Default for TransformPageCoordinator {
             completed_bytes: 0,
             max_completed_bytes: TRANSFORM_PAGE_COMPLETED_BUDGET_BYTES,
             next_completed_sequence: 0,
+            next_collection_sequence: 0,
         }
     }
 }
@@ -1470,6 +1474,18 @@ impl TransformPageCoordinator {
             self.release_completed(completed);
         }
         staged_pages
+    }
+
+    /// Releases only the collecting phase; an unrelated completed response stays replayable.
+    fn discard_collecting(&mut self, session_id: &str) -> Option<usize> {
+        let TransformPagePhase::Collecting(pending) = &self.sessions.get(session_id)?.phase else {
+            return None;
+        };
+        let count = pending.pages.len();
+        let phase = self.take_phase(session_id);
+        self.release_phase(&phase);
+        self.remove_if_empty(session_id);
+        Some(count)
     }
 
     fn remove_if_empty(&mut self, session_id: &str) {
@@ -1667,6 +1683,7 @@ impl TransformPageCoordinator {
     fn stage(
         &mut self,
         session_id: &str,
+        route: RouteHandle,
         transform_id: String,
         generation: u64,
         page_index: usize,
@@ -1716,9 +1733,13 @@ impl TransformPageCoordinator {
                         inbound_bytes: page_bytes,
                     })
                 } else {
+                    let sequence = self.next_collection_sequence;
+                    self.next_collection_sequence += 1;
                     self.set_phase(
                         session_id,
                         TransformPagePhase::Collecting(PendingTransformPage {
+                            route,
+                            sequence,
                             transform_id,
                             generation,
                             total: page_total,
@@ -1747,11 +1768,16 @@ impl TransformPageCoordinator {
                 Err(TransformPageStageError::InProgress)
             }
             TransformPagePhase::Collecting(mut pending) => {
-                if pending.transform_id != transform_id
-                    || pending.generation != generation
-                    || pending.total != page_total
-                {
-                    self.release_phase(&TransformPagePhase::Collecting(pending));
+                let foreign = pending.route != route
+                    || pending.transform_id != transform_id
+                    || pending.generation != generation;
+                if foreign || pending.total != page_total {
+                    let phase = TransformPagePhase::Collecting(pending);
+                    if foreign && page_index != 0 {
+                        self.set_phase(session_id, phase);
+                    } else {
+                        self.release_phase(&phase);
+                    }
                     return Err(TransformPageStageError::AttemptMismatch);
                 }
                 if page_index < pending.next_index {
@@ -5021,14 +5047,75 @@ impl HandlerCore {
         self.refresh_oldest_queued_at_ms();
     }
 
-    fn discard_transform_pages(&self, session_id: &str) {
-        self.transform_pages
-            .lock()
-            .expect("transform page mutex")
-            .discard(session_id);
-        self.refresh_oldest_queued_at_ms();
+    /// Discards only the collection a validation error positively identifies. Applying work and
+    /// retained replies belong to the request that reached those phases, not to a failed page.
+    fn discard_invalid_transform_page(&self, session_id: &str, route: RouteHandle, page: &Value) {
+        let Some(id) = page.get("transform_page_id").and_then(Value::as_str) else {
+            return;
+        };
+        let Some(generation) = page.get("transform_generation").and_then(Value::as_u64) else {
+            return;
+        };
+        let discarded = {
+            let mut pages = self.transform_pages.lock().expect("transform page mutex");
+            let owns = matches!(pages.sessions.get(session_id).map(|session| &session.phase),
+                Some(TransformPagePhase::Collecting(pending))
+                    if pending.route == route && pending.transform_id == id && pending.generation == generation);
+            owns && pages.discard_collecting(session_id).is_some()
+        };
+        if discarded {
+            self.refresh_oldest_queued_at_ms();
+        }
     }
 
+    /// Checks eligibility before the lane. After activation, `admitted` names what was seen then,
+    /// including an empty phase, so a pass cannot discard a collection that began while it waited.
+    fn check_unpaged_transform_pages(
+        &self,
+        session_id: &str,
+        route: RouteHandle,
+        admitted: Option<Option<u64>>,
+    ) -> Result<Option<u64>, PreparedOutcome> {
+        let (sequence, discarded) = {
+            // Binding changes release their lock before clearing transform pages.
+            let mut pages = self.transform_pages.lock().expect("transform page mutex");
+            let sequence = match pages.sessions.get(session_id).map(|entry| &entry.phase) {
+                None | Some(TransformPagePhase::Idle) => None,
+                Some(TransformPagePhase::Collecting(pending))
+                    if admitted.is_none_or(|seen| seen == Some(pending.sequence))
+                        && (pending.route == route
+                            || self
+                                .collector_now()
+                                .saturating_duration_since(pending.last_activity)
+                                >= TRANSFORM_PAGE_COLLECTOR_TTL
+                            || self
+                                .bindings
+                                .lock()
+                                .expect("bindings mutex")
+                                .get(&pending.route)
+                                .is_none_or(|bound| bound.session != session_id)) =>
+                {
+                    Some(pending.sequence)
+                }
+                _ => {
+                    return Err(PreparedOutcome::Error {
+                        code: "authority_transform_page_in_progress".to_string(),
+                        message: "transform is blocked until all transform pages arrive"
+                            .to_string(),
+                    });
+                }
+            };
+            let discarded = admitted.and_then(|_| pages.discard_collecting(session_id));
+            (sequence, discarded)
+        };
+        if let Some(staged_pages) = discarded {
+            self.log_transform_page_discard(session_id, staged_pages, "unpaged_pass");
+            self.refresh_oldest_queued_at_ms();
+        }
+        Ok(sequence)
+    }
+
+    #[cfg(test)]
     fn transform_page_in_progress(&self, session_id: &str) -> bool {
         self.transform_pages
             .lock()
@@ -9808,26 +9895,18 @@ impl HandlerCore {
             Ok(admission) => admission,
             Err(outcome) => return outcome,
         };
-        let page_refused = || {
-            (page_apply.is_none() && self.transform_page_in_progress(&binding.session)).then(|| {
-                PreparedOutcome::Error {
-                    code: "authority_transform_page_in_progress".to_string(),
-                    message: "transform is blocked until all transform pages arrive".to_string(),
-                }
-            })
+        let collection = if page_apply.is_none() {
+            match self.check_unpaged_transform_pages(&binding.session, channel, None) {
+                Ok(sequence) => Some(sequence),
+                Err(refused) => return refused,
+            }
+        } else {
+            None
         };
-        // Refused before the lane, so an unpaged pass never waits behind an applying page.
-        if let Some(refused) = page_refused() {
-            return refused;
-        }
         let Some(lane) = self.transform_session_lanes.join(&parsed.session_id) else {
             return respond_transform(&parsed, transform::TransformResponse::session_busy(), None);
         };
         let lane = lane.activate().await;
-        // Checked again: a page stream may have started staging while this pass waited.
-        if let Some(refused) = page_refused() {
-            return refused;
-        }
         apply_claude_code_config_controls(&mut parsed, &binding.config, Some(serializer_profile));
         parsed
             .prompt_surface_tool_descriptions
@@ -9845,6 +9924,12 @@ impl HandlerCore {
                     "prompt_surface tool_descriptions.{tool_id} must not be empty"
                 ));
             }
+        }
+        if let Some(seen) = collection
+            && let Err(refused) =
+                self.check_unpaged_transform_pages(&binding.session, channel, Some(seen))
+        {
+            return refused;
         }
         let requested_prompt_surface = PromptSurfaceSelection {
             model_key: parsed
@@ -11869,46 +11954,48 @@ impl HandlerCore {
             Ok(binding) => binding,
             Err(outcome) => return outcome,
         };
+        let discard_invalid =
+            || self.discard_invalid_transform_page(&binding.session, channel, &request);
         if present != TRANSFORM_PAGE_FIELDS.len() {
-            self.discard_transform_pages(&binding.session);
+            discard_invalid();
             return invalid_params_error("transform page envelope must be all-or-none");
         }
         let transform_id = match request.get("transform_page_id").and_then(Value::as_str) {
             Some(id) if !id.is_empty() && id.len() <= TRANSFORM_PAGE_MAX_ID_BYTES => id.to_string(),
             _ => {
-                self.discard_transform_pages(&binding.session);
+                discard_invalid();
                 return invalid_params_error(format!(
                     "transform_page_id must contain 1..={TRANSFORM_PAGE_MAX_ID_BYTES} bytes"
                 ));
             }
         };
         let Some(generation) = request.get("transform_generation").and_then(Value::as_u64) else {
-            self.discard_transform_pages(&binding.session);
+            discard_invalid();
             return invalid_params_error("transform_generation must be an unsigned integer");
         };
         let Some(page_index) = request.get("transform_page_index").and_then(Value::as_u64) else {
-            self.discard_transform_pages(&binding.session);
+            discard_invalid();
             return invalid_params_error("transform_page_index must be an unsigned integer");
         };
         let Some(page_total) = request.get("transform_page_total").and_then(Value::as_u64) else {
-            self.discard_transform_pages(&binding.session);
+            discard_invalid();
             return invalid_params_error("transform_page_total must be an unsigned integer");
         };
         let Some(page_complete) = request
             .get("transform_page_complete")
             .and_then(Value::as_bool)
         else {
-            self.discard_transform_pages(&binding.session);
+            discard_invalid();
             return invalid_params_error("transform_page_complete must be a boolean");
         };
         let Some(page_digest) = request.get("transform_page_digest").and_then(Value::as_str) else {
-            self.discard_transform_pages(&binding.session);
+            discard_invalid();
             return invalid_params_error("transform_page_digest must be a string");
         };
         let page_index = usize::try_from(page_index).unwrap_or(usize::MAX);
         let page_total = usize::try_from(page_total).unwrap_or(usize::MAX);
         if page_total == 0 || page_index >= page_total {
-            self.discard_transform_pages(&binding.session);
+            discard_invalid();
             return transform_page_error(
                 lane,
                 "protocol_mismatch",
@@ -11916,7 +12003,7 @@ impl HandlerCore {
             );
         }
         if page_complete != (page_index + 1 == page_total) {
-            self.discard_transform_pages(&binding.session);
+            discard_invalid();
             return transform_page_error(
                 lane,
                 "protocol_mismatch",
@@ -11934,7 +12021,7 @@ impl HandlerCore {
                 })
             })
         {
-            self.discard_transform_pages(&binding.session);
+            discard_invalid();
             return transform_page_error(
                 lane,
                 "protocol_mismatch",
@@ -11942,7 +12029,7 @@ impl HandlerCore {
             );
         }
         if transform_page_content_digest(&request) != page_digest {
-            self.discard_transform_pages(&binding.session);
+            discard_invalid();
             return transform_page_error(
                 lane,
                 "digest_mismatch",
@@ -11953,12 +12040,12 @@ impl HandlerCore {
         let page_bytes = match serde_json::to_vec(&request) {
             Ok(bytes) => bytes.len(),
             Err(error) => {
-                self.discard_transform_pages(&binding.session);
+                discard_invalid();
                 return invalid_params_error(error.to_string());
             }
         };
         if page_bytes > TRANSFORM_PAGE_MAX_BYTES {
-            self.discard_transform_pages(&binding.session);
+            discard_invalid();
             return transform_page_error(
                 lane,
                 "buffer_overflow",
@@ -12002,6 +12089,7 @@ impl HandlerCore {
             let mut transforms = self.transform_pages.lock().expect("transform page mutex");
             transforms.stage(
                 &binding.session,
+                channel,
                 transform_id,
                 generation,
                 page_index,
@@ -31037,6 +31125,7 @@ mod tests {
             let staged = pages
                 .stage(
                     "collecting-session",
+                    test_route(7),
                     "transform-1".to_string(),
                     1,
                     0,
@@ -31053,6 +31142,7 @@ mod tests {
             let applying = pages
                 .stage(
                     "completed-session",
+                    test_route(7),
                     "completed".to_string(),
                     1,
                     0,
@@ -38942,6 +39032,7 @@ mod tests {
         let staged = pages
             .stage(
                 "ses-a",
+                test_route(7),
                 "t-1".to_string(),
                 1,
                 0,
@@ -38970,6 +39061,7 @@ mod tests {
         let stage_first = |pages: &mut TransformPageCoordinator, session: &str, id: &str| {
             pages.stage(
                 session,
+                test_route(7),
                 id.to_string(),
                 1,
                 0,
@@ -39008,6 +39100,7 @@ mod tests {
             let action = pages
                 .stage(
                     session,
+                    test_route(7),
                     "t".to_string(),
                     1,
                     0,
@@ -39064,6 +39157,7 @@ mod tests {
         pages
             .stage(
                 "ses-a",
+                test_route(7),
                 "t".to_string(),
                 1,
                 0,
@@ -39098,6 +39192,7 @@ mod tests {
         pages
             .stage(
                 "ses-a",
+                test_route(7),
                 "t".to_string(),
                 1,
                 0,
@@ -39124,6 +39219,7 @@ mod tests {
         pages
             .stage(
                 "ses-a",
+                test_route(7),
                 "t".to_string(),
                 1,
                 0,
@@ -39260,6 +39356,7 @@ mod tests {
         pages
             .stage(
                 "ses-a",
+                test_route(7),
                 "t".to_string(),
                 1,
                 0,
@@ -39287,6 +39384,7 @@ mod tests {
         pages
             .stage(
                 "ses-b",
+                test_route(7),
                 "t".to_string(),
                 1,
                 0,
@@ -45885,6 +45983,7 @@ mod tests {
             pages
                 .stage(
                     session_id,
+                    test_route(7),
                     "t".to_string(),
                     1,
                     0,

@@ -407,6 +407,7 @@ fn discard_leaves_an_applying_phase_to_its_guard() {
     let staged = pages
         .stage(
             "ses",
+            test_route(31),
             "t-1".to_string(),
             1,
             0,
@@ -434,6 +435,7 @@ fn discard_leaves_an_applying_phase_to_its_guard() {
     assert!(matches!(
         pages.stage(
             "ses",
+            test_route(31),
             "t-2".to_string(),
             1,
             0,
@@ -460,6 +462,7 @@ fn discard_during_apply_drops_the_retained_response_and_retains_none_afterwards(
         let staged = pages
             .stage(
                 "ses",
+                test_route(31),
                 id.to_string(),
                 1,
                 0,
@@ -1235,6 +1238,214 @@ async fn session_lane_waiter_leaving_before_hand_off_frees_the_slot() {
     assert!(poll_once(&mut d).await.is_ready());
 }
 
+/// Page `index` of a series of two that carries the messages of `full`.
+fn page_of_two(full: &Value, id: &str, index: usize) -> Value {
+    let mut page = if index == 1 {
+        full.clone()
+    } else {
+        json!({"method": "transform", "session_id": "ses", "messages": full["messages"]})
+    };
+    page["transform_page_id"] = json!(id);
+    page["transform_generation"] = json!(0);
+    page["transform_page_index"] = json!(index);
+    page["transform_page_total"] = json!(2);
+    page["transform_page_complete"] = json!(index == 1);
+    page["transform_page_digest"] = json!(transform_page_content_digest(&page));
+    page
+}
+
+/// A pass stopped between two pages sends no further page, and the session's next pass can be small
+/// enough for a request of its own.
+#[tokio::test(flavor = "current_thread")]
+async fn an_unpaged_pass_ends_the_page_series_of_a_stopped_pass() {
+    let (handler, _store, _dir, project) =
+        handler_with_store(Arc::new(ProducerState::default()), default_test_config());
+    let runner = JoinedUnitRunner::default();
+    let full = same_session_pass(&handler, &project, 31, "a prompt");
+    let first = page_of_two(&full, "stopped", 0);
+    let staged =
+        watchdog(handler.handle_transform_with_runner(test_route(31), first, &runner)).await;
+    assert_eq!(tool_body(staged)["staged"], true);
+    assert!(handler.transform_page_in_progress("ses"));
+
+    let next =
+        watchdog(handler.handle_transform_with_runner(test_route(31), full.clone(), &runner)).await;
+    assert_eq!(tool_body(next)["committed"], true);
+    {
+        let pages = handler.transform_pages.lock().unwrap();
+        assert_eq!(pages.total_staged_bytes, 0);
+        assert_eq!(pages.pending_transform_count, 0);
+    }
+
+    let last = page_of_two(&full, "stopped", 1);
+    let late = watchdog(handler.handle_transform_with_runner(test_route(31), last, &runner)).await;
+    runner.join_all().await;
+    assert_eq!(
+        error_code(late),
+        "authority_transform_page_attempt_mismatch"
+    );
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn an_unpaged_pass_respects_a_live_sibling_collection() {
+    let (handler, _store, _dir, project) =
+        handler_with_store(Arc::new(ProducerState::default()), default_test_config());
+    let runner = JoinedUnitRunner::default();
+    let a = same_session_pass(&handler, &project, 31, "the first message");
+    let b = same_session_pass(&handler, &project, 32, "another terminal's message");
+    let call = |route, input| {
+        watchdog(handler.handle_transform_with_runner(test_route(route), input, &runner))
+    };
+    let charges = || {
+        let pages = handler.transform_pages.lock().unwrap();
+        (pages.total_staged_bytes, pages.pending_transform_count)
+    };
+    let start = Instant::now();
+    *handler.collector_now.lock().unwrap() = Some(start);
+    assert_eq!(
+        tool_body(call(31, page_of_two(&a, "live", 0)).await)["staged"],
+        true
+    );
+    let staged = charges();
+    assert_eq!(staged.1, 1);
+    assert_eq!(
+        error_code(call(32, b.clone()).await),
+        "authority_transform_page_in_progress"
+    );
+    assert_eq!(charges(), staged);
+
+    let active = handler.transform_session_lanes.join("ses").unwrap();
+    let waiting = handler.transform_session_lanes.join("ses").unwrap();
+    assert_eq!(
+        tool_body(call(31, a.clone()).await)["status"],
+        "session_busy"
+    );
+    assert_eq!(charges(), staged);
+    drop(waiting);
+    drop(active);
+
+    let tail = request(vec![ck("m2", 2, "the second message")]);
+    assert_eq!(
+        tool_body(call(31, page_of_two(&tail, "live", 1)).await)["committed"],
+        true
+    );
+    assert_eq!(charges(), (0, 0));
+
+    assert_eq!(
+        tool_body(call(31, page_of_two(&a, "expired", 0)).await)["staged"],
+        true
+    );
+    *handler.collector_now.lock().unwrap() = Some(start + TRANSFORM_PAGE_COLLECTOR_TTL);
+    assert_eq!(tool_body(call(32, b).await)["committed"], true);
+    assert_eq!(charges(), (0, 0));
+    assert!(
+        handler
+            .transform_pages
+            .lock()
+            .unwrap()
+            .completed("ses", "live")
+            .is_some()
+    );
+
+    assert_eq!(
+        tool_body(call(31, page_of_two(&a, "orphaned", 0)).await)["staged"],
+        true
+    );
+    handler.unbind_route(test_route(31));
+    assert_eq!(charges().1, 1);
+    let next = request(vec![ck("m1", 1, "another terminal's next message")]);
+    assert_eq!(tool_body(call(32, next).await)["committed"], true);
+    assert_eq!(charges(), (0, 0));
+    runner.join_all().await;
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn a_late_page_leaves_the_replacement_collection_untouched() {
+    let (handler, _store, _dir, project) =
+        handler_with_store(Arc::new(ProducerState::default()), default_test_config());
+    let runner = JoinedUnitRunner::default();
+    let a = same_session_pass(&handler, &project, 31, "the older series");
+    let b = same_session_pass(&handler, &project, 32, "the replacement series");
+    let call = |route, input| {
+        watchdog(handler.handle_transform_with_runner(test_route(route), input, &runner))
+    };
+    let start = Instant::now();
+    *handler.collector_now.lock().unwrap() = Some(start);
+    assert_eq!(
+        tool_body(call(31, page_of_two(&a, "older", 0)).await)["staged"],
+        true
+    );
+    let first = page_of_two(&b, "newer", 0);
+    // A page-zero replacement still displaces the old series and can open on retry.
+    assert_eq!(
+        error_code(call(32, first.clone()).await),
+        "authority_transform_page_attempt_mismatch"
+    );
+    assert_eq!(tool_body(call(32, first).await)["staged"], true);
+    let staged = || {
+        let pages = handler.transform_pages.lock().unwrap();
+        let TransformPagePhase::Collecting(pending) = &pages.sessions["ses"].phase else {
+            panic!("the replacement is still collecting");
+        };
+        (
+            pages.total_staged_bytes,
+            pages.pending_transform_count,
+            pending.next_index,
+            pending.last_activity,
+            pending.digests.clone(),
+        )
+    };
+    let before = staged();
+    assert_eq!(before.1, 1);
+    *handler.collector_now.lock().unwrap() = Some(start + Duration::from_secs(1));
+    let tail = request(vec![ck("m2", 2, "the next message")]);
+    let late = page_of_two(&tail, "older", 1);
+    assert_eq!(
+        error_code(call(31, late.clone()).await),
+        "authority_transform_page_attempt_mismatch"
+    );
+    assert_eq!(staged(), before);
+    let mut invalid = late;
+    invalid["transform_page_digest"] = json!("invalid digest");
+    assert_eq!(
+        error_code(call(31, invalid.clone()).await),
+        "authority_transform_page_digest_mismatch"
+    );
+    assert_eq!(staged(), before);
+
+    let (mut gate, hook) = BlockingGate::new();
+    runner.before_unit.lock().unwrap().push_back(hook);
+    let last = page_of_two(&tail, "newer", 1);
+    let mut applying = Box::pin(call(32, last.clone()));
+    park(&mut applying).await;
+    gate.wait_entered().await;
+    assert_eq!(
+        error_code(call(31, invalid.clone()).await),
+        "authority_transform_page_digest_mismatch"
+    );
+    drop(gate);
+    let applied = tool_body(applying.await);
+    assert_eq!(applied["committed"], true);
+    assert!(
+        handler
+            .transform_pages
+            .lock()
+            .unwrap()
+            .completed("ses", "newer")
+            .is_some(),
+        "a rejected page during apply must not disable reply retention"
+    );
+    assert_eq!(
+        error_code(call(31, invalid).await),
+        "authority_transform_page_digest_mismatch"
+    );
+    assert_eq!(tool_body(call(32, last).await), applied);
+    runner.join_all().await;
+    let pages = handler.transform_pages.lock().unwrap();
+    assert_eq!(pages.total_staged_bytes, 0);
+    assert_eq!(pages.pending_transform_count, 0);
+}
+
 /// An unpaged pass that waits in the lane while the session's page stream starts staging is
 /// refused when it activates.
 #[tokio::test(flavor = "current_thread")]
@@ -1260,18 +1471,12 @@ async fn waiting_unpaged_pass_is_refused_when_a_page_stream_started_meanwhile() 
         Box::pin(handler.handle_transform_with_runner(test_route(32), unpaged, &*runner));
     park(&mut waiting).await;
 
-    let full = same_session_pass(&handler, &project, 33, "first page");
-    let mut page =
-        json!({"method": "transform", "session_id": "ses", "messages": full["messages"]});
-    page["transform_page_id"] = json!("later-page");
-    page["transform_generation"] = json!(0);
-    page["transform_page_index"] = json!(0);
-    page["transform_page_total"] = json!(2);
-    page["transform_page_complete"] = json!(false);
-    page["transform_page_digest"] = json!(transform_page_content_digest(&page));
+    // Even a collection from the waiter's own route is newer than its admission.
+    let full = request(vec![ck("m1", 1, "first page")]);
+    let page = page_of_two(&full, "later-page", 0);
     let staged =
-        watchdog(handler.handle_transform_with_runner(test_route(33), page, &*runner)).await;
-    assert_ne!(tool_body(staged)["status"], "session_busy");
+        watchdog(handler.handle_transform_with_runner(test_route(32), page, &*runner)).await;
+    assert_eq!(tool_body(staged)["staged"], true);
     assert!(handler.transform_page_in_progress("ses"));
 
     drop(gate);
