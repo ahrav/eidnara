@@ -121,5 +121,6 @@ passes the request deadline and ends its own wait earlier, at the embedding's sh
 of the budget, or on cancellation
 (`crates/daemon/src/query_route.rs#handle_retrieval_query`). A query still waiting at
 the share, for the slot or for its own native call, is `slow`, and the exact and
-lexical lanes answer. Only a budget that has lapsed by the time the wait ends is
-`deadline`: that is the request's own exhaustion, not a lane degradation.
+lexical lanes answer. A budget that has lapsed by the time the wait ends, or that
+lapses in the scan, is `deadline`: that is the request's own exhaustion, not a lane
+degradation.

@@ -50,8 +50,9 @@ the input, or one whose identity changed (`lane_changed`), degrades at once
 with no retry inside the deadline; a call that has not returned at the end of
 the embedding's share of the request's budget degrades the lane as `slow`, with
 the native call left to the lane's worker; in both cases the answer is `fused`
-with the dense lane `unavailable` and `degraded` true, any reason but `slow`
-taken from the lane's typed refusal; inference that runs and fails, including an
+with the dense lane `unavailable` and `degraded` true where another lane serves
+and the scan ends inside the budget, any reason but `slow` taken from the
+lane's typed refusal; inference that runs and fails, including an
 artifact the backend declares unusable, or a stored vector that fails the
 generation's layout, ends the request as `lane_unavailable` with reason
 `embedding_failed` or `dense_corruption` and is never a degraded success; a
@@ -769,12 +770,13 @@ asserts).
 Guarantee: An embedding lane that is busy (its query queue is full when the
 query asks to wait), starting, disabled, or failing, that refuses the input, or
 whose call has not returned at the end of the embedding's share of the request's
-budget, degrades the request to the exact and lexical fusion
-with the dense lane reported `unavailable` and a closed reason, `slow` for that
-call and otherwise taken from the lane's typed refusal, within the original
-deadline and never as `deadline` or as dense completion; a request without prose
-outside its selector mentions is never embedded and leaves a ready dense lane
-`undeclared`; inference that fails, including an artifact the backend declares
+budget, is reported `unavailable` with a closed reason, `slow` for that call and
+otherwise taken from the lane's typed refusal, and never as dense completion; the
+exact and lexical fusion serves that request within the original deadline where
+one of the two lanes serves; a budget that has lapsed when the wait ends, or
+that lapses in the scan, is still `deadline`; a request without prose outside its
+selector mentions is never embedded and leaves a ready dense lane `undeclared`;
+inference that fails, including an artifact the backend declares
 unusable, a stored vector that fails the layout, and a lane-level cancellation
 end the request as their own typed outcomes, never as a degraded success.
 Check: `always` - for each unavailability reason the answer is `fused`,
