@@ -555,7 +555,11 @@ Find answers no result: the client says `reference_client: the Find named no res
 the key set to `true` or left out. It says the same where the daemon cannot read that configuration file whole and holds
 no whole version of it: the `config warning` lines of the daemon's log,
 `$contract/data/.eidnara-coordination/eidnara.log`, say what is wrong with the file, and the client finds the memory
-when it is run again with the file repaired.
+when it is run again with the file repaired. In a build from this checkout's source,
+`$contract/data/.eidnara-coordination/eidnara.log` names the user's configuration file at the daemon's start, also where
+the file is absent, and records each change in what the daemon takes from that file for memory, each line at a UTC time;
+of these empty Find cases, the pinned release 1 build writes `config warning` lines with no time only when a file cannot
+be read whole.
 
 The walk ends its daemon here:
 
