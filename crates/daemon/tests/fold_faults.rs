@@ -1920,6 +1920,10 @@ async fn a_document_of_an_odd_size_or_text() {
 /// branch stand behind the cut when the first pass comes, at `percent` of the model's window. The
 /// record holds a line for each cell: whether that pass began a run, and how many turns' prompts
 /// the fourth pass behind the cut has lost.
+///
+/// At `d3d265ab7` on the seat's host the pass began a run in 19 of the 56 cells: never with 1 or 4
+/// turns more, at 85 and 96 percent with 8, 10 and 11 turns more, from 70 percent on with 12, and
+/// from 64 percent on with 14 and 20. Each session whose pass began a run had lost four turns.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 #[ignore = "a measurement of 56 sessions: it asserts nothing"]
 async fn measure_when_the_pass_behind_a_cut_begins_a_run() {
@@ -1963,6 +1967,9 @@ async fn measure_when_the_pass_behind_a_cut_begins_a_run() {
 /// returns. The record holds a line for each length of the edited branch: how many messages of
 /// the first branch stand behind the newest summary's number at the return, whether the pass
 /// behind the return began a run, and how many turns' prompts the fourth pass behind it has lost.
+///
+/// At `d3d265ab7` on the seat's host the pass began a run for 6 of the 8 lengths (2, 10, 20, 26, 30
+/// and 34 turns), and the session lost 5, 15, 18, 24 and 27 turns for the lengths 10 to 34.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 #[ignore = "a measurement of 8 sessions: it asserts nothing"]
 async fn measure_when_the_pass_behind_a_return_begins_a_run() {
