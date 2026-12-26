@@ -60,10 +60,11 @@ const READY_WAIT: Duration = Duration::from_secs(60);
 const RESEND_WINDOW: Duration = Duration::from_secs(10);
 const RESEND_PAUSE: Duration = Duration::from_millis(20);
 const CLOSE_WAIT: Duration = Duration::from_secs(10);
-/// How long a call waits for a gateway's exit behind an answer it may end behind, ahead of the next line: the waits
-/// of the teardown `eidnara-host` runs behind a lost daemon with its input still open, which are the host runtime
-/// client's `CLIENT_SHUTDOWN_TIMEOUT` of 5 s for the close of the gateway's client and the 100 ms its log's `finish`
-/// takes, and 900 ms for the steps between them and the exit.
+/// How long a call waits for a gateway's exit behind an answer it may end behind, ahead of the next line: the one
+/// long wait of the teardown `eidnara-host` runs behind a lost daemon with its input still open, which is the host
+/// runtime client's `CLIENT_SHUTDOWN_TIMEOUT` of 5 s for the close of the gateway's client, and 1 s for the steps
+/// between it and the exit. The exit also waits up to 2 s for a reader of the gateway's log, which adds nothing here:
+/// the provider starts its gateways with standard error on the null device, which takes each line at once.
 const EXIT_PROBE: Duration = Duration::from_secs(6);
 const MAX_UNKNOWN_RESENDS: usize = 8;
 

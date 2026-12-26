@@ -574,7 +574,7 @@ fn gateway_serve(scan_bound: usize) -> i32 {
         runtime.shutdown_background();
         let _ =
             log.write_all(b"eidnara-host gateway: the thread that reads its input did not start\n");
-        log.finish();
+        log.finish(GATEWAY_LOG_EXIT);
         return 3;
     };
     let (connection_file, error) = match publication_path() {
@@ -613,9 +613,13 @@ fn gateway_serve(scan_bound: usize) -> i32 {
             3
         }
     };
-    log.finish();
+    log.finish(GATEWAY_LOG_EXIT);
     status
 }
+
+/// How long a gateway's exit waits for its log's writer. A reader that takes the lines ends the wait at the last one;
+/// one that never reads holds the exit this long.
+const GATEWAY_LOG_EXIT: Duration = Duration::from_secs(2);
 
 /// The serving mode's log: a queue of at most 1,024 lines that a thread of its own writes to standard error, so
 /// `serve` never waits on a reader of that stream. A line that finds the queue full is dropped, and the count of
@@ -656,9 +660,9 @@ impl QueuedLog {
         self.dropped == 0
     }
 
-    /// Gives the count and the queued lines 100 ms to be written; what is left then ends with the process.
-    fn finish(mut self) {
-        let deadline = Instant::now() + Duration::from_millis(100);
+    /// Gives the count and the queued lines at most `bound` to be written; what is left then ends with the process.
+    fn finish(mut self, bound: Duration) {
+        let deadline = Instant::now() + bound;
         while !self.counted() && Instant::now() < deadline {
             std::thread::sleep(Duration::from_millis(1));
         }
@@ -957,7 +961,7 @@ fn instance_failure(error: &InstanceError) -> (&'static str, &'static str) {
     // Bounded: a standard error that is closed or that nobody reads must cost neither the result nor the held lock.
     if let Ok(mut log) = QueuedLog::start() {
         let _ = log.write_all(format!("eidnara-host: {error}\n").as_bytes());
-        log.finish();
+        log.finish(Duration::from_millis(100));
     }
     match error {
         InstanceError::NoDataDir => ("unavailable", "no_data_dir"),

@@ -16,7 +16,7 @@
 #![cfg(unix)]
 #![forbid(unsafe_code)]
 
-use std::io::{BufRead as _, BufReader, Write as _};
+use std::io::{BufRead as _, BufReader, PipeReader, PipeWriter, Write as _};
 use std::process::{Child, ChildStdout, Command, Stdio};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
@@ -60,6 +60,23 @@ fn answers(output: ChildStdout) -> mpsc::Receiver<String> {
         }
     });
     answers
+}
+
+/// A pipe filled with blank lines: a write to it waits until somebody reads the other end.
+fn full_pipe() -> (PipeReader, PipeWriter) {
+    let (reader, mut writer) = std::io::pipe().expect("a pipe for standard error");
+    let flags = rustix::fs::fcntl_getfl(&writer).expect("the pipe's flags");
+    rustix::fs::fcntl_setfl(&writer, flags | rustix::fs::OFlags::NONBLOCK)
+        .expect("a writer that fails at once");
+    loop {
+        match writer.write(b"\n") {
+            Ok(_) => {}
+            Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => break,
+            Err(error) => panic!("the pipe does not fill: {error}"),
+        }
+    }
+    rustix::fs::fcntl_setfl(&writer, flags).expect("a writer that waits");
+    (reader, writer)
 }
 
 /// Every line gets its answer, and the process exits 0 at the end of its input, while standard error is a pipe
@@ -255,22 +272,58 @@ fn a_reader_that_comes_back_reads_the_count_of_the_lines_it_lost() {
     );
 }
 
+/// The gateway's exit waits for its log's writer: a reader that comes 300 ms behind the end of the input, to a pipe
+/// that was full when the gateway started, reads the line of each answer and then the line of the end. A gateway that
+/// gives the writer 100 ms has exited by then, and its queued lines have ended with it.
+#[test]
+fn a_reader_that_comes_300_ms_behind_the_end_of_the_input_reads_every_queued_line() {
+    const SENT: usize = 8;
+    let (log, full) = full_pipe();
+    let root = tempfile::tempdir().expect("a data root");
+    let mut child = Command::new(BIN)
+        .arg("gateway")
+        .env_clear()
+        .env("XDG_DATA_HOME", root.path())
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(full)
+        .spawn()
+        .expect("eidnara-host gateway starts");
+    let mut input = child.stdin.take().expect("standard input");
+    let answers = answers(child.stdout.take().expect("standard output"));
+    let mut gateway = Gateway(child);
+    for number in 0..SENT {
+        let line = json!({"read": {"request_id": request_id(number), "handle": "h", "source": "memory",
+            "key": "k", "revision": 1, "deadline_ms": 1000}});
+        writeln!(input, "{line}").expect("a request line");
+        let answer = answers.recv_timeout(WAIT).expect("an answer line");
+        let answer: Value = serde_json::from_str(&answer).expect("an answer line is JSON");
+        assert_eq!(answer["request_id"], request_id(number));
+    }
+    drop(input);
+    std::thread::sleep(Duration::from_millis(300));
+    let lines: Vec<String> = BufReader::new(log)
+        .lines()
+        .map(|line| line.expect("a log line"))
+        .filter(|line| !line.is_empty())
+        .collect();
+    let status = gateway.0.wait().expect("the process exits");
+    assert_eq!(status.code(), Some(0));
+
+    assert_eq!(lines.len(), SENT + 1, "{lines:?}");
+    for (number, line) in lines[..SENT].iter().enumerate() {
+        let note: Value = serde_json::from_str(line).expect("a log line is JSON");
+        assert_eq!(note["event"], "answered", "{line}");
+        assert_eq!(note["request_id"], request_id(number), "{line}");
+    }
+    assert_eq!(lines[SENT], r#"{"event":"input_ended"}"#);
+}
+
 /// When the data directory is missing and standard error is a full pipe that nobody reads, the gateway answers Bind
 /// with `daemon_unreachable`.
 #[test]
 fn a_gateway_with_no_data_directory_answers_its_bind_behind_a_full_log() {
-    let (_unread_log, mut log) = std::io::pipe().expect("a pipe for standard error");
-    let flags = rustix::fs::fcntl_getfl(&log).expect("the pipe's flags");
-    rustix::fs::fcntl_setfl(&log, flags | rustix::fs::OFlags::NONBLOCK)
-        .expect("a writer that fails at once");
-    loop {
-        match log.write(&[0]) {
-            Ok(_) => {}
-            Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => break,
-            Err(error) => panic!("the pipe does not fill: {error}"),
-        }
-    }
-    rustix::fs::fcntl_setfl(&log, flags).expect("a writer that waits");
+    let (_unread_log, log) = full_pipe();
     let mut child = Command::new(BIN)
         .arg("gateway")
         .env_clear()
