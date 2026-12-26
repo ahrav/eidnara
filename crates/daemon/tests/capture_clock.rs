@@ -1,6 +1,6 @@
 //! The capture queue of a daemon whose wall clock is set back while it runs.
 //!
-//! The clock steps through `kernel::test_clock`, which every reading of the daemon's wall clock adds, while
+//! The clock steps through `kernel::test_clock`, which every clock reading of the capture queue adds, while
 //! monotonic time keeps its pace. The step is process-wide, and the summarizer's model is a setting of the user
 //! tier alone, so the daemon runs in a child of this test binary with a configuration home of its own.
 

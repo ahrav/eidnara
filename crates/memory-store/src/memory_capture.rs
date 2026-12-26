@@ -3,8 +3,8 @@
 //! frozen before the kernel commit, so recovery repeats identical operations.
 //! Completed rows retain their replay identity but release source/output bytes.
 //! Abandoned rows retain replay identity but are excluded from queue and quota counts.
-//! A completed row is pruned once [`CAPTURE_REPLAY_RETENTION_MS`] has passed since its
-//! enqueue, an abandoned one once it has passed since the abandonment.
+//! An enqueue that can expire sources also deletes each completed row whose enqueue, and each
+//! abandoned one whose abandonment, lies more than [`CAPTURE_REPLAY_RETENTION_MS`] back.
 
 use std::io::Write;
 use std::sync::atomic::Ordering;
@@ -58,8 +58,8 @@ pub const CAPTURE_EXPIRED_ERROR: &str = "source_expired";
 /// Enqueue prunes at most this often, in the caller's clock.
 const CAPTURE_PRUNE_INTERVAL_MS: i64 = 60 * 60 * 1000;
 /// The longest step of the caller's clock from one prune to the next at which the
-/// later one expires sources. Over a longer step the clock may have moved and not
-/// the time.
+/// later one expires sources and deletes finished ones. Over a longer step the clock
+/// may have moved and not the time.
 const CAPTURE_EXPIRY_MAX_STEP_MS: i64 = CAPTURE_PRUNE_INTERVAL_MS + 60 * 60 * 1000;
 /// The sources one prune expires at most.
 const MAX_CAPTURE_EXPIRY_BATCH: i64 = 256;
@@ -392,8 +392,9 @@ impl MemoryStore {
         })
     }
 
-    /// Claims the prune an enqueue runs: the first after the store opens, and each
-    /// one a whole interval from the last, by a clock that moved either way. The
+    /// Claims the prune an enqueue runs: the first after the store opens, which drops
+    /// nothing and leaves its reading for the next, and each one a whole interval from
+    /// the last, by a clock that moved either way. The
     /// reading is kept before the write, so a failed transaction skips one interval
     /// instead of retrying the prune on every enqueue.
     fn claim_capture_prune(&self, now_ms: i64) -> Option<CapturePrune> {
@@ -493,12 +494,13 @@ impl MemoryStore {
     /// Reads two windows, each the first ripe jobs of its kind in the order of
     /// their arrival: frozen plans awaiting a kernel commit, then sources awaiting
     /// extraction. A stored wait further ahead of `now_ms` than its writer could
-    /// set it holds nothing. A window holds at most 32 jobs and 1 MiB of retained
-    /// text and plan bytes; the extraction window also holds at most 64 KiB of
-    /// source text. The windows are independent, so a plan whose commit keeps
-    /// failing takes no slot from a source that has not reached the model. Prepared
-    /// jobs respect commit retry deadlines but do not consume the model-failure
-    /// allowance.
+    /// set it holds nothing, so the caller reads `now_ms` behind the pair's last
+    /// stored wait: the daemon's one lease per project and harness orders the two. A
+    /// window holds at most 32 jobs and 1 MiB of retained text and plan bytes; the
+    /// extraction window also holds at most 64 KiB of source text. The windows are
+    /// independent, so a plan whose commit keeps failing takes no slot from a source
+    /// that has not reached the model. Prepared jobs respect commit retry deadlines
+    /// but do not consume the model-failure allowance.
     pub fn pending_memory_captures(
         &self,
         project: &str,
@@ -1098,6 +1100,71 @@ mod tests {
             .fail_memory_capture(row, "kernel_write_failed", NOW + RETRY_MS, false, NOW)
             .unwrap();
         assert_eq!(offered(RETRY_MS), held_between, "a frozen plan's retry");
+    }
+
+    /// 34 turns queued under a clock that is set back before each: a full window holds the
+    /// first 32 ripe ones as they arrived, though each stamp of a turn, its enqueue's and
+    /// its retry's, falls behind the one before it, and turns that wait take no place.
+    #[test]
+    fn a_full_window_holds_the_first_ripe_turns_in_the_order_of_arrival() {
+        const NOW: i64 = 1_700_000_000_000;
+        let dir = tempfile::tempdir().unwrap();
+        let store = MemoryStore::open_for_test(dir.path(), "capture");
+        let ids: Vec<String> = (0..34)
+            .map(|index| {
+                let message_id = format!("native-{index}");
+                let source = CaptureSource {
+                    message_id: &message_id,
+                    ..source("Keep this project fact.")
+                };
+                accepted(
+                    store
+                        .enqueue_memory_capture(source, NOW - index * 1_000)
+                        .unwrap(),
+                )
+            })
+            .collect();
+        let row = |id| store.capture_row_for_test("/project", id);
+        let offered = |now_ms: i64| -> Vec<String> {
+            store
+                .pending_memory_captures("/project", "pi", now_ms)
+                .unwrap()
+                .into_iter()
+                .map(|job| job.job_id)
+                .collect()
+        };
+        let retry_at = |place: usize| NOW + 100_000 - place as i64 * 1_000;
+
+        for (place, id) in ids[..32].iter().enumerate() {
+            for _ in 0..MAX_CAPTURE_FAILURES {
+                store
+                    .fail_memory_capture(row(id), "extraction_failed", retry_at(place), true, NOW)
+                    .unwrap();
+            }
+        }
+        assert_eq!(
+            offered(NOW),
+            ids[32..],
+            "two ripe turns behind 32 whose retry and pause both run"
+        );
+        assert_eq!(
+            offered(NOW + 100_000),
+            ids[32..],
+            "two ripe turns behind 32 whose pause alone still runs"
+        );
+        assert_eq!(
+            offered(NOW + CAPTURE_FAILURE_PAUSE_MS),
+            ids[..32],
+            "the sources, once every pause has ended"
+        );
+
+        for (place, id) in ids.iter().enumerate() {
+            store.prepare_memory_capture(row(id), "[]").unwrap();
+            store
+                .fail_memory_capture(row(id), "kernel_write_failed", retry_at(place), false, NOW)
+                .unwrap();
+        }
+        assert_eq!(offered(NOW + 100_000), ids[..32], "the frozen plans");
     }
 
     #[test]
@@ -2075,6 +2142,8 @@ mod tests {
             store.memory_capture_status("/project").unwrap().completed,
             1
         );
+        drop(store);
+        let store = MemoryStore::open_for_test(dir.path(), "capture");
         let mut later = source("A later project fact.");
         later.message_id = "native-2";
         accepted(
@@ -2085,7 +2154,7 @@ mod tests {
         assert_eq!(
             store.memory_capture_status("/project").unwrap().completed,
             1,
-            "an enqueue whose clock stands 30 days from the last reading prunes nothing"
+            "the first enqueue after the store opens has one reading alone and prunes nothing"
         );
         let mut an_hour_on = source("A project fact an hour on.");
         an_hour_on.message_id = "native-3";
@@ -2193,8 +2262,9 @@ mod tests {
     }
 
     /// 1,024 sources fill the project's queue. The last row is the oldest, the
-    /// harnesses alternate, and every third source failed and waits for a retry far
-    /// ahead. A prune drops the 256 oldest and leaves the rest to the next one.
+    /// harnesses alternate, and every third source failed and carries a retry stamp,
+    /// which the expiry does not read. A prune drops the 256 oldest and leaves the rest
+    /// to the next one.
     #[test]
     fn a_prune_expires_the_256_oldest_sources_and_the_enqueue_takes_a_freed_place() {
         let dir = tempfile::tempdir().unwrap();

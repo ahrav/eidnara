@@ -3085,6 +3085,11 @@ async fn a_later_source_is_issued_in_the_next_drain_while_refused_plans_wait() {
     );
     assert_eq!(error.as_deref(), Some("invalid_preparation"));
     assert_eq!((text.as_str(), frozen), ("", None));
+    assert_eq!(
+        queue_row(&store, &plans[1]).0,
+        2,
+        "a plan whose retry delay is still running is not attempted"
+    );
     let status = store.memory_capture_status(&digest).unwrap();
     assert_eq!((status.pending, status.prepared), (40, 39));
 }
