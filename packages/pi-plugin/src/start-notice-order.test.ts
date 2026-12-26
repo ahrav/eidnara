@@ -152,7 +152,7 @@ describe("Pi start notice delivery order", () => {
             answered({ credentialDifferences: { anthropic: "differs" } }, daemon);
             module.showPendingStartNotices({ hasUI: true, ui: { notify } });
             expect(notify.mock.calls).toEqual([
-                [expect.stringContaining("another ANTHROPIC_API_KEY than this session"), "warning"],
+                [expect.stringContaining("than the ANTHROPIC_API_KEY of this session"), "warning"],
             ]);
 
             answered({ harnessUnavailable: "descriptor_absent" }, daemon);

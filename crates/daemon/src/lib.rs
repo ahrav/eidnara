@@ -154,8 +154,8 @@ use crate::conditional_note_evaluation::{
 use async_trait::async_trait;
 use chrono::{Local, TimeZone};
 use host_runtime::{
-    BindOutcome, CompositeComponent, HealthReport, HealthStatus, HostInit, InitError,
-    ManifestSnapshot, PrimaryComponent, RequestCtx, RequestOutcome, ResourceDeclaration,
+    BindOutcome, CompositeComponent, CredentialDifferences, HealthReport, HealthStatus, HostInit,
+    InitError, ManifestSnapshot, PrimaryComponent, RequestCtx, RequestOutcome, ResourceDeclaration,
     RouteHandle, RouteIdentity, ShutdownError,
 };
 use lease::LeaseError;
@@ -206,11 +206,11 @@ use crate::transform_unit::{
 use boundary::{BoundaryBlock, BoundaryContext, BoundaryMsg, Role, TriggerContext};
 use classify::{
     CLASSIFY_AWAIT_TIMEOUT, CLASSIFY_MAX_OUTPUT_TOKENS, CLASSIFY_PROMPT_TEMPLATE_VERSION,
-    CLASSIFY_SCHEMA_VERSION, CLASSIFY_SYSTEM_PROMPT, CLASSIFY_TASK, CLASSIFY_TEMPERATURE,
-    Classification, ClassifyPoolRow, MAX_CLASSIFY_MODEL_CHAIN, MAX_CLASSIFY_OBJECTS,
-    MAX_CLASSIFY_PROMPT_BYTES, MEMORY_CLASSIFIER_ATTEMPT_BUDGET,
-    MEMORY_CLASSIFIER_ATTEMPT_BUDGET_WINDOW, attempt_child_session_id, classify_request_timeout,
-    object_id_is_renderable, parse_classify_output, render_classify_prompt,
+    CLASSIFY_SCHEMA_VERSION, CLASSIFY_SYSTEM_PROMPT, CLASSIFY_TASK, Classification,
+    ClassifyPoolRow, MAX_CLASSIFY_MODEL_CHAIN, MAX_CLASSIFY_OBJECTS, MAX_CLASSIFY_PROMPT_BYTES,
+    MEMORY_CLASSIFIER_ATTEMPT_BUDGET, MEMORY_CLASSIFIER_ATTEMPT_BUDGET_WINDOW,
+    attempt_child_session_id, classify_request_timeout, object_id_is_renderable,
+    parse_classify_output, render_classify_prompt,
 };
 use config::{ConfigCache, DaemonConfig, derive_history_summarizer_chunk_tokens};
 use healing::{SerializerProfile, tail_reclaim};
@@ -267,7 +267,7 @@ use transform::{
 #[derive(Debug, Clone, PartialEq)]
 pub struct SessionBinding {
     pub project_root: PathBuf,
-    /// The project that `project_root` resolves to, which the bind pins and the route serves until it closes. The route's kernel, capture and classifier requests, its passes' lineage and its close read its root from here and resolve it no second time: a lookup that does not return, on a runtime thread or under a mutex other routes take, stops every workspace. `project_root` is the spelling the route was opened with; a pass's configured documents, the configuration read behind the bind and the store's rows are still reached through it.
+    /// The project that `project_root` resolves to, which the bind pins and the route serves until it closes. The route's kernel, capture and classifier requests, its passes' lineage and its close read its root from here and resolve it no second time: a lookup that does not return, on a runtime thread or under a mutex other routes take, stops every workspace. `project_root` is the spelling the route was opened with; a pass's configured documents and the store's rows are still reached through it. A later load of the configuration reads the project's tier through this root (`HandlerCore::effective_config`), and looks it up once more.
     pub(crate) kernel_project: kernel_routes::ProjectBinding,
     pub harness: String,
     pub session: String,
@@ -282,7 +282,7 @@ pub struct SessionBinding {
 }
 
 impl SessionBinding {
-    /// An observational binding authorizes and resolves its project like any route and is excluded from every background view; see [`RouteBindings::participating`].
+    /// An observational binding authorizes and resolves its project like any route and is excluded from every background view; see [`RouteBindings::participating`]. `kernel.commit` commits on it also where its memory is off.
     pub(crate) fn is_observational(&self) -> bool {
         self.harness == OBSERVATIONAL_HARNESS
     }
@@ -295,7 +295,7 @@ impl SessionBinding {
     }
 }
 
-/// The harness whose bindings are observational. `harness` is scoping metadata the client claims on `route.open`, never authority: the value selects observation and grants nothing.
+/// The harness whose bindings are observational. `harness` is scoping metadata the client claims on `route.open`, never authority: the value selects observation, and that `kernel.commit` commits on a route whose memory is off, where it refuses every other harness.
 pub const OBSERVATIONAL_HARNESS: &str = "cli";
 
 #[derive(Default)]
@@ -309,6 +309,8 @@ pub(crate) struct RouteBindings {
 struct BoundRoute {
     seq: u64,
     binding: SessionBinding,
+    /// The session has other keys than the daemon, so no review runs under its claims.
+    other_keys: bool,
     first_pass_settled: bool,
     /// The lists of scopes the route's kernel reads work by. They stand here and not in the binding, whose copies outlive the route: a route's close drops them.
     scope_lists: Arc<kernel::ScopeListSlot>,
@@ -369,22 +371,43 @@ impl RouteBindings {
     /// Binds `channel`, returning the binding it replaced. A rebind counts as
     /// the newest bind on its root.
     fn insert(&mut self, channel: RouteHandle, binding: SessionBinding) -> Option<SessionBinding> {
-        let seq = self.next_bind_seq;
-        self.next_bind_seq += 1;
         if !binding.is_observational() {
             if binding.config.memory_reviewer.enabled {
+                let seq = self.next_bind_seq;
                 self.reviewed
                     .insert(binding.project_root.clone(), (seq, binding.clone()));
             } else {
                 self.reviewed.remove(&binding.project_root);
             }
         }
+        self.place(channel, binding, false)
+    }
+
+    /// [`Self::insert`] for a session with other keys than the daemon. The review switch is off for this session alone,
+    /// so the user's setting for the root stays in force.
+    fn insert_with_other_keys(
+        &mut self,
+        channel: RouteHandle,
+        binding: SessionBinding,
+    ) -> Option<SessionBinding> {
+        self.place(channel, binding, true)
+    }
+
+    fn place(
+        &mut self,
+        channel: RouteHandle,
+        binding: SessionBinding,
+        other_keys: bool,
+    ) -> Option<SessionBinding> {
+        let seq = self.next_bind_seq;
+        self.next_bind_seq += 1;
         self.by_route
             .insert(
                 channel,
                 BoundRoute {
                     seq,
                     binding,
+                    other_keys,
                     first_pass_settled: false,
                     scope_lists: Arc::default(),
                 },
@@ -442,7 +465,7 @@ impl RouteBindings {
         self.reviewed.clear();
     }
 
-    /// The bindings that take part in background work, with the sequence that orders them by insertion time. Observational bindings are excluded here, before any newest-per-root selection, so an observer never replaces an older participating binding, an observer-only root contributes nothing, and closing an observer reveals no binding that was not already selected. This is the only view background work reads: the MemoryReviewer worker's projects, the scheduler's roots and schedules, and the search maintenance roster.
+    /// The bindings that take part in background work, with the sequence that orders them by insertion time. Observational bindings are excluded here, before any newest-per-root selection, so an observer never replaces an older participating binding, an observer-only root contributes nothing, and closing an observer reveals no binding that was not already selected. Background work reads this view alone, or [`Self::model_callers`], which is a part of it: the search maintenance roster and the verifier's projects come from here, the scheduler's roots and schedules from the part, and the MemoryReviewer worker's projects from both.
     fn participating(&self) -> impl Iterator<Item = (u64, &SessionBinding)> {
         self.by_route
             .values()
@@ -450,9 +473,17 @@ impl RouteBindings {
             .map(|route| (route.seq, &route.binding))
     }
 
-    /// The newest participating binding on `route_root`.
+    /// The participating bindings whose session is not known to have other keys than the daemon's; a session that shows none counts as before. A model call for a root runs under its binding's claims, so the reviews and the scheduler's tasks take one of these, and a newer session with other keys does not stand in for it.
+    fn model_callers(&self) -> impl Iterator<Item = (u64, &SessionBinding)> {
+        self.by_route
+            .values()
+            .filter(|route| !route.binding.is_observational() && !route.other_keys)
+            .map(|route| (route.seq, &route.binding))
+    }
+
+    /// The newest binding on `route_root` that a model can be called under.
     fn latest_for_root(&self, route_root: &Path) -> Option<(u64, &SessionBinding)> {
-        self.participating()
+        self.model_callers()
             .filter(|(_, binding)| binding.project_root == route_root)
             .max_by_key(|(seq, _)| *seq)
     }
@@ -468,28 +499,39 @@ impl RouteBindings {
         projects.into_iter().collect()
     }
 
-    /// The roots the MemoryReviewer worker runs for: the newest participating binding on every bound root, and for a root under the review switch whose routes have closed, the binding that last set the switch.
+    /// The roots whose stored memories are reviewed, with the binding a review runs under: the newest that a model can be called under, and for a root under the review switch with no such route open, the binding that last set the switch.
     pub(crate) fn review_roots(&self) -> BTreeMap<&Path, (u64, &SessionBinding)> {
-        let mut roots = self.latest_per_root();
+        let mut roots = self.latest_callers();
         for (root, (seq, binding)) in &self.reviewed {
             roots.entry(root.as_path()).or_insert((*seq, binding));
         }
         roots
     }
 
+    /// The newest binding that a model can be called under, on every root that has one.
+    fn latest_callers(&self) -> BTreeMap<&Path, (u64, &SessionBinding)> {
+        newest_per_root(self.model_callers())
+    }
+
     /// The newest participating binding on every root that has one, with the sequence that orders bindings by insertion time.
     pub(crate) fn latest_per_root(&self) -> BTreeMap<&Path, (u64, &SessionBinding)> {
-        let mut latest: BTreeMap<&Path, (u64, &SessionBinding)> = BTreeMap::new();
-        for (seq, binding) in self.participating() {
-            let entry = latest
-                .entry(binding.project_root.as_path())
-                .or_insert((seq, binding));
-            if seq > entry.0 {
-                *entry = (seq, binding);
-            }
-        }
-        latest
+        newest_per_root(self.participating())
     }
+}
+
+fn newest_per_root<'a>(
+    bindings: impl Iterator<Item = (u64, &'a SessionBinding)>,
+) -> BTreeMap<&'a Path, (u64, &'a SessionBinding)> {
+    let mut latest: BTreeMap<&Path, (u64, &SessionBinding)> = BTreeMap::new();
+    for (seq, binding) in bindings {
+        let entry = latest
+            .entry(binding.project_root.as_path())
+            .or_insert((seq, binding));
+        if seq > entry.0 {
+            *entry = (seq, binding);
+        }
+    }
+    latest
 }
 
 fn apply_claude_code_config_controls(
@@ -3051,6 +3093,8 @@ pub struct HandlerCore {
     memory_reviewer_acceptance_record: Arc<Mutex<Option<projection_lifecycle::HeldRecord>>>,
     source_health: Mutex<Option<host_runtime::model_execution::source_health::SourceHealthCell>>,
     summarizer_failures: summarizer_failures::SummarizerFailures,
+    /// The models that a Pi run named and Pi does not have, as the Pi backend records them.
+    refused_models: Mutex<host_runtime::model_execution::pi::RefusedModels>,
     memory_reviewer_permits: Arc<memory_reviewer::coordinator::InvestigationPermits>,
     /// Where review runs park classifier requests for the harness; the worker and the `memory.review.classify` handlers share it.
     review_classifiers: Arc<memory_reviewer::classifier::ClassifierExchange>,
@@ -3845,7 +3889,7 @@ impl Handler {
         Arc::clone(&self.core)
     }
 
-    /// Runs `before_read` ahead of each tier lookup of an `effective_config` load, on the loading thread and with no config lock held: with `None` for the user tier, then with `Some(project_root)`. The daemon's other config caches do not call it. Panics where another reference to the handler's core exists, such as one from `core_for_test`.
+    /// Runs `before_read` ahead of each tier lookup of a route's config load, an open's or a bound route's later one, on the loading thread and with no config lock held: with `None` for the user tier, then with `Some(project_root)`. A load that reads a tier again calls it again. The daemon's other config caches do not call it. Panics where another reference to the handler's core exists, such as one from `core_for_test`.
     #[cfg(feature = "test-support")]
     pub fn with_tier_read_hook_for_test(
         mut self,
@@ -4087,6 +4131,18 @@ impl Handler {
         self
     }
 
+    /// Attaches the Pi backend's record of refused models, which a pass and `session.status` report to a Pi session.
+    pub fn with_refused_models(
+        self,
+        refused_models: host_runtime::model_execution::pi::RefusedModels,
+    ) -> Self {
+        *self
+            .refused_models
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = refused_models;
+        self
+    }
+
     pub fn new_with_connection_file(connection_file: Option<PathBuf>) -> Self {
         let cancel = CancellationToken::new();
         let producer_factory: Arc<dyn HistorySummarizerProducerFactory> = match connection_file {
@@ -4111,6 +4167,7 @@ impl Handler {
             memory_reviewer_acceptance_record: Arc::default(),
             source_health: Mutex::new(None),
             summarizer_failures: Default::default(),
+            refused_models: Mutex::default(),
             memory_reviewer_permits: Arc::default(),
             review_classifiers: Arc::default(),
             pending_storage: Mutex::new(None),
@@ -4717,6 +4774,7 @@ impl Handler {
             memory_reviewer_acceptance_record: Arc::default(),
             source_health: Mutex::new(None),
             summarizer_failures: Default::default(),
+            refused_models: Mutex::default(),
             memory_reviewer_permits: Arc::default(),
             review_classifiers: Arc::default(),
             pending_storage: Mutex::new(None),
@@ -4813,7 +4871,57 @@ impl Handler {
 impl HandlerCore {
     /// The daemon emits `route.gone` before reusing a channel.
     /// A reused channel can overwrite only a stale entry that survived after `route.gone`.
+    #[cfg(test)]
     fn bind_route(&self, channel: RouteHandle, binding: SessionBinding) {
+        self.bind_route_by(channel, binding, RouteBindings::insert);
+    }
+
+    /// Binds a session under `config`. A session with another key than the daemon, for a provider that `config` asks,
+    /// keeps its passes and its memory, and its text goes to no queue and no archive that a model call under another key
+    /// reads.
+    fn bind_session(
+        &self,
+        route: RouteHandle,
+        identity: RouteIdentity,
+        differences: Option<&CredentialDifferences>,
+        (config, kernel_project): OpenLoad,
+    ) {
+        let mut config = Arc::unwrap_or_clone(config);
+        let other_keys =
+            differences.is_some_and(|found| config.asks_under_other_keys(&identity.harness, found));
+        if other_keys {
+            config.keep_text_from_models();
+        }
+        config.capture_keeps_to_session = differences
+            .is_some_and(|found| config.shows_a_key_the_daemon_lacks(&identity.harness, found));
+        let context_capabilities = self.latch_capabilities(&identity.harness);
+        self.bind_route_by(
+            route,
+            SessionBinding {
+                kernel_project,
+                project_root: identity.project_root,
+                harness: identity.harness,
+                session: identity.session,
+                model_key: None,
+                config,
+                history_budget_tokens: memory_render::DEFAULT_HISTORY_BUDGET_TOKENS,
+                credential_fingerprints: identity.credential_fingerprints,
+                context_capabilities,
+            },
+            if other_keys {
+                RouteBindings::insert_with_other_keys
+            } else {
+                RouteBindings::insert
+            },
+        );
+    }
+
+    fn bind_route_by(
+        &self,
+        channel: RouteHandle,
+        binding: SessionBinding,
+        place: fn(&mut RouteBindings, RouteHandle, SessionBinding) -> Option<SessionBinding>,
+    ) {
         self.remove_note_evaluator_registrations_for_channel(channel);
         self.transform_route_channels
             .lock()
@@ -4821,7 +4929,7 @@ impl HandlerCore {
             .remove(&channel);
         let replacement = {
             let mut bindings = self.bindings.lock().expect("bindings mutex");
-            let previous = bindings.insert(channel, binding);
+            let previous = place(&mut bindings, channel, binding);
             previous.and_then(|previous| {
                 let still_bound = bindings
                     .values()
@@ -5465,8 +5573,9 @@ impl HandlerCore {
         })
     }
 
-    fn effective_config(&self, project_root: &Path) -> Arc<DaemonConfig> {
-        self.config_loader()(project_root)
+    /// The configuration of a bound route behind its open. It takes the binding, so the project's tier is read through the root the bind pinned and not through the spelling, whose link may have moved. The load looks that root up once more ([`ConfigCache::effective_for_project`]), so a link in its place, or in the place of a directory above it, is followed.
+    fn effective_config(&self, binding: &SessionBinding) -> Arc<DaemonConfig> {
+        self.config_loader()(binding.kernel_project.root())
     }
 
     /// Loads the effective config of a project with no reference to the handler, so a load that a file system holds keeps no store open.
@@ -5483,7 +5592,7 @@ impl HandlerCore {
         }
     }
 
-    /// Waits for what an open of `project_root` binds with, for [`Self::open_load_bound`] and no longer. `None` where it has not loaded by then, or where the root's running load is already older than the bound. An open that finds a load running waits for it and takes its answer where its reads began behind the open. Otherwise it waits for one more, so that an edit saved ahead of the open, such as one that turned memory off, is in force; opens share that load while it runs. Where its load found no file that a held document turning memory off was read from, it waits [`config::REMOVAL_WAIT`] and loads once more, inside the same bound, and binds with that load: a save may have moved the file aside. The answer of a load that ends with no open waiting is dropped; the tiers it read stand in the config cache, as any load's.
+    /// Waits for what an open of `project_root` binds with, for [`Self::open_load_bound`] and no longer. `None` where it has not loaded by then, or where the root's running load is already older than the bound. An open that finds a load running waits for it and takes its answer where its reads began behind the open. Otherwise it waits for one more, so that an edit saved ahead of the open, such as one that turned memory off, is in force; opens share that load while it runs. Where its load missed the file of a document that turns memory off ([`DaemonConfig::opt_out_missing`]), it waits [`config::REMOVAL_WAIT`] and loads once more, inside the same bound, and binds with that load: a save may have moved the file aside. The answer of a load that ends with no open waiting is dropped; the tiers it read stand in the config cache, as any load's.
     async fn load_for_open(&self, project_root: &Path) -> Option<OpenLoad> {
         let (arrived, bound) = (Instant::now(), self.open_load_bound);
         let deadline = arrived + bound;
@@ -5835,7 +5944,7 @@ impl HandlerCore {
         else {
             return Some("authority_project_resolution_failed");
         };
-        let config = self.effective_config(&binding.project_root);
+        let config = self.effective_config(binding);
         let Ok(loaded) = store.load(&parsed.session_id) else {
             return Some("recovery_load_failed");
         };
@@ -6181,6 +6290,7 @@ impl HandlerCore {
                     progress: None,
                     last_failure: None,
                     project_memory: None,
+                    refused_models: None,
                 });
             }
         };
@@ -6189,7 +6299,7 @@ impl HandlerCore {
         // One load serves the check of the failures and the firing, so an edit between the two cannot clear them for one chain and run another.
         let mut checked_config = None;
         let loaded = if loaded.meta.history_summarizer.model_failures.is_some() {
-            let config = checked_config.insert(self.effective_config(&binding.project_root));
+            let config = checked_config.insert(self.effective_config(binding));
             without_failures_of_a_replaced_chain(
                 &store,
                 &parsed.session_id,
@@ -6208,6 +6318,7 @@ impl HandlerCore {
             progress: None,
             last_failure: loaded.meta.history_summarizer.last_failure.clone(),
             project_memory: None,
+            refused_models: None,
         };
         // Written once per pending eligibility. A firing persisting its own transitions (entering awaiting, validating, publishing) would lose its row-version race to this write, so only an idle or awaiting row takes it.
         let blocked = |reason: &str| {
@@ -6289,7 +6400,7 @@ impl HandlerCore {
                 completion,
             };
         }
-        let cfg = checked_config.unwrap_or_else(|| self.effective_config(&binding.project_root));
+        let cfg = checked_config.unwrap_or_else(|| self.effective_config(binding));
         if loaded.meta.history_summarizer.state != HistorySummarizerPhase::Idle {
             // Before the spawn: the recovery task's own CAS must not race this write.
             blocked("busy");
@@ -6805,7 +6916,7 @@ impl HandlerCore {
             ));
         }
 
-        let cfg = self.effective_config(&binding.project_root);
+        let cfg = self.effective_config(binding);
         if cfg.model_chain.is_empty() {
             return PreparedWrapupAction::Failed(
                 "no history_summarizer models are configured".to_string(),
@@ -7870,6 +7981,39 @@ impl HandlerCore {
         }
     }
 
+    /// The models the configuration names and Pi does not have, for a Pi session's pass and status. The configuration is read as it stands now, so a name the user has changed is gone while the Pi backend still remembers it.
+    fn refused_models_report(&self, binding: &SessionBinding) -> Option<transform::RefusedModels> {
+        let refused = self
+            .refused_models
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone();
+        if binding.harness != PI_HARNESS || refused.is_empty() {
+            return None;
+        }
+        let config = self.effective_config(binding);
+        let mut models: Vec<transform::RefusedModel> = Vec::new();
+        for named in config.named_models() {
+            if let Some(taken) = refused.taken_for(named)
+                && !models.iter().any(|model| model.named == named)
+            {
+                models.push(transform::RefusedModel {
+                    named: named.to_owned(),
+                    taken,
+                });
+            }
+        }
+        let summarizer_stopped = config.eidnara_folds()
+            && config
+                .model_chain
+                .iter()
+                .all(|named| refused.taken_for(named).is_some());
+        (!models.is_empty()).then_some(transform::RefusedModels {
+            models,
+            summarizer_stopped,
+        })
+    }
+
     fn handle_session_status_value(
         &self,
         channel: RouteHandle,
@@ -8155,6 +8299,9 @@ impl HandlerCore {
             if self.summarizer_failures.last_gave_way(&session_id) {
                 summarizer["gave_way"] = json!(true);
             }
+        }
+        if let Some(refused) = self.refused_models_report(&binding) {
+            response["refused_models"] = json!(refused);
         }
         if let Some(owner) = self.lifecycle_owner() {
             response["search_admission"] = match owner.admission_state() {
@@ -8521,7 +8668,7 @@ impl HandlerCore {
             .replace(&parsed.session_id, boundary_messages.token_cache_snapshot);
         let boundary_messages = boundary_messages.messages;
         let initial_end = initial_snapshot.max_end_message.map(|end| end as u64);
-        let wrapup_cfg = self.effective_config(&binding.project_root);
+        let wrapup_cfg = self.effective_config(&binding);
         let (wrapup_context_limit, _, _) =
             usage_numbers(parsed.usage.as_ref(), parsed.geometry.as_ref());
         let wrapup_threshold = parsed.execute_threshold_or(wrapup_cfg.execute_threshold_percentage);
@@ -11031,6 +11178,7 @@ impl HandlerCore {
                 None => pending,
             });
         }
+        diagnostics.refused_models = self.refused_models_report(&env.binding);
         response.history_summarizer = Some(diagnostics);
         let Some(output_revision) = self.output_revisions.allocate() else {
             return revision_exhausted_error();
@@ -12369,8 +12517,6 @@ impl MemoryClassifierRuntime {
             "timeout_ms": timeout_ms,
             "await_timeout_ms": u64::try_from(CLASSIFY_AWAIT_TIMEOUT.as_millis()).unwrap_or(u64::MAX),
             "max_output_tokens": CLASSIFY_MAX_OUTPUT_TOKENS,
-            // Canonical JSON refuses fractional floats; the display form is stable.
-            "temperature": CLASSIFY_TEMPERATURE.to_string(),
             "prompt_template_version": CLASSIFY_PROMPT_TEMPLATE_VERSION,
             "schema_version": CLASSIFY_SCHEMA_VERSION,
             "system_prompt_hash": system_prompt_hash,
@@ -12585,7 +12731,6 @@ impl MemoryClassifierRuntime {
                     prompt_body,
                     model,
                     CLASSIFY_MAX_OUTPUT_TOKENS,
-                    CLASSIFY_TEMPERATURE,
                 ),
             )
             .await
@@ -13305,7 +13450,10 @@ impl HandlerCore {
             Err(outcome) => return outcome,
         };
         if !facade_scope.memory_enabled {
-            return tool_error_result("Error: memory is disabled for this project.".to_string());
+            return tool_error_result(
+                "Error: memory is off for this project: a configuration file turns it off, or the daemon could not read one whole (its log names the file)."
+                    .to_string(),
+            );
         }
         match action {
             // This module holds no memory plane of its own to answer from:
@@ -14420,29 +14568,23 @@ impl CompositeComponent for Handler {
     }
 
     async fn bind(&self, route: RouteHandle, identity: RouteIdentity) -> BindOutcome {
-        let Some((config, kernel_project)) = self.load_for_open(&identity.project_root).await
-        else {
+        self.bind_compared(route, identity, || None).await
+    }
+
+    async fn bind_compared(
+        &self,
+        route: RouteHandle,
+        identity: RouteIdentity,
+        compare: impl FnOnce() -> Option<CredentialDifferences> + Send,
+    ) -> BindOutcome {
+        let Some(loaded) = self.load_for_open(&identity.project_root).await else {
             // The host sends an empty code as its `bind_rejected`, on which no client opens again.
             return BindOutcome::Reject {
                 code: String::new(),
                 message: "the route's config and project root did not load in time".to_owned(),
             };
         };
-        let context_capabilities = self.latch_capabilities(&identity.harness);
-        self.bind_route(
-            route,
-            SessionBinding {
-                kernel_project,
-                project_root: identity.project_root,
-                harness: identity.harness,
-                session: identity.session,
-                model_key: None,
-                config: Arc::unwrap_or_clone(config),
-                history_budget_tokens: memory_render::DEFAULT_HISTORY_BUDGET_TOKENS,
-                credential_fingerprints: identity.credential_fingerprints,
-                context_capabilities,
-            },
-        );
+        self.bind_session(route, identity, compare().as_ref(), loaded);
         BindOutcome::Accept
     }
 
@@ -15974,7 +16116,6 @@ fn classify_success_response(
             "known_as_of": known_as_of,
             "schema_version": CLASSIFY_SCHEMA_VERSION,
             "prompt_template_version": CLASSIFY_PROMPT_TEMPLATE_VERSION,
-            "temperature": CLASSIFY_TEMPERATURE,
             "max_output_tokens": CLASSIFY_MAX_OUTPUT_TOKENS,
             "await_timeout_ms": CLASSIFY_AWAIT_TIMEOUT.as_millis(),
         }
@@ -16499,9 +16640,9 @@ impl memory_classifier_scheduler::SchedulerHost for SchedulerBridge {
         })
     }
 
-    /// The newest root speaks for a project: roots collapse by project before
-    /// the winner's schedule is read, so a newest binding without a schedule
-    /// unschedules the project.
+    /// The newest root speaks for a project, among those with a session that has
+    /// the daemon's keys: roots collapse by project before the winner's schedule
+    /// is read, so a newest binding without a schedule unschedules the project.
     fn scheduled_projects(
         &self,
     ) -> Result<Vec<memory_classifier_scheduler::ScheduledProject>, String> {
@@ -16510,7 +16651,7 @@ impl memory_classifier_scheduler::SchedulerHost for SchedulerBridge {
             .bindings
             .lock()
             .expect("bindings mutex")
-            .latest_per_root()
+            .latest_callers()
             .into_iter()
             .map(|(root, (seq, binding))| {
                 (
@@ -16805,7 +16946,7 @@ const CLASSIFY_OBSERVATION_KIND: &str = "memory_classification";
 const CLASSIFY_DEPENDENCY_KIND: &str = "classifies";
 /// Version of the request digest's input shape; bumped when the digested
 /// fields change so a receipt from the earlier shape never replays.
-const CLASSIFY_REQUEST_DIGEST_VERSION: u32 = 3;
+const CLASSIFY_REQUEST_DIGEST_VERSION: u32 = 4;
 
 /// The receipt's operation key for one client request: a digest of the
 /// length-prefixed ledger session and command id, so the two cannot alias and
@@ -20238,6 +20379,8 @@ mod tests {
     mod fold_authority_handler_tests;
     #[path = "memory_auto_delivery_tests.rs"]
     mod memory_auto_delivery_tests;
+    #[path = "memory_off_tests.rs"]
+    mod memory_off_tests;
     #[path = "memory_reviewer_switch_tests.rs"]
     mod memory_reviewer_switch_tests;
     #[path = "named_files_tests.rs"]
@@ -22201,9 +22344,12 @@ mod tests {
         assert!(first_detail.starts_with("waiting on storage lease, held by prior incarnation, "));
         assert!(second_detail.ends_with("s elapsed"));
         assert_ne!(first_detail, second_detail);
+        let (first, second) = (first.metrics.unwrap(), second.metrics.unwrap());
+        // The wire's word for a store that is opening, which `eidnara-host status` warns of.
+        assert_eq!(second["storage_state"], "starting");
         assert!(
-            second.metrics.unwrap()["storage_lease_wait_elapsed_ms"].as_u64()
-                > first.metrics.unwrap()["storage_lease_wait_elapsed_ms"].as_u64()
+            second["storage_lease_wait_elapsed_ms"].as_u64()
+                > first["storage_lease_wait_elapsed_ms"].as_u64()
         );
     }
 
@@ -25634,8 +25780,8 @@ mod tests {
         prompts: Mutex<Vec<String>>,
         /// Every `start` call's complete model input, in order.
         attempts: Mutex<Vec<ProducerAttempt>>,
-        /// The output token bound and the temperature of every `start_with_generation` call, in order.
-        generations: Mutex<Vec<(u32, f64)>>,
+        /// The output token bound of every `start_with_generation` call, in order.
+        output_bounds: Mutex<Vec<u32>>,
         harnesses: Mutex<Vec<String>>,
         sessions: Mutex<Vec<String>>,
         purges: Mutex<Vec<String>>,
@@ -25740,13 +25886,12 @@ mod tests {
             prompt: &str,
             model: &str,
             max_output_tokens: u32,
-            temperature: f64,
         ) -> Result<RunHandle, HistorySummarizerProducerError> {
             self.state
-                .generations
+                .output_bounds
                 .lock()
-                .expect("generations mutex")
-                .push((max_output_tokens, temperature));
+                .expect("output bounds mutex")
+                .push(max_output_tokens);
             self.start(session_id, system, prompt, model).await
         }
 
@@ -27818,11 +27963,10 @@ mod tests {
         let held = capture_next(&handler, 8, "later").await;
         assert_eq!(held["state"], "pending", "the first harness is there");
 
-        // Put the persisted deadline in the future without relying on how much wall time the test took.
         store
             .execute_tag_sql_for_test(&format!(
                 "UPDATE memory_capture_jobs SET retry_at_ms={}",
-                i64::MAX
+                now_ms() + 60_000 // The queue reads one past its longest wait as over.
             ))
             .unwrap();
         handler.unbind_route(test_route(7));
@@ -27865,9 +28009,10 @@ mod tests {
             let left = capture_next(&handler, 7, "ses").await;
             assert_eq!(left["state"], "work", "{left}");
             store
-                .execute_tag_sql_for_test(
-                    "UPDATE memory_capture_jobs SET retry_at_ms=9000000000000",
-                )
+                .execute_tag_sql_for_test(&format!(
+                    "UPDATE memory_capture_jobs SET retry_at_ms={}",
+                    now_ms() + 60_000
+                ))
                 .unwrap();
 
             handler.unbind_route(test_route(7));
@@ -27899,7 +28044,7 @@ mod tests {
     #[tokio::test]
     async fn an_answer_that_meets_a_claim_is_stored_once_that_claim_got_nothing() {
         for (retry_at_ms, is_dropped, claims, answers) in [
-            (9_000_000_000_000_i64, false, "pending", "processed"),
+            (now_ms() + 60_000, false, "pending", "processed"),
             (0, true, "", "processed"),
             (0, false, "work", "stale"),
         ] {
@@ -30675,6 +30820,7 @@ mod tests {
             memory_auto_inject: true,
             memory_numbered_block: false,
             memory_auto_capture: false,
+            capture_keeps_to_session: false,
             memory_pasted_text: false,
             source_capture_enabled: false,
             contradiction_candidates_enabled: false,
@@ -39996,6 +40142,67 @@ mod tests {
         }
     }
 
+    /// The digest of a request holds its version and each input that decides what is asked and how the answer is read. These
+    /// names and the number are written out here, so none of them changes unseen: whoever adds, drops or renames an
+    /// input raises `CLASSIFY_REQUEST_DIGEST_VERSION`, and the number here with it. A command that an earlier version
+    /// recorded is refused under the same inputs, and no model is asked for it again.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_classify_request_is_digested_with_its_version_and_refused_under_an_earlier_one() {
+        let ids = [test_memory_id(1), test_memory_id(2)];
+        let producer = Arc::new(ProducerState::default());
+        producer
+            .await_results
+            .lock()
+            .unwrap()
+            .push_back(Ok(ProducerOutput {
+                text: classify_manifest(&ids),
+                length_capped: false,
+                model: None,
+            }));
+        let harness = MemoryClassifierHarness::start(&producer).await;
+        let payload = classify_payload(&ids, TEST_CLASSIFY_TIMEOUT_MS);
+        let digest_of = |version: u32| {
+            let route = binding_with_harness(&harness.route_root, "pi", "ses");
+            memory_classifier_request_digest(&json!({
+                "digest_version": version,
+                "task": "classify",
+                "kernel_scope": route.kernel_project.scope_id(),
+                "object_ids": ids,
+                "model_chain": ["test/model"],
+                "timeout_ms": TEST_CLASSIFY_TIMEOUT_MS,
+                "await_timeout_ms": 600_000,
+                "max_output_tokens": CLASSIFY_MAX_OUTPUT_TOKENS,
+                "prompt_template_version": CLASSIFY_PROMPT_TEMPLATE_VERSION,
+                "schema_version": CLASSIFY_SCHEMA_VERSION,
+                "system_prompt_hash": sha256_hex(CLASSIFY_SYSTEM_PROMPT.as_bytes()),
+            }))
+            .unwrap()
+        };
+        response_of(harness.classify(payload.clone(), "digested").await);
+        let mut binding = harness.receipt("digested").binding;
+        assert_eq!(binding.request_digest, digest_of(4));
+
+        binding.command_id = "earlier".to_string();
+        binding.request_digest = digest_of(3);
+        let operation_key = memory_classifier_operation_key("ses", "earlier");
+        let key = MemoryClassifierReceiptKey {
+            project: "git:identity",
+            producer: MEMORY_CLASSIFIER_RECEIPT_PRODUCER,
+            operation_key: &operation_key,
+        };
+        let begun = harness
+            .store
+            .begin_memory_classifier_receipt(key, &binding, now_ms())
+            .unwrap();
+        assert_eq!(begun, MemoryClassifierBeginOutcome::Begun { generation: 1 });
+        let refused = harness.classify(payload, "earlier").await;
+        assert_eq!(
+            error_code_of(&refused),
+            "memory_classifier_request_conflict"
+        );
+        assert_eq!(producer.starts.load(Ordering::SeqCst), 1);
+    }
+
     #[tokio::test(flavor = "current_thread")]
     async fn memory_classifier_run_task_does_not_count_connection_failures_as_dispatches() {
         for recover in [false, true] {
@@ -41247,6 +41454,56 @@ mod tests {
             }
             assert_eq!(views(), dormant);
         }
+    }
+
+    /// Work that calls a model runs under the claims of a session with the daemon's keys. A newer session with other keys takes neither the reviews nor the schedule of a root from it, and alone it gives the root neither; the root stays listed under the owner's record, whose runs use no route's claims.
+    #[tokio::test(flavor = "current_thread")]
+    async fn no_background_model_call_runs_under_a_session_with_other_keys() {
+        use memory_classifier_scheduler::SchedulerHost;
+        let producer = Arc::new(ProducerState::default());
+        let harness = MemoryClassifierHarness::start(&producer).await;
+        harness.schedule(Some("*/15 * * * *"));
+        let bridge = harness.scheduler_bridge();
+        let root = PathBuf::from(&harness.route_root);
+        let mut config = default_test_config();
+        config.model_chain = vec!["anthropic/claude-sonnet-5".to_string()];
+        config.memory_reviewer.enabled = true;
+        config.memory_classifier_review_user_memories_schedule = Some("*/15 * * * *".to_string());
+        harness.handler.bind_session(
+            test_route(8),
+            kernel_route_fixtures::route_identity(&root, "opencode", "ses-other"),
+            Some(&BTreeMap::from([(
+                "anthropic",
+                host_runtime::CredentialDifference::Differs,
+            )])),
+            (
+                Arc::new(config.clone()),
+                kernel_routes::ProjectBinding::new(&root),
+            ),
+        );
+        let views = || {
+            let projects = memory_reviewer::worker::module_projects(
+                &harness.store,
+                &harness.handler.bindings,
+                Some(&config),
+            );
+            assert_eq!(projects.len(), 1);
+            (
+                projects[0].recorded,
+                projects[0]
+                    .review
+                    .as_ref()
+                    .map(|review| review.harness.clone()),
+                bridge.scheduled_projects().unwrap().len(),
+                bridge
+                    .binding_for_root(&root)
+                    .map(|binding| binding.harness),
+            )
+        };
+        let pi = Some("pi".to_string());
+        assert_eq!(views(), (true, pi.clone(), 1, pi));
+        harness.handler.unbind_route(test_route(7));
+        assert_eq!(views(), (true, None, 0, None));
     }
 
     /// A project whose authority its owner recorded stays under the owner's record while any of its
@@ -44633,6 +44890,81 @@ mod tests {
             Some(failures),
             "the pass checked them against the configured chain"
         );
+    }
+
+    /// A route is bound by a link, which then moves to another project. A pass of the route, a pass that holds a recorded failure against the models in force, and the recovery of a run that awaits its producer each load the configuration, and each reads the project's tier through the root the bind pinned. A load that goes by the path the route was opened with reads the other project's tier, as the load through the link at the end does: the control that the reader sees it.
+    #[tokio::test(flavor = "current_thread")]
+    async fn each_load_of_a_pass_reads_the_project_its_route_is_bound_to_behind_a_moved_link() {
+        use memory_store::summarizer_timeline::{ModelFailure, ModelFailureCause, ModelFailures};
+        let producer = Arc::new(ProducerState::default());
+        let (_, store, dir, project) =
+            handler_with_store(Arc::clone(&producer), default_test_config());
+        let (link, other) = (dir.path().join("link"), dir.path().join("other"));
+        std::fs::create_dir(&other).unwrap();
+        std::os::unix::fs::symlink(&project, &link).unwrap();
+        let roots = Arc::new(Mutex::new(Vec::new()));
+        let mut handler = Handler::with_producer_factory_and_config(
+            Arc::new(TestProducerFactory { state: producer }),
+            default_test_config(),
+        );
+        {
+            let core = Arc::get_mut(&mut handler.core).expect("the handler is not shared yet");
+            core.fixed_config = None;
+            let roots = Arc::clone(&roots);
+            core.tier_reader = Arc::new(move |project_root, held| {
+                let root = project_root?;
+                roots.lock().unwrap().push(root.to_path_buf());
+                config::read_tier(Some(root), held)
+            });
+        }
+        handler.install_store_for_test(Arc::clone(&store));
+        handler.bind_route(test_route(7), binding(link.to_str().unwrap(), "ses"));
+        std::fs::remove_file(&link).unwrap();
+        std::os::unix::fs::symlink(&other, &link).unwrap();
+        let bound = project.canonicalize().unwrap();
+        // Takes the roots that the loads since the last call read: the bound project's alone.
+        let bound_alone = |load: &str| {
+            let read = std::mem::take(&mut *roots.lock().unwrap());
+            assert!(!read.is_empty(), "{load} loads the configuration");
+            assert!(read.iter().all(|root| *root == bound), "{load}: {read:?}");
+        };
+
+        call_transform_request(&handler, request(vec![ck("m1", 1, "hello")])).await;
+        bound_alone("a pass");
+
+        let loaded = store.load("ses").unwrap();
+        let mut meta = loaded.meta;
+        meta.history_summarizer.model_failures = Some(ModelFailures {
+            model_chain_digest: history_summarizer::model_chain_digest(&[]),
+            models: vec![ModelFailure::new(
+                "test/model",
+                ModelFailureCause::Unavailable,
+            )],
+        });
+        store
+            .commit("ses", loaded.row_version, &loaded.core, &meta)
+            .unwrap();
+        call_transform_request(&handler, request(vec![ck("m1", 1, "hello")])).await;
+        bound_alone("a pass with a recorded failure");
+
+        let messages = big_messages();
+        seed_awaiting(&store, &messages);
+        let parsed = transform_request(messages, 1, 200_000);
+        let projection = wire::project_messages(&parsed.messages).unwrap();
+        let binding = handler.resolve_binding(test_route(7), "ses").unwrap();
+        let generation = handler.transform_snapshots.lock().unwrap().begin("ses");
+        let recovery = handler.maybe_spawn_reattach(
+            Arc::clone(&store),
+            &parsed,
+            generation,
+            &binding,
+            &projection,
+            now_ms(),
+        );
+        assert_eq!(recovery, Some("reattaching"));
+        bound_alone("the recovery");
+        handler.config_loader()(&link);
+        assert_eq!(*roots.lock().unwrap(), [other.canonicalize().unwrap()]);
     }
 
     #[tokio::test(flavor = "current_thread")]

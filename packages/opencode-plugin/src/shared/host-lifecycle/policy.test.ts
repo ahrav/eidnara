@@ -19,12 +19,14 @@ import {
 import type { NativeStartupEnvelope } from "./native-launcher";
 import {
     aggregateForTarget,
+    configLocationEnv,
     HostLifecyclePolicy,
     OBSERVATION_HARD_BUDGET_MS,
     OUTER_AGGREGATE_MS,
     STORAGE_HARD_BUDGET_MS,
     type StorageReadiness,
     type WaiterDetachedError,
+    zoneName,
 } from "./policy";
 
 function tempDir(prefix: string): string {
@@ -291,12 +293,14 @@ describe("pre-native outcomes", () => {
     });
 
     test("an invalid AWS selector becomes a startup refusal", () => {
-        expect(managedStartupDefaults({ HOME: "/home/u", AWS_PROFILE: "" })).toEqual({
+        expect(managedStartupDefaults({ HOME: "/home/u", AWS_PROFILE: "corp" })).toEqual({
             startupRefusal: "harness_unavailable",
         });
-        expect(managedStartupDefaults({ OPENAI_API_KEY: "k" })).toEqual({
-            defaultStartupEnvelope: { schema: 2, credentials: { OPENAI_API_KEY: "k" } },
-        });
+        const key = "k";
+        for (const env of [{}, { AWS_PROFILE: "" }])
+            expect(managedStartupDefaults({ ...env, OPENAI_API_KEY: key }, {})).toEqual({
+                defaultStartupEnvelope: { schema: 2, credentials: { OPENAI_API_KEY: key } },
+            });
     });
 
     test("a startup refusal fails start and restart locally and leaves stop and status native", async () => {
@@ -453,9 +457,9 @@ describe("native invocation mapping", () => {
                 sso_cache_root: "/home/u/.aws/sso/cache",
             },
         });
-        expect(() => buildManagedCredentialEnvelope({ HOME: "/home/u", AWS_PROFILE: "" })).toThrow(
-            /AWS_PROFILE/,
-        );
+        expect(() =>
+            buildManagedCredentialEnvelope({ HOME: "/home/u", AWS_PROFILE: "corp" }),
+        ).toThrow(/AWS_REGION/);
     });
 
     test("native current validation precedes one deferred certified package lookup", async () => {
@@ -877,6 +881,8 @@ describe("native invocation mapping", () => {
                     readinessProbe: async () => ({
                         ...compatibleObservation(),
                         aws_credentials: aws_credentials as never,
+                        bedrock_endpoint: "https://gw.corp",
+                        network: { taken: ["NO_PROXY"], left_out: {} },
                         readiness: {
                             transport: { state: "ready", reason: "healthy" },
                             storage: { state: "ready", reason: "healthy" },
@@ -888,6 +894,8 @@ describe("native invocation mapping", () => {
                     expect(result.ok).toBe(true);
                     expect(result.reason).toBe("healthy");
                     expect(result.aws_credentials).toEqual(aws_credentials as never);
+                    expect(result.bedrock_endpoint).toBe("https://gw.corp");
+                    expect(result.network).toEqual({ taken: ["NO_PROXY"], left_out: {} });
                     expect(parseDaemonResult(JSON.stringify(result)).aws_credentials).toEqual(
                         aws_credentials as never,
                     );
@@ -3162,4 +3170,38 @@ describe("native result labeling and indeterminate effects", () => {
             rmSync(root, { recursive: true, force: true });
         }
     }, 20_000);
+});
+
+describe("the zone handed to the daemon", () => {
+    test("the zone is that of the start, whatever has been set since", () => {
+        const now = { HOME: "/home/u", TZ: "Asia/Tokyo", PATH: "/bin" };
+        expect(configLocationEnv(now, { TZ: "America/Los_Angeles" })).toEqual({
+            HOME: "/home/u",
+            TZ: "America/Los_Angeles",
+        });
+        expect(configLocationEnv(now, {})).toEqual({ HOME: "/home/u" });
+        expect(configLocationEnv({ HOME: "relative" }, { TZ: "Europe/Berlin" })).toEqual({
+            TZ: "Europe/Berlin",
+        });
+    });
+
+    test("a zone is a name, also where a colon or the path of its file stands for it, and no other file is named", () => {
+        for (const [value, name] of [
+            ["Europe/Berlin", "Europe/Berlin"],
+            [":Europe/Berlin", "Europe/Berlin"],
+            ["/usr/share/zoneinfo/Europe/Berlin", "Europe/Berlin"],
+            [":/usr/share/zoneinfo/posix/Europe/Berlin", "Europe/Berlin"],
+            ["/nix/store/tz/share/zoneinfo/UTC", "UTC"],
+            ["CET-1CEST,M3.5.0,M10.5.0/3", "CET-1CEST,M3.5.0,M10.5.0/3"],
+            [undefined, undefined],
+            ["", undefined],
+            [":", undefined],
+            ["/usr/share/zoneinfo/", undefined],
+            ["/etc/localtime", undefined],
+            [":/home/u/zone", undefined],
+            ["../../home/u/zone", undefined],
+            ["/usr/share/zoneinfo/../../../home/u/zone", undefined],
+        ])
+            expect([value, zoneName(value)]).toEqual([value, name]);
+    });
 });

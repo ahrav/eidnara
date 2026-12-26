@@ -1,24 +1,26 @@
 # p5dep-observational-routes-read-and-take-no-background-part
 
-HEAD `3a3b916b7`. Surface S7.
+HEAD `3a3b916b7`. Surface S7. The quote of `OBSERVATIONAL_HARNESS` and the
+citations by name are of #1696 and were read at its tree.
 
 ## Discovery trigger
 
 Plan R6: "An owner observational read lists candidates per decision." P3
 #1145 U4 uses the observational route family. The doc's
-search-lifecycle paragraph (`host-wire-protocol.md:932`, "sends them
+search-lifecycle paragraph (`host-wire-protocol.md:949`, "sends them
 over a route bound with harness `cli`") and the `review.*` tests describe
 routes bound with harness `cli`. Lens: security
 boundaries; lifecycle.
 
 ## Evidence trail
 
-- `crates/daemon/src/lib.rs:283-286` `SessionBinding::is_observational()`:
+- `crates/daemon/src/lib.rs#is_observational`, a method of `SessionBinding`:
   `self.harness == OBSERVATIONAL_HARNESS`; doc: "authorizes and resolves its
   project like any route and is excluded from every background view".
 - `lib.rs:296-297` `OBSERVATIONAL_HARNESS = "cli"`; "`harness` is scoping
   metadata the client claims on `route.open`, never authority: the value
-  selects observation and grants nothing."
+  selects observation, and that `kernel.commit` commits on a route whose memory
+  is off, where it refuses every other harness."
 - `lib.rs:409-416`: when judging whether another route shares a session, an
   observational binding is excluded.
 - `lib.rs:443-449` `RouteBindings::participating`: "Observational bindings
@@ -35,9 +37,8 @@ boundaries; lifecycle.
   and read depend on `ReviewScope { kernel, ledger, project }` only.
 - Tests: `crates/daemon/tests/memory_reviewer_wire.rs:260`
   `an_observational_route_reads_the_same_outcomes_as_an_ordinary_route`;
-  `crates/daemon/src/lib.rs:39752`
-  `an_observational_binding_reads_its_project_and_takes_no_part_in_background_work`
-  (doc at `:39750`: alone on a dormant MODULE project it enrolls the project in
+  `crates/daemon/src/lib.rs#an_observational_binding_reads_its_project_and_takes_no_part_in_background_work`
+  (its doc: alone on a dormant MODULE project it enrolls the project in
   no worker, scheduler, or maintenance view; beside a live harness it neither
   replaces nor changes the views, whichever closes first).
 
@@ -73,4 +74,5 @@ observers are filtered before that selection.
   work reads. This pass did not enumerate every `by_route` reader.
 - Missing evidence: a full caller audit.
 - Conclusion: partial; the claim stands as documented and tested at
-  `lib.rs:39752` for the three named views.
+  `an_observational_binding_reads_its_project_and_takes_no_part_in_background_work`
+  for the three named views.

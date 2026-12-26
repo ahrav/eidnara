@@ -35,7 +35,6 @@ pub fn object_id_is_renderable(id: &str) -> bool {
 }
 /// `MAX_CLASSIFY_MODEL_CHAIN` caps sequential provider attempts at 8 because each failed attempt advances to the next model.
 pub const MAX_CLASSIFY_MODEL_CHAIN: usize = 8;
-pub const CLASSIFY_TEMPERATURE: f64 = 0.1;
 pub const CLASSIFY_MAX_OUTPUT_TOKENS: u32 = 32_000;
 pub const CLASSIFY_AWAIT_TIMEOUT: Duration = Duration::from_secs(600);
 /// The host clamps a request's `timeout_ms` to the await ceiling, so no caller can hold a producer past it.
