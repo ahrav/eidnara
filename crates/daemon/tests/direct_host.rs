@@ -803,8 +803,8 @@ async fn refused_bodies_emit_one_terminal_and_leave_no_dispatch_state() {
 }
 
 /// A kernel store whose file is no database, which no later attempt opens, settles at `store_unsupported`, also where
-/// standard error refuses the line that says so: no such line leaves the store at `store_starting`, the word of one that
-/// is still opening.
+/// standard error refuses the line that says so. A refused line does not leave the store at `store_starting`, the word
+/// of one that is still opening.
 #[cfg(target_os = "linux")]
 #[tokio::test]
 async fn a_kernel_store_that_cannot_open_reads_unavailable_while_standard_error_refuses_the_line() {
