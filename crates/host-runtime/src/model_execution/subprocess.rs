@@ -3937,6 +3937,30 @@ mod tests {
             });
         }
 
+        /// Rejects a run deadline that leaves the handshake to its own deadline, which is the later one here.
+        #[test]
+        fn a_run_timed_out_ahead_of_its_registrar() {
+            in_a_child_of("a_run_timed_out_ahead_of_its_registrar", |runtime, data| {
+                let _slots = take_every_slot();
+                let limits = SubprocessLimits {
+                    run_timeout: SHORT,
+                    termination_grace: LONG,
+                    ..Default::default()
+                };
+                let cancel = CancellationToken::new();
+                let ended = runtime.block_on(async {
+                    let run = run_marking_in(data, data, limits, &cancel);
+                    timeout(BOUND, run).await
+                });
+                let ended = ended.expect("the run is still pending 3 s behind its 200 ms deadline");
+                let result = ended.expect("a timed-out run is a result");
+                assert_eq!(result.end, SubprocessEnd::TimedOut);
+                assert!(!result.record_retained);
+                assert!(!has_a_child(), "the run's child is still at the spawner");
+                assert_eq!(executions(data), 0, "the timed-out run executed");
+            });
+        }
+
         fn assert_a_cancelled_run_leaves_no_child(runtime: &Runtime, data: &Path) {
             let cancel = CancellationToken::new();
             let (ended, took) = runtime.block_on(async {
