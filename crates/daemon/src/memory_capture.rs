@@ -5754,14 +5754,22 @@ pub(crate) fn end_reviewed_work(
 
 /// `text` of a message as a record holds it, with what the scanner finds in it masked. A record spells a tab as `\t`,
 /// so the Kernel's redaction of the record reads the value ahead of one where a scan of the typed text finds none. The
-/// text is scanned once more with each tab as the end of a line, but for one behind a colon, which is the blank ahead of
-/// a value: the value is found, and the word behind the tab stays.
-/// Both scans read the typed text, since a mark that one sets can hide a value from the other. Where a scan fails, the
-/// placeholder stands for all of the text. The page's `masked_token` scans a member behind its name instead.
+/// text is scanned twice more with each tab as the end of a line, but for those in the blanks around a colon. Behind a
+/// colon they are the blanks ahead of a value. Ahead of one they are blanks behind a field's name in the one reading and
+/// end a value in the other. So the value is found, and the word behind the tab stays. Each blank is one byte, as the tab.
+/// Every scan reads the typed text, since a mark that one sets can hide a value from the other, and a text with no tab
+/// is scanned once. Where a scan fails, the placeholder stands for all of the text. The page's `masked_token` scans a
+/// member behind its name instead.
 fn masked_member(text: &str) -> String {
-    let lines = text.replace(":\t", ": ").replace('\t', "\n");
-    let found = find_windowed_durable_text(text)
-        .and_then(|found| Ok(found.join(find_windowed_durable_text(&lines)?)));
+    static COLON: std::sync::LazyLock<[regex::Regex; 2]> = std::sync::LazyLock::new(|| {
+        [":[ \t]*", "[ \t]*:"].map(|at| regex::Regex::new(at).unwrap())
+    });
+    let blanks = |colon: &regex::Captures<'_>| colon[0].replace('\t', " ");
+    let ends = COLON[0].replace_all(text, blanks);
+    let reads = [&ends, &COLON[1].replace_all(&ends, blanks)].map(|read| read.replace('\t', "\n"));
+    let scan = find_windowed_durable_text;
+    let found = (reads.iter().filter(|read| *read != text))
+        .fold(scan(text), |all, read| Ok(all?.join(scan(read)?)));
     found
         .and_then(|found| found.mark(text))
         .map_or_else(|_| SECRET_PLACEHOLDER.to_owned(), |marked| marked.text)
@@ -20240,6 +20248,49 @@ mod tests {
                 "The staging api_key: <REDACTED:api_key>\tprod"
             );
             assert!(!stored.payload.rationale.contains(&made_value()));
+        }
+    }
+
+    /// The blanks around a colon can hold tabs, ahead of it and behind it, and more than one. Such a tab ends no line:
+    /// the value stands behind the blanks. The tab behind the value ends it, and the word behind that one stays. A
+    /// mask that takes each of these tabs for a line's end, or the one next to the colon alone for a blank, finds no
+    /// value, and the record's own spelling shows none either: the value would stand in the record. A mask that takes
+    /// each tab ahead of a colon for a blank loses the value that such a tab ends.
+    #[test]
+    fn a_value_behind_tabs_around_its_colon_is_redacted_and_the_word_behind_it_stays() {
+        let records = Records::open();
+        let blanks = [
+            ":\t\t",
+            ": \t",
+            ":\t ",
+            ":\t\t\t",
+            "\t: ",
+            "\t:\t",
+            " \t : \t ",
+            "\t\t:  ",
+        ];
+        for (index, colon) in blanks.into_iter().enumerate() {
+            let typed = format!("The staging api_key{colon}{}\tprod", made_value());
+            let masked = format!("The staging api_key{colon}<REDACTED:api_key>\tprod");
+            for (stored, names) in records.of_both_writers(&typed) {
+                assert_eq!(records.whole(&stored, names)["quote"], masked);
+            }
+            let stored = records.planned(Some(&typed), &format!("Rotate it in week {index}."));
+            assert_eq!(records.whole(&stored, &LED_MEMBERS)["lead"], masked);
+        }
+        // A tab ahead of a colon can end a value as well: the value is found where that tab is read as a line's end.
+        for behind in ["\t: prod", "\t:", " \t : prod"] {
+            let typed = format!("The staging api_key:\t\t{}{behind}", made_value());
+            let masked = format!("The staging api_key:\t\t<REDACTED:api_key>{behind}");
+            for (stored, names) in records.of_both_writers(&typed) {
+                assert_eq!(records.whole(&stored, names)["quote"], masked);
+            }
+        }
+        // Another colon with a tab ahead of it stands earlier in the line, and the value's own is found all the same.
+        let typed = format!("a\t: b api_key\t: {}\tprod", made_value());
+        for (stored, names) in records.of_both_writers(&typed) {
+            let masked = "a\t: b api_key\t: <REDACTED:api_key>\tprod";
+            assert_eq!(records.whole(&stored, names)["quote"], masked);
         }
     }
 
