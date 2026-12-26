@@ -324,7 +324,7 @@ pub enum SubprocessEnd {
     CaptureFailed,
     /// The leader exited but its status could not be reaped, so a clean exit cannot be proven; parsers distrust the transcript.
     ExitUnknown,
-    /// The run's teardown is not proven, so descendants may still execute billable requests: a group signal failed for another reason than "already gone", the members' scan or the leader's reap ran out of time, or the fork had not come when a cancelled run stopped waiting for it.
+    /// The run's teardown is not proven, so descendants may still execute billable requests: a group signal failed for another reason than "already gone", the members' scan or the leader's reap ran out of time, or the fork had not come when a run that gave up stopped waiting for it.
     TeardownUnconfirmed,
 }
 
@@ -386,7 +386,7 @@ pub async fn run(
         state_root,
         rlimits,
     } = spec;
-    // Each limit is added to a clock below, and an instant that the clock cannot hold is a panic.
+    // Both limits are added to a clock below, and an instant that the clock cannot hold is a panic.
     if limits.run_timeout.max(limits.termination_grace) > crate::config::MAX_CONFIG_DURATION {
         return Err(io::ErrorKind::InvalidInput.into());
     }
@@ -455,7 +455,7 @@ pub async fn run(
         .collect();
     // SAFETY: `pre_exec` runs after `fork` and before `exec`, so its closure must avoid allocation and locking.
     // Every error is built from a raw errno; `io::Error::other` would allocate.
-    // The closure names the handshake's pipe ends by number: the spawn job holds the child's two through the fork, and the registrar or its waiter holds the other two until the child has reported or `spawn` has returned. A dropped runtime closes those two sooner. A number that the process has used again by then is closed in the child's own descriptor table alone, and that child ends ahead of `exec`, since its barrier has no writer.
+    // The closure names the handshake's pipe ends by number: the spawn job holds the child's two through the fork, and the registrar or its waiter holds the other two until the child has reported or `spawn` has returned. A dropped runtime closes those two sooner. A number that the process has used again by then is closed in the child's own descriptor table alone, and that child ends ahead of `exec`, since its pid report has no reader and its barrier no writer.
     #[allow(unsafe_code)]
     unsafe {
         command.pre_exec(move || {
@@ -536,8 +536,8 @@ pub async fn run(
         command.env(name, value);
     }
 
-    // The registrar starts as soon as the spawn job is queued, with no await between, because `spawn` blocks the spawner thread until the child execs. A job that is refused drops the registrar unstarted, with both of its pipe ends.
-    // `abort_registration` is cancelled when the run gives up, when its spawn fails and when the run is dropped. It wakes the waiter of a registrar that has not started. A registrar that has started withholds the exec barrier where it sees the abort ahead of its write. A stalled record publication holds neither the wait for the spawn's reply nor the abort path; behind a reply the registrar is awaited without a bound.
+    // The registrar starts as soon as the spawn job is queued, with no await between, because `spawn` blocks the spawner thread until the child execs. A job that is refused returns ahead of the registrar, whose two pipe ends drop with it.
+    // `abort_registration` is cancelled with the caller's token, when the run gives up, when its spawn fails and when the run is dropped. It wakes the waiter of a registrar that has not started. A registrar that has started withholds the exec barrier where it sees the abort ahead of its write. A stalled record publication holds neither the wait for the spawn's reply nor the abort path; behind a reply the registrar is awaited without a bound.
     // The pid is reported the moment the child writes it, so an aborting caller can tear down the group without waiting for the registry filesystem.
     let abort_registration = cancel.child_token();
     // A run that is dropped asks its handshake to end too. That holds until the registrar's last look at the abort. Behind it the child can execute with no owner but `kill_on_drop`, and a record that is published by then stays for a successor's sweep.
@@ -3771,30 +3771,39 @@ mod tests {
             every.expect("every slot is free")
         }
 
+        /// Waits until `reached` holds, for `BOUND` at most.
+        async fn until(mut reached: impl FnMut() -> bool, missed: &str) {
+            let started = std::time::Instant::now();
+            while !reached() {
+                assert!(started.elapsed() < BOUND, "{missed}");
+                sleep(Duration::from_millis(5)).await;
+            }
+        }
+
+        /// Waits as `until` does, and holds the calling runtime's thread for that time, so no task of it runs.
+        fn hold_until(mut reached: impl FnMut() -> bool, missed: &str) {
+            let started = std::time::Instant::now();
+            while !reached() {
+                assert!(started.elapsed() < BOUND, "{missed}");
+                std::thread::sleep(Duration::from_millis(5));
+            }
+        }
+
         /// Waits until `count` runs of this process hold a slot, or more do.
         async fn until_slots_are_taken(count: usize) {
-            let taken = async {
-                while blocking_slots().available_permits() > BLOCKING_SLOTS - count {
-                    sleep(Duration::from_millis(5)).await;
-                }
-            };
-            timeout(BOUND, taken)
-                .await
-                .expect("no registrar takes its slot");
+            let taken = || blocking_slots().available_permits() <= BLOCKING_SLOTS - count;
+            until(taken, "no registrar takes its slot").await;
+        }
+
+        /// Holds the calling runtime's thread until `count` slots are free.
+        fn hold_until_free(count: usize) {
+            let free = || blocking_slots().available_permits() >= count;
+            hold_until(free, "the registrar keeps its slot");
         }
 
         /// Lets the runtime's other tasks run. One turn of its driver can end the caller's timer beside theirs, and the caller then runs ahead of them.
         async fn a_turn() {
             sleep(Duration::from_millis(20)).await;
-        }
-
-        /// Waits until `count` slots are free, and holds the calling runtime's thread for that time.
-        fn hold_until_free(count: usize) {
-            let started = std::time::Instant::now();
-            while blocking_slots().available_permits() < count {
-                assert!(started.elapsed() < BOUND, "the registrar keeps its slot");
-                std::thread::sleep(Duration::from_millis(5));
-            }
         }
 
         /// Runs a harness that adds its working directory as a line to a file of `data` when it executes. It names the file by its whole path, so it leaves the line wherever it runs. The run ends within 10 s, so a case with no bound of its own fails in seconds.
@@ -3916,12 +3925,22 @@ mod tests {
         }
 
         async fn until_a_child_is_forked() {
-            let forked = async {
-                while !has_a_child() {
-                    sleep(Duration::from_millis(5)).await;
-                }
-            };
-            timeout(BOUND, forked).await.expect("no child is forked");
+            until(has_a_child, "no child is forked").await;
+        }
+
+        /// Polls `run` until its child is forked.
+        async fn until_forked(run: impl Future<Output = io::Result<SubprocessResult>>) {
+            tokio::select! {
+                _ = run => panic!("the run ended ahead of its registrar"),
+                () = until_a_child_is_forked() => {}
+            }
+        }
+
+        /// The run was cancelled ahead of its harness, and reports that it left no record.
+        fn assert_cancelled(run: io::Result<SubprocessResult>) {
+            let result = run.expect("a cancelled run is a result");
+            assert_eq!(result.end, SubprocessEnd::Cancelled);
+            assert!(!result.record_retained);
         }
 
         fn assert_the_deadline_refuses(runtime: &Runtime, data: &Path) {
@@ -3980,15 +3999,15 @@ mod tests {
         fn a_waiter_whose_poll_would_fail() {
             in_a_child_of("a_waiter_whose_poll_would_fail", |runtime, data| {
                 let (_slots, cancel) = (take_every_slot(), CancellationToken::new());
+                let deadline = SHORT * 5;
+                let started = std::time::Instant::now();
                 let ended = runtime.block_on(async {
-                    let mut run = std::pin::pin!(run_marking(data, SHORT, &cancel));
-                    tokio::select! {
-                        _ = &mut run => panic!("the run ended ahead of its deadline"),
-                        () = until_a_child_is_forked() => {}
-                    }
+                    let mut run = std::pin::pin!(run_marking(data, deadline, &cancel));
+                    until_forked(&mut run).await;
                     let mut files = getrlimit(Resource::Nofile);
                     files.current = Some(0);
                     setrlimit(Resource::Nofile, files).expect("the soft limit lowers");
+                    assert!(started.elapsed() < deadline, "the waiter has its watch");
                     let ended = timeout(BOUND, run).await;
                     files.current = files.maximum;
                     setrlimit(Resource::Nofile, files).expect("the soft limit rises");
@@ -4058,18 +4077,10 @@ mod tests {
                     let (slots, cancel) = (take_every_slot(), CancellationToken::new());
                     let result = runtime.block_on(async {
                         let mut run = std::pin::pin!(run_marking(data, LONG, &cancel));
-                        tokio::select! {
-                            _ = &mut run => panic!("the run ended ahead of its registrar"),
-                            () = until_a_child_is_forked() => {}
-                        }
-                        let lowered = async {
-                            while child_limits().as_deref().and_then(core_limit) != Some("0") {
-                                sleep(Duration::from_millis(5)).await;
-                            }
-                        };
-                        timeout(BOUND, lowered)
-                            .await
-                            .expect("the waiting child keeps the host's core limit");
+                        until_forked(&mut run).await;
+                        let lowered =
+                            || child_limits().as_deref().and_then(core_limit) == Some("0");
+                        until(lowered, "the waiting child keeps the host's core limit").await;
                         drop(slots);
                         run.await.expect("the run starts")
                     });
@@ -4079,12 +4090,13 @@ mod tests {
             );
         }
 
-        /// Rejects a limit that panics when it is added to a clock: the run is refused with an error, and nothing is forked.
+        /// Rejects a limit that panics when it is added to a clock, and a cap past the crate's own: the run is refused with an error, and nothing executes.
         #[test]
         fn a_limit_that_no_clock_holds() {
             let data = tempfile::tempdir().expect("a data root");
             let (runtime, cancel) = (one_thread_runtime(), CancellationToken::new());
-            for (run_timeout, termination_grace) in [(LONG, Duration::MAX), (Duration::MAX, LONG)] {
+            let past = crate::config::MAX_CONFIG_DURATION + Duration::from_nanos(1);
+            for (run_timeout, termination_grace) in [(LONG, past), (past, LONG)] {
                 let limits = SubprocessLimits {
                     run_timeout,
                     termination_grace,
@@ -4172,28 +4184,20 @@ mod tests {
             let release = take_the_pool(runtime);
             runtime.block_on(async {
                 let mut run = std::pin::pin!(run_marking_in(data, data, limits, cancel));
-                tokio::select! {
-                    _ = &mut run => panic!("the run ended ahead of its registrar"),
-                    () = until_a_child_is_forked() => {}
-                }
+                until_forked(&mut run).await;
                 until_slots_are_taken(1).await;
                 // The runtime's one thread is held from here until the registrar's job has ended.
                 end();
                 drop(release);
                 hold_until_free(BLOCKING_SLOTS);
-                let reaped = async {
-                    while has_a_child() {
-                        sleep(Duration::from_millis(5)).await;
-                    }
-                };
-                timeout(BOUND, reaped)
-                    .await
-                    .expect("the child has passed its barrier");
+                until(|| !has_a_child(), "the child has passed its barrier").await;
+                // The spawner sends its reply just behind the reap.
+                a_turn().await;
                 run.await
             })
         }
 
-        /// Rejects a registrar that learns of a cancellation or of the run deadline from the run's next poll alone: a job that starts ahead of that poll then lets the harness execute. Rejects a cancelled run that reads its refused barrier as a failed registration, too.
+        /// Rejects a registrar that learns of a cancellation or of the run deadline from the run's next poll alone: a job that starts ahead of that poll then lets the harness execute. Rejects a cancelled run that reads its refused barrier as a failed registration, too. Behind the run deadline the refusal does read as one: it is an answer the caller can retry, and nothing executed.
         #[test]
         fn a_run_that_ends_while_it_is_not_polled() {
             in_a_child_of("a_run_that_ends_while_it_is_not_polled", |runtime, data| {
@@ -4202,10 +4206,9 @@ mod tests {
                     termination_grace: LONG,
                     ..Default::default()
                 };
-                let ended = ended_unpolled(runtime, data, limits, &cancel, || cancel.cancel());
-                let result = ended.expect("a cancelled run is a result");
-                assert_eq!(result.end, SubprocessEnd::Cancelled);
-                assert!(!result.record_retained);
+                assert_cancelled(ended_unpolled(runtime, data, limits, &cancel, || {
+                    cancel.cancel();
+                }));
                 assert_eq!(executions(data), 0, "the cancelled run executed");
 
                 let (run_timeout, cancel) = (SHORT * 5, CancellationToken::new());
@@ -4214,9 +4217,9 @@ mod tests {
                     termination_grace: LONG,
                     ..Default::default()
                 };
-                let _ = ended_unpolled(runtime, data, limits, &cancel, || {
+                assert_transient(ended_unpolled(runtime, data, limits, &cancel, || {
                     std::thread::sleep(run_timeout);
-                });
+                }));
                 assert_eq!(executions(data), 0, "the timed-out run executed");
                 assert_eq!(records(data), 0, "the timed-out run leaves a record");
             });
@@ -4226,17 +4229,12 @@ mod tests {
             let cancel = CancellationToken::new();
             let (ended, took) = runtime.block_on(async {
                 let mut run = std::pin::pin!(run_marking(data, Duration::from_secs(2), &cancel));
-                tokio::select! {
-                    _ = &mut run => panic!("the run ended ahead of its cancellation"),
-                    () = until_a_child_is_forked() => {}
-                }
+                until_forked(&mut run).await;
                 cancel.cancel();
                 let cancelled = std::time::Instant::now();
                 (run.await, cancelled.elapsed())
             });
-            let result = ended.expect("a cancelled run is a result");
-            assert_eq!(result.end, SubprocessEnd::Cancelled);
-            assert!(!result.record_retained);
+            assert_cancelled(ended);
             assert!(!has_a_child(), "the run's child is still at the spawner");
             assert_eq!(executions(data), 0, "the cancelled run executed");
             assert!(took < Duration::from_secs(1), "{took:?}");
@@ -4253,9 +4251,7 @@ mod tests {
                 scope.spawn(|| {
                     let other = one_thread_runtime();
                     let _taken = take_the_pool(&other);
-                    let ended = other.block_on(run_marking(data, HELD, &held));
-                    let end = ended.expect("a cancelled run is a result").end;
-                    assert_eq!(end, SubprocessEnd::Cancelled);
+                    assert_cancelled(other.block_on(run_marking(data, HELD, &held)));
                 });
                 let _failed = held.drop_guard_ref();
                 runtime.block_on(async {
@@ -4278,12 +4274,11 @@ mod tests {
             in_a_child_of("a_cancelled_run_whose_fork_comes_late", |runtime, data| {
                 behind_a_held_spawner(runtime, data, |held| {
                     let _rest = take_the_rest();
-                    let short = SHORT * 8;
                     runtime.block_on(async {
                         let cancelled = CancellationToken::new();
                         cancelled.cancel();
-                        let lost = run_marking(data, short, &cancelled);
-                        let lost = timeout(short * 5 / 2, lost)
+                        let lost = run_marking(data, GRACE, &cancelled);
+                        let lost = timeout(GRACE * 5 / 2, lost)
                             .await
                             .expect("the verdict took a third grace");
                         let lost = lost.expect("a cancelled run is a result");
@@ -4325,7 +4320,7 @@ mod tests {
         /// The grace of a run that is cancelled ahead of its fork.
         const GRACE: Duration = Duration::from_millis(1600);
         /// Behind the first of that run's two waits.
-        const LATE: Duration = Duration::from_millis(1800);
+        const LATE: Duration = GRACE.saturating_add(SHORT);
 
         /// Cancels a run whose fork waits for the held spawner, and frees the spawner `behind` the cancellation. `free` slots are free from ahead of the cancellation until then: a registrar that started keeps its slot while it waits for the pid, and one that lost its ends gives it back.
         fn assert_the_late_fork_executes_nothing(
@@ -4338,7 +4333,7 @@ mod tests {
             let cancel = CancellationToken::new();
             let ended = runtime.block_on(async {
                 let mut late = std::pin::pin!(run_marking(data, GRACE, &cancel));
-                let pending = timeout(SHORT, &mut late).await;
+                let pending = timeout(SHORT * 3, &mut late).await;
                 assert!(pending.is_err(), "the fork was not late");
                 until_slots_are_taken(BLOCKING_SLOTS - free).await;
                 cancel.cancel();
@@ -4347,12 +4342,15 @@ mod tests {
                 let left = blocking_slots().available_permits();
                 assert_eq!(left, free, "the registrar had not started");
                 held.cancel();
+                if free > 0 {
+                    // The run signals the group as soon as it reads the pid. It is held until the child has ended with its own error, so `spawn` answers with that error.
+                    hold_until_free(BLOCKING_SLOTS);
+                    hold_until(|| !has_a_child(), "the child has passed its barrier");
+                }
                 late.await
             });
             assert!(!has_a_child(), "the run ended ahead of its child");
-            let result = ended.expect("a cancelled run is a result");
-            assert_eq!(result.end, SubprocessEnd::Cancelled);
-            assert!(!result.record_retained);
+            assert_cancelled(ended);
             let left = records(data);
             assert_eq!(left, 0, "a record stays that the run does not report");
             assert_eq!(executions(data), 0, "the cancelled run executed");
@@ -4393,19 +4391,9 @@ mod tests {
                 runtime.block_on(async {
                     {
                         let mut run = std::pin::pin!(run_marking(data, LONG, &cancel));
-                        tokio::select! {
-                            _ = &mut run => panic!("the run ended ahead of its drop"),
-                            () = until_a_child_is_forked() => {}
-                        }
+                        until_forked(&mut run).await;
                     }
-                    let reaped = async {
-                        while has_a_child() {
-                            sleep(Duration::from_millis(5)).await;
-                        }
-                    };
-                    timeout(BOUND, reaped)
-                        .await
-                        .expect("the dropped run's child waits on");
+                    until(|| !has_a_child(), "the dropped run's child waits on").await;
                 });
                 assert_eq!(executions(data), 0, "the dropped run executed");
             });
@@ -4455,10 +4443,7 @@ mod tests {
                     let started = std::time::Instant::now();
                     runtime.block_on(async {
                         let mut run = std::pin::pin!(run_marking(data, deadline, &cancel));
-                        tokio::select! {
-                            _ = &mut run => panic!("the run ended ahead of its deadline"),
-                            () = until_a_child_is_forked() => {}
-                        }
+                        until_forked(&mut run).await;
                         // The runtime's one thread is held from here, so the waiter runs behind the registrar's job, which has its slot and gives it back when it ends.
                         until_slots_are_taken(1).await;
                         assert!(started.elapsed() < deadline, "the waiter has the ends");
@@ -4484,6 +4469,7 @@ mod tests {
                         let release = take_the_pool(runtime);
                         let numbers = give_up(spares);
                         let (deadline, cancel) = (SHORT * 5, CancellationToken::new());
+                        let started = std::time::Instant::now();
                         runtime.block_on(async {
                             let mut late = std::pin::pin!(run_marking(data, deadline, &cancel));
                             let pending = timeout(SHORT, &mut late).await;
@@ -4491,6 +4477,7 @@ mod tests {
                             // The held run has one slot and this run's registrar the next. The runtime's one thread is held from there, so the registrar's job starts and ends ahead of its waiter.
                             until_slots_are_taken(2).await;
                             let queued = pipe_ends(&numbers);
+                            assert!(started.elapsed() < deadline, "the waiter has the ends");
                             std::thread::sleep(deadline);
                             drop(release);
                             hold_until_free(BLOCKING_SLOTS - 1);
@@ -4509,25 +4496,30 @@ mod tests {
             );
         }
 
-        /// Rejects a registrar that takes the handshake up behind its run's end, where its waiter has yet to see the abort: it then holds a slot and a thread until the spawner reaches the fork.
+        /// Rejects a registrar that takes the handshake up behind its run's end, where its waiter has yet to see the abort: it then holds a slot and a thread until the spawner reaches the fork. Rejects one that takes the ends only to give them up, too.
         #[test]
         fn a_registrar_that_starts_behind_the_abort_ahead_of_its_fork() {
             in_a_child_of(
                 "a_registrar_that_starts_behind_the_abort_ahead_of_its_fork",
                 |runtime, data| {
+                    let spares = four_descriptors();
                     behind_a_held_spawner(runtime, data, |held| {
                         let release = take_the_pool(runtime);
+                        let numbers = give_up(spares);
                         let cancel = CancellationToken::new();
                         runtime.block_on(async {
-                            {
+                            let queued = {
                                 let mut late = std::pin::pin!(run_marking(data, LONG, &cancel));
                                 let pending = timeout(SHORT, &mut late).await;
                                 assert!(pending.is_err(), "the fork was not late");
                                 until_slots_are_taken(2).await;
-                            }
+                                pipe_ends(&numbers)
+                            };
                             // The runtime's one thread is held from the drop on, so the registrar's job starts ahead of its waiter.
                             drop(release);
                             hold_until_free(BLOCKING_SLOTS - 1);
+                            let left = descriptors(&numbers);
+                            assert_eq!(left, queued, "an end closed ahead of the fork");
                         });
                         held.cancel();
                     });
