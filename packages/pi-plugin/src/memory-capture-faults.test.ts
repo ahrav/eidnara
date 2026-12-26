@@ -94,8 +94,11 @@ async function peer(fault: Fault): Promise<string> {
     });
     servers.push(server);
     await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-    return `http://127.0.0.1:${(server.address() as net.AddressInfo).port}`;
+    const url = `http://127.0.0.1:${(server.address() as net.AddressInfo).port}`;
+    unreached.add(url);
+    return url;
 }
+
 /** An Anthropic error answer: the status line and the error's type and message. */
 function anthropicError(status: string, type: string, message: string): Fault {
     const body = JSON.stringify({ type: "error", error: { type, message } });
@@ -141,13 +144,14 @@ const ADAPTERS = {
 
 /**
  * The word the executor reports for a call to `baseUrl`, the output where it reports none, or
- * `still running` where the call neither answers nor fails within its time limit and
- * `PAST_THE_LIMIT_MS`.
+ * `still running` where the call neither answers nor fails in `PAST_THE_LIMIT_MS` behind its time limit.
+ * A call without a limit of its own has one that the test does not wait for, since the time limit gives the
+ * same word as most faults.
  */
 async function reported(
     baseUrl: string,
-    maxDurationMs = 2_000,
     adapter: keyof typeof ADAPTERS = "anthropic",
+    maxDurationMs?: number,
 ): Promise<string> {
     const { provider, api, id, auth } = ADAPTERS[adapter];
     const model = {
@@ -168,7 +172,8 @@ async function reported(
     const caller = new AbortController();
     let watch: ReturnType<typeof setTimeout> | undefined;
     const running = new Promise<string>((resolve) => {
-        watch = setTimeout(() => resolve("still running"), maxDurationMs + PAST_THE_LIMIT_MS);
+        const waits = (maxDurationMs ?? 0) + PAST_THE_LIMIT_MS;
+        watch = setTimeout(() => resolve("still running"), waits);
     });
     const call = executor(
         {
@@ -177,7 +182,7 @@ async function reported(
             prompt: "source",
             maxOutputTokens: 8192,
             maxOutputBytes: 131072,
-            maxDurationMs,
+            maxDurationMs: maxDurationMs ?? 60_000,
         },
         caller.signal,
     ).then(
@@ -190,6 +195,25 @@ async function reported(
         clearTimeout(watch);
         caller.abort();
     }
+}
+
+/**
+ * The word for a call of one second to a peer that sends `bytes` and holds its answer open. The call ends at
+ * that second and no other time. `dropped` settles once the connection has gone, which nothing but the
+ * executor closes ahead of the test's end.
+ */
+async function held(bytes: string, adapter?: keyof typeof ADAPTERS) {
+    const { promise: dropped, resolve } = Promise.withResolvers<void>();
+    const url = await peer((socket) => {
+        socket.on("close", () => resolve());
+        socket.write(bytes);
+    });
+    const start = performance.now();
+    const word = await reported(url, adapter, 1_000);
+    const took = performance.now() - start;
+    expect(took).toBeGreaterThan(950);
+    expect(took).toBeLessThan(2_000);
+    return { word, dropped };
 }
 
 describe("the capture executor at an endpoint that answers", () => {
@@ -232,7 +256,7 @@ describe("the capture executor at an endpoint that answers", () => {
                 "Too many tokens, please wait before trying again.",
             ),
         );
-        expect(await reported(throttled, 2_000, "bedrock")).toBe("provider_unavailable");
+        expect(await reported(throttled, "bedrock")).toBe("provider_unavailable");
         const quota = await peer(
             anthropicError(
                 "429 Too Many Requests",
@@ -273,7 +297,7 @@ describe("the capture executor at an endpoint it does not reach", () => {
 
     it("reports a peer that sends no byte inside the time limit as provider_unavailable", async () => {
         const url = await peer(() => {});
-        expect(await reported(url, 1_000)).toBe("provider_unavailable");
+        expect(await reported(url, "anthropic", 1_000)).toBe("provider_unavailable");
     });
 
     it("reports a gateway's 502 as provider_unavailable", async () => {
@@ -296,9 +320,13 @@ describe("the capture executor at an endpoint it does not reach", () => {
 // Each of these faults is the endpoint's or the way's to it, and none shows a failed answer of the model's,
 // so each belongs to `provider_unavailable`, which the daemon does not count against the statement.
 describe("the capture executor at an endpoint whose answer is ended, held or replaced", () => {
+    // The connection goes inside a chunk's framing, so the read of the body fails.
     it("reports a stream cut behind its first text as provider_unavailable", async () => {
         const url = await peer((socket) => {
-            socket.write(http200("text/event-stream") + events(CUT_ANSWER).slice(0, 3).join(""));
+            const first = events(CUT_ANSWER).slice(0, 3).join("");
+            socket.write(
+                `HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\ntransfer-encoding: chunked\r\n\r\n${Buffer.byteLength(first).toString(16)}\r\n${first}\r\n`,
+            );
             setTimeout(() => socket.destroy(), 30);
         });
         expect(await reported(url)).toBe("provider_unavailable");
@@ -346,7 +374,7 @@ describe("the capture executor at an endpoint whose answer is ended, held or rep
                     `${http200("text/event-stream")}event: response.failed\ndata: ${JSON.stringify(failed)}\n\n`,
                 ),
             );
-            expect([code, message, await reported(url, 2_000, "responses")]).toEqual([
+            expect([code, message, await reported(url, "responses")]).toEqual([
                 code,
                 message,
                 word,
@@ -384,9 +412,13 @@ describe("the capture executor at an endpoint whose answer is ended, held or rep
         expect(await reported(url)).toBe("provider_unavailable");
     });
 
-    it("ends a stream that stalls behind its headers at the call's time limit", async () => {
-        const url = await peer((socket) => socket.write(http200("text/event-stream")));
-        expect(await reported(url, 1_000)).toBe("provider_unavailable");
+    it("ends a stream that stalls behind its headers or its first text at the call's time limit", async () => {
+        const headers = http200("text/event-stream");
+        for (const sent of ["", events(CUT_ANSWER).slice(0, 3).join("")]) {
+            const { word, dropped } = await held(headers + sent);
+            expect(word).toBe("provider_unavailable");
+            await dropped;
+        }
     });
 });
 
@@ -449,9 +481,9 @@ function bedrockAnswer(text: string, stop: string): Fault {
 describe("the capture executor over the Bedrock adapter", () => {
     it("returns a whole answer, and reports a refusal as model_failed", async () => {
         const whole = await peer(bedrockAnswer('{"ok":true}', "end_turn"));
-        expect(await reported(whole, 2_000, "bedrock")).toBe('output {"ok":true}');
+        expect(await reported(whole, "bedrock")).toBe('output {"ok":true}');
         const refused = await peer(bedrockAnswer("I cannot", "refusal"));
-        expect(await reported(refused, 2_000, "bedrock")).toBe("model_failed");
+        expect(await reported(refused, "bedrock")).toBe("model_failed");
     });
 
     it("reports a throttled call as provider_unavailable", async () => {
@@ -462,7 +494,7 @@ describe("the capture executor over the Bedrock adapter", () => {
                 "Too many requests, please wait before trying again.",
             ),
         );
-        expect(await reported(url, 2_000, "bedrock")).toBe("provider_unavailable");
+        expect(await reported(url, "bedrock")).toBe("provider_unavailable");
     });
 
     it("reports a 503 as provider_unavailable", async () => {
@@ -473,7 +505,7 @@ describe("the capture executor over the Bedrock adapter", () => {
                 "The service is not available.",
             ),
         );
-        expect(await reported(url, 2_000, "bedrock")).toBe("provider_unavailable");
+        expect(await reported(url, "bedrock")).toBe("provider_unavailable");
     });
 
     // The credential's fault, the commonest of a session credential, and none of the model's.
@@ -485,16 +517,15 @@ describe("the capture executor over the Bedrock adapter", () => {
                 "The security token included in the request is expired",
             ),
         );
-        expect(await reported(url, 2_000, "bedrock")).toBe("provider_unavailable");
+        expect(await reported(url, "bedrock")).toBe("provider_unavailable");
     });
 
+    // Bun's `node:http` keeps the AWS SDK's connection open at an abort behind the headers, where Node closes it,
+    // so this case holds the call's end alone.
     it("ends an event stream that stalls behind its headers at the call's time limit", async () => {
-        const url = await peer((socket) =>
-            socket.write(
-                "HTTP/1.1 200 OK\r\ncontent-type: application/vnd.amazon.eventstream\r\nx-amzn-requestid: 1\r\ntransfer-encoding: chunked\r\n\r\n",
-            ),
-        );
-        expect(await reported(url, 1_000, "bedrock")).toBe("provider_unavailable");
+        const headers =
+            "HTTP/1.1 200 OK\r\ncontent-type: application/vnd.amazon.eventstream\r\nx-amzn-requestid: 1\r\ntransfer-encoding: chunked\r\n\r\n";
+        expect((await held(headers, "bedrock")).word).toBe("provider_unavailable");
     });
 });
 
