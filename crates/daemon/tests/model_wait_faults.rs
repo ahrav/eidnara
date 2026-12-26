@@ -917,6 +917,28 @@ async fn classify_tasks_whose_callers_gave_up_keep_their_model_calls() {
     tokio::time::sleep(Duration::from_millis(budget_ms) + Duration::from_secs(2)).await;
     let held = fixture.counters(51_000);
     println!("ORPHAN backend counters behind every task's budget: {held}");
+    // What the host's status says of the calls nobody waits on.
+    let status = client.host_status().await.expect("the host's status");
+    let block = status.metrics["components"]
+        .as_object()
+        .and_then(|components| {
+            components
+                .iter()
+                .find(|(name, _)| name.contains("model"))
+                .map(|(name, block)| format!("{name}: {block}"))
+        })
+        .unwrap_or_else(|| {
+            format!(
+                "no model execution block among {:?}",
+                status.metrics["components"]
+                    .as_object()
+                    .map(|components| components.keys().collect::<Vec<_>>())
+            )
+        });
+    println!(
+        "ORPHAN the host's status of its model execution: {}",
+        block.chars().take(700).collect::<String>()
+    );
     let host = HostExecution::new(
         std::sync::Arc::new(HostFactory {
             connection_file: fixture.connection_file(),
