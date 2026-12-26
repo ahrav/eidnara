@@ -2099,9 +2099,9 @@ mod tests {
         );
     }
 
-    /// Three rows behind one source, each queued at an earlier reading of the clock than
-    /// the row before it: one completed in the other harness, one of another project, and
-    /// one abandoned.
+    /// Five rows behind one source, each queued at an earlier reading of the clock than
+    /// the row before it: one completed in the other harness, one of another project, one
+    /// abandoned, one pending, and one with a frozen plan.
     #[test]
     fn the_rows_behind_a_source_are_the_projects_in_order_of_arrival() {
         let dir = tempfile::tempdir().unwrap();
@@ -2123,6 +2123,8 @@ mod tests {
         let completed = queue("/project", "opencode", "other", "completed", 70);
         queue("/elsewhere", "pi", "elsewhere", "elsewhere", 60);
         let abandoned = queue("/project", "pi", "session", "abandoned", 50);
+        let pending = queue("/project", "pi", "session", "pending", 40);
+        let frozen = queue("/project", "pi", "session", "frozen", 30);
         let row = |id| store.capture_row_for_test("/project", id);
         store.prepare_memory_capture(row(&completed), "[]").unwrap();
         assert!(store.complete_memory_capture(row(&completed), 7).unwrap());
@@ -2135,22 +2137,28 @@ mod tests {
                 .unwrap();
         }
         assert_eq!(store.memory_capture_status("/project").unwrap().failed, 1);
+        store.prepare_memory_capture(row(&frozen), "[]").unwrap();
 
         let behind = |id| {
-            let rows = store
+            store
                 .memory_captures_queued_behind("/project", row(id).rowid)
-                .unwrap();
-            assert!(rows.is_sorted_by_key(|behind| behind.rowid));
-            rows.into_iter()
-                .map(|behind| (behind.session_id, behind.message_id))
-                .collect::<Vec<_>>()
+                .unwrap()
         };
-        let named = |session: &str, message: &str| (session.to_owned(), message.to_owned());
+        let queued = |id, session: &str, message: &str| QueuedMessage {
+            session_id: session.to_owned(),
+            message_id: message.to_owned(),
+            rowid: row(id).rowid,
+        };
         assert_eq!(
             behind(&source),
-            [named("other", "completed"), named("session", "abandoned")]
+            [
+                queued(&completed, "other", "completed"),
+                queued(&abandoned, "session", "abandoned"),
+                queued(&pending, "session", "pending"),
+                queued(&frozen, "session", "frozen"),
+            ]
         );
-        assert_eq!(behind(&abandoned), []);
+        assert_eq!(behind(&frozen), []);
     }
 
     #[test]
