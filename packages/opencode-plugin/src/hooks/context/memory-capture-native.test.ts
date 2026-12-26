@@ -414,18 +414,31 @@ describe("OpenCode native memory capture executor", () => {
     });
 
     it.each([
-        ["no result", undefined],
-        ["another model's answer", answerOf({ modelID: "other" })],
-        ["another provider's answer", answerOf({ providerID: "other" })],
-        ["an answer without parts", { data: { ...answerOf({}).data, parts: undefined } }],
-        ["an answer with an empty list of parts", { data: { ...answerOf({}).data, parts: [] } }],
-        ["an answer with a tool part", answerOf({}, [{ type: "tool" }])],
-    ])("reports %s as model_failed", async (_name, answered) => {
+        ["no result", undefined, "model_failed"],
+        ["another model's answer", answerOf({ modelID: "other" }), "model_failed"],
+        ["another provider's answer", answerOf({ providerID: "other" }), "model_failed"],
+        [
+            "an answer without parts",
+            { data: { ...answerOf({}).data, parts: undefined } },
+            "model_failed",
+        ],
+        [
+            "an answer with an empty list of parts",
+            { data: { ...answerOf({}).data, parts: [] } },
+            "model_failed",
+        ],
+        [
+            "a cut answer with an empty list of parts",
+            { data: { ...answerOf({ finish: "length" }).data, parts: [] } },
+            "output_limit",
+        ],
+        ["an answer with a tool part", answerOf({}, [{ type: "tool" }]), "model_failed"],
+    ])("reports %s by its word", async (_name, answered, code) => {
         const h = harness({ answered });
         lastClient = h.client;
         const executor = openCodeMemoryCaptureExecutor(h.client as never, PLUGIN);
         await expect(executor(work, new AbortController().signal)).rejects.toMatchObject({
-            code: "model_failed",
+            code,
         });
     });
 

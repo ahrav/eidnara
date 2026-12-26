@@ -577,13 +577,12 @@ export function openCodeMemoryCaptureExecutor(
                 result.info?.modelID !== modelID ||
                 result.info?.providerID !== providerID ||
                 !Array.isArray(result.parts) ||
-                result.parts.length === 0 ||
                 result.parts.some((part) => part.type === "tool")
             ) {
                 throw new NativeCaptureError("model_failed");
             }
             if (result.info.finish === "length") throw new NativeCaptureError("output_limit");
-            if (FAILED_FINISH_REASONS.has(result.info.finish ?? ""))
+            if (!result.parts.length || FAILED_FINISH_REASONS.has(result.info.finish ?? ""))
                 throw new NativeCaptureError("model_failed");
             const text = result.parts
                 .filter((part) => part.type === "text")
