@@ -195,14 +195,20 @@ async fn a_route_whose_memory_is_off_is_disabled_under_an_installed_limit_set() 
     malformed["query"] = json!(7);
 
     let on = |request| daemon.outcome(request);
-    assert_eq!(terminal(&body(on(plain.clone()).await)), "lane_unavailable");
+    let (ranked, units) = daemon.outcome_observed(plain.clone(), false).await;
+    assert_eq!(terminal(&body(ranked)), "lane_unavailable");
+    assert_ne!(units, 0, "the ranking submits its work");
     assert_eq!(terminal(&body(on(claimed.clone()).await)), "unauthorized");
     assert_eq!(error_code(on(malformed.clone()).await), "invalid_params");
     for (channel, harness) in [(21, "opencode"), (22, "pi"), (23, "cli")] {
         let route = daemon.bind_another(channel, harness).await;
         for request in [&plain, &claimed, &malformed] {
-            let answer = body(daemon.outcome_on(route, request.clone()).await);
-            assert_eq!(terminal(&answer), "disabled", "{harness}: {request}");
+            let handler = daemon.handler();
+            let (answer, units) = handler
+                .dispatch_value_for_test_observed(route, request.clone(), false)
+                .await;
+            let disabled = json!({"kind": "terminal", "terminal": "disabled"});
+            assert_eq!((body(answer), units), (disabled, 0), "{harness}: {request}");
         }
         let foreign = request(&project.join("elsewhere"), "id:rule");
         let answer = body(daemon.outcome_on(route, foreign).await);
