@@ -65,6 +65,33 @@ a runner of its own.
 `rust-stale-preference` runs only
 under `EIDNARA_EVAL_S0_BUDGET_MS`, like the S0 campaign.
 
+### The walks of `whole-history`
+
+Each walk is one conversation with a real daemon. Behind each request it asks whether
+every message is there, as itself or under a summary. A summary begins at 85 percent of
+the model's window, or at 800 blocks that none covers. So a loss that hangs on a full
+window shows itself only in a walk that fills one.
+
+| Walk | Messages at its start | Window filled to |
+| --- | --- | --- |
+| grows, in OpenCode and in Pi | 1, on to 1,000 | next to nothing |
+| grows in OpenCode while each summary fails | 1, on to 1,000 | next to nothing |
+| a subagent of OpenCode | 1, on to 300 | next to nothing |
+| fifty messages in one step | 399, on to 451 | next to nothing |
+| OpenCode compacts by itself (4) | 301 or 449, and 361 more | next to nothing |
+| Eidnara meets a long conversation, in OpenCode and in Pi | 1,000 | next to nothing |
+| recomp, in OpenCode and in Pi (3) | 500 | next to nothing |
+| back from another first prompt, in Pi (2) | 500 | next to nothing |
+| undo in OpenCode, three times | 501, then 480 behind each undo | next to nothing |
+| OpenCode takes compaction over and gives it back | 499 | next to nothing |
+| edit, summary there, and back, in OpenCode (4) | 501 | 86 percent |
+| the same past 800 blocks, in OpenCode | 1,301 | next to nothing |
+| the same in Pi, whole and with evicted messages (3) | 500 | 90 percent |
+| edit or return while a summary is under way, in OpenCode (2) | 501 | 86 percent |
+
+A number in brackets says how many walks a line stands for. A new walk gets its line here,
+and it has to be red on a daemon with the fault that it looks for.
+
 ## Source capture reconciliation
 
 `source-capture-opencode` (tier `rust-only`) and `source-capture-pi` (tier `pi-rust`) run the

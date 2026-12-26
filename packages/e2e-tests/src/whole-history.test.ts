@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import {
+    buried,
     endOf,
     type Held,
     headings,
@@ -203,4 +204,17 @@ it("names a shown summary that begins or ends on no message of the branch", () =
     expect(strangers(talk, { texts: ["## 3-5 · x"], raw: new Set() }, stored)).toEqual([]);
     expect(stored.map((segment) => endOf(talk, segment)?.n)).toEqual([2, undefined, 9]);
     expect(endOf(talk, undefined)).toBeUndefined();
+});
+
+it("names the stored summaries of another branch that one of this branch stands above", () => {
+    const talk: Held[] = [1, 2, 3, 4, 9].map((n) => ({ id: `m${n}`, n }));
+    const own: Segment = { range: "1-2", start: "m1#0", end: "m2#1" };
+    const other: Segment = { range: "3-5", start: "m3#0", end: "m5#0" };
+    const newer: Segment = { range: "6-7", start: "m4#0", end: "m9#0" };
+    expect(buried(talk, [])).toEqual([]);
+    expect(buried(talk, [own, newer])).toEqual([]);
+    // Right behind a return the newest one is of the branch that was left. The daemon removes it.
+    expect(buried(talk, [own, other])).toEqual([]);
+    expect(buried(talk, [own, other, newer])).toEqual(["3-5"]);
+    expect(buried(talk, [other, { ...other, range: "6-8" }, newer])).toEqual(["3-5", "6-8"]);
 });

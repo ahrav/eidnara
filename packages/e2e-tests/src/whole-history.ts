@@ -148,6 +148,21 @@ export function strangers(
     return headings(request).filter((range) => !own.has(range));
 }
 
+/**
+ * The stored summaries that begin or end on no message of `talk` and have one of this branch above them. The newer one
+ * goes on behind the numbers of the other, so what this branch has under those is told by neither. The store has it one
+ * request ahead of the one that leaves the messages out.
+ */
+export function buried(talk: readonly Held[], stored: readonly Segment[]): string[] {
+    const held = new Set(talk.map(({ id }) => id));
+    const isHeld = (block: string): boolean => held.has(messageId(block));
+    const newest = stored.reduce((at, { end }, index) => (isHeld(end) ? index : at), 0);
+    return stored
+        .slice(0, newest)
+        .filter(({ start, end }) => !isHeld(start) || !isHeld(end))
+        .map(({ range }) => range);
+}
+
 /** `numbers` as `1-3, 7`, in their order. */
 export function ranges(numbers: readonly number[]): string {
     const runs: [number, number][] = [];

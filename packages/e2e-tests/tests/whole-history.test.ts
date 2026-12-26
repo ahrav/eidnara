@@ -17,6 +17,7 @@ import {
 import { detectPiPrereqs } from "../src/pi-runner/spawn";
 import { detectRustModePrereqs, type HermeticHostStack } from "../src/rust-runner/hermetic-host";
 import {
+    buried,
     endOf,
     type Held,
     headings,
@@ -41,6 +42,11 @@ const EACH = process.env.EIDNARA_E2E_WHOLE_HISTORY === "1";
 const FULL = 1_000;
 /** Enough one-block messages to pass the 400 blocks that a plugin sends where the daemon knows no anchor. */
 const LONG = 500;
+/**
+ * Enough for the way back to a branch whose window is full by its blocks alone. That is at 800, and what the summary of
+ * the other branch counts for is taken off, some 400. The daemon folds a full one at any fill of the model's window.
+ */
+const PAST_CAP = 1_300;
 /** How many messages a growing conversation has when the harness is started anew, the last time with the daemon. */
 const RESTARTS = [97, 160, 420, 700];
 const EVICTING = { compaction: { enabled: true, keepRecentTokens: 1 } };
@@ -75,6 +81,8 @@ class Findings {
     readonly lossesAtMoves: string[] = [];
     /** The summaries of another branch that a later request shows. */
     readonly strangers: string[] = [];
+    /** The same in the store behind each request, once one of this branch stands above it. Right behind a move as well. */
+    readonly buried: string[] = [];
     /** The lengths at which the harness's own array went out, where Eidnara's history was expected. */
     readonly plain: number[] = [];
     requests = 0;
@@ -112,6 +120,8 @@ class Findings {
         this.#shown = headings(request);
         const lost = ranges(untold(talk, request, stored));
         const others = strangers(talk, request, stored);
+        const below = buried(talk, stored);
+        if (below.length > 0) this.buried.push(`at ${length}: ${below.join(", ")}`);
         if (this.#hasMoved) {
             if (lost) this.lossesAtMoves.push(`at ${length}: ${lost}`);
             this.#last = "";
@@ -163,7 +173,8 @@ async function storedSegments(
 
 /**
  * Throws unless a request over `length` messages can begin a run behind the newest stored summary, by its number: the
- * window is full, and the conversation goes on behind that number. A return asks no more than an edit where it cannot.
+ * window is full by its tokens or by its blocks, and the conversation goes on behind that number. A return asks no more
+ * than an edit where it cannot.
  */
 async function assertRunIsDue(
     stack: HermeticHostStack,
@@ -176,7 +187,8 @@ async function assertRunIsDue(
     })) as { usage?: { current_total_input_tokens?: number; context_limit_tokens?: number } };
     const { current_total_input_tokens: input = 0, context_limit_tokens: limit = 0 } = usage ?? {};
     const last = (await storedSegments(stack, identity)).at(-1)?.range.split("-")[1];
-    if (!(input / limit >= 0.85) || last === undefined || Number(last) >= length)
+    const isFull = input / limit >= 0.85 || length - Number(last) >= 800;
+    if (!isFull || last === undefined || Number(last) >= length)
         throw new Error(
             `no run is due: ${input} of ${limit} tokens, ${length} messages, summaries to ${last}`,
         );
@@ -694,9 +706,14 @@ describe.skipIf(!active)("the whole history of a long conversation", () => {
     };
     /** The same, but for the request right behind a move. */
     const expectWholeBehindMoves = (seen: Findings, requests: number): void => {
-        expect(seen.losses).toEqual([]);
-        expect(seen.strangers).toEqual([]);
-        expect(seen.plain).toEqual([]);
+        const { losses, strangers, buried, plain } = seen;
+        // In one look, since `buried` tells of a loss one request ahead.
+        expect({ losses, strangers, buried, plain }).toEqual({
+            losses: [],
+            strangers: [],
+            buried: [],
+            plain: [],
+        });
         expect(seen.requests).toBeGreaterThanOrEqual(requests);
     };
 
@@ -934,7 +951,8 @@ describe.skipIf(!active)("the whole history of a long conversation", () => {
 
     // The other walks go back from a branch too short for a summary of its own, with a window that is far from full. Here
     // each branch has one that a request has shown, so what the user left stands in the store as the newest when they come
-    // back, and the request behind the return is one that begins a run.
+    // back, and the request behind the return is one that begins a run. A new walk belongs here once it was red on a daemon
+    // that has the fault that it looks for.
     const MOVES = {
         edit: "edits an early prompt",
         fold: "goes on until a summary stands there",
@@ -986,16 +1004,20 @@ describe.skipIf(!active)("the whole history of a long conversation", () => {
     ];
     const told = (moves: Move[]): string => moves.map((move) => MOVES[move]).join(", ");
 
-    for (const [index, moves] of WALKS.entries())
-        it(`is told in the array of a user who ${told(moves)}`, async () => {
+    const ARRAYS = [
+        ...WALKS.map((moves) => ({ moves, isFull: true })),
+        { moves: WALKS[0] as Move[], isFull: false },
+    ];
+    for (const [index, { moves, isFull }] of ARRAYS.entries())
+        it(`is told in the array of a user who ${told(moves)}${isFull ? "" : ", past 800 blocks in an empty window"}`, async () => {
             const session = `oc-walk-${index}`;
             const { root, stack } = await start(session);
             const array = await openCodeTalk(stack, session, join(root, session), "plain", {
-                isFull: true,
+                isFull,
             });
             const talk = Object.assign(array, { edit: async () => array.undoTo(20) });
             try {
-                talk.write(LONG + 1);
+                talk.write(isFull ? LONG + 1 : PAST_CAP + 1);
                 for (let request = 0; request < 3; request += 1) await talk.goOn();
                 await walk(talk, moves, async () => {
                     await stack.restartHost();
