@@ -3786,6 +3786,21 @@ mod tests {
             marks.map_or(0, |marks| marks.lines().count())
         }
 
+        /// How many crash records the registry under `data` holds.
+        fn records(data: &Path) -> usize {
+            let root = group_registry::StateRoot::resolve(Some(data)).expect("a root");
+            fs::read_dir(root.path()).expect("the registry").count()
+        }
+
+        /// What each of `numbers` names in this process: a pipe's end reads `pipe:[inode]`, and a closed descriptor reads empty.
+        fn descriptors(numbers: &[RawFd]) -> Vec<String> {
+            let named = |number| {
+                let end = fs::read_link(format!("/proc/self/fd/{number}"));
+                end.unwrap_or_default().to_string_lossy().into_owned()
+            };
+            numbers.iter().map(named).collect()
+        }
+
         fn assert_exits(run: io::Result<SubprocessResult>) {
             let result = run.expect("the run starts");
             assert_eq!(result.end, SubprocessEnd::Exited(0));
@@ -3895,6 +3910,7 @@ mod tests {
                 drop(slots);
                 let refused = ended(LONG).err().expect("no such directory");
                 assert_eq!(refused.raw_os_error(), Some(libc::ENOENT), "{refused:?}");
+                assert_eq!(records(data), 0, "the directory's error leaves a record");
                 assert!(!has_a_child(), "the run's child is still at the spawner");
             });
         }
@@ -4064,8 +4080,7 @@ mod tests {
             let result = ended.expect("a cancelled run is a result");
             assert_eq!(result.end, SubprocessEnd::Cancelled);
             assert!(!result.record_retained);
-            let root = group_registry::StateRoot::resolve(Some(data)).expect("a root");
-            let left = fs::read_dir(root.path()).expect("the registry").count();
+            let left = records(data);
             assert_eq!(left, 0, "a record stays that the run does not report");
             assert_eq!(executions(data), 0, "the cancelled run executed");
         }
@@ -4139,13 +4154,7 @@ mod tests {
                     }
                     let numbers = handshake.iter().map(AsRawFd::as_raw_fd).collect::<Vec<_>>();
                     drop(handshake);
-                    let ends = || {
-                        let end = |number| {
-                            let end = fs::read_link(format!("/proc/self/fd/{number}"));
-                            end.unwrap_or_default().to_string_lossy().into_owned()
-                        };
-                        numbers.iter().map(end).collect::<Vec<_>>()
-                    };
+                    let ends = || descriptors(&numbers);
                     let mut late = std::pin::pin!(run_marking(data, SHORT, &cancel));
                     let behind_the_deadline = async {
                         // The runtime's epoll refuses a second watch of one descriptor.
@@ -4200,6 +4209,50 @@ mod tests {
                     });
                     assert!(!has_a_child(), "the run's child is still at the spawner");
                     assert_eq!(executions(data), 0, "the refused run executed");
+                },
+            );
+        }
+
+        /// Rejects a registrar that starts behind the deadline, ahead of its waiter and of its run's fork, and takes the ends only to give them up: they then close ahead of the fork, and the child's error never reaches `spawn`.
+        #[test]
+        fn a_registrar_that_starts_behind_the_deadline_ahead_of_its_fork() {
+            in_a_child_of(
+                "a_registrar_that_starts_behind_the_deadline_ahead_of_its_fork",
+                |runtime, data| {
+                    behind_a_held_spawner(runtime, data, |held| {
+                        let release = take_the_pool(runtime);
+                        // The late run's four pipe ends take these numbers, the lowest free ones.
+                        let spares =
+                            (0..4).map(|_| fs::File::open("/dev/null").expect("a descriptor"));
+                        let spares = spares.collect::<Vec<_>>();
+                        let numbers = spares.iter().map(AsRawFd::as_raw_fd).collect::<Vec<_>>();
+                        drop(spares);
+                        let (deadline, cancel) = (SHORT * 5, CancellationToken::new());
+                        runtime.block_on(async {
+                            let mut late = std::pin::pin!(run_marking(data, deadline, &cancel));
+                            let pending = timeout(SHORT, &mut late).await;
+                            assert!(pending.is_err(), "the fork was not late");
+                            // The held run has one slot and this run's registrar the next. The runtime's one thread is held from there, so the registrar's job starts and ends ahead of its waiter.
+                            while blocking_slots().available_permits() > BLOCKING_SLOTS - 2 {
+                                sleep(Duration::from_millis(5)).await;
+                            }
+                            let queued = descriptors(&numbers);
+                            assert!(
+                                queued.iter().all(|end| end.starts_with("pipe:")),
+                                "{queued:?}"
+                            );
+                            std::thread::sleep(deadline);
+                            drop(release);
+                            while blocking_slots().available_permits() < BLOCKING_SLOTS - 1 {
+                                std::thread::sleep(Duration::from_millis(5));
+                            }
+                            let left = descriptors(&numbers);
+                            assert_eq!(left, queued, "an end closed ahead of the fork");
+                            held.cancel();
+                            assert_transient(late.await);
+                        });
+                        assert_eq!(executions(data), 0, "the refused run executed");
+                    });
                 },
             );
         }
