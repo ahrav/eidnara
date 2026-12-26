@@ -90,7 +90,10 @@ this seam.
 
 History records cover HARD/refold rendering. Ordinary SOFT keeps existing m0
 but can replace m1 and other rendered units; pressure refold can rematerialize
-m0. Pure Defer/SoftPlus replays its retained prefix unchanged. The
+m0. Pure Defer/SoftPlus replays its retained prefix unchanged, except for a
+folding route whose memory is off while the m0 rebuild is owed
+(`crates/daemon/src/transform.rs#memory_disable_due`): that answer serves an m0
+composed for it, and the retained prefix stays stored. The
 [core transitions][soft-core] and [daemon SOFT inputs][soft-inputs] establish
 these distinct boundaries. The tokenizer catalog's blanket test-only label is stale:
 [daemon/Cargo.toml:21-32][tokenizer-dependency] declares a normal dependency.
@@ -657,7 +660,8 @@ sizes, finite positive inner budgets produce bodies whose cost fits; direct-API
 nonpositive budgets disable that guard. Outer results match the reference's
 wrapped-slice 105% threshold and at-most-three rerenders, even if still over
 budget. Ordinary SOFT preserves m0 but may replace m1/rendered units; pressure
-refold may rematerialize m0. Pure Defer/SoftPlus preserves the retained prefix.
+refold may rematerialize m0. Pure Defer/SoftPlus preserves the retained prefix
+in the store, and serves it unless a memory-off m0 rebuild is owed.
 These checks do not impose a whole-prompt token limit.
 Fault/timing angle: A shared budget helper conflates body, wrapper, request
 validation, or replay semantics.
@@ -888,7 +892,7 @@ them without creating implementation tickets.
 [r1]: #prepared-field-output-and-audit-policy-agree
 [r2]: #preparation-refusal-does-not-append-audit-state
 [r3]: #redaction-audit-does-not-depend-on-retained-payload
-[pass-read]: ../../../crates/daemon/src/lib.rs#L9957-L9966
+[pass-read]: ../../../crates/daemon/src/lib.rs#project_memory_read
 [memory-read]: ../../../crates/daemon/src/canonical_memory.rs#L235-L584
 [memory-default]: ../../../crates/daemon/src/config.rs#L312
 [dispatch]: ../../../crates/host-runtime/src/dispatch.rs#L910-L1270
@@ -896,7 +900,7 @@ them without creating implementation tickets.
 [read-callback]: ../../../crates/storage/src/lib.rs#L355
 [write-callback]: ../../../crates/storage/src/lib.rs#L448
 [prepared-execute]: ../../../crates/memory-store/src/lib.rs#L2380
-[hard-compose]: ../../../crates/daemon/src/transform.rs#L4530-L4563
+[hard-compose]: ../../../crates/daemon/src/transform.rs#compose_m0_for_context
 [history-render]: ../../../crates/daemon/src/decay_render.rs#L296-L338
 [core-prep]: ../../../crates/memory-store/src/lib.rs#L3745-L3777
 [transaction-prep]: ../../../crates/memory-store/src/lib.rs#L3779-L3811
@@ -908,7 +912,7 @@ them without creating implementation tickets.
 [tokenizer-reference]: ../../../crates/tokenizer/src/lib.rs#L123-L155
 [cache-reference]: ../../../crates/daemon/src/token_cache.rs#L165-L180
 [soft-core]: ../../../crates/cache-stability/src/lib.rs#L221-L287
-[soft-inputs]: ../../../crates/daemon/src/transform.rs#L4948-L4991
+[soft-inputs]: ../../../crates/daemon/src/transform.rs#apply_once
 [render-json]: ../../../crates/daemon/testdata/render-golden.json
 [tight-json]: ../../../crates/daemon/testdata/render-tight-golden.json
 [shape-json]: ../../../crates/daemon/testdata/decay-store-shape.json

@@ -261,15 +261,15 @@ Open questions:
 ### m0-bytes-change-only-at-hard
 
 Type: safety
-Reachability: default-production - m0 composes only on HARD passes
+Reachability: default-production - m0 is frozen only on HARD passes; a folding pass of a route whose memory is off that defers while the m0 rebuild is owed (`crates/daemon/src/transform.rs#memory_disable_due`) composes an m0 for its answer alone
 Status: active
 Exercised: partial - `a_correction_rides_m1_until_the_next_hard_splices_it_into_m0` writes two correcting folds through `replace_history_segments` between HARDs and runs SOFT passes after each; `a_hard_under_budget_pressure_renders_one_correction_set_and_replays` composes twice under a budget that demotes the stale row; the HARDs a SOFT plan takes on m1 overflow and on a soft pressure refold are not driven with claims
-Guarantee: Between two HARD passes the served m0 bytes are constant even when superseding segments publish; within one HARD every retry renders the same corrections, and the final bytes replay from the same state.
-Check: `always` - m0 bytes equal across SOFT passes after each correcting publish, and two composes of one state under budget pressure are byte-equal
+Guarantee: Between two HARD passes the stored m0 bytes are constant even when superseding segments publish, and every answer that serves the stored m0 serves those bytes; within one HARD every retry renders the same corrections, and the final bytes replay from the same state. The memory-off deferral serves an m0 composed from the documents and summaries of that moment, so an edited document or a new summary can change it from one such answer to the next.
+Check: `always` - m0 bytes equal across SOFT passes after each correcting publish, and two composes of one state under budget pressure are byte-equal; across memory-off deferrals the stored m0 stays, and unchanged inputs give byte-equal answers
 Fault/timing angle: an anchor that hits at tier 1 and misses at tier 2 turns a splice into a footer across the retry loop, and the final bytes must still replay; a SOFT plan recomposes m0 as a HARD on m1 overflow past the row cap and on a soft pressure refold
 Required faults and enabling state: a correcting publish after a HARD; a second fold before the next HARD; a budget small enough to demote the stale row
 Confidence: high - [evidence](evidence/m0-bytes-change-only-at-hard.md). Verified that the transform harness serves the frozen m0 on SOFT, that the next HARD splices the newest value, and that corrections are attached before `render_m0_with_decay_pressure_retry`
-Existing check: `crates/daemon/src/transform.rs::tests::a_correction_rides_m1_until_the_next_hard_splices_it_into_m0`; `crates/daemon/src/m0_compose.rs::correction_compose_tests::a_hard_under_budget_pressure_renders_one_correction_set_and_replays`
+Existing check: `crates/daemon/src/transform.rs::tests::a_correction_rides_m1_until_the_next_hard_splices_it_into_m0`; `crates/daemon/src/m0_compose.rs::correction_compose_tests::a_hard_under_budget_pressure_renders_one_correction_set_and_replays`; `crates/daemon/src/transform/memory_epoch.rs#a_pass_with_memory_off_that_defers_serves_no_memory`
 Impact: A correction would bust the prompt cache on every publish instead of at the next HARD
 Open questions: None.
 

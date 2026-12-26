@@ -1,5 +1,7 @@
 # Use-outcome record
 
+<!-- line anchors: pinned -->
+
 This part catalogs the use-outcome record of the adaptive-discovery plan P3,
 specified by [#1145](https://github.com/ahrav/eidnara/issues/1145) and landed
 by tickets [#1154](https://github.com/ahrav/eidnara/issues/1154) (U1, the
@@ -116,13 +118,19 @@ Reachability: default-production
 Status: active
 Exercised: partial - the canonical-memory integration test runs a third,
 non-HARD pass and observes the same `project_memory`; no test asserts m0 byte
-equality across a disposition commit between folds
+equality across a disposition commit between folds; the memory-off deferral is
+driven at the transform
 Guarantee: Between two HARD folds of a session, the served `<project-memory>`
 rows are the composition frozen into session meta at the last HARD fold (m0),
-not the result of a later Kernel read.
+not the result of a later Kernel read. A folding pass of a route whose memory is
+off that defers while the m0 rebuild is owed serves no such row.
 Check: `always` - on every pass whose plan is not `Hard` or `MigrateHard`, the
-served m0 bytes and `meta.project_memory` equal those of the last HARD fold; the
-semantics are `always` because the rule holds on every pass.
+stored m0 unit and `meta.project_memory` equal those of the last HARD fold, and
+an answer that serves m0 serves that unit, except where
+`crates/daemon/src/transform.rs#memory_disable_due` holds on the folding path:
+that answer serves an m0 composed without memory and carries no
+`project_memory`. The semantics are `always` because the rule holds on every
+pass.
 Fault/timing angle: A disposition commit that lands between a HARD fold and the
 next pass.
 Required faults and enabling state: A session with a HARD fold over a Canonical
@@ -139,7 +147,10 @@ Existing check:
 `transform_composes_project_memory_from_canonical_rows_and_observes_absence`
 (`crates/daemon/tests/transform_canonical_memory.rs:48`) (third pass keeps
 `project_memory`); `project_memory_revision_change_requests_a_hard_fold`
-(`crates/daemon/src/transform.rs:14109`). Status: unaudited.
+(`crates/daemon/src/transform.rs:14109`);
+`crates/daemon/src/transform/memory_epoch.rs#a_pass_with_memory_off_that_defers_serves_no_memory`
+(the answer holds no memory while the stored unit and composition stay).
+Status: unaudited.
 Impact: A record keyed by a later read would name findings the session never
 received.
 Open questions: None.
