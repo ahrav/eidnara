@@ -82,6 +82,12 @@ pub struct PluginRead {
     pub scopes: BTreeSet<String>,
 }
 
+/// The kernel's store, by its path below the data root.
+pub const KERNEL_STORE: &str = "eidnara/context/kernel/kernel.sqlite";
+
+/// The Memory Store: the sessions, their history and the capture's queue, by its path below the data root.
+pub const MEMORY_STORE: &str = "eidnara/context/store.db";
+
 /// One daemon under a data root of its own, and a client of the test's own, which holds one of the
 /// connections the daemon admits.
 pub struct Site {
@@ -267,7 +273,7 @@ impl Site {
     /// The source descriptors in the kernel's store, each with the first id its identity names: for a copy, its
     /// memory's object id.
     fn copies(&self) -> BTreeMap<String, String> {
-        let store = self.store();
+        let store = self.store(KERNEL_STORE);
         let sql = "SELECT object_id, observation_payload FROM observations \
                    WHERE observation_kind = 'source_descriptor'";
         let mut statement = store.prepare(sql).expect("a query of the descriptors");
@@ -343,10 +349,10 @@ impl Site {
         (process, handle)
     }
 
-    /// The tables of the kernel's store with the count of their rows that hold `needle` in a column, for each table
-    /// that has one.
-    pub fn rows_holding(&self, needle: &str) -> Vec<(String, i64)> {
-        let store = self.store();
+    /// The tables of `store`, [`KERNEL_STORE`] or [`MEMORY_STORE`], with the count of their rows that hold `needle` in a
+    /// column, for each table that has one.
+    pub fn rows_holding(&self, store: &str, needle: &str) -> Vec<(String, i64)> {
+        let store = self.store(store);
         let names = |sql: &str| -> Vec<String> {
             let mut statement = store.prepare(sql).expect("a query of the schema");
             let rows = statement.query_map([], |row| row.get::<_, String>(0));
@@ -373,25 +379,27 @@ impl Site {
         holding
     }
 
-    /// The kernel's store file, opened to be read.
-    fn store(&self) -> rusqlite::Connection {
+    /// The store at `file` below the data root, opened to be read.
+    fn store(&self, file: &str) -> rusqlite::Connection {
         rusqlite::Connection::open_with_flags(
-            self.root.join("eidnara/context/kernel/kernel.sqlite"),
+            self.root.join(file),
             rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
         )
-        .expect("the kernel's store opens")
+        .unwrap_or_else(|error| panic!("the store {file} does not open: {error}"))
     }
 
     /// The commits of the gateway library's `seed` that the kernel's store holds.
     pub fn seed_commits(&self) -> i64 {
         let sql = "SELECT count(*) FROM commit_log WHERE cause = 'portable_seed'";
-        let count = self.store().query_row(sql, [], |row| row.get(0));
+        let count = self
+            .store(KERNEL_STORE)
+            .query_row(sql, [], |row| row.get(0));
         count.expect("a count of the seed's commits")
     }
 
     /// The actor of the commit that created `object_id`, read from the kernel's store file.
     pub fn actor_of(&self, object_id: &str) -> String {
-        let store = self.store();
+        let store = self.store(KERNEL_STORE);
         store
             .query_row(
                 "SELECT c.actor FROM object_registry o JOIN commit_log c \

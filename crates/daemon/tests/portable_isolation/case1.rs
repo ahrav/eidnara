@@ -6,7 +6,8 @@ use host_runtime::{ClientRoute, RouteTarget, TargetKind};
 use serde_json::{Value, json};
 
 use super::harness::{
-    Site, Table, Who, assert_missing, content, ended, found, provenance_members, real_build, set,
+    KERNEL_STORE, MEMORY_STORE, Site, Table, Who, assert_missing, content, ended, found,
+    provenance_members, real_build, set,
 };
 use super::support::applied::applied_messages;
 use super::support::direct_host::request_json;
@@ -196,13 +197,15 @@ async fn plugins_path(site: &Site, table: &mut Table) {
     );
 
     assert_eq!(holding_rule(&apart.pass().await), Vec::<&str>::new());
-    let stored = site.rows_holding(RULE);
-    assert!(
-        stored.iter().any(|(table, _)| table == "decisions"),
-        "{stored:?}"
-    );
+    for (store, holder) in [(KERNEL_STORE, "decisions"), (MEMORY_STORE, "cache_state")] {
+        let stored = site.rows_holding(store, RULE);
+        assert!(
+            stored.iter().any(|(table, _)| table == holder),
+            "{stored:?}"
+        );
+        assert_eq!(own.rows_holding(store, RULE), []);
+    }
     assert_ne!(site.holding(&[RULE]), [Vec::<String>::new()]);
-    assert_eq!(own.rows_holding(RULE), []);
     assert_eq!(own.holding(&[RULE]), [Vec::<String>::new()]);
     table.same(
         "1.9",
