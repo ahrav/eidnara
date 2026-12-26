@@ -2133,6 +2133,24 @@ async fn an_answer_under_another_model_id_closes_the_review_for_the_process() {
             .iter()
             .any(|line| line.contains("covered=true"))
     );
+    // What the host's status says of the review behind the refused answer.
+    fn find<'v>(value: &'v Value, key: &str) -> Option<&'v Value> {
+        match value {
+            Value::Object(members) => members
+                .get(key)
+                .or_else(|| members.values().find_map(|member| find(member, key))),
+            Value::Array(items) => items.iter().find_map(|item| find(item, key)),
+            _ => None,
+        }
+    }
+    let status = client.host_status().await.expect("the host's status");
+    println!(
+        "ALIAS the host's status of the review behind the refused answer: {}",
+        find(&status.metrics, "memory_reviewer").map_or_else(
+            || "no memory_reviewer block".to_owned(),
+            |block| block.to_string().chars().take(900).collect()
+        )
+    );
     drop(client);
     fixture.shutdown();
     // The rule is a decision on record (commit 875e2bab6): an alias that a provider answers under
