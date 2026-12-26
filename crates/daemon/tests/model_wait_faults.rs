@@ -1670,3 +1670,338 @@ async fn model_calls_that_wait_in_the_hosts_queue_are_recorded_as_sent() {
         "a review request that waited its whole time in the host's queue, and that no model received, is told to the review as sent, which change detection counts as a failure"
     );
 }
+
+/// One control command of the fixture with a wait of its own, for a `review-drain` that waits on
+/// a model.
+fn control_within(fixture: &FixtureProcess, id: u64, name: &str, wait: Duration) -> Value {
+    use std::io::{BufRead, BufReader, Read, Write};
+    let mut stream = std::os::unix::net::UnixStream::connect(fixture.control_path())
+        .expect("the control socket connects");
+    stream.set_read_timeout(Some(wait)).expect("a read timeout");
+    stream
+        .write_all(format!("{}\n", json!({"id": id, "command": {"name": name}})).as_bytes())
+        .expect("the control request is written");
+    let mut response = Vec::new();
+    BufReader::new(stream)
+        .take(64 * 1024 + 1)
+        .read_until(b'\n', &mut response)
+        .expect("the control answers inside the wait");
+    serde_json::from_slice(&response).expect("control response JSON")
+}
+
+/// The lines of the fixture's standard error so far that name the session review.
+fn review_lines(root: &std::path::Path, from: usize) -> Vec<String> {
+    std::fs::read_to_string(root.join("fixture-stderr.log"))
+        .unwrap_or_default()
+        .lines()
+        .skip(from)
+        .filter(|line| line.contains("memory_reviewer"))
+        .map(str::to_owned)
+        .collect()
+}
+
+/// A session of one typed statement and one later message, with the user's review switch on:
+/// the statement is captured and stored, the session's messages are published by a pass, and
+/// the fixture's `review-drain` marks the session's end. Returns the fixture, a client and the
+/// route, with the daemon's standard error going to `fixture-stderr.log` under the root.
+async fn reviewed_session(
+    root: &std::path::Path,
+    session: &str,
+) -> (FixtureProcess, Client, ClientRoute) {
+    let config_home = root.join("config-home");
+    std::fs::create_dir_all(config_home.join("eidnara")).expect("user tier directory");
+    std::fs::write(
+        config_home.join("eidnara").join("eidnara.jsonc"),
+        r#"{ "history_summarizer": { "model": "test/model" }, "memory_reviewer": { "enabled": true } }"#,
+    )
+    .expect("user tier");
+    let stderr = std::fs::File::create(root.join("fixture-stderr.log")).expect("a log file");
+    let fixture = support::direct_host::Launch::at(root.to_path_buf())
+        .config_home(&config_home)
+        .stderr(std::process::Stdio::from(stderr))
+        .start();
+    let client = fixture.client().await;
+    let route = client
+        .open_route(
+            host_runtime::RouteTarget {
+                module_id: "context".to_owned(),
+                kind: TargetKind::ToolProvider,
+            },
+            support::direct_host::identity(fixture.root(), "pi", session),
+        )
+        .await
+        .expect("route opens");
+    wait_for_store(&client, route, session).await;
+    let stamp = 1_700_000_000_000_u64;
+    let later = "From now on run the tests with --locked and --offline.";
+    let rows = json!([
+        {"type": "message", "id": "m1-user", "parentId": null, "message": {"role": "user", "content": STATEMENT, "timestamp": stamp}},
+        {"type": "message", "id": "m1-reply", "parentId": "m1-user", "message": {"role": "assistant", "content": [{"type": "text", "text": "Understood."}],
+            "api": "fixture", "provider": "fixture", "model": "deterministic",
+            "usage": {"input": 100, "output": 5, "cacheRead": 0, "cacheWrite": 0, "totalTokens": 105,
+                "cost": {"input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0, "total": 0}},
+            "stopReason": "stop", "timestamp": stamp + 1}},
+        {"type": "message", "id": "m2-user", "parentId": "m1-reply", "message": {"role": "user", "content": later, "timestamp": stamp + 2_000}},
+        {"type": "message", "id": "m2-reply", "parentId": "m2-user", "message": {"role": "assistant", "content": [{"type": "text", "text": "Noted."}],
+            "api": "fixture", "provider": "fixture", "model": "deterministic",
+            "usage": {"input": 120, "output": 5, "cacheRead": 0, "cacheWrite": 0, "totalTokens": 125,
+                "cost": {"input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0, "total": 0}},
+            "stopReason": "stop", "timestamp": stamp + 2_001}},
+    ]);
+    // One pass publishes the session's messages.
+    let pass = request_json(&client, route, json!({
+        "kind": "transform", "boundary": null, "base_revision": "h135-review-1", "session_id": session,
+        "serializer_profile": "pi", "render_config": "h135-review", "native_messages": rows,
+        "usage": {"current_total_input_tokens": 2_000, "context_limit_tokens": 200_000},
+    })).await;
+    let began = Instant::now();
+    loop {
+        let report = fixture.control(7_000, "source-capture-report");
+        if report["result"]["idle"] == true || began.elapsed() > Duration::from_secs(20) {
+            let counts = &report["result"]["report"];
+            println!(
+                "SESSION pass: status {}; source capture idle={} admitted={} completed={} adapter_refused={}",
+                pass["status"],
+                report["result"]["idle"],
+                counts["admitted"],
+                counts["completed"],
+                counts["adapter_refused"]
+            );
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    // The first message's statement, captured and stored; every other work of the queue is answered with nothing.
+    let offered = request_json(
+        &client,
+        route,
+        json!({"method": "memory.capture", "session_id": session,
+        "messages": [{"id": "m1-user", "role": "user", "text": STATEMENT}]}),
+    )
+    .await;
+    let next =
+        json!({"method": "memory.capture.next", "session_id": session, "model": "test/model"});
+    let mut works = Vec::new();
+    for _ in 0..8 {
+        let work = request_json(&client, route, next.clone()).await;
+        if work["state"] != "work" {
+            works.push(work["state"].to_string());
+            break;
+        }
+        let settled = request_json(
+            &client,
+            route,
+            json!({"method": "memory.capture.submit", "session_id": session,
+            "lease": work["lease"], "model": work["model"], "output": whole_answer(&work)}),
+        )
+        .await;
+        works.push(format!("{} -> {}", work_kind(&work), settled["state"]));
+    }
+    println!(
+        "SESSION capture: offered {}; works {works:?}; status {}; stored {}",
+        offered["state"],
+        request_json(
+            &client,
+            route,
+            json!({"method": "memory.capture.status", "session_id": session})
+        )
+        .await,
+        stored_of(&fixture, &client, route, session, STATEMENT).await
+    );
+    (fixture, client, route)
+}
+
+/// A probe of the session review on the fixture: one drain with the fixture's own model answer.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "a probe of the fixture's session review"]
+async fn a_session_review_probe() {
+    let root = tempfile::tempdir().expect("fixture state root");
+    let (fixture, client, _route) = reviewed_session(root.path(), "review-probe").await;
+    let before = fixture.counters(7_100);
+    let drained = control_within(&fixture, 7_101, "review-drain", Duration::from_secs(150));
+    println!(
+        "PROBE drain: {drained}; backend {} -> {}",
+        before,
+        fixture.counters(7_102)
+    );
+    for line in review_lines(root.path(), 0) {
+        println!("PROBE log: {line}");
+    }
+    let descriptors = fixture.control(7_103, "live-source-descriptors");
+    println!(
+        "PROBE live source descriptors: {}",
+        descriptors["result"]
+            .to_string()
+            .chars()
+            .take(600)
+            .collect::<String>()
+    );
+    drop(client);
+    fixture.shutdown();
+}
+
+/// What stands between the session review's request and a model.
+#[derive(Clone, Copy, PartialEq)]
+enum Behind {
+    /// The model is held: each request reaches a backend process and is never answered.
+    HeldModel,
+    /// Eight slow calls hold the host's eight backend processes: no request reaches a model.
+    FullQueue,
+}
+
+/// The session review of one ended session, drained until its receipt is written or
+/// `H135_REVIEW_E2E_LIMIT_S` (720) seconds pass. Prints each line the daemon's log gains, with
+/// the time since the first drain, and returns how many model calls the backend began for the
+/// review and the lines of the log.
+async fn session_review_behind(behind: Behind) -> (u64, Vec<String>) {
+    use daemon::memory_reviewer::host_execution::HostExecution;
+    use daemon::memory_reviewer::model_request::ResponseAccounting;
+    use memory_store::memory_reviewer_ledger::ResponseAllowance;
+
+    let label = if behind == Behind::HeldModel {
+        "HELD"
+    } else {
+        "FULL-QUEUE"
+    };
+    let root = tempfile::tempdir().expect("fixture state root");
+    let (fixture, client, _route) = reviewed_session(root.path(), "review-e2e").await;
+    let fixture = std::sync::Arc::new(fixture);
+    // The drained capture queue began a judging run; its one call ends before a hold is set for the review.
+    let settle = Instant::now();
+    while settle.elapsed() < Duration::from_secs(20)
+        && (fixture.counters(8_190)["started"] == 0
+            || live(&fixture, 8_191, "block-order-judging-live"))
+    {
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    let mut slow = Vec::new();
+    if behind == Behind::FullQueue {
+        let host = std::sync::Arc::new(
+            HostExecution::new(
+                std::sync::Arc::new(HostFactory {
+                    connection_file: fixture.connection_file(),
+                }),
+                root.path().join("project"),
+                "pi".to_owned(),
+                Default::default(),
+                "test/model".to_owned(),
+            )
+            .expect("a host route"),
+        );
+        for index in 0..8_u64 {
+            assert_eq!(
+                fixture.control(8_000 + index, "block-next-call")["ok"],
+                true
+            );
+            let host = std::sync::Arc::clone(&host);
+            slow.push(tokio::spawn(async move {
+                let mut accounting = ResponseAccounting::default();
+                let _ = host
+                    .complete(
+                        &HostExecution::child_session(&format!("h135-e2e-slow-{index}"), 1, 0),
+                        ("You answer one question.", "a prompt whose answer is slow"),
+                        256,
+                        tokio::time::Instant::now() + Duration::from_secs(900),
+                        ResponseAllowance::FULL,
+                        &mut accounting,
+                    )
+                    .await;
+            }));
+            let began = Instant::now();
+            while fixture.counters(8_100 + index)["blocked"] != index + 1 {
+                assert!(
+                    began.elapsed() < Duration::from_secs(20),
+                    "slow call {index} did not start"
+                );
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        }
+    }
+    let before = fixture.counters(8_200);
+    let limit = Duration::from_secs(env_count("H135_REVIEW_E2E_LIMIT_S", 720) as u64);
+    let began = Instant::now();
+    let mut seen = 0;
+    let mut lines = Vec::new();
+    let mut id = 8_300;
+    let covered = loop {
+        if behind == Behind::HeldModel {
+            // Each request of the review meets a held model call. A hold that no request takes stays for the next.
+            fixture.control(id, "block-next-call");
+        }
+        id += 2;
+        let fixture_for_drain = std::sync::Arc::clone(&fixture);
+        let drained = tokio::task::spawn_blocking(move || {
+            control_within(
+                &fixture_for_drain,
+                id + 1,
+                "review-drain",
+                Duration::from_secs(200),
+            )
+        })
+        .await
+        .expect("the drain answers");
+        let new = review_lines(root.path(), 0);
+        for line in &new[seen.min(new.len())..] {
+            println!("{label} at {:?}: {line}", began.elapsed());
+            lines.push(line.clone());
+        }
+        seen = new.len();
+        if lines.iter().any(|line| line.contains("covered=true")) {
+            break true;
+        }
+        if began.elapsed() > limit {
+            println!("{label} no receipt inside {limit:?}; last drain {drained}");
+            break false;
+        }
+        tokio::time::sleep(Duration::from_secs(5)).await;
+    };
+    let after = fixture.counters(9_900);
+    let began_calls =
+        after["started"].as_u64().unwrap_or(0) - before["started"].as_u64().unwrap_or(0);
+    println!(
+        "{label} the session's review ended covered={covered} {:?} after the first drain; model calls the backend began for it: {began_calls}; backend counters {before} -> {after}",
+        began.elapsed()
+    );
+    for index in 0..slow.len() as u64 {
+        fixture.control(9_950 + index, "release-blocked-call");
+    }
+    for call in slow {
+        let _ = call.await;
+    }
+    drop(client);
+    let fixture = std::sync::Arc::into_inner(fixture).expect("the fixture's last owner");
+    fixture.shutdown();
+    (began_calls, lines)
+}
+
+/// The session review whose model never answers: each request waits its 90 seconds, the session
+/// is asked again after one minute and after two, and behind the third failure its messages are
+/// recorded covered with no answer (`docs/memory-reviewer-operations.md`, line 104). The control
+/// of the test below.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore = "eight minutes: three requests of 90 seconds and the waits between them"]
+async fn a_session_review_whose_model_never_answers_gives_the_session_up() {
+    let (began, lines) = session_review_behind(Behind::HeldModel).await;
+    assert!(
+        lines
+            .iter()
+            .any(|line| line.contains("covered=true after its last attempt")),
+        "{lines:#?}"
+    );
+    assert_eq!(began, 3, "three requests reached the model");
+}
+
+/// The session review behind a full queue: eight slow calls hold the host's backend processes,
+/// so no request of the review reaches a model. "A failure counts when a request reached the
+/// model" (`docs/memory-reviewer-operations.md`, line 104); a session whose requests reached none
+/// is to stay uncovered and be asked again.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore = "eight minutes: three requests of 90 seconds and the waits between them"]
+async fn a_session_review_behind_a_full_queue_does_not_give_the_session_up() {
+    let (began, lines) = session_review_behind(Behind::FullQueue).await;
+    assert_eq!(began, 0, "no request of the review reached a model");
+    assert!(
+        !lines.iter().any(|line| line.contains("covered=true")),
+        "the session's messages are recorded covered with no answer though no request reached a model: {lines:#?}"
+    );
+}
