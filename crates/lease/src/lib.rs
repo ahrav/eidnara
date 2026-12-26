@@ -578,8 +578,8 @@ fn create_lease_root(dir: &std::path::Path) -> std::io::Result<()> {
     builder.create(dir)
 }
 
-/// Creates the file at `path` as `tempfile` itself does. Handed to it, the creation answers the system's error as it is,
-/// where `tempfile_in` wraps it in one that hides its number.
+/// Creates the file at `path`, which must not exist, owner-only from its creation. Handed to `tempfile`, the creation
+/// answers the system's error as it is, where `tempfile_in` wraps it in one that hides its number.
 fn create_owner_only(path: &std::path::Path) -> std::io::Result<File> {
     let mut options = OpenOptions::new();
     options.read(true).write(true).create_new(true);
@@ -612,13 +612,14 @@ fn open_lease_file(path: &std::path::Path) -> std::io::Result<File> {
         let mut temp = tempfile::Builder::new()
             .prefix(&creation_prefix(path))
             .rand_bytes(CREATION_SUFFIX)
-            .make_in(parent, create_owner_only)?;
+            .make_in(parent, create_owner_only)
+            .map_err(|error| epoch_path_error(path, "create", error))?;
         persist_epoch(temp.as_file_mut(), 0)?;
         // Synced before the rename, so a power cut never leaves the published name with no bytes.
         temp.as_file().sync_all()?;
         match temp.persist_noclobber(path) {
-            // The handle `persist` returns was opened by `tempfile` under its own sharing
-            // and flags, so the published file is reopened through `lease_open_options`;
+            // The handle `persist` returns was opened by `create_owner_only` without the lease's
+            // sharing and flags, so the published file is reopened through `lease_open_options`;
             // a file removed in between is retried like a lost race.
             Ok(created) => {
                 drop(created);
@@ -1443,7 +1444,15 @@ mod tests {
         let Err(LeaseError::Io(error)) = &refused else {
             panic!("the creation is refused: {refused:?}");
         };
-        assert_eq!(error.raw_os_error(), Some(libc::EACCES), "{error:?}");
+        let source = std::error::Error::source(error)
+            .and_then(|source| source.downcast_ref::<std::io::Error>());
+        assert_eq!(
+            source.and_then(std::io::Error::raw_os_error),
+            Some(libc::EACCES),
+            "{error:?}"
+        );
+        let path = store.lease_path(&key("first")).display().to_string();
+        assert!(error.to_string().contains(&path), "{error}");
         drop(store.acquire_shared(&key("first")).expect("the lease"));
     }
 
