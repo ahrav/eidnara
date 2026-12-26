@@ -1851,3 +1851,112 @@ async fn a_dial_of_the_daemons_connection_that_fails_at_one_call() {
         "a failed dial leaves descriptors with the daemon: {leaked:?}"
     );
 }
+
+/// Many requests that are dropped while their routes open, beside a request that has time left.
+/// A request that ends inside its route's open leaves the host a route that the client closes
+/// once the host has answered the open, with a frame that takes one of the client's places for
+/// cleanup; the daemon's connection counts four such places for all its runs
+/// (`ROUTES_CLOSED_AT_ONCE`, `crates/daemon/src/history_summarizer_producer.rs`), and a frame that
+/// finds none ends the connection under every run. The requests run in this process over the
+/// daemon's producer and its `OwnConnection`, against the fixture's host. One request with a wait
+/// of 120 seconds is held at the backend. Each of `H139_OPEN_ROUNDS` (40) rounds begins
+/// `H139_OPEN_BURST` (48) requests at once, with one deadline that lies some hundred microseconds
+/// ahead and moves on by `H139_OPEN_STEP_US` (100) from round to round. The test prints how the
+/// requests of each round ended and whether the connection still stands, and at the end what
+/// the first request is told.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn requests_dropped_while_their_routes_open_leave_a_neighbour_its_answer() {
+    use daemon::memory_reviewer::host_execution::HostExecution;
+    use daemon::memory_reviewer::model_request::ResponseAccounting;
+    use memory_store::memory_reviewer_ledger::ResponseAllowance;
+
+    let rounds = env_count("H139_OPEN_ROUNDS", 40);
+    let burst = env_count("H139_OPEN_BURST", 48);
+    let step = Duration::from_micros(env_count("H139_OPEN_STEP_US", 100) as u64);
+    let root = tempfile::tempdir().expect("fixture state root");
+    let fixture = FixtureProcess::start_folding_at(root.path().to_path_buf());
+    let host = Arc::new(
+        HostExecution::new(
+            Arc::new(HostFactory {
+                connection_file: fixture.connection_file(),
+                own: Default::default(),
+            }),
+            root.path().join("project"),
+            "pi".to_owned(),
+            Default::default(),
+            "test/model".to_owned(),
+        )
+        .expect("a host route"),
+    );
+    let request = |host: Arc<HostExecution>, name: String, deadline: tokio::time::Instant| async move {
+        let mut accounting = ResponseAccounting::default();
+        host.complete(
+            &HostExecution::child_session(&name, 1, 0),
+            ("You answer one question.", "a prompt for one answer"),
+            256,
+            deadline,
+            ResponseAllowance::FULL,
+            &mut accounting,
+        )
+        .await
+        .map(|text| text.text.len())
+        .map_err(|failure| format!("{:?} sent={}", failure.error, failure.sent))
+    };
+    assert_eq!(fixture.control(95_000, "block-next-call")["ok"], true);
+    let neighbour = tokio::spawn(request(
+        Arc::clone(&host),
+        "h139-open-neighbour".to_owned(),
+        tokio::time::Instant::now() + Duration::from_secs(120),
+    ));
+    wait_blocked(&fixture, 95_001, 1, "the neighbour").await;
+    let stands = bridge_threads(std::process::id());
+    assert_eq!(stands.len(), 1, "one bridge: {stands:?}");
+    let mut ended_in = None;
+    for round in 0..rounds {
+        let wait = step * (round as u32 + 1);
+        let deadline = tokio::time::Instant::now() + wait;
+        let calls: Vec<_> = (0..burst)
+            .map(|index| {
+                tokio::spawn(request(
+                    Arc::clone(&host),
+                    format!("h139-open-{round}-{index}"),
+                    deadline,
+                ))
+            })
+            .collect();
+        let mut told: std::collections::BTreeMap<String, usize> = Default::default();
+        for call in calls {
+            let word = match tokio::time::timeout(Duration::from_secs(40), call).await {
+                Ok(joined) => format!("{:?}", joined.expect("a request's task")),
+                Err(_) => "nothing in 40 s".to_owned(),
+            };
+            *told.entry(word).or_default() += 1;
+        }
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        let now = bridge_threads(std::process::id());
+        println!(
+            "OPEN round {round}: {burst} requests with a wait of {wait:?} are told {told:?}; bridge threads {now:?}; backend {}",
+            counters_line(&fixture, 95_100 + round as u64)
+        );
+        if now != stands && ended_in.is_none() {
+            ended_in = Some(round);
+            break;
+        }
+    }
+    for index in 0..40 {
+        let _ = fixture.control(95_500 + index, "release-blocked-call");
+    }
+    let neighbour = match tokio::time::timeout(Duration::from_secs(30), neighbour).await {
+        Ok(joined) => joined.expect("the neighbour's task"),
+        Err(_) => Err("nothing in 30 s".to_owned()),
+    };
+    println!(
+        "OPEN the neighbour is told {neighbour:?}; the connection ended in round {ended_in:?}; backend {}",
+        counters_line(&fixture, 95_600)
+    );
+    fixture.shutdown();
+    assert!(
+        neighbour.is_ok(),
+        "requests that were dropped while their routes opened ended the connection under a request that had time left (round {ended_in:?}): it is told {neighbour:?}"
+    );
+}
