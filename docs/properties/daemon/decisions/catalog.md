@@ -159,7 +159,7 @@ threaded through `:1338`, `:1354`, `:1417`; `history_budget_percentage` at
 of `pi-plugin/src/config/index.ts`. These discovery-time lines come from the
 source tree the catalog was copied from, which this repository does not hold, so
 they are unverified here; in the current tree the `setOutputReserveConfig`
-import and call are `packages/pi-plugin/src/config/index.ts:32` and `:544`.
+import and call are `packages/pi-plugin/src/config/index.ts:42` and `:514`.
 "Absent" was a statement about one crate wearing the clothes of a statement about
 the product.
 

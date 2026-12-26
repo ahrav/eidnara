@@ -41,7 +41,7 @@ F12: flag absent, a reload from true to false, a project-tier flag.
 
 ### Q: Is the project-tier refusal tested in every loader?
 
-- Sources examined: `every_fixture_row_matches_through_the_configuration_cache` in `mod verifier_parity` (`crates/daemon/src/config.rs:4965`), the `verifier parity fixture` blocks in `packages/opencode-plugin/src/config/index.test.ts:1393` and `packages/pi-plugin/src/config/index.test.ts:1060`, and `strips verifier from project config in either direction` (`packages/opencode-plugin/src/config/project-security.test.ts:171`).
+- Sources examined: `every_fixture_row_matches_through_the_configuration_cache` in `mod verifier_parity` (`crates/daemon/src/config.rs:4965`), the `verifier parity fixture` blocks in `packages/opencode-plugin/src/config/index.test.ts:1723` and `packages/pi-plugin/src/config/index.test.ts:1242`, and `strips verifier from project config in either direction` (`packages/opencode-plugin/src/config/project-security.test.ts:171`).
 - Findings: Each loader reads every fixture row; a project-tier `verifier.enabled` never changes the effective value and draws exactly one warning.
 - Missing evidence: none.
 - Conclusion: resolved with answer.

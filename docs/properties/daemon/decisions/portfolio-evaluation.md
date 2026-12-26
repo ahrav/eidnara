@@ -397,8 +397,8 @@ pointer" while its verdict column said **No**.
 `setOutputReserveConfig` at lines 427 and 600 of `pi-plugin/src/config/index.ts`.
 These discovery-time lines come from the source tree the catalog was copied
 from, which this repository does not hold, so they are unverified here; in the
-current tree the import and call are `packages/pi-plugin/src/config/index.ts:32`
-and `:544`. Checked per key. The bucket is empty once the search leaves one crate.
+current tree the import and call are `packages/pi-plugin/src/config/index.ts:42`
+and `:514`. Checked per key. The bucket is empty once the search leaves one crate.
 
 **The replacement, and why the axis matters more than the number.** The matrix cuts
 by *which channel carries the key to the Rust reader*: 24 parsed by the Rust config
