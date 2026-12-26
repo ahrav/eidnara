@@ -66,7 +66,11 @@ import {
     MAX_TRACKED_SESSIONS,
 } from "./live-session-state";
 import { openCodeMemoryCaptureExecutor } from "./memory-capture-native";
-import { createRustModeTransform } from "./opencode-transform-adapter";
+import {
+    createRustModeTransform,
+    NO_HISTORY_ELSEWHERE_NOTICE,
+    noHistoryNotice,
+} from "./opencode-transform-adapter";
 import { findLastAssistantModelFromOpenCodeDb } from "./read-session-db";
 import { createRefusals } from "./refusals";
 import { isInVain, SUMMARY_WAIT_NOTICES, type SummaryWait } from "./request-ahead";
@@ -804,10 +808,15 @@ export function createEidnaraHook(deps: EidnaraDeps) {
 
     const overLimitNoticed = new BoundedSessionMap<true>(MAX_LIVE_USAGE_SESSIONS);
     const bareNoticed = new BoundedSessionMap<true>(MAX_LIVE_USAGE_SESSIONS);
+    const noHistoryNoticed = new BoundedSessionMap<true>(MAX_LIVE_USAGE_SESSIONS);
+    const noHistoryNoticedElsewhere = new BoundedSessionMap<true>(MAX_LIVE_USAGE_SESSIONS);
+    /** The end of the history at the latest request without it. */
+    const noHistoryEnds = new BoundedSessionMap<string | undefined>(MAX_LIVE_USAGE_SESSIONS);
     const noticeOnce = (
         noticed: BoundedSessionMap<true>,
         sessionId: string,
         message: string,
+        duration?: number,
     ): void => {
         if (subagentSessions.has(sessionId) || noticed.has(sessionId)) return;
         noticed.set(sessionId, true);
@@ -815,6 +824,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             title: "Eidnara memory",
             message,
             variant: "warning",
+            ...(duration === undefined ? {} : { duration }),
         });
         // A notice that OpenCode did not take is tried again at the next such request.
         void shown.then((taken) => {
@@ -852,6 +862,39 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         {
             contextUsageMap,
             onSummaryWait: noticeSummaryWait,
+            // The first request says it, and so does the first one behind each start: the session stays so. A later fold
+            // takes more messages from the model, so the notice comes again with the prompt that it has from then on. Where
+            // the other terminals alone could be told, the first one that shows the session is told as well. Behind a request
+            // that had everything in it, it comes again.
+            onNoHistory(sessionId, prompt, end) {
+                if (subagentSessions.has(sessionId)) return;
+                if (noHistoryEnds.get(sessionId) !== end) {
+                    noHistoryNoticed.delete(sessionId);
+                    noHistoryNoticedElsewhere.delete(sessionId);
+                }
+                noHistoryEnds.set(sessionId, end);
+                if (noHistoryNoticed.has(sessionId)) return;
+                const toast = {
+                    title: "Eidnara memory",
+                    message: noHistoryNotice(prompt),
+                    variant: "warning",
+                    duration: 20_000,
+                };
+                if (notifySession("toast", toast, sessionId)) {
+                    noHistoryNoticed.set(sessionId, true);
+                    return;
+                }
+                noticeOnce(
+                    noHistoryNoticedElsewhere,
+                    sessionId,
+                    NO_HISTORY_ELSEWHERE_NOTICE,
+                    20_000,
+                );
+            },
+            onHistory(sessionId) {
+                noHistoryNoticed.delete(sessionId);
+                noHistoryNoticedElsewhere.delete(sessionId);
+            },
             protectedTags: deps.config.protected_tags,
             clearReasoningAge: deps.config.clear_reasoning_age ?? 50,
             executeThresholdPercentage: deps.config.execute_threshold_percentage,
@@ -949,6 +992,9 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             rustTransform.clearSession(sessionId);
             overLimitNoticed.delete(sessionId);
             bareNoticed.delete(sessionId);
+            noHistoryNoticed.delete(sessionId);
+            noHistoryNoticedElsewhere.delete(sessionId);
+            noHistoryEnds.delete(sessionId);
             refusalNoticed.delete(sessionId);
             commandLifetimes.end(sessionId);
             dropWaitingAnswers(sessionId);

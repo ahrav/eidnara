@@ -1,0 +1,69 @@
+/** What the store keeps of a text on which its scan for secrets gave up. The daemon serves that. */
+export const isPlaceholder = (text: string): boolean => /^<REDACTED:\w+>$/.test(text);
+
+/** The same below the heading of a summary, where the daemon escapes it. What later summaries correct can stand behind it. */
+const UNREAD_SUMMARY = /^## [^\n]*\n&lt;REDACTED:\w+&gt;(?:\n\[corrections: [\s\S]*)?$/;
+
+/** Whether `summaries`, the inside of a block, holds nothing but summaries whose scan gave up. */
+const areUnread = (summaries: string): boolean =>
+    // The daemon indents a line like a heading inside a summary.
+    summaries.split(/\n+(?=## )/).every((summary) => UNREAD_SUMMARY.test(summary));
+
+/**
+ * The place behind the block `tag` that begins at `from` in `text`, and behind the `gap` that follows
+ * it: `from` where none begins there, -1 where it does not end. A closing tag counts only where
+ * `isNext` takes what stands behind it for what the daemon puts there.
+ */
+export function behindBlock(
+    text: string,
+    tag: string,
+    from: number,
+    gap: "\n" | "\n\n",
+    isNext: (at: number) => boolean = () => true,
+): number {
+    if (!text.startsWith(`<${tag}>\n`, from)) return from;
+    const close = `\n</${tag}>${gap}`;
+    const end = text.indexOf(close, from);
+    const at = end + close.length;
+    return end < 0 || !isNext(at) ? -1 : at;
+}
+
+/**
+ * Whether an m0 text tells nothing of its history, or not up to its end: it is a placeholder, no summary in it could be
+ * read, or a mask has taken the end of the block along. The daemon puts the block behind the documents and the system
+ * messages, which can quote its tags, and escapes what follows. So the last opening tag is the block's own.
+ */
+export function lacksHistory(m0: string): boolean {
+    if (isPlaceholder(m0)) return true;
+    const [open, close] = ["<session-history>", "</session-history>"];
+    const at = m0.lastIndexOf(open);
+    if (at < 0) return false;
+    const end = m0.indexOf(close, at);
+    return end < 0 || areUnread(m0.slice(at + open.length, end).trim());
+}
+
+/**
+ * The summaries of an m1 text, the message behind m0: those that came since m0 was rendered, which the boundary covers as
+ * well, and ahead of them what they correct in m0. A changed user profile and the notes, which can follow, are no summary
+ * of this session and stay out. The wire document gives each block its place, and one is read at its own alone: a note can
+ * hold any text, these tags among it, while the daemon escapes what stands in the two blocks. `undefined` says that
+ * summaries can be there that this text does not tell: m1 is a placeholder, no summary in it could be read, or a mask has
+ * taken the end of one of the two along. A closing tag in a note is told from the block's own by what follows it, so a note
+ * that quotes that as well still passes for the end of a block that has lost its own.
+ */
+export function summariesSince(m1: string): string | undefined {
+    if (isPlaceholder(m1)) return undefined;
+    const wrapper = "<session-history-since>\n";
+    if (!m1.startsWith(wrapper)) return "";
+    const last = "</session-history-since>";
+    const tag = "new-history_segments";
+    const opens = (name: string, at: number) => m1.startsWith(`<${name}>\n`, at);
+    const from = behindBlock(m1, "memory-updates", wrapper.length, "\n", (at) => opens(tag, at));
+    const isBehindSummaries = (at: number) =>
+        opens("new-user-profile", at) || opens("new-notes", at) || m1.slice(at) === last;
+    const end = from < 0 ? -1 : behindBlock(m1, tag, from, "\n", isBehindSummaries);
+    if (end < 0) return undefined;
+    if (end === from) return "";
+    const inside = m1.slice(from + `<${tag}>\n`.length, end - `\n</${tag}>\n`.length);
+    return areUnread(inside) ? undefined : `${m1.slice(0, end)}${last}`;
+}

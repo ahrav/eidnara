@@ -2310,19 +2310,25 @@ memory by these places, and writes m0 without the two into Pi's session file whe
 the end of a section along, or its beginning. Where one of the first two does not end and a tag of the profile stands in
 m0, the plugin writes nothing, and neither where m0 ends as the memory does and has no beginning of one, or where m0 is
 one placeholder, as the store keeps it for a text that no scan could read. What an earlier build wrote into that file
-stays there.
+stays there. The scan of one summary can give up as well. Then the placeholder, escaped as `&lt;REDACTED:secret&gt;`,
+stands below its heading, with at most the line of what later summaries correct behind it. Where a response has a
+`boundary`, both plugins decline the pass if m0 or m1 is that placeholder or has it below each heading, if the
+`<session-history>` of m0 opens and does not close, or if m1 can hold summaries that it does not tell, as below. The
+OpenCode plugin takes the response as it is where the harness's own messages are too long for the model. Where m1 is one
+placeholder, neither plugin sends `transform.ack` or `transform.nack` for its `note_deliveries`.
 The summaries that a pass serves behind the ones in m0 stand in the next message, m1, and the response's
 `boundary` covers them too. That text begins with `<session-history-since>` on a line of its own. Then come
 `<memory-updates>`, where the new summaries correct a value in m0, and `<new-history_segments>`, each closed on a
 line of its own; the user's changed profile and notes follow them. The daemon escapes what stands in these two blocks,
-and not the text of a note, which can hold the same tags. So the Pi plugin reads the two at their places alone, and takes
-a closing tag for theirs only where what m1 has there follows it: the opening of `<new-history_segments>` behind
-`<memory-updates>`, and behind that block the changed profile, the notes or the end of m1. It writes
-m1 up to the closing tag of `<new-history_segments>` behind m0 into Pi's session file, and nothing of an m1 without that
-block. Where one of the two does not end, or m1 is one placeholder, m1 can hold summaries that this text would not tell,
-and the plugin writes neither m0 nor m1. Each summary in m0 and in that block begins with a line
-`## <first>-<last> · `, the numbers of its messages, and the daemon indents such a line inside one. By these numbers the
-plugin finds a text of an earlier build in the session file that lacks a summary, and writes it once more.
+and not the text of a note, which can hold the same tags. So the plugins read the two at their places alone, and take a
+closing tag for theirs only where what m1 has there follows it: the opening of `<new-history_segments>` behind
+`<memory-updates>`, and behind that block the changed profile, the notes or the end of m1. The Pi plugin
+writes m1 up to the closing tag of `<new-history_segments>` behind m0 into Pi's session file, and nothing of an m1
+without that block. Where one of the two does not end, or m1 is one placeholder or has it below each heading, m1 can hold summaries
+that this text would not tell, and the plugin writes neither m0 nor m1. Each summary in m0 and in that block begins
+with a line `## <first>-<last> · `, the numbers of its messages, and the daemon indents such a line inside one. By
+these numbers the plugin finds a text of an earlier build in the session file that lacks a summary, and writes it once
+more.
 A change of
 the block's revision is a project-memory epoch. Under native fold authority,
 a `pi` or `opencode-aisdk` pass whose m0 was composed from a served read keeps

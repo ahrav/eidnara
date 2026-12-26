@@ -1211,8 +1211,8 @@ repository, on the evaluation host.
 - Known limits: a reader of the change holds that a second scan that passes proves nothing on the first one, since the
   documents may have been one end of the match; the choice was made with that known. Every document goes, also those
   without the value. A covered system message, a profile or a history that cannot be scanned by itself still costs the
-  whole message. The block of what is new since the last fold (m1) is not cut in this way. The user gets no notice; the
-  line stands in the prompt, where the agent reads it.
+  whole message, and D85 says what goes out then. The block of what is new since the last fold (m1) is not cut in this
+  way. The user gets no notice; the line stands in the prompt, where the agent reads it.
 - Evidence: `a_secret_of_the_history_stays_masked_beside_a_document_that_cannot_be_scanned` and
   `a_document_that_cannot_be_scanned_costs_no_other_section_of_m0` in `crates/daemon/src/transform.rs`, and the tests of
   `scannable_m0` in `crates/daemon/src/m0_compose.rs`.
@@ -1268,3 +1268,49 @@ repository, on the evaluation host.
 - Evidence: the tests under "a request that the daemon does not answer" in
   `packages/opencode-plugin/src/hooks/context/transform-session-client.test.ts`, and "over a slow or a lost daemon" in
   `packages/e2e-tests/tests/whole-history.test.ts`.
+
+### D85. A history that cannot be read is no answer, unless the conversation is too long to go out whole
+
+- State: in force from 2026-12-26, for OpenCode and Pi while Eidnara folds.
+- Choice: where an answer of the daemon covers messages, the plugin looks at the two texts that tell them (m0 and m1).
+  It declines the pass where one of them is the store's placeholder, has that in the place of each of its summaries, or
+  has its summaries begin and not end, as behind a mask that ran on. The request goes out with the harness's own
+  messages. In OpenCode what went out last stands in their place, with the new messages behind it, where the end of the
+  summaries has not moved since. At the second request in a row with the whole conversation the notice of D84 comes. A
+  summary call of the harness is always declined, since the harness keeps what comes of it.
+- Where the harness's own messages are too long: Pi compacts by itself behind a declined pass, with the last summaries
+  that could be read or with a model. OpenCode does not while Eidnara folds, and each prompt of the session would end in
+  the provider's error. So there the daemon's answer goes out as it is. The plugin chooses between the
+  three in the pass that has the answer: another one would take away the summary of a run that the daemon follows. That
+  is so where the measure of D84 says it, where the model has refused the latest request for its length, or where a
+  request over the limit made room (D79) and the answer that was counted had a fold. Without a fold what Eidnara puts
+  ahead can alone bring the count over the limit, so the harness's own messages are measured. It stays so until a
+  history can be read, the conversation has fewer messages than it had then, another model is asked, or a larger limit
+  is known. Then the whole is judged anew. What went out so is not sent again for a summary call.
+- The notice comes with the first such request, again behind each start of OpenCode, since the session stays in that
+  state, again where a later fold has taken more messages from the model, and again behind a request that had everything
+  in it. In a terminal that shows the session it names the prompt from which on the model has the messages, and what
+  helps. Where none shows it, the other terminals read that it is so of a conversation, with no word of the prompt, and
+  the first one that shows it later is told all.
+- Where the placeholder stands for all of m1, the notes in it did not go out. The daemon is told nothing of them, so it
+  gives them again when it next renders m1.
+- Reason: the model got one word in the place of all that was said, and nobody was told. While the whole conversation
+  fits, nothing has to be missing. Where it does not, a session that can no longer be used is worse than one that goes
+  on and says what it lacks.
+- Rejected: to scan the sections one by one, for the reason in D82. To leave a session that is too long to the
+  provider's error in OpenCode.
+- Known limits: a mask that begins and ends among the summaries, or that begins ahead of them, can take some of them and
+  leave the end of the block. Then the rest goes out as it is, and nobody is told. An edit that makes a message shorter
+  in its place is not noticed: shorter is a conversation with fewer messages. A conversation between 100 and some 147
+  percent of the window can be refused once before the answer without the history goes out. OpenCode's own `/compact` of a
+  session that is too long can be refused as well. The placeholder says nothing to the model of what it stands for.
+  While passes are declined, notes, hints and the memory
+  stay out, and the daemon renders the history anew at its next fold alone. A placeholder without a history, as where
+  Eidnara does not fold, goes out as before: no message is missing there. How often a store has such a history was not
+  counted.
+- Evidence: the tests under "an answer with a placeholder in the place of the history", and "goes out without the
+  history where no scan could read the summary that it made room by", in
+  `packages/opencode-plugin/src/hooks/context/transform-session-client.test.ts`, those of
+  `packages/opencode-plugin/src/hooks/context/history-blocks.test.ts`, "leaves Pi its own turns" in
+  `packages/pi-plugin/src/transform/pi-transform.test.ts` and "sends its own messages for a history that no scan could
+  read" in `packages/opencode-plugin/src/hooks/context/hook.test.ts`.
