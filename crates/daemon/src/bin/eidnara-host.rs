@@ -1333,6 +1333,11 @@ fn cmd_status() -> DaemonResult {
 /// pass; the latch and a refused commit are read whatever the state. `store_unavailable` fails nothing, since it also
 /// names a sample that failed or went stale, which passes by itself; a Kernel open that failed for good on an I/O
 /// error reads the same.
+///
+/// The plugins' policy (`managed-policy.ts` and `policy.ts` of `packages/opencode-plugin/src/shared/host-lifecycle`)
+/// judges the same reply more strictly under the same check ids: among other cases, an opening store, a reply with no
+/// `storage_state` and each unavailable Kernel store fail there. Issue #1674 rules the cases of this command, so the two
+/// differ on purpose.
 fn readiness_findings(
     context: &serde_json::Value,
 ) -> Vec<(&'static str, &'static str, &'static str)> {
