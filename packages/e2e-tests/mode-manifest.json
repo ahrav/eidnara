@@ -127,6 +127,14 @@
             ]
         },
         {
+            "path": "tests/opencode-emptied-project-file.test.ts",
+            "tier": "rust-only",
+            "rationale": "an OpenCode session started beside the project config file against the direct-host fixture, behind a restart of opencode serve: with no file the stored project memory is in the request, and with a whole file that sets memory.enabled to false, or with that file left at 0 bytes by a refused write, it is not",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
             "path": "tests/opencode-own-compaction.test.ts",
             "tier": "rust-only",
             "rationale": "OpenCode's own compaction (`POST /session/:id/summarize`) inside a session Eidnara serves: with Eidnara folding and with its compaction off, also where OpenCode starts the compaction itself at a refusal for length, the requests behind the compaction hold what the user typed ahead of OpenCode's tail, in the fold or in OpenCode's summary; with Eidnara disabled OpenCode's requests hold its summary (the control); the summary tests are repeated with the setting given to the daemon and the plugin alike; the request behind a compaction OpenCode starts at a full window ends with OpenCode's own message to go on where the two agree and with Eidnara disabled",
@@ -159,6 +167,22 @@
                 "ID5",
                 "C4",
                 "C8"
+            ]
+        },
+        {
+            "path": "tests/pi-capture-emptied-project-file.test.ts",
+            "tier": "pi-rust",
+            "rationale": "what the daemon queues for capture from a Pi RPC session started beside the project config file against the direct-host fixture: with no file the typed message is queued, and with a whole file that sets memory.enabled to false, or with that file left at 0 bytes by a refused write, nothing is",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
+            "path": "tests/pi-emptied-project-file.test.ts",
+            "tier": "pi-rust",
+            "rationale": "a Pi session started beside the project config file against the direct-host fixture: with no file the stored project memory is in the request, and with a whole file that sets memory.enabled to false, or with that file left at 0 bytes by a refused write, it is not; beside the 0-byte file the memory tool stores nothing and the search renders no memory",
+            "contract_refs": [
+                "U5-PORT"
             ]
         },
         {
