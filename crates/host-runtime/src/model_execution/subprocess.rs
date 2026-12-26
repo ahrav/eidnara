@@ -472,6 +472,10 @@ pub async fn run(
                     libc::signal(libc::SIGXFSZ, libc::SIG_IGN);
                 }
             }
+            // Until `exec` the child is a copy of the host, and it waits in the host's working directory, which no cleanup of the run reaches. It leaves no core file there.
+            let mut core = rustix::process::getrlimit(rustix::process::Resource::Core);
+            let inherited = core.current.replace(0);
+            rustix::process::setrlimit(rustix::process::Resource::Core, core)?;
             for fd in &child_inherit_fds {
                 if libc::fcntl(*fd, libc::F_SETFD, 0) < 0 {
                     return Err(io::Error::last_os_error());
@@ -517,6 +521,8 @@ pub async fn run(
             }
             // `Command::current_dir` would enter the directory ahead of this closure, so a stalled filesystem would keep the pid report from the handshake. Behind the barrier the stall is a started run's.
             rustix::process::chdir(child_working_dir.as_c_str())?;
+            core.current = inherited;
+            rustix::process::setrlimit(rustix::process::Resource::Core, core)?;
             Ok(())
         });
     }
@@ -3768,7 +3774,7 @@ mod tests {
                 executable: "/bin/sh".into(),
                 args: vec![
                     "-c".into(),
-                    r#"pwd >> "$0""#.into(),
+                    r#"pwd >> "$0"; exec /bin/cat /proc/self/limits"#.into(),
                     data.join("executed").into(),
                 ],
                 env: Vec::new(),
@@ -3832,6 +3838,17 @@ mod tests {
             let options = WaitIdOptions::EXITED | WaitIdOptions::NOWAIT | WaitIdOptions::NOHANG;
             let found = rustix::process::waitid(WaitId::All, options);
             !matches!(found, Err(rustix::io::Errno::CHILD))
+        }
+
+        /// The limits of this process's child.
+        fn child_limits() -> Option<String> {
+            let parent = format!("\nPPid:\t{}\n", std::process::id());
+            let mut processes = fs::read_dir("/proc").expect("/proc").flatten();
+            let child = processes.find(|process| {
+                let status = fs::read_to_string(process.path().join("status"));
+                status.is_ok_and(|status| status.contains(&parent))
+            })?;
+            fs::read_to_string(child.path().join("limits")).ok()
         }
 
         async fn until_a_child_is_forked() {
@@ -3926,6 +3943,52 @@ mod tests {
                 assert_eq!(records(data), 0, "the directory's error leaves a record");
                 assert!(!has_a_child(), "the run's child is still at the spawner");
             });
+        }
+
+        /// The soft core limit in a text of `/proc/<pid>/limits`.
+        fn core_limit(limits: &str) -> Option<&str> {
+            let core = limits.lines().find(|limit| limit.starts_with("Max core"))?;
+            core.split_whitespace().nth(4)
+        }
+
+        /// Rejects a child that waits at its barrier with the host's core limit: its core file is a copy of the host and lands in the host's working directory. Rejects a harness that starts without the limit it inherits, too.
+        #[test]
+        fn a_child_at_its_barrier_leaves_no_core_file() {
+            in_a_child_of(
+                "a_child_at_its_barrier_leaves_no_core_file",
+                |runtime, data| {
+                    let mut core = getrlimit(Resource::Core);
+                    core.current = core.maximum;
+                    setrlimit(Resource::Core, core).expect("the soft limit rises");
+                    let own = fs::read_to_string("/proc/self/limits").expect("the limits");
+                    let own = core_limit(&own).expect("a core limit");
+                    if own == "0" {
+                        let unbound = "the hard core limit is 0, so this run shows nothing";
+                        assert!(std::env::var_os("CI").is_none(), "{unbound}");
+                        return eprintln!("{unbound}");
+                    }
+                    let (slots, cancel) = (take_every_slot(), CancellationToken::new());
+                    let result = runtime.block_on(async {
+                        let mut run = std::pin::pin!(run_marking(data, LONG, &cancel));
+                        tokio::select! {
+                            _ = &mut run => panic!("the run ended ahead of its registrar"),
+                            () = until_a_child_is_forked() => {}
+                        }
+                        let lowered = async {
+                            while child_limits().as_deref().and_then(core_limit) != Some("0") {
+                                sleep(Duration::from_millis(5)).await;
+                            }
+                        };
+                        timeout(BOUND, lowered)
+                            .await
+                            .expect("the waiting child keeps the host's core limit");
+                        drop(slots);
+                        run.await.expect("the run starts")
+                    });
+                    let harness = String::from_utf8_lossy(&result.stdout);
+                    assert_eq!(core_limit(&harness), Some(own), "{harness}");
+                },
+            );
         }
 
         /// Rejects a refusal that waits for the registrar, until a slot is free or until the handshake's deadline.
