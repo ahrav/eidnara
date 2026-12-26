@@ -44039,6 +44039,81 @@ mod tests {
         );
     }
 
+    /// A route is bound by a link, which then moves to another project. A pass of the route, a pass that holds a recorded failure against the models in force, and the recovery of a run that awaits its producer each load the configuration, and each reads the project's tier through the root the bind pinned. A load that goes by the path the route was opened with reads the other project's tier, as the load through the link at the end does: the control that the reader sees it.
+    #[tokio::test(flavor = "current_thread")]
+    async fn each_load_of_a_pass_reads_the_project_its_route_is_bound_to_behind_a_moved_link() {
+        use memory_store::summarizer_timeline::{ModelFailure, ModelFailureCause, ModelFailures};
+        let producer = Arc::new(ProducerState::default());
+        let (_, store, dir, project) =
+            handler_with_store(Arc::clone(&producer), default_test_config());
+        let (link, other) = (dir.path().join("link"), dir.path().join("other"));
+        std::fs::create_dir(&other).unwrap();
+        std::os::unix::fs::symlink(&project, &link).unwrap();
+        let roots = Arc::new(Mutex::new(Vec::new()));
+        let mut handler = Handler::with_producer_factory_and_config(
+            Arc::new(TestProducerFactory { state: producer }),
+            default_test_config(),
+        );
+        {
+            let core = Arc::get_mut(&mut handler.core).expect("the handler is not shared yet");
+            core.fixed_config = None;
+            let roots = Arc::clone(&roots);
+            core.tier_reader = Arc::new(move |project_root, held| {
+                let root = project_root?;
+                roots.lock().unwrap().push(root.to_path_buf());
+                config::read_tier(Some(root), held)
+            });
+        }
+        handler.install_store_for_test(Arc::clone(&store));
+        handler.bind_route(test_route(7), binding(link.to_str().unwrap(), "ses"));
+        std::fs::remove_file(&link).unwrap();
+        std::os::unix::fs::symlink(&other, &link).unwrap();
+        let bound = project.canonicalize().unwrap();
+        // Takes the roots that the loads since the last call read: the bound project's alone.
+        let bound_alone = |load: &str| {
+            let read = std::mem::take(&mut *roots.lock().unwrap());
+            assert!(!read.is_empty(), "{load} loads the configuration");
+            assert!(read.iter().all(|root| *root == bound), "{load}: {read:?}");
+        };
+
+        call_transform_request(&handler, request(vec![ck("m1", 1, "hello")])).await;
+        bound_alone("a pass");
+
+        let loaded = store.load("ses").unwrap();
+        let mut meta = loaded.meta;
+        meta.history_summarizer.model_failures = Some(ModelFailures {
+            model_chain_digest: history_summarizer::model_chain_digest(&[]),
+            models: vec![ModelFailure::new(
+                "test/model",
+                ModelFailureCause::Unavailable,
+            )],
+        });
+        store
+            .commit("ses", loaded.row_version, &loaded.core, &meta)
+            .unwrap();
+        call_transform_request(&handler, request(vec![ck("m1", 1, "hello")])).await;
+        bound_alone("a pass with a recorded failure");
+
+        let messages = big_messages();
+        seed_awaiting(&store, &messages);
+        let parsed = transform_request(messages, 1, 200_000);
+        let projection = wire::project_messages(&parsed.messages).unwrap();
+        let binding = handler.resolve_binding(test_route(7), "ses").unwrap();
+        let generation = handler.transform_snapshots.lock().unwrap().begin("ses");
+        let recovery = handler.maybe_spawn_reattach(
+            Arc::clone(&store),
+            &parsed,
+            generation,
+            &binding,
+            &projection,
+            now_ms(),
+        );
+        assert_eq!(recovery, Some("reattaching"));
+        bound_alone("the recovery");
+        handler.config_loader()(&link);
+        assert_eq!(*roots.lock().unwrap(), [other.canonicalize().unwrap()]);
+    }
+
     #[tokio::test(flavor = "current_thread")]
     async fn session_status_reflects_the_shared_source_cell() {
         use host_runtime::model_execution::source_health::{
