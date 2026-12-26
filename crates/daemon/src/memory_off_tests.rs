@@ -298,6 +298,41 @@ async fn a_pass_on_a_route_whose_memory_is_off_reads_no_store_whatever_it_carrie
     }
 }
 
+/// With automatic injection off the summarizer's firing alone reads the project's memory. The firing of a pass that
+/// carries `memory_enabled` as `false` takes no read, and its prompt holds no memory and asks for no fact; the firing of
+/// the same pass with no member does each.
+#[tokio::test]
+async fn a_firing_of_a_pass_that_carries_memory_off_reads_no_memory_and_asks_for_no_fact() {
+    for (member, on) in [(None, true), (Some(false), false)] {
+        let producer = Arc::new(ProducerState::default());
+        let (handler, _store, _dir, project) =
+            handler_with_store_and_kernel(Arc::clone(&producer), default_test_config()).await;
+        let mut bound = binding(project.to_str().unwrap(), "ses");
+        bound.config.memory_auto_inject = false;
+        let memory_project = bound.kernel_project.clone();
+        handler.bind_route(test_route(7), bound);
+        seed_memories(
+            &handler.kernel.kernel_store().unwrap(),
+            &project,
+            &[("mem-a", "Rule a.")],
+        );
+        read_since_mark(&handler, &memory_project);
+        let mut firing = request(big_messages());
+        if let Some(member) = member {
+            firing["memory_enabled"] = json!(member);
+        }
+        let answer = call_transform_request(&handler, firing).await;
+        let fired = &answer["history_summarizer"]["fired"];
+        assert_eq!(fired, true, "{member:?}: {answer}");
+        wait_for_count(&producer.starts, 1).await;
+        let prompt = producer.prompts.lock().unwrap()[0].clone();
+        assert_eq!(read_since_mark(&handler, &memory_project), on, "{member:?}");
+        assert_eq!(prompt.contains("Rule a."), on, "{member:?}: {prompt}");
+        let asks = !prompt.contains("<fact_extraction>disabled</fact_extraction>");
+        assert_eq!(asks, on, "{member:?}: {prompt}");
+    }
+}
+
 /// `null` is no boolean either: the consumer that has no reading leaves the member out.
 #[tokio::test]
 async fn a_pass_whose_memory_switch_is_no_boolean_is_refused() {

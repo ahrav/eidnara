@@ -48507,6 +48507,32 @@ mod tests {
         }
     }
 
+    /// A pass that carries `memory_enabled` as `false` and reattaches to a run that awaits its model's output publishes the run's history and judges none of its facts; the same pass with no member judges them.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_pass_that_carries_memory_off_judges_no_fact_of_the_run_it_reattaches_to() {
+        for (member, judged) in [(None, true), (Some(false), false)] {
+            let producer = Arc::new(ProducerState::default());
+            let output = history_summarizer_output_with_fact(1, 3, "A fact with no citation.");
+            producer.outputs.lock().unwrap().push_back(output);
+            let (handler, store, _dir, _project) =
+                handler_with_store(producer, default_test_config());
+            seed_awaiting(&store, &big_messages());
+            let mut pass = request(big_messages());
+            if let Some(member) = member {
+                pass["memory_enabled"] = json!(member);
+            }
+
+            let answer = call_transform_request(&handler, pass).await;
+            assert_eq!(answer["history_summarizer"]["no_fire"], "reattaching");
+            wait_for_idle(&store).await;
+            assert_eq!(store.load_history_segments("ses").unwrap().len(), 1);
+            let run = store.load("ses").unwrap().meta.history_summarizer;
+            assert_eq!(run.last_failure, None, "{member:?}");
+            let judgement = run.memory_reviewer_nonadmission.latest;
+            assert_eq!(judgement.is_some(), judged, "{member:?}: {judgement:?}");
+        }
+    }
+
     #[tokio::test(flavor = "current_thread")]
     async fn stale_reattach_task_rechecks_idle_before_connecting() {
         let producer = Arc::new(ProducerState::default());
