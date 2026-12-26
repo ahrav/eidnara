@@ -427,31 +427,11 @@ async fn a_project_file_that_gives_no_object_keeps_stored_memory_out_of_the_prom
 async fn rows_past_the_configured_budget_are_dropped_by_the_reader() {
     const CHILD: &str = "EIDNARA_TEST_CANONICAL_MEMORY_USER_CONFIG";
     if std::env::var_os(CHILD).is_none() {
-        let config_home = tempfile::tempdir().unwrap();
-        let config_dir = config_home.path().join("eidnara");
-        std::fs::create_dir(&config_dir).unwrap();
-        std::fs::write(
-            config_dir.join("eidnara.jsonc"),
+        support::user_tier_child::run_with_user_tier(
+            stringify!(rows_past_the_configured_budget_are_dropped_by_the_reader),
+            CHILD,
             r#"{"memory": {"injection_budget_tokens": 500}}"#,
-        )
-        .unwrap();
-        let output = std::process::Command::new(std::env::current_exe().unwrap())
-            .arg("--exact")
-            .arg(stringify!(
-                rows_past_the_configured_budget_are_dropped_by_the_reader
-            ))
-            .arg("--nocapture")
-            .env("XDG_CONFIG_HOME", config_home.path())
-            .env(CHILD, "1")
-            .output()
-            .unwrap();
-        assert!(
-            output.status.success(),
-            "user-config reader test failed:\n{}\n{}",
-            String::from_utf8_lossy(&output.stdout),
-            String::from_utf8_lossy(&output.stderr)
         );
-        assert!(String::from_utf8_lossy(&output.stdout).contains("1 passed"));
         return;
     }
     // The child reads the user tier that its environment names.

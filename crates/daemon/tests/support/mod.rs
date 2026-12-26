@@ -36,5 +36,6 @@ pub mod query_route;
 #[cfg(unix)]
 pub mod stopped_peer;
 pub mod tls_peer;
+pub mod user_tier_child;
 pub mod vector_reads;
 pub mod vector_store;

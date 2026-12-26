@@ -87,29 +87,12 @@ async fn a_failed_dispatch_is_offered_again(ahead_ms: i64) {
 async fn a_failed_dispatch_is_offered_again_within_seconds_where_the_clock_was_set_back_an_hour() {
     const CHILD: &str = "EIDNARA_TEST_CAPTURE_CLOCK_CHILD";
     if std::env::var_os(CHILD).is_none() {
-        let config_home = tempfile::tempdir().unwrap();
-        let tier = config_home.path().join("eidnara");
-        std::fs::create_dir(&tier).unwrap();
-        std::fs::write(
-            tier.join("eidnara.jsonc"),
-            r#"{"history_summarizer": {"model": "test/model"}}"#,
-        )
-        .unwrap();
-        let output = std::process::Command::new(std::env::current_exe().unwrap())
-            .arg("--exact")
-            .arg(stringify!(
+        support::user_tier_child::run_with_user_tier(
+            stringify!(
                 a_failed_dispatch_is_offered_again_within_seconds_where_the_clock_was_set_back_an_hour
-            ))
-            .arg("--nocapture")
-            .env("XDG_CONFIG_HOME", config_home.path())
-            .env(CHILD, "1")
-            .output()
-            .unwrap();
-        let stdout = String::from_utf8_lossy(&output.stdout);
-        assert!(
-            output.status.success() && stdout.contains("1 passed"),
-            "the daemon's child failed:\n{stdout}\n{}",
-            String::from_utf8_lossy(&output.stderr)
+            ),
+            CHILD,
+            r#"{"history_summarizer": {"model": "test/model"}}"#,
         );
         return;
     }
