@@ -6502,8 +6502,9 @@ async fn work_in_progress_fills_a_quarter_of_the_budget_beside_the_lasting_state
     // Lasting statements that leave less than a quarter of the budget: the
     // lasting sections are the ones a session with no work in progress is
     // served, and the section holds a shorter newest run, inside what they
-    // left.
-    let more_rules = numbered(95, "search");
+    // left. A line's tokens vary with its random memory id, so the count of
+    // statements leaves room for several plans and not for barely one.
+    let more_rules = numbered(88, "search");
     capture_statements(&handler, FIRST, "s1", &more_rules).await;
     let pressed =
         delivered_block(&serve(&handler, THIRD, "s3").await).expect("the block is delivered");
@@ -6528,7 +6529,8 @@ async fn work_in_progress_fills_a_quarter_of_the_budget_beside_the_lasting_state
         crate::token_cache::cached_estimate_tokens,
     ) as f64;
     assert!(
-        element_charge < left_over && left_over < config.memory_budget_tokens / 4.0,
+        element_charge + config.memory_budget_tokens / 16.0 < left_over
+            && left_over < config.memory_budget_tokens / 4.0,
         "the lasting statements leave {left_over} tokens"
     );
     assert_eq!(lasting_sections(&pressed), control);

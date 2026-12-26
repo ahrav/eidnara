@@ -1018,7 +1018,8 @@ pub(crate) fn delivered(
                 object_id: file.id,
                 category: NAMED_FILES_SECTION.to_owned(),
                 content: format!(
-                    "{path} (the agent used it in {} earlier session{}, last on {}{LAST_CHANGE_CLAUSE}{})",
+                    "{} (the agent used it in {} earlier session{}, last on {}{LAST_CHANGE_CLAUSE}{})",
+                    crate::served_text::served(path),
                     file.sessions.len(),
                     if file.sessions.len() == 1 { "" } else { "s" },
                     day(file.last_ms),

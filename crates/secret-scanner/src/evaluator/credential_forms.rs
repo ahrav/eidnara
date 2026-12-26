@@ -650,7 +650,7 @@ fn an_open_section_fails_the_scan_closed_past_the_match_bound_and_opens_a_bare_w
                 allowance: usize::MAX,
             };
             match read_word(&mut reader, false) {
-                Err(Abort::Match) => assert!(aborts, "{length}{end:?}"),
+                Err(Abort::Match(_)) => assert!(aborts, "{length}{end:?}"),
                 Ok(word) => {
                     assert!(!aborts, "{length}{end:?}");
                     assert_eq!((word.start, word.end), (0, 2));
@@ -666,20 +666,114 @@ fn an_open_section_fails_the_scan_closed_past_the_match_bound_and_opens_a_bare_w
         read: 0,
         allowance: usize::MAX,
     };
-    assert!(matches!(read_word(&mut reader, false), Err(Abort::Match)));
+    assert!(matches!(
+        read_word(&mut reader, false),
+        Err(Abort::Match(_))
+    ));
 }
 
 #[test]
 fn a_word_past_the_match_bound_fails_the_scan_closed() {
-    let long = "a".repeat(MAX_MATCH_BYTES + 2);
+    let long = format!("{}\nthe next line", "a".repeat(MAX_MATCH_BYTES + 9));
     let mut reader = WordReader {
         input: &long,
         at: 0,
         read: 0,
         allowance: usize::MAX,
     };
-    assert!(matches!(read_word(&mut reader, false), Err(Abort::Match)));
-    assert!(reader.read <= MAX_MATCH_BYTES + 1);
+    // The way to the end of the line is charged, and the reader goes no further.
+    let line = MAX_MATCH_BYTES + 9;
+    assert!(matches!(
+        read_word(&mut reader, false),
+        Err(Abort::Match(end)) if end == line
+    ));
+    assert_eq!(reader.read, line);
+}
+
+/// What is read of a candidate behind the match bound is paid for like the rest. Where the budget
+/// ends on the way, the scan ends, and no report says how far the candidate goes.
+#[test]
+fn the_way_to_the_end_of_an_overlong_candidate_is_charged_and_ends_with_the_budget() {
+    // The reader of a word or a section stops at the bound and goes to the end of the line.
+    for candidate in [
+        "a".repeat(MAX_MATCH_BYTES + 500),
+        format!("\"{}", "a ".repeat(MAX_MATCH_BYTES / 2 + 250)),
+    ] {
+        let input = format!("{candidate}\nthe next line");
+        let way = candidate.len();
+        for (allowance, reaches) in [(way, true), (way - 1, false), (MAX_MATCH_BYTES + 99, false)] {
+            let mut reader = WordReader {
+                input: &input,
+                at: 0,
+                read: 0,
+                allowance,
+            };
+            match read_word(&mut reader, false) {
+                Err(Abort::Match(end)) => assert!(reaches && end == way, "{allowance}"),
+                Err(Abort::Work) => assert!(!reaches, "{allowance}"),
+                _ => panic!("{allowance}"),
+            }
+            assert_eq!(reader.read, allowance);
+        }
+    }
+
+    // The others read the value to its end, and what stands behind that is no part of it.
+    let key_line = format!("{}\n", "Ab3fGh1j".repeat(8));
+    let key_lines = key_line.repeat(MAX_MATCH_BYTES / key_line.len() + 9);
+    for (name, lead, value, behind) in [
+        (
+            "magic-value-basic-authorization",
+            "Authorization: Basic ",
+            "Ab3fGh1j".repeat(MAX_MATCH_BYTES / 8 + 50).as_str(),
+            " and the rest of its line",
+        ),
+        (
+            "magic-value-private-key-body",
+            ["-----BEGIN RSA ", "PRIVATE KEY-----\n"].concat().as_str(),
+            key_lines.trim_end(),
+            "\nPlease rotate it",
+        ),
+    ] {
+        let rule = EMBEDDED
+            .active(ScanProfile::Conservative)
+            .find(|rule| rule.declaration.name == name)
+            .unwrap();
+        let input = format!("{lead}{value}{behind}");
+        let captures = rule.regex.captures(input.as_bytes()).unwrap();
+        let evaluate_with = |max_work_bytes| {
+            let mut work = 0usize;
+            let limits = ScanLimits {
+                max_work_bytes,
+                ..ScanLimits::default()
+            };
+            let outcome = evaluate_candidate(
+                &EMBEDDED,
+                Build::Current,
+                rule,
+                &captures,
+                &input,
+                &mut work,
+                limits,
+            );
+            (outcome, work)
+        };
+        let end = lead.len() + value.len();
+        let (outcome, way) = evaluate_with(usize::MAX);
+        assert!(
+            matches!(outcome, Err(Abort::Match(at)) if at == end),
+            "{name}"
+        );
+        assert!(way >= value.len(), "{name}");
+        let (outcome, work) = evaluate_with(way);
+        assert!(
+            matches!(outcome, Err(Abort::Match(at)) if at == end),
+            "{name}"
+        );
+        assert_eq!(work, way, "{name}");
+        let (outcome, work) = evaluate_with(way - 1);
+        assert!(matches!(outcome, Err(Abort::Work)), "{name}");
+        assert_eq!(work, way - 1, "{name}");
+    }
 }
 
 #[test]
@@ -691,7 +785,10 @@ fn a_section_still_open_past_the_match_bound_fails_the_scan_closed() {
         read: 0,
         allowance: usize::MAX,
     };
-    assert!(matches!(read_word(&mut reader, false), Err(Abort::Match)));
+    assert!(matches!(
+        read_word(&mut reader, false),
+        Err(Abort::Match(_))
+    ));
     let closed = format!("\"{}\"", "a ".repeat(MAX_MATCH_BYTES / 2 - 8));
     assert_eq!(read(&closed).end, closed.len());
     let report = {

@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from "bun:test";
 import { execFileSync } from "node:child_process";
 import {
     existsSync,
+    mkdirSync,
     mkdtempSync,
     readFileSync,
     rmSync,
@@ -132,6 +133,22 @@ describe("readLogTailLines", () => {
         const path = join(root, "eidnara.log");
         writeFileSync(path, "one\ntwo\nthree\n");
         expect(readLogTailLines(path, 1024)).toEqual(["one", "two", "three", ""]);
+    });
+
+    it("goes on into the log that was set aside where the new one is short", () => {
+        const root = mkdtempSync(join(tmpdir(), "eidnara-log-tail-"));
+        tempDirs.push(root);
+        const path = join(root, "eidnara.log");
+        writeFileSync(path, "three\nfour\n");
+        writeFileSync(`${path}.1`, "one\ntwo\n");
+        expect(readLogTailLines(path, 1024)).toEqual(["one", "two", "three", "four", ""]);
+        // Eleven bytes are the log itself, and four more are the last line of the older one.
+        expect(readLogTailLines(path, 15)).toEqual(["two", "three", "four", ""]);
+        expect(readLogTailLines(path, 11)).toEqual(["three", "four", ""]);
+        // One that is no file is left alone.
+        rmSync(`${path}.1`);
+        mkdirSync(`${path}.1`);
+        expect(readLogTailLines(path, 1024)).toEqual(["three", "four", ""]);
     });
 
     it("reads only the final bytes of a large file and drops the partial first line", () => {

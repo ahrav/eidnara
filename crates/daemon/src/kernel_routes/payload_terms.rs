@@ -8,13 +8,15 @@ use portable_contract::ascii_lowering_suffices;
 
 use crate::json_string::canonical_string_end;
 
+/// What stands ahead of each of the two tokens in the text that the kernel writes for a decision payload.
+pub(super) const SUMMARY: &[u8] = b"{\"summary\":";
+pub(super) const RATIONALE: &[u8] = b",\"rationale\":";
+
 /// The string tokens of the summary and of the rationale of a payload that is the text the kernel writes for a
 /// decision payload: the two fields in stored order, each string in `serde_json`'s encoding. Any other text is
 /// `None`. A page serves these tokens as they are stored, so the encoding is held to `serde_json`'s own bytes; the
 /// term test needs no more than that each escape stands for a character no term holds.
 pub(super) fn canonical_tokens(payload: &str) -> Option<(Range<usize>, Range<usize>)> {
-    const SUMMARY: &[u8] = b"{\"summary\":";
-    const RATIONALE: &[u8] = b",\"rationale\":";
     let payload = payload.as_bytes();
     if !payload.starts_with(SUMMARY) {
         return None;

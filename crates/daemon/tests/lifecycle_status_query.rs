@@ -8,8 +8,11 @@
 //! host told to hold `host.status` authenticates a client and then leaves that one request unanswered.
 #![cfg(target_os = "linux")]
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use daemon::kernel_route_fixtures::ingest_request;
@@ -922,6 +925,159 @@ async fn take_each_connection(root: &Path) -> Vec<host_runtime::Client> {
         clients.push(client.unwrap_or_else(|error| panic!("connection {index}: {error}")));
     }
     clients
+}
+
+/// A host with the module that a run of the daemon calls. It counts the routes that stand and runs no model: each request
+/// fails, with the sign-in of its route as the code of the error. The client keeps that code and drops the message.
+struct RunHost {
+    routes: Arc<AtomicUsize>,
+    sign_ins: Mutex<HashMap<RouteHandle, String>>,
+}
+
+impl HostHandler for RunHost {
+    fn manifests(&self) -> Vec<ManifestSnapshot> {
+        vec![ManifestSnapshot {
+            module_id: "model_execution".to_owned(),
+            module_version: "0.1.0-test".to_owned(),
+            // No host starts without a tool provider.
+            provides: vec![
+                serde_json::json!({"role": "management_surface"}),
+                serde_json::json!({"role": "tool_provider", "tools": []}),
+            ],
+            control_ops: Vec::new(),
+        }]
+    }
+
+    async fn initialize(&self, _init: host_runtime::HostInit) -> Result<(), InitError> {
+        Ok(())
+    }
+
+    async fn bind(
+        &self,
+        route: RouteHandle,
+        _target: RouteTarget,
+        identity: RouteIdentity,
+    ) -> BindOutcome {
+        let sign_in = identity.credential_fingerprints.get("anthropic");
+        let sign_in = sign_in.cloned().unwrap_or_default();
+        self.sign_ins.lock().unwrap().insert(route, sign_in);
+        self.routes.fetch_add(1, Ordering::SeqCst);
+        BindOutcome::Accept
+    }
+
+    async fn handle(&self, ctx: RequestCtx) -> RequestOutcome {
+        let sign_in = self.sign_ins.lock().unwrap().get(&ctx.route).cloned();
+        RequestOutcome::error(sign_in.unwrap_or_default(), "the host runs no model")
+    }
+
+    async fn route_gone(&self, _route: RouteHandle) {
+        self.routes.fetch_sub(1, Ordering::SeqCst);
+    }
+
+    async fn health(&self) -> HealthReport {
+        HealthReport {
+            status: HealthStatus::Ok,
+            detail: None,
+            metrics: None,
+        }
+    }
+
+    async fn shutdown(&self) {}
+}
+
+/// The daemon's own runs find a connection while sixteen clients have theirs, and they share one, so a second run needs no
+/// second place. Each is served under its own sign-in there, whichever other ones are on the connection or have been. A run
+/// that ends or is dropped takes its own routes along and leaves the others theirs, and the last one gives the place back.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_daemons_runs_share_one_connection_beside_those_of_sixteen_clients() {
+    use daemon::history_summarizer_producer::{
+        HistorySummarizerProducer, HistorySummarizerProducerConfig, OwnConnection,
+    };
+    let root = tempfile::tempdir().expect("root");
+    let root = root.path();
+    let routes = Arc::new(AtomicUsize::new(0));
+    let handler = RunHost {
+        routes: Arc::clone(&routes),
+        sign_ins: Mutex::default(),
+    };
+    let config = HostConfig {
+        data_dir: Some(root.to_path_buf()),
+        ..HostConfig::default()
+    };
+    let stop = CancellationToken::new();
+    let host = tokio::spawn(host_runtime::run(handler, config, stop.clone()));
+    let started = Instant::now();
+    while host_runtime::Client::connect(publication_at(root))
+        .await
+        .is_err()
+    {
+        if host.is_finished() {
+            let ended = host.await;
+            panic!("the host ended: {ended:?}");
+        }
+        assert!(started.elapsed() < HOST_READY, "the host never answered");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    let clients = take_each_connection(root).await;
+    let sign_in = |run: usize| format!("{run}").repeat(64);
+    let run = |own: &OwnConnection, index: usize| {
+        let config = HistorySummarizerProducerConfig {
+            credential_fingerprints: [("anthropic".to_owned(), sign_in(index))].into(),
+            ..HistorySummarizerProducerConfig::new(root, "opencode")
+        };
+        HistorySummarizerProducer::connect_over(config, own.clone())
+    };
+    let served = async |run: &mut HistorySummarizerProducer, index: usize| {
+        let answer = run.status("run").await;
+        let answer = answer.expect_err("the host runs no model");
+        assert!(answer.is_host_terminal(), "run {index}: {answer}");
+        let answer = answer.to_string();
+        assert!(answer.contains(&sign_in(index)), "run {index}: {answer}");
+    };
+    let standing = async |count: usize| {
+        let started = Instant::now();
+        while routes.load(Ordering::SeqCst) != count {
+            let stand = routes.load(Ordering::SeqCst);
+            assert!(
+                started.elapsed() < HOST_READY,
+                "{stand} routes, not {count}"
+            );
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    };
+    let own = OwnConnection::new(publication_at(root));
+    let mut runs = Vec::new();
+    for index in 0..3 {
+        let connected = run(&own, index).await;
+        let mut connected = connected.unwrap_or_else(|error| panic!("run {index}: {error}"));
+        // The runs are of one session. Only the sign-in tells them apart.
+        connected.bind_session("a session");
+        served(&mut connected, index).await;
+        runs.push(connected);
+    }
+    standing(3).await;
+    for (index, connected) in runs.iter_mut().enumerate() {
+        served(connected, index).await;
+    }
+    let apart = OwnConnection::new(publication_at(root));
+    let refused = run(&apart, 3).await;
+    assert!(refused.is_err(), "the place is one connection's");
+
+    let mut last = runs.pop().expect("three runs");
+    let mut ended = runs.pop().expect("three runs");
+    drop(runs);
+    standing(2).await;
+    ended.close().await.expect("the run ends");
+    standing(1).await;
+    served(&mut last, 2).await;
+    last.close().await.expect("the run ends");
+    standing(0).await;
+    let next = run(&apart, 3).await;
+    let mut next = next.expect("the last run gave the place back");
+    next.close().await.expect("the run ends");
+    drop(clients);
+    stop.cancel();
+    host.await.expect("the host joins").expect("the host stops");
 }
 
 /// Checks the answer of a command that found each connection of a running daemon taken: its reason, what the user can
