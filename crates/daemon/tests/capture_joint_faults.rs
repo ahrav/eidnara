@@ -280,6 +280,8 @@ struct Run {
     unreachable: &'static [&'static str],
     /// A model of the chain that takes every text: each request that names it is answered whole.
     takes_all: Option<&'static str>,
+    /// The time from one drain to the next, where it is not the longest backoff and a second.
+    pace_ms: Option<i64>,
 }
 
 /// Types [`TYPED`] in one session and drains the queue against a provider that answers each request by `end`, which
@@ -339,7 +341,7 @@ async fn drained_against(
                 daemon = start(Some(daemon.shutdown_keeping_data().await)).await;
             }
         }
-        kernel::test_clock::step(PAST_THE_BACKOFF_MS);
+        kernel::test_clock::step(run.pace_ms.unwrap_or(PAST_THE_BACKOFF_MS));
         if now() - offered >= HOUR_MS && run.typed_at[0] < drained {
             offered = now();
             offer_on(&daemon, (PI, SESSION), TYPED[0].0, TYPED[0].1).await;
@@ -557,6 +559,9 @@ async fn a_text_that_waited_through_four_days_of_outage_is_stored_when_the_provi
 /// recorded against each of the three, and the provider refuses the second text by a status from then on. Behind
 /// one recorded failure a source is asked alone, the first that is ripe: the first text is stored by its second
 /// call, and the third is one the provider takes as well.
+///
+/// The control drains every 60 s: once the refused text's wait is longer than that, a drain falls inside it and
+/// finds the third text first. With a drain behind each backoff the refused text is ripe at every one.
 #[tokio::test]
 async fn a_refused_text_with_one_recorded_failure_holds_back_no_text_behind_it() {
     if ran_in_a_child("a_refused_text_with_one_recorded_failure_holds_back_no_text_behind_it") {
@@ -573,6 +578,16 @@ async fn a_refused_text_with_one_recorded_failure_holds_back_no_text_behind_it()
         drains: 48,
         ..Run::default()
     };
+    let brisk = Run {
+        pace_ms: Some(60_000),
+        ..run
+    };
+    let control = drained_against(cut_then_refused, brisk).await;
+    print_cost(
+        "the first answer cut, then the second text refused by a status, 48 drains 60 s apart:",
+        &control,
+    );
+    assert_eq!(control.stored, [1, 0, 1], "the control");
     let cost = drained_against(cut_then_refused, run).await;
     print_cost(
         "the first answer cut, then the second text refused by a status, 48 drains:",
