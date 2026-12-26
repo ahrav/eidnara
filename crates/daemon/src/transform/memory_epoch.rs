@@ -185,24 +185,36 @@ impl Session {
 
     /// [`Session::folded`] with `date` as the first day of each summary.
     fn folded_on(profile: &'static str, date: &str) -> Self {
+        Self::folded_over(profile, date, &WINDOW, 3)
+    }
+
+    /// [`Session::folded_on`] over `window`, whose third summary runs from the third message through `third_end`.
+    fn folded_over(profile: &'static str, date: &str, window: &[&str], third_end: i64) -> Self {
         let mut s = Self::new(profile, true);
         let documents = s._dir.path().join("project");
         std::fs::create_dir(&documents).unwrap();
         std::fs::write(documents.join("ARCHITECTURE.md"), DOCUMENT).unwrap();
         s.ctx.project_directory = String::leak(documents.to_str().unwrap().to_owned());
         let segment = |seq: usize| {
-            let end = seq as i64;
+            let start = seq as i64;
+            let end = if seq == 3 { third_end } else { start };
             StoredHistorySegment {
                 start_date: Some(date.to_string()),
                 end_date: Some("2026-01-03".to_string()),
-                ..comp(end, end, end, WINDOW[seq - 1], SUMMARIES[seq - 1])
+                ..comp(
+                    start,
+                    start,
+                    end,
+                    window[end as usize - 1],
+                    SUMMARIES[seq - 1],
+                )
             }
         };
         s.store
             .replace_history_segments("epoch", &[segment(1), segment(2)])
             .unwrap();
         s.cfg = "cfg-folded";
-        assert_eq!(s.pass_over(&WINDOW, 1_000, false).action, "HARD");
+        assert_eq!(s.pass_over(window, 1_000, false).action, "HARD");
 
         s.store
             .append_history_segments("epoch", &[segment(3)])
@@ -234,7 +246,7 @@ impl Session {
             .unwrap();
         s.rewrite_meta(|meta| meta.user_profile_version += 1);
         assert!(s.store.arm_soft_refresh("epoch").unwrap());
-        let soft = s.pass_over(&WINDOW, 150_000, false);
+        let soft = s.pass_over(window, 150_000, false);
         assert_eq!(soft.action, "SOFT", "{profile}");
         for text in MEMORIES.iter().chain(&SUMMARIES).chain(&[NOTE, DOCUMENT]) {
             assert!(served(&soft).contains(text), "{profile} {text}");
@@ -949,6 +961,49 @@ fn a_pass_with_memory_off_that_defers_on_a_revert_serves_no_memory() {
         for text in [SYSTEM, LATER_SYSTEM] {
             assert_eq!(served(&answer).matches(text).count(), 1, "{profile} {text}");
         }
+    }
+}
+
+/// A `SOFT` extends coverage over a system message and rebuilds no m0 where the window holds system messages
+/// and the profile owes no `HARD` for one: the stored rows then hold a system message that the stored m0 lacks.
+#[test]
+fn a_system_message_that_a_soft_covered_is_served_once_or_left_with_its_branch() {
+    const HARNESS: &str = "owned-llmrunner";
+    const COVERED: [&str; 5] = ["system", "u2", "later", "u4", "u5"];
+    let soft_covered = || {
+        let mut s = Session::folded_over(HARNESS, "2026-01-02", &COVERED, 4);
+        let rows = s.store.covered_system_messages_for_test("epoch");
+        let rows: Vec<_> = rows
+            .iter()
+            .map(|row| (row.ordinal, &*row.content))
+            .collect();
+        assert_eq!(rows, [(1, SYSTEM), (3, LATER_SYSTEM)]);
+        assert!(!s.stored_units()[0].contains(LATER_SYSTEM));
+        s.turn_memory_off();
+        s
+    };
+    // What each window serves of the later system message: live behind the anchor of a revert that kept it,
+    // nothing where the revert left it, and m0's copy where a failing anchor leaves the window behind it.
+    for (window, anchor_fails, later) in [
+        (&["system", "u2", "later", "u9"][..], false, 1),
+        (&["system", "u2", "u9"][..], false, 0),
+        (&COVERED[..], true, 1),
+    ] {
+        let s = soft_covered();
+        s.rewrite_meta(|meta| meta.descent_completed = anchor_fails);
+        let (units, facts) = (s.stored_units(), s.hard_facts());
+        let answer = s.pass_over(window, 1_000, false);
+        let case = format!("{window:?}");
+        assert_eq!(answer.action, "SOFT+", "{case}");
+        assert!(answer.reconcile_pending, "{case}");
+        assert_history_without_memory(&answer, &case);
+        let bytes = served(&answer);
+        assert_eq!(bytes.matches(SYSTEM).count(), 1, "{case}");
+        assert_eq!(bytes.matches(LATER_SYSTEM).count(), later, "{case}");
+        let in_m0 = m0_bytes(&answer).contains(LATER_SYSTEM);
+        assert_eq!(in_m0, anchor_fails, "{case}");
+        assert_eq!(s.stored_units(), units, "{case}");
+        assert_eq!(s.hard_facts(), facts, "{case}");
     }
 }
 
