@@ -197,6 +197,26 @@ fn assert_offered(store: &MemoryStore, finished: &[(&str, String)], now_ms: i64,
     }
 }
 
+/// Half an hour short of their 30 days, by one clock that runs ahead at one enqueue and is then put right: by an
+/// hour and by two, the shortest and the longest step at which a prune deletes. Neither turn is 30 days old, so
+/// both are replays. They still are an hour on: behind the hour no prune is due there, and behind the two the
+/// prune's earlier reading is the clock put right. The control is an hour later again, past the 30 days by both.
+#[test]
+fn one_reading_ahead_deletes_no_finished_turn_before_its_30_days() {
+    for ahead_ms in [HOUR_MS, 2 * HOUR_MS] {
+        let dir = tempfile::tempdir().unwrap();
+        let store = MemoryStore::open_for_test(dir.path(), "capture");
+        let finished = finished_turns(&store);
+        let near = NOON + 30 * DAY_MS - 30 * MINUTE_MS;
+        offer(&store, "typed-in-time", near);
+        offer(&store, "typed-while-ahead", near + ahead_ms);
+        for (since_near_ms, replayed) in [(0, true), (HOUR_MS, true), (2 * HOUR_MS, false)] {
+            let now_ms = near + MINUTE_MS + since_near_ms;
+            assert_offered(&store, &finished, now_ms, replayed);
+        }
+    }
+}
+
 /// The clock stands 31 days ahead at one enqueue, is set back by an hour while it is still ahead, and is then put
 /// right. At the first two readings both finished turns are past their 30 days, so a delete at either would have
 /// the next offer queue them anew. The hour back is as long as a step forward at which a prune deletes.

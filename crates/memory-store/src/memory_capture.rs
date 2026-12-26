@@ -4,7 +4,8 @@
 //! Completed rows retain their replay identity but release source/output bytes.
 //! Abandoned rows retain replay identity but are excluded from queue and quota counts.
 //! An enqueue that can expire sources also deletes each completed row whose enqueue, and each
-//! abandoned one whose abandonment, lies more than [`CAPTURE_REPLAY_RETENTION_MS`] back.
+//! abandoned one whose abandonment, lay more than [`CAPTURE_REPLAY_RETENTION_MS`] back at the
+//! prune before it too.
 
 use std::io::Write;
 use std::sync::atomic::Ordering;
@@ -43,11 +44,12 @@ pub const CAPTURE_FAILURE_PAUSE_MS: i64 = 6 * 60 * 60 * 1000;
 /// Every `retry_at_ms` a caller passes stands at most this far ahead of its clock. The
 /// writers store it unchecked, and a window reads one further ahead as over.
 pub const MAX_CAPTURE_RETRY_WAIT_MS: i64 = 128_000;
-/// The age past which an enqueue that can expire sources deletes a replay identity,
-/// by the caller's clock: a completed source's from its first enqueue, an abandoned
-/// one's from its abandonment, so text dropped late is not queued anew when its
-/// transcript is offered again. The identity stays until such an enqueue runs. A
-/// pending source is retained until it finishes or expires.
+/// The age past which an enqueue that can expire sources deletes a replay identity, by
+/// the caller's clock at the prune before that enqueue: a completed source's from its
+/// first enqueue, an abandoned one's from its abandonment, so text dropped late is not
+/// queued anew when its transcript is offered again. The identity stays until such an
+/// enqueue runs or its session is deleted. A pending source is retained until it
+/// finishes or expires.
 pub const CAPTURE_REPLAY_RETENTION_MS: i64 = 30 * 24 * 60 * 60 * 1000;
 /// How long a pending source that holds no frozen plan waits for extraction,
 /// measured from its first enqueue; a prune after that abandons it with
@@ -452,9 +454,14 @@ impl MemoryStore {
         let mut expired = 0;
         let enqueued = write.execute(&self.inner, |tx| {
             let tx = tx.tx();
-            if prune.is_some_and(CapturePrune::expires) {
+            if let Some(CapturePrune {
+                step_ms: Some(step_ms),
+            }) = prune.filter(|prune| prune.expires())
+            {
                 expired = expire_unprepared_captures(tx, now_ms)?;
-                prune_terminal_captures(tx, now_ms)?;
+                // By the reading at the prune before, the earlier of the two: a clock that
+                // runs ahead at this one alone puts no identity past its age.
+                prune_terminal_captures(tx, now_ms - step_ms)?;
             }
             // The earlier id first: an edit that this build queued beside that job can leave the
             // same text as the original, and then has the id that this build gives the original.
