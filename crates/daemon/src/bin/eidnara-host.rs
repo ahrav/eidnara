@@ -551,8 +551,12 @@ fn search_lifecycle(operation: &SearchOperation) -> i32 {
 /// path or removed it; the kernel names the process `exe` for it. The
 /// function returns where the variable is already set, by this function or by the host, where a host started the binary
 /// through the dynamic loader, which is then the image that runs and whose own arguments the kernel's line holds beside
-/// the gateway's, and where the second run cannot start; the process then serves as it started. Set to `0`, the variable turns huge pages off for the whole process and
+/// the gateway's, where the environment holds a name twice, of which the second run would keep the last value and this
+/// one reads the first, and where the second run cannot start; the process then serves as it started. Set to `0`, the variable turns huge pages off for the whole process and
 /// for each program it starts, so no command that starts a daemon may run under it.
+///
+/// The second run gets the environment in the order of its names, and mimalloc reads the first 10,000 of them alone: a
+/// gateway with that many names ahead of the option runs again, keeps the advice and serves as before.
 fn rerun_on_small_pages() {
     const ALLOW_HUGE_PAGES: &str = "MIMALLOC_ALLOW_THP";
     if !cfg!(target_os = "linux") || std::env::var_os(ALLOW_HUGE_PAGES).is_some() {
@@ -561,7 +565,8 @@ fn rerun_on_small_pages() {
     let mut args = std::env::args_os();
     let direct = std::fs::read("/proc/self/cmdline")
         .is_ok_and(|line| line.iter().filter(|byte| **byte == 0).count() == args.len());
-    if !direct {
+    let mut names = BTreeSet::new();
+    if !direct || !std::env::vars_os().all(|(name, _)| names.insert(name)) {
         return;
     }
     let mut again = std::process::Command::new("/proc/self/exe");

@@ -2122,6 +2122,45 @@ fn a_gateway_given_a_relative_data_root_binds_no_daemon_under_the_home_directory
     );
 }
 
+/// The C library reads the first value of a name that stands twice in the environment, and the standard library's map,
+/// by which the gateway runs itself again, keeps the last. The gateway keeps both entries, and with them the first data
+/// root: it does not run again. The standard library starts no process with such an environment, so `execve` does.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_gateway_whose_environment_holds_a_name_twice_keeps_it() {
+    use std::ffi::CString;
+    use std::os::unix::process::CommandExt as _;
+    use support::gateway_process::{GatewayProcess, bind};
+
+    let root = tempfile::tempdir().expect("root");
+    let first = format!("XDG_DATA_HOME={}", root.path().display());
+    let given = format!("{first}\0XDG_DATA_HOME=relative\0");
+    let text = |text: &str| CString::new(text).expect("no NUL");
+    let (program, argument) = (text(BIN), text("gateway"));
+    let (first, second) = (text(&first), text("XDG_DATA_HOME=relative"));
+    let start = move || {
+        let end = std::ptr::null();
+        let arguments = [program.as_ptr(), argument.as_ptr(), end];
+        let environment = [first.as_ptr(), second.as_ptr(), end];
+        // SAFETY: each pointer names a string that outlives the call, and each list ends with a null pointer.
+        unsafe { libc::execve(program.as_ptr(), arguments.as_ptr(), environment.as_ptr()) };
+        Err(std::io::Error::last_os_error())
+    };
+    let mut command = Command::new("true");
+    // SAFETY: between `fork` and `exec` the closure makes one system call and allocates nothing.
+    unsafe { command.pre_exec(start) };
+    let mut gateway = GatewayProcess::spawn(command);
+    assert_eq!(
+        gateway.exchange(&bind("b-1", "ws-twice")),
+        serde_json::json!({"request_id": "b-1", "refusal": "daemon_unreachable"})
+    );
+    let environment = std::fs::read(format!("/proc/{}/environ", gateway.pid()));
+    assert_eq!(
+        String::from_utf8_lossy(&environment.expect("the environment")),
+        given
+    );
+}
+
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
 #[test]
 fn a_lifecycle_command_given_no_absolute_data_root_refuses_and_leaves_the_home_daemon_running() {
