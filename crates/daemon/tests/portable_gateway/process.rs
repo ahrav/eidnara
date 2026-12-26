@@ -742,13 +742,16 @@ fn huge_page_option(pid: u32) -> Option<Vec<u8>> {
 }
 
 /// A started gateway holds no transparent huge page behind its first answered line, and its second run, which the
-/// environment shows, has each argument that its host gave it, the first among them. A gateway whose environment tells
-/// the allocator to take huge pages keeps that setting and is the control. Where the control holds none, the run did
-/// not exercise the property: the test says so, and it fails where `CI` is set, so that no hosted run passes on an
-/// idle control.
+/// environment shows, has what its host gave it: each argument, the first among them, each variable beside the option,
+/// and the working directory. A first argument, a name and a value of the host's are no text. A gateway whose
+/// environment tells the allocator to take huge pages keeps that setting and is the control. Where the control holds
+/// none, the run did not exercise the property: the test says so, and it fails where `CI` is set, so that no hosted
+/// run passes on an idle control.
 #[cfg(target_os = "linux")]
 #[test]
 fn a_started_gateway_holds_no_huge_page() {
+    use std::ffi::OsStr;
+    use std::os::unix::ffi::OsStrExt as _;
     use std::os::unix::process::CommandExt as _;
 
     let root = tempfile::tempdir().expect("a data root");
@@ -763,8 +766,12 @@ fn a_started_gateway_holds_no_huge_page() {
         "the gateway overrode its host's setting"
     );
     let control = anon_huge_pages(advised.pid());
+    let directory = tempfile::tempdir().expect("a working directory");
     let mut command = gateway_command(root.path(), &["--scan-bound", "7"]);
-    command.arg0("the host's gateway");
+    let first = OsStr::from_bytes(b"the host's \xffgateway");
+    command.arg0(first).current_dir(directory.path());
+    let no_text = OsStr::from_bytes(b"\xffno text");
+    command.env(OsStr::from_bytes(b"a_Hosts\xffOwn"), no_text);
     let mut process = Process::spawn(command);
     assert_eq!(process.exchange(&bind("b-1", "ws-pages")), unreachable);
     assert_eq!(
@@ -777,11 +784,39 @@ fn a_started_gateway_holds_no_huge_page() {
         Some(&b"0"[..]),
         "the gateway did not run again"
     );
+    // The arguments and the variables are compared with each byte that is no printable ASCII escaped.
     let line = std::fs::read(format!("/proc/{}/cmdline", process.pid())).expect("the arguments");
+    let given = b"the host's \xffgateway\0gateway\0--scan-bound\x007\0";
     assert_eq!(
-        String::from_utf8_lossy(&line),
-        "the host's gateway\0gateway\0--scan-bound\x007\0",
+        line.escape_ascii().to_string(),
+        given.escape_ascii().to_string(),
         "the second run has other arguments"
+    );
+    // The variables stand in the order of their escaped text: the second run may hold them in another order than the
+    // host gave them.
+    let environment = std::fs::read(format!("/proc/{}/environ", process.pid()));
+    let environment = environment.expect("the environment");
+    let entries = environment.split(|byte| *byte == 0);
+    let mut entries: Vec<String> = entries
+        .filter(|entry| !entry.is_empty())
+        .map(|entry| entry.escape_ascii().to_string())
+        .collect();
+    entries.sort_unstable();
+    let data_root = root.path().as_os_str().as_bytes().escape_ascii();
+    assert_eq!(
+        entries,
+        [
+            format!("{ALLOW_HUGE_PAGES}=0"),
+            format!("XDG_DATA_HOME={data_root}"),
+            r"a_Hosts\xffOwn=\xffno text".to_owned()
+        ],
+        "the second run has other variables than its host's and the option"
+    );
+    let works_in = std::fs::read_link(format!("/proc/{}/cwd", process.pid()));
+    assert_eq!(
+        works_in.expect("the working directory"),
+        directory.path().canonicalize().expect("its path"),
+        "the second run works in another directory"
     );
     if control == 0 {
         let mode = std::fs::read_to_string("/sys/kernel/mm/transparent_hugepage/enabled");
