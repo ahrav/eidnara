@@ -406,8 +406,8 @@ export type NativeCaptureExecutor = (
 /**
  * Only these content-free failures cross back into daemon state or UI logs. The daemon counts an extraction's
  * `model_failed` and `output_limit` as failures of the model, which can end the typed turn's extraction, and
- * the other two as none. The pump reports an executor's error of any other class, and its own time limit, as
- * `provider_unavailable`.
+ * the other two as none. Where a call fails, the pump reports an abort by its caller as `cancelled`, whatever the
+ * executor threw. Else it reports an error of any other class, and its own time limit, as `provider_unavailable`.
  */
 export class NativeCaptureError extends Error {
     constructor(

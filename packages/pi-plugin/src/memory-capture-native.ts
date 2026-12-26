@@ -22,9 +22,9 @@ import { withTimeout } from "@eidnara/opencode/shared/with-timeout";
 
 /**
  * The `rawStopReason`s of a stream's `error` event that are no failure of the model's, as the adapters of
- * pi-ai 1.10.0 keep them. The whole reason decides, or its head where a dot follows: OpenRouter's own reason
- * stands behind the dot. A reason of neither list counts as the model's. The user's Pi brings its own pi-ai,
- * so a new version of it can keep words that have to be read again.
+ * pi-ai 1.10.0 keep them. The whole reason decides, or its head where a dot follows, behind which OpenRouter's own
+ * reason stands. Of `incomplete` the provider's own detail behind the dot decides. A reason of neither list is the
+ * model's. The user's Pi brings its own pi-ai, so a new version of it can keep words that have to be read again.
  *
  * These name a network or server error, DeepSeek's `insufficient_system_resource` among them.
  */
@@ -161,10 +161,11 @@ async function leasedModel(
  * The daemon counts an extraction's `model_failed` against the turn the user typed, so a failed call is the
  * model's only where its answer was seen to its end, or its prompt was refused as one that the model cannot
  * take: a `done` event with a reason that is neither whole nor cut, an `error` event that `isModelFailure`
- * takes, or a result that names another provider or model. An answer cut at an output limit is
- * `output_limit`, and one that the caller ended is `cancelled`. Every other failure is
- * `provider_unavailable`: a status, a stream that breaks, stalls or is no event stream, a thrown error, and
- * the time limit, which this executor holds from the stream's start. The pump bounds the waits ahead of it.
+ * takes, or a result that names another provider or model. An answer over the byte limit and a `done` event
+ * with the reason `length` are `output_limit`, and a call that the caller ended is `cancelled`. Every other
+ * failure is `provider_unavailable`: any other status, a stream that breaks, also behind a cut answer, stalls
+ * or is no event stream, a thrown error, and the time limit, which this executor holds from the stream's
+ * start. The pump bounds the waits ahead of it.
  */
 export function piMemoryCaptureExecutor(ctx: ExtensionContext): NativeCaptureExecutor {
     return async (work, signal) => {
