@@ -4251,18 +4251,10 @@ mod tests {
                 .expect("the earlier build's store"),
         );
         let later = "CREATE TABLE kv (k TEXT PRIMARY KEY, v TEXT, w TEXT);";
-        let message = match open_sqlite(&d, later).map(|_| ()) {
-            Err(error @ StoreError::OtherBaseline { .. }) => error.to_string(),
-            other => panic!("a store of another baseline must be refused, got {other:?}"),
-        };
-        let lists: Vec<&str> = message
-            .split('[')
-            .skip(1)
-            .filter_map(|rest| rest.split(']').next())
-            .collect();
+        let message = refusal(&d, later);
         assert!(
-            lists.len() != 2 || lists[0] != lists[1],
-            "the refusal calls two equal lists different: {message}"
+            message.ends_with("/store.db: defined otherwise: 1 (kv)"),
+            "the refusal does not name the one object that differs, once: {message}"
         );
         let _ = std::fs::remove_dir_all(&root);
     }
@@ -4286,7 +4278,7 @@ mod tests {
     fn a_refusal_names_the_stores_file_and_what_differs() {
         let (root, d) = tmp();
         let path = sqlite_path(&d);
-        // SQLite lets a trigger have its table's name; this one is the same on both sides.
+        // SQLite lets a trigger have its table's name; the two differ in turn.
         let same = "CREATE TRIGGER kv AFTER INSERT ON kv BEGIN SELECT 1; END;";
         let store = format!(
             "CREATE TABLE kv (k TEXT PRIMARY KEY, v TEXT); {same} CREATE TABLE \"old\nname\" (k TEXT);
@@ -4306,6 +4298,10 @@ mod tests {
             (
                 format!("{store} CREATE TABLE added (k TEXT);"),
                 "in this build's baseline alone: 1 (added)",
+            ),
+            (
+                store.replace("SELECT 1; END;", "SELECT 2; END;"),
+                "defined otherwise: 1 (kv)",
             ),
         ];
         for (later, cause) in &cases {
@@ -4332,7 +4328,12 @@ mod tests {
 
             let expected = ExpectedIdentity::for_baseline(later).expect("identity");
             let refused = open_claimed(&path, &expected, None, 2).map(|_| ());
-            assert_eq!(refused.expect_err("the open").to_string(), line, "the open");
+            let refused = refused.expect_err("the open");
+            assert!(
+                matches!(refused, StoreError::OtherBaseline { .. }),
+                "{refused:?}"
+            );
+            assert_eq!(refused.to_string(), line, "the open");
         }
         let _ = std::fs::remove_dir_all(&root);
     }
