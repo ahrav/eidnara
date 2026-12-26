@@ -15,7 +15,7 @@ or whose check U4 deleted says so.
 | Check | Covers | Status |
 | --- | --- | --- |
 | `tv-tests:17` `each_consumer_keeps_its_name_rule` | 25 names, including `Edit`, `mcp_edit`, `MCP_TodoWrite`, `Bash`, `MCP_READ`, `mcp_mcp_edit`, through `classify`, `tier`, the injection read-back, and `exit_code` for both harnesses | unaudited |
-| `tv-tests:66` `each_site_keeps_its_key_order` | fourteen inputs through `path_arg` and `extract_key_arg`: two recognized keys, a non-string first key, `file_path` alone, the display-only keys each alone, a 61-scalar path, `description` alone, a non-object; `diff_keys` order. No input pairs `pattern` with `filePath` | unaudited |
+| `tv-tests:66` `each_site_keeps_its_key_order` | seventeen inputs through `path_arg` and `extract_key_arg`: two recognized keys, a non-string first key, `file_path` alone, the display-only keys each alone, a 61-scalar path, `description` alone, a non-object; `diff_keys` order. No input pairs `pattern` with `filePath` | unaudited |
 | `tv-tests:127` `pi_and_opencode_path_keys_name_one_path` | Pi `path` and OpenCode `filePath` yield one value | unaudited |
 | `tv-tests:133` `an_unknown_tool_takes_every_default` | `mcp_foo` is `Unknown`, tier 3, generic display argument, no exit code; `tv-tests:44` and `:58` hold the doubly prefixed `mcp_mcp_edit`, `Unknown` with selection tier 2 | unaudited |
 | `tv-tests:145` `exit_codes_come_only_from_opencode_bash_integers` | the OpenCode 1.19.0 trace fixture cases plus `read`, string, float, and Pi cases | unaudited |

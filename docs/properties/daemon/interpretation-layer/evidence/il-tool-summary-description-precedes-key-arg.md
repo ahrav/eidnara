@@ -14,8 +14,9 @@ are golden-visible and `display_arg` had to reproduce them.
   `extract_key_arg` renders `TC: {name}({key_arg})`; otherwise `TC: {name}`;
   then `normalize_text`.
 - `extract_key_arg` (`crates/daemon/src/chunk_text.rs:122-127`) uses
-  `display_arg`; path-like values pass through `truncate_arg`
-  (`chunk_text.rs:129-137`), 60 scalar values plus `…`.
+  `display_arg`; a path shows its last 60 scalar values behind `…`
+  (`crates/daemon/src/chunk_text.rs#end_of_path`), a pattern or a query its
+  first 60 ahead of `…` (`crates/daemon/src/chunk_text.rs#truncate_arg`).
 - Callers: `history_summarizer_chunk.rs:1290`, `:1295` (through
   `call_summary`), `crates/daemon/src/boundary.rs:1860`, `:1867`,
   `crates/daemon/src/tool_outcome.rs:437`, `:456`.

@@ -1,5 +1,7 @@
 # il-path-arg-key-order-first-match
 
+<!-- line anchors: pinned -->
+
 ## Discovery trigger
 
 Issue #1105 Part A lens pass (architecture and data flow): three sites each held an
@@ -9,16 +11,17 @@ ordered key list, and the lists diverged.
 
 - After U4 the lists are module constants: `PATH_KEYS`
   (`crates/daemon/src/tool_vocabulary.rs:41`), `DISPLAY_PATH_KEYS` (`:43`),
-  `DISPLAY_SYMBOL_KEYS` (`:45`).
+  `DISPLAY_SYMBOL_KEYS` (`:45`). `pattern` and `query` have moved to
+  `crates/daemon/src/tool_vocabulary.rs#DISPLAY_TEXT_KEYS` since, between the two.
 - `first_string` (`tool_vocabulary.rs:166-170`) returns the first key whose
   value is a string.
 - `path_arg` (`tool_vocabulary.rs:174-176`) serves wire extraction
   (`crates/daemon/src/wire.rs:646-648`, called at `wire.rs:540`) and edit
   supersession (`crates/daemon/src/selection.rs:649`).
 - `display_arg` (`tool_vocabulary.rs:187-191`) serves `extract_key_arg`
-  (`crates/daemon/src/chunk_text.rs:122-127`), which truncates a path-like
-  value to 60 scalar values plus `…` (`chunk_text.rs:129-137`).
-- `crates/daemon/src/tool_vocabulary_tests.rs:66` pins fourteen inputs at both
+  (`crates/daemon/src/chunk_text.rs:122-127`), which shows the last 60 scalar
+  values of a longer path and the first 60 of a longer pattern or query.
+- `crates/daemon/src/tool_vocabulary_tests.rs:66` pins seventeen inputs at both
   queries, including `{"path": "p", "file_path": "f"}` (path `f`, display `p`)
   and `{"file_path": "src/a.rs"}` (display `None`).
 

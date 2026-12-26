@@ -118,17 +118,19 @@ pub fn format_block_line(
 
 /// Extracts and redacts the first recognized display argument from a JSON object.
 ///
-/// Path-like keys have priority and show up to 60 Unicode scalar values of redacted text,
-/// followed by `…` if clipped. Symbol-like keys are shown whole after redaction.
+/// The value is redacted whole. A path shows its last 60 Unicode scalar values behind `…` if
+/// it is longer, since the end names the file, and a pattern or a query its first 60 ahead of
+/// `…`. Symbol-like keys are shown whole.
 /// Non-objects return `None`.
 pub(crate) fn extract_key_arg(input: &Value) -> Option<String> {
     match crate::tool_vocabulary::display_arg(input)? {
-        crate::tool_vocabulary::DisplayArg::PathLike(value) => {
-            Some(truncate_arg(&redact_durable_text(value).text, 60))
+        crate::tool_vocabulary::DisplayArg::Path(value) => {
+            Some(end_of_path(&redact_durable_text(value).text))
         }
-        crate::tool_vocabulary::DisplayArg::SymbolLike(value) => {
-            Some(redact_durable_text(value).text)
+        crate::tool_vocabulary::DisplayArg::Text(value) => {
+            Some(truncate_arg(&redact_durable_text(value).text, MAX_ARG))
         }
+        crate::tool_vocabulary::DisplayArg::Symbol(value) => Some(redact_durable_text(value).text),
     }
 }
 
@@ -138,6 +140,18 @@ pub(crate) fn extract_command(input: &Value) -> Option<String> {
     let command = crate::tool_vocabulary::command_line(input)?;
     let command = normalize_text(&redact_durable_text(command).text);
     Some(truncate_arg(&command, 140))
+}
+
+/// The characters that a summary shows of a longer path, pattern, or query.
+const MAX_ARG: usize = 60;
+
+fn end_of_path(value: &str) -> String {
+    let count = value.chars().count();
+    if count <= MAX_ARG {
+        return value.to_string();
+    }
+    let end = value.chars().skip(count - MAX_ARG);
+    std::iter::once('…').chain(end).collect()
 }
 
 fn truncate_arg(value: &str, max_len: usize) -> String {

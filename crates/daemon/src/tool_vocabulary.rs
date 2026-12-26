@@ -39,9 +39,11 @@ const NOTE_ACTION_KEY: &str = "action";
 
 /// Path keys in precedence order; the first string value wins.
 const PATH_KEYS: &[&str] = &["filePath", "file_path", "path"];
-/// Display keys whose value is truncated, in precedence order.
-const DISPLAY_PATH_KEYS: &[&str] = &["filePath", "path", "pattern", "query"];
-/// Display keys whose value is shown whole, consulted after [`DISPLAY_PATH_KEYS`].
+/// Display keys of a path, of which a summary shows the end, in precedence order.
+const DISPLAY_PATH_KEYS: &[&str] = &["filePath", "path"];
+/// Display keys of which a summary shows the start, consulted after [`DISPLAY_PATH_KEYS`].
+const DISPLAY_TEXT_KEYS: &[&str] = &["pattern", "query"];
+/// Display keys whose value is shown whole, consulted after [`DISPLAY_TEXT_KEYS`].
 const DISPLAY_SYMBOL_KEYS: &[&str] = &["symbol", "module", "action"];
 /// Keys whose string values an edit marker clamps to a region hint.
 const DIFF_KEYS: &[&str] = &[
@@ -178,16 +180,19 @@ pub fn path_arg(input: &Value) -> Option<&str> {
 /// The argument a one-line tool summary shows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum DisplayArg<'v> {
-    /// A path, pattern, or query, which a summary truncates.
-    PathLike(&'v str),
+    /// A path, of which a summary shows the end.
+    Path(&'v str),
+    /// A pattern or query, of which a summary shows the start.
+    Text(&'v str),
     /// A symbol, module, or action, which a summary shows whole.
-    SymbolLike(&'v str),
+    Symbol(&'v str),
 }
 
 pub(crate) fn display_arg(input: &Value) -> Option<DisplayArg<'_>> {
     first_string(input, DISPLAY_PATH_KEYS)
-        .map(DisplayArg::PathLike)
-        .or_else(|| first_string(input, DISPLAY_SYMBOL_KEYS).map(DisplayArg::SymbolLike))
+        .map(DisplayArg::Path)
+        .or_else(|| first_string(input, DISPLAY_TEXT_KEYS).map(DisplayArg::Text))
+        .or_else(|| first_string(input, DISPLAY_SYMBOL_KEYS).map(DisplayArg::Symbol))
 }
 
 pub fn diff_keys() -> &'static [&'static str] {
