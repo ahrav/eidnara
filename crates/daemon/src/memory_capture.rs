@@ -5754,11 +5754,12 @@ pub(crate) fn end_reviewed_work(
 
 /// `text` of a message as a record holds it, with what the scanner finds in it masked. A record spells a tab as `\t`,
 /// so the Kernel's redaction of the record reads the value ahead of one where a scan of the typed text finds none. The
-/// text is scanned once more with each tab as the end of a line: the value is found, and the word behind the tab stays.
+/// text is scanned once more with each tab as the end of a line, but for one behind a colon, which is the blank ahead of
+/// a value: the value is found, and the word behind the tab stays.
 /// Both scans read the typed text, since a mark that one sets can hide a value from the other. Where a scan fails, the
 /// placeholder stands for all of the text. The page's `masked_token` scans a member behind its name instead.
 fn masked_member(text: &str) -> String {
-    let lines = text.replace('\t', "\n");
+    let lines = text.replace(":\t", ": ").replace('\t', "\n");
     let found = find_windowed_durable_text(text)
         .and_then(|found| Ok(found.join(find_windowed_durable_text(&lines)?)));
     found
@@ -6092,10 +6093,17 @@ pub(crate) fn is_approved(row: &kernel::ServedRow) -> bool {
 
 /// The rationale's `quote` field identifies the quotation even when capture
 /// appends lines to the summary. A quotation stored under `Relayed text: `
-/// counts as one stored under `User stated: ` ([`quotes_a_user_message`]).
+/// counts as one stored under `User stated: ` ([`quotes_a_user_message`]). The
+/// text opens with the quotation as well: it can show a value that the record
+/// masks, and a request with another value there is another one.
 fn holds_user_quotation(held: &kernel::DecisionRow, quote: &str) -> bool {
+    let (text, said) = (
+        served(unattributed(&held.payload.summary)),
+        served(quote.trim()),
+    );
     quotes_a_user_message(&held.payload.summary)
         && (capture_source(held).quote).is_some_and(|stored| is_same_member(&stored, quote))
+        && text.trim_start().starts_with(&*said)
 }
 
 fn is_checked_statement(memory: &CapturedMemory) -> bool {
@@ -20145,6 +20153,7 @@ mod tests {
                 vec![
                     format!("{start}\tdev"),
                     format!("{start}\tprod"),
+                    format!("{start}7\tprod-eu"),
                     masked.to_owned(),
                 ],
             ),
@@ -20165,7 +20174,7 @@ mod tests {
 
         // An earlier build stored a typed pair in clear, and a rationale that is no object quotes nothing.
         let pair = format!(r#"Send {{"api_key": "{}"}} to staging."#, made_value());
-        let mut earlier = records.reviewed("Send the pair to staging.");
+        let mut earlier = records.reviewed(&pair);
         earlier.payload.rationale = json!({ "quote": pair }).to_string();
         assert!(holds_user_quotation(&earlier, &pair));
         earlier.payload.rationale = json!([pair]).to_string();
@@ -20239,13 +20248,17 @@ mod tests {
     #[test]
     fn two_values_with_a_tab_between_them_are_both_redacted() {
         let records = Records::open();
-        let text = format!("The staging api_key: {0}\ttoken:\t{0}9", made_value());
-        let masked = "The staging api_key: <REDACTED:api_key>\ttoken:\t<REDACTED:token>";
-        for (stored, names) in records.of_both_writers(&text) {
-            assert_eq!(records.whole(&stored, names)["quote"], masked);
+        for (index, rest) in ["", "\tprod"].into_iter().enumerate() {
+            let value = made_value();
+            let text = format!("The staging api_key: {value}\ttoken:\t{value}9{rest}");
+            let masked =
+                format!("The staging api_key: <REDACTED:api_key>\ttoken:\t<REDACTED:token>{rest}");
+            for (stored, names) in records.of_both_writers(&text) {
+                assert_eq!(records.whole(&stored, names)["quote"], masked);
+            }
+            let stored = records.planned(Some(&text), &format!("Rotate it in week {index}."));
+            assert_eq!(records.whole(&stored, &LED_MEMBERS)["lead"], masked);
         }
-        let stored = records.planned(Some(&text), "Rotate it every Friday.");
-        assert_eq!(records.whole(&stored, &LED_MEMBERS)["lead"], masked);
     }
 
     #[test]
