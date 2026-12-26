@@ -184,8 +184,9 @@ pub struct RingTransport {
     /// ceiling refused rather than reading one aggregate count.
     refusals: Mutex<std::collections::BTreeMap<&'static str, u64>>,
     backings: Arc<BackingRegistry>,
-    /// How many endpoints have settled their charges at their end, and the wake of a connection that waits for the
-    /// room that one of them gave back.
+    /// How many endpoint threads have run to their end and dropped their own hold on both charges, and the wake of the
+    /// connections that wait for room. A charge can still stand behind that: a lease of the host's or a quarantine
+    /// holds it.
     room_given: Arc<(Mutex<u64>, std::sync::Condvar)>,
     /// How often a connection that waits for room looks for it where nothing wakes it: [`ROOM_LOOK`], and longer in
     /// the test of the wake.
@@ -792,6 +793,9 @@ impl RingTransport {
                 // The endpoint has exited, so `io` completes now; the charges settle below, after
                 // the peer-release wait, without delaying the caller.
                 let _ = done_tx.send(());
+                // The endpoint's own descriptors close ahead of the refund, the runtime's here and the doorbells' below,
+                // so a connection that takes this room does not find them still open.
+                drop(runtime);
                 // The backing refunds only once both doorbells read end-of-file, which proves the
                 // peer dropped its rings and every lease. An orderly peer tears its rings down right
                 // after Goodbye, so the wait is short; a peer that keeps a mapping past the grace
@@ -799,6 +803,8 @@ impl RingTransport {
                 let quarantined = !await_peer_release(&doorbells, PEER_RELEASE_GRACE);
                 if quarantined {
                     backing_registry.quarantine(&rings, doorbells, Arc::clone(&backing_admission));
+                } else {
+                    drop(doorbells);
                 }
                 drop(rings);
                 #[cfg(test)]
@@ -820,7 +826,8 @@ impl RingTransport {
                 // the worker charge refunds with the thread.
                 drop(backing_admission);
                 drop(worker_admission);
-                // A connection that waits for this room takes it now, and not at its next look.
+                // Every connection that waits for room looks again now, and not at its next look. All of them are woken:
+                // both classes wait on the one count, and the pass above can have returned other charges too.
                 *room_given.0.lock().expect("room lock") += 1;
                 room_given.1.notify_all();
             });
