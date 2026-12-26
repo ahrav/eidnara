@@ -392,9 +392,10 @@ repository, on the evaluation host.
 - State: in force from 2026-12-21 on the branch `fix/capture-commit-checks-content-and-time`; it lands with that
   pull request. Owner-queue row 160, a replacement from a capture job held back past a newer statement of the
   same fact, is out of this decision: the queue's job rows are pruned, swept, and re-created, a target's
-  rationale names no harness, and enqueue times are wall-clock milliseconds, so those rows cannot date a target.
-  Row 160 stays in the owner queue for a design note that records the statement's capture time with the memory
-  at commit.
+  rationale names no harness, and enqueue times are wall-clock milliseconds, so those rows cannot date every
+  target. Where the queue still holds the row of the user's statement, #1678 orders the two messages by their row
+  numbers and keeps the statement whose row arrived later. For any other target row 160 stays in the owner queue
+  for a design note that records the statement's capture time with the memory at commit.
 - Choice: (a) The key is `statement_text`, the key the freeze-time copy link already uses: the stored text
   without its `User stated: `, `Relayed text: ` or `Assistant reported: ` label, edge whitespace, and closing
   `.` or `!` marks, with case and inner whitespace kept. The lead rule (`is_same_statement`) and the delivery-class rule
