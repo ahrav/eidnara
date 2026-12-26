@@ -1,4 +1,5 @@
-//! Version 1 of the portable contract: the messages of Bind, Find and Read.
+//! The portable contract: the messages of Bind, Find and Read, which version 1 defines, and of `reach`, which version
+//! 2 adds.
 //!
 //! `docs/portable-contract.md` is the normative text; this crate holds the same messages as types, and they change
 //! only together with it. Requests are closed: [`decode_request`], whose check of a line's shape and ranges every
@@ -12,7 +13,8 @@
 //! of the version never sends it. A release of this crate that adds a public field raises the minor version;
 //! below 1.0 it may break Rust source that builds or destructures the type, though the wire stays compatible. The
 //! client's reply enums, [`Reply`] and [`BindReply`], are closed, since each variant asks its own act of the
-//! caller; a release that adds a variant raises the minor version too.
+//! caller; a release that adds a variant raises the minor version too. [`Request`] is closed as well, and a release
+//! that defines another operation adds a variant to it and raises the minor version.
 //!
 //! Beside the messages the crate holds a client of one gateway process, [`Client`], and two pure functions: the
 //! expiry rule of Find, [`expired`], and the reference ranking, [`rank`], whose order is outside the contract,
@@ -43,8 +45,8 @@ mod request;
 
 pub use answer::{
     Answer, BindAnswer, BindBody, BindingScope, Capability, Coverage, FindAnswer, FindBody,
-    FindResult, Freshness, Gap, Label, MemoryContent, Provenance, ReadAnswer, ReadBody,
-    ReadOutcome, Refusal, Scope, SourceReport, decode_answer,
+    FindResult, Freshness, Gap, Label, MemoryContent, Provenance, ReachAnswer, ReachBody,
+    ReachOutcome, ReadAnswer, ReadBody, ReadOutcome, Refusal, Scope, SourceReport, decode_answer,
 };
 pub use client::{BindReply, Canceller, Client, Reply};
 pub use expiry::{REJECTED_APPROACH, expired};
@@ -54,12 +56,16 @@ pub use rank::{
     matched_terms, query_terms, rank, rank_counted,
 };
 pub use request::{
-    BindRequest, Candidate, Fault, FindRequest, Malformed, Operation, ReadRequest, Request, Rule,
-    decode_request, decode_request_or_fault, request_fault,
+    BindRequest, Candidate, Fault, FindRequest, Malformed, Operation, ReachRequest, ReachSource,
+    ReadRequest, Request, Rule, decode_request, decode_request_or_fault, request_fault,
 };
 
-/// The contract version this crate describes.
+/// The contract version that release 1 states and serves.
 pub const CONTRACT_VERSION: u32 = 1;
+
+/// The contract version that adds `reach`. No provider of this repository serves it yet, so [`SERVED_VERSIONS`] does
+/// not hold it.
+pub const CONTRACT_VERSION_2: u32 = 2;
 
 /// The versions a provider built on this crate serves.
 pub const SERVED_VERSIONS: &[u32] = &[CONTRACT_VERSION];
@@ -83,7 +89,7 @@ pub const WORD_BYTES: (usize, usize) = (1, 64);
 /// The most bytes of a directory, which starts with `/`.
 pub const MAX_DIRECTORY_BYTES: usize = 4096;
 
-/// The most entries of `versions`, `sources` and `operations`.
+/// The most entries of `versions`, `sources` and `operations`, and of the `sources` of a `reach`.
 pub const MAX_LIST_ENTRIES: usize = 16;
 
 /// The most bytes of a query; an empty query is allowed.

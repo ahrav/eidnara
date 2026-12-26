@@ -389,7 +389,7 @@ impl Client {
         } else if let Some(line) = encode(request) {
             let offer = match request {
                 Request::Bind(bind) => Some(bind.versions.as_slice()),
-                Request::Find(_) | Request::Read(_) => None,
+                Request::Find(_) | Request::Read(_) | Request::Reach(_) => None,
             };
             self.answer(taken, request.request_id(), offer, wait, line, called_at)
         } else {

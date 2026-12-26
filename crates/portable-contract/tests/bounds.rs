@@ -5,6 +5,7 @@
 fn each_bound_holds_the_documents_value() {
     use portable_contract as c;
     assert_eq!(c::CONTRACT_VERSION, 1);
+    assert_eq!(c::CONTRACT_VERSION_2, 2);
     assert_eq!(c::SERVED_VERSIONS, &[1]);
     assert_eq!(c::MAX_LINE_BYTES, 16_777_216);
     assert_eq!(c::REQUEST_ID_BYTES, (1, 128));
@@ -82,19 +83,20 @@ fn the_document_states_each_bound_with_the_constants_value() {
     let ceiling = format!("1 to {list} distinct entries, each a positive integer below 2^32");
     // Each row is a field, the words of its bound, and the tables' rows of that field that state the bound.
     let rows = [
-        ("request_id", bytes(id), 3),
-        ("handle", bytes(handle), 3),
+        ("request_id", bytes(id), 4),
+        ("handle", bytes(handle), 4),
         ("versions", format!("1 to {list}"), 2),
         ("versions", ceiling.clone(), 1),
-        ("workspace", bytes(name), 1),
+        ("workspace", bytes(name), 2),
         ("principal", bytes(name), 1),
         ("host_session", bytes(name), 1),
         ("sources", format!("1 to {list} distinct source names"), 2),
+        ("sources", format!("1 to {list} entries"), 1),
         ("operations", format!("1 to {list} distinct words"), 1),
         (
             "directory",
             format!("an absolute path of {}", most(c::MAX_DIRECTORY_BYTES)),
-            1,
+            2,
         ),
         (
             "query",
@@ -169,6 +171,10 @@ fn the_document_states_each_bound_with_the_constants_value() {
     let joined = document.split_whitespace().collect::<Vec<_>>().join(" ");
     for phrase in [
         format!("states version {} of", c::CONTRACT_VERSION),
+        format!(
+            "states version {}, which adds `reach`",
+            c::CONTRACT_VERSION_2
+        ),
         format!("are each {} of", bytes(c::WORD_BYTES)),
         format!("at most {} KiB ({} bytes)", text / 1024, grouped(text)),
         format!("at most {} MiB: {} bytes", line >> 20, grouped(line)),

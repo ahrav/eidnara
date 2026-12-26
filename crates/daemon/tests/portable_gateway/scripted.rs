@@ -3127,6 +3127,48 @@ async fn serve_judges_expiry_at_the_wall_time_each_line_was_read() {
     assert_eq!(fixture.calls().len(), 4);
 }
 
+/// A host that offers versions 1 and 2, with an alias and `reach`, is bound to version 1. Its `reach` is refused with
+/// the line's request id and no call, and the binding serves on: a Find of the alias and `memory` reports the alias
+/// `denied`, as before any `reach`, and searches `memory` alone. A gateway that bound version 2, took the line or
+/// ended at it fails here.
+#[tokio::test]
+async fn a_bound_gateway_refuses_a_reach_and_serves_on() {
+    let mut fixture = Fixture::new();
+    let bind = BindRequest {
+        sources: vec!["memory".to_owned(), "team".to_owned()],
+        operations: vec!["find".to_owned(), "read".to_owned(), "reach".to_owned()],
+        ..bind_request("b-1", &[1, 2], "ws-alpha", "p-1")
+    };
+    let bound = serde_json::to_value(fixture.gateway.bind(&bind).await).unwrap();
+    assert_eq!(bound["version"], json!(1));
+    let handle = bound["handle"].as_str().unwrap();
+    fixture.calls();
+    fixture.script(vec![read(0, page(vec![], false))]);
+    let reach = json!({"reach": {"request_id": "h-1", "handle": handle,
+        "sources": [{"source": "team", "workspace": "ws-9"}]}});
+    let mut find = find_request(handle, "alpha", 2, 1000);
+    find.sources = vec!["team".to_owned(), "memory".to_owned()];
+    let input = format!("{reach}\n{}\n", json!({"find": find}));
+    let (mut output, mut log) = (Vec::new(), Vec::new());
+    let served = serve(
+        &mut fixture.gateway,
+        input.as_bytes(),
+        &mut output,
+        &mut log,
+    );
+    assert_eq!(served.await.unwrap(), Served::Ended);
+    assert_eq!(
+        json_lines(output),
+        [
+            json!({"request_id": "h-1", "refusal": "malformed_request"}),
+            json!({"request_id": "f-1", "results": [],
+                "sources": [{"source": "team", "outcome": "denied"}, complete()]}),
+        ]
+    );
+    assert_eq!(json_lines(log)[0]["fault"], json!({"what": "not_served"}));
+    assert_eq!(fixture.calls().len(), 1, "the Find's page alone");
+}
+
 /// A line of `request` as a client writes it, which arrived at `at` on the gateway's clock.
 fn arrival(request: Request, at: Instant) -> std::io::Result<Arrival> {
     Ok(Arrival {

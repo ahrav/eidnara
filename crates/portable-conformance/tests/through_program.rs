@@ -22,8 +22,8 @@ use portable_conformance::{
     StoreState, Stored, ThroughProgram, Variation, comparison, fixtures_dir, load_cases, run,
 };
 use portable_contract::{
-    BindAnswer, BindRequest, FindAnswer, FindBody, FindRequest, MAX_LINE_BYTES, ReadAnswer,
-    ReadBody, ReadOutcome, ReadRequest, Refusal, Request, decode_answer,
+    BindAnswer, BindRequest, FindAnswer, FindBody, FindRequest, MAX_LINE_BYTES, ReachRequest,
+    ReachSource, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal, Request, decode_answer,
 };
 use serde_json::json;
 
@@ -535,8 +535,9 @@ fn calls(
 }
 
 /// A close reaches the wrapped provider only where a line of the program's client reached it: behind a Bind that the
-/// filter refuses itself the wrapped provider takes no close, and behind a Bind it served, one. A form that
-/// forwarded every close fails the first; the second shows that the list sees a close.
+/// filter refuses itself the wrapped provider takes no close, also where the program writes a `reach`, which the far
+/// end refuses by itself, and behind a Bind it served, one. A form that forwarded every close fails the first two, and
+/// one that counted a `reach` as a line the provider took fails the second; the third shows that the list sees a close.
 #[test]
 fn a_close_reaches_the_wrapped_provider_only_behind_a_line_that_reached_it() {
     let refused = json!({"name": "a bind the program refuses and a close", "steps": [
@@ -550,6 +551,15 @@ fn a_close_reaches_the_wrapped_provider_only_behind_a_line_that_reached_it() {
     let filter = vec![client_filter().into_os_string()];
     let unreached = calls("unreached", filter.clone(), Vec::new(), &refused);
     assert_eq!(unreached, (vec![CaseResult::Pass], Vec::new()));
+    // The filter keeps the shell's end of the requests' pipe open behind the line, and its relay lets go of it.
+    let reaching = r#"exec 3> "$6"; printf '%s\n' "$REACH" >&3
+        exec "$0" sh -c 'exec 3>&-; exec "$@"' sh "$@""#;
+    let program = ["sh", "-c", reaching].map(Into::into).into_iter();
+    let line = serde_json::to_string(&reach("h-1")).expect("a request encodes");
+    let env = vec![("REACH".into(), line.into())];
+    let program = program.chain(filter.clone()).collect();
+    let refused_reach = calls("reach", program, env, &refused);
+    assert_eq!(refused_reach, (vec![CaseResult::Pass], Vec::new()));
     let reached = calls("reached", filter, Vec::new(), &bind_and_close());
     assert_eq!(reached, (vec![CaseResult::Pass], vec!["bind", "close"]));
 }
@@ -1251,6 +1261,19 @@ fn read(id: &str) -> Request {
     })
 }
 
+fn reach(id: &str) -> Request {
+    Request::Reach(ReachRequest {
+        request_id: id.to_owned(),
+        handle: "h".to_owned(),
+        sources: vec![ReachSource {
+            source: "team".to_owned(),
+            workspace: "w".to_owned(),
+            directory: None,
+            existing_project: false,
+        }],
+    })
+}
+
 fn bind(id: &str) -> BindRequest {
     BindRequest {
         request_id: id.to_owned(),
@@ -1357,17 +1380,19 @@ fn the_filter_answers_unavailable_behind_its_gateway_s_end_and_exits_with_1() {
 #[test]
 fn the_filter_exits_with_0_behind_a_gateway_that_exits_with_0() {
     let gateway = format!("while IFS= read -r line; do {REFUSE}; done");
-    let (answers, code, words) = filtered("served", &gateway, &[find("f-1"), find("f-2")]);
+    let requests = [find("f-1"), reach("h-2"), find("f-3")];
+    let (answers, code, words) = filtered("served", &gateway, &requests);
     let decoded: Vec<_> = answers
         .iter()
         .map(|line| decode_answer::<FindAnswer>(line))
         .collect();
     assert_eq!(
         decoded,
-        [Some(refused_find("f-1")), Some(refused_find("f-2"))]
+        ["f-1", "h-2", "f-3"].map(|id| Some(refused_find(id)))
     );
     assert_eq!(code, Some(0));
-    assert_eq!(words, ["client", "client"]);
+    // The filter refuses the `reach` itself, since its client sends none.
+    assert_eq!(words, ["client", "itself", "client"]);
 }
 
 /// Behind a gateway that answers every line and exits with 3 at the end of its input, the filter exits with 1: a
