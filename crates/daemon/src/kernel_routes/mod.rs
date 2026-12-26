@@ -11,6 +11,7 @@ pub mod commit;
 pub mod dispute;
 pub mod egress;
 pub mod eligibility;
+mod erase;
 pub mod health;
 pub mod ingest;
 mod payload_terms;

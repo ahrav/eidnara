@@ -43,6 +43,7 @@ const CERTIFICATE: &str = "bootstrap.json";
 
 pub mod disable;
 pub mod recovery;
+pub(crate) mod residue;
 pub mod retirement;
 
 #[derive(Serialize, Deserialize)]

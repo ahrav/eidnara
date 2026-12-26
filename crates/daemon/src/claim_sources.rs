@@ -24,7 +24,7 @@ use crate::canonical_memory::MEMORY_DOMAIN_ID;
 use crate::commit_stream::{CommitStreamBlocked, CommitWalk, drive_commit_pages, outcome_unknown};
 use crate::harness_sources::{
     CANONICAL_ROLE, KeyedWrite, PublishError, Representation, SourcePublisher, SourceUnit,
-    publish_batch, retire_descriptors,
+    evidence_object_id, publish_batch, receipt_key_of, retire_descriptors,
 };
 use crate::memory_render::is_positive_memory_category;
 
@@ -198,6 +198,22 @@ fn descriptor_ids(subject: &ClaimSubject) -> Result<Vec<String>, OccurrenceRefus
             Ok(descriptor_object_id(&encoded.lineage_id, &revision))
         })
         .collect()
+}
+
+/// The object ids of every descriptor and of every evidence object that a materializer can have published from `decisions`, whether or not each exists. They rest on the registry rows alone, so they are found behind an erase of the text. A decision whose id the encoding refuses published nothing.
+pub(crate) fn published_ids(
+    decisions: &[ObjectRow],
+) -> Result<(Vec<String>, Vec<String>), KernelError> {
+    let (mut descriptors, mut evidence) = (Vec::new(), Vec::new());
+    for object in decisions {
+        let subject = ClaimSubject::from_object(object)?;
+        descriptors.extend(descriptor_ids(&subject).unwrap_or_default());
+        for (class, representation) in REPRESENTATIONS {
+            let key = receipt_key_of(&unit(&subject, class, representation, ""));
+            evidence.extend(key.map(|key| evidence_object_id(&key)));
+        }
+    }
+    Ok((descriptors, evidence))
 }
 
 /// A correction retires the object it replaced; a retirement or approval revocation retires the object itself, and so does an erase of its text; an insert without a replaced object and an event append retire nothing.
