@@ -1,6 +1,6 @@
 //! The case files of the release against the scripted provider: every case passes, the `stale` cases, the cautions
-//! file and the hide file alone go unserved on a provider that lists `memory` alone, a provider that breaks a rule
-//! fails the file that holds it, and the files reach every outcome word, gap and
+//! file, the hide file and the files of the host's own records alone go unserved on a provider that lists `memory`
+//! alone, a provider that breaks a rule fails the file that holds it, and the files reach every outcome word, gap and
 //! refusal that a case can build. Direct tests through the provider interface show what a case file cannot send
 //! or state. A case file cannot send a request with an empty request id, a query that is a record's key or the handle
 //! of a binding that was closed, and it runs on one store. It cannot state the capability list, the served versions, a
@@ -15,10 +15,11 @@ use portable_conformance::{
     Statement, Step, StoreState, Stored, fixtures_dir, load_cases, run, run_dir,
 };
 use portable_contract::{
-    BindAnswer, BindBody, BindRequest, Capability, Coverage, DEADLINE_MS, FindAnswer, FindBody,
-    FindRequest, FindResult, Freshness, Gap, LIMIT, Label, MAX_LINEAGE_BYTES,
-    MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES, MemoryContent, Operation, Provenance, ReadAnswer,
-    ReadBody, ReadOutcome, ReadRequest, Refusal, Scope, SourceReport, decode_request, query_terms,
+    BindAnswer, BindBody, BindRequest, Candidate, Capability, Coverage, DEADLINE_MS, FindAnswer,
+    FindBody, FindRequest, FindResult, Freshness, Gap, HOST_RECORDS_SOURCE, LIMIT, Label,
+    MAX_LINEAGE_BYTES, MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES, MemoryContent, Operation,
+    Provenance, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal, Scope, SourceReport,
+    decode_request, query_terms,
 };
 use serde_json::Map;
 
@@ -53,8 +54,7 @@ fn every_case_file_passes_on_the_scripted_provider_and_none_goes_unserved() {
 }
 
 #[test]
-fn on_a_provider_that_lists_memory_alone_the_stale_cases_the_cautions_file_and_the_hide_file_alone_go_unserved()
- {
+fn on_a_provider_that_lists_memory_alone_the_cases_that_need_another_source_alone_go_unserved() {
     let expects_stale = |case: &Case| {
         (case.steps.iter()).any(|step| match step {
             Step::Find(find) => (find.expect.sources.iter().flatten()).any(|report| {
@@ -81,15 +81,31 @@ fn on_a_provider_that_lists_memory_alone_the_stale_cases_the_cautions_file_and_t
         .collect();
     assert!(!stale.is_empty(), "a case expects stale");
     assert_eq!(tagged, stale, "the cases that name the derived source");
-    // The cases that state a caution or hide a memory are the cautions file and the hide file.
+    // The cases that name the host's records are the three files of them.
+    let hosted: HashSet<String> = (fixtures().into_iter())
+        .filter(|case| case.capability == Some(host_records_find()))
+        .map(|case| case.name)
+        .collect();
+    assert_eq!(hosted, HashSet::from(HOST_RECORDS_FILES.map(named_in)));
+    // The cases that state a caution or hide a memory are the cautions file, the hide file and one of those three, which
+    // lacks the capability it names first.
     let marked: HashSet<String> = (fixtures().into_iter())
         .filter(marks)
         .map(|case| case.name)
         .collect();
-    let named = HashSet::from([named_in("label-cautioned.json"), named_in("hide.json")]);
+    let named = HashSet::from(
+        [
+            "label-cautioned.json",
+            "hide.json",
+            "host-records-beside-hidden.json",
+        ]
+        .map(named_in),
+    );
     assert_eq!(marked, named);
     let lacking = |name: &String| {
-        (stale.contains(name).then(derived_find)).or(marked.contains(name).then(cautioned_find))
+        (stale.contains(name).then(derived_find))
+            .or(hosted.contains(name).then(host_records_find))
+            .or(marked.contains(name).then(cautioned_find))
     };
     let report = release_run(&mut ScriptedProvider::memory_only());
     for case in &report.cases {
@@ -115,6 +131,20 @@ fn on_a_provider_that_lists_memory_alone_the_stale_cases_the_cautions_file_and_t
         .collect();
     assert_eq!(report.not_served, unserved);
     assert!(report.listed_but_not_served.is_empty() && report.passed);
+}
+
+/// The case files of the host's own records.
+const HOST_RECORDS_FILES: [&str; 3] = [
+    "host-records-withheld.json",
+    "host-records-beside-memory.json",
+    "host-records-beside-hidden.json",
+];
+
+fn host_records_find() -> Needed {
+    Needed {
+        source: HOST_RECORDS_SOURCE.into(),
+        operation: Operation::Find,
+    }
 }
 
 /// The name of the case in this file of the release.
@@ -562,6 +592,10 @@ fn a_narrow_bind_lists_every_capability_and_a_refusal_lists_the_served_versions(
                     capability("memory", vec![Operation::Find, Operation::Read]),
                     capability("derived", vec![Operation::Find]),
                     capability("cautioned", vec![Operation::Find]),
+                    Capability {
+                        candidates: true,
+                        ..capability("host_records", vec![Operation::Find])
+                    },
                 ]
             );
         }
@@ -1241,7 +1275,7 @@ enum Matching {
     MarksAreTerms,
 }
 
-/// A word the wrapper adds to each rationale under `Rule::Matches`, so that a Find of it returns every record the
+/// A word the wrapper adds to each rationale and each candidate under `Rule::Matches`, so that a Find of it returns every record the
 /// Find may, latest write first, which the wrapper then matches itself; a Read takes it out again.
 const EVERY: &str = "everyrecordholdsthisword";
 
@@ -1582,6 +1616,23 @@ impl Provider for Broken {
             sent.request.limit = asked.max(LIMIT.1);
         }
         let query = sent.request.query.clone();
+        // Each candidate as a memory of its text, by its key, which the wrapper matches as it matches one.
+        let hosts: HashMap<String, Memory> = (sent.request.candidates.iter().flatten())
+            .map(|entry| {
+                let content = MemoryContent {
+                    category: String::new(),
+                    summary: entry.matched_text(),
+                    rationale: String::new(),
+                };
+                let (writer, lineage) = (String::new(), String::new());
+                let memory = Memory {
+                    content,
+                    writer,
+                    lineage,
+                };
+                (entry.key.clone(), memory)
+            })
+            .collect();
         if let Rule::Matches(matching) = self.rule
             && decode_request(&sent.line()).is_ok()
         {
@@ -1591,6 +1642,9 @@ impl Provider for Broken {
                 EVERY
             };
             sent.request.query = every.into();
+            for entry in sent.request.candidates.iter_mut().flatten() {
+                entry.fields.push(EVERY.into());
+            }
         }
         let mut answer = self.inner.find(gateway, &sent)?;
         if let FindBody::Found { results, sources } = &mut answer.body {
@@ -1599,7 +1653,10 @@ impl Provider for Broken {
                     results.len() < LIMIT.1 as usize,
                     "the Find may have cut a record"
                 );
-                let record = |r: &FindResult| &self.held[&(r.key.clone(), r.revision)];
+                let record = |r: &FindResult| match r.source.as_str() {
+                    HOST_RECORDS_SOURCE => &hosts[&r.key],
+                    _ => &self.held[&(r.key.clone(), r.revision)],
+                };
                 let records: Vec<_> = results.iter().map(|r| (&r.key, record(r))).collect();
                 let matched = matching.matched(&query, &records);
                 let mut ranked: Vec<_> = matched.into_iter().zip(results.drain(..)).collect();
@@ -2291,4 +2348,175 @@ fn a_query_that_is_a_record_s_key_finds_no_record_whose_text_lacks_it() {
     assert_eq!(found(&mut opened()), [0, 1]);
     let by_key = Broken::new(Rule::Matches(Matching::FindsKey));
     assert_eq!(found(&mut reopened(by_key)), [1, 1]);
+}
+
+/// A Find of `sources` on gateway `g` that carries these candidates, each given by its source, its key and its one
+/// field, at revision 7.
+fn find_carrying(
+    provider: &mut ScriptedProvider,
+    handle: &str,
+    sources: &[&str],
+    query: &str,
+    limit: u32,
+    candidates: &[(&str, &str, &str)],
+) -> FindBody {
+    let candidate = |&(source, key, field): &(&str, &str, &str)| Candidate {
+        source: source.into(),
+        key: key.into(),
+        revision: 7,
+        fields: vec![field.into()],
+    };
+    let request = FindRequest {
+        request_id: "find".into(),
+        handle: handle.into(),
+        query: query.into(),
+        sources: sources.iter().map(|&source| source.into()).collect(),
+        limit,
+        deadline_ms: 1000,
+        candidates: Some(candidates.iter().map(candidate).collect()),
+    };
+    let answer = provider.find("g", &sent(request));
+    answer.expect("the call completes").body
+}
+
+fn reports(of: &[(&str, Coverage)]) -> Vec<SourceReport> {
+    (of.iter())
+        .map(|&(source, coverage)| SourceReport {
+            source: source.into(),
+            coverage,
+        })
+        .collect()
+}
+
+const COMPLETE: Coverage = Coverage::Complete {
+    freshness: Freshness::Current,
+};
+
+/// More distinct terms first, then the memory, then the lower key, whatever order the request gives them, and one cut
+/// over both. Rejects a provider that ranks the two apart, that sets a candidate ahead of a memory of as many terms or
+/// that keeps the request's order.
+#[test]
+fn candidates_and_memories_make_one_list_with_one_cut() {
+    let mut provider = opened();
+    let memory = put(&mut provider, "a", "kilo");
+    let handle = handle_on(&mut provider, &["memory", HOST_RECORDS_SOURCE]);
+    let hosted = HOST_RECORDS_SOURCE;
+    let carried = [
+        (hosted, "b", "kilo"),
+        (hosted, "none", "mike"),
+        (hosted, "a", "kilo"),
+        (hosted, "z", "lima kilo"),
+    ];
+    let memory = ("memory", memory.key.as_str(), memory.revision);
+    let ranked = [(hosted, "z", 7), memory, (hosted, "a", 7), (hosted, "b", 7)];
+    for sources in [["memory", hosted], [hosted, "memory"]] {
+        for limit in [1, 2, 3, 5] {
+            let body = find_carrying(
+                &mut provider,
+                &handle,
+                &sources,
+                "kilo lima",
+                limit,
+                &carried,
+            );
+            let FindBody::Found {
+                results,
+                sources: reported,
+            } = body
+            else {
+                panic!("{body:?}");
+            };
+            let found: Vec<_> = (results.iter())
+                .map(|r| (r.source.as_str(), r.key.as_str(), r.revision))
+                .collect();
+            assert_eq!(found, ranked[..ranked.len().min(limit as usize)], "{limit}");
+            assert_eq!(reported, reports(&sources.map(|name| (name, COMPLETE))));
+        }
+    }
+}
+
+/// The ranges step weighs candidates against the capabilities alone, ahead of the handle: with a handle no Bind gave, a
+/// Find it refuses is malformed and one it passes is denied. Rejects a provider that weighs one entry alone, that takes
+/// an empty list on any source, or that asks the binding first.
+#[test]
+fn candidates_pass_the_ranges_step_only_where_each_source_named_takes_them() {
+    let hosted = HOST_RECORDS_SOURCE;
+    let (of_host, of_memory) = ((hosted, "k", "kilo"), ("memory", "k", "kilo"));
+    let mut provider = opened();
+    let refused = FindBody::Refused {
+        refusal: Refusal::MalformedRequest,
+    };
+    for (sources, carried, passes) in [
+        (&[hosted][..], &[][..], true),
+        (&[hosted, "memory"], &[], true),
+        (&[hosted, "memory"], &[of_host], true),
+        (&["memory"], &[], false),
+        (&["memory"], &[of_memory], false),
+        (&["elsewhere"], &[], false),
+        (&[hosted, "memory"], &[of_host, of_memory], false),
+        (&[hosted, "memory"], &[of_memory, of_host], false),
+    ] {
+        let denied = sources.iter().map(|&source| (source, Coverage::Denied));
+        let denied = FindBody::Found {
+            results: Vec::new(),
+            sources: reports(&denied.collect::<Vec<_>>()),
+        };
+        let body = find_carrying(&mut provider, "no-binding", sources, "kilo", 5, carried);
+        let expected = if passes { &denied } else { &refused };
+        assert_eq!(body, *expected, "{sources:?} {carried:?}");
+    }
+    let mut narrow = reopened(ScriptedProvider::memory_only());
+    let body = find_carrying(&mut narrow, "no-binding", &[hosted], "kilo", 5, &[of_host]);
+    assert_eq!(body, refused);
+}
+
+/// Behind the loss of the store a Find that also searches a source of the store answers nothing, the candidates among
+/// it, and `unavailable` for each source it searched. One of the candidates alone, and one whose query holds no term,
+/// reads no store and sees no loss. Rejects a provider that leaves the candidates' results beside a lost store, and one
+/// that probes the store for them.
+#[test]
+fn a_lost_store_takes_the_candidates_with_it_only_where_the_find_reads_it() {
+    let hosted = HOST_RECORDS_SOURCE;
+    let mut provider = opened();
+    put(&mut provider, "a", "kilo");
+    let handle = handle_on(&mut provider, &["memory", hosted]);
+    provider
+        .set_store(&StoreState::Unavailable)
+        .expect("the store goes down");
+    let carried = [(hosted, "k", "kilo")];
+    let mut found = |sources: &[&str], query: &str| {
+        find_carrying(&mut provider, &handle, sources, query, 5, &carried)
+    };
+    let nothing = |of: &[(&str, Coverage)]| FindBody::Found {
+        results: Vec::new(),
+        sources: reports(of),
+    };
+    let lost = Coverage::Unavailable;
+    assert_eq!(
+        found(&[hosted, "memory", "elsewhere"], "kilo"),
+        nothing(&[
+            (hosted, lost),
+            ("memory", lost),
+            ("elsewhere", Coverage::Denied)
+        ])
+    );
+    assert_eq!(
+        found(&["memory", hosted], ""),
+        nothing(&[("memory", COMPLETE), (hosted, COMPLETE)])
+    );
+    let alone = FindBody::Found {
+        results: vec![FindResult {
+            source: hosted.into(),
+            key: "k".into(),
+            revision: 7,
+            label: None,
+        }],
+        sources: reports(&[(hosted, COMPLETE)]),
+    };
+    assert_eq!(found(&[hosted], "kilo"), alone);
+    // A binding that leaves the source out answers `denied` for it, whatever the Find carries.
+    let mut provider = opened();
+    let handle = handle_on(&mut provider, &["memory"]);
+    let body = find_carrying(&mut provider, &handle, &[hosted], "kilo", 5, &carried);
+    assert_eq!(body, nothing(&[(hosted, Coverage::Denied)]));
 }

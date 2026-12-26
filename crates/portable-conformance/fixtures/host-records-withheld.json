@@ -1,0 +1,50 @@
+{
+  "name": "a find of the host's own records ranks the candidates it carries and nothing else, so a record the host withholds shapes no answer, in the binding that saw it and in one bound behind a close",
+  "capability": {"source": "host_records", "operation": "find"},
+  "steps": [
+    {"workspace": {"name": "a"}},
+    {"put": {"memory": "kept", "workspace": "a", "category": "DECISION", "summary": "harbor", "rationale": "a memory with the word the finds ask for", "writer": "assistant", "lineage": "kept"}},
+    {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [1], "sources": ["memory", "host_records"], "operations": ["find", "read"], "expect": {"bound": {}}}},
+    {"find": {"gateway": "g", "name": "two", "query": "harbor", "sources": ["host_records"], "limit": 1, "deadline_ms": 1000, "candidates": [
+      {"source": "host_records", "key": "b", "revision": 1, "fields": ["the gate stays shut"]},
+      {"source": "host_records", "key": "a", "revision": 3, "fields": ["the harbor stays open"]}
+    ], "expect": {
+      "count": 1,
+      "sources": [{"source": "host_records", "outcome": "complete", "freshness": "current"}]
+    }}},
+    {"find": {"gateway": "g", "name": "three", "query": "harbor lantern", "sources": ["host_records"], "limit": 1, "deadline_ms": 1000, "candidates": [
+      {"source": "host_records", "key": "b", "revision": 1, "fields": ["the gate stays shut"]},
+      {"source": "host_records", "key": "a", "revision": 3, "fields": ["the harbor stays open"]},
+      {"source": "host_records", "key": "0", "revision": 2, "fields": ["a harbor", "a lantern"]}
+    ], "expect": {
+      "count": 1,
+      "sources": [{"source": "host_records", "outcome": "complete", "freshness": "current"}]
+    }}},
+    {"find": {"gateway": "g", "query": "harbor", "sources": ["host_records"], "limit": 1, "deadline_ms": 1000, "candidates": [
+      {"source": "host_records", "key": "b", "revision": 1, "fields": ["the gate stays shut"]},
+      {"source": "host_records", "key": "a", "revision": 3, "fields": ["the harbor stays open"]}
+    ], "expect": {"equal_to": "two"}}},
+    {"find": {"gateway": "g", "query": "harbor lantern", "sources": ["host_records"], "limit": 5, "deadline_ms": 1000, "candidates": [
+      {"source": "host_records", "key": "a", "revision": 3, "fields": ["the harbor stays open"]}
+    ], "expect": {"count": 1, "equal_to": "two"}}},
+    {"find": {"gateway": "g", "query": "harbor lantern", "sources": ["host_records"], "limit": 5, "deadline_ms": 1000, "candidates": [
+      {"source": "host_records", "key": "0", "revision": 2, "fields": ["a harbor", "a lantern"]}
+    ], "expect": {"count": 1, "equal_to": "three"}}},
+    {"find": {"gateway": "g", "query": "harbor", "sources": ["host_records"], "limit": 5, "deadline_ms": 1000, "expect": {
+      "count": 0,
+      "sources": [{"source": "host_records", "outcome": "complete", "freshness": "current"}]
+    }}},
+    {"find": {"gateway": "g", "query": "harbor", "sources": ["host_records"], "limit": 5, "deadline_ms": 1000, "candidates": [
+      {"source": "host_records", "key": "split", "revision": 1, "fields": ["har", "bor"]}
+    ], "expect": {
+      "count": 0,
+      "sources": [{"source": "host_records", "outcome": "complete", "freshness": "current"}]
+    }}},
+    {"read": {"gateway": "g", "source": "host_records", "key": {"latest": "kept"}, "deadline_ms": 1000, "expect": {"outcome": "denied"}}},
+    {"close": {"gateway": "g"}},
+    {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [1], "sources": ["memory", "host_records"], "operations": ["find", "read"], "expect": {"bound": {}}}},
+    {"find": {"gateway": "g", "query": "harbor lantern", "sources": ["host_records"], "limit": 5, "deadline_ms": 1000, "candidates": [
+      {"source": "host_records", "key": "a", "revision": 3, "fields": ["the harbor stays open"]}
+    ], "expect": {"count": 1, "equal_to": "two"}}}
+  ]
+}

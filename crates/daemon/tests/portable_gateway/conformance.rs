@@ -1,7 +1,7 @@
 //! The conformance case files through the gateway library, in process, over the fixture daemon: a provider of
 //! the conformance crate's interface whose Bind, Find and Read are the library's own, which seeds through the
 //! library's seeding function and opens a fresh daemon for each case. Its Bind lists what the library lists, so
-//! the `stale` cases, the cautions file and the hide file alone go unserved. The lane of draws (`draws.rs`) and the
+//! the `stale` cases, the cautions file and the two files that hide a memory alone go unserved. The lane of draws (`draws.rs`) and the
 //! race (`race.rs`) drive the same provider: they state a caution, end the daemon and start another on its state,
 //! call from a second set of gateways beside the writes, and end a call's budget at a reading of the gateways' clock.
 
@@ -614,8 +614,9 @@ impl Provider for Library {
 }
 
 /// CF1: every case file of the conformance crate runs through the library. Every case passes but the `stale`
-/// cases, which need the derived source the library does not list, and the cautions file and the hide file, which
-/// need Find on the cautioned source it does not list; they are reported as not served, and the run passes.
+/// cases, which need the derived source the library does not list, and the cautions file and the two files that hide a
+/// memory, which need Find on the cautioned source it does not list; they are reported as not served, and the run
+/// passes.
 #[test]
 fn every_case_file_runs_through_the_library() {
     let stale = Needed {
@@ -652,7 +653,7 @@ fn every_case_file_runs_through_the_library() {
         unserved, stale_names,
         "the stale cases need the derived source"
     );
-    let marked = named(&["label-cautioned", "hide"]);
+    let marked = named(&["label-cautioned", "hide", "host-records-beside-hidden"]);
     let lacking = |name: &String| {
         (unserved.contains(name).then(|| stale.clone()))
             .or_else(|| marked.contains(name).then(|| cautioned.clone()))

@@ -4,8 +4,8 @@
 //! twelve planted defects and for a change of each member of an answer. Each defect is a wrapper that changes one
 //! request or one answer of the scripted provider and breaks one record of the parent specification's catalog.
 //!
-//! The scripted provider is built without its derived source, as the lane drives it against a real build, so that
-//! both providers list the same capabilities.
+//! The scripted provider is built to list `memory` alone, as the lane drives it against a real build, and the runner
+//! compares what a Bind lists for `memory`.
 
 use std::collections::{HashMap, HashSet};
 

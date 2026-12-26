@@ -2,9 +2,10 @@
 //! Find and Read by the contract's rules, with no daemon and no harness.
 //!
 //! It serves every case of the release, the `stale` cases among them: beside the workspace's memory it lists
-//! [`DERIVED_SOURCE`], a copy of that memory served from derived state, which a case puts behind its records, and
-//! [`CAUTIONED_SOURCE`], through which it serves a caution and a hide. It labels each memory with its stated caution,
-//! else `inferred`, as a build of release 1 labels a memory written through the daemon's commit.
+//! [`DERIVED_SOURCE`], a copy of that memory served from derived state, which a case puts behind its records,
+//! [`CAUTIONED_SOURCE`], through which it serves a caution and a hide, and [`HOST_RECORDS_SOURCE`], the candidates a
+//! Find carries. It labels each memory with its stated caution, else `inferred`, as a build of release 1 labels a
+//! memory written through the daemon's commit.
 //! It differs from a real build where the contract is silent: its keys have another shape, its revisions
 //! start above 1 and skip numbers, it ranks by every term of a query, where the gateway may leave stop words out
 //! beside another term, and it answers `scan_bound` whenever a visible row lies past its scan bound,
@@ -18,11 +19,12 @@ use std::collections::{HashMap, HashSet};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use portable_contract::{
-    BindAnswer, BindBody, BindRequest, BindingScope, Capability, Coverage, FindAnswer, FindBody,
-    FindRequest, FindResult, Freshness, Gap, Label, MAX_LINEAGE_BYTES, MAX_REVISION,
-    MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES, Malformed, Operation, Provenance, RankEntry,
-    ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal, SERVED_VERSIONS, Scope, SourceReport,
-    choose_version, decode_request, expired, query_terms, rank,
+    BindAnswer, BindBody, BindRequest, BindingScope, Candidate, Capability, Coverage, FindAnswer,
+    FindBody, FindRequest, FindResult, Freshness, Gap, HOST_RECORDS_SOURCE, Label,
+    MAX_LINEAGE_BYTES, MAX_REVISION, MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES, Malformed,
+    Operation, Provenance, RankEntry, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal,
+    SERVED_VERSIONS, Scope, SourceReport, choose_version, decode_request, expired, query_terms,
+    rank,
 };
 
 use crate::case::{CAUTIONED_SOURCE, MEMORY_SOURCE};
@@ -104,8 +106,8 @@ struct Store {
 }
 
 impl ScriptedProvider {
-    /// A provider that lists Find and Read on `memory`, Find on [`DERIVED_SOURCE`] and Find on [`CAUTIONED_SOURCE`],
-    /// which serves the binding's memory as `memory` does.
+    /// A provider that lists Find and Read on `memory`, Find on [`DERIVED_SOURCE`], Find on [`CAUTIONED_SOURCE`],
+    /// which serves the binding's memory as `memory` does, and Find with candidates on [`HOST_RECORDS_SOURCE`].
     #[must_use]
     pub fn new() -> Self {
         let find_on = |source: &str| Capability {
@@ -117,11 +119,16 @@ impl ScriptedProvider {
             memory_capability(),
             find_on(DERIVED_SOURCE),
             find_on(CAUTIONED_SOURCE),
+            Capability {
+                candidates: true,
+                ..find_on(HOST_RECORDS_SOURCE)
+            },
         ])
     }
 
-    /// A provider whose Bind answer lists `memory` alone, as a real build of release 1 does; the `stale` cases and
-    /// the cases that state a caution or hide a memory are not served on it, and it serves neither statement.
+    /// A provider whose Bind answer lists `memory` alone, as a real build of release 1 does; the `stale` cases, the
+    /// cases of the host's own records and the cases that state a caution or hide a memory are not served on it, and it
+    /// serves neither statement.
     #[must_use]
     pub fn memory_only() -> Self {
         Self::listing(vec![memory_capability()])
@@ -138,6 +145,12 @@ impl ScriptedProvider {
         self.capabilities.iter().any(|capability| {
             capability.source == source && capability.operations.contains(&operation)
         })
+    }
+
+    /// Whether the source takes the candidates a Find carries.
+    fn takes(&self, source: &str) -> bool {
+        (self.capabilities.iter())
+            .any(|capability| capability.candidates && capability.source == source)
     }
 
     /// The binding the gateway holds, when the request names its handle.
@@ -496,24 +509,43 @@ impl Provider for ScriptedProvider {
             return refused(request_id);
         }
         let request = &sent.request;
-        // No source of this provider takes candidates, so the ranges step refuses them before the handle.
-        if request.candidates.is_some() {
+        // The ranges step refuses candidates the capabilities do not take before the handle.
+        if let Some(entries) = &request.candidates
+            && !(request.sources.iter().any(|source| self.takes(source))
+                && entries.iter().all(|entry| self.takes(&entry.source)))
+        {
             return refused(Some(request.request_id.clone()));
         }
         let binding = self.binding(gateway, &request.handle);
         let mut scanned = Vec::new();
+        let mut candidates: Vec<&Candidate> = Vec::new();
         let mut sources = Vec::new();
         for source in &request.sources {
-            let coverage = match binding {
-                Some(binding) if self.serves(binding, source, Operation::Find) => {
+            let serving = binding.filter(|it| self.serves(it, source, Operation::Find));
+            let coverage = match serving {
+                None => Coverage::Denied,
+                Some(_) if self.takes(source) => {
+                    candidates.extend(request.candidates.iter().flatten());
+                    let freshness = Freshness::Current;
+                    Coverage::Complete { freshness }
+                }
+                Some(binding) => {
                     let (coverage, rows) = self.scan(binding, source, &request.query);
                     scanned.extend(rows.into_iter().map(|row| (source.as_str(), row)));
                     coverage
                 }
-                _ => Coverage::Denied,
             };
             let source = source.clone();
             sources.push(SourceReport { source, coverage });
+        }
+        // A Find that saw the store lost answers nothing of any source it searched, the candidates among them.
+        if (sources.iter()).any(|report| report.coverage == Coverage::Unavailable) {
+            candidates.clear();
+            for report in &mut sources {
+                if report.coverage != Coverage::Denied {
+                    report.coverage = Coverage::Unavailable;
+                }
+            }
         }
         // The expiry rule runs ahead of the ranking, so an expired memory never takes a place at the cut.
         scanned.retain(|(_, row)| {
@@ -527,18 +559,31 @@ impl Provider for ScriptedProvider {
                     row.memory.content.summary, row.memory.content.rationale
                 )
             })
+            .chain(candidates.iter().map(|entry| entry.matched_text()))
             .collect();
-        let entries: Vec<RankEntry<'_>> = (scanned.iter().zip(&texts))
-            .map(|((_, row), text)| RankEntry {
+        // A write is numbered from 1, so a memory stands ahead of a candidate that holds as many terms.
+        let entries: Vec<RankEntry<'_>> = (scanned.iter())
+            .map(|(_, row)| (row.written, &row.key))
+            .chain(candidates.iter().map(|entry| (0, &entry.key)))
+            .zip(&texts)
+            .map(|((recency, id), text)| RankEntry {
                 text,
-                recency: row.written,
-                id: row.key.as_bytes(),
+                recency,
+                id: id.as_bytes(),
             })
             .collect();
         let results = rank(&request.query, request.limit as usize, &entries)
             .into_iter()
             .map(|position| {
-                let (source, row) = scanned[position];
+                let Some(&(source, row)) = scanned.get(position) else {
+                    let entry = candidates[position - scanned.len()];
+                    return FindResult {
+                        source: entry.source.clone(),
+                        key: entry.key.clone(),
+                        revision: entry.revision,
+                        label: None,
+                    };
+                };
                 let record = (self.store.rows.iter()).find(|record| record.key == row.key);
                 FindResult {
                     source: source.to_owned(),

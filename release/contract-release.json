@@ -41,6 +41,27 @@
       }
     },
     {
+      "case": "a hidden memory takes no place among the host's own records, however many of the words it holds",
+      "capability": {
+        "source": "host_records",
+        "operation": "find"
+      }
+    },
+    {
+      "case": "a find of memory and of the host's own records makes one ranked list with one limit, and a stronger memory of another workspace takes no place in it",
+      "capability": {
+        "source": "host_records",
+        "operation": "find"
+      }
+    },
+    {
+      "case": "a find of the host's own records ranks the candidates it carries and nothing else, so a record the host withholds shapes no answer, in the binding that saw it and in one bound behind a close",
+      "capability": {
+        "source": "host_records",
+        "operation": "find"
+      }
+    },
+    {
       "case": "a memory under a stated caution is found and read with its word until a correction makes it a fresh record",
       "capability": {
         "source": "cautioned",
