@@ -2655,8 +2655,8 @@ const _: () = assert!(
         == TRANSFORM_SERVE_CACHE_COMBINED_BUDGET_BYTES
 );
 
-/// Connections the daemon opens through `storage::open_sqlite`: the memory store
-/// (`crates/memory-store/src/lib.rs`) and the search projection
+/// Connections the daemon opens through the storage crate: the memory store by
+/// `open_sqlite_by_header` (`crates/memory-store/src/lib.rs`) and the search projection by `open_sqlite`
 /// (`crates/daemon/src/search_projection.rs`). `tests/search_projection.rs` counts the
 /// call sites against this constant.
 pub const STORAGE_CONNECTIONS: u64 = 2;
@@ -21804,7 +21804,7 @@ mod tests {
     }
 
     /// A process that holds the store's lease can be replacing its file. The daemon waits on the lease while bytes that
-    /// are no database stand there, and opens the store that stands there once the lease is free.
+    /// are no database stand there, and opens the store once they are gone and the lease is free.
     #[tokio::test]
     async fn a_store_open_waits_on_a_lease_whose_holder_left_no_database_in_the_file() {
         let dir = tempfile::tempdir().unwrap();

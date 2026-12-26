@@ -218,7 +218,7 @@ struct Started {
 
 /// Seeds a host with one memory through a clean daemon, stops it, and starts it again under `strace`, which
 /// watches the reads of `file` under the data root and, where `fail` says so, fails the first one in each thread
-/// with `EIO`. `strace` ends once a read has failed, or, where none is to fail, once the daemon runs and its kernel
+/// with `EIO`. `strace` ends once the daemon runs and a read has failed, or, where none is to fail, once the kernel
 /// store has left `store_starting`; a Find is then tried until it answers `complete` or [`RECOVERY`] has passed.
 fn started(file: &str, fail: bool) -> Started {
     let mut host = Host::new();
@@ -255,8 +255,12 @@ fn started(file: &str, fail: bool) -> Started {
         lines.matches("(INJECTED)").count()
     };
     let deadline = Instant::now() + Duration::from_secs(60);
-    while fail && failures() == 0 {
-        assert!(Instant::now() < deadline, "no read of {file} failed");
+    // The end of `strace` also ends the `start` it runs, so the daemon runs first; the failed read is held up meanwhile.
+    while fail && (host.run(&["status"])["state"] != "running" || failures() == 0) {
+        assert!(
+            Instant::now() < deadline,
+            "no daemon runs, or no read of {file} failed"
+        );
         std::thread::sleep(Duration::from_millis(20));
     }
     if fail {
@@ -306,7 +310,7 @@ const KERNEL_FILE: &str = "eidnara/context/kernel/kernel.sqlite";
 const CACHE_FILE: &str = "eidnara/context/store.db";
 
 /// Holds a start that met one failed read of `file` to a Find that answers once the fault is gone, and the log's lines
-/// of the opens to two: `attempt`, and `opened` with the seconds since the first attempt began, which hold each failed
+/// of the opens to two: `attempt`, and `opened` with the seconds since the first attempt began, which hold the failed
 /// read's [`HELD_UP`] and the first pause of a quarter of a second. So no line has the words `store open failed`, and
 /// none tells of a held lease.
 fn serves_behind_a_failed_read(file: &str, attempt: &str, opened: &str) {
@@ -327,7 +331,7 @@ fn serves_behind_a_failed_read(file: &str, attempt: &str, opened: &str) {
         .and_then(|rest| rest.strip_prefix(" after ")?.strip_suffix('s'))
         .unwrap_or_else(|| panic!("the line of the store that opened: {last}"));
     let seconds: f64 = seconds.parse().expect("the seconds");
-    assert!(seconds >= started.failed as f64 + 0.25, "{last}");
+    assert!(seconds >= 1.25, "{last}");
 }
 
 /// The control: the same start with the reads watched and none failed serves the memory, and its log has no line of an

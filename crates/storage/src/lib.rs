@@ -2069,8 +2069,9 @@ mod sqlite_backend {
     /// Opens as [`open_sqlite`] does, and refuses a nonempty file that does not begin with SQLite's header as
     /// [`StoreError::Baseline`] ahead of the engine. The engine would answer it as [`StoreError::Backend`], as it does
     /// any failed call, or would take a file of one byte for an empty one and fill it; the `S` that SQLite itself leaves
-    /// alone in a new file on some file systems of macOS is refused with the others. A file of any length with a `-wal`
-    /// or a `-journal` beside it is left to the engine, which can restore the first page from either.
+    /// alone in a new file on some file systems of macOS is refused with the others. A file with a `-wal` or a
+    /// `-journal` beside it is left to the engine, which can restore the first page of a file that has pages from either;
+    /// one of a single byte has none, and the engine fills it there too.
     pub fn open_sqlite_by_header(
         descriptor: &StorageDescriptor,
         baseline: &str,

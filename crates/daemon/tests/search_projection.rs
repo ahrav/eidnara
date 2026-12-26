@@ -329,7 +329,9 @@ fn retrieval_depends_on_no_product_crate_but_the_kernel() {
     assert!(!dependencies.contains(&"daemon"));
     // The daemon owns the connection; the retrieval crate opens nothing.
     let lib = std::fs::read_to_string(root.join("crates/retrieval/src/lib.rs")).unwrap();
-    assert!(!lib.contains("open_sqlite(") && !lib.contains("Connection::open"));
+    for opener in ["open_sqlite(", "open_sqlite_by_header(", "Connection::open"] {
+        assert!(!lib.contains(opener), "{opener}");
+    }
 }
 
 /// A minimal reader for the two manifest shapes the test needs.

@@ -591,7 +591,8 @@ fn a_file_that_is_no_database_is_refused_ahead_of_the_engine() {
 }
 
 /// A holder of the store's lease can be replacing its file, so what stands there meanwhile is not judged: the open
-/// answers the held lease, which the daemon waits out, and opens what stands there once the lease is free.
+/// answers the held lease, which the daemon waits out, and opens the store once those bytes are gone and the lease is
+/// free.
 #[test]
 fn a_held_lease_is_answered_ahead_of_a_file_that_is_no_database() {
     let dir = tempfile::tempdir().unwrap();
@@ -630,8 +631,8 @@ fn a_relative_path_is_refused_ahead_of_the_look_at_its_file() {
     );
 }
 
-/// A store's file that cannot be read says nothing of what it holds: the look at its header leaves the answer to the
-/// open, and the store opens once the file can be read.
+/// A store's file that cannot be read says nothing of what it holds: the open answers the system's error, and the store
+/// opens once the file can be read.
 #[cfg(unix)]
 #[test]
 fn a_store_whose_header_cannot_be_read_is_not_refused_as_no_database() {
@@ -656,7 +657,7 @@ fn a_store_whose_header_cannot_be_read_is_not_refused_as_no_database() {
     MemoryStore::open(&descriptor).expect("the store opens once its file can be read");
 }
 
-/// The look at the header waits on no FIFO at the store's path, so the open's own refusal of it is the answer.
+/// The open waits on no FIFO at the store's path, and refuses it ahead of the look at the header.
 #[cfg(unix)]
 #[test]
 fn a_fifo_at_the_stores_path_is_refused_without_waiting_on_it() {
