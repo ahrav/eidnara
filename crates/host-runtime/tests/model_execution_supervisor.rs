@@ -2980,13 +2980,17 @@ fn the_sweep_of_an_aborted_initialization_ends_before_the_locks_are_released() {
         .to_string();
     assert!(failure.contains("initialize deadline expired"), "{failure}");
     let watched = std::time::Instant::now();
-    while watched.elapsed() < Duration::from_secs(1) {
+    loop {
+        let watch_ended = watched.elapsed() >= Duration::from_secs(1);
         assert!(orphan.exists(), "the held sweep has yet to run");
         assert_eq!(
             locks_free(data_root.path()),
             (false, false),
             "the instance lock and the lifetime lock are free while the sweep is still to run"
         );
+        if watch_ended {
+            break;
+        }
         runtime.block_on(async { tokio::time::sleep(tick).await });
     }
     release.send(()).expect("the thread still waits");
