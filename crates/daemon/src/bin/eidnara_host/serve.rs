@@ -1749,9 +1749,9 @@ fn local_embeddings_component(generation: &ValidatedGeneration) -> LocalEmbeddin
 #[path = "payload_local_embeddings.rs"]
 mod payload_local_embeddings;
 
-/// Every Linux generation runs the embedding lane, so a validated generation that lacks the ORT
-/// library or the bundle manifest is a broken payload: `degraded`, which status and doctor
-/// surface. `unsupported` is reserved for platforms the host does not ship. The generation
+/// A generation whose manifest lists neither the ORT library nor the bundle manifest ships no embedding model and
+/// reports `unsupported`, as a platform without one does. One that lists a single one of the two is a broken payload:
+/// `degraded`, which status and doctor surface. The generation
 /// manifest carries `bundle_manifest.sha256` forward because it authenticates the bundle;
 /// otherwise, a replaced bundle can remain self-consistent while serving different embeddings.
 #[cfg(not(target_os = "macos"))]
@@ -2084,11 +2084,11 @@ mod tests {
         );
     }
 
-    /// A Linux generation without ORT or without the bundle manifest is degraded, never
-    /// `unsupported`, so a packaging regression surfaces in status and doctor.
+    /// A Linux generation with neither ORT nor the bundle manifest is a launcher alone, `unsupported`; one of the two
+    /// alone is degraded, so a packaging regression surfaces in status and doctor.
     #[cfg(not(target_os = "macos"))]
     #[tokio::test]
-    async fn local_embeddings_manifest_reports_any_incomplete_payload_as_degraded() {
+    async fn local_embeddings_manifest_tells_a_launcher_alone_from_an_incomplete_payload() {
         use host_runtime::generation::ManifestFile;
         use host_runtime::local_embeddings::LocalEmbeddingsStatus;
         use host_runtime::{CompositeComponent, SecondaryComponent};
@@ -2099,10 +2099,22 @@ mod tests {
             sha256: "ab".repeat(32),
         };
         let root = Path::new("/generation");
-        for files in [
-            vec![file("payload/other")],
-            vec![file("payload/ort/libonnxruntime.so")],
-            vec![file("payload/model/gte-modernbert-base-f32/manifest.json")],
+        for (files, disabled, state) in [
+            (
+                vec![file("payload/other")],
+                "local_embeddings_unsupported",
+                "unsupported",
+            ),
+            (
+                vec![file("payload/ort/libonnxruntime.so")],
+                "no bundle configured",
+                "degraded",
+            ),
+            (
+                vec![file("payload/model/gte-modernbert-base-f32/manifest.json")],
+                "no bundle configured",
+                "degraded",
+            ),
         ] {
             let component = local_embeddings_from_manifest(&files, root);
             SecondaryComponent::initialize(&component)
@@ -2110,12 +2122,12 @@ mod tests {
                 .expect("disabled lane initializes");
             assert!(matches!(
                 component.status(),
-                LocalEmbeddingsStatus::Disabled { reason } if reason == "no bundle configured"
+                LocalEmbeddingsStatus::Disabled { reason } if reason == disabled
             ));
             let health = CompositeComponent::health(&component).await;
             assert_eq!(
                 health.metrics.expect("metrics")["local_embeddings_state"],
-                "degraded"
+                state
             );
         }
         let complete = local_embeddings_from_manifest(

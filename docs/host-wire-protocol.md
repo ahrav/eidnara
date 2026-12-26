@@ -578,6 +578,8 @@ reported as `degraded` behind the first need. The check of the generation's
 files is another one and comes ahead of every state here: a start uses no staged
 file that differs from its manifest entry, whether the lane is needed or not.
 
+`unsupported` says that the host ships no local embeddings: none for its platform, or none in this generation, whose manifest lists neither the model bundle's manifest nor the ONNX Runtime library. On a platform that has them, a generation whose manifest lists only one of the two is damaged and is reported as `degraded` from the start, ahead of any need.
+
 Each `host.status` answer takes one of its connection's terminal credits (at most 63 a connection; Section 11 of `docs/payload-pool-protocol.md` states the rule), as an
 admitted request's terminal does, and holds it until the answer's transport block
 returns; an answer that fits one terminal slice (25,426 bytes with its header) is
