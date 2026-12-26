@@ -5750,8 +5750,9 @@ fn apply_once(
 
     // A pass that defers leaves the rebuild that turning memory off owes to the first pass that does not.
     // Until then each answer gets an m0 composed without memory from every stored summary, and of the stored
-    // m1 the notes: its summaries stand in that m0, and the rest is the user's profile. The stored pair is
-    // put back once the answer is built, and no document read for the answer goes to source capture.
+    // m1 the notes: its summaries and their corrections stand in that m0, and the rest is the user's profile.
+    // The stored pair is put back once the answer is built, and no document read for the answer goes to
+    // source capture.
     let mut held = Vec::new();
     if memory_disable_due(&loaded.meta, ctx)
         && !req.is_subagent
@@ -5777,8 +5778,8 @@ fn apply_once(
             held.push((unit.key.clone(), payload));
         }
     }
-    // From here to the end of the answer the units hold what the commit will store: the hygiene walk
-    // measures what is served, and the next pass finds the same text.
+    // From here to the end of the answer the units hold what the commit will store, or the pair of this
+    // answer alone: the hygiene walk measures what is served, and the next pass finds the same text.
     let composed = swap_in_stored_payloads(&mut core);
     let hygiene_tag_rows =
         tag_rows_for_hygiene(&projection, &tag_rows, &tag_overlay, !tagging_active);
@@ -23021,7 +23022,7 @@ pub(crate) mod tests {
     /// `request` as the lineage owner sends it after a fake-compaction switch, the only request
     /// a window with no surviving anchor arms `pending_rewrite` for (spec D10); the prior
     /// conversation holds nothing, so the descent adopts nothing.
-    fn switched(mut request: TransformRequest) -> TransformRequest {
+    pub(crate) fn switched(mut request: TransformRequest) -> TransformRequest {
         request.lineage_switched = true;
         request.descent_edge_id = 1;
         request.prior_conversation_key = "prior".to_string();

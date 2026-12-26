@@ -7,7 +7,8 @@
 use memory_store::MemoryStore;
 
 use super::tests::{
-    canonical_read, comp, item, pctx, req, served_bytes as served, store, system_item, with_usage,
+    canonical_read, comp, item, pctx, req, served_bytes as served, store, switched, system_item,
+    with_usage,
 };
 use super::*;
 
@@ -809,17 +810,15 @@ fn a_raw_window_served_with_memory_off_names_no_composition() {
         let mut s = Session::folded(profile);
         s.turn_memory_off();
         // A lineage switch whose window holds no summary's end is served as it came.
-        let mut switched = req("epoch", s.cfg, vec![item("foreign", 90, "live prompt")]);
-        switched.serializer_profile = profile.to_string();
-        switched.lineage_switched = true;
-        switched.descent_edge_id = 1;
-        switched.prior_conversation_key = "prior".to_string();
-        switched.prior_epoch = 1;
-        switched.new_epoch = 2;
-        switched.constituents = vec![("prior".to_string(), "epoch".to_string(), 2)];
+        let mut request = req("epoch", s.cfg, vec![item("foreign", 90, "live prompt")]);
+        request.serializer_profile = profile.to_string();
+        let request = switched(request);
         for pass in 1..=2 {
-            let answer = transform(&s.store, &switched, &s.ctx).unwrap();
-            assert_eq!(answer.action, "PASSTHROUGH", "{profile} pass {pass}");
+            let answer = transform(&s.store, &request, &s.ctx).unwrap();
+            // The first pass arms the pending rewrite and the second finds it armed.
+            let expected = ("PASSTHROUGH", Some("pending_rewrite"), None);
+            assert_eq!(outcome(&answer), expected, "{profile} pass {pass}");
+            assert_eq!(answer.committed, pass == 1, "{profile} pass {pass}");
             assert_eq!(answer.project_memory, None, "{profile} pass {pass}");
         }
         assert!(s.meta().project_memory.is_some(), "{profile}");
@@ -847,5 +846,58 @@ fn a_pass_with_memory_off_that_defers_on_a_revert_serves_no_memory() {
         assert!(!rebuilt.reconcile_pending, "{profile}");
         let bytes = served(&rebuilt);
         assert!(!MEMORIES.iter().any(|memory| bytes.contains(memory)));
+    }
+}
+
+#[test]
+fn a_deferred_answer_with_memory_off_is_masked_and_the_stored_pair_keeps_its_summary() {
+    let password = ["password=", "hunter-two"].concat();
+    for profile in NATIVE {
+        let mut s = Session::folded(profile);
+        s.rewrite_meta(|meta| meta.descent_completed = true);
+        s.turn_memory_off();
+        // Summaries that take the composed m0 past what the store takes and one scan reads.
+        let filler = "plain filler line\n".repeat(11_000);
+        let ids = ["system", "u2", "u3", "u4", "u5", "u6", "u7"];
+        let long = [4, 5, 6].map(|seq: usize| {
+            let end = seq as i64;
+            comp(
+                end,
+                end,
+                end,
+                ids[seq - 1],
+                &format!("Painted wall {seq}.\n{filler}"),
+            )
+        });
+        s.store.append_history_segments("epoch", &long).unwrap();
+        s.ctx.history_budget_tokens = 10_000_000.0;
+        // A build with an older scanner stored a password in the note of m1 and in the system message
+        // that m0 covers.
+        for edit in [
+            format!("cache_state SET core_state = replace(core_state, 'Call Ada', '{password}')"),
+            format!("covered_system_messages SET content = replace(content, 'Obey', '{password}')"),
+        ] {
+            s.store
+                .execute_tag_sql_for_test(&format!("UPDATE {edit}"))
+                .unwrap();
+        }
+        assert!(s.stored_units()[1].contains(&password), "{profile}");
+
+        let answer = s.pass_over(&ids, 1_000, false);
+        assert!(answer.reconcile_pending, "{profile}");
+        let bytes = served(&answer);
+        assert!(bytes.len() > memory_store::MAX_DURABLE_TEXT_BYTES);
+        assert!(!bytes.contains("hunter-two"), "{profile}");
+        let masked = "password=<REDACTED:password>";
+        assert_eq!(bytes.matches(masked).count(), 2, "{profile}");
+        for text in SUMMARIES.iter().chain(&["about <new-notes>."]) {
+            assert_eq!(bytes.matches(text).count(), 1, "{profile} {text}");
+        }
+        // The commit masks the stored note and keeps the rest of the pair.
+        let stored = s.stored_units();
+        assert!(stored[0].contains(FIRST.2), "{profile}");
+        for text in [SUMMARIES[2], NEWER_PROFILE, masked] {
+            assert!(stored[1].contains(text), "{profile} {text}");
+        }
     }
 }
