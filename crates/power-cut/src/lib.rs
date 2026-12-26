@@ -1059,21 +1059,23 @@ fn answer_behind(
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(300);
     let ended = loop {
         match child.try_wait() {
-            Ok(Some(_)) => break true,
+            Ok(Some(status)) => break Some(status.success()),
             Ok(None) if std::time::Instant::now() < deadline => {
                 std::thread::sleep(std::time::Duration::from_millis(5));
             }
             _ => {
                 let _ = child.kill();
                 let _ = child.wait();
-                break false;
+                break None;
             }
         }
     };
-    let answer = match std::fs::read_to_string(&verdict) {
-        Ok(answer) => answer.replace(state.to_str().expect("a path of text"), "<state>"),
-        Err(_) if ended => "DIED: the check ended with no answer".to_owned(),
-        Err(_) => "HUNG: the check did not end in 300 s".to_owned(),
+    let said = std::fs::read_to_string(&verdict).unwrap_or_default();
+    let said = said.replace(state.to_str().expect("a path of text"), "<state>");
+    let answer = match ended {
+        Some(true) if !said.is_empty() => said,
+        Some(_) => format!("DIED: the check failed, or gave no answer\n{said}"),
+        None => format!("HUNG: the check did not end in 300 s\n{said}"),
     };
     let _ = std::fs::remove_dir_all(&state);
     let _ = std::fs::remove_file(&acks);

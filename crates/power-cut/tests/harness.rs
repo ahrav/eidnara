@@ -175,6 +175,13 @@ fn a_record_whose_answers_are_not_the_ones_given_fails() {
 }
 
 #[test]
+fn a_check_that_ends_badly_behind_its_answer_is_a_fault() {
+    let run_role = "a_store_that_writes_through_two_descriptors";
+    let said = failure(run_role, "a_check_that_ends_badly_behind_its_answer", 1);
+    assert!(said.expect("a failure").contains("DIED"));
+}
+
+#[test]
 fn a_directory_that_stands_at_a_scratch_name_is_left_whole() {
     let run = std::process::Command::new(std::env::current_exe().expect("this binary"))
         .args(["--ignored", "--exact", "a_run_whose_scratch_name_is_taken"])
