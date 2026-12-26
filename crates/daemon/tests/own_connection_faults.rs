@@ -2172,6 +2172,8 @@ async fn a_classify_task_on_a_connection_that_stands_still_is_answered_at_its_bu
 async fn stops_of_the_daemon_under_runs_one_behind_the_other() {
     let tasks = env_count("H139_STOP_TASKS", 150);
     let stop = Duration::from_millis(env_count("H139_SHORT_STOP_MS", 3_000) as u64);
+    // Each task's budget, `H139_STOP_BUDGET_MS` (20,000) milliseconds.
+    let budget_ms = env_count("H139_STOP_BUDGET_MS", 20_000) as u64;
     let root = tempfile::tempdir().expect("fixture state root");
     let fixture = Arc::new(FixtureProcess::start_folding_at(root.path().to_path_buf()));
     let client = Arc::new(fixture.client().await);
@@ -2245,7 +2247,7 @@ async fn stops_of_the_daemon_under_runs_one_behind_the_other() {
             generation,
             command,
             &["test/first"],
-            20_000,
+            budget_ms,
         )
         .await;
         let took = began.elapsed();
@@ -2276,12 +2278,13 @@ async fn stops_of_the_daemon_under_runs_one_behind_the_other() {
         );
     }
     println!(
-        "STOPS {stops} stops of {stop:?} under {tasks} tasks: {reached} reached their model, {} did not; attempts by terminal {:?}",
+        "STOPS {stops} stops of {stop:?} under {tasks} tasks: {reached} reached their model, {} did not; attempts by terminal {:?}; backend {}",
         others.len(),
         store_rows(
             root.path(),
             "SELECT terminal_kind, COUNT(*) FROM memory_classifier_attempts GROUP BY terminal_kind"
-        )
+        ),
+        counters_line(&fixture, 98_900)
     );
     drop(client);
     if let Some(fixture) = Arc::into_inner(fixture) {
