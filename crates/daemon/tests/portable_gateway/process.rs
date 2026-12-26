@@ -712,6 +712,87 @@ async fn read_through(daemon: &Daemon, bind: &Value, key: &str, revision: u64) -
     answer
 }
 
+/// The kilobytes of huge pages in the anonymous memory of the process `pid`, as the kernel reports them.
+#[cfg(target_os = "linux")]
+fn anon_huge_pages(pid: u32) -> u64 {
+    let rollup =
+        std::fs::read_to_string(format!("/proc/{pid}/smaps_rollup")).expect("the process's memory");
+    let row = rollup
+        .lines()
+        .find(|line| line.starts_with("AnonHugePages:"))
+        .expect("the row of huge pages");
+    let kilobytes = row.split_whitespace().nth(1).expect("a figure");
+    kilobytes.parse().expect("kilobytes")
+}
+
+/// A started gateway holds no huge page behind its first answered line. A gateway whose environment tells the
+/// allocator to take huge pages is the control: where it holds none either, this host gives a gateway no huge page
+/// and the test says that it showed nothing.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_started_gateway_holds_no_huge_page() {
+    let root = tempfile::tempdir().expect("a data root");
+    let unreachable = json!({"request_id": "b-1", "refusal": "daemon_unreachable"});
+    let mut advised = gateway_command(root.path(), &[]);
+    advised.env("MIMALLOC_ALLOW_THP", "1");
+    let mut advised = Process::spawn(advised);
+    assert_eq!(advised.exchange(&bind("b-1", "ws-pages")), unreachable);
+    let control = anon_huge_pages(advised.pid());
+    let mut process = Process::start(root.path(), &[]);
+    assert_eq!(process.exchange(&bind("b-1", "ws-pages")), unreachable);
+    assert_eq!(
+        anon_huge_pages(process.pid()),
+        0,
+        "a started gateway holds huge pages"
+    );
+    if control == 0 {
+        let unexercised = "this host gives a gateway no huge page, so this run shows nothing";
+        assert!(std::env::var_os("CI").is_none(), "{unexercised}");
+        eprintln!("{unexercised}");
+    }
+}
+
+/// A gateway that cannot run itself again serves as it started: it answers, and a write to its closed output fails and
+/// ends it with the status 3, not with `SIGPIPE`. The binary's file is gone once the gateway runs, as behind an update
+/// that removed it.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_gateway_whose_binary_is_gone_serves_as_it_started() {
+    use std::io::{BufRead as _, BufReader};
+    use std::os::fd::AsRawFd as _;
+
+    let root = tempfile::tempdir().expect("a data root");
+    let beside = Path::new(BIN).parent().expect("the binary's directory");
+    let links = tempfile::tempdir_in(beside).expect("a directory beside the binary");
+    let link = links.path().join("eidnara-host");
+    std::fs::hard_link(BIN, &link).expect("a second name of the binary");
+    let binary = std::fs::File::open(&link).expect("the binary opens");
+    std::fs::remove_file(&link).expect("the second name is removed");
+    let mut child = Command::new(format!("/proc/self/fd/{}", binary.as_raw_fd()))
+        .arg("gateway")
+        .env_clear()
+        .env("XDG_DATA_HOME", root.path())
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .expect("eidnara-host gateway starts");
+    let mut input = child.stdin.take().expect("standard input");
+    let mut output = BufReader::new(child.stdout.take().expect("standard output"));
+    writeln!(input, "{}", bind("b-1", "ws-gone")).expect("the first line");
+    let mut answer = String::new();
+    output.read_line(&mut answer).expect("an answer line");
+    assert!(answer.contains("daemon_unreachable"), "{answer}");
+    let environment = std::fs::read_to_string(format!("/proc/{}/environ", child.id()));
+    let environment = environment.expect("the process's environment");
+    assert!(!environment.contains("MIMALLOC"), "the gateway ran again");
+    drop(output);
+    writeln!(input, "{}", bind("b-2", "ws-gone")).expect("the second line");
+    drop(input);
+    let status = child.wait().expect("the process exits");
+    assert_eq!(status.code(), Some(3), "{status}");
+}
+
 /// The usage text names the subcommand, and an argument `gateway` does not know, a seeding statement with a null
 /// `directory` among them, exits with the usage status 2, naming no part of the argument.
 #[test]

@@ -25,6 +25,7 @@ mod spawn;
 use std::collections::BTreeSet;
 use std::io::{Read, Write};
 use std::os::unix::fs::OpenOptionsExt;
+use std::os::unix::process::CommandExt as _;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
@@ -542,6 +543,29 @@ fn search_lifecycle(operation: &SearchOperation) -> i32 {
             1
         }
     }
+}
+
+/// Executes the serving gateway's binary again with mimalloc's huge-page advice off: the advice is given ahead of
+/// `main`, and with it the gateway's few small allocations fault whole huge pages. The process id, the standard streams
+/// and the arguments stay. It returns where the variable is already set, by this function or by the host, and where the
+/// second run cannot start; the process then serves as it started. The variable turns huge pages off for the whole
+/// process and for each program it starts, so no command that starts a daemon may run under it.
+fn rerun_on_small_pages() {
+    const ALLOW_HUGE_PAGES: &str = "MIMALLOC_ALLOW_THP";
+    if !cfg!(target_os = "linux") || std::env::var_os(ALLOW_HUGE_PAGES).is_some() {
+        return;
+    }
+    let Ok(binary) = std::env::current_exe() else {
+        return;
+    };
+    let mut args = std::env::args_os();
+    let mut again = std::process::Command::new(binary);
+    if let Some(name) = args.next() {
+        again.arg0(name);
+    }
+    let _ = again.args(args).env(ALLOW_HUGE_PAGES, "0").exec();
+    // `exec` puts `SIGPIPE` back to its default, so a write to a closed output would end the process unanswered.
+    spawn::ignore_sigpipe();
 }
 
 /// Serves the portable contract on standard input and output through the gateway library: status 0 at the end of
@@ -2807,7 +2831,10 @@ fn real_main() -> i32 {
             install_search_admission(&manifest, &campaign)
         }
         Command::Search(operation) => search_lifecycle(&operation),
-        Command::Gateway(GatewayMode::Serve { scan_bound }) => gateway_serve(scan_bound),
+        Command::Gateway(GatewayMode::Serve { scan_bound }) => {
+            rerun_on_small_pages();
+            gateway_serve(scan_bound)
+        }
         Command::Gateway(GatewayMode::Seed(statement)) => gateway_seed(&statement),
         Command::BuildProfile => {
             println!(
