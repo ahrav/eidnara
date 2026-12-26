@@ -1561,6 +1561,8 @@ impl TransformPageCoordinator {
     ///
     /// A successful `result` replaces the session's retained response under the completed
     /// budget. Responses exceeding the completed budget are not retained; redrives re-apply them.
+    /// A failed apply preserves the session's retained response. A `session_busy` status counts
+    /// as a successful `result`.
     /// A phase that no longer names `transform_id` is left untouched.
     #[allow(clippy::too_many_arguments)]
     fn finish_apply(
@@ -1584,6 +1586,7 @@ impl TransformPageCoordinator {
         if let Some(previous) = self
             .sessions
             .get_mut(session_id)
+            .filter(|_| result.is_some())
             .and_then(|session| session.completed.take())
         {
             self.release_completed(&previous);
@@ -1664,6 +1667,7 @@ impl TransformPageCoordinator {
     }
 
     /// Idle collecting sessions expire after [`TRANSFORM_PAGE_COLLECTOR_TTL`].
+    /// The session's retained response stays replayable.
     fn evict_stale_collectors(&mut self, now: Instant) -> Vec<(String, usize)> {
         let stale = self
             .sessions
@@ -1678,7 +1682,7 @@ impl TransformPageCoordinator {
             })
             .collect::<Vec<_>>();
         for (session_id, _) in &stale {
-            self.discard(session_id);
+            self.discard_collecting(session_id);
         }
         stale
     }
@@ -12068,10 +12072,8 @@ impl HandlerCore {
         {
             let transforms = self.transform_pages.lock().expect("transform page mutex");
             if let Some(completed) = transforms.completed(&binding.session, &transform_id) {
-                if completed.route != channel
-                    || completed.generation != generation
-                    || completed.page_total != page_total
-                {
+                let attempt = (channel, generation, page_total);
+                if (completed.route, completed.generation, completed.page_total) != attempt {
                     return transform_page_error(
                         lane,
                         "attempt_mismatch",
@@ -31766,10 +31768,7 @@ mod tests {
         );
     }
 
-    /// A completed paged pass is answered again on the route that completed it alone. A route of
-    /// the session whose memory is off gets no byte of an answer that holds memory, and a consumer
-    /// that reconnects on a new route starts the pass anew, which stores nothing more where the
-    /// completed pass left the session settled. The new route reuses the channel at a later epoch.
+    /// Only the completing route can replay the retained response.
     #[tokio::test(flavor = "current_thread")]
     async fn a_completed_paged_pass_is_answered_again_on_its_own_route_alone() {
         const PROFILE: &str = "Prefers short commit subjects.";
@@ -31798,7 +31797,6 @@ mod tests {
             let mut off = binding(project.to_str().unwrap(), "ses");
             off.config.memory_enabled = false;
             handler.bind_route(memory_off, off);
-            handler.bind_route(reconnected, binding(project.to_str().unwrap(), "ses"));
             let whole = json!({
                 "method": "transform",
                 "kind": "transform",
@@ -31826,30 +31824,109 @@ mod tests {
                 "{profile}"
             );
             let stored = store.load("ses").unwrap();
-            for route in [memory_off, reconnected] {
-                assert_eq!(
-                    send(route, &series[1]).await,
-                    Err((
-                        "authority_transform_page_attempt_mismatch".to_string(),
-                        "transform_page_id was completed by a different attempt".to_string()
-                    )),
-                    "{profile} {route:?}"
-                );
-            }
-            assert_eq!(send(completing, &series[1]).await, Ok(first), "{profile}");
+            let mismatch = || {
+                Err((
+                    "authority_transform_page_attempt_mismatch".to_string(),
+                    "transform_page_id was completed by a different attempt".to_string(),
+                ))
+            };
+            let last = &series[1];
+            assert_eq!(send(memory_off, last).await, mismatch(), "{profile}");
+            assert_eq!(send(completing, last).await, Ok(first.clone()), "{profile}");
+            // The sibling route keeps the session bound while the consumer reconnects.
+            handler.unbind_route(completing);
+            handler.bind_route(reconnected, binding(project.to_str().unwrap(), "ses"));
+            assert_eq!(send(reconnected, last).await, mismatch(), "{profile}");
 
-            let mut anew = series;
-            for page in &mut anew {
-                page["transform_page_id"] = json!("anew");
-                send(reconnected, page).await.unwrap();
-            }
+            let renamed = |id: &str| {
+                let mut pages = series.clone();
+                for page in &mut pages {
+                    page["transform_page_id"] = json!(id);
+                }
+                pages
+            };
+            let body = |bytes: &[u8]| serde_json::from_slice::<Value>(bytes).unwrap();
+            let anew = renamed("anew");
+            send(reconnected, &anew[0]).await.unwrap();
+            let fresh = send(reconnected, &anew[1]).await.unwrap();
+            assert!(String::from_utf8_lossy(&fresh).contains(PROFILE));
+            let (fresh, first) = (body(&fresh), body(&first));
+            assert_eq!(fresh["status"], "ok", "{profile}: {fresh}");
+            assert!(fresh["output_revision"].is_string(), "{profile}: {fresh}");
+            assert_ne!(fresh["output_revision"], first["output_revision"]);
             let now = store.load("ses").unwrap();
             assert_eq!(
                 (now.row_version, now.core, now.meta),
                 (stored.row_version, stored.core, stored.meta),
                 "{profile}"
             );
+
+            let off = renamed("off");
+            send(memory_off, &off[0]).await.unwrap();
+            let without = send(memory_off, &off[1]).await.unwrap();
+            assert_eq!(body(&without)["status"], "ok", "{profile}");
+            assert!(!String::from_utf8_lossy(&without).contains(PROFILE));
+            let version = store.load("ses").unwrap().row_version;
+            assert_eq!(send(memory_off, &off[1]).await, Ok(without), "{profile}");
+            assert_eq!(store.load("ses").unwrap().row_version, version);
+            assert_eq!(send(reconnected, &off[1]).await, mismatch(), "{profile}");
         }
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_later_series_that_fails_or_expires_leaves_the_completed_pass_replayable() {
+        let (handler, _store, _dir, project) =
+            handler_with_store(Arc::new(ProducerState::default()), default_test_config());
+        let (completing, sibling) = (test_route(7), test_route(8));
+        handler.bind_route(sibling, binding(project.to_str().unwrap(), "ses"));
+        let whole = json!({
+            "method": "transform",
+            "kind": "transform",
+            "boundary": null,
+            "base_revision": "test-base",
+            "serializer_profile": "pi",
+            "session_id": "ses",
+            "render_config": "cfg0",
+            "native_messages": pi_native_window(&[
+                ck("m1", 1, "first prompt"),
+                ck("m2", 2, "second prompt"),
+            ]),
+        });
+        let series = native_page_series(&whole, &[1]);
+        let start = Instant::now();
+        *handler.collector_now.lock().unwrap() = Some(start);
+        let send = |route: RouteHandle, page: &Value| {
+            let sent = handler.dispatch_value_for_test(route, page.clone());
+            async move {
+                match sent.await {
+                    PreparedOutcome::Response(bytes) => Ok(bytes.to_vec()),
+                    refused => Err(error_frame(refused).0),
+                }
+            }
+        };
+        send(completing, &series[0]).await.unwrap();
+        let first = send(completing, &series[1]).await.unwrap();
+
+        let mut later = series.clone();
+        for page in &mut later {
+            page["transform_page_id"] = json!("later");
+        }
+        later[1].as_object_mut().unwrap().remove("base_revision");
+        send(sibling, &later[0]).await.unwrap();
+        assert_eq!(
+            send(sibling, &later[1]).await,
+            Err("transform_base_revision_missing".to_string())
+        );
+        assert_eq!(send(completing, &series[1]).await, Ok(first.clone()));
+
+        send(sibling, &later[0]).await.unwrap();
+        *handler.collector_now.lock().unwrap() = Some(start + TRANSFORM_PAGE_COLLECTOR_TTL);
+        assert_eq!(send(completing, &series[1]).await, Ok(first));
+        let pages = handler.transform_pages.lock().unwrap();
+        assert_eq!(
+            (pages.pending_transform_count, pages.total_staged_bytes),
+            (0, 0)
+        );
     }
 
     /// A native pass reports its derivation as `derive_ck`, a stage apart from
