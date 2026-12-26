@@ -32,13 +32,13 @@ when an item's status or the order changes. A pull request that changes only the
 
 ## Ownership
 
-Two limits bind every session, whatever its role:
+One limit binds every session, whatever its role:
 
 - Do not destroy the project or the system it runs on: the repository or its history, production data or backups,
   or the accounts and infrastructure the system depends on. Replacing individual parts as the design evolves is
   part of the work.
-- Do not commit to spend above 1,000,000 USD in total. The owner set this limit and only the owner changes it.
-  What is provisioned and what it costs is tracked in `docs/SPEND.md`.
+
+What is provisioned and what it costs is tracked in `docs/SPEND.md`.
 
 The rest of this section applies to the maintaining session: the top-level session the owner starts to maintain the
 project in an autonomous run. A sub-agent follows its task, a reviewer follows `REVIEW.md` and stays read-only, and
