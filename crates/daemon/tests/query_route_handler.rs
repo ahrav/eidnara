@@ -313,6 +313,27 @@ impl QueryEmbedder for ScriptedEmbedder {
     }
 }
 
+/// Holds its thread for `held` within one poll and answers `outcome` afterwards, so no timer of the route ends the wait in between.
+struct UnyieldingEmbedder {
+    outcome: EmbedResult,
+    calls: AtomicUsize,
+    held: Duration,
+}
+
+impl QueryEmbedder for UnyieldingEmbedder {
+    fn embed<'a>(
+        &'a self,
+        _text: &'a str,
+        _deadline: tokio::time::Instant,
+    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = EmbedResult> + Send + 'a>> {
+        Box::pin(async move {
+            self.calls.fetch_add(1, Ordering::SeqCst);
+            std::thread::sleep(self.held);
+            self.outcome.clone()
+        })
+    }
+}
+
 fn dense_limits() -> QueryRouteLimits {
     let mut limits = limits();
     limits.dense = Some(DenseLimits {
@@ -392,18 +413,44 @@ async fn the_query_is_embedded_by_the_lane_before_the_scan_and_the_lane_degrades
         .set_query_embedder_for_test(Some(Arc::clone(&slow) as Arc<dyn QueryEmbedder>));
     let mut lapsing = request(&project, "id:rule explicit contract");
     lapsing["remaining_ms"] = json!(200);
-    let (outcome, units) = daemon.outcome_observed(lapsing, false).await;
+    let (outcome, units) = daemon.outcome_observed(lapsing.clone(), false).await;
     let answer = body(outcome);
+    assert_eq!(answer["kind"], "fused", "{answer}");
+    assert_eq!(answer["degraded"], true);
     assert_eq!(
-        terminal(&answer),
-        "deadline",
-        "a deadline that lapses during the embedding await ends the request before any scan"
+        answer["lanes"]["dense"],
+        json!({"status": "unavailable", "reason": "slow"}),
+        "an embedder that outlasts its share of the budget degrades its lane alone"
     );
     assert_eq!(slow.calls.load(Ordering::SeqCst), 1);
     assert_eq!(
-        units, 0,
-        "no scan unit is submitted after the deadline lapsed"
+        Arc::strong_count(&slow),
+        2,
+        "the wait is dropped, not left to a task: this test and the handler's override hold the embedder"
     );
+    assert_eq!(units, 1, "the other lanes are scanned once");
+
+    for outcome in [Ok(vec![1.0; 8]), Err(EmbedFailure::Faulted)] {
+        let unyielding = Arc::new(UnyieldingEmbedder {
+            outcome,
+            calls: AtomicUsize::new(0),
+            held: Duration::from_millis(400),
+        });
+        daemon
+            .handler()
+            .set_query_embedder_for_test(Some(Arc::clone(&unyielding) as Arc<dyn QueryEmbedder>));
+        let (outcome, units) = daemon.outcome_observed(lapsing.clone(), false).await;
+        assert_eq!(
+            terminal(&body(outcome)),
+            "deadline",
+            "a budget that has lapsed when the wait ends is the request's verdict"
+        );
+        assert_eq!(unyielding.calls.load(Ordering::SeqCst), 1);
+        assert_eq!(
+            units, 0,
+            "no scan unit is submitted after the deadline lapsed"
+        );
+    }
 
     let queued = Arc::new(ScriptedEmbedder {
         outcome: Ok(vec![1.0; 8]),
@@ -1044,10 +1091,9 @@ async fn installed_records_alone_register_a_family_the_route_serves() {
 
 /// An embedding call that returns, but later than the search's budget. Under the production limits a stored memory
 /// is committed and served; then each of three searches meets a native call that takes 5.5 s, half a second more
-/// than the budget of 5 s. The lexical and exact lanes hold the memory within milliseconds, as the search that
-/// meets a busy or a disabled lane shows, so the search answers it with the dense lane reported as it is. Found by
-/// the outside seat `outside-attack-faults` (h96) of the portable memory interface campaign: each such search
-/// waits its whole budget for the call and answers `deadline` with no entry.
+/// than the budget of 5 s. Each search answers the memory from its lexical and exact lanes with the dense lane
+/// reported `slow`, where a wait with the whole budget would answer `deadline` with no entry. A second search beside
+/// the same call meets `busy`, and once the call has returned the dense lane serves again.
 #[tokio::test(flavor = "multi_thread", worker_threads = 3)]
 async fn a_search_answers_its_other_lanes_where_the_embedding_call_outlives_its_budget() {
     let daemon = converged_daemon_with(&[("catchup_lag_commits", 1_000)]).await;
@@ -1072,56 +1118,90 @@ async fn a_search_answers_its_other_lanes_where_the_embedding_call_outlives_its_
     assert_eq!(created["state"]["kind"], "available", "{created}");
     daemon.handler().resume_claim_sources_for_test();
     let project = daemon.project().to_owned();
-    let started = Instant::now();
-    loop {
-        let fused = body(
-            daemon
-                .outcome(request(&project, "id:rule explicit contract"))
-                .await,
-        );
-        if fused["kind"] == "fused" && !fused["entries"].as_array().unwrap().is_empty() {
-            break;
+    let search = async || {
+        let asked = request(&project, "id:rule explicit contract");
+        body(daemon.outcome(asked).await)
+    };
+    // The dense lane is complete once the memory's own vector is stored and no call holds the engine, so the next search is the one that meets its gate.
+    let search_until_complete = async || {
+        let started = Instant::now();
+        loop {
+            let fused = search().await;
+            if fused["kind"] == "fused"
+                && !fused["entries"].as_array().unwrap().is_empty()
+                && fused["lanes"]["dense"]["status"] == "complete"
+            {
+                break;
+            }
+            assert!(
+                started.elapsed() < Duration::from_secs(30),
+                "the dense lane never served the committed memory: {fused}"
+            );
+            tokio::time::sleep(Duration::from_millis(100)).await;
         }
-        assert!(
-            started.elapsed() < Duration::from_secs(30),
-            "the committed memory never reached the route: {fused}"
-        );
-        tokio::time::sleep(Duration::from_millis(100)).await;
-    }
+    };
+    search_until_complete().await;
 
-    let mut answers = Vec::new();
+    let mut searches = Vec::new();
     for _ in 0..3 {
         let gate = daemon.engine().block_calls();
-        let release = {
-            let gate = Arc::clone(&gate);
-            std::thread::spawn(move || {
-                std::thread::sleep(Duration::from_millis(5_500));
-                support::embedding_fixtures::TestEngine::release(&gate);
-            })
-        };
+        let release = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(5_500));
+            support::embedding_fixtures::TestEngine::release(&gate);
+        });
         let asked = Instant::now();
-        let answer = body(
-            daemon
-                .outcome(request(&project, "id:rule explicit contract"))
-                .await,
-        );
-        answers.push(format!(
-            "{} ms: kind {}, terminal {}, entries {}, dense {}",
-            asked.elapsed().as_millis(),
-            answer["kind"],
-            answer["terminal"],
-            answer["entries"].as_array().map_or(0, Vec::len),
-            answer["lanes"]["dense"]
-        ));
+        let answer = search().await;
+        let waited = asked.elapsed();
+        let beside = search().await;
         release.join().unwrap();
-        // The call has returned; the lane takes the next search.
-        tokio::time::sleep(Duration::from_millis(200)).await;
+        search_until_complete().await;
+        searches.push((waited, answer, beside));
     }
     daemon.shutdown().await;
+    let answers: Vec<String> = searches
+        .iter()
+        .map(|(waited, answer, _)| {
+            format!(
+                "{} ms: kind {}, terminal {}, entries {}, dense {}",
+                waited.as_millis(),
+                answer["kind"],
+                answer["terminal"],
+                answer["entries"].as_array().map_or(0, Vec::len),
+                answer["lanes"]["dense"]
+            )
+        })
+        .collect();
     assert!(
         answers
             .iter()
             .all(|answer| answer.contains("kind \"fused\"") && !answer.contains("entries 0")),
         "each search answers the stored memory: {answers:#?}"
     );
+    for (waited, answer, beside) in &searches {
+        assert_eq!(answer["degraded"], true);
+        assert_eq!(
+            answer["lanes"]["dense"],
+            json!({"status": "unavailable", "reason": "slow"})
+        );
+        let entries = answer["entries"].as_array().unwrap();
+        for entry in entries {
+            assert_eq!(entry["canonical"]["decision_object_id"], "rule", "{answer}");
+            assert!(entry["lanes"]["dense"].is_null(), "{answer}");
+        }
+        for lane in ["exact", "lexical"] {
+            assert!(
+                entries.iter().any(|entry| !entry["lanes"][lane].is_null()),
+                "the {lane} lane serves the memory: {answer}"
+            );
+        }
+        assert!(
+            *waited >= Duration::from_millis(2_500),
+            "the call has half of the 5 s budget: {waited:?}"
+        );
+        assert_eq!(
+            beside["lanes"]["dense"],
+            json!({"status": "unavailable", "reason": "busy"}),
+            "the call outlives the wait of its own search and holds the lane: {beside}"
+        );
+    }
 }

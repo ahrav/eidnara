@@ -2486,18 +2486,22 @@ impl HandlerCore {
                 drop(budget);
                 return terminal_response(terminal);
             }
-            // The embedding is awaited in place under the request's own budget; scan work is submitted only after it settles. Cancellation drops the wait, which leaves the inference queue; a native call already started stays owned by the lane's tracked worker.
+            // The embedding is awaited in place for at most half of what is left of the request's budget, which leaves the scan the other half; scan work is submitted only after the wait ends. The end of the share and cancellation each drop the wait, which leaves the inference queue; a native call already started stays owned by the lane's tracked worker.
             let deadline = tokio::time::Instant::from_std(shared.deadline());
-            let result = shared.race(embedder.embed(&query, deadline)).await;
+            let now = tokio::time::Instant::now();
+            let share_end = now + deadline.saturating_duration_since(now) / 2;
+            let wait = tokio::time::timeout_at(share_end, embedder.embed(&query, deadline));
+            let result = shared.race(wait).await;
             if shared.is_exhausted() {
                 let terminal = exhaustion(&shared);
                 drop(budget);
                 return terminal_response(terminal);
             }
             match result {
-                Some(Ok(vector)) => Embedded::Vector(vector),
-                Some(Err(EmbedFailure::Unavailable(reason))) => Embedded::Unavailable(reason),
-                Some(Err(EmbedFailure::Faulted)) | None => {
+                Some(Ok(Ok(vector))) => Embedded::Vector(vector),
+                Some(Ok(Err(EmbedFailure::Unavailable(reason)))) => Embedded::Unavailable(reason),
+                Some(Err(_)) => Embedded::Unavailable("slow"),
+                Some(Ok(Err(EmbedFailure::Faulted))) | None => {
                     drop(budget);
                     return unavailable_response("embedding_failed");
                 }
