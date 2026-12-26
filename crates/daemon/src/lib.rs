@@ -3104,8 +3104,8 @@ pub trait HistorySummarizerProducerFactory: Send + Sync {
 }
 
 struct RealHistorySummarizerProducerFactory {
-    connection_file: PathBuf,
     cancellation: CancellationToken,
+    own: history_summarizer_producer::OwnConnection,
 }
 
 #[async_trait]
@@ -3118,15 +3118,14 @@ impl HistorySummarizerProducerFactory for RealHistorySummarizerProducerFactory {
     ) -> Result<Box<dyn HistorySummarizerProducerDriver + Send>, HistorySummarizerProducerError>
     {
         Ok(Box::new(
-            HistorySummarizerProducer::connect(HistorySummarizerProducerConfig {
-                cancellation: Some(self.cancellation.clone()),
-                credential_fingerprints: credential_fingerprints.clone(),
-                ..HistorySummarizerProducerConfig::new(
-                    self.connection_file.clone(),
-                    project_root,
-                    harness,
-                )
-            })
+            HistorySummarizerProducer::connect_over(
+                HistorySummarizerProducerConfig {
+                    cancellation: Some(self.cancellation.clone()),
+                    credential_fingerprints: credential_fingerprints.clone(),
+                    ..HistorySummarizerProducerConfig::new(project_root, harness)
+                },
+                self.own.clone(),
+            )
             .await?,
         ))
     }
@@ -4045,8 +4044,8 @@ impl Handler {
         let cancel = CancellationToken::new();
         let producer_factory: Arc<dyn HistorySummarizerProducerFactory> = match connection_file {
             Some(path) => Arc::new(RealHistorySummarizerProducerFactory {
-                connection_file: path,
                 cancellation: cancel.clone(),
+                own: history_summarizer_producer::OwnConnection::new(path),
             }),
             None => Arc::new(MissingProducerFactory),
         };
@@ -5023,6 +5022,10 @@ impl HandlerCore {
         // Artifact uploads are keyed by route, not session, so the route's
         // upload goes whether or not a sibling route keeps the session bound.
         self.kernel.uploads().discard(channel);
+        self.native_capture
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .route_gone(channel);
         self.transform_route_channels
             .lock()
             .expect("transform route channels mutex")
@@ -6120,6 +6123,16 @@ impl HandlerCore {
             blocked("pending_rewrite");
             return PreparedHistorySummarizerAction::Complete(HistorySummarizerDiagnostics {
                 no_fire: Some("pending_rewrite".to_string()),
+                ..not_fired
+            });
+        }
+        // The next pass removes the folds of the messages that are gone. A run or an archive of this pass would stand
+        // behind those folds and count from their end, over messages that are in no fold then. The pass that removes
+        // them has cleared the mark by now, so it can begin the run itself.
+        if loaded.core.reconcile_pending {
+            blocked("reconcile_pending");
+            return PreparedHistorySummarizerAction::Complete(HistorySummarizerDiagnostics {
+                no_fire: Some("reconcile_pending".to_string()),
                 ..not_fired
             });
         }
@@ -8351,13 +8364,25 @@ impl HandlerCore {
         let (wrapup_context_limit, _, _) =
             usage_numbers(parsed.usage.as_ref(), parsed.geometry.as_ref());
         let wrapup_threshold = parsed.execute_threshold_or(wrapup_cfg.execute_threshold_percentage);
-        let plan = boundary::resolve_wrapup_boundary(
+        let mut plan = boundary::resolve_wrapup_boundary(
             &boundary_messages,
             initial_end,
             keep,
             wrapup_context_limit,
             wrapup_threshold,
         );
+        // The last request can stand behind the newest answer, which it kept no identity of: a
+        // summary that holds that answer is paid for and refused. It stays until the next request.
+        if let Some(ordinal) = transform::provisional_tail_ordinal(&parsed)
+            && ordinal >= plan.boundary.eligible_head.start
+        {
+            let end = &mut plan.boundary.eligible_head.end;
+            *end = ordinal.min(*end);
+            // A chunk that ends on a host summary message goes on past the end of the head, up to here.
+            let limit = &mut plan.boundary.protected_start_ordinal;
+            *limit = ordinal.min(*limit);
+            plan.target_protected_start_ordinal = ordinal.min(plan.target_protected_start_ordinal);
+        }
         let target = plan.target_protected_start_ordinal;
         match self.wrapup_snapshot_is_current(
             &store,
@@ -8379,7 +8404,8 @@ impl HandlerCore {
                 };
             }
         }
-        if plan.raw_messages_above_last_history_segment <= keep
+        let raw_messages = plan.raw_messages_above_last_history_segment;
+        if raw_messages <= keep
             || !wrapup_has_remaining_messages(&parsed.messages, initial_end, target)
         {
             return self.terminal_wrapup_response(
@@ -8391,10 +8417,15 @@ impl HandlerCore {
                 TerminalWrapupResponse {
                     disposition: "nothing_to_compact",
                     rounds: 0,
-                    summary: format!(
-                        "nothing to compact; {} raw messages already fit within the keep watermark of {keep}",
-                        plan.raw_messages_above_last_history_segment,
-                    ),
+                    summary: if raw_messages <= keep {
+                        format!(
+                            "nothing to compact; {raw_messages} raw messages already fit within the keep watermark of {keep}"
+                        )
+                    } else {
+                        format!(
+                            "nothing to compact yet; none of the {raw_messages} raw messages left can be summarized before your next message"
+                        )
+                    },
                     reason: None,
                     detail: None,
                     include_rounds_without_command: true,
@@ -8435,7 +8466,9 @@ impl HandlerCore {
                     };
                 }
             };
-            if current_state.meta.revert_epoch != ready.revert_epoch {
+            if current_state.meta.revert_epoch != ready.revert_epoch
+                || current_state.core.reconcile_pending
+            {
                 failure = Some((
                     RetryableWrapupReason::SnapshotStale,
                     "wrapup unavailable until a full session transform has been observed"
@@ -10935,9 +10968,10 @@ impl HandlerCore {
         // The ready snapshot keeps the CK input and scalar fields wrapup reads, never the native
         // payload; the ready LRU and active-lease budget charge what its `Arc` keeps alive. A
         // wrapup counts the messages that it keeps from the newest one, so a window that a suffix
-        // follows gives it none.
+        // follows gives it none. Neither does a pass that leaves summaries to be removed: a wrapup
+        // would count from their end, and the next pass would remove its own summary with them.
         let retained_size_started_at = Instant::now();
-        let ready = (!parsed.suffix_follows).then(|| {
+        let ready = (!parsed.suffix_follows && !response.reconcile_pending).then(|| {
             let snapshot = Arc::new(parsed.ready_snapshot());
             let retained_bytes = snapshot.snapshot_retained_bytes();
             (snapshot, retained_bytes)
@@ -14081,13 +14115,9 @@ impl HandlerCore {
                 let content = content.filter(|text| is_edit(text, Some(&current.content)));
                 let condition =
                     condition.filter(|text| is_edit(text, current.surface_condition.as_deref()));
-                // Only an update that introduces or CHANGES the condition needs a
-                // live evaluator, because that new condition must be compiled
-                // before it can ever surface. A content-only edit on an
-                // already-conditioned note resets the compiled artifact, which the
-                // evaluator recompiles once it is available again; refusing it here
-                // would make every conditioned note uneditable for as long as the
-                // evaluator is down.
+                // Only a new or changed condition needs a live evaluator. A
+                // content-only edit can wait for recompilation. The ready reason
+                // is no condition, so sending it as one is a change.
                 if condition.is_some() && !self.has_live_note_evaluator(project, now) {
                     return refuse_conditioned_note_without_evaluator(
                         &store,
@@ -18723,6 +18753,23 @@ fn format_tag_numbers(numbers: &[u64]) -> String {
         .join(", ")
 }
 
+/// Appends what a note waits for and, for a ready one, why it is ready. Each text is masked by itself, so that an
+/// update which sends the shown condition back is told from an edit.
+fn append_note_condition_lines(out: &mut String, note: &StoredNote, show_reason: bool) {
+    if let Some(condition) = &note.surface_condition {
+        out.push_str("\n  Condition: ");
+        out.push_str(&served_text::served(condition));
+    }
+    if show_reason {
+        let reason = note
+            .ready_reason
+            .as_deref()
+            .unwrap_or("Condition satisfied");
+        out.push_str("\n  Ready reason: ");
+        out.push_str(&served_text::served(reason));
+    }
+}
+
 fn render_notes(
     session_notes: Vec<StoredNote>,
     conditional_notes: Vec<StoredNote>,
@@ -18745,34 +18792,11 @@ fn render_notes(
             .anchor_ordinal
             .map(|ordinal| format!(" ↳ @msg {ordinal}"))
             .unwrap_or_default();
+        let mut line = format!("- **#{}**{}: {}{}", note.id, status_suffix, content, anchor);
         if note.type_name == "smart" {
-            let condition = if note.status == "ready" {
-                note.ready_reason
-                    .as_deref()
-                    .or(note.surface_condition.as_deref())
-                    .unwrap_or("Condition satisfied")
-            } else {
-                note.surface_condition
-                    .as_deref()
-                    .unwrap_or("No condition recorded")
-            };
-            let condition = served_text::served(condition);
-            format!(
-                "- **#{}**{}: {}{}\n  {}: {}",
-                note.id,
-                status_suffix,
-                content,
-                anchor,
-                if note.status == "ready" {
-                    "Condition met"
-                } else {
-                    "Condition"
-                },
-                condition
-            )
-        } else {
-            format!("- **#{}**{}: {}{}", note.id, status_suffix, content, anchor)
+            append_note_condition_lines(&mut line, note, note.status == "ready");
         }
+        line
     };
     let footer = |total: usize, shown: usize| {
         let remaining = total.saturating_sub(offset.saturating_add(shown));
@@ -27492,6 +27516,304 @@ mod tests {
         assert_eq!(state.starts.load(Ordering::SeqCst), 0);
     }
 
+    /// Claims a batch for `session` on `route`.
+    async fn capture_next(handler: &Handler, route: u16, session: &str) -> Value {
+        let request = json!({"method":"memory.capture.next","session_id":session});
+        tool_body(
+            handler
+                .handle_native_capture_next(test_route(route), &request)
+                .await,
+        )
+    }
+
+    /// Answers `work`, a batch of one source, with no memory.
+    async fn capture_submit(handler: &Handler, route: u16, session: &str, work: &Value) -> Value {
+        let output = json!({"version":1,"decisions":[{"message_id":"source_1","memories":[]}]});
+        let request = json!({"method":"memory.capture.submit","session_id":session,"lease":work["lease"],"model":work["model"],"output":output.to_string()});
+        tool_body(
+            handler
+                .handle_native_capture_submit(test_route(route), &request)
+                .await,
+        )
+    }
+
+    /// A later session in the same queue can claim a batch as soon as the prior route is gone and
+    /// the persisted retry deadline is due; the live lease and the retry deadline gate it separately.
+    #[tokio::test]
+    async fn a_lease_whose_route_is_gone_is_free_for_the_next_claim_of_its_queue() {
+        let state = Arc::new(ProducerState::default());
+        let (handler, store, _dir, project) =
+            handler_with_store_and_kernel(state, default_test_config()).await;
+        handler.bind_route(test_route(7), capture_binding(&project, "pi"));
+        handler.bind_route(
+            test_route(8),
+            SessionBinding {
+                session: "later".to_owned(),
+                ..capture_binding(&project, "pi")
+            },
+        );
+        let queued = capture_answer(&handler, 7, "ses").await;
+        assert_eq!(queued["state"], "accepted", "{queued}");
+        let left = capture_next(&handler, 7, "ses").await;
+        assert_eq!(left["state"], "work", "{left}");
+        // The issued batch's retry delay is over; the clock does not run here.
+        store
+            .execute_tag_sql_for_test("UPDATE memory_capture_jobs SET retry_at_ms=0")
+            .unwrap();
+        let held = capture_next(&handler, 8, "later").await;
+        assert_eq!(held["state"], "pending", "the first harness is there");
+
+        // Put the persisted deadline in the future without relying on how much wall time the test took.
+        store
+            .execute_tag_sql_for_test(&format!(
+                "UPDATE memory_capture_jobs SET retry_at_ms={}",
+                i64::MAX
+            ))
+            .unwrap();
+        handler.unbind_route(test_route(7));
+        let early = capture_next(&handler, 8, "later").await;
+        assert_eq!(
+            early["state"], "pending",
+            "route loss does not waive backoff"
+        );
+
+        store
+            .execute_tag_sql_for_test("UPDATE memory_capture_jobs SET retry_at_ms=0")
+            .unwrap();
+        let taken = capture_next(&handler, 8, "later").await;
+        assert_eq!(taken["state"], "work", "{taken}");
+        assert_ne!(taken["lease"], left["lease"]);
+        let answered = capture_submit(&handler, 8, "later", &taken).await;
+        assert_eq!(answered["state"], "processed", "{answered}");
+        let status = store.memory_capture_status(&capture_key(&project)).unwrap();
+        assert_eq!((status.pending, status.completed), (0, 1));
+    }
+
+    /// The next session claims while the batch of the harness that is gone still rests, so it gets nothing, and the first
+    /// lease stands as before: a harness that comes back answers it, and once the rest is over a claim takes the batch.
+    #[tokio::test]
+    async fn a_claim_that_gets_no_work_leaves_the_lease_of_a_harness_that_is_gone() {
+        for comes_back in [true, false] {
+            let state = Arc::new(ProducerState::default());
+            let (handler, store, _dir, project) =
+                handler_with_store_and_kernel(state, default_test_config()).await;
+            handler.bind_route(test_route(7), capture_binding(&project, "pi"));
+            handler.bind_route(
+                test_route(8),
+                SessionBinding {
+                    session: "later".to_owned(),
+                    ..capture_binding(&project, "pi")
+                },
+            );
+            let queued = capture_answer(&handler, 7, "ses").await;
+            assert_eq!(queued["state"], "accepted", "{queued}");
+            let left = capture_next(&handler, 7, "ses").await;
+            assert_eq!(left["state"], "work", "{left}");
+            store
+                .execute_tag_sql_for_test(
+                    "UPDATE memory_capture_jobs SET retry_at_ms=9000000000000",
+                )
+                .unwrap();
+
+            handler.unbind_route(test_route(7));
+            for _ in 0..2 {
+                let claimed = capture_next(&handler, 8, "later").await;
+                assert_eq!(claimed["state"], "pending", "{claimed}");
+            }
+            if comes_back {
+                handler.bind_route(test_route(9), capture_binding(&project, "pi"));
+                let answered = capture_submit(&handler, 9, "ses", &left).await;
+                assert_eq!(answered["state"], "processed", "{answered}");
+            } else {
+                store
+                    .execute_tag_sql_for_test("UPDATE memory_capture_jobs SET retry_at_ms=0")
+                    .unwrap();
+                let taken = capture_next(&handler, 8, "later").await;
+                assert_eq!(taken["state"], "work", "{taken}");
+                let answered = capture_submit(&handler, 8, "later", &taken).await;
+                assert_eq!(answered["state"], "processed", "{answered}");
+            }
+            let status = store.memory_capture_status(&capture_key(&project)).unwrap();
+            assert_eq!((status.pending, status.completed), (0, 1), "{comes_back}");
+        }
+    }
+
+    /// The harness that was gone answers while the next session's claim looks for work. The answer waits for the end of
+    /// that claim. It is stored where the claim got nothing, also since nobody waits for the claim any more, and it is
+    /// stale where the claim got the batch.
+    #[tokio::test]
+    async fn an_answer_that_meets_a_claim_is_stored_once_that_claim_got_nothing() {
+        for (retry_at_ms, is_dropped, claims, answers) in [
+            (9_000_000_000_000_i64, false, "pending", "processed"),
+            (0, true, "", "processed"),
+            (0, false, "work", "stale"),
+        ] {
+            let case = format!("retry at {retry_at_ms}, dropped: {is_dropped}");
+            let state = Arc::new(ProducerState::default());
+            let (handler, store, _dir, project) =
+                handler_with_store_and_kernel(state, default_test_config()).await;
+            handler.bind_route(test_route(7), capture_binding(&project, "pi"));
+            handler.bind_route(
+                test_route(8),
+                SessionBinding {
+                    session: "later".to_owned(),
+                    ..capture_binding(&project, "pi")
+                },
+            );
+            let queued = capture_answer(&handler, 7, "ses").await;
+            assert_eq!(queued["state"], "accepted", "{queued}");
+            let left = capture_next(&handler, 7, "ses").await;
+            assert_eq!(left["state"], "work", "{left}");
+            store
+                .execute_tag_sql_for_test(&format!(
+                    "UPDATE memory_capture_jobs SET retry_at_ms={retry_at_ms}"
+                ))
+                .unwrap();
+            handler.unbind_route(test_route(7));
+            handler.bind_route(test_route(9), capture_binding(&project, "pi"));
+
+            let begun = Arc::new(tokio::sync::Notify::new());
+            let (release, held) = std::sync::mpsc::channel::<()>();
+            let held = Mutex::new(held);
+            let begins = Arc::clone(&begun);
+            handler.native_capture.lock().unwrap().preparing_for_test = Some(Arc::new(move || {
+                begins.notify_one();
+                let _ = held.lock().unwrap().recv();
+            }));
+            let mut claim = Box::pin(capture_next(&handler, 8, "later"));
+            tokio::select! {
+                claimed = &mut claim => panic!("{case}: the claim is held, {claimed}"),
+                () = begun.notified() => {}
+            }
+            let mut answer = Box::pin(capture_submit(&handler, 9, "ses", &left));
+            let early = tokio::time::timeout(Duration::from_millis(100), &mut answer).await;
+            assert!(early.is_err(), "{case}: the answer waits, {early:?}");
+            let claimed = if is_dropped {
+                drop(claim);
+                release.send(()).unwrap();
+                None
+            } else {
+                release.send(()).unwrap();
+                Some(claim.await)
+            };
+            handler.native_capture.lock().unwrap().preparing_for_test = None;
+            if let Some(claimed) = &claimed {
+                assert_eq!(claimed["state"], claims, "{case}: {claimed}");
+            }
+            let answered = answer.await;
+            assert_eq!(answered["state"], answers, "{case}: {answered}");
+            if answers == "stale" {
+                let taken = claimed.expect("the claim got the batch");
+                let answered = capture_submit(&handler, 8, "later", &taken).await;
+                assert_eq!(answered["state"], "processed", "{case}: {answered}");
+            }
+            let status = store.memory_capture_status(&capture_key(&project)).unwrap();
+            assert_eq!((status.pending, status.completed), (0, 1), "{case}");
+        }
+    }
+
+    /// A lease goes to the next claim only where the route that made it is gone and its batch is still out. The end of
+    /// another route of its queue frees nothing, and neither does the end of its own while its answer is being stored.
+    #[tokio::test]
+    async fn a_lease_stays_where_another_route_ends_and_while_its_answer_is_stored() {
+        let state = Arc::new(ProducerState::default());
+        let (handler, store, _dir, project) =
+            handler_with_store_and_kernel(state, default_test_config()).await;
+        for (route, session) in [(7, "ses"), (8, "later"), (9, "third"), (10, "ses")] {
+            handler.bind_route(
+                test_route(route),
+                SessionBinding {
+                    session: session.to_owned(),
+                    ..capture_binding(&project, "pi")
+                },
+            );
+        }
+        let queued = capture_answer(&handler, 7, "ses").await;
+        assert_eq!(queued["state"], "accepted", "{queued}");
+        let work = capture_next(&handler, 7, "ses").await;
+        assert_eq!(work["state"], "work", "{work}");
+        // No claim below is refused for the rest of the batch.
+        store
+            .execute_tag_sql_for_test("UPDATE memory_capture_jobs SET retry_at_ms=0")
+            .unwrap();
+        let reserved = || handler.native_capture.lock().unwrap().reserved_for_test();
+
+        handler.unbind_route(test_route(9));
+        let claimed = capture_next(&handler, 8, "later").await;
+        assert_eq!(claimed["state"], "pending", "{claimed}");
+        assert_eq!(reserved(), 1);
+
+        // The gate is held until the claims below are answered, so the answer is not stored before.
+        let gate = Arc::clone(&handler.capture_commit_gate);
+        let (is_held, held) = std::sync::mpsc::channel();
+        let (release, released) = std::sync::mpsc::channel::<()>();
+        let holder = std::thread::spawn(move || {
+            let _held = gate.lock().unwrap();
+            is_held.send(()).unwrap();
+            let _ = released.recv();
+        });
+        held.recv().unwrap();
+        let answered = tokio::time::timeout(
+            Duration::from_millis(100),
+            capture_submit(&handler, 7, "ses", &work),
+        )
+        .await;
+        assert!(answered.is_err(), "the answer waits for the gate");
+        let ready = handler
+            .native_capture
+            .lock()
+            .unwrap()
+            .shortest_ready_lease_for_test();
+        assert_eq!((reserved(), ready), (1, None), "its plan is being stored");
+
+        handler.unbind_route(test_route(7));
+        let claimed = capture_next(&handler, 8, "later").await;
+        assert_eq!(claimed["state"], "pending", "{claimed}");
+        assert_eq!(reserved(), 1);
+        let twice = capture_submit(&handler, 10, "ses", &work).await;
+        assert_eq!(twice["state"], "pending", "the lease is the same: {twice}");
+
+        release.send(()).unwrap();
+        holder.join().unwrap();
+        let settled_by = Instant::now() + Duration::from_secs(30);
+        while reserved() != 0 {
+            assert!(Instant::now() < settled_by, "the answer is stored");
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        let status = store.memory_capture_status(&capture_key(&project)).unwrap();
+        assert_eq!((status.pending, status.completed), (0, 1));
+    }
+
+    /// A harness that lost or closed its route with a batch in flight answers on a route that it opens
+    /// again. A claim of another queue in between leaves the lease alone.
+    #[tokio::test]
+    async fn an_answer_is_taken_behind_the_close_of_the_route_that_claimed_its_batch() {
+        let state = Arc::new(ProducerState::default());
+        let (handler, store, _dir, project) =
+            handler_with_store_and_kernel(state, default_test_config()).await;
+        handler.bind_route(test_route(7), capture_binding(&project, "pi"));
+        handler.bind_route(
+            test_route(8),
+            SessionBinding {
+                session: "elsewhere".to_owned(),
+                ..capture_binding(&project, "opencode")
+            },
+        );
+        let queued = capture_answer(&handler, 7, "ses").await;
+        assert_eq!(queued["state"], "accepted", "{queued}");
+        let work = capture_next(&handler, 7, "ses").await;
+        assert_eq!(work["state"], "work", "{work}");
+
+        handler.unbind_route(test_route(7));
+        let other = capture_next(&handler, 8, "elsewhere").await;
+        assert_eq!(other["state"], "pending", "{other}");
+        handler.bind_route(test_route(9), capture_binding(&project, "pi"));
+        let answered = capture_submit(&handler, 9, "ses", &work).await;
+        assert_eq!(answered["state"], "processed", "{answered}");
+        let status = store.memory_capture_status(&capture_key(&project)).unwrap();
+        assert_eq!((status.pending, status.completed), (0, 1));
+    }
+
     #[tokio::test]
     async fn automatic_capture_rejection_stays_pending_not_successful_empty_memory() {
         let state = Arc::new(ProducerState::default());
@@ -34880,6 +35202,81 @@ mod tests {
     }
 
     #[tokio::test(flavor = "current_thread")]
+    async fn ready_note_read_round_trips_the_condition_not_the_reason() {
+        let resolver = FakeSessionResolver::with(&[("ses", FakeResolve::Hit("ses".to_string()))]);
+        let (handler, store, _dir, project) = handler_with_store_and_resolver(
+            Arc::new(ProducerState::default()),
+            default_test_config(),
+            resolver,
+        );
+        let route_root = project.to_str().unwrap();
+        let identity = activate_notes_module_authority_via_finish_prepare(&store, route_root);
+        let condition = "when the build passes";
+        let reason = "condition_true";
+        let check = "return { met: true };";
+        let note = insert_conditioned_note(&store, &identity, route_root, condition, None);
+        let NoteCasOutcome::Applied(ready) = store
+            .write_note_evaluation(NoteEvaluationInput {
+                project_path: &identity,
+                note_id: note.id,
+                source_revision: note.status_version,
+                verdict: true,
+                compiled_check: Some(check),
+                manifest_json: None,
+                check_hash: None,
+                next_due_at: None,
+                now_ms: 2,
+            })
+            .unwrap()
+        else {
+            panic!("expected a ready note");
+        };
+        assert_eq!(ready.status, "ready");
+        assert_eq!(ready.compiled_check.as_deref(), Some(check));
+
+        let read =
+            tool_text(call_facade(&handler, "eidnara_note", json!({"action": "read"})).await);
+        let shown_condition = read
+            .lines()
+            .find_map(|line| line.strip_prefix("  Condition: "))
+            .expect("the read must label the editable condition");
+        let shown_reason = read
+            .lines()
+            .find_map(|line| line.strip_prefix("  Ready reason: "))
+            .expect("the read must label the ready reason separately");
+        assert_eq!(shown_condition, condition);
+        assert_eq!(shown_reason, reason);
+
+        let update =
+            |text: &str| json!({"action": "update", "note_id": note.id, "surface_condition": text});
+        let load = || {
+            store
+                .get_note_by_id(&identity, "ses", note.id)
+                .unwrap()
+                .unwrap()
+        };
+        for live_evaluator in [false, true] {
+            if live_evaluator {
+                register_note_evaluator(&handler, 7, "eval-a", false).await;
+            }
+            assert_eq!(
+                handler.has_live_note_evaluator(&identity, now_ms()),
+                live_evaluator
+            );
+            let echoed = call_facade(&handler, "eidnara_note", update(shown_condition)).await;
+            assert!(!tool_is_error(echoed));
+            assert_eq!(load(), ready);
+        }
+
+        let edited = call_facade(&handler, "eidnara_note", update(shown_reason)).await;
+        assert!(!tool_is_error(edited));
+        let pending = load();
+        assert_eq!(pending.surface_condition.as_deref(), Some(reason));
+        assert_eq!(pending.status, "pending");
+        assert!(pending.compiled_check.is_none());
+    }
+
+    #[tokio::test(flavor = "current_thread")]
     async fn note_evaluation_rejects_forged_oversized_and_phase_smuggled_completions() {
         let resolver = FakeSessionResolver::with(&[("ses", FakeResolve::Hit("ses".to_string()))]);
         let (handler, store, _dir, project) = handler_with_store_and_resolver(
@@ -37343,7 +37740,9 @@ mod tests {
             request(vec![ck("m0", 0, "live input")]),
         )
         .await;
-        assert!(synthetic_text(&rendered, 1).contains("identity note lifecycle"));
+        let delivered = synthetic_text(&rendered, 1);
+        assert!(delivered.contains("identity note lifecycle"));
+        assert!(delivered.contains("\n  Condition: when ready\n  Ready reason: condition_true\n"));
         let pass_id = rendered["note_deliveries"][0]["transform_pass_id"]
             .as_str()
             .unwrap();
@@ -46161,6 +46560,92 @@ mod tests {
             "{large}"
         );
         assert_eq!(producer_large.starts.load(Ordering::SeqCst), 0);
+    }
+
+    /// The last request of a plain chat stands behind its newest answer and in front of the one that the
+    /// user reads. No identity of the former is kept while the turn is under way, so a wrapup that keeps
+    /// one message has to leave it out as well, or its last summary is refused each time.
+    #[tokio::test(flavor = "current_thread")]
+    async fn session_wrapup_leaves_out_the_answer_whose_identity_is_not_kept() {
+        for (mid_turn, end, left) in [
+            (
+                false,
+                20,
+                "1 raw messages already fit within the keep watermark of 1",
+            ),
+            (
+                true,
+                19,
+                "none of the 2 raw messages left can be summarized before your next message",
+            ),
+        ] {
+            let producer = Arc::new(ProducerState::default());
+            let (handler, store, _dir, _project) =
+                handler_with_store(Arc::clone(&producer), default_test_config());
+            let mut messages = wrapup_messages(20, 400);
+            messages.push(ck("m21", 21, "and the next prompt"));
+            let mut request = request_with_usage(messages, 1, 200_000);
+            request["mid_turn"] = json!(mid_turn);
+            let response = call_transform_request(&handler, request).await;
+            assert_eq!(response["status"], "ok", "{response}");
+            assert_eq!(producer.starts.load(Ordering::SeqCst), 0);
+
+            let wrapup = json!({ "method": "session.wrapup", "session_id": "ses", "keep": 1 });
+            let body = tool_body(handler.dispatch_value(test_route(7), wrapup.clone()).await);
+            assert_eq!(body["disposition"], json!("completed"), "{body}");
+            assert_eq!(
+                store
+                    .load_history_segments("ses")
+                    .unwrap()
+                    .last()
+                    .map(|segment| segment.end_message),
+                Some(end),
+                "mid_turn={mid_turn} {body}"
+            );
+
+            let starts = producer.starts.load(Ordering::SeqCst);
+            let again = tool_body(handler.dispatch_value(test_route(7), wrapup).await);
+            assert_eq!(again["disposition"], json!("nothing_to_compact"), "{again}");
+            assert!(again["summary"].as_str().unwrap().contains(left), "{again}");
+            assert_eq!(producer.starts.load(Ordering::SeqCst), starts);
+        }
+    }
+
+    /// Behind a host's own summary the chunk goes on to the first message that a segment can end on, past one
+    /// that holds a reminder alone. Where that is the answer whose identity is not kept, no summary is made.
+    #[tokio::test(flavor = "current_thread")]
+    async fn session_wrapup_behind_a_host_summary_leaves_out_the_answer_whose_identity_is_not_kept()
+    {
+        for (mid_turn, ends) in [(false, vec![4]), (true, vec![])] {
+            let producer = Arc::new(ProducerState::default());
+            let (handler, store, _dir, _project) =
+                handler_with_store(Arc::clone(&producer), default_test_config());
+            let long = |what: &str| format!("{what} {}", "word ".repeat(400));
+            let mut compaction = ck("m1", 1, "");
+            compaction.ck.content_mut().clear();
+            let mut summary = wire_with_role("m2", 2, "assistant", &long("what came before"));
+            summary.ck.meta.summary = true;
+            let messages = vec![
+                compaction,
+                summary,
+                ck("m3", 3, "<system-reminder>unread</system-reminder>"),
+                wire_with_role("m4", 4, "assistant", &long("the answer")),
+                ck("m5", 5, "and the next prompt"),
+            ];
+            let mut request = request_with_usage(messages, 1, 200_000);
+            request["mid_turn"] = json!(mid_turn);
+            let response = call_transform_request(&handler, request).await;
+            assert_eq!(response["status"], "ok", "{response}");
+
+            let wrapup = json!({ "method": "session.wrapup", "session_id": "ses", "keep": 1 });
+            let body = tool_body(handler.dispatch_value(test_route(7), wrapup).await);
+
+            let segments = store.load_history_segments("ses").unwrap();
+            let stored: Vec<_> = segments.iter().map(|segment| segment.end_message).collect();
+            assert_eq!(stored, ends, "mid_turn={mid_turn} {body}");
+            let has_run = producer.starts.load(Ordering::SeqCst) > 0;
+            assert_eq!(has_run, !mid_turn, "mid_turn={mid_turn} {body}");
+        }
     }
 
     #[tokio::test(flavor = "current_thread")]

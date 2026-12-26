@@ -1380,12 +1380,18 @@ async fn a_still_client_with_only_its_own_answers_waiting_is_not_closed() {
 /// waits for one stall bound after the other, longer than the frame deadline, and is served: its own peer reads, and only
 /// the others hold its bytes. A host that bounds this wait by the frame deadline closes the client that reads, or serves
 /// it early, once the still clients' own waits have run out.
+///
+/// Every handler holds its answer back until each client has asked. Bytes that are reserved and unsent stall nobody, so
+/// the first stall bound begins behind the last ask. The asks themselves wait no longer than the host's bound on that
+/// wait, eighteen seconds with this timing (`HostTiming::budget_wait`), which leaves the asks thirteen seconds.
 #[tokio::test]
 async fn a_client_behind_a_row_of_still_ones_waits_past_the_frame_deadline_and_is_served() {
     const STILL: usize = 6;
-    let bound = Duration::from_millis(400);
-    let frame_deadline = Duration::from_secs(1);
+    let bound = Duration::from_secs(1);
+    let frame_deadline = Duration::from_secs(3);
     let within = Duration::from_secs(30);
+    // The first five are closed one bound after the other before the last one's answers have their bytes.
+    let one_after_the_other = bound * 5;
     let host = TestHost::start_with(|config| {
         config.timing.frame_deadline = frame_deadline;
         config.timing.stall_bound = bound;
@@ -1398,10 +1404,6 @@ async fn a_client_behind_a_row_of_still_ones_waits_past_the_frame_deadline_and_i
         let mut client = host.client().await;
         let route = open(&mut client, &format!("still-{index}")).await;
         still.push((client, route));
-    }
-    // Every handler sends as soon as it has its bytes.
-    for _ in 0..STILL * OWED_ANSWERS {
-        host.handler.release_completion();
     }
     for (index, (client, (channel, epoch))) in still.iter_mut().enumerate() {
         for _ in 0..OWED_ANSWERS {
@@ -1426,16 +1428,29 @@ async fn a_client_behind_a_row_of_still_ones_waits_past_the_frame_deadline_and_i
         }
     }
 
-    let asked = tokio::time::Instant::now();
     let corr = send_echo(&mut other, beside).await;
+    // The echo's handler counts itself and asks for its bytes in one poll on this one-thread runtime, so its charge waits
+    // behind all the others once it is counted.
+    let deadline = tokio::time::Instant::now() + within;
+    while host.handler.dispatch_count() <= STILL * OWED_ANSWERS {
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "the other client's handler asks"
+        );
+        tokio::time::sleep(Duration::from_millis(1)).await;
+    }
+    let sent = tokio::time::Instant::now();
+    for _ in 0..STILL * OWED_ANSWERS {
+        host.handler.release_completion();
+    }
     let (_, answer) = other
         .frames_until_corr(corr, within)
         .await
         .expect("the client that reads keeps its connection and is answered");
-    let waited = asked.elapsed();
+    let waited = sent.elapsed();
     assert_eq!(answer.ty, TY_RESPONSE);
     assert!(
-        waited > frame_deadline,
+        waited >= one_after_the_other,
         "the answer came after {waited:?}, so it did not wait for one still client after the other"
     );
     let again = send_echo(&mut other, beside).await;
