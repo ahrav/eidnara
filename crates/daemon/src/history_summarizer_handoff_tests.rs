@@ -2527,7 +2527,7 @@ fn a_retained_publication_the_scanner_would_rewrite_is_a_nonadmission_before_any
 
 #[test]
 fn a_reservation_made_under_an_earlier_memories_authority_settles_instead_of_migrating() {
-    // The route was rebound between the reservation and recovery: the job was reserved under "git:other", recovery runs under PROJECT. Recovery republishes only under the job the reservation names; a job it cannot find under the current authority is not replaced, the reservation settles, and the firing refires under the current authority.
+    // The route was rebound between the reservation and recovery: the job was reserved under "git:other", recovery runs under PROJECT. Recovery republishes only under the job the reservation names; a job it cannot find under the current authority is not replaced, the reservation settles, and the run goes idle under a backoff.
     let rig = Rig::open();
     let handoff = reserve_and_stage(
         &rig.target(),
@@ -2576,7 +2576,7 @@ fn a_reservation_made_under_an_earlier_memories_authority_settles_instead_of_mig
 
 #[test]
 fn a_reservation_whose_job_is_no_longer_reserved_for_its_firing_settles() {
-    // The job the reservation names is already terminal under the current project (another firing's publication under the same identity closed it). Recovery cannot activate it and does not wait for the deadline: the reservation settles and the firing refires.
+    // The job the reservation names is already terminal under the current project (another firing's publication under the same identity closed it). Recovery cannot activate it and does not wait for the deadline: the reservation settles and the run goes idle under a backoff.
     let rig = Rig::open();
     let prepared = activation(rig.handoff(t0()).unwrap());
     let reservation = rig.reservation();
@@ -3276,7 +3276,7 @@ fn a_handoff_failure_retains_only_the_firing_whose_handoff_failed() {
 
 #[test]
 fn a_republication_with_memory_disabled_settles_instead_of_activating() {
-    // Memory was disabled after the firing retained its accepted facts; recovery does not hand them to the MemoryReviewer. The reservation settles and the firing refires under the current configuration.
+    // Memory was disabled after the firing retained its accepted facts; recovery does not hand them to the MemoryReviewer. The reservation settles and the run goes idle under a backoff.
     let rig = Rig::open();
     let _ = activation(rig.handoff(t0()).unwrap());
     let reservation = rig.reservation();
