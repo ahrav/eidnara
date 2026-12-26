@@ -20,7 +20,6 @@ import { caughtField } from "../../shared/guarded-read";
 import { isHostCallError } from "../../shared/host-client/errors";
 import {
     KERNEL_NOTICES,
-    type KernelStoreRefusal,
     SESSION_STATE_UNSUPPORTED_NOTICE,
 } from "../../shared/host-lifecycle/start-notice";
 import { errorFields } from "../../shared/log-facts";
@@ -888,10 +887,6 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             if (!shown) noticesShown.delete(key);
         });
     };
-    /** The output this pass published has no memory, since the daemon did not serve its Kernel store.
-     * One toast for each reason says so. */
-    const noticeKernelRefusal = (refusal: KernelStoreRefusal): void =>
-        noticeOnce(`kernel ${refusal}`, KERNEL_NOTICES[refusal]);
     const messagesTransform = async (
         _input: unknown,
         output: { messages: unknown[] },
@@ -903,8 +898,9 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         const outcome = await rustTransform.run(sessionId, output);
         // The session can be deleted while the pass delivers its note receipts.
         if (deletedSessions.has(sessionId)) return;
-        if (outcome?.kind === "applied" && outcome.kernelStoreRefused)
-            noticeKernelRefusal(outcome.kernelStoreRefused);
+        const kernelRefusal = outcome?.kind === "applied" && outcome.kernelStoreRefused;
+        // The output this pass published has no memory.
+        if (kernelRefusal) noticeOnce(`kernel ${kernelRefusal}`, KERNEL_NOTICES[kernelRefusal]);
         if (outcome?.kind === "declined" && outcome.overLimit) noticeOverLimit(sessionId);
         if (outcome?.kind === "declined" && outcome.sessionStateUnsupported)
             noticeOnce(`state ${sessionId}`, SESSION_STATE_UNSUPPORTED_NOTICE);

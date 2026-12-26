@@ -1,7 +1,9 @@
+/// <reference path="./wire-document.d.ts" />
 /**
  * These functions return mismatches without stopping or replacing live daemons.
  */
 
+import { createHash } from "node:crypto";
 import type { AuthenticatedPeer, CatalogEntry } from "../host-client";
 import type { DaemonReason } from "./contract";
 
@@ -11,12 +13,15 @@ const DAEMON_VERSION_PREFIX: string = hostRelease.versions.daemon.slice(
     hostRelease.versions.daemon.indexOf("/") + 1,
 );
 
+import wireDocument from "../../../../../docs/host-wire-protocol.md" with { type: "text" };
 import hostRelease from "../../../../../release/host-release.json";
 import type { EpochName, ModuleKey } from "./contract-vocabulary";
-import { wireDocumentDigest } from "./wire-digest.macro" with { type: "macro" };
 
-/** This build's wire word, `wire_digest` of `docs/host-wire-protocol.md` Section 1. */
-export const WIRE_DIGEST: string = wireDocumentDigest();
+/**
+ * This build's wire word, `wire_digest` of `docs/host-wire-protocol.md` Section 1. Each bundle holds the document's
+ * text. A Bun macro would hold the word alone, but Bun 1.3.14 leaves a macro out where a test loads this file late.
+ */
+export const WIRE_DIGEST: string = createHash("sha256").update(wireDocument).digest("hex");
 
 export type CompatibilityVerdict =
     | { ok: true }

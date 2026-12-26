@@ -16,7 +16,7 @@ use sha2::{Digest, Sha256};
 
 use crate::identity::{Identity, tagged_digest};
 use crate::route::{self, Cause, Failure, Route, Unreachable, Wire};
-use crate::{AVAILABLE, Daemon, GatewayConfig, MEMORY_DOMAIN, MEMORY_SOURCE, word};
+use crate::{ANOTHER_BUILD, AVAILABLE, Daemon, GatewayConfig, MEMORY_DOMAIN, MEMORY_SOURCE, word};
 
 /// The producer of every seeded commit, as the plugins' kernel client writes.
 const PRODUCER: &str = "plugin";
@@ -124,8 +124,8 @@ pub enum SeedError {
     /// the call wrote nothing. The variant also holds a request the host refused before dispatching it
     /// (`host.server_busy`, `host.unknown_channel`), where a later call can pass, and a commit the daemon received and
     /// refused ahead of the write (`host.invalid_params`): the call wrote nothing. The words name the daemon's answer,
-    /// the host's or the internal client's code, or the gateway's own reason, such as `seeding_marker_absent`. An
-    /// `unavailable` answer is [`SeedError::Unknown`], since a commit the daemon could not finish may still be
+    /// the host's or the internal client's code, or the gateway's own reason, such as `seeding_marker_absent` or
+    /// [`ANOTHER_BUILD`]. An `unavailable` answer is [`SeedError::Unknown`], since a commit the daemon could not finish may still be
     /// served after its next start.
     Rejected(String),
     /// The commit may have taken effect; sending the same statement again, under the same writer, can settle it, as
@@ -205,7 +205,10 @@ async fn seed_on(
     }
     let (route, _) = route::open_with(config, &identity, open_route)
         .await
-        .map_err(|(refusal, _cause)| SeedError::Refused(refusal))?;
+        .map_err(|(refusal, cause)| match cause {
+            Some(Cause::AnotherBuild) => SeedError::Rejected(ANOTHER_BUILD.to_owned()),
+            _ => SeedError::Refused(refusal),
+        })?;
     let commit = commit_of(
         &route.project_root().to_string_lossy(),
         route.session(),

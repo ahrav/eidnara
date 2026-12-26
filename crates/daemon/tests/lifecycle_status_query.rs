@@ -125,7 +125,10 @@ impl HostHandler for BlockHost {
         _target: RouteTarget,
         _identity: RouteIdentity,
     ) -> BindOutcome {
-        BindOutcome::Accept
+        BindOutcome::Reject {
+            code: "unsupported".to_owned(),
+            message: "the test host serves no route".to_owned(),
+        }
     }
 
     async fn handle(&self, _ctx: RequestCtx) -> RequestOutcome {

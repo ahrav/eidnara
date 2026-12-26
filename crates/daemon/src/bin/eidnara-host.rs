@@ -2464,7 +2464,6 @@ fn cmd_start(
                 result.versions.set_daemon(published);
                 return result;
             }
-            let wire = published.and_then(|build| build.wire);
             let publication = match publication_path() {
                 Ok(path) => path,
                 Err(_) => return DaemonResult::new(command, false, "running", "internal_error"),
@@ -2486,9 +2485,15 @@ fn cmd_start(
                     };
                 }
             };
+            // Another daemon can have taken the root since the probe, so its word is read anew.
+            let wire = if runs_as(&observed, daemon_id) {
+                published
+            } else {
+                probe().ok().as_ref().and_then(DaemonBuild::published)
+            };
             let daemon = DaemonBuild {
                 version: daemon_ver,
-                wire,
+                wire: wire.and_then(|build| build.wire),
             };
             if !daemon.compatible() {
                 let mut result =

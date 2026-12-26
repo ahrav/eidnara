@@ -66,8 +66,9 @@ use portable_contract::{
     Request,
 };
 use portable_gateway::{
-    BUSY_WINDOW, Denied, Gateway, GatewayConfig, HARNESS, RESERVED_PATH, Received, Rows, SeedError,
-    SeedMemory, SeedStatement, Served, Written, internal_session, seed, serve, unmapped_root,
+    ANOTHER_BUILD, BUSY_WINDOW, Denied, Gateway, GatewayConfig, HARNESS, RESERVED_PATH, Received,
+    Rows, SeedError, SeedMemory, SeedStatement, Served, Written, internal_session, seed, serve,
+    unmapped_root,
 };
 use serde_json::{Value, json};
 use support::direct_host::{FixtureProcess, Launch, request_json, wait_for_store, workspace_root};
@@ -1952,7 +1953,8 @@ struct Script {
     /// The body of each request, and the answer every request gets, as the bytes the host sends.
     requests: Mutex<Vec<Value>>,
     answer: Mutex<String>,
-    refuse_requests: AtomicBool,
+    /// The requests the host answers with `invalid_params`.
+    refuses: Mutex<Option<fn(&Value) -> bool>>,
     /// Whether the host takes requests yet.
     active: AtomicBool,
 }
@@ -2009,8 +2011,10 @@ impl HostHandler for Scripted {
 
     async fn handle(&self, ctx: RequestCtx) -> RequestOutcome {
         let request = serde_json::from_slice(&ctx.body).expect("a request is JSON");
+        let refuses = *self.0.refuses.lock().unwrap();
+        let refused = refuses.is_some_and(|refuses| refuses(&request));
         self.0.requests.lock().unwrap().push(request);
-        if self.0.refuse_requests.load(Ordering::SeqCst) {
+        if refused {
             return RequestOutcome::error("invalid_params", "invalid kernel.read");
         }
         let answer = self.0.answer.lock().unwrap().clone();
@@ -2191,7 +2195,7 @@ async fn bind_at_a_daemon_with_another_wire_word_or_none_asks_for_no_route_and_t
             &put("m", "never sent"),
         )
         .await;
-        assert_eq!(seeded, Err(SeedError::Refused(Refusal::DaemonUnreachable)));
+        assert_eq!(seeded, Err(SeedError::Rejected(ANOTHER_BUILD.to_owned())));
         assert!(
             host.opens().is_empty(),
             "{word:?}: a seed asked for a route"
@@ -2224,8 +2228,13 @@ async fn a_page_request_the_daemon_does_not_take_answers_unavailable_and_is_logg
     assert_eq!(answers[0]["sources"][0]["outcome"], "unavailable");
     assert_eq!(named_another_build(&log), 0, "{log:?}");
 
+    // Nor is one that refuses `top` alone and answers the page asked for without it.
+    *host.script.refuses.lock().unwrap() = Some(|request| request.get("top").is_some());
+    let (_, log) = served(&mut gateway, &[find("f-1")]).await;
+    assert_eq!(named_another_build(&log), 0, "{log:?}");
+
     host.script.requests.lock().unwrap().clear();
-    host.script.refuse_requests.store(true, Ordering::SeqCst);
+    *host.script.refuses.lock().unwrap() = Some(|_| true);
     let (answers, log) = served(&mut gateway, &[find("f-2"), find("f-3")]).await;
     for answer in &answers {
         assert_eq!(answer["sources"][0]["outcome"], "unavailable", "{answer}");
