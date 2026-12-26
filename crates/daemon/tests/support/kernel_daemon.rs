@@ -32,6 +32,34 @@ pub fn envelope(method: &str, project: &Path, body: Value) -> Value {
     request
 }
 
+/// A `transform` of `SESSION` at 90% of its context limit, whose tail is long enough for the summarizer to fire: eighty user messages of 800 words each.
+pub fn foldable_transform(revision: &str) -> Value {
+    let messages: Vec<Value> = (1..=80)
+        .map(|ordinal| {
+            json!({
+                "mid": format!("m{ordinal}"),
+                "ordinal": ordinal,
+                "ck": {
+                    "role": "user",
+                    "content": [{"kind": {"type": "text", "text": "word ".repeat(800)}}],
+                    "meta": {"harness_id": format!("m{ordinal}")},
+                },
+            })
+        })
+        .collect();
+    json!({
+        "method": "transform",
+        "kind": "transform",
+        "boundary": null,
+        "base_revision": revision,
+        "serializer_profile": "owned-llmrunner",
+        "session_id": SESSION,
+        "render_config": "foldable",
+        "usage": {"current_total_input_tokens": 90_000, "context_limit_tokens": 100_000},
+        "messages": messages,
+    })
+}
+
 pub struct StartOptions {
     pub data: Option<tempfile::TempDir>,
     pub project_config: Option<Value>,

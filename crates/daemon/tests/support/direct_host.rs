@@ -171,6 +171,18 @@ pub struct FixtureProcess {
     stderr_thread: Option<JoinHandle<()>>,
 }
 
+/// Writes a user tier that names a summarizer model under `root`, and returns the config home that holds it.
+pub fn write_summarizer_user_tier(root: &Path) -> PathBuf {
+    let config_home = root.join("config-home");
+    std::fs::create_dir_all(config_home.join("eidnara")).expect("user tier directory");
+    std::fs::write(
+        config_home.join("eidnara/eidnara.jsonc"),
+        r#"{ "history_summarizer": { "model": "test/model" } }"#,
+    )
+    .expect("user tier");
+    config_home
+}
+
 impl FixtureProcess {
     pub fn start() -> Self {
         Self::start_in(tempfile::tempdir().expect("fixture state root"))
@@ -186,13 +198,7 @@ impl FixtureProcess {
     }
 
     pub fn start_folding_at(root: PathBuf) -> Self {
-        let config_home = root.join("config-home");
-        std::fs::create_dir_all(config_home.join("eidnara")).expect("user tier directory");
-        std::fs::write(
-            config_home.join("eidnara").join("eidnara.jsonc"),
-            r#"{ "history_summarizer": { "model": "test/model" } }"#,
-        )
-        .expect("user tier");
+        let config_home = write_summarizer_user_tier(&root);
         Launch::at(root).config_home(&config_home).start()
     }
 
