@@ -23,7 +23,7 @@ import productionInputs from "../../../../release/production-inputs.lock.json";
 import { ensurePiPackageEntry } from "../adapters/pi";
 import { collectDiagnostics } from "../lib/diagnostics-pi";
 import { describeHistorySummarizerDumps } from "../lib/history_summarizer-dumps";
-import { confirmPublicIssue, publicIssueArguments, readReport } from "../lib/issue-body";
+import { confirmPublicIssue, publicIssueArguments, readReport, titleOf } from "../lib/issue-body";
 import { ConfigParseError, parseJsoncObject, writeEmptyUserConfig } from "../lib/jsonc-config";
 import { EXCLUDE_SESSION_RECORDS } from "../lib/log-records";
 import { readLogTailLines } from "../lib/log-tail";
@@ -609,10 +609,12 @@ async function runIssueFlow(options: {
     projectRoot: string;
 }): Promise<number> {
     options.prompts.intro("Eidnara for Pi Issue Report");
-    const title = await options.prompts.text("Issue title", {
-        placeholder: "Short summary of the Pi problem",
-        validate: (value) => (value.trim() ? undefined : "Title is required"),
-    });
+    const title = titleOf(
+        await options.prompts.text("Issue title", {
+            placeholder: "Short summary of the Pi problem",
+            validate: (value) => (titleOf(value) ? undefined : "Title is required"),
+        }),
+    );
     const description = await options.prompts.text("Issue description", {
         placeholder: "Describe what happened, what you expected, and repro steps",
         validate: (value) => (value.trim() ? undefined : "Description is required"),

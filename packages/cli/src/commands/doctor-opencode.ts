@@ -43,7 +43,7 @@ import {
     registeredPluginRoot,
     resolveUserLevelPaths,
 } from "../lib/diagnostics-opencode";
-import { confirmPublicIssue, publicIssueArguments, readReport } from "../lib/issue-body";
+import { confirmPublicIssue, publicIssueArguments, readReport, titleOf } from "../lib/issue-body";
 import { parseJsoncObject } from "../lib/jsonc-config";
 import { EXCLUDE_SESSION_RECORDS } from "../lib/log-records";
 import { bundleIssueReport } from "../lib/logs-opencode";
@@ -194,10 +194,12 @@ function summarizerFailureText(
 async function runIssueFlow(cwd: string, observe: DaemonStorageObservation): Promise<number> {
     intro("Eidnara Issue Report");
 
-    const title = await text("Issue title", {
-        placeholder: "Short summary of the problem",
-        validate: (value) => (value.trim() ? undefined : "Title is required"),
-    });
+    const title = titleOf(
+        await text("Issue title", {
+            placeholder: "Short summary of the problem",
+            validate: (value) => (titleOf(value) ? undefined : "Title is required"),
+        }),
+    );
     const description = await text("Issue description", {
         placeholder: "Describe what happened, what you expected, and repro steps",
         validate: (value) => (value.trim() ? undefined : "Description is required"),

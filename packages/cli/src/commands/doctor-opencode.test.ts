@@ -1471,7 +1471,9 @@ describe("doctor OpenCode --issue", () => {
             tempDirs.push(declined);
             expect(readFileSync(declined, "utf-8")).not.toContain(cwd);
             expect(asked[0]).toContain("as a public issue on GitHub under your name.");
-            expect(asked[0]).toContain("you may not be able to delete it yourself.");
+            expect(asked[0]).toContain(
+                "You may not be able to delete it yourself. Read the report. Eidnara hides what looks like a secret and cannot know all of them.",
+            );
 
             typed = true;
             expect(await runDoctor({ cwd, issue: true })).toBe(0);

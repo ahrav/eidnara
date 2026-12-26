@@ -837,7 +837,7 @@ describe("Pi doctor", () => {
             logged.push(...args);
         };
         const prompts = new MockPrompts({
-            texts: ["Bug title", `Failure in ${os.homedir()}/notes`],
+            texts: ["# Bug title", `Failure in ${os.homedir()}/notes`],
             // A report on all sessions, which can tell of the summarizer.
             confirms: [true],
         });
@@ -1490,7 +1490,9 @@ describe("Pi doctor", () => {
         const question = prompts.asked.at(-1);
         expect(question?.defaultYes).toBe(false);
         expect(question?.message).toContain("as a public issue on GitHub under your name.");
-        expect(question?.message).toContain("you may not be able to delete it yourself.");
+        expect(question?.message).toContain(
+            "You may not be able to delete it yourself. Read the report. Eidnara hides what looks like a secret and cannot know all of them.",
+        );
         // What the file holds that the question names is what is posted, and it is masked.
         const [, report = ""] = question?.message.match(/the report at (.+?) as a public/) ?? [];
         const body = readFileSync(report, "utf-8");

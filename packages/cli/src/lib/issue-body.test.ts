@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from "bun:test";
 import { mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { capMarkdown, confirmPublicIssue, fileText, readReport } from "./issue-body";
+import { capMarkdown, confirmPublicIssue, fileText, readReport, titleOf } from "./issue-body";
 import type { PromptLog } from "./prompts";
 
 describe("capMarkdown", () => {
@@ -142,7 +142,7 @@ describe("confirmPublicIssue", () => {
         const root = mkdtempSync(join(tmpdir(), "eidnara-issue-body-"));
         roots.push(root);
         const path = join(root, "report.md");
-        const titleOf = (text: string) => {
+        const titleIn = (text: string) => {
             writeFileSync(path, text);
             const report = readReport(path);
             expect(report?.body.toString("utf8")).toBe(text);
@@ -153,17 +153,31 @@ describe("confirmPublicIssue", () => {
             "\u{feff}## Title \r\none €\r\n\r\n## Description\r\n",
             "## Title\none €",
         ])
-            expect(titleOf(text), JSON.stringify(text)).toBe("one €");
+            expect(titleIn(text), JSON.stringify(text)).toBe("one €");
         for (const text of [
             "## Title",
             "## Title\n \t\n## Description\ntwo\n",
             "## Title\n## Description\ntwo\n",
+            "## Title\n## Environment\n- Eidnara: 1\n",
+            "## Title\n  # one\n",
+            "## Title\n###\n",
             "### Title\none\n",
             "## Description\n## Title\none\n",
         ])
-            expect(titleOf(text), JSON.stringify(text)).toBeUndefined();
+            expect(titleIn(text), JSON.stringify(text)).toBeUndefined();
         rmSync(path);
         expect(readReport(path)).toBeUndefined();
+    });
+
+    it("takes the signs of a heading off the title that was typed", () => {
+        for (const [typed, title] of [
+            ["# It crashes", "It crashes"],
+            ["  ## # a b ", "a b"],
+            ["#1 fails, see #2", "#1 fails, see #2"],
+            ["#", ""],
+            [" \t", ""],
+        ] as const)
+            expect(titleOf(typed)).toBe(title);
     });
 
     it("posts nothing where the file is gone or another one stands in its place", async () => {

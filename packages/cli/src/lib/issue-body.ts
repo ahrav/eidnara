@@ -14,7 +14,10 @@ const MAX_REPORT_FILE_BYTES = 1 << 20;
 
 /** What the file of a report holds. Both are out of one reading of it. */
 export interface ReportFile {
-    /** The line below the heading that opens the report, which is the title of the issue. The user may have taken it out. */
+    /**
+     * The line below the heading that opens the report, which is the title of the issue. The user may have taken it out,
+     * and then another heading can stand there.
+     */
     readonly title: string | undefined;
     readonly body: Buffer;
 }
@@ -29,8 +32,16 @@ export function readReport(path: string): ReportFile | undefined {
     }
     // An editor can put a byte order mark ahead of the text.
     const line = /^\uFEFF?## Title[ \t]*\r?\n([^\r\n]*)/.exec(body.toString("utf8"))?.[1]?.trim();
-    // Where the title was taken out with its line, the next heading stands there.
-    return { title: line === "" || line === "## Description" ? undefined : line, body };
+    return { title: line === "" || HEADING.test(line ?? "") ? undefined : line, body };
+}
+
+const HEADING = /^#{1,6}(?=\s|$)/;
+
+/** The title that the user typed, without the signs that would make a heading of it in the report. */
+export function titleOf(typed: string): string {
+    let title = typed.trim();
+    while (HEADING.test(title)) title = title.replace(HEADING, "").trimStart();
+    return title;
 }
 
 /**
@@ -46,7 +57,7 @@ export async function confirmPublicIssue(
     prompts: Pick<PromptIO, "confirm" | "log">,
     report: { readonly path: string; readonly bodyMarkdown: string },
 ): Promise<(ReportFile & { readonly title: string }) | undefined> {
-    const question = `This posts the report at ${report.path} as a public issue on GitHub under your name. Read it first: you may not be able to delete it yourself. Post it?`;
+    const question = `This posts the report at ${report.path} as a public issue on GitHub under your name. You may not be able to delete it yourself. Read the report. Eidnara hides what looks like a secret and cannot know all of them. Post it?`;
     let shown: Buffer = Buffer.from(fileText(report));
     while (await prompts.confirm(question, false)) {
         const now = readReport(report.path);
