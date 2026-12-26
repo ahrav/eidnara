@@ -109,11 +109,16 @@ async fn case4_a_shared_project() {
     );
     ended(his);
 
+    // Finding this note shows that the Bind's `directory` took effect, which the empty answer behind it does not.
+    let beacon: BTreeSet<String> = ["mem-beacon-rule".to_owned()].into();
+    (other.plugin_put(&project, "mem-beacon-rule", "globex keeps the beacon lit")).await;
     let (mut his, handle) = other.bound(1, &bob.mapped(&project)).await;
+    assert_eq!(found(&mut his, &handle, "beacon"), beacon);
     assert_eq!(found(&mut his, &handle, "release"), BTreeSet::new());
     table.same(
         "4.7",
-        "a data root for each organization: bob maps the same directory under globex's root",
+        "a data root for each organization: bob maps the same directory under globex's root, and looks for the first \
+         root's rule",
         "bound, nothing found",
         &format!("nothing of the first root's, since the contract says that a data root is one organization's: \"{ONE_ORGANIZATION}\""),
     );
