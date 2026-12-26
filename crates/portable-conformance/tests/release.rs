@@ -73,6 +73,31 @@ fn part(root: &Path, named: &Value) -> Result<PathBuf, String> {
     holds.then_some(real).ok_or("holds no file".to_owned())
 }
 
+/// Holds `named`, `<file>#<anchor>`, to a file inside `root` with a heading outside its code fences whose anchor on the
+/// page is that one.
+fn install(root: &Path, named: &Value) -> Result<(), String> {
+    let named = named.as_str().ok_or("names no path")?;
+    let (path, anchor) = named.split_once('#').ok_or("names no anchor")?;
+    let text = std::fs::read_to_string(part(root, &json!(path))?)
+        .map_err(|cause| format!("gives {:?}", cause.kind()))?;
+    let mut fenced = false;
+    let heads = text.lines().any(|line| {
+        fenced ^= line.trim_start().starts_with("```");
+        let title = line.trim_start_matches('#');
+        !fenced && title.starts_with(' ') && title.len() < line.len() && anchor_of(title) == anchor
+    });
+    heads.then_some(()).ok_or("names no heading".to_owned())
+}
+
+/// The anchor GitHub gives a heading: its letters in lower case, a hyphen for each space, and no other punctuation than
+/// `-` and `_`.
+fn anchor_of(title: &str) -> String {
+    (title.trim().to_lowercase().chars())
+        .filter(|letter| letter.is_alphanumeric() || matches!(letter, ' ' | '-' | '_'))
+        .map(|letter| if letter == ' ' { '-' } else { letter })
+        .collect()
+}
+
 /// What the manifest of the checkout at `root` gets wrong, a line for each fault. The cases a build that lists
 /// `memory` alone leaves unserved are read from a run of the scripted provider that lists the same.
 fn faults(root: &Path) -> Vec<String> {
@@ -90,6 +115,9 @@ fn faults(root: &Path) -> Vec<String> {
         if let Err(fault) = part(root, &manifest[name]) {
             faults.push(format!("{name} {fault}"));
         }
+    }
+    if let Err(fault) = install(root, &manifest["install"]) {
+        faults.push(format!("install {fault}"));
     }
     match part(root, &manifest["build"]["path"]) {
         Err(fault) => faults.push(format!("build {fault}")),
@@ -132,6 +160,8 @@ fn the_release_manifest_names_what_the_checkout_holds() {
         let path = path.canonicalize().map_err(|cause| cause.to_string());
         assert_eq!(part(&root, &manifest[name]), path, "{name}");
     }
+    let install = "README.md#the-contract-releases-pinned-build";
+    assert_eq!(manifest["install"], install);
 }
 
 /// Each planted fault of a manifest over a small checkout is named, and the checkout without one has none.
@@ -151,6 +181,8 @@ fn a_manifest_with_one_fault_fails_the_check() {
         std::fs::copy(case.path(), copy).expect("a case file's copy");
     }
     std::fs::write(root.join("build.b32"), b"MFRGG").expect("a build file");
+    let guide = "# A guide\n\n```bash\n# a comment\n```\n\n## The build's start\n";
+    std::fs::write(root.join("guide.md"), guide).expect("the install text");
     // `printf MFRGG | sha256sum`
     let pin = "d6ec0367e3b311a901d60c8fb99c3ce7397ba348eb1fff51e88db0f5ee9910e9";
     #[cfg(unix)]
@@ -163,6 +195,7 @@ fn a_manifest_with_one_fault_fails_the_check() {
         "fixtures": "fixtures",
         "reference_client": "build.b32",
         "conformance_tests": "fixtures",
+        "install": "guide.md#the-builds-start",
         "not_served": manifest(&repository())["not_served"],
         "build": {"path": "build.b32", "sha256": pin, "launcher": "build/launcher", "payload_dir": "build"},
     });
@@ -218,6 +251,27 @@ fn a_manifest_with_one_fault_fails_the_check() {
             "conformance_tests holds no file",
         ),
         ("/fixtures", json!("missing"), "fixtures gives NotFound"),
+        ("/install", json!("guide.md"), "install names no anchor"),
+        (
+            "/install",
+            json!("guide.md#the-start"),
+            "install names no heading",
+        ),
+        (
+            "/install",
+            json!("guide.md#a-comment"),
+            "install names no heading",
+        ),
+        (
+            "/install",
+            json!("missing.md#the-builds-start"),
+            "install gives NotFound",
+        ),
+        (
+            "/install",
+            json!("../outside#the-builds-start"),
+            "install leaves its root",
+        ),
         ("/build/path", json!("../outside"), "build leaves its root"),
         ("/build/path", json!(own), "build leaves its root"),
         ("/build/path", json!("fixtures"), "build is no file"),
@@ -248,6 +302,13 @@ fn a_manifest_with_one_fault_fails_the_check() {
             "{pointer} {value}: {named:?}"
         );
     }
+    let mut without = sound.clone();
+    without
+        .as_object_mut()
+        .expect("a manifest")
+        .remove("install");
+    std::fs::write(root.join(MANIFEST), without.to_string()).expect("the manifest");
+    assert_eq!(faults(&root), ["install names no path"]);
     std::fs::write(root.join("build.b32"), b"MFRGH").expect("a changed byte");
     assert_eq!(
         with("/contract_version", json!("1")),

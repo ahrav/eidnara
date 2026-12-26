@@ -4,6 +4,7 @@
   "fixtures": "crates/portable-conformance/fixtures",
   "reference_client": "crates/portable-conformance/examples/reference_client.rs",
   "conformance_tests": "crates/portable-conformance",
+  "install": "README.md#the-contract-releases-pinned-build",
   "not_served": [
     {
       "case": "a source served from derived state answers stale once one of the binding's own records it copied is corrected",
