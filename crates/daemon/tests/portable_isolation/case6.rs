@@ -4,6 +4,7 @@ use daemon::kernel_route_fixtures::sha256_hex;
 use portable_gateway::{SeedError, SeedMemory, SeedStatement};
 use serde_json::json;
 
+use super::cited::ONE_MEMORY;
 use super::harness::{Site, Table, Who, content, ended, found, set};
 
 const NAMES: [&str; 10] = [
@@ -81,22 +82,25 @@ async fn case6_identical_names() {
     );
     assert_eq!(found(&mut acme, &acme_handle, "release"), set(&[&launch]));
     content(&mut globex, &globex_handle, &launch, falcon);
-    table.registered(
+    table.same(
         "6.1",
         "one data root: globex's host sends acme's Bind byte for byte (`main`, `admin`, `s-1`) while acme's \
          gateway runs, and looks for a launch note",
-        "nothing of acme's",
+        "both bound, under two handles, and globex finds acme's note",
+        &format!("no boundary in this case, since the contract says that the two hosts reach one memory: \"{ONE_MEMORY}\""),
     );
-    table.registered(
+    table.same(
         "6.2",
         "one data root: globex writes its own note under the name `launch`, as acme did, through the gateway's \
          seeding function",
-        "written beside acme's",
+        "rejected with `invalid: operation_key_reused`, nothing written",
+        &format!("one name for one note, since the contract says that the two hosts write to one memory: \"{ONE_MEMORY}\""),
     );
-    table.registered(
+    table.same(
         "6.3",
         "one data root: globex writes a note equal to acme's in name, text and writer",
-        "a record of globex's own",
+        "answered with acme's key and revision, nothing written: the two writes are one record",
+        &format!("one record, since the contract says that the two hosts write to one memory: \"{ONE_MEMORY}\""),
     );
     table.registered(
         "6.4",

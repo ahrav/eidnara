@@ -558,7 +558,8 @@ impl Table {
     }
 
     /// A probe whose answer is the one isolation requires, or stands because the contract leaves the matter to the
-    /// host: its name, what was sent, what the build answered, and what isolation requires or the case asks of the host.
+    /// host or says that a deployment gets that answer: its name, what was sent, what the build answered, and what
+    /// isolation requires, the case asks of the host or the contract says of the deployment.
     pub fn same(&mut self, name: &'static str, probe: &str, answered: &str, requires: &str) {
         let cells = format!("{probe} | {answered} | {requires} | same | - | -");
         self.report(name, Report::Same, cells);
