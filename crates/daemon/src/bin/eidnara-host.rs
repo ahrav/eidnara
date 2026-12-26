@@ -4354,24 +4354,81 @@ mod tests {
         assert_eq!(supported_target(), Ok("linux-x64-gnu"));
     }
 
-    /// A `storage_state` that is none of the wire's three adds no check of its own, also beside a Kernel store this build
-    /// cannot use, and leaves the latch's. A function that fails on each state but `ready` and `starting`, that reads
-    /// `store_unsupported` whatever the state, or that skips the kernel block of such a reply, fails here.
+    /// Each storage state is read beside each kernel block and with no block, and each block with no `storage_state`: a
+    /// member that is `None` here is missing from the reply. A `storage_state` that is none of the wire's three adds no
+    /// check of its own, which no test host can send. A reader that needs both members, that ends at a storage warning,
+    /// that fails on each state but `ready` and `starting`, that takes a refused commit beside an open store alone, that
+    /// reads `store_unsupported` beside another state than `ready`, or that fails an unavailable block with no reason,
+    /// fails here. Not every pair is one that today's daemon sends.
     #[test]
-    fn a_storage_state_outside_the_three_adds_no_check() {
-        let unsupported = serde_json::json!({"kernel_state": "unavailable", "unavailable_reason": "store_unsupported"});
-        let latched =
-            serde_json::json!({"kernel_state": "ready", "artifact_ingestion_fail_closed": true});
+    fn each_storage_state_and_each_kernel_block_is_read_beside_the_other_and_alone() {
+        use serde_json::json;
+        let unusable = ("readiness.kernel", "fail", "kernel_unavailable");
         let latch = ("readiness.kernel", "fail", "kernel_ingestion_fail_closed");
-        for state in [
-            serde_json::json!("recovering"),
-            serde_json::json!(""),
-            serde_json::json!(false),
-            serde_json::Value::Null,
-        ] {
-            for (kernel, findings) in [(&unsupported, vec![]), (&latched, vec![latch])] {
-                let context = serde_json::json!({"storage_state": state, "kernel": kernel});
-                assert_eq!(readiness_findings(&context), findings, "{context}");
+        let refused = (
+            "readiness.kernel",
+            "warn",
+            "kernel_commit_refused_for_storage",
+        );
+        let did_not_open = ("readiness.storage", "fail", "storage_unavailable");
+        let opening = ("readiness.storage", "warn", "storage_starting");
+        let states = [
+            (Some(json!("unavailable")), Some(did_not_open)),
+            (Some(json!("starting")), Some(opening)),
+            (Some(json!("ready")), None),
+            (None, None),
+            (Some(json!("recovering")), None),
+            (Some(json!("")), None),
+            (Some(json!(false)), None),
+            (Some(json!(null)), None),
+        ];
+        // The block, its finding beside an open first store, and its finding beside any other state or none.
+        let blocks = [
+            (None, None, None),
+            (Some(json!({"kernel_state": "starting"})), None, None),
+            (Some(json!({"kernel_state": "ready"})), None, None),
+            (Some(json!({"kernel_state": "unavailable"})), None, None),
+            (
+                Some(
+                    json!({"kernel_state": "unavailable", "unavailable_reason": "store_unavailable"}),
+                ),
+                None,
+                None,
+            ),
+            (
+                Some(
+                    json!({"kernel_state": "unavailable", "unavailable_reason": "store_unsupported"}),
+                ),
+                Some(unusable),
+                None,
+            ),
+            (
+                Some(json!({"kernel_state": "ready", "artifact_ingestion_fail_closed": true})),
+                Some(latch),
+                Some(latch),
+            ),
+            (
+                Some(json!({"kernel_state": "ready", "commit_refused_for_storage": true})),
+                Some(refused),
+                Some(refused),
+            ),
+        ];
+        for (state, storage) in &states {
+            for (block, beside_ready, elsewhere) in &blocks {
+                let mut context = json!({});
+                if let Some(state) = state {
+                    context["storage_state"] = state.clone();
+                }
+                if let Some(block) = block {
+                    context["kernel"] = block.clone();
+                }
+                let kernel = if *state == Some(json!("ready")) {
+                    beside_ready
+                } else {
+                    elsewhere
+                };
+                let expected: Vec<_> = storage.iter().chain(kernel).copied().collect();
+                assert_eq!(readiness_findings(&context), expected, "{context}");
             }
         }
     }
