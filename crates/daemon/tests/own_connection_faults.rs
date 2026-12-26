@@ -1255,10 +1255,15 @@ async fn a_cut_at_each_pause_of_a_classify_task() {
         let begun =
             after["started"].as_u64().unwrap_or(0) - before["started"].as_u64().unwrap_or(0);
         let rows: Vec<String> = attempts(root.path()).split_off(rows_before);
+        // The receipt of the task that began is the last one written; the held task's stands open.
+        let receipt = store_rows(
+            root.path(),
+            "SELECT state, terminal_kind FROM memory_classifier_receipts WHERE state = 'complete' ORDER BY updated_at_ms DESC LIMIT 1",
+        );
         assert_eq!(fixture.control(id + 5, "release-blocked-call")["ok"], true);
         let held = tokio::time::timeout(Duration::from_secs(30), holder).await;
         println!(
-            "CLASSIFY look {look}: cut={cut}; attempts of the task that began {rows:?}; model calls begun for it: {begun}; its caller is told {} after {took:?}; the held task's caller is told {}; backend {after}",
+            "CLASSIFY look {look}: cut={cut}; attempts of the task that began {rows:?}, its receipt {receipt:?}; model calls begun for it: {begun}; its caller is told {} after {took:?}; the held task's caller is told {}; backend {after}",
             short(&probe),
             match held {
                 Ok(joined) => short(&joined.expect("the holder's task")),
