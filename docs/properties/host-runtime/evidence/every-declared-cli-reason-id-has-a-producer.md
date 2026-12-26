@@ -21,7 +21,7 @@ The declared list is `cli.reasons.failing_by_precedence` in
 that emits each, excluding test code and excluding the `remediation_for` table
 itself, splits them cleanly.
 
-Seventeen have a Rust producer. `internal_error`, `no_data_dir`,
+Nineteen have a Rust producer. `internal_error`, `no_data_dir`,
 `unsupported_platform`, `lifecycle_busy`, and `wedged` come from
 `instance_failure` (`eidnara-host.rs:865-885`), with
 `unsupported_platform` also at `:1557`. `insufficient_storage`,
@@ -36,17 +36,21 @@ Seventeen have a Rust producer. `internal_error`, `no_data_dir`,
 `client.rs:874-918` and `eidnara-host.rs:2292`; `harness_unavailable` in
 `crates/host-runtime/src/model_execution/mod.rs:262` and `:274`; `starting` and `stopping` are
 phase strings from `crates/host-runtime/src/lifecycle.rs:299` and `:307`.
+`storage_unavailable` and `storage_starting` had no producer at the survey; since
+issue #1674 `crates/daemon/src/bin/eidnara-host.rs#cmd_status` emits both from the
+`storage_state` of the running daemon's reply: the first as the reason of its
+result and of the failing check `readiness.storage`, the second as that check's
+warning.
 
-Fourteen appear in `crates/` only as their arm of `remediation_for` and nowhere
+Twelve appear in `crates/` only as their arm of `remediation_for` and nowhere
 else: `unsupported_filesystem` (`crates/daemon/src/bin/eidnara-host.rs:158`),
 `unsupported_install_layout` (`:162`),
 `native_probe_unavailable` (`crates/daemon/src/bin/eidnara-host.rs:167`), `publication_invalid` (`:169`),
 `publication_stale` (`eidnara-host.rs:170`), `publication_missing` (`:171`),
 `unsupported_proof_version` (`crates/daemon/src/bin/eidnara-host.rs:175`), `incompatible_control` (`:176`),
 `incompatible_module` (`crates/daemon/src/bin/eidnara-host.rs:178`), `incompatible_epochs` (`:179`),
-`storage_starting` (`crates/daemon/src/bin/eidnara-host.rs:181`), `local_embeddings_starting` (`:183`),
-`storage_unavailable` (`eidnara-host.rs:186`), and `local_embeddings_degraded`
-(`:187`).
+`local_embeddings_starting` (`crates/daemon/src/bin/eidnara-host.rs:183`), and
+`local_embeddings_degraded` (`:187`).
 
 The list held 31 entries at that survey and holds 37 today. The six that came
 later were surveyed on their own, by name. `connections_full` comes from
@@ -57,9 +61,10 @@ authenticated connect that each of its connections is taken. `data_dir_too_long`
 (`crates/daemon/src/bin/eidnara-host.rs`): the first for a data root whose setup
 socket path fits no Unix socket address, the second for a root, or a directory on
 the way to it, that the rule of owner, mode and link refuses.
-`kernel_ingestion_fail_closed` comes from `cmd_status` in the same file.
-`kernel_starting` and `kernel_unavailable` have no Rust site that emits them as a
-lifecycle reason: `kernelReadiness`
+`kernel_ingestion_fail_closed` comes from `cmd_status` in the same file, and so
+does `kernel_unavailable`, where the running daemon reports an open first store
+beside a Kernel store that this build cannot use. `kernel_starting` has no Rust site
+that emits it as a lifecycle reason: `kernelReadiness`
 (`packages/opencode-plugin/src/shared/host-lifecycle/managed-policy.ts`) emits
 both, and the other uses of the word `kernel_unavailable` in `crates/` are error
 codes and counters of other vocabularies.
@@ -147,19 +152,19 @@ whether any id can be emitted.
   `:1897-1900`;
   `packages/plugin/src/shared/host-lifecycle/paths.ts:178-196`, `:355-438`;
   `managed-policy.ts:658-664`; `policy.ts:845-851`.
-- Findings: 17 ids have Rust producers, 14 do not. `unsupported_filesystem` has a
+- Findings: 19 ids have Rust producers, 12 do not. `unsupported_filesystem` has a
   TypeScript producer at `paths.ts:388`, so the catalog's "nothing in the
   workspace produces it" is an overstatement of a true narrower claim. The
   mis-mapping is confirmed at three sites, all landing on `native_payload_invalid`
   and therefore on `reinstall_eidnara`.
-- Missing evidence: the other 13 ids with no Rust producer were surveyed only
+- Missing evidence: the other 11 ids with no Rust producer were surveyed only
   within `crates/`. A partial sweep showed `unsupported_install_layout` and
   `native_probe_unavailable` referenced from plugin and CLI TypeScript, and the
   three `publication_*` ids appearing only in the contract, the generator script
   `scripts/generate-host-release-manifest.ts:325-329`, and the generated
   `release/generated/host-release-contract.rs`. I did not complete that sweep,
-  so I cannot say whether those 13 are producible.
+  so I cannot say whether those 11 are producible.
 - Conclusion: partially resolved. The property is false for at least one id on
   the Rust side and the misdiagnosis is verified end to end. Whether it is false
-  for the other 13, and in which language each is meant to be produced, needs the
+  for the other 11, and in which language each is meant to be produced, needs the
   TypeScript half of the survey finished before any count is asserted.
