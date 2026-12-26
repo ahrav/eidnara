@@ -268,8 +268,9 @@ fn a_reader_that_comes_back_reads_the_count_of_the_lines_it_lost() {
 }
 
 /// The gateway's exit waits for its log's writer: a reader that comes 300 ms behind the end of the input, to a pipe
-/// that was full when the gateway started, reads the line of each answer and then the line of the end. A gateway that
-/// gives the writer 100 ms has exited by then, and its queued lines have ended with it.
+/// that was full when the gateway started, reads the line of each answer and then the line of the end. The 300 ms count
+/// from this test's close of the input: a gateway that reads that end within 200 ms and gives the writer 100 ms has
+/// exited by then, and its queued lines have ended with it. One that a loaded host slows past that can still pass.
 #[test]
 fn a_reader_that_comes_300_ms_behind_the_end_of_the_input_reads_every_queued_line() {
     const SENT: usize = 8;
