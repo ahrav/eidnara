@@ -1015,8 +1015,15 @@ async fn stop_succeeds_beside_a_stopped_peer_with_unread_answers() {
     )
     .await;
     // The daemon builds the pages that the peer asked for before it stopped, more than its ring takes. A stop that comes
-    // ahead of them cancels them and meets no stall.
-    tokio::time::sleep(Duration::from_secs(1)).await;
+    // ahead of them cancels them and meets no stall. The wait is no proof that they are built, which the line below is;
+    // it is short of the frame deadline, and past the stall bound, so the drain retires the peer at once.
+    tokio::time::sleep(Duration::from_secs(5)).await;
+    let log = coordination_dir(&janitor.root).join("eidnara.log");
+    let retired = || {
+        let log = std::fs::read_to_string(&log).expect("the daemon's log");
+        log.lines().filter(|line| *line == STALL_LINE).count()
+    };
+    assert_eq!(retired(), 0, "the peer stands until the stop");
 
     let asked = std::time::Instant::now();
     let stopped = tokio::task::spawn_blocking(move || run(&data, &["stop"]));
@@ -1034,11 +1041,13 @@ async fn stop_succeeds_beside_a_stopped_peer_with_unread_answers() {
         took < STOP_BESIDE_A_PEER,
         "the stop beside the stopped peer took {took:?}"
     );
-    // Nobody but the drain waited, so this line shows that the peer held the budget and that the drain retired it.
-    let log = std::fs::read_to_string(coordination_dir(&janitor.root).join("eidnara.log"))
-        .expect("the daemon's log");
-    let retired = log.lines().filter(|line| *line == STALL_LINE).count();
-    assert_eq!(retired, 1, "the drain retires the stopped peer: {log}");
+    // Nobody but the drain waited, so this line shows that the peer held the budget and that the drain retired it. The
+    // daemon writes it on a thread that the stop does not wait for, and that its exit can cut short.
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+    while retired() == 0 && tokio::time::Instant::now() < deadline {
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert_eq!(retired(), 1, "the drain retires the stopped peer");
     drop(peer);
     assert!(!publication.exists(), "publication removed at teardown");
     let probe = host_runtime::probe_lifecycle(
