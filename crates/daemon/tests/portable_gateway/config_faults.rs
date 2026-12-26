@@ -316,7 +316,7 @@ async fn plugin_answers(
     let read = read_request(root, session, "explicit_search", None);
     [
         request_json(&daemon.client, route, tool).await,
-        request_json(&daemon.client, route, read).await["rows"].take(),
+        request_json(&daemon.client, route, read).await,
     ]
 }
 
@@ -348,7 +348,9 @@ async fn a_plugins_route_opened_inside(
         "{}",
         of_behind[0]
     );
-    assert_eq!(of_behind[1], json!([]));
+    // The whole page: the store's tip is above 0, so an empty page that names it would tell that memory is held.
+    let page = json!({"gated": false, "known_as_of": 0, "rows": [], "state": {"kind": "available"}, "tip": 0, "truncated": false});
+    assert_eq!(of_behind[1], page);
     assert_eq!(
         of_inside, of_behind,
         "the route opened inside the fault is answered as the one opened behind it"
