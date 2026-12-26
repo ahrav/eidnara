@@ -492,7 +492,7 @@ async fn a_review_request_whose_model_never_answers() {
     )
     .expect("a host route");
     let limit = Duration::from_millis(env_count("H135_REVIEW_LIMIT_MS", 1_000) as u64);
-    let rounds = env_count("H135_REVIEW_ROUNDS", 24);
+    let rounds = env_count("H135_REVIEW_ROUNDS", 64);
     let busy = Busy::start();
     let mut told: std::collections::BTreeMap<String, usize> = Default::default();
     for round in 0..rounds {
