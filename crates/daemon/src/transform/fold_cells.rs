@@ -502,6 +502,41 @@ async fn an_opencode_step_only_row_does_not_disprove_a_fold() {
     }
 }
 
+#[tokio::test(flavor = "current_thread")]
+async fn a_synthetic_declared_head_does_not_take_its_new_neighbor_out() {
+    for (id, named, submitted, expected) in [
+        (
+            "synthetic-older-head",
+            F1,
+            &["m2", "n", "m3", "m4", "m5"][..],
+            &["n", "m3", "m4", "m5"][..],
+        ),
+        (
+            "synthetic-rendered-head",
+            F2,
+            &["m4", "n", "m5", "m6"][..],
+            &["n", "m5", "m6"][..],
+        ),
+    ] {
+        let (handler, store, _dir) = holding_as(id, Held::InUse).await;
+        assert!(!identity_mids(&store).iter().any(|mid| mid == "n"));
+        let mut request = body(submitted, declared(named));
+        request["messages"][0]["ck"]["meta"]["synthetic"] = json!(true);
+        // Also exercise the HARD check of the minted, now synthetic end.
+        request["render_config"] = json!("cfg-synthetic-head");
+        let resolved = resolution(&store, &request);
+        assert_eq!(
+            resolved.ordinals[1],
+            if named == F1 { 3 } else { 5 },
+            "{id}"
+        );
+        let answer = call(&handler, request).await;
+        assert_eq!(answer["status"], "ok", "{id}: {answer}");
+        assert_eq!(answer["boundary"], declared(named), "{id}: {answer}");
+        assert_eq!(served_mids(&answer), expected, "{id}: {answer}");
+    }
+}
+
 /// What a cell got wrong.
 #[derive(Default)]
 struct Faults(Vec<String>);

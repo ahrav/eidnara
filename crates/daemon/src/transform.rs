@@ -2989,15 +2989,6 @@ fn resolve_coverage(
 ) -> Result<(Option<u64>, crate::window_coverage::Resolved), TransformError> {
     use crate::window_coverage::{self as coverage, DeclaredAnchor, Resolution, WindowMessage};
     let serializer_profile = SerializerProfile::parse(&req.serializer_profile);
-    let window: Vec<WindowMessage<'_>> = cut_prefix
-        .iter()
-        .chain(req.messages.iter())
-        .map(|message| WindowMessage {
-            mid: &message.mid,
-            synthetic: !shows_a_number(message),
-            has_block: has_visible_block(message, serializer_profile),
-        })
-        .collect();
     let declared = req
         .boundary
         .as_ref()
@@ -3006,6 +2997,21 @@ fn resolve_coverage(
             mid: &anchor.mid,
             sequence: anchor.sequence,
         });
+    let window: Vec<WindowMessage<'_>> = cut_prefix
+        .iter()
+        .chain(req.messages.iter())
+        .enumerate()
+        .map(|(at, message)| {
+            // The declared row names the original head, not its first live neighbor.
+            let declared_head = at == 0 && declared.is_some_and(|row| row.mid == message.mid);
+            let numbered = shows_a_number(message);
+            WindowMessage {
+                mid: &message.mid,
+                synthetic: !numbered && !declared_head,
+                has_block: numbered && has_visible_block(message, serializer_profile),
+            }
+        })
+        .collect();
     let snapshot = coverage::read_snapshot(store, &req.session_id, declared, &window)?;
     let resolved =
         coverage::resolve(&snapshot, declared, &window).map_err(TransformError::InvalidWindow)?;
@@ -3144,6 +3150,16 @@ pub(crate) fn window_projection(request: &TransformRequest) -> wire::MessageProj
     }
 }
 
+/// A resolved anchor's exact end is present if the processed head still names it at its own
+/// number. That coverage proof does not make a synthetic head live or adopt its content.
+fn resolved_head_end(req: &TransformRequest) -> Option<&str> {
+    let anchor = req.coverage.as_ref()?.resolved.anchor.as_ref()?;
+    let head = req.messages.first()?;
+    let (mid, _) = split_block_id(&anchor.end_message_id)?;
+    (head.mid == mid && i64::try_from(head.ordinal) == Ok(anchor.end_message))
+        .then_some(anchor.end_message_id.as_str())
+}
+
 /// Whether the window holds the block `id` that a fold ends on, or the message of it. The coverage of a window goes by
 /// that message ([`crate::window_coverage::resolve`]). An edit can take the block out of the message, which the fold covers
 /// by its number then as before. A fold that asked for the block would never find its end again.
@@ -3153,7 +3169,8 @@ fn holds_fold_end(req: &TransformIngress<'_>, live: &[&FlatBlock], id: &str) -> 
             .live_messages()
             .any(|message| message.mid == mid)
     };
-    live.iter().any(|block| block.id() == id)
+    resolved_head_end(req) == Some(id)
+        || live.iter().any(|block| block.id() == id)
         || wire::split_block_id(id).is_some_and(|(mid, _)| holds_message(mid))
 }
 
@@ -3196,8 +3213,10 @@ fn newest_live_segment_sequence(
     let live_ids: HashSet<&str> = live.iter().map(|block| block.id()).collect();
     let messages = req.projection.live_messages();
     let mids: HashSet<&str> = messages.map(|message| message.mid.as_str()).collect();
+    let resolved_end = resolved_head_end(req);
     let is_held = |end: &str| {
-        live_ids.contains(end)
+        resolved_end == Some(end)
+            || live_ids.contains(end)
             || wire::split_block_id(end).is_some_and(|(mid, _)| mids.contains(mid))
     };
     Ok(store
