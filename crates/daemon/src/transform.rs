@@ -2959,22 +2959,41 @@ pub(crate) fn window_projection(request: &TransformRequest) -> wire::MessageProj
     }
 }
 
-/// A segment end the host evicted. An empty id or a bare mid is a publisher-vocabulary error,
-/// which the fold reports instead of recovering from.
-fn names_evicted_block(id: &str, live: &[&FlatBlock]) -> bool {
-    wire::split_block_id(id).is_some() && !live.iter().any(|block| block.id() == id)
+/// Whether the window holds the block `id` that a fold ends on, or the message of it. The coverage of a window goes by
+/// that message ([`crate::window_coverage::resolve`]). An edit can take the block out of the message, which the fold covers
+/// by its number then as before. A fold that asked for the block would never find its end again.
+fn holds_fold_end(req: &TransformIngress<'_>, live: &[&FlatBlock], id: &str) -> bool {
+    let holds_message = |mid: &str| {
+        req.projection
+            .live_messages()
+            .any(|message| message.mid == mid)
+    };
+    live.iter().any(|block| block.id() == id)
+        || wire::split_block_id(id).is_some_and(|(mid, _)| holds_message(mid))
 }
 
-/// The sequence of the newest stored history segment whose end block is live, or `-1` when no
-/// segment ends on a live block.
+/// A segment end the host evicted. An empty id or a bare mid is a publisher-vocabulary error,
+/// which the fold reports instead of recovering from.
+fn names_evicted_end(req: &TransformIngress<'_>, live: &[&FlatBlock], id: &str) -> bool {
+    wire::split_block_id(id).is_some() && !holds_fold_end(req, live, id)
+}
+
+/// The sequence of the newest stored history segment whose end the window holds, or `-1` when it
+/// holds none.
 fn newest_live_segment_sequence(
     store: &MemoryStore,
-    session_id: &str,
+    req: &TransformIngress<'_>,
     live: &[&FlatBlock],
 ) -> Result<i64, TransformError> {
     let live_ids: HashSet<&str> = live.iter().map(|block| block.id()).collect();
+    let messages = req.projection.live_messages();
+    let mids: HashSet<&str> = messages.map(|message| message.mid.as_str()).collect();
+    let is_held = |end: &str| {
+        live_ids.contains(end)
+            || wire::split_block_id(end).is_some_and(|(mid, _)| mids.contains(mid))
+    };
     Ok(store
-        .newest_history_segment_ending_on(session_id, |end| live_ids.contains(end))?
+        .newest_history_segment_ending_on(&req.session_id, is_held)?
         .unwrap_or(-1))
 }
 
@@ -4189,10 +4208,8 @@ fn apply_once(
 
     // A revert through no anchor reaches this pass only with `lineage_switched`; every other
     // one was reset before the pass ran (spec D10).
-    let boundary_present = !loaded.core.boundary_id.is_empty()
-        && live
-            .iter()
-            .any(|block| block.id() == loaded.core.boundary_id);
+    let boundary_present =
+        !loaded.core.boundary_id.is_empty() && holds_fold_end(req, &live, &loaded.core.boundary_id);
     let boundary_token = if boundary_present {
         loaded.core.boundary_id.clone()
     } else {
@@ -4796,7 +4813,7 @@ fn apply_once(
         && history_segment_seq_changed_since_meta
         && store
             .newest_history_segment(&req.session_id)?
-            .is_some_and(|newest| names_evicted_block(&newest.end_message_id, &live));
+            .is_some_and(|newest| names_evicted_end(req, &live, &newest.end_message_id));
     if evicted_end_fold_due {
         plan = PassPlan::Hard;
     }
@@ -5076,12 +5093,28 @@ fn apply_once(
                     ctx,
                 )?;
 
-                if let Some(stray) = first_uncovered_live_block(
-                    store,
-                    &req.session_id,
-                    &live,
-                    comp.coverage_ordinal,
-                )? {
+                // The fold of a revert keeps nothing behind the declared segment, also where the
+                // newest one ends on a live message: a run can publish behind the segments that are
+                // to go, over messages of the branch that the session went back to.
+                let is_revert = loaded.core.reconcile_pending
+                    && matches!(
+                        coverage.resolved.resolution,
+                        crate::window_coverage::Resolution::Revert { .. }
+                    );
+                let is_recut = comp.coverage_ordinal.is_some()
+                    && (is_revert
+                        || comp.boundary_id.is_empty()
+                        || !holds_fold_end(req, &live, &comp.boundary_id));
+                // The segments that go are not of this window, and an archive leaves the number of a
+                // message without a block out. So a recut asks for gaps in what it has kept.
+                if !is_recut
+                    && let Some(stray) = first_uncovered_live_block(
+                        store,
+                        &req.session_id,
+                        &live,
+                        comp.coverage_ordinal,
+                    )?
+                {
                     return Err(TransformError::CoverageGap(format!(
                         "coverage gap: live item {} (ordinal {}) sits at or below coverage end {:?} \
                      but no history_segment covers it; composing m0 would silently drop it from the tail",
@@ -5093,7 +5126,7 @@ fn apply_once(
 
                 if comp.coverage_ordinal.is_some() {
                     let minted = comp.boundary_id.as_str();
-                    if minted.is_empty() || !live.iter().any(|block| block.id() == minted) {
+                    if is_recut {
                         // A well-formed anchor absent from the window names history the host
                         // evicted, as a Pi compaction does before the first fold renders. The
                         // fold keeps the newest segment whose end message is live and removes
@@ -5102,8 +5135,8 @@ fn apply_once(
                         // pass was answered ahead of this, so here it fails and removes nothing.
                         let evicted_keep_through = (!loaded.core.reconcile_pending
                             && !req.suffix_follows
-                            && names_evicted_block(minted, &live))
-                        .then(|| newest_live_segment_sequence(store, &req.session_id, &live))
+                            && names_evicted_end(req, &live, minted))
+                        .then(|| newest_live_segment_sequence(store, req, &live))
                         .transpose()?;
                         if !req.suffix_follows
                             && (loaded.core.reconcile_pending || evicted_keep_through.is_some())
@@ -5118,6 +5151,20 @@ fn apply_once(
                                     .as_ref()
                                     .map_or(-1, |anchor| anchor.sequence)
                             });
+                            // A gap in what stays fails the fold, so nothing is removed ahead of it.
+                            let kept = store
+                                .history_segment_at_sequence(&req.session_id, keep_through_seq)?;
+                            let kept_end = kept.and_then(|row| u64::try_from(row.end_message).ok());
+                            if let Some(stray) =
+                                first_uncovered_live_block(store, &req.session_id, &live, kept_end)?
+                            {
+                                return Err(TransformError::CoverageGap(format!(
+                                    "coverage gap ahead of the re-cut: live item {} (ordinal {}) is below the end {:?} of what it keeps but uncovered",
+                                    stray.id(),
+                                    stray.ordinal(),
+                                    kept_end
+                                )));
+                            }
                             let outcome = store.truncate_history_segments_for_revert(
                                 &req.session_id,
                                 keep_through_seq,
@@ -5196,9 +5243,7 @@ fn apply_once(
 
                             if comp.coverage_ordinal.is_some() {
                                 let reminted = comp.boundary_id.as_str();
-                                if reminted.is_empty()
-                                    || !live.iter().any(|block| block.id() == reminted)
-                                {
+                                if reminted.is_empty() || !holds_fold_end(req, &live, reminted) {
                                     return Err(TransformError::BoundaryNotPresent(format!(
                                         "re-cut kept history_segments through sequence {keep_through_seq}, \
                                      but the fold still minted absent anchor {reminted:?}; \
@@ -5390,7 +5435,7 @@ fn apply_once(
 
                     if comp.coverage_ordinal.is_some() {
                         let minted = comp.boundary_id.as_str();
-                        if minted.is_empty() || !live.iter().any(|block| block.id() == minted) {
+                        if minted.is_empty() || !holds_fold_end(req, &live, minted) {
                             return Err(TransformError::BoundaryNotPresent(format!(
                                 "fold minted anchor {minted:?} from the folded history_segment's \
                               end_message_id, but no live block carries that id; the anchor \
@@ -5492,7 +5537,7 @@ fn apply_once(
                         )));
                     }
                     if let Some((id, _)) = m1.new_coverage.as_ref()
-                        && (id.is_empty() || !live.iter().any(|block| block.id() == id))
+                        && (id.is_empty() || !holds_fold_end(req, &live, id))
                     {
                         return Err(TransformError::BoundaryNotPresent(format!(
                             "coverage-extending delta advanced the anchor to {id:?}, but no \

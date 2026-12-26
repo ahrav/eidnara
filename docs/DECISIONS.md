@@ -898,6 +898,46 @@ repository, on the evaluation host.
   `a_stored_plan_keeps_the_links_of_plain_paragraphs_alone`. The cost is two ignored tests of
   `crates/daemon/src/memory_auto_delivery_tests.rs` that say what should hold.
 
+### D70. Pi reads what the last session left when a session opens, and no request waits for it
+
+- State: in force from 2026-12-25.
+- Choice: a quarter of a second behind the opening of a session, and once more at two and a half seconds, Pi claims the
+  capture queue of the project, where a summarizer model is configured. The second claim is for a batch that the last
+  session handed back, which the daemon holds for a second or two. Nothing waits for the answer. The calls that claim a
+  batch and bring its answer have a lane of their own in the module transport of both harnesses, so no other call of the
+  session queues behind one. A lease whose claiming route is gone goes to the next claim of its queue that gets work and
+  does not run out its 180 seconds first. A claim that gets none leaves it, so a harness that comes back can still
+  answer.
+- Reason: the model call of a capture runs in Pi, so the end of Pi cancels it, and the next session asked again only
+  beside its first request. In 14 projects with 17 labelled statements in the last message ahead of the end, the first
+  request of the next session held none of the 17 on three builds. The product keeps 8 of the 17 once they are read
+  (6 on the build of 2026-12-24), so 8 is what an earlier reading can bring, and not 17.
+- Not taken: a wait at the first request. With Haiku one extraction takes 14.5 seconds in the median and 22.9 at the
+  90th percentile, over 4,186 jobs of a replay, from the arrival of the call to the settled row. Opus 5.5 answered in
+  about 4.3 seconds, the median of 25 bench results. A wait that a user would bear ends ahead of the answer. Also not
+  taken: a block that is made anew once where Pi folds. It changes text ahead of signed thinking, which a provider can
+  refuse.
+- Known limits: it helps a user who types longer than one extraction takes. A message that is sent sooner, and `pi -p`,
+  go out without the statement. Where a Pi lost its route with a batch out and is still there, the claim of another Pi
+  has the same text read a second time. A batch that was handed back three times or more waits longer than the second
+  claim does. A session that ends while the model call of its opening runs has spent that call. An extraction counts as
+  one of the nine dispatches of each message in its batch, and behind the ninth a failure of the model or of its output
+  drops the text, which the end of a session alone never does. A batch that was given out rests first, for a second and
+  twice as long each time, up to 128. Where `memory.statement_reading` is on, a reading counts as one of the two that a
+  message gets, and behind the second it is extracted without one; the daemon forgets this count when it ends. The
+  daemon takes no count back on `cancelled`, since a claim and a cancel in turn would then never rest. A Pi that ends
+  without a word costs the same, and sooner than behind the 180 seconds. A claim also publishes what an earlier answer
+  left unpublished, and a request that does not wait for it goes out without that, so such a statement can come one turn
+  later. OpenCode asks as before.
+- Evidence: owner-queue row 367, and the tests
+  `a_lease_whose_route_is_gone_is_free_for_the_next_claim_of_its_queue`,
+  `a_claim_that_gets_no_work_leaves_the_lease_of_a_harness_that_is_gone`,
+  `an_answer_that_meets_a_claim_is_stored_once_that_claim_got_nothing`,
+  `a_lease_stays_where_another_route_ends_and_while_its_answer_is_stored` and
+  `an_answer_is_taken_behind_the_close_of_the_route_that_claimed_its_batch` in `crates/daemon/src/lib.rs`, and "behind a
+  session's opening tries the queue at both opening deadlines under a summarizer model" and "sends the first prompt's
+  pass while the daemon holds the opening's claim" in `packages/pi-plugin/src/index-session-release.test.ts`.
+
 ### D72. `/eidnara-recomp` is off until the request that has to hold the session decides about it
 
 - State: in force from the pull request that lands owner-queue row 388, until the last change of owner-queue row 397.
@@ -1020,12 +1060,20 @@ repository, on the evaluation host.
   where the provider refuses the request, and so does one whose text the provider rejects for another reason than its
   length; before, the front of its window was left out and nothing said so. While the window ends early there is no
   search hint, no reminder to drop tool output and no `/eidnara-wrapup`. The bound says nothing of what the harness
-  itself leaves out, or of the oldest summaries, which the history budget still drops. The daemon still leaves the
-  summary of OpenCode's own compaction out of each window (#1739 is to keep it).
+  itself leaves out, or of the oldest summaries, which the history budget still drops. Since #1739 the daemon keeps the
+  summary of OpenCode's own compaction where it is the first or second message of the window. That of an older one
+  stands further back and is still left out. Where a user edited an early prompt, worked on and went back, the request
+  behind the return could begin a run before the summaries of the other branch were removed. They then stayed, and the
+  prompts that stood under their numbers were lost. No request begins such a run any more, and the next one removes its
+  summary where an earlier build has stored it. A session that has sent that next request already stays as it is until
+  the user goes back ahead of that summary, since the daemon cannot tell it from a sound one: its newest summary ends on
+  a message that the harness holds.
 - Evidence: owner-queue rows 388, 396 and 397, the tests "meets a long OpenCode session for the first time and tells
-  every message of it" and those beside it in `packages/e2e-tests/tests/pi-rust-folding.test.ts`, and
-  `a_window_that_a_suffix_follows_is_not_taken_for_the_whole_array` in
-  `crates/daemon/src/transform/window_admission.rs`.
+  every message of it" and those beside it in `packages/e2e-tests/tests/pi-rust-folding.test.ts`,
+  `a_window_that_a_suffix_follows_is_not_taken_for_the_whole_array` and
+  `a_revert_removes_a_summary_that_was_published_behind_the_undone_segments` in
+  `crates/daemon/src/transform/window_admission.rs`, and
+  `an_edit_of_an_early_prompt_and_a_return_lose_no_prompt` in `crates/daemon/tests/fold_faults.rs`.
 
 ### D79. A request that would pass the model's limit waits for a running summary
 
