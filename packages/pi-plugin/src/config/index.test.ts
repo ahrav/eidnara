@@ -1557,7 +1557,7 @@ describe("a substituted key or value in a loader's diagnostics", () => {
         });
         await withUserFile(
             {
-                text: `{"context_researcher": {${advisory}, "variant": "${UNSET}"}, "history_summarizer": {"variant": "${UNSET_TOO}"}}`,
+                text: `{"context_researcher": {${advisory}, "variant": "${UNSET}", "description": "${UNSET}"}, "history_summarizer": {"variant": "${UNSET_TOO}"}}`,
                 value: word,
                 project,
             },
@@ -1566,12 +1566,17 @@ describe("a substituted key or value in a loader's diagnostics", () => {
                     loadPi(cwd),
                     loadPluginConfigDetailed(cwd),
                 ]) {
-                    expect(substitutionFailures).toHaveLength(3);
+                    expect(substitutionFailures).toHaveLength(4);
                     expect(substitutionFailures).toEqual(
                         expect.arrayContaining([
                             ofTheProject,
                             ofTheUser(
                                 "context_researcher.variant",
+                                path,
+                                "EIDNARA_TEST_PI_UNSET_TEMPLATE",
+                            ),
+                            ofTheUser(
+                                "context_researcher.description",
                                 path,
                                 "EIDNARA_TEST_PI_UNSET_TEMPLATE",
                             ),
@@ -1684,23 +1689,26 @@ describe("a substituted key or value in a loader's diagnostics", () => {
         const notices: string[] = [];
         const ctx = {
             ...fakeContext("ses-substituted", cwd),
-            ui: { notify: (text: string) => notices.push(text), setStatus: () => undefined },
+            ui: {
+                notify: (text: string) => notices.push(text),
+                setStatus: () => undefined,
+                setWidget: () => undefined,
+            },
         };
-        const emit = async (event: string, reason: string, context: unknown) => {
+        const emit = async (event: string, reason: string) => {
             for (const handler of allHandlers.get(event) ?? []) {
-                await handler(...([{ reason }, context] as never[]));
+                await handler(...([{ reason }, ctx] as never[]));
             }
         };
         __test.clearPiEidnaraActive();
         await eidnaraPiExtension(pi);
         try {
             expect(allHandlers.get("session_start")?.length).toBeGreaterThan(1);
-            await emit("session_start", "startup", ctx);
+            await emit("session_start", "startup");
             return notices.join("\n");
         } finally {
-            // `session_shutdown` cancels the opening timers. Returning `undefined` from `getSessionId` makes `captureScope` return early.
-            const sessionManager = { getSessionId: () => undefined };
-            await emit("session_shutdown", "quit", { ...ctx, sessionManager });
+            // `session_shutdown` cancels the opening timers.
+            await emit("session_shutdown", "quit");
         }
     }
 
@@ -1713,7 +1721,10 @@ describe("a substituted key or value in a loader's diagnostics", () => {
                     opencode: { ...opencode, warnings: config.configWarnings ?? [] },
                     pi: loadPi(cwd),
                 };
-                expect(loaded.pi.substitutionFailures).toEqual(opencode.substitutionFailures);
+                expect({ name, failures: loaded.pi.substitutionFailures }).toEqual({
+                    name,
+                    failures: opencode.substitutionFailures,
+                });
                 for (const [loader, result] of Object.entries(loaded)) {
                     const { warnings, admission, substitutionFailures } = result;
                     const reason = admission.status === "unresolved" ? admission.reason : "";
