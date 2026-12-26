@@ -537,6 +537,99 @@ async fn a_synthetic_declared_head_does_not_take_its_new_neighbor_out() {
     }
 }
 
+#[tokio::test(flavor = "current_thread")]
+async fn a_deferred_revert_names_only_the_boundary_that_still_stands() {
+    for (id, survivor, restored) in [
+        ("deferred-survivor", F1, false),
+        ("deferred-null", None, false),
+        ("deferred-restored", F1, true),
+    ] {
+        let (handler, store, dir) = holding_as(id, Held::InUse).await;
+        let host = if survivor.is_some() {
+            &["m2", "x", "m3", "m4", "m5"][..]
+        } else {
+            &["x", "m1", "m2", "m3", "m4", "m5"][..]
+        };
+        let mut switched = body(host, declared(survivor));
+        for (field, value) in [
+            ("lineage_switched", json!(true)),
+            ("descent_edge_id", json!(1)),
+            ("prior_conversation_key", json!("prior")),
+            ("prior_epoch", json!(1)),
+            ("new_epoch", json!(2)),
+            ("constituents", json!([["prior", id, 2]])),
+        ] {
+            switched[field] = value;
+        }
+        let before = durable(&store);
+        let pending = call(&handler, switched.clone()).await;
+        assert_eq!(pending["boundary"], declared(survivor), "{id}: {pending}");
+        assert_eq!(
+            pending["reconcile_pending"],
+            survivor.is_some(),
+            "{id}: {pending}"
+        );
+        assert_eq!(
+            durable(&store).1.history_summarizer.state,
+            memory_store::HistorySummarizerPhase::Idle
+        );
+        assert!(
+            served_mids(&pending).iter().any(|mid| mid == "x"),
+            "{id}: {pending}"
+        );
+        assert_eq!(durable(&store).2, before.2);
+        assert_eq!(durable(&store).1.revert_epoch, before.1.revert_epoch);
+
+        // A consumer that lost the response can only rediscover the same safe prefix, even
+        // after a restart. A cached declaration above it must not clear the pending proof.
+        drop(handler);
+        drop(store);
+        let (handler, store) = reopened(&dir);
+        let page = crate::window_coverage::boundary_page(&store, session(), None).unwrap();
+        let expected_page: Vec<Value> = survivor
+            .iter()
+            .map(|&(mid, seq)| anchor(mid, seq))
+            .collect();
+        assert_eq!(page["anchors"], json!(expected_page), "{id}: {page}");
+        let after_restart = durable(&store);
+        let stale = call(&handler, body(&["m4", "m5"], declared(F2))).await;
+        assert_eq!(stale["status"], "boundary_unknown", "{id}: {stale}");
+        assert_eq!(durable(&store), after_restart);
+
+        let again = call(&handler, switched).await;
+        assert_eq!(again["boundary"], declared(survivor), "{id}: {again}");
+        assert_eq!(
+            again["reconcile_pending"],
+            survivor.is_some(),
+            "{id}: {again}"
+        );
+        assert_eq!(durable(&store).2, before.2);
+        assert_eq!(durable(&store).1.revert_epoch, before.1.revert_epoch);
+
+        let next_host = if restored {
+            &["m2", "m3", "m4", "m5"][..]
+        } else {
+            host
+        };
+        let next = call(&handler, body(next_host, again["boundary"].clone())).await;
+        assert_eq!(next["status"], "ok", "{id}: {next}");
+        assert!(durable(&store).1.deferred_coverage_cut.is_none(), "{id}");
+        if restored {
+            assert_eq!(next["boundary"], declared(F2), "{next}");
+            assert_eq!(durable(&store).2, before.2);
+            assert_eq!(durable(&store).1.revert_epoch, before.1.revert_epoch);
+        } else {
+            assert_eq!(next["boundary"], declared(survivor), "{id}: {next}");
+            assert!(
+                served_mids(&next).iter().any(|mid| mid == "x"),
+                "{id}: {next}"
+            );
+            assert_eq!(durable(&store).2.len(), usize::from(survivor.is_some()));
+            assert_eq!(durable(&store).1.revert_epoch, before.1.revert_epoch + 1);
+        }
+    }
+}
+
 /// What a cell got wrong.
 #[derive(Default)]
 struct Faults(Vec<String>);

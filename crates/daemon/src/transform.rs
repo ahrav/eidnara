@@ -2538,6 +2538,24 @@ const NO_SURVIVOR: crate::window_coverage::Resolution =
         keep_through_seq: None,
     };
 
+fn remember_deferred_cut(
+    meta: &mut ModuleMeta,
+    survivor: Option<&memory_store::HistorySegmentEdge>,
+) {
+    let proposed = survivor.map(|edge| edge.sequence);
+    // A further deferred read can tighten the cap, not widen it without a valid recheck.
+    let already_as_strict = meta.deferred_coverage_cut.as_ref().is_some_and(|prior| {
+        prior.revert_epoch == meta.revert_epoch
+            && prior.survivor.as_ref().map(|edge| edge.sequence) <= proposed
+    });
+    if !already_as_strict {
+        meta.deferred_coverage_cut = Some(memory_store::DeferredCoverageCut {
+            revert_epoch: meta.revert_epoch,
+            survivor: survivor.cloned(),
+        });
+    }
+}
+
 /// Check the current rows before an automatic destructive cut. Its subsequent CAS must still
 /// match the loaded session version. An explicit `session.recomp` does not require this proof.
 fn require_ordered_history_for_removal(
@@ -3038,14 +3056,15 @@ fn apply_resolution(req: &mut TransformRequest, resolved: crate::window_coverage
     }));
 }
 
-/// The rendered coverage boundary the response names (spec D5): the segment whose end block
-/// is the core boundary id.
+/// The boundary the response may name: the rendered end, or the surviving earlier end during a
+/// deferred cut. Discovery and declaration validation use the same durable cap.
 fn rendered_boundary(
     store: &MemoryStore,
     session_id: &str,
 ) -> Result<Option<BoundaryAnchor>, TransformError> {
-    let rendered = store.coverage_snapshot(session_id, None, &[])?.rendered;
-    Ok(rendered.and_then(|row| {
+    let snapshot = store.coverage_snapshot(session_id, None, &[])?;
+    let safe_boundary = snapshot.deferred_boundary.unwrap_or(snapshot.rendered);
+    Ok(safe_boundary.and_then(|row| {
         let (mid, _) = split_block_id(&row.end_message_id)?;
         Some(BoundaryAnchor {
             mid: mid.to_string(),
@@ -4438,7 +4457,11 @@ fn apply_once(
 
     if pending_rewrite_absent_shape && loaded.meta.anchor_block_id.is_none() {
         let fingerprint = absent_shape_fingerprint(&live);
-        if loaded.meta.pending_rewrite.is_some() {
+        let mut meta = loaded.meta.clone();
+        remember_deferred_cut(&mut meta, None);
+        if meta.pending_rewrite.is_some()
+            && meta.deferred_coverage_cut == loaded.meta.deferred_coverage_cut
+        {
             reportln!(
                 "daemon: pending_rewrite raw pass-through for {} fingerprint {fingerprint}",
                 req.session_id
@@ -4499,27 +4522,28 @@ fn apply_once(
         }
 
         let core = loaded.core.clone();
-        let mut meta = loaded.meta.clone();
-        let mut trip_count = meta.pending_rewrite_trip_count;
-        if trip_count > 0 {
-            trip_count = trip_count.saturating_add(1);
+        if meta.pending_rewrite.is_none() {
+            let mut trip_count = meta.pending_rewrite_trip_count;
+            if trip_count > 0 {
+                trip_count = trip_count.saturating_add(1);
+            }
+            let ambiguous = meta.pending_rewrite_ambiguous
+                || trip_count >= PENDING_REWRITE_AMBIGUOUS_EDGE_THRESHOLD;
+            meta.pending_rewrite = Some(PendingRewriteState {
+                armed_at_ms: ctx.now_ms,
+                absent_shape_fingerprint: fingerprint.clone(),
+                absent_request_count: 1,
+                last_present_at_ms: (meta.last_committed_pass_at_ms > 0)
+                    .then_some(meta.last_committed_pass_at_ms),
+            });
+            meta.pending_rewrite_trip_count = trip_count;
+            meta.pending_rewrite_ambiguous = ambiguous;
+            meta.pending_rewrite_last_failure = Some(pending_rewrite_detail(
+                &req.session_id,
+                &fingerprint,
+                ambiguous,
+            ));
         }
-        let ambiguous = meta.pending_rewrite_ambiguous
-            || trip_count >= PENDING_REWRITE_AMBIGUOUS_EDGE_THRESHOLD;
-        meta.pending_rewrite = Some(PendingRewriteState {
-            armed_at_ms: ctx.now_ms,
-            absent_shape_fingerprint: fingerprint.clone(),
-            absent_request_count: 1,
-            last_present_at_ms: (meta.last_committed_pass_at_ms > 0)
-                .then_some(meta.last_committed_pass_at_ms),
-        });
-        meta.pending_rewrite_trip_count = trip_count;
-        meta.pending_rewrite_ambiguous = ambiguous;
-        meta.pending_rewrite_last_failure = Some(pending_rewrite_detail(
-            &req.session_id,
-            &fingerprint,
-            ambiguous,
-        ));
         meta.last_committed_pass_at_ms = ctx.now_ms;
         let passthrough_overlay = tagging_active.then(|| {
             tag_overlay_state(
@@ -4571,8 +4595,9 @@ fn apply_once(
             );
         }
         reportln!(
-            "daemon: armed pending_rewrite for {} fingerprint {fingerprint} ambiguous={ambiguous}",
-            req.session_id
+            "daemon: armed pending_rewrite for {} fingerprint {fingerprint} ambiguous={}",
+            req.session_id,
+            meta.pending_rewrite_ambiguous
         );
         return Ok(pending_passthrough_result(PendingPassthroughArgs {
             projection,
@@ -5206,12 +5231,26 @@ fn apply_once(
     apply_scheduler_meta(&mut meta, &scheduler_outcome);
     follow_withheld_read(&mut meta, ctx);
 
-    // A revert that removed nothing above waits a pass: that of a session that was switched, or whose lineage
-    // anchor failed its check.
-    let revert_unreconciled = matches!(
+    // A blocked revert must keep asking from where its disproof remains visible, including on
+    // repeated switched requests. An interrupted *committed* removal can finish its own fold.
+    let saw_revert = matches!(
         coverage.resolved.resolution,
         crate::window_coverage::Resolution::Revert { .. }
-    ) && !loaded.core.reconcile_pending;
+    );
+    if saw_revert && !may_remove_folds {
+        remember_deferred_cut(&mut meta, coverage.resolved.anchor.as_ref());
+    } else if may_remove_folds
+        && matches!(
+            coverage.resolved.resolution,
+            crate::window_coverage::Resolution::StaleSlice { .. }
+                | crate::window_coverage::Resolution::FirstPass
+        )
+    {
+        // An eligible prefix recheck found the rendered fold standing again, or found no rendered
+        // fold to revalidate. A prior pending flag is not evidence for removal.
+        meta.deferred_coverage_cut = None;
+    }
+    let revert_unreconciled = saw_revert && (!loaded.core.reconcile_pending || !may_remove_folds);
     if lineage_anchor_failure || revert_unreconciled || !held_edits.is_empty() {
         core.reconcile_pending = true;
         plan = PassPlan::Defer;
@@ -5491,11 +5530,15 @@ fn apply_once(
                                 keep_through_seq,
                                 commit_expected,
                             )?;
+                            let did_cut = commit_expected != Some(outcome.row_version);
                             commit_expected = Some(outcome.row_version);
                             meta.revert_epoch = outcome.revert_epoch;
                             meta.last_recut = outcome.last_recut;
                             meta.history_summarizer = outcome.history_summarizer;
                             meta.archive_fold_seq = outcome.archive_fold_seq;
+                            if did_cut {
+                                meta.deferred_coverage_cut = None;
+                            }
                             meta.trim_history_identity_runs(keep_through_seq);
                             if outcome.lineage_reset {
                                 meta.forget_lineage_continuation();
@@ -7619,18 +7662,23 @@ fn frozen_units_matched_to_tail(
 /// stays: `coverage_ordinal` still counts messages that the branch no longer holds, and the ordinals after
 /// the anchor reuse those numbers (spec D10, D11).
 fn revert_output_coverage(coverage: Option<u64>, req: &TransformIngress<'_>) -> Option<u64> {
-    let anchor_end = req
-        .coverage
-        .as_deref()
-        .filter(|window| {
-            matches!(
-                window.resolved.resolution,
-                crate::window_coverage::Resolution::Revert { .. }
-            )
-        })
-        .and_then(|window| window.resolved.anchor.as_ref())
+    let Some(window) = req.coverage.as_deref().filter(|window| {
+        matches!(
+            window.resolved.resolution,
+            crate::window_coverage::Resolution::Revert { .. }
+        )
+    }) else {
+        return coverage;
+    };
+    let anchor_end = window
+        .resolved
+        .anchor
+        .as_ref()
         .and_then(|anchor| u64::try_from(anchor.end_message).ok());
-    coverage.map(|coverage| anchor_end.map_or(coverage, |end| coverage.min(end)))
+    // A revert with no survivor serves the raw window, even while removal is held.
+    coverage
+        .zip(anchor_end)
+        .map(|(coverage, end)| coverage.min(end))
 }
 
 fn is_tail(ordinal: u64, coverage: Option<u64>) -> bool {
@@ -33926,11 +33974,20 @@ pub(crate) mod tests {
         let mut deleted = request.clone();
         deleted.render_config = "anchor-deleted".to_string();
         deleted.messages.remove(0);
-        let deferred = run(&store, &deleted, &spine());
-        assert_eq!(deferred.action, "SOFT+");
-        assert!(deferred.reconcile_pending);
-        assert_eq!(store.load_history_segments("B").unwrap().len(), 3);
-        let deleted_response = run(&store, &deleted, &spine());
+        // The switch still makes the window ineligible to cut, even on a repeat.
+        let before = store.load_history_segments("B").unwrap();
+        assert_eq!(before.len(), 3);
+        for _ in 0..2 {
+            let deferred = run(&store, &deleted, &spine());
+            assert_eq!(deferred.action, "SOFT+");
+            assert!(deferred.reconcile_pending);
+            assert_eq!(store.load_history_segments("B").unwrap(), before);
+        }
+        let after_switch = TransformRequest {
+            messages: deleted.messages,
+            ..req("B", "anchor-deleted", Vec::new())
+        };
+        let deleted_response = run(&store, &after_switch, &spine());
         assert_eq!(deleted_response.action, "HARD", "{deleted_response:?}");
         assert_ne!(
             deleted_response.materialize_reason.as_deref(),

@@ -337,5 +337,5 @@ place of `a_revert_under_pressure_defers_then_folds_and_keeps_the_identity_histo
 | `a_run_is_refused_where_a_message_of_it_turned_synthetic` | `crates/daemon/src/transform/fold_cells.rs` | WP-P06, WP-E04 | none | unaudited |
 | `a_revert_under_pressure_folds_at_once_and_keeps_the_identity_history` | `crates/daemon/src/transform/window_admission.rs` | WP-E02 | none | unaudited |
 | `a_window_with_a_reserved_id_resets_nothing` | `crates/daemon/src/transform/window_admission.rs` | WP-E03 (contrast) | none | unaudited |
-| `a_switched_session_keeps_a_disproved_fold_for_one_pass` | `crates/daemon/src/transform/window_admission.rs` | WP-E01, WP-E03 | none | unaudited |
+| `a_switched_session_keeps_a_disproved_fold_until_the_switch_ends` | `crates/daemon/src/transform/window_admission.rs` | WP-E01, WP-E03 | none | unaudited |
 | `a_revert_over_ranges_out_of_order_removes_no_fold` | `crates/daemon/src/transform/window_admission.rs` | WP-E02 | none | unaudited |

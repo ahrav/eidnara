@@ -2437,6 +2437,10 @@ pub struct ModuleMeta {
     /// publications share a run in the bounded session metadata.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub history_identity_runs: Vec<(i64, i64)>,
+    /// Bounds the next declaration while a disproved rendered fold cannot yet be cut. This is
+    /// an observation to revalidate, not authority to remove a segment.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub deferred_coverage_cut: Option<DeferredCoverageCut>,
     /// The first ordinal covered by the history_segment span reflected in `coverage_ordinal`.
     /// Leading system messages below this start are not summarized by history_segments and
     /// must remain pass-through on full-array profiles.
@@ -2922,7 +2926,7 @@ pub struct Claim {
 }
 
 /// The range and anchors of one stored history_segment, without its text.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct HistorySegmentEdge {
     pub sequence: i64,
     pub start_message: i64,
@@ -2931,7 +2935,15 @@ pub struct HistorySegmentEdge {
     pub end_message_id: String,
 }
 
-/// A message of a window that is not synthetic, as [`MemoryStore::coverage_snapshot`] takes it.
+/// A proved older starting point while the actual rendered fold has not been removed.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DeferredCoverageCut {
+    pub revert_epoch: u64,
+    /// `None` requires a null boundary. A surviving row must still match this exact edge.
+    pub survivor: Option<HistorySegmentEdge>,
+}
+
+/// A message of a numbered window, as [`MemoryStore::coverage_snapshot`] takes it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct WindowMid<'a> {
     pub mid: &'a str,
@@ -2953,6 +2965,9 @@ pub struct CoverageSnapshot {
     /// `core.boundary_id`, or the newest row after an interrupted revert truncate (spec D10).
     /// `None` when the daemon holds no coverage.
     pub rendered: Option<HistorySegmentEdge>,
+    /// The declaration cap for a deferred cut. `Some(None)` requires a null boundary.
+    /// The actual rendered row above stays separate for revalidation.
+    pub deferred_boundary: Option<Option<HistorySegmentEdge>>,
     /// The row at the declared sequence, when one was declared.
     pub declared: Option<HistorySegmentEdge>,
     /// The newest row at or below the rendered one that stands in the window (see
@@ -7426,10 +7441,11 @@ struct CoverageScalars {
     boundary_id: Option<String>,
     coverage: Option<i64>,
     continuation_base: Option<u64>,
-    cut_epoch: u64,
+    revert_epoch: u64,
     /// The message of `meta.anchor_block_id`, the anchor of a lineage.
     anchor_mid: Option<String>,
     history_identity_runs: Vec<(i64, i64)>,
+    deferred_coverage_cut: Option<DeferredCoverageCut>,
     reconcile_pending: bool,
 }
 
@@ -7469,6 +7485,13 @@ impl RowMemo {
             coverage.boundary_id.as_ref().map_or(0, String::capacity)
                 + coverage.anchor_mid.as_ref().map_or(0, String::capacity)
                 + coverage.history_identity_runs.capacity() * std::mem::size_of::<(i64, i64)>()
+                + coverage
+                    .deferred_coverage_cut
+                    .as_ref()
+                    .and_then(|cut| cut.survivor.as_ref())
+                    .map_or(0, |edge| {
+                        edge.start_message_id.capacity() + edge.end_message_id.capacity()
+                    })
         });
         let meta = self.meta.as_ref().map_or(0, String::capacity);
         let fold = self.fold.as_ref().map_or(0, |fold| {
@@ -13143,6 +13166,7 @@ impl MemoryStore {
                 anchor_mid,
                 history_identity_runs,
                 rendered,
+                deferred_boundary,
                 ..
             } = rendered_coverage_tx(conn, session_id, &self.row_memo)?;
             let newest = history_segment_edge_tx(conn, session_id, EdgeAt::Newest)?;
@@ -13156,20 +13180,30 @@ impl MemoryStore {
                 hook();
             }
             let declared = match declared_sequence {
-                Some(sequence) => {
+                Some(sequence)
+                    if deferred_boundary.as_ref().is_none_or(|cap| {
+                        cap.as_ref().is_some_and(|row| sequence <= row.sequence)
+                    }) =>
+                {
                     history_segment_edge_tx(conn, session_id, EdgeAt::Sequence(sequence))?
                 }
-                None => None,
+                _ => None,
             };
             // The number of the window's first message where the window has to show which row stands.
-            let first_number = match (&rendered, declared_sequence, &declared) {
-                (Some(_), None, _) => Some(continuation_base.unwrap_or(0) as i64 + 1),
-                (Some(rendered), Some(_), Some(declared))
-                    if declared.sequence < rendered.sequence =>
-                {
-                    Some(declared.end_message)
+            let first_number = if window.is_empty() {
+                None
+            } else {
+                match (&rendered, declared_sequence, &declared) {
+                    (Some(_), None, _) => {
+                        Some((continuation_base.unwrap_or(0) as i64).saturating_add(1))
+                    }
+                    (Some(rendered), Some(_), Some(declared))
+                        if declared.sequence < rendered.sequence =>
+                    {
+                        Some(declared.end_message)
+                    }
+                    _ => None,
                 }
-                _ => None,
             };
             let known_messages = match first_number {
                 Some(first_number) => unknown_messages_tx(
@@ -13235,6 +13269,7 @@ impl MemoryStore {
                 continuation_base,
                 newest,
                 rendered,
+                deferred_boundary,
                 declared,
                 newest_standing,
                 known_messages,
@@ -13278,9 +13313,10 @@ impl MemoryStore {
             let RenderedCoverage {
                 cut_epoch,
                 rendered,
+                deferred_boundary,
                 ..
             } = rendered_coverage_tx(conn, session_id, &self.row_memo)?;
-            let Some(rendered) = rendered else {
+            let Some(rendered) = deferred_boundary.unwrap_or(rendered) else {
                 return Ok(CoverageAnchorPage {
                     cut_epoch,
                     anchors: Vec::new(),
@@ -14045,6 +14081,7 @@ impl MemoryStore {
             target_meta = source_meta;
             // A descent imports the folds, not a complete identity inventory for their members.
             target_meta.history_identity_runs.clear();
+            target_meta.deferred_coverage_cut = None;
             target_meta.legacy_history_segment_seqs = None;
             target_meta.coverage_ordinal = Some(placeholder_ordinal);
             target_meta.coverage_history_segment_seq = Some(placeholder_sequence);
@@ -14867,6 +14904,7 @@ impl MemoryStore {
             ));
             meta.revert_epoch = next_epoch;
             meta.last_recut = last_recut.clone();
+            meta.deferred_coverage_cut = None;
             meta.trim_history_identity_runs(keep_through_seq);
             if let Some(seqs) = meta.legacy_history_segment_seqs.as_mut() {
                 seqs.retain(|sequence| *sequence <= keep_through_seq);
@@ -19125,6 +19163,7 @@ struct RenderedCoverage {
     anchor_mid: Option<String>,
     history_identity_runs: Vec<(i64, i64)>,
     rendered: Option<HistorySegmentEdge>,
+    deferred_boundary: Option<Option<HistorySegmentEdge>>,
 }
 
 fn coverage_scalars_tx(
@@ -19164,7 +19203,8 @@ fn coverage_scalars_tx(
                     json_extract(core_state, '$.reconcile_pending'),
                     json_extract(meta, '$.revert_epoch'),
                     json_extract(meta, '$.anchor_block_id'),
-                    json_extract(meta, '$.history_identity_runs')
+                    json_extract(meta, '$.history_identity_runs'),
+                    json_extract(meta, '$.deferred_coverage_cut')
                FROM cache_state WHERE session_id = ?1",
         )?
         .query_row(params![session_id], |row| {
@@ -19182,7 +19222,7 @@ fn coverage_scalars_tx(
                         .map(|base| unsigned(3, base))
                         .transpose()?,
                     reconcile_pending: row.get::<_, Option<bool>>(4)?.unwrap_or(false),
-                    cut_epoch: unsigned(5, row.get::<_, Option<i64>>(5)?.unwrap_or(0))?,
+                    revert_epoch: unsigned(5, row.get::<_, Option<i64>>(5)?.unwrap_or(0))?,
                     anchor_mid: row.get::<_, Option<String>>(6)?.and_then(|block| {
                         let (mid, _) = block.rsplit_once('#')?;
                         Some(mid.to_string())
@@ -19191,6 +19231,18 @@ fn coverage_scalars_tx(
                         .get::<_, Option<String>>(7)?
                         .and_then(|json| serde_json::from_str(&json).ok())
                         .unwrap_or_default(),
+                    deferred_coverage_cut: row
+                        .get::<_, Option<String>>(8)?
+                        .map(|json| {
+                            serde_json::from_str(&json).map_err(|error| {
+                                rusqlite::Error::FromSqlConversionFailure(
+                                    8,
+                                    rusqlite::types::Type::Text,
+                                    Box::new(error),
+                                )
+                            })
+                        })
+                        .transpose()?,
                 },
             ))
         })
@@ -19215,9 +19267,10 @@ fn rendered_coverage_tx(
         boundary_id,
         coverage,
         continuation_base: base,
-        cut_epoch,
+        revert_epoch,
         anchor_mid,
         history_identity_runs,
+        deferred_coverage_cut,
         reconcile_pending,
     } = scalars;
     let rendered = match (boundary_id, coverage) {
@@ -19238,13 +19291,29 @@ fn rendered_coverage_tx(
         }
         _ => None,
     };
+    let deferred_boundary = match deferred_coverage_cut {
+        Some(cut) => {
+            let survivor = match (cut.survivor, &rendered) {
+                (Some(edge), Some(rendered))
+                    if cut.revert_epoch == revert_epoch && edge.sequence <= rendered.sequence =>
+                {
+                    history_segment_edge_tx(conn, session_id, EdgeAt::Sequence(edge.sequence))?
+                        .filter(|stored| *stored == edge)
+                }
+                _ => None,
+            };
+            Some(survivor)
+        }
+        _ => None,
+    };
     Ok(RenderedCoverage {
         row_version: Some(row_version),
-        cut_epoch: Some(cut_epoch),
+        cut_epoch: Some(revert_epoch),
         continuation_base: base,
         anchor_mid,
         history_identity_runs,
         rendered,
+        deferred_boundary,
     })
 }
 
@@ -21002,9 +21071,10 @@ mod tests {
             boundary_id: Some("m2#0".to_string()),
             coverage: Some(2),
             continuation_base: None,
-            cut_epoch: 0,
+            revert_epoch: 0,
             anchor_mid: None,
             history_identity_runs: Vec::new(),
+            deferred_coverage_cut: None,
             reconcile_pending: false,
         };
         let mut memo = RowMemo::default();

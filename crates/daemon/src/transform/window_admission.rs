@@ -2289,17 +2289,21 @@ async fn a_window_with_a_reserved_id_resets_nothing() {
     assert!(store.load_history_segments(session()).unwrap().is_empty());
 }
 
-/// The array of a request that says that its session was switched can be another conversation's, so a fold
-/// that it disproves stays for that pass. The pass serves what stands behind the older fold and begins no
-/// run behind the disproved one. The next one removes the fold, though it has met the new message before,
-/// and though the fold ends on a message that is there, also where it is the same request once more.
+/// A switched request can be another conversation's array, so even a repeat keeps the fold
+/// intact. A subsequent request without the switch still sees the same inserted member and cuts.
 #[tokio::test(flavor = "current_thread")]
-async fn a_switched_session_keeps_a_disproved_fold_for_one_pass() {
+async fn a_switched_session_keeps_a_disproved_fold_until_the_switch_ends() {
     for is_sent_again in [false, true] {
         let (handler, store, _dir) = folded().await;
-        let epoch = store.load(session()).unwrap().meta.revert_epoch;
+        let mut loaded = store.load(session()).unwrap();
+        // Model local publications of the two ranges whose members the first pass recorded.
+        loaded.meta.history_identity_runs = vec![(1, 2)];
+        let epoch = loaded.meta.revert_epoch;
+        store
+            .commit(session(), loaded.row_version, &loaded.core, &loaded.meta)
+            .unwrap();
         // m4, the end of the fold in use, has its own number, since n came in for m3.
-        let reverted = body(&["m2", "n", "m4", "m5"], anchor("m2", 1));
+        let mut reverted = body(&["m2", "n", "m4", "m5"], anchor("m2", 1));
         let mut switched = reverted.clone();
         switched["lineage_switched"] = json!(true);
         switched["descent_edge_id"] = json!(1);
@@ -2317,8 +2321,17 @@ async fn a_switched_session_keeps_a_disproved_fold_for_one_pass() {
         assert_eq!(store.load_history_segments(session()).unwrap().len(), 2);
         assert_eq!(store.load(session()).unwrap().meta.revert_epoch, epoch);
 
-        let next = if is_sent_again { switched } else { reverted };
-        let folded = call(&handler, next).await;
+        let waits = if is_sent_again {
+            let again = call(&handler, switched).await;
+            assert_eq!(again["reconcile_pending"], true, "{again}");
+            assert_eq!(store.load_history_segments(session()).unwrap().len(), 2);
+            assert_eq!(store.load(session()).unwrap().meta.revert_epoch, epoch);
+            again
+        } else {
+            waits
+        };
+        reverted["boundary"] = waits["boundary"].clone();
+        let folded = call(&handler, reverted).await;
         assert_eq!(folded["action"], "HARD", "{folded}");
         assert_eq!(served_mids(&folded), ["n", "m4", "m5"], "{folded}");
         assert_eq!(store.load_history_segments(session()).unwrap().len(), 1);
