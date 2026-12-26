@@ -15,11 +15,11 @@ Repository: `eidnara`; base `rp27/u3b-query-route` at
 - `crates/daemon/src/query_route.rs` `handle_retrieval_query`: when
   `limits.dense` is set and the query carries prose outside its selector
   mentions, the handler awaits the embedder for at most half of what is left of
-  the request's budget (`crates/daemon/src/query_route.rs:2490-2494`), checks
-  `SharedBudget::is_exhausted` once the wait ends, and only then calls
-  `run_unit` for the scan; a wait that the share ended is `slow`; the scan
-  closure receives `Embedded`. A request without prose skips the step and the
-  scan runs with the dense lane undeclared.
+  the request's budget, checks `SharedBudget::is_exhausted` once the wait ends,
+  and only then calls `run_unit` for the scan; a wait that the share ended is
+  `slow`, and so is an answer first seen behind the share, which an embedder that
+  does not yield can give; the scan closure receives `Embedded`. A request
+  without prose skips the step and the scan runs with the dense lane undeclared.
 - `QueryEmbedder for LocalEmbeddingsComponent` embeds in process through
   `preflight_embedding_for_lane` and `embed_admitted`, both synchronous under
   the lane's single inference permit; `HandlerCore::query_embedder` returns the
@@ -45,7 +45,8 @@ the step where the embedder does not yield; otherwise the share ends first.
 
 - A converged family so the handler reaches the embedding step.
 - A scripted embedder that sleeps past the share, with one scan unit counted.
-- A scripted embedder that holds its thread past the deadline within one poll.
+- A scripted embedder that holds its thread within one poll: once past the share
+  and not the deadline, once past the deadline.
 - A test runner that counts `run_unit` submissions
   (`Handler::dispatch_value_for_test_observed`), so "no scan" is an observed
   zero rather than inferred from the `deadline` terminal, which `lifecycle.pin`

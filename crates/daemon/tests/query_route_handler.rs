@@ -430,6 +430,35 @@ async fn the_query_is_embedded_by_the_lane_before_the_scan_and_the_lane_degrades
     );
     assert_eq!(units, 1, "the other lanes are scanned once");
 
+    // One poll that returns behind the share, at 2,000 ms, and well ahead of the deadline: the timer has had no turn, and the answer comes too late all the same.
+    let mut late = request(&project, "id:rule explicit contract");
+    late["remaining_ms"] = json!(4_000);
+    for outcome in [
+        Ok(vec![1.0 / 8f32.sqrt(); 8]),
+        Err(EmbedFailure::Unavailable("busy")),
+        Err(EmbedFailure::Faulted),
+    ] {
+        let unyielding = Arc::new(UnyieldingEmbedder {
+            outcome,
+            calls: AtomicUsize::new(0),
+            held: Duration::from_millis(2_100),
+        });
+        daemon
+            .handler()
+            .set_query_embedder_for_test(Some(Arc::clone(&unyielding) as Arc<dyn QueryEmbedder>));
+        let (outcome, units) = daemon.outcome_observed(late.clone(), false).await;
+        let answer = body(outcome);
+        assert_eq!(answer["kind"], "fused", "{answer}");
+        assert_eq!(answer["degraded"], true);
+        assert_eq!(
+            answer["lanes"]["dense"],
+            json!({"status": "unavailable", "reason": "slow"}),
+            "an answer first seen behind the share does not decide the search"
+        );
+        assert_eq!(unyielding.calls.load(Ordering::SeqCst), 1);
+        assert_eq!(units, 1);
+    }
+
     for outcome in [Ok(vec![1.0; 8]), Err(EmbedFailure::Faulted)] {
         let unyielding = Arc::new(UnyieldingEmbedder {
             outcome,

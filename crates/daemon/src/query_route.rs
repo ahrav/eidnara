@@ -2486,25 +2486,26 @@ impl HandlerCore {
                 drop(budget);
                 return terminal_response(terminal);
             }
-            // The embedding is awaited in place for at most half of what is left of the request's budget, which leaves the scan the other half; scan work is submitted only after the wait ends. The end of the share and cancellation each drop the wait, which leaves the inference queue; a native call already started stays owned by the lane's tracked worker.
+            // The embedding is awaited in place for at most half of what is left of the request's budget where it yields, which leaves the scan the other half; a poll that holds its thread can take more of both. Scan work is submitted only after the wait ends. The end of the share and cancellation each drop the wait, which leaves the inference queue; a native call already started stays owned by the lane's tracked worker. `timeout_at` polls the embedding ahead of its timer, so an answer first seen behind the share is dropped here.
             let deadline = tokio::time::Instant::from_std(shared.deadline());
             let now = tokio::time::Instant::now();
             let share_end = now + deadline.saturating_duration_since(now) / 2;
             let wait = tokio::time::timeout_at(share_end, embedder.embed(&query, deadline));
-            let result = shared.race(wait).await;
+            let answer = shared.race(wait).await.and_then(Result::ok);
+            let answer = answer.filter(|_| tokio::time::Instant::now() < share_end);
             if shared.is_exhausted() {
                 let terminal = exhaustion(&shared);
                 drop(budget);
                 return terminal_response(terminal);
             }
-            match result {
-                Some(Ok(Ok(vector))) => Embedded::Vector(vector),
-                Some(Ok(Err(EmbedFailure::Unavailable(reason)))) => Embedded::Unavailable(reason),
-                Some(Err(_)) => Embedded::Unavailable("slow"),
-                Some(Ok(Err(EmbedFailure::Faulted))) | None => {
+            match answer {
+                Some(Ok(vector)) => Embedded::Vector(vector),
+                Some(Err(EmbedFailure::Unavailable(reason))) => Embedded::Unavailable(reason),
+                Some(Err(EmbedFailure::Faulted)) => {
                     drop(budget);
                     return unavailable_response("embedding_failed");
                 }
+                None => Embedded::Unavailable("slow"),
             }
         } else {
             Embedded::Undeclared

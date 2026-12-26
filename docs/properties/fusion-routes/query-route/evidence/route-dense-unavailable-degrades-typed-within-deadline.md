@@ -29,7 +29,8 @@ Repository: `eidnara`; base `rp27/u3b-query-route` at
   backend declared unusable.
 - `slow` comes from the route and not from the lane: the wait for the embedding
   ended at its share, half of what was left of the request's budget, before the
-  lane answered (`crates/daemon/src/query_route.rs:2503`).
+  lane answered, or the handler first saw the answer behind the share
+  (`crates/daemon/src/query_route.rs#handle_retrieval_query`).
 - `crates/daemon/src/query_route.rs` `has_prose` and the handler's embedding
   gate: a request whose text outside its selector mentions analyzes to no
   lexical atom (none, whitespace, or punctuation alone) is not embedded
@@ -116,8 +117,8 @@ wait, which maps to the dense lane's `busy` reason
 as `LaneBusy` at the deadline it is given
 (`crates/host-runtime/src/local_embeddings/mod.rs#embed_query`), but the route
 passes the request deadline and ends its own wait earlier, at the embedding's share
-of the budget, or on cancellation (`crates/daemon/src/query_route.rs:2489-2494`).
-A query still waiting at the share, for the slot or for its own native call, is
-`slow`, and the exact and lexical lanes answer. Only a budget that has lapsed by
-the time the wait ends is `deadline` (`crates/daemon/src/query_route.rs:2495-2499`):
-that is the request's own exhaustion, not a lane degradation.
+of the budget, or on cancellation
+(`crates/daemon/src/query_route.rs#handle_retrieval_query`). A query still waiting at
+the share, for the slot or for its own native call, is `slow`, and the exact and
+lexical lanes answer. Only a budget that has lapsed by the time the wait ends is
+`deadline`: that is the request's own exhaustion, not a lane degradation.

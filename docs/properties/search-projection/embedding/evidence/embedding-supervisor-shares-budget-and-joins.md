@@ -90,7 +90,7 @@ instead of interpreting an arbitrary harness timeout as a successful join.
 
 The fused route awaits the in-process embedding for at most half of what is left
 of its request budget and submits no scan unit before that wait ends
-(`crates/daemon/src/query_route.rs:2490-2542`).
+(`crates/daemon/src/query_route.rs#handle_retrieval_query`).
 `LocalEmbeddingsComponent::embed_query` ends its wait at the request deadline and
 leaves the queue (`crates/host-runtime/src/local_embeddings/mod.rs#embed_query`); a
 started native call keeps its grant, admission permit, and input charge in the
