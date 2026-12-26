@@ -116,7 +116,9 @@ fn full_pipe() -> (PipeReader, PipeWriter) {
 
 /// Every line gets its answer, and the process exits 0 at the end of its input, while standard error is a pipe
 /// that nobody reads. A gateway whose log write waits for a reader answers the lines whose log fits the pipe, 353
-/// of them on the host that found it, and then neither answers nor exits.
+/// of them on the host that found it, and then neither answers nor exits. The exit stays the 2 s out that it gives a
+/// reader to come: one that leaves sooner, with 500 ms or with the 100 ms of a lifecycle command's error line, takes the
+/// queued lines from a reader that comes inside the 2 s.
 #[test]
 fn every_line_is_answered_and_the_process_exits_while_nobody_reads_its_log() {
     let root = tempfile::tempdir().expect("a data root");
@@ -129,7 +131,8 @@ fn every_line_is_answered_and_the_process_exits_while_nobody_reads_its_log() {
     let mut gateway = Gateway(child);
 
     // The writer has its own thread: a gateway that stops reading its input leaves the write blocked, and the
-    // process's end releases it.
+    // process's end releases it. It tells the instant ahead of its close of the input, which no exit can precede.
+    let (closing, closed) = mpsc::channel();
     std::thread::spawn(move || {
         for number in 0..LINES {
             let line = read_request(number, "h", "k");
@@ -137,6 +140,7 @@ fn every_line_is_answered_and_the_process_exits_while_nobody_reads_its_log() {
                 return;
             }
         }
+        let _ = closing.send(Instant::now());
     });
     let answers = answers(output);
 
@@ -154,7 +158,13 @@ fn every_line_is_answered_and_the_process_exits_while_nobody_reads_its_log() {
         );
     }
 
+    let closed = closed.recv_timeout(WAIT).expect("the input's end");
     assert_eq!(gateway.exit().code(), Some(0));
+    let took = closed.elapsed();
+    assert!(
+        took >= Duration::from_secs(2),
+        "the exit came {took:?} behind the end of the input, with queued lines that nobody had read"
+    );
 }
 
 /// A reader of standard error that keeps up sees what it saw before the log had a queue: one `answered` line behind
@@ -302,6 +312,31 @@ fn a_late_reader_of_a_pipe_whose_writer_does_not_wait_reads_every_queued_line() 
     );
 }
 
+/// The exit's wait holds the count of the lines that found the queue full, too. The pipe was full when the gateway
+/// started, so its log keeps the lines that its queue holds and owes a count of the rest, the line of the input's end
+/// among them, with no slot free for that count when the input ends. A reader that comes 300 ms behind that end reads
+/// the kept lines in order and then the count, and the two cover every line. A gateway that tries the count once at its
+/// exit leaves the reader none.
+#[test]
+fn a_late_reader_of_a_log_that_overflowed_reads_the_queued_lines_and_the_count_of_the_rest() {
+    let (log, full) = full_pipe();
+    let root = tempfile::tempdir().expect("a data root");
+    let lines = a_late_reader_s_log(root.path(), log, full, LINES);
+    let (count, kept) = lines.split_last().expect("a log");
+    for (number, line) in kept.iter().enumerate() {
+        let note: Value = serde_json::from_str(line).expect("a log line is JSON");
+        assert_eq!(note["event"], "answered", "{line}");
+        assert_eq!(note["request_id"], request_id(number), "{line}");
+    }
+    let rest = u64::try_from(LINES + 1 - kept.len()).expect("a count");
+    assert_eq!(
+        serde_json::from_str::<Value>(count).expect("a log line is JSON"),
+        json!({"event": "log_lines_dropped", "count": rest}),
+        "behind {} kept lines",
+        kept.len()
+    );
+}
+
 /// Reads the log of a gateway from 300 ms behind the end of its input, holds its last nine lines to be the gateway's own
 /// and returns the plain lines ahead of them.
 fn a_late_reader_reads_every_queued_line(
@@ -310,11 +345,27 @@ fn a_late_reader_reads_every_queued_line(
     full: PipeWriter,
 ) -> Vec<String> {
     const SENT: usize = 8;
+    let mut ahead = a_late_reader_s_log(root, log, full, SENT);
+    let own = ahead.iter().position(|line| line.starts_with('{'));
+    let lines = ahead.split_off(own.unwrap_or(ahead.len()));
+    assert_eq!(lines.len(), SENT + 1, "{lines:?}");
+    for (number, line) in lines[..SENT].iter().enumerate() {
+        let note: Value = serde_json::from_str(line).expect("a log line is JSON");
+        assert_eq!(note["event"], "answered", "{line}");
+        assert_eq!(note["request_id"], request_id(number), "{line}");
+    }
+    assert_eq!(lines[SENT], r#"{"event":"input_ended"}"#);
+    ahead
+}
+
+/// The lines, the blank ones apart, that a reader reads who comes to the log of a gateway 300 ms behind the end of its
+/// input of `sent` Reads. The gateway has answered each Read and exits 0.
+fn a_late_reader_s_log(root: &Path, log: PipeReader, full: PipeWriter, sent: usize) -> Vec<String> {
     let mut child = spawn_gateway(root, full);
     let mut input = child.stdin.take().expect("standard input");
     let answers = answers(child.stdout.take().expect("standard output"));
     let mut gateway = Gateway(child);
-    for number in 0..SENT {
+    for number in 0..sent {
         let line = read_request(number, "h", "k");
         writeln!(input, "{line}").expect("a request line");
         let answer = answers.recv_timeout(WAIT).expect("an answer line");
@@ -331,18 +382,7 @@ fn a_late_reader_reads_every_queued_line(
             .collect::<Vec<String>>()
     });
     assert_eq!(gateway.exit().code(), Some(0));
-
-    let mut ahead = reader.join().expect("the log's reader");
-    let own = ahead.iter().position(|line| line.starts_with('{'));
-    let lines = ahead.split_off(own.unwrap_or(ahead.len()));
-    assert_eq!(lines.len(), SENT + 1, "{lines:?}");
-    for (number, line) in lines[..SENT].iter().enumerate() {
-        let note: Value = serde_json::from_str(line).expect("a log line is JSON");
-        assert_eq!(note["event"], "answered", "{line}");
-        assert_eq!(note["request_id"], request_id(number), "{line}");
-    }
-    assert_eq!(lines[SENT], r#"{"event":"input_ended"}"#);
-    ahead
+    reader.join().expect("the log's reader")
 }
 
 /// When the data directory is missing and standard error is a full pipe that nobody reads, the gateway answers Bind
