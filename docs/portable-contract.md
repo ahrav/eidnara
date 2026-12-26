@@ -1153,6 +1153,19 @@ Release 1 pins one build of this product. That build's gateway serves:
   that times its Bind from the line it sends counts that resolution too, and bounds its wait above the window by
   more than that resolution plus the longest of these.
 
+## What the default branch's build serves
+
+The pinned build of release 1 serves nothing that this section lists. A build of a later commit of the default branch
+serves each item that this document holds at that commit, and an item that replaces a statement of the section above
+says so.
+
+- Where the running user may not open the data root or a directory on the way to it, the host command's `start`,
+  `stop`, `restart` and `status` answer the state `unavailable`, the reason `data_dir_insecure` and the remediation
+  `secure_data_directory` and name that directory on standard error, in place of what [Deployment](#deployment) says of
+  a build of release 1, and they leave the mode of the data root and of every directory on the way to it as they found
+  it and write nothing below the one that did not open. The pinned build's `start`, `stop` and `restart` set such a
+  directory to mode 0700 and go on where the running user owns it and it is closed to group and others too.
+
 ## Deployment
 
 - How a gateway is started, and how it is given its data root and its scan bound, is no part of the contract:
