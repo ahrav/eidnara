@@ -1149,7 +1149,8 @@ async fn a_search_answers_its_other_lanes_where_the_embedding_call_outlives_its_
     let project = daemon.project().to_owned();
     let search = async || {
         let asked = request(&project, "id:rule explicit contract");
-        body(daemon.outcome(asked).await)
+        let answer = tokio::time::timeout(Duration::from_secs(30), daemon.outcome(asked)).await;
+        body(answer.expect("a search ends while the call is held"))
     };
     // The dense lane is complete once the memory's own vector is stored and no call holds the engine, so the next search is the one that meets its gate.
     let search_until_complete = async || {
@@ -1173,16 +1174,23 @@ async fn a_search_answers_its_other_lanes_where_the_embedding_call_outlives_its_
 
     let mut searches = Vec::new();
     for _ in 0..3 {
-        let gate = daemon.engine().block_calls();
-        let release = std::thread::spawn(move || {
-            std::thread::sleep(Duration::from_millis(5_500));
-            support::embedding_fixtures::TestEngine::release(&gate);
-        });
-        let asked = Instant::now();
-        let answer = search().await;
+        // The call is held until both searches have answered, and for 5.5 s at least.
+        let calls = daemon.engine().calls();
+        let gate = support::embedding_fixtures::GateGuard(daemon.engine().block_calls());
+        // The worker of the search before lets go of the lane just behind its answer, and a search ahead of that meets `busy` with no call of its own. The search that starts the call is the one measured.
+        let started = Instant::now();
+        let (asked, answer) = loop {
+            let asked = Instant::now();
+            let answer = search().await;
+            if daemon.engine().calls() > calls || started.elapsed() > Duration::from_secs(5) {
+                break (asked, answer);
+            }
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        };
         let waited = asked.elapsed();
         let beside = search().await;
-        release.join().unwrap();
+        tokio::time::sleep(Duration::from_millis(5_500).saturating_sub(asked.elapsed())).await;
+        drop(gate);
         search_until_complete().await;
         searches.push((waited, answer, beside));
     }
