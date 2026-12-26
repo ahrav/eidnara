@@ -5,6 +5,7 @@
  */
 
 import { createHash } from "node:crypto";
+import { clip } from "../error-message";
 import { Deadline, isConnectTransient, isHostCallError, type MonotonicClock } from "../host-client";
 import { sessionLog } from "../logger";
 import { isRecord } from "../record-type-guard";
@@ -367,7 +368,7 @@ export class KernelClient {
     private readonly clock: MonotonicClock | undefined;
     readonly tokens: TokenStore;
 
-    /** The `invalid:internal` guidance points the operator at the plugin log, so the cause lands there, bounded. */
+    /** The `invalid:internal` guidance points the operator at the plugin log, so the cause lands there, bounded and with its secrets masked. */
     private internal(method: string, error: unknown): MemoryState {
         const code = isHostCallError(error)
             ? `${error.kind}${error.code ? `/${error.code}` : ""}`
@@ -375,7 +376,7 @@ export class KernelClient {
         const message = error instanceof Error ? error.message : String(error);
         sessionLog.warn(
             this.sessionId,
-            `memory ${method} failed as invalid:internal${code ? ` (${code})` : ""}: ${message.slice(0, 300)}`,
+            `memory ${method} failed as invalid:internal${code ? ` (${code})` : ""}: ${clip(message, 300)}`,
         );
         return invalid("internal");
     }
