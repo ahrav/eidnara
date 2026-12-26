@@ -168,17 +168,9 @@ fn render_note_delta(notes: &[StoredNote]) -> String {
     }
     let mut lines = vec!["<new-notes>".to_string()];
     for note in notes {
-        let condition = note
-            .ready_reason
-            .as_deref()
-            .or(note.surface_condition.as_deref())
-            .unwrap_or("Condition satisfied");
-        lines.push(format!(
-            "- #{}: {}\n  Condition: {}",
-            note.id,
-            served(&note.content),
-            served(condition)
-        ));
+        let mut line = format!("- #{}: {}", note.id, served(&note.content));
+        crate::append_note_condition_lines(&mut line, note, true);
+        lines.push(line);
     }
     lines.push("</new-notes>".to_string());
     lines.join("\n")

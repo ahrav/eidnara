@@ -4020,8 +4020,9 @@ agrees with the texts beside it. In a row of `mirror.pull` where a note's
 the last three and the `check_hash` that was made from all four are null. The
 `check_hash` in a claim of `note.evaluation.next` is that of the condition as it
 is handed out, and `note.evaluation.complete` judges the hash of a new check by
-the same text. An `update` of `eidnara_note` compares a text with the one that a
-read shows: an equal one changes nothing, and any other is an edit. The term
+the same text. An `update` of `eidnara_note` compares a content or
+a condition with the one that a read shows: an equal one changes nothing, and any
+other is an edit. A ready reason (Section 7.14) is neither. The term
 test reads the texts as the page serves them, so a term that stands inside such a
 secret alone is no match, and a word that a placeholder alone brings is one. The
 rows are the same JSON
@@ -4166,6 +4167,15 @@ truncated pages that can hold no row. The TypeScript client sends none of the
 members. The TypeScript
 fake kernel serves no matching page and refuses with `invalid_params` each of
 the members that a body holds and that is not `null`.
+
+### 7.14 `eidnara_note` condition text
+
+The daemon's note read and `<new-notes>` delivery show `surface_condition`
+after `Condition:` when it is present. A ready note shows why it is ready
+after `Ready reason:`; that text is not its condition. Sending the unchanged
+condition alone to the daemon's `eidnara_note` facade with `action: "update"`
+needs no evaluator and leaves the ready status, versions, and compiled check
+unchanged. Setting or changing the condition still requires a live evaluator.
 
 ## 8. Host and handler lifecycle
 
