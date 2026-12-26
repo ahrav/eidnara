@@ -2101,7 +2101,9 @@ mod tests {
 
     /// Five rows behind one source, each queued at an earlier reading of the clock than
     /// the row before it: one completed in the other harness, one of another project, one
-    /// abandoned, one pending, and one with a frozen plan.
+    /// abandoned, one pending, and one with a frozen plan. A drain window of further rows
+    /// follows them, and the read returns each: it takes more rows than a drain window
+    /// holds, the bound of the table's reads of pending sources.
     #[test]
     fn the_rows_behind_a_source_are_the_projects_in_order_of_arrival() {
         let dir = tempfile::tempdir().unwrap();
@@ -2159,6 +2161,17 @@ mod tests {
             ]
         );
         assert_eq!(behind(&frozen), []);
+
+        let late: Vec<String> = (0..MAX_CAPTURE_BATCH_JOBS)
+            .map(|index| format!("late-{index}"))
+            .collect();
+        for message_id in &late {
+            queue("/project", "pi", "session", message_id.as_str(), 20);
+        }
+        let read: Vec<String> = (behind(&source).into_iter())
+            .map(|row| row.message_id)
+            .collect();
+        assert_eq!(read[4..], late);
     }
 
     #[test]
