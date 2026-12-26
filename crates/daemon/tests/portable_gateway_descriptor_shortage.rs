@@ -16,10 +16,10 @@
 //! descriptors low a table of 64, doubles it at the first descriptor past its end, and where threads share the table
 //! holds the call that opens that descriptor for an RCU grace period. One of the daemon's first three connections opens
 //! such a descriptor, so the daemon grows its table once, while it is one thread, to 1,024 slots or to those that its
-//! soft limit on open files takes; a limit that it raises later can let the table grow again. The kernel reports the
-//! table's size as `FDSize` in `/proc/<pid>/status`. The tests' fixture daemon makes the same reservation and is held to
-//! the same table, and to a start that goes on where the reservation is refused. Found by the outside seat
-//! `outside-explore-system` (h102) of the same campaign.
+//! soft limit on open files takes; a soft limit that it raises in its start gets its table there, with the runtime's
+//! threads still to start. The kernel reports the table's size as `FDSize` in `/proc/<pid>/status`. The tests' fixture
+//! daemon makes the same reservation and is held to the same table, and to a start that goes on where the reservation
+//! is refused. Found by the outside seat `outside-explore-system` (h102) of the same campaign.
 
 #![cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
 #![forbid(unsafe_code)]
@@ -35,7 +35,9 @@ use std::time::{Duration, Instant};
 use rustix::process::{Pid, Resource, Rlimit, getrlimit, prlimit};
 use serde_json::Value;
 use sha2::{Digest as _, Sha256};
-use support::direct_host::{FixtureProcess, Launch, under_descriptor_limit};
+use support::direct_host::{
+    FixtureProcess, Launch, under_descriptor_limit, under_descriptor_limits,
+};
 use support::gateway_process::{GatewayProcess, bind, gateway_command, handle_of, put};
 
 const BIN: &str = env!("CARGO_BIN_EXE_eidnara-host");
@@ -45,6 +47,22 @@ const SHORTAGE: Duration = Duration::from_secs(8);
 
 /// The bound on publication, at rest and behind the shortage.
 const PUBLISHED_WITHIN: Duration = Duration::from_secs(30);
+
+/// The limits on open files that a shell sets ahead of the host, which its daemon inherits.
+#[derive(Clone, Copy, Debug)]
+struct Limit {
+    /// The soft limit, which the daemon raises where it is below what the daemon needs.
+    soft: u64,
+    /// The hard limit, which the daemon cannot raise; the test's own where the shell sets none.
+    hard: Option<u64>,
+}
+
+impl Limit {
+    /// A soft limit under the test's own hard limit.
+    const fn soft(soft: u64) -> Self {
+        Self { soft, hard: None }
+    }
+}
 
 /// A shipped host with a daemon started on a data root of its own.
 struct Host {
@@ -57,8 +75,8 @@ impl Host {
         Self::start_under(None)
     }
 
-    /// A host whose `start` runs under the soft limit `descriptors` on open files, which its daemon inherits.
-    fn start_under(descriptors: Option<u64>) -> Self {
+    /// A host whose `start` runs under `limit` on open files.
+    fn start_under(limit: Option<Limit>) -> Self {
         let scratch = tempfile::tempdir().expect("a scratch directory");
         let payload = scratch.path().join("payload");
         std::fs::create_dir_all(payload.join("bin")).expect("the payload's directory");
@@ -73,7 +91,7 @@ impl Host {
             data,
         };
         let payload = payload.to_str().expect("a UTF-8 path");
-        let started = host.run_under(descriptors, &["start", "--payload-dir", payload]);
+        let started = host.run_under(limit, &["start", "--payload-dir", payload]);
         assert_eq!(started["state"], "running", "start answered {started}");
         let open = within(Duration::from_secs(60), || {
             let status = host.run(&["search", "status"]);
@@ -90,11 +108,11 @@ impl Host {
         self.run_under(None, args)
     }
 
-    /// [`Self::run`] under the soft limit `descriptors` on open files, set by a shell ahead of the host.
-    fn run_under(&self, descriptors: Option<u64>, args: &[&str]) -> Value {
-        let mut command = match descriptors {
+    /// [`Self::run`] under `limit` on open files.
+    fn run_under(&self, limit: Option<Limit>, args: &[&str]) -> Value {
+        let mut command = match limit {
             None => Command::new(BIN),
-            Some(limit) => under_descriptor_limit(limit, Path::new(BIN)),
+            Some(Limit { soft, hard }) => under_descriptor_limits(soft, hard, Path::new(BIN)),
         };
         let output = command
             .args(args)
@@ -269,7 +287,7 @@ fn table_slots(process: Pid) -> u64 {
 #[test]
 fn a_daemon_starts_with_a_descriptor_table_that_its_third_connection_does_not_grow() {
     // Only a limit above 1,024 tells a table of 1,024 from one of the whole limit.
-    let host = Host::start_under(Some(2048));
+    let host = Host::start_under(Some(Limit::soft(2048)));
     let daemon = host.daemon();
     let started_with = table_slots(daemon);
     assert_eq!(
@@ -297,18 +315,33 @@ fn a_daemon_starts_with_a_descriptor_table_that_its_third_connection_does_not_gr
     drop(gateways);
 }
 
-/// The daemon starts with the table that covers a soft limit on open files below 1,024: the power of two at or above
-/// the limit, 256 for a limit of 256 and 512 for one of 257. A start that asked for a descriptor past the limit would be
-/// refused it and leave the table at 64, and one that asked for the last but one would leave it at 256 under 257. The
-/// slot that the daemon asked for, the limit's last, is closed again.
+/// The daemon starts with the table that covers the limit on open files it serves under. It raises a soft limit of 256
+/// to the descriptors it needs for every connection it admits, or as far as a hard limit of 600 lets it, and reserves
+/// again, so that its table has 1,024 slots from its start; a daemon that reserves under the limit it was started with
+/// alone keeps 256 slots and doubles them while it serves, and so does one that reserves again only where the raise
+/// reached what it needs. The 600 stand above the 512 from which a table has 1,024 slots and below what the daemon
+/// needs, so that its raise falls short. Where the hard limit is the low one too, the table is the power of two at or
+/// above the limit, 256 for a limit of 256 and 512 for one of 257: a start that asked for a descriptor past the limit
+/// would be refused it and leave the table at 64, and one that asked for the last but one would leave it at 256 under
+/// 257. The slot that the daemon asked for first, the last of the soft limit it was started under, is closed again.
 #[test]
 fn a_daemon_under_a_lower_descriptor_limit_starts_with_a_table_of_that_limit() {
-    for (limit, slots) in [(256, 256), (257, 512)] {
+    let under = |soft, hard| Limit {
+        soft,
+        hard: Some(hard),
+    };
+    let rows = [
+        (under(256, 256), 256),
+        (under(257, 257), 512),
+        (under(256, 600), 1024),
+        (Limit::soft(256), 1024),
+    ];
+    for (limit, slots) in rows {
         let host = Host::start_under(Some(limit));
         let daemon = host.daemon();
         let started_with = table_slots(daemon);
-        assert_eq!(started_with, slots, "under a soft limit of {limit}");
-        let last = format!("/proc/{}/fd/{}", daemon.as_raw_nonzero(), limit - 1);
+        assert_eq!(started_with, slots, "under {limit:?}");
+        let last = format!("/proc/{}/fd/{}", daemon.as_raw_nonzero(), limit.soft - 1);
         let read = std::fs::symlink_metadata(&last).map_err(|error| error.kind());
         assert!(
             matches!(read, Err(std::io::ErrorKind::NotFound)),

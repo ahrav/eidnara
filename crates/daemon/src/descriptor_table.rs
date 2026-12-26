@@ -9,7 +9,9 @@ const SLOTS: u64 = 1024;
 /// on, or at the limit's last, and closing the duplicate: Linux keeps a table at the size it has reached. The 1,024
 /// slots are above the 864 descriptors that `host_runtime::OpenFiles` counts for the default limits of the daemon. The
 /// soft limit is the one at the call: `eidnara-host serve` raises one below those 864 later in its start, as far as its
-/// hard limit lets it, and a table reserved under a limit of 512 or less can then double again while the daemon serves.
+/// hard limit lets it, and calls again behind that raise, with its runtime's threads still to start, so that a table
+/// reserved under a limit of 512 or less grows there and not while the daemon serves. Where the hard limit holds the
+/// soft one at 512 or less, the table stays the one that covers it.
 ///
 /// Linux sizes a new process's table by the highest descriptor its parent holds at the fork, in powers of two from
 /// 64, and doubles it at the first descriptor past its end. Where threads share the table, the call that opens that

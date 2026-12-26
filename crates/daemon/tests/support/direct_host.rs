@@ -177,7 +177,15 @@ impl Launch {
 /// A command that runs `program` under the soft limit `descriptors` on open files, set by a shell ahead of it. The
 /// shell becomes the program, so the command's process is the program's.
 pub fn under_descriptor_limit(descriptors: u64, program: &Path) -> Command {
-    let lowered = format!("ulimit -S -n {descriptors} && exec \"$0\" \"$@\"");
+    under_descriptor_limits(descriptors, None, program)
+}
+
+/// [`under_descriptor_limit`] under the soft limit `soft`, with the hard limit lowered to `hard` where one is given:
+/// the program raises its soft limit no further than that.
+pub fn under_descriptor_limits(soft: u64, hard: Option<u64>, program: &Path) -> Command {
+    // The soft limit first: a shell refuses a hard limit below the soft one that stands.
+    let hard = hard.map_or_else(String::new, |hard| format!(" && ulimit -H -n {hard}"));
+    let lowered = format!("ulimit -S -n {soft}{hard} && exec \"$0\" \"$@\"");
     let mut shell = Command::new("/bin/sh");
     shell.args(["-c", &lowered]).arg(program);
     shell

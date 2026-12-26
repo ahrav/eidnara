@@ -1892,6 +1892,9 @@ pub fn run() -> Result<(), &'static str> {
     };
 
     let open_files = host_runtime::OpenFiles::raise(&config.limits);
+    // The table that the first act reserved covers the soft limit of that moment. A limit raised here gets its table
+    // here as well, with the runtime's threads still to start; one that stands finds the table grown.
+    daemon::descriptor_table::reserve();
     if open_files.falls_short() {
         log_cause(&open_files);
     }
