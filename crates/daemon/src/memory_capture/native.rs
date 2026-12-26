@@ -580,6 +580,9 @@ pub(super) fn collapse_quotations(
                 // A change a reading named keeps its judgement when a
                 // proposal of the extractor quotes the same words.
                 kept.stands_alone |= memory.stands_alone;
+                // Of two marks in one text the shorter leaves the longer
+                // statement to check, and no mark leaves the whole text.
+                kept.lead = kept.lead.take().min(memory.lead);
                 if kept.replaces.is_none() && memory.replaces.is_some() {
                     kept.replaces = memory.replaces;
                     kept.also_replaces = memory.also_replaces;
@@ -1362,7 +1365,7 @@ impl CaptureWork {
                         super::is_another_approved_text(
                             previous,
                             &memory.content,
-                            memory.lead.as_deref(),
+                            super::recorded_lead(memory),
                         )
                     })
                 {
@@ -1382,7 +1385,7 @@ impl CaptureWork {
                         && super::is_another_approved_text(
                             previous,
                             &memory.content,
-                            memory.lead.as_deref(),
+                            super::recorded_lead(memory),
                         )
                 }) && super::user_stated(states_whole, prose, memory)
                 {
@@ -1617,7 +1620,8 @@ impl CaptureWork {
 ///   for word. The statement adds nothing.
 /// - A memory has the statement's category and quotation. When it names no
 ///   other memory, it takes the reading's judgement that the words stand
-///   alone, the lead, the class that holds longer and the joined speaker,
+///   alone, the lead unless an extractor's lead starts its quotation, the
+///   class that holds longer and the joined speaker,
 ///   and stores the quotation alone, so one quotation is stored once per
 ///   category. A memory that names another is stored as the extractor
 ///   linked it, and the statement adds nothing.
@@ -1655,7 +1659,9 @@ pub(super) fn join_read_statements(
     // Publication writes a memory that names a copy only as the user's own
     // statement beside a row that is none. A copy that is an approved
     // statement delivers the words when it holds the memory's text word
-    // for word, under the statement's lead when the statement has one.
+    // for word, under the statement's lead when the statement has one. A
+    // lead the memory's quotation holds is delivered with it and is no
+    // separate lead.
     let delivers = |memory: &CapturedMemory, lead: Option<&str>| {
         user_attributed(states_whole, prose, memory)
             && memory.duplicate_of.as_ref().is_none_or(|target| {
@@ -1666,7 +1672,8 @@ pub(super) fn join_read_statements(
                         !super::is_another_approved_text(
                             row,
                             &memory.content,
-                            lead.or(memory.lead.as_deref()),
+                            lead.filter(|lead| !memory.quote.contains(*lead))
+                                .or(super::recorded_lead(memory)),
                         )
                     })
             })
@@ -1732,7 +1739,11 @@ pub(super) fn join_read_statements(
                     lifetime: joined_class(stored.lifetime, statement.lifetime),
                     speaker,
                     stands_alone: true,
-                    lead: statement.lead,
+                    lead: if super::is_joined(stored) {
+                        stored.lead.clone()
+                    } else {
+                        statement.lead
+                    },
                     ..stored.clone()
                 };
                 judged.duplicate_of = copy(&judged);
@@ -1824,7 +1835,7 @@ fn class_copy(
 ) -> Option<String> {
     let work = user_attributed(states_whole, prose, memory)
         .then_some(memory.lifetime == Some(Lifetime::CurrentWork));
-    copy_of_class(rows, work, &memory.content, memory.lead.as_deref())
+    copy_of_class(rows, work, &memory.content, super::recorded_lead(memory))
 }
 
 /// [`copy_of_class`] for the statement the sentences of a run are joined

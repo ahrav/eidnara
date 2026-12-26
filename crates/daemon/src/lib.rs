@@ -25509,6 +25509,88 @@ mod tests {
         panic!("capture did not drain");
     }
 
+    /// An extractor names the sentence before the rule it quotes. The message's
+    /// text from the one through the other is delivered, recorded and matched
+    /// as one quotation, and a repeat of it writes nothing.
+    #[tokio::test]
+    async fn a_joined_statement_is_delivered_and_recorded_as_one_text() {
+        let state = Arc::new(ProducerState::default());
+        let (handler, _store, _dir, project) =
+            handler_with_store_and_kernel(Arc::clone(&state), default_test_config()).await;
+        handler.bind_route(
+            test_route(7),
+            SessionBinding {
+                config: DaemonConfig {
+                    memory_auto_capture: true,
+                    ..default_test_config()
+                },
+                ..binding_with_harness(project.to_str().unwrap(), "pi", "ses")
+            },
+        );
+        let (lead, rule) = (
+            "The release branch is cut on Tuesday.",
+            "Merge nothing into it after that.",
+        );
+        let text = format!("{lead} {rule}");
+        let answer = |_: &str, prompt: &Value| {
+            let decisions: Vec<Value> = prompt["messages"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|message| {
+                    let mut memory = json!({
+                        "category":"PROJECT_RULES","content":rule,"quote":rule,"lead":lead,
+                        "speaker":"user","lifetime":"lasting"
+                    });
+                    if let Some(stored) = prompt["existing_memories"].get(0) {
+                        memory["duplicate_of"] = stored["id"].clone();
+                    }
+                    json!({"message_id":message["id"],"memories":[memory]})
+                })
+                .collect();
+            Ok(json!({"version":1,"decisions":decisions}).to_string())
+        };
+        for id in ["u1", "u2"] {
+            let capture = json!({"method":"memory.capture","session_id":"ses","model":"test/model","messages":[{"id":id,"role":"user","text":text}]});
+            let accepted = handler.handle_memory_capture(test_route(7), &capture).await;
+            assert_eq!(tool_body(accepted)["state"], "accepted");
+            drain_capture(&handler, &answer).await;
+            let kernel = handler.kernel.kernel_store().unwrap();
+            let summaries = |surface: kernel::Surface, domain: &str| -> Vec<(String, Value)> {
+                let read = kernel_routes::read::read_visible(
+                    &kernel,
+                    &kernel_routes::ProjectBinding::new(&project),
+                    surface,
+                    None,
+                    kernel_routes::read::RowSelection::DomainDecisions(domain),
+                )
+                .unwrap();
+                read.rows
+                    .iter()
+                    .map(|row| {
+                        let payload = &read.decisions[&row.object.object_id].payload;
+                        let rationale = serde_json::from_str(&payload.rationale).unwrap();
+                        (payload.summary.clone(), rationale)
+                    })
+                    .collect()
+            };
+            let stated = format!("User stated: {text}");
+            let delivered = summaries(kernel::Surface::AutoInject, "memory");
+            assert_eq!(delivered.len(), 1, "{id}");
+            let (summary, rationale) = &delivered[0];
+            assert_eq!(summary, &stated);
+            assert_eq!(rationale["quote"], text);
+            assert_eq!(rationale["message"], "u1");
+            assert!(rationale.get("lead").is_none());
+            let records = summaries(
+                kernel::Surface::ExplicitSearch,
+                memory_capture::STATEMENT_DOMAIN_ID,
+            );
+            assert_eq!(records.len(), 1, "{id}");
+            assert_eq!(records[0].0, stated);
+        }
+    }
+
     #[tokio::test]
     async fn a_statement_reading_delivers_the_standing_words_of_a_message_the_extractor_left_out() {
         let state = Arc::new(ProducerState::default());

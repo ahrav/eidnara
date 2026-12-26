@@ -429,6 +429,54 @@ repository, on the evaluation host.
   `crates/daemon/src/memory_capture.rs`, and `a_change_named_on_two_rows_of_one_text_changes_both` in
   `crates/daemon/src/memory_reviewer_switch_tests.rs`. CI runs them; this host compiled nothing.
 
+### D28. A statement keeps the sentence before it that says what it is about
+
+- State: a draft, not on `main`. Whether it lands is decided by the gate below, written before the run.
+- Choice: (a) The capture prompt lets a proposal of a user message name a `lead`: the user's own sentences that
+  stand before the quotation in the same paragraph and that a later reader needs. When the message's text from
+  the lead through the quotation is whole statements of the user, that text becomes the quotation. It is one
+  span of the message, so storage, delivery, the links by text and D25 read it as they read any other. (b) The
+  plan keeps in `lead` the part of the quotation before the sentence the extractor quoted. That marks where the
+  statement without its lead starts, and no row records it. (c) A joined statement whose extractor named an
+  approved memory as its copy is judged again: it names the row that holds the joined text, or replaces an
+  uncontested row that holds the same statement without the lead, or is written beside the row it named. (d) D25
+  reads a joined statement twice, by its whole text and, when that finds neither an approved nor a rejected row,
+  by its text without the lead. A rejected row of either makes the statement a rejected row. An approved row
+  without the lead changes nothing. A statement that replaces the row without the lead is checked by its whole
+  text alone: with a rejected copy it is stored rejected, with an approved one it writes nothing, and in both
+  cases the row it named stays. (e) A lead joins after the runs of sentences are built, so it never makes one
+  memory of two statements the extractor chose. Each keeps its own memory, its own link and its own rejected
+  check, and a lead that is itself a chosen statement stands in both memories.
+- Reason: the parser dropped every lead an extractor named, so "Merge nothing into it after
+  that" reached later sessions without the sentence that names the branch and the day. Two spans with a mark
+  between them, as a statement reading stores, make every comparison of two statements ask about the lead as
+  well, and two reviews found places that did not. One span leaves nothing to ask.
+- Rejected: to check every statement of several sentences against the rejected rows of its last sentence. A user
+  who rejected "Revert it." would then lose a later statement that only ends in those words. Also rejected: to
+  join leads before the runs, which would merge a statement with the next one that names it as its lead. A
+  correction of the first would then take the second with it, and a rejection of the first would go unseen.
+- Known limits: words a lead brings are not checked against the rejected rows, so a rejected statement can still
+  stand before a later one that needs it. Where a message holds the sentences "A B" twice, with the lead before
+  one place alone, and the extractor chooses both "A B" and "B", the two become one memory that is checked for
+  "A B": a rejected "B" can come back inside it. A lead in another paragraph, behind a colon that stands before it, or
+  beside a question does not join. A restatement with a lead that names no memory is written beside the row
+  without it. A plan that replaces a work item in progress ends that item, as any changed plan does, so explicit
+  search shows the shorter text as ended. A joined statement that replaces a row takes the checks of a correction
+  at its commit: when the row changed since the plan was frozen, the source is extracted again. A plan frozen
+  with the mark and committed by an earlier build after a downgrade reads the mark as a lead, so D25 finds no
+  copy of the statement and writes it. A lead can hold personal data the secret scan does not know; the prompt's
+  exclusions cover the whole joined text, as they cover a quotation.
+- Gate, against the main it lands on, with the same evaluator and seeds: the item the maintainer named is
+  answered in more of its probes than on main at each budget and replicate, read by the judge's verdict. The mean
+  share of typed instructions followed on the long horizon is at most 0.03 below main's, and the share of them
+  in the block at most 0.02 below. For each long-horizon feed the delivered rows are at most 5% and the mean
+  block bytes at most 10% above main's. For the development sets' other items, the mean over the three runs of
+  the answered shown runs is no lower than main's mean less the spread of main's three runs. When a line fails,
+  the change does not land and this entry records the result.
+- Evidence: the tests named for a lead, a joined statement or a bare row in
+  `crates/daemon/src/memory_capture.rs`, and `a_joined_statement_is_delivered_and_recorded_as_one_text` in
+  `crates/daemon/src/lib.rs`.
+
 ### D34. The line of an OpenCode command that runs in a subagent is offered once, at the submit
 
 - State: in force from the pull request that lands owner-queue row 180, part (3).
