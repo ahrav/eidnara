@@ -4435,55 +4435,57 @@ impl DurableWriteFamily {
         use FamilyRows::{All, Kernel, Kind};
         match self {
             Self::CacheState => &[
-                All("cache_state", BY_SESSION),
-                All("pass_trace", BY_SESSION),
+                All("cache_state", WORDS, BY_SESSION),
+                All("pass_trace", WORDS, BY_SESSION),
                 All(
                     "transform_session_roots",
+                    IDS,
                     &[
                         RowEnd::Clock("prune_transform_session_roots"),
                         RowEnd::Call("session.delete"),
                     ],
                 ),
-                All("block_identities", BY_SESSION_OR_RECOMP),
-                All("covered_system_messages", BY_SESSION_OR_RECOMP),
-                All("overlay_frontiers", BY_SESSION),
-                All("tags", BY_SESSION),
-                All("temporal_marks", BY_SESSION),
-                All("user_hints", BY_SESSION),
-                All("channel1_appends", BY_SESSION),
+                All("block_identities", BLOCK_DIGESTS, BY_SESSION_OR_RECOMP),
+                All("covered_system_messages", WORDS, BY_SESSION_OR_RECOMP),
+                All("overlay_frontiers", IDS, BY_SESSION),
+                All("tags", WORDS, BY_SESSION),
+                All("temporal_marks", WORDS, BY_SESSION),
+                All("user_hints", WORDS, BY_SESSION),
+                All("channel1_appends", WORDS, BY_SESSION),
             ],
-            Self::TransformDiagnostics => &[All("pass_trace", BY_SESSION)],
+            Self::TransformDiagnostics => &[All("pass_trace", WORDS, BY_SESSION)],
             Self::TransformOverlays => &[
-                All("channel1_appends", BY_SESSION),
-                All("user_hints", BY_SESSION),
+                All("channel1_appends", WORDS, BY_SESSION),
+                All("user_hints", WORDS, BY_SESSION),
             ],
             Self::CommandLedgers => &[
-                All("reduce_command_ledger", BY_SESSION),
-                All("pending_agent_drops", CONSUMED_DROPS),
-                All("recomp_commands", BY_SESSION),
-                All("wrapup_commands", BY_SESSION),
-                All("memory_classifier_receipts", STORE_ONLY),
-                All("memory_classifier_attempts", STORE_ONLY),
+                All("reduce_command_ledger", IDS, BY_SESSION),
+                All("pending_agent_drops", IDS, CONSUMED_DROPS),
+                All("recomp_commands", IDS, BY_SESSION),
+                All("wrapup_commands", WORDS, BY_SESSION),
+                All("memory_classifier_receipts", IDS, STORE_ONLY),
+                All("memory_classifier_attempts", IDS, STORE_ONLY),
             ],
             Self::Notes => &[
-                Kind("notes", "session notes", BY_SESSION),
-                Kind("notes", "project notes", STORE_ONLY),
-                All("note_deliveries", BY_SESSION),
-                All("changefeed", STORE_ONLY),
+                Kind("notes", "session notes", WORDS, BY_SESSION),
+                Kind("notes", "project notes", WORDS, STORE_ONLY),
+                All("note_deliveries", IDS, BY_SESSION),
+                All("changefeed", WORDS, STORE_ONLY),
             ],
             Self::NoteEvaluationLedgers => &[
-                All("note_eval_claims", LEDGER_COLLECTION),
-                All("note_eval_acquisitions", LEDGER_COLLECTION),
+                All("note_eval_claims", WORDS, LEDGER_COLLECTION),
+                All("note_eval_acquisitions", IDS, LEDGER_COLLECTION),
             ],
-            Self::HistorySegments => &[All("history_segments", BY_SESSION_OR_RECOMP)],
+            Self::HistorySegments => &[All("history_segments", WORDS, BY_SESSION_OR_RECOMP)],
             Self::ChunkTranscripts => &[
-                All("chunk_transcripts", TRANSCRIPT_ENDS),
-                All("chunk_transcript_totals", BY_SESSION),
+                All("chunk_transcripts", WORDS, TRANSCRIPT_ENDS),
+                All("chunk_transcript_totals", IDS, BY_SESSION),
             ],
-            Self::Tags => &[All("tags", BY_SESSION)],
+            Self::Tags => &[All("tags", WORDS, BY_SESSION)],
             Self::HistorySummarizerSideChannels => &[
                 All(
                     "history_summarizer_side_channel_outbox",
+                    WORDS,
                     &[
                         RowEnd::Delivered("drain_history_summarizer_side_channels"),
                         RowEnd::Call("session.delete"),
@@ -4492,26 +4494,29 @@ impl DurableWriteFamily {
                 ),
                 All(
                     "history_summarizer_pending_publications",
+                    WORDS,
                     BY_SESSION_OR_RECOMP,
                 ),
-                All("history_segment_events", BY_SESSION_OR_RECOMP),
-                All("primer_candidates", BY_SESSION_OR_RECOMP),
-                All("user_memory_candidates", BY_SESSION_OR_RECOMP),
+                All("history_segment_events", WORDS, BY_SESSION_OR_RECOMP),
+                All("primer_candidates", WORDS, BY_SESSION_OR_RECOMP),
+                All("user_memory_candidates", WORDS, BY_SESSION_OR_RECOMP),
             ],
             Self::WorkspaceProfileMemory => &[
-                All("workspaces", STATE_SYNC),
-                All("workspace_members", STATE_SYNC),
+                All("workspaces", WORDS, STATE_SYNC),
+                All("workspace_members", WORDS, STATE_SYNC),
             ],
-            Self::AuthorityRoutes => &[All("authority_route_bindings", STORE_ONLY)],
-            Self::AuthorityControl => &[All("authority", STORE_ONLY)],
+            Self::AuthorityRoutes => &[All("authority_route_bindings", IDS, STORE_ONLY)],
+            Self::AuthorityControl => &[All("authority", IDS, STORE_ONLY)],
             Self::AuthoritySeedRows => &[
                 All(
                     "authority_seed_rows",
+                    WORDS,
                     &[RowEnd::Displaced("authority_begin_prepare")],
                 ),
                 Kind(
                     "notes",
                     "seeded session notes",
+                    WORDS,
                     &[
                         RowEnd::Displaced("authority_begin_prepare"),
                         RowEnd::Call("session.delete"),
@@ -4520,85 +4525,99 @@ impl DurableWriteFamily {
                 Kind(
                     "notes",
                     "seeded project notes",
+                    WORDS,
                     &[RowEnd::Displaced("authority_begin_prepare")],
                 ),
-                All("changefeed", STORE_ONLY),
-                All("cache_state", BY_SESSION),
-                All("history_segments", BY_SESSION_OR_RECOMP),
-                All("pending_agent_drops", CONSUMED_DROPS),
-                All("user_hints", BY_SESSION),
-                All("workspaces", STATE_SYNC),
-                All("workspace_members", STATE_SYNC),
-                All("user_memories", STATE_SYNC),
+                All("changefeed", WORDS, STORE_ONLY),
+                All("cache_state", WORDS, BY_SESSION),
+                All("history_segments", WORDS, BY_SESSION_OR_RECOMP),
+                All("pending_agent_drops", IDS, CONSUMED_DROPS),
+                All("user_hints", WORDS, BY_SESSION),
+                All("workspaces", WORDS, STATE_SYNC),
+                All("workspace_members", WORDS, STATE_SYNC),
+                All("user_memories", WORDS, STATE_SYNC),
             ],
             Self::FacadeMutationLedger => &[All(
                 "facade_mutation_ledger",
+                WORDS,
                 &[RowEnd::Displaced("with_facade_command")],
             )],
             Self::LineageCopies => &[
-                All("cache_state", BY_SESSION),
-                All("pass_trace", BY_SESSION),
-                Kind("notes", "session notes", BY_SESSION),
-                All("changefeed", STORE_ONLY),
-                All("history_segments", BY_SESSION_OR_RECOMP),
-                All("chunk_transcripts", TRANSCRIPT_ENDS),
-                All("chunk_transcript_totals", BY_SESSION),
-                All("block_identities", BY_SESSION_OR_RECOMP),
-                All("tags", BY_SESSION),
-                All("temporal_marks", BY_SESSION),
-                All("user_hints", BY_SESSION),
-                All("channel1_appends", BY_SESSION),
-                All("overlay_frontiers", BY_SESSION),
+                All("cache_state", WORDS, BY_SESSION),
+                All("pass_trace", WORDS, BY_SESSION),
+                Kind("notes", "session notes", WORDS, BY_SESSION),
+                All("changefeed", WORDS, STORE_ONLY),
+                All("history_segments", WORDS, BY_SESSION_OR_RECOMP),
+                All("chunk_transcripts", WORDS, TRANSCRIPT_ENDS),
+                All("chunk_transcript_totals", IDS, BY_SESSION),
+                All("block_identities", BLOCK_DIGESTS, BY_SESSION_OR_RECOMP),
+                All("tags", WORDS, BY_SESSION),
+                All("temporal_marks", WORDS, BY_SESSION),
+                All("user_hints", WORDS, BY_SESSION),
+                All("channel1_appends", WORDS, BY_SESSION),
+                All("overlay_frontiers", IDS, BY_SESSION),
             ],
             Self::KernelCommitEnvelope => &[
-                Kernel("commit_log", STORE_ONLY),
-                Kernel("change_event", STORE_ONLY),
-                Kernel("operation_receipts", STORE_ONLY),
-                Kernel("object_registry", STORE_ONLY),
-                Kernel("outbox", &[RowEnd::Delivered("prune_outbox")]),
+                Kernel("commit_log", IDS, STORE_ONLY),
+                Kernel("change_event", IDS, STORE_ONLY),
+                Kernel("operation_receipts", WORDS, STORE_ONLY),
+                Kernel("object_registry", IDS, STORE_ONLY),
+                Kernel("outbox", IDS, &[RowEnd::Delivered("prune_outbox")]),
             ],
-            Self::KernelDomainsRegistry => &[Kernel("domains", STORE_ONLY)],
+            Self::KernelDomainsRegistry => &[Kernel("domains", WORDS, STORE_ONLY)],
             Self::KernelStaging => &[
                 Kernel(
                     "extraction_runs",
+                    IDS,
                     &[RowEnd::Clock("delete_aged_staging_runs")],
                 ),
-                Kernel("candidates", &[RowEnd::Clock("delete_aged_staging_runs")]),
+                Kernel(
+                    "candidates",
+                    WORDS,
+                    &[RowEnd::Clock("delete_aged_staging_runs")],
+                ),
             ],
             Self::KernelAlignmentProjection => &[
                 Kernel(
                     "alignment_projection",
+                    WORDS,
                     &[RowEnd::Displaced("replace_alignment_projection")],
                 ),
-                Kernel("alignment_projection_state", STORE_ONLY),
+                Kernel("alignment_projection_state", IDS, STORE_ONLY),
             ],
             Self::KernelConsumerControl => &[
                 Kernel(
                     "outbox_consumers",
+                    IDS,
                     &[RowEnd::Call("deregister_outbox_consumer")],
                 ),
-                Kernel("consumer_abandonments", STORE_ONLY),
+                Kernel("consumer_abandonments", WORDS, STORE_ONLY),
             ],
             Self::RedactionReceipts => &[
-                All("scan_batches", WITH_OWNER),
-                All("scan_owner_scopes", WITH_OWNER),
-                All("scan_domain_owners", WITH_OWNER),
-                All("field_scans", WITH_OWNER),
-                All("scan_owner_copies", WITH_OWNER),
-                All("scan_detections", WITH_OWNER),
+                All("scan_batches", IDS, WITH_OWNER),
+                All("scan_owner_scopes", IDS, WITH_OWNER),
+                All("scan_domain_owners", IDS, WITH_OWNER),
+                All("field_scans", IDS, WITH_OWNER),
+                All("scan_owner_copies", IDS, WITH_OWNER),
+                All("scan_detections", IDS, WITH_OWNER),
             ],
             Self::MemoryReviewerJobs => &[
-                All("memory_reviewer_jobs", REVIEWER_RETIREMENT),
-                All("memory_reviewer_receipts", REVIEWER_RETIREMENT),
-                All("memory_reviewer_attempts", REVIEWER_RETIREMENT),
-                All("memory_reviewer_frozen_selections", REVIEWER_RETIREMENT),
-                All("memory_reviewer_selection_cursors", STORE_ONLY),
-                All("memory_reviewer_metadata_totals", STORE_ONLY),
-                All("memory_reviewer_retired_generation", STORE_ONLY),
-                All("memory_reviewer_store_identity", STORE_ONLY),
+                All("memory_reviewer_jobs", IDS, REVIEWER_RETIREMENT),
+                All("memory_reviewer_receipts", IDS, REVIEWER_RETIREMENT),
+                All("memory_reviewer_attempts", IDS, REVIEWER_RETIREMENT),
+                All(
+                    "memory_reviewer_frozen_selections",
+                    IDS,
+                    REVIEWER_RETIREMENT,
+                ),
+                All("memory_reviewer_selection_cursors", IDS, STORE_ONLY),
+                All("memory_reviewer_metadata_totals", IDS, STORE_ONLY),
+                All("memory_reviewer_retired_generation", IDS, STORE_ONLY),
+                All("memory_reviewer_store_identity", IDS, STORE_ONLY),
             ],
             Self::MemoryCapture => &[All(
                 "memory_capture_jobs",
+                CAPTURED,
                 &[
                     RowEnd::Clock("prune_terminal_captures"),
                     RowEnd::Call("session.delete"),
@@ -4630,36 +4649,78 @@ pub enum RowEnd {
     StoreRemoval,
 }
 
-/// The rows a family leaves in one table, with every end they have.
+/// What the rows of a table hold of what a user or a model wrote: the first thing a retention
+/// rule asks of them.
+#[doc(hidden)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RowHolds {
+    /// Text that a caller handed the store as content stands in the rows.
+    pub words: bool,
+    /// The column that holds an unkeyed digest of such text: whoever reads it confirms a guess
+    /// of the text, also where the text itself is gone.
+    pub word_digest: Option<&'static str>,
+}
+
+const WORDS: RowHolds = RowHolds {
+    words: true,
+    word_digest: None,
+};
+/// Identifiers, counts, times, and digests of identifiers.
+const IDS: RowHolds = RowHolds {
+    words: false,
+    word_digest: None,
+};
+/// A SHA-256 of each block of each message: the member `byte_fingerprint` of the JSON that the
+/// column `identities` holds.
+const BLOCK_DIGESTS: RowHolds = RowHolds {
+    words: false,
+    word_digest: Some("identities"),
+};
+/// The captured message until its extraction ends, and a SHA-256 of it for as long as the row
+/// stands.
+const CAPTURED: RowHolds = RowHolds {
+    words: true,
+    word_digest: Some("job_id"),
+};
+
+/// The rows a family leaves in one table, with what they hold and every end they have.
 #[doc(hidden)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FamilyRows {
     /// The rows of a table of this store.
-    All(&'static str, &'static [RowEnd]),
+    All(&'static str, RowHolds, &'static [RowEnd]),
     /// One kind of rows of a table of this store, where the kinds differ in their end.
-    Kind(&'static str, &'static str, &'static [RowEnd]),
+    Kind(&'static str, &'static str, RowHolds, &'static [RowEnd]),
     /// The rows of a table of the Kernel store, whose schema the kernel crate owns.
-    Kernel(&'static str, &'static [RowEnd]),
+    Kernel(&'static str, RowHolds, &'static [RowEnd]),
 }
 
 impl FamilyRows {
     pub const fn table(self) -> &'static str {
         match self {
-            Self::All(table, _) | Self::Kind(table, _, _) | Self::Kernel(table, _) => table,
+            Self::All(table, ..) | Self::Kind(table, ..) | Self::Kernel(table, ..) => table,
         }
     }
 
     /// The kind of rows, empty where the family's rows of the table have one end.
     pub const fn kind(self) -> &'static str {
         match self {
-            Self::Kind(_, kind, _) => kind,
+            Self::Kind(_, kind, ..) => kind,
             Self::All(..) | Self::Kernel(..) => "",
         }
     }
 
     pub const fn ends(self) -> &'static [RowEnd] {
         match self {
-            Self::All(_, ends) | Self::Kind(_, _, ends) | Self::Kernel(_, ends) => ends,
+            Self::All(_, _, ends) | Self::Kind(_, _, _, ends) | Self::Kernel(_, _, ends) => ends,
+        }
+    }
+
+    pub const fn holds(self) -> RowHolds {
+        match self {
+            Self::All(_, holds, _) | Self::Kind(_, _, holds, _) | Self::Kernel(_, holds, _) => {
+                holds
+            }
         }
     }
 
@@ -25969,7 +26030,7 @@ mod tests {
 
     /// Every table of a new store is named by a family with an end. A table that
     /// `delete_session` reaches names `session.delete` and no other table does, and the families
-    /// that name one kind of rows of one table name the same ends. It fails a table added with no
+    /// that name one kind of rows of one table name the same ends and the same holdings. It fails a table added with no
     /// family to say how long its rows stand, and a `session_id` column added or dropped beside a
     /// declaration that says otherwise.
     #[test]
@@ -25989,7 +26050,7 @@ mod tests {
                 .collect()
             })
             .unwrap();
-        let mut named: BTreeMap<(&str, &str), &[RowEnd]> = BTreeMap::new();
+        let mut named: BTreeMap<(&str, &str), (RowHolds, &[RowEnd])> = BTreeMap::new();
         for family in DurableWriteFamily::ALL {
             assert!(!family.rows().is_empty(), "{family:?} names no table");
             for rows in family.rows() {
@@ -26003,11 +26064,11 @@ mod tests {
                 }
                 let known = named
                     .entry((rows.table(), rows.kind()))
-                    .or_insert(rows.ends());
+                    .or_insert((rows.holds(), rows.ends()));
                 assert_eq!(
                     *known,
-                    rows.ends(),
-                    "{family:?} names other ends for {} {}",
+                    (rows.holds(), rows.ends()),
+                    "{family:?} names other ends or other holdings for {} {}",
                     rows.table(),
                     rows.kind()
                 );
@@ -26023,7 +26084,7 @@ mod tests {
             let kinds: Vec<&[RowEnd]> = named
                 .iter()
                 .filter(|((name, _), _)| name == table)
-                .map(|(_, ends)| *ends)
+                .map(|(_, (_, ends))| *ends)
                 .collect();
             assert!(
                 !kinds.is_empty(),
@@ -26037,7 +26098,20 @@ mod tests {
                 "{table}: `delete_session` deletes by the `session_id` column"
             );
         }
-        for (table, _) in named.keys() {
+        for ((table, _), (holds, _)) in &named {
+            if let Some(column) = holds.word_digest {
+                let stands: bool = store
+                    .inner
+                    .with_conn(|conn| {
+                        conn.query_row(
+                            "SELECT EXISTS(SELECT 1 FROM pragma_table_info(?1) WHERE name = ?2)",
+                            params![table, column],
+                            |row| row.get(0),
+                        )
+                    })
+                    .unwrap();
+                assert!(stands, "{table} has no column {column} for its digest");
+            }
             assert!(
                 tables.iter().any(|(name, _)| name == table),
                 "{table} is no table of this store"

@@ -156,7 +156,8 @@ fn write_cache_state(store: &MemoryStore, at_ms: i64) {
             "m1".to_string(),
             vec![BlockIdentity {
                 kind_tag: "text".to_string(),
-                byte_fingerprint: text("fingerprint"),
+                // As the daemon hands it over: the SHA-256 of the block's bytes, in hex.
+                byte_fingerprint: block_digest(&text("typed block")),
             }],
         )]
         .into_iter()
@@ -1377,11 +1378,12 @@ fn row_ends_runs() {
                 .filter(|outcome| outcome.family == *family && outcome.table == rows.table())
                 .filter(|outcome| rows.kind().is_empty() || outcome.of == rows.kind())
                 .collect();
-            let words = match reached.iter().map(|outcome| outcome.written.1).max() {
-                _ if rows.is_kernel() => "kernel store",
-                None => "no writer of this family reaches it",
-                Some(0) => "no word",
-                Some(_) => "holds the word",
+            let holds = rows.holds();
+            let words = match (holds.words, holds.word_digest) {
+                (true, None) => "words".to_string(),
+                (true, Some(column)) => format!("words and a digest of them in {column}"),
+                (false, Some(column)) => format!("a digest of words in {column}"),
+                (false, None) => "no words".to_string(),
             };
             for end in rows.ends() {
                 let shown = match end {
@@ -1423,6 +1425,30 @@ fn row_ends_runs() {
                     rows.kind()
                 );
             }
+        }
+    }
+    // The made-up word stands in rows of a table exactly where a family says that the table holds
+    // words. A table that no writer reached is left out; the Kernel's are the Kernel driver's.
+    let mut held: BTreeMap<&str, bool> = BTreeMap::new();
+    for family in DurableWriteFamily::ALL {
+        for rows in family.rows().iter().filter(|rows| !rows.is_kernel()) {
+            held.insert(rows.table(), rows.holds().words);
+        }
+    }
+    for (table, words) in held {
+        let written: Vec<&Outcome> = outcomes
+            .iter()
+            .filter(|outcome| outcome.table == table)
+            .collect();
+        let seen = written.iter().any(|outcome| outcome.written.1 > 0);
+        match written.is_empty() {
+            true => println!("HOLDS {table} | named {words} | no writer reaches it"),
+            false => println!("HOLDS {table} | named {words} | the word stood in its rows: {seen}"),
+        }
+        if !written.is_empty() && seen != words {
+            faults.push(format!(
+                "{table}: a family says words: {words}, and the word stood in its rows: {seen}"
+            ));
         }
     }
     assert!(faults.is_empty(), "{}", faults.join("\n"));
@@ -1789,9 +1815,16 @@ fn write_pending_publication(store: &MemoryStore, at_ms: i64) {
             tx.execute(
                 "INSERT INTO history_summarizer_pending_publications(
                      session_id, firing_seq, payload_deflate, created_at_ms
-                 ) VALUES (?1, 1, x'00', ?2)",
-                params![SESSION, at_ms],
+                 ) VALUES (?1, 1, ?3, ?2)",
+                params![SESSION, at_ms, text("parked summary").into_bytes()],
             )
         })
         .unwrap();
+}
+
+/// The digest the daemon stores for one block of a message (`wire::fingerprint`): the SHA-256 of
+/// the block's bytes, in hex.
+fn block_digest(block: &str) -> String {
+    use sha2::{Digest, Sha256};
+    format!("{:x}", Sha256::digest(block.as_bytes()))
 }
