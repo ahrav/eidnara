@@ -69,17 +69,25 @@ import {
     MAX_TRACKED_SESSIONS,
 } from "./live-session-state";
 import { openCodeMemoryCaptureExecutor } from "./memory-capture-native";
-import { createRustModeTransform } from "./opencode-transform-adapter";
+import {
+    createRustModeTransform,
+    NO_HISTORY_ELSEWHERE_NOTICE,
+    noHistoryNotice,
+} from "./opencode-transform-adapter";
 import { findLastAssistantModelFromOpenCodeDb } from "./read-session-db";
 import { createRefusals } from "./refusals";
-import { SUMMARY_WAIT_NOTICES, type SummaryWait } from "./request-ahead";
+import { isInVain, SUMMARY_WAIT_NOTICES, type SummaryWait } from "./request-ahead";
 import { showHostToast, showLongNotice } from "./send-session-notification";
 import { resolveSessionDirectory, type SessionDirectoryResolver } from "./session-directory";
 import { createSystemPromptHashHandler } from "./system-prompt-hash";
 import type { MessageLike } from "./tag-content-primitives";
 import { createTextCompleteHandler } from "./text-complete";
 import { readOwnDataProperty } from "./transform-capture";
-import { OVER_LIMIT_NOTICE, type RustModeModuleClient } from "./transform-session-client";
+import {
+    BARE_NOTICE,
+    OVER_LIMIT_NOTICE,
+    type RustModeModuleClient,
+} from "./transform-session-client";
 
 export type { CommandExecuteInput, CommandExecuteOutput } from "./command-handler";
 
@@ -802,13 +810,28 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     });
 
     const overLimitNoticed = new BoundedSessionMap<true>(MAX_LIVE_USAGE_SESSIONS);
-    const noticeOverLimit = (sessionId: string): void => {
-        if (subagentSessions.has(sessionId) || overLimitNoticed.has(sessionId)) return;
-        overLimitNoticed.set(sessionId, true);
-        void showHostToast(deps.client, {
+    const bareNoticed = new BoundedSessionMap<true>(MAX_LIVE_USAGE_SESSIONS);
+    const noHistoryNoticed = new BoundedSessionMap<true>(MAX_LIVE_USAGE_SESSIONS);
+    const noHistoryNoticedElsewhere = new BoundedSessionMap<true>(MAX_LIVE_USAGE_SESSIONS);
+    /** The end of the history at the latest request without it. */
+    const noHistoryEnds = new BoundedSessionMap<string | undefined>(MAX_LIVE_USAGE_SESSIONS);
+    const noticeOnce = (
+        noticed: BoundedSessionMap<true>,
+        sessionId: string,
+        message: string,
+        duration?: number,
+    ): void => {
+        if (subagentSessions.has(sessionId) || noticed.has(sessionId)) return;
+        noticed.set(sessionId, true);
+        const shown = showHostToast(deps.client, {
             title: "Eidnara memory",
-            message: OVER_LIMIT_NOTICE,
+            message,
             variant: "warning",
+            ...(duration === undefined ? {} : { duration }),
+        });
+        // A notice that OpenCode did not take is tried again at the next such request.
+        void shown.then((taken) => {
+            if (!taken) noticed.delete(sessionId);
         });
     };
     const noticeSummaryWait = (sessionId: string, wait: SummaryWait): void => {
@@ -816,7 +839,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         void showHostToast(deps.client, {
             title: "Eidnara memory",
             message: SUMMARY_WAIT_NOTICES[wait],
-            variant: wait === "begins" ? "info" : "warning",
+            variant: isInVain(wait) ? "warning" : "info",
             // OpenCode's own time is too short to read them, and nothing else on the screen tells of the wait.
             duration: 20_000,
         });
@@ -842,6 +865,39 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         {
             contextUsageMap,
             onSummaryWait: noticeSummaryWait,
+            // The first request says it, and so does the first one behind each start: the session stays so. A later fold
+            // takes more messages from the model, so the notice comes again with the prompt that it has from then on. Where
+            // the other terminals alone could be told, the first one that shows the session is told as well. Behind a request
+            // that had everything in it, it comes again.
+            onNoHistory(sessionId, prompt, end) {
+                if (subagentSessions.has(sessionId)) return;
+                if (noHistoryEnds.get(sessionId) !== end) {
+                    noHistoryNoticed.delete(sessionId);
+                    noHistoryNoticedElsewhere.delete(sessionId);
+                }
+                noHistoryEnds.set(sessionId, end);
+                if (noHistoryNoticed.has(sessionId)) return;
+                const toast = {
+                    title: "Eidnara memory",
+                    message: noHistoryNotice(prompt),
+                    variant: "warning",
+                    duration: 20_000,
+                };
+                if (notifySession("toast", toast, sessionId)) {
+                    noHistoryNoticed.set(sessionId, true);
+                    return;
+                }
+                noticeOnce(
+                    noHistoryNoticedElsewhere,
+                    sessionId,
+                    NO_HISTORY_ELSEWHERE_NOTICE,
+                    20_000,
+                );
+            },
+            onHistory(sessionId) {
+                noHistoryNoticed.delete(sessionId);
+                noHistoryNoticedElsewhere.delete(sessionId);
+            },
             protectedTags: deps.config.protected_tags,
             clearReasoningAge: deps.config.clear_reasoning_age ?? 50,
             executeThresholdPercentage: deps.config.execute_threshold_percentage,
@@ -873,18 +929,19 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             isSessionDeleted: (sessionId) => deletedSessions.has(sessionId),
             onSessionDeletedDuringPreflight: clearDeletedSessionRoutingState,
             isInternalChildSession: (sessionId) => internalChildSessions.has(sessionId),
+            lifetime: deps.lifetime,
         },
         // No `projectRoot` option: the transform routes each session by its own resolved directory.
         { moduleClient },
     );
 
-    const noticesShown = new BoundedSessionMap<true>(MAX_LIVE_USAGE_SESSIONS);
+    const longNoticesShown = new BoundedSessionMap<true>(MAX_LIVE_USAGE_SESSIONS);
     /** One toast for each `key` shows `notice`, and one the host refused is sent again at the next call. */
-    const noticeOnce = (key: string, notice: string): void => {
-        if (noticesShown.has(key)) return;
-        noticesShown.set(key, true);
+    const longNoticeOnce = (key: string, notice: string): void => {
+        if (longNoticesShown.has(key)) return;
+        longNoticesShown.set(key, true);
         void showLongNotice(deps.client, notice).then((shown) => {
-            if (!shown) noticesShown.delete(key);
+            if (!shown) longNoticesShown.delete(key);
         });
     };
     const messagesTransform = async (
@@ -900,10 +957,12 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         if (deletedSessions.has(sessionId)) return;
         const kernelRefusal = outcome?.kind === "applied" && outcome.kernelStoreRefused;
         // The output this pass published has no memory.
-        if (kernelRefusal) noticeOnce(`kernel ${kernelRefusal}`, KERNEL_NOTICES[kernelRefusal]);
-        if (outcome?.kind === "declined" && outcome.overLimit) noticeOverLimit(sessionId);
-        if (outcome?.kind === "declined" && outcome.sessionStateUnsupported)
-            noticeOnce(`state ${sessionId}`, SESSION_STATE_UNSUPPORTED_NOTICE);
+        if (kernelRefusal) longNoticeOnce(`kernel ${kernelRefusal}`, KERNEL_NOTICES[kernelRefusal]);
+        if (outcome?.kind !== "declined") return;
+        if (outcome.overLimit) noticeOnce(overLimitNoticed, sessionId, OVER_LIMIT_NOTICE);
+        if (outcome.sessionStateUnsupported)
+            longNoticeOnce(`state ${sessionId}`, SESSION_STATE_UNSUPPORTED_NOTICE);
+        if (outcome.isBareAgain) noticeOnce(bareNoticed, sessionId, BARE_NOTICE);
     };
 
     const eventHandler = createEventHandler({
@@ -937,7 +996,11 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             }
             rustTransform.clearSession(sessionId);
             overLimitNoticed.delete(sessionId);
-            noticesShown.delete(`state ${sessionId}`);
+            longNoticesShown.delete(`state ${sessionId}`);
+            bareNoticed.delete(sessionId);
+            noHistoryNoticed.delete(sessionId);
+            noHistoryNoticedElsewhere.delete(sessionId);
+            noHistoryEnds.delete(sessionId);
             refusalNoticed.delete(sessionId);
             commandLifetimes.end(sessionId);
             dropWaitingAnswers(sessionId);

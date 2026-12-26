@@ -62,6 +62,7 @@ import {
 import { setKeepSubagents } from "./shared/keep-subagents";
 import { flushLogger, log, sessionLog } from "./shared/logger";
 import { endModelLimits, refreshModelLimitsFromApi } from "./shared/models-dev-cache";
+import { networkNoticeTitle } from "./shared/network-report";
 import { createPromptSurfaceRuntime } from "./shared/prompt-surface-runtime";
 import { liveNotification } from "./shared/rpc-notifications";
 import { EidnaraRpcServer } from "./shared/rpc-server";
@@ -75,6 +76,7 @@ const lazyDemandStart = createLazyManagedDemandStart({
     onRefusal: startRefusals.refused,
     onStorageUnavailable: () => startRefusals.storageUnavailable(),
     onForeignDaemon: () => startRefusals.foreignDaemon(),
+    onNetworkNotice: (notice) => startRefusals.network(notice),
 });
 const managedDemandStart: ManagedDemandStart = async (request) => {
     const result = await lazyDemandStart(request);
@@ -110,7 +112,7 @@ function startRefusalToast(notice: string): TuiToast {
     // `eidnara doctor` checks no daemon that `host.connection_file` names.
     const leads = notice !== NAMED_DAEMON_OF_ANOTHER_BUILD_NOTICE;
     return {
-        title: "⚠️ Eidnara is off",
+        title: `⚠️ ${networkNoticeTitle(notice) ?? "Eidnara is off"}`,
         message: leads ? `${remedy}\n${shown}` : shown,
         variant: "warning",
         duration: LONG_NOTICE_DURATION_MS,
@@ -177,11 +179,13 @@ const server: Plugin = async (ctx) => {
     }
     // The daemon start wiring follows the config load, so a refused instance leaves the listener as it was.
     configureManagedDemandStart(managedDemandStart);
-    let heldRefusal: { toast: TuiToast; managedStartsOk: number } | undefined;
+    let heldRefusal: { toast: TuiToast; managedStartsOk: number | undefined } | undefined;
     startRefusals.listen((notice, logged) => {
         log.error(`[eidnara] ${logged}`);
         const toast = startRefusalToast(notice);
-        heldRefusal = showTuiToast(toast) ? undefined : { toast, managedStartsOk };
+        // A start that tells of the network settings is a successful one, so its notice does not go stale by it.
+        const refusedAt = networkNoticeTitle(notice) === undefined ? managedStartsOk : undefined;
+        heldRefusal = showTuiToast(toast) ? undefined : { toast, managedStartsOk: refusedAt };
     });
     const pluginConfig = loadedPluginConfig.config;
     logConfiguration(loadedPluginConfig, pluginConfig.configWarnings?.length ?? 0);
@@ -299,7 +303,7 @@ const server: Plugin = async (ctx) => {
             const held = heldRefusal;
             if (held === undefined) return;
             if (
-                held.managedStartsOk !== managedStartsOk ||
+                (held.managedStartsOk !== undefined && held.managedStartsOk !== managedStartsOk) ||
                 send(liveNotification("toast", { ...held.toast }))
             ) {
                 heldRefusal = undefined;
@@ -377,9 +381,10 @@ const server: Plugin = async (ctx) => {
                 log(`[eidnara] native capture drain stop failed: ${error}`);
             });
             // Behind the capture, or its drain would take the connection again. The connection stays open
-            // for the instances of other directories, and closes with its last holder.
-            moduleClient.end();
+            // for the instances of other directories, and closes with its last holder. The waits end before
+            // the transport does, so a pass that is paused places no call on a client that has ended.
             lifetime.abort();
+            moduleClient.end();
             liveInstances -= 1;
             // Another directory's instance can have a capture running in a shared private project.
             if (liveInstances === 0) {

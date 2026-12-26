@@ -96,6 +96,8 @@ enum When {
     /// At once, and the whole limit passes right after the gateway's next clock reading, as its work on an answer
     /// it read in time takes time.
     JustInTime,
+    /// At once, with `invalid_params` in the answer's place.
+    Refused,
 }
 
 /// One scripted answer: the call it answers, the time it takes, and its body, or `None` for a call the daemon
@@ -295,6 +297,7 @@ impl Scripted {
                 let rest = u64::try_from(limit.as_nanos()).unwrap();
                 self.clock.after_next_ns.store(rest, Ordering::SeqCst);
             }
+            When::Refused => return Err(CallFailed::InvalidParams),
             When::InTime => {}
         }
         self.clock.pass(step.took.min(limit));
@@ -3128,6 +3131,29 @@ async fn serve_judges_expiry_at_the_wall_time_each_line_was_read() {
 }
 
 /// A line of `request` as a client writes it, which arrived at `at` on the gateway's clock.
+/// A read by id that the daemon does not take is a request for a page as a scan's is.
+#[tokio::test]
+async fn a_read_the_daemon_does_not_take_names_another_build() {
+    let (mut fixture, handle) = Fixture::bound(usize::MAX).await;
+    let refused = Step {
+        when: When::Refused,
+        ..heads_failed()
+    };
+    fixture.script(vec![lookup(0, &["m-1"]), refused]);
+    let arrivals = [arrival(
+        Request::Read(read_request(&handle, "m-1", 1, 1000)),
+        fixture.double.clock.now(),
+    )];
+    let (mut answers, mut log) = (Vec::new(), Vec::new());
+    let ended = serve_arrivals(&mut fixture.gateway, arrivals, &mut answers, &mut log).await;
+    assert_eq!(ended.unwrap(), Served::Ended);
+    assert_eq!(json_lines(answers)[0]["outcome"], "unavailable");
+    let events: Vec<Value> = (json_lines(log).iter())
+        .map(|line| line["event"].clone())
+        .collect();
+    assert_eq!(events, ["answered", "another_build", "input_ended"]);
+}
+
 fn arrival(request: Request, at: Instant) -> std::io::Result<Arrival> {
     Ok(Arrival {
         line: Some(serde_json::to_vec(&request).unwrap()),

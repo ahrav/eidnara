@@ -43,14 +43,14 @@
 //! `kernel.commit`. The commit-log row carries the caller's `actor` and
 //! `cause`.
 //!
-//! Refusals: a dispute with neither field, an empty value, a malformed
-//! reference, evidence on another event, a capped or secret-bearing reason,
-//! or an inserted row id under a verifier prefix answers `invalid_input`; a nonexistent,
-//! retired, uncited, or foreign evidence id answers `not_found`; an asserted
-//! class above the derivation answers `class_over_declared`; a Kernel admission refusal, or a
-//! reporter taint other than `user_inferred` on a decision the user stated or approved, answers
-//! `admission_policy`; an identity reused with different bytes answers `operation_key_reused`. Each
-//! refusal writes nothing, and a preview answers the same name its commit would.
+//! Refusals: a dispute with neither field, an empty value, a malformed reference, evidence on another
+//! event, a capped or secret-bearing reason, or an inserted row id under a verifier prefix answers
+//! `invalid_input`; a nonexistent, retired, uncited, or foreign evidence id answers `not_found`; an
+//! asserted class above the derivation answers `class_over_declared`; a Kernel admission refusal, a
+//! reporter taint other than `user_inferred` on a decision the user stated or approved, or a route
+//! of another harness than `cli` whose memory is off answers `admission_policy`; an identity reused
+//! with different bytes answers `operation_key_reused`. Each refusal writes nothing, and a preview
+//! answers the same name its commit would. The route's refusal comes ahead of the receipt lookup.
 //!
 //! This route is the validator for plugin-written disputes. Other callers of
 //! `Envelope::record_admission` (the memory classifier, review acceptance,
@@ -1292,11 +1292,20 @@ impl HandlerCore {
             .and_then(Value::as_str)
             .unwrap_or_default()
             .to_string();
-        let (scope, mut parsed) =
-            match self.kernel_request::<CommitRequest>(channel, request, OPERATION) {
-                Ok(bound) => bound,
-                Err(outcome) => return outcome,
-            };
+        let (scope, mut parsed) = match self.kernel_request_behind_switch::<CommitRequest>(
+            channel,
+            request,
+            OPERATION,
+            |binding| {
+                // A `cli` route commits also here: the gateway's seeding mode binds with it and writes into a project
+                // whose memory may be off. `harness` is a claim and no authority, so this is no boundary.
+                (!binding.is_observational())
+                    .then(|| state_only(KernelOutcome::invalid(InvalidReason::AdmissionPolicy)))
+            },
+        ) {
+            Ok(bound) => bound,
+            Err(outcome) => return outcome,
+        };
         if parsed.operations.len() > MAX_OPERATIONS {
             return crate::invalid_params_error(format!(
                 "{OPERATION} carries at most {MAX_OPERATIONS} operations"

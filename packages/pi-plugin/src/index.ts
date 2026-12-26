@@ -48,10 +48,13 @@ import {
     runnerLeftOut,
     withheldRunner,
 } from "@eidnara/opencode/hooks/context/module-transport";
-import { SUMMARY_WAIT_NOTICES } from "@eidnara/opencode/hooks/context/request-ahead";
+import { isInVain, SUMMARY_WAIT_NOTICES } from "@eidnara/opencode/hooks/context/request-ahead";
 import { normalizeTodoStateJson } from "@eidnara/opencode/hooks/context/todo-view";
 import { readOwnDataProperty } from "@eidnara/opencode/hooks/context/transform-capture";
-import { OVER_LIMIT_NOTICE } from "@eidnara/opencode/hooks/context/transform-session-client";
+import {
+    BARE_NOTICE,
+    OVER_LIMIT_NOTICE,
+} from "@eidnara/opencode/hooks/context/transform-session-client";
 import { BoundedSessionMap } from "@eidnara/opencode/shared/bounded-session-map";
 import { createCommandLifetimes } from "@eidnara/opencode/shared/command-lifetimes";
 import { createRouteNotices } from "@eidnara/opencode/shared/credential-notice";
@@ -104,6 +107,7 @@ import { type LoadPiConfigResult, loadPiConfig } from "./config";
 import { createPiKernelClientResolver, forgetPiSessionKernelTokens } from "./kernel-client-pi";
 import { isVirtualModel, piMemoryCaptureExecutor } from "./memory-capture-native";
 import { piHasReviewClassifier, piReviewClassifierExecutor } from "./memory-review-classifier";
+import { piNetworkEnvironment } from "./network-environment";
 import { resolvePiWindowGeometry } from "./pi-context-limit";
 import { createPiRustToolBackends } from "./rust-tool-backends";
 import { registerStatusLine } from "./status-line";
@@ -149,6 +153,7 @@ startRefusals.listen((notice, logged) => {
 const managedDemandStart = createLazyManagedDemandStart({
     declaringModuleUrl: import.meta.url,
     parentPackageName: "@eidnara/pi",
+    startedEnvironment: piNetworkEnvironment,
     onRefusal: (...args) => {
         startRefusals.refused(...args);
         showCurrentStartNotices();
@@ -159,6 +164,10 @@ const managedDemandStart = createLazyManagedDemandStart({
     },
     onForeignDaemon: () => {
         startRefusals.foreignDaemon();
+        showCurrentStartNotices();
+    },
+    onNetworkNotice: (notice) => {
+        startRefusals.network(notice);
         showCurrentStartNotices();
     },
 });
@@ -972,6 +981,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     // Sessions whose latest pass sent tool_present under fold authority: only those hold tags.
     const taggedSessions = new Set<string>();
     const overLimitNoticed = new Set<string>();
+    const bareNoticed = new Set<string>();
     // Pi shares these options across before_agent_start handlers. Read the override flag only
     // after the last handler, and keep no prompt text while the run continues.
     const runPromptModes = new WeakMap<
@@ -1025,6 +1035,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 // array, so an additive pass omits no host message.
                 eidnaraFolds,
                 contextLimit: geometry?.usableSoft,
+                longestInput: geometry && Math.max(geometry.usableHard, geometry.derivation.window),
                 routed: model !== undefined && isVirtualModel(model),
                 model,
                 turn: ctx.signal,
@@ -1034,7 +1045,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                         if (ctx.hasUI)
                             ctx.ui.notify(
                                 SUMMARY_WAIT_NOTICES[wait],
-                                wait === "begins" ? "info" : "warning",
+                                isInVain(wait) ? "warning" : "info",
                             );
                     } catch (error) {
                         warnFailed(sessionId, "notice not shown:", error);
@@ -1061,24 +1072,24 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                             : undefined,
                     })),
             });
-            const outcome = result.outcome;
-            if (
-                outcome?.kind === "declined" &&
-                outcome.overLimit &&
-                !overLimitNoticed.has(sessionId)
-            ) {
+            const declined = result.outcome?.kind === "declined" ? result.outcome : undefined;
+            for (const [isDue, noticed, notice] of [
+                [declined?.overLimit, overLimitNoticed, OVER_LIMIT_NOTICE],
+                [declined?.isBareAgain, bareNoticed, BARE_NOTICE],
+            ] as const) {
+                if (!isDue || noticed.has(sessionId)) continue;
                 // Pi throws on a context it has replaced. The notice waits for the next pass that
-                // is over the limit, and this one goes on.
+                // ends so, and this one goes on.
                 try {
                     if (ctx.hasUI) {
-                        ctx.ui.notify(OVER_LIMIT_NOTICE, "warning");
-                        overLimitNoticed.add(sessionId);
+                        ctx.ui.notify(notice, "warning");
+                        noticed.add(sessionId);
                     }
                 } catch (error) {
                     warnFailed(sessionId, "notice not shown:", error);
                 }
             }
-            if (outcome?.kind === "declined" && outcome.sessionStateUnsupported)
+            if (declined?.sessionStateUnsupported)
                 startRefusals.sessionStateUnsupported(sessionId);
             if (result.missing && ctx.hasUI) tellMissingTurns(ctx, result.missing);
             if (!result.messages) return undefined;
@@ -2047,6 +2058,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         piTransform.clearSession(sessionId);
         taggedSessions.delete(sessionId);
         overLimitNoticed.delete(sessionId);
+        bareNoticed.delete(sessionId);
         offered.delete(sessionId);
         refusals.delete(sessionId);
         clearPiSystemPromptSession(sessionId);

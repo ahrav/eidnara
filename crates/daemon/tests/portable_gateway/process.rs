@@ -913,7 +913,7 @@ fn a_gateway_that_cannot_run_again_serves_as_it_started() {
         unreachable("b-2")
     );
     // The log holds no word of the run that failed: the first answer's line is there, and each line is an answer's or
-    // the one for the input's end. The last lines can be missing, since the log's writer has 100 ms at the exit.
+    // the one for the input's end. The last lines can be missing, since the log's writer has 2 s at the exit.
     let (status, _, log) = process.finish();
     assert_eq!(status, 0, "{log}");
     assert!(log.contains(r#""request_id":"b-1""#), "{log}");

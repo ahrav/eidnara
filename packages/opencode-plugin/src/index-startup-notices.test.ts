@@ -19,6 +19,7 @@ import {
     STORAGE_UNAVAILABLE_NOTICE,
 } from "./shared/host-lifecycle/start-notice";
 import * as logger from "./shared/logger";
+import { certificatesNotice, networkNotice } from "./shared/network-report";
 import {
     __resetNotificationStateForTests,
     drainNotifications,
@@ -164,6 +165,7 @@ describe("automatic startup notices", () => {
         state?: string,
         obstacle?: string,
     ) => void;
+    let tellNetwork: (notice: string) => void;
     const sockets: WebSocket[] = [];
 
     beforeEach(() => {
@@ -193,6 +195,7 @@ describe("automatic startup notices", () => {
         lazyStartSpy = spyOn(moduleTransport, "createLazyManagedDemandStart").mockImplementation(
             (options) => {
                 refuseStart = (...refusal) => options.onRefusal?.(...refusal);
+                tellNetwork = (notice) => options.onNetworkNotice?.(notice);
                 return async () => ({
                     ok: managedStartOk,
                     reason: managedStartOk ? "started" : "harness_unavailable",
@@ -443,6 +446,44 @@ describe("automatic startup notices", () => {
         }
     });
 
+    test.each([
+        [
+            "the user's certificates",
+            certificatesNotice("file_missing"),
+            "⚠️ Eidnara's daemon lacks certificates",
+            "NODE_EXTRA_CA_CERTS (file_missing)",
+        ],
+        [
+            "this terminal's proxy",
+            networkNotice(
+                { network: { taken: [], left_out: {} } },
+                { HTTPS_PROXY: "p" },
+                "opencode",
+            ) ?? "",
+            "⚠️ Eidnara's daemon has other network settings",
+            "the daemon's model calls do not get this terminal's proxy and can fail where the network needs one",
+        ],
+    ])("a daemon without %s is a toast of its own, which that very start does not drop", async (_, notice, title, text) => {
+        realRpcServer = true;
+        const server = await freshPluginServer();
+        const hooks = await server({ directory, client: titledSessionClient().client });
+        try {
+            tellNetwork(notice);
+            managedStartOk = true;
+            const demandStart = configuredDemandStart();
+            await demandStart({ origin: "plugin" as never, capability: "context" });
+
+            const first = await tui(directory, "ses_A");
+            expect(toasts(first.notifications)).toMatchObject([
+                { title, message: expect.stringContaining(text) },
+            ]);
+            const second = await tui(directory, "ses_B");
+            expect(toasts(second.notifications)).toEqual([]);
+        } finally {
+            await disposeInstance(hooks, directory);
+        }
+    });
+
     test("what the host answers about a route is one toast with its steps, held for the first TUI through a later start", async () => {
         writeFileSync(
             join(configHome, "eidnara", "eidnara.jsonc"),
@@ -460,9 +501,12 @@ describe("automatic startup notices", () => {
             const answered = clientSpy.mock.calls.at(-1)?.[1];
             if (answered === undefined) throw new Error("the plugin listens to no route answer");
             const daemon = Uint8Array.of(1);
-            const other = { credentialDifferences: { anthropic: "differs" } } as const;
+            const both = {
+                credentialDifferences: { anthropic: "differs" },
+                harnessUnavailable: "descriptor_absent",
+            } as const;
             answered({ credentialDifferences: { openai: "differs" } }, daemon);
-            answered(other, daemon);
+            answered(both, daemon);
             managedStartOk = true;
             const demandStart = configuredDemandStart();
             await demandStart({ origin: "plugin" as never, capability: "context" });
@@ -474,17 +518,17 @@ describe("automatic startup notices", () => {
                     title: "⚠️ Eidnara's daemon does less for this session",
                     variant: "warning",
                     message: expect.stringMatching(
-                        /another ANTHROPIC_API_KEY .* run `eidnara daemon stop`, and start again\.$/,
+                        /^Eidnara's daemon makes .* for OpenCode .* than the ANTHROPIC_API_KEY .* run `eidnara daemon stop`, and start again\.$/,
                     ),
                 },
             ]);
 
-            answered(other, daemon);
+            answered(both, daemon);
             const second = await tui(directory, "ses_B");
             await receivedEverySentFrame(first);
             expect(toasts(first.notifications)).toHaveLength(1);
             expect(toasts(second.notifications)).toEqual([]);
-            expect(logLines(logWarnSpy, "another ANTHROPIC_API_KEY")).toHaveLength(1);
+            expect(logLines(logWarnSpy, "than the ANTHROPIC_API_KEY")).toHaveLength(1);
 
             // Another daemon, which has no runner for OpenCode, answers while both are open.
             answered({ harnessUnavailable: "descriptor_absent" }, Uint8Array.of(2));
@@ -580,7 +624,7 @@ describe("automatic startup notices", () => {
             answered?.({ credentialDifferences: {} }, Uint8Array.of(2));
             const first = await tui(directory, "ses_A");
             expect(toasts(first.notifications)).toEqual([]);
-            expect(logLines(logWarnSpy, "another ANTHROPIC_API_KEY")).toHaveLength(1);
+            expect(logLines(logWarnSpy, "than the ANTHROPIC_API_KEY")).toHaveLength(1);
         } finally {
             clientSpy.mockRestore();
             await disposeInstance(hooks, directory);

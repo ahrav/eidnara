@@ -1,5 +1,6 @@
 import { parse } from "node:path";
 import { shownPlainText } from "@eidnara/opencode/config/schema/eidnara";
+import { bedrockEndpointReport, NOT_SHOWN } from "@eidnara/opencode/shared/bedrock";
 import {
     createManagedLifecyclePolicy,
     type DaemonReason,
@@ -10,10 +11,16 @@ import {
     sensitiveRootsFor,
 } from "@eidnara/opencode/shared/host-lifecycle";
 import { remediationForReason } from "@eidnara/opencode/shared/host-lifecycle/contract";
+import { EXTRA_CA_VARIABLE } from "@eidnara/opencode/shared/host-lifecycle/network-settings";
 import {
     adviceBeside,
     unconfirmedDaemon,
 } from "@eidnara/opencode/shared/host-lifecycle/start-notice";
+import {
+    certificatesNotice,
+    networkLines,
+    restartLoss,
+} from "@eidnara/opencode/shared/network-report";
 import { openFilesText } from "@eidnara/opencode/shared/open-files";
 import { sanitizeDiagnosticText } from "@eidnara/opencode/shared/redaction";
 import {
@@ -88,6 +95,31 @@ async function invoke(policy: DaemonPolicy, action: LifecycleCommand): Promise<D
         case "doctor":
             return policy.doctor();
     }
+}
+
+/**
+ * The answer of a restart that would lose the address of the daemon's Bedrock calls, and is not made: it takes the
+ * environment of this terminal, which can lack the user's gateway. The native restart refuses other credentials with
+ * the same reason. A daemon without an address of its own, or one that does not tell, is restarted.
+ */
+function lostBedrock(
+    running: DaemonResultV1 | undefined,
+    env: Record<string, string | undefined>,
+): DaemonResultV1 | undefined {
+    if (!running?.bedrock_endpoint) return undefined;
+    // One that the daemon does not show cannot be compared, so the terminal may lack it.
+    const canBeLost =
+        running.bedrock_endpoint === NOT_SHOWN ||
+        bedrockEndpointReport(running.bedrock_endpoint, env)?.differs;
+    if (!canBeLost) return undefined;
+    return {
+        ...running,
+        command: "restart",
+        ok: false,
+        reason: "harness_unavailable",
+        remediation: null,
+        effects: { stop_committed: false, start_committed: false },
+    };
 }
 
 function redactResult(
@@ -208,6 +240,7 @@ function unreportedDaemon(result: DoctorReport): DaemonStorageCheck {
  */
 export async function daemonStorageCheck(
     doctor: () => Promise<DoctorReport> = runDaemonDoctor,
+    env: Record<string, string | undefined> = process.env,
 ): Promise<DaemonStorageCheck | undefined> {
     let result: DoctorReport;
     try {
@@ -220,10 +253,24 @@ export async function daemonStorageCheck(
         result.checks.find(isMissingReport);
     if (check === undefined) return result.ok ? undefined : unreportedDaemon(result);
     const lead = isMissingReport(check) ? "The daemon runs but gave no report. " : "";
+    const certificates = result.network?.left_out[EXTRA_CA_VARIABLE];
+    const endpoint = bedrockEndpointReport(result.bedrock_endpoint, env);
+    const troubled = certificates !== undefined || endpoint?.differs === true;
+    const beside = [
+        ...(certificates === undefined ? [] : [certificatesNotice(certificates)]),
+        ...(endpoint === undefined ? [] : [endpoint.text]),
+    ];
     return {
-        status: check.status === "skip" ? "info" : check.status,
+        status:
+            check.status === "skip"
+                ? "info"
+                : check.status === "pass" && troubled
+                  ? "warn"
+                  : check.status,
         reason: check.reason,
-        message: `${lead}Daemon check ${renderDaemonCheck(check)}`,
+        message: [`${lead}Daemon check ${renderDaemonCheck(check)}`, beside.join(" ")]
+            .filter(Boolean)
+            .join(". "),
         ...(result.summarizer_failures === undefined
             ? {}
             : { summarizerFailures: result.summarizer_failures }),
@@ -346,9 +393,15 @@ export async function runDaemonCommand(
 
     let result: DaemonResultV1;
     let obstacle: string | undefined;
+    let kept: DaemonResultV1 | undefined;
+    let replaced: DaemonResultV1 | undefined;
     try {
         const policy = dependencies.createPolicy(dependencies.env, parsed.action);
-        result = await invoke(policy, parsed.action);
+        if (parsed.action === "restart") {
+            replaced = await policy.status().catch(() => undefined);
+            kept = lostBedrock(replaced, dependencies.env);
+        }
+        result = kept ?? (await invoke(policy, parsed.action));
         if (!parsed.json) obstacle = obstacleOf(policy, result);
     } catch {
         dependencies.stderr(
@@ -361,7 +414,28 @@ export async function runDaemonCommand(
     let ok: boolean;
     try {
         const redacted = redactResult(result, dependencies.env);
-        rendered = parsed.json ? JSON.stringify(redacted) : renderDaemonHuman(redacted, obstacle);
+        const doctor = parsed.action === "doctor";
+        const endpoint =
+            doctor || kept
+                ? bedrockEndpointReport(redacted.bedrock_endpoint, dependencies.env)
+                : undefined;
+        const lines = [renderDaemonHuman(redacted, obstacle)];
+        if (kept) {
+            lines.push(
+                "The daemon was not restarted: a restart takes this terminal's environment, and the daemon's address for " +
+                    (kept.bedrock_endpoint === NOT_SHOWN
+                        ? "Bedrock could be lost. Run `eidnara daemon stop`, and start again where that address is set."
+                        : "Bedrock would be lost. Run it in a terminal that has that address."),
+            );
+        }
+        if (endpoint) lines.push(endpoint.text);
+        if (doctor && redacted.network) {
+            lines.push(...networkLines(redacted.network, dependencies.env));
+        }
+        const loss =
+            result.ok && !kept ? restartLoss(replaced?.network, dependencies.env) : undefined;
+        if (loss) lines.push(loss);
+        rendered = parsed.json ? JSON.stringify(redacted) : lines.join("\n");
         ok = redacted.ok;
     } catch {
         dependencies.stderr(
