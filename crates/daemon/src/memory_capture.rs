@@ -1539,8 +1539,10 @@ fn same_fact(quote: &str, previous: &ExistingCaptureMemory) -> bool {
 ///
 /// A link to a later statement ([`ExistingCaptureMemory::is_later_statement_for`])
 /// is dropped, a replacement with its further targets, and is recorded as no
-/// contest. One that would be a contest still counts for the duplicate target. A proposal that [`replaces_later_statement`] is
-/// dropped with its links by the caller, which reads it ahead of this call.
+/// contest. One that would be a contest, or a further target released beside it,
+/// still counts for the duplicate target. A proposal that
+/// [`replaces_later_statement`] is dropped with its links by the caller, which
+/// reads it ahead of this call.
 fn release_unsupported_targets(
     memories: &mut [CapturedMemory],
     source: &CaptureMessage,
@@ -1577,6 +1579,7 @@ fn release_unsupported_targets(
                 .any(|target| provided(&target).is_some_and(|held| same_fact(&memory.quote, held)));
             memory.contests.push(target);
         }
+        // An assistant's stay here, and are read as contests below.
         memory
             .also_replaces
             .retain(|target| !(user && later(target)));
@@ -13723,9 +13726,11 @@ mod tests {
     }
 
     /// In the four places here no proposal of a source is stored with the words of a
-    /// proposal of that source that is dropped for a later statement. The test below
-    /// holds the joins that still store them. Capture makes a quotation longer where
-    /// it joins a run and where it widens a clause to its sentence. The control of each case takes the link away: one of
+    /// proposal of that source that is dropped for a later statement. The joins that
+    /// still store them stand in
+    /// [`three_joins_still_store_the_words_of_a_proposal_dropped_for_a_later_statement`].
+    /// Capture makes a quotation longer where it joins a run and where it widens a
+    /// clause to its sentence. The control of each case takes the link away: one of
     /// the longer texts then holds the words.
     #[test]
     fn no_proposal_is_stored_with_the_words_of_one_dropped_for_a_later_statement() {
@@ -13963,16 +13968,30 @@ mod tests {
         }
         // A duplicate that states the same fact stays, as does one beside words
         // that contest nothing.
-        for (members, kept) in [
-            (json!({"duplicate_of": "mem_old"}), "mem_old"),
+        for (role, members, kept) in [
             (
-                json!({"duplicate_of": "mem_dates", "quote": "4321"}),
+                user,
+                json!({"contests": ["mem_later"], "duplicate_of": "mem_old"}),
+                "mem_old",
+            ),
+            (
+                user,
+                json!({"contests": ["mem_later"], "duplicate_of": "mem_dates", "quote": "4321"}),
+                "mem_dates",
+            ),
+            (
+                user,
+                json!({"also_replaces": ["mem_later"], "duplicate_of": "mem_dates"}),
+                "mem_dates",
+            ),
+            (
+                assistant,
+                json!({"replaces": "mem_later", "also_replaces": ["mem_old"],
+                    "duplicate_of": "mem_dates", "quote": "4321"}),
                 "mem_dates",
             ),
         ] {
-            let mut proposal = members.clone();
-            proposal["contests"] = json!(["mem_later"]);
-            let parsed = parse(user, text, &[proposal]);
+            let parsed = parse(role, text, std::slice::from_ref(&members));
             assert_eq!(parsed[0].1.as_deref(), Some(kept), "{members}");
             assert_eq!(parsed[0].2, (None, vec![], vec![]), "{members}");
         }
