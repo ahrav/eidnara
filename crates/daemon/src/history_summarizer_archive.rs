@@ -619,6 +619,10 @@ mod tests {
     fn a_source_deadline_stored_a_day_ahead_holds_no_backoff_behind_the_next_failure() {
         const DAY_AND_A_MINUTE_MS: i64 = 86_460_000;
         let abandoned = abandoned_behind_a_source_deadline(DAY_AND_A_MINUTE_MS);
+        assert_eq!(
+            abandoned.failure_backoff_at_ms,
+            Some(NOW + DAY_AND_A_MINUTE_MS)
+        );
         assert_eq!(archive_cause(&abandoned, NOW + 61_000), None);
     }
 

@@ -47508,9 +47508,11 @@ mod tests {
         );
     }
 
-    /// The pass reads its clock ahead of the wait, so the hour that the run stores ends more than an hour from that reading.
-    #[tokio::test(flavor = "current_thread")]
-    async fn an_emergency_pass_asks_no_model_behind_a_run_that_failed_in_its_wait_for_an_hour() {
+    /// The answer of an emergency pass that waits for the run of an earlier pass, which fails in that wait with a delay of an hour. The pass reads its clock ahead of the wait, so the hour that the run stores ends more than an hour from that reading.
+    async fn emergency_pass_behind_a_run_that_fails_for_an_hour(
+        session: &str,
+        messages: Vec<IngressMessage>,
+    ) -> Value {
         let producer = Arc::new(ProducerState::default());
         producer.block_output.store(true, Ordering::SeqCst);
         producer.await_results.lock().unwrap().push_back(Err(
@@ -47521,27 +47523,28 @@ mod tests {
                 Some(3_600),
             ),
         ));
-        let (handler, _store, _dir, project) =
+        let (handler, store, _dir, project) =
             handler_with_store(Arc::clone(&producer), default_test_config());
-        const SESSION: &str = "ses-failed-in-the-wait";
         const CHANNEL: u16 = 8;
         handler.bind_route(
             test_route(CHANNEL),
-            binding_with_harness(project.to_str().unwrap(), "daemon-test", SESSION),
+            binding_with_harness(project.to_str().unwrap(), "daemon-test", session),
         );
         let transform_at = |used: u64| {
-            let mut request = request_with_usage(big_messages(), used, 50_000);
-            request["session_id"] = json!(SESSION);
+            let mut request = request_with_usage(messages.clone(), used, 50_000);
+            request["session_id"] = json!(session);
             call_transform_request_on_channel(&handler, CHANNEL, request)
         };
         let first = transform_at(45_000).await;
         assert_eq!(first["history_summarizer"]["fired"], true);
         wait_for_count(&producer.starts, 1).await;
 
-        let released = Arc::clone(&producer);
+        let waiting_at = Arc::new(std::sync::atomic::AtomicI64::new(i64::MAX));
+        let (released, seen) = (Arc::clone(&producer), Arc::clone(&waiting_at));
         transform::install_transform_attempt_hook(
-            &format!("emergency_wait:{SESSION}"),
+            &format!("emergency_wait:{session}"),
             move || {
+                seen.store(now_ms(), Ordering::SeqCst);
                 let producer = Arc::clone(&released);
                 tokio::spawn(async move {
                     tokio::time::sleep(Duration::from_millis(100)).await;
@@ -47551,11 +47554,27 @@ mod tests {
             },
         );
         let emergency = transform_at(48_000).await;
+        let stored = store.load(session).unwrap().meta.history_summarizer;
+        let ahead_ms = stored.failure_backoff_at_ms.unwrap() - waiting_at.load(Ordering::SeqCst);
+        assert!(
+            ahead_ms > 3_600_000,
+            "by the clock ahead of the wait the end reads as over: {ahead_ms}"
+        );
+        assert_eq!(producer.starts.load(Ordering::SeqCst), 1);
+        emergency
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn an_emergency_pass_asks_no_model_behind_a_run_that_failed_in_its_wait_for_an_hour() {
+        let emergency = emergency_pass_behind_a_run_that_fails_for_an_hour(
+            "ses-failed-in-the-wait",
+            big_messages(),
+        )
+        .await;
         assert_eq!(
             emergency["history_summarizer"]["no_fire"], "backoff",
             "{emergency}"
         );
-        assert_eq!(producer.starts.load(Ordering::SeqCst), 1);
     }
 
     /// A run that outlasts the emergency wait leaves the pass to answer inside the plugin's
