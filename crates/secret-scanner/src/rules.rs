@@ -25,7 +25,7 @@ pub const UPSTREAM_CORPUS_SHA256: &str =
     "5249f06114ae7f48b7f049c1735da373bfbda50e96a95db45488778e45bbfc50";
 /// Expected SHA-256 digest of the embedded conservative overlay document.
 pub const CONSERVATIVE_OVERLAY_SHA256: &str =
-    "afc5dbdd5f674fc2cc1f7872644f18aa9342d28bd182a61a833f88c56e1e4b4e";
+    "9a54b81c1496bba8b423ae80a73329b6f3baeb2db4d19ded324ba9fb249895ef";
 
 const UPSTREAM_BYTES: &[u8] = include_bytes!("../default_rules.yaml");
 const OVERLAY_BYTES: &[u8] = include_bytes!("../conservative_overlay.yaml");
@@ -154,7 +154,8 @@ pub(crate) struct RuleDeclaration {
 pub(crate) enum CredentialForm {
     /// The word after a secret-named option: `--password WORD`.
     OptionValue,
-    /// The word that ends a `name: WORD` line.
+    /// The word that ends a `name: WORD` line, or the value in a word that more text follows
+    /// where it holds a run of mixed-case letters and digits (the overlay's table has the rule).
     FieldValue,
     /// The word assigned to a name that ends in `password`: `PGPASSWORD=WORD`.
     PasswordAssignment,
@@ -1539,8 +1540,8 @@ mod tests {
                 digest(ScanProfile::Comprehensive),
             ],
             [
-                "ce575ff290b68a9e259bbe8ceb20bd1d22dd89993967f8b7dc1245fa880ef383",
-                "4310262c291925e2f6793395e57bcfde997b9c8ce757c7e4bf750d9ee89c38bc",
+                "36772adf803d62008f027b1ba573b5be7a2c0a3f8bfbf6e122cb5c5479ae83ef",
+                "09fd9242180ffd3cc79ec9cf05a69ea3e0691e7a3a0ced2814548700ecca5326",
             ]
         );
     }
