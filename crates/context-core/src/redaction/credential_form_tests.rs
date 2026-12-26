@@ -43,9 +43,9 @@ fn private_key_body_line() -> String {
     line
 }
 
-/// Asserts that `reported` is all that is replaced in `input`.
+/// Asserts that a mark stands in the place of `reported` and nothing else changes in `input`.
 #[track_caller]
-fn assert_replaced(input: &str, reported: &str) {
+fn assert_replaced(input: &str, reported: &str) -> Redaction {
     assert_eq!(
         input.matches(reported).count(),
         1,
@@ -61,12 +61,14 @@ fn assert_replaced(input: &str, reported: &str) {
     let detection = &redaction.detections[0];
     assert_eq!(detection.offset, input.find(reported).unwrap(), "{input:?}");
     assert_eq!(detection.length, reported.len(), "{input:?}");
+    let mark = format!("<REDACTED:{}>", detection.secret_type);
+    assert_eq!(redaction.text, input.replacen(reported, &mark, 1));
+    redaction
 }
 
 #[track_caller]
 fn assert_redacts(input: &str, value: &str, placeholder: &str) {
-    assert_replaced(input, value);
-    let redaction = redact_durable_text(input);
+    let redaction = assert_replaced(input, value);
     assert_eq!(
         redaction.text,
         input.replacen(value, placeholder, 1),
@@ -1534,50 +1536,50 @@ fn record_in(text: &str) -> Option<Value> {
 }
 
 /// Whether `after` holds every member of `before` at every depth of serialization, and each string
-/// as it was but for one mark in the place of a value.
-fn keeps_its_members(before: &Value, after: &Value) -> bool {
+/// as it was but for one mark in the place of `value`.
+fn keeps_its_members(before: &Value, after: &Value, value: &str) -> bool {
     match (before, after) {
         (Value::String(before), Value::String(after)) => match record_in(before) {
             Some(before) => {
-                record_in(after).is_some_and(|after| keeps_its_members(&before, &after))
+                record_in(after).is_some_and(|after| keeps_its_members(&before, &after, value))
             }
-            None => is_kept_around_a_mark(before, after),
+            None => is_kept_around_a_mark(before, after, value),
         },
         (Value::Array(before), Value::Array(after)) => {
             before.len() == after.len()
                 && before
                     .iter()
                     .zip(after)
-                    .all(|(before, after)| keeps_its_members(before, after))
+                    .all(|(before, after)| keeps_its_members(before, after, value))
         }
         (Value::Object(before), Value::Object(after)) => {
             before.len() == after.len()
                 && before.iter().zip(after).all(|(before, after)| {
-                    is_kept_around_a_mark(before.0, after.0) && keeps_its_members(before.1, after.1)
+                    // Another rule takes the whole string of a member that bears a secret's name.
+                    let is_a_secret = before.0 == "password: "
+                        && before.1.as_str().is_some_and(|text| text.contains(value))
+                        && after.1 == PASSWORD;
+                    is_kept_around_a_mark(before.0, after.0, value)
+                        && (is_a_secret || keeps_its_members(before.1, after.1, value))
                 })
         }
         _ => before == after,
     }
 }
 
-/// The mark takes a value of 12 letters and digits, with the quotes around it or the one ahead of
-/// it, or as other rules do behind the name of a secret, the whole string that holds the value.
-fn is_kept_around_a_mark(before: &str, after: &str) -> bool {
+/// The mark takes `value` with the quotes around it or the one ahead of it.
+fn is_kept_around_a_mark(before: &str, after: &str, value: &str) -> bool {
     let around = after
         .split_once("<REDACTED:")
         .and_then(|(ahead, mark)| Some((ahead, mark.split_once('>')?.1)));
     let replaced =
         around.and_then(|(ahead, behind)| before.strip_prefix(ahead)?.strip_suffix(behind));
     before == after
-        || replaced.is_some_and(|text| {
-            let mut words = text.split(|character: char| !character.is_ascii_alphanumeric());
-            let Some(value) = words.find(|word| word.len() == 12) else {
-                return false;
-            };
-            let (open, close) = text.split_once(value).unwrap();
-            text == before
-                || (matches!(open, "" | "\"" | "'") && (close.is_empty() || close == open))
-        })
+        || replaced
+            .and_then(|text| text.split_once(value))
+            .is_some_and(|(open, close)| {
+                matches!(open, "" | "\"" | "'") && (close.is_empty() || close == open)
+            })
 }
 
 #[test]
@@ -1633,27 +1635,12 @@ fn a_generated_value_mid_line_behind_a_fields_name_is_redacted() {
         ),
     ] {
         let record = record.replace("{}", &value);
-        assert_replaced(&record, &reported.replace("{}", &value));
-        let redacted = redact_durable_text(&record).text;
+        let redacted = assert_replaced(&record, &reported.replace("{}", &value)).text;
         let after = record_in(&redacted).expect(&redacted);
         assert!(
-            keeps_its_members(&record_in(&record).unwrap(), &after),
+            keeps_its_members(&record_in(&record).unwrap(), &after, &value),
             "{redacted:?}"
         );
-    }
-    // An apostrophe behind the name opens a section that runs over a string's end to the next one.
-    let compact = format!(
-        r#"{{"lead":"It asks 'Password: ' first.","id":"{value}","quote":"Don't change it."}}"#
-    );
-    let spaced = compact.replace("\",", "\", ").replace("\":", "\": ");
-    let number = format!(r#"["It asks 'Password: ' first.",1,"{value} don't go"]"#);
-    let twice = quoted(&quoted(&compact));
-    let lines = quoted(&number.replace(',', ",\n  "));
-    // Two double quotes ahead of the value close one string and open the next.
-    let named = quoted(&quoted(&format!(r#"{{"Password: ":"{value} now"}}"#)));
-    for record in [compact, spaced, number, twice, lines, named] {
-        serde_json::from_str::<Value>(&record).unwrap();
-        assert_exact(&record);
     }
     // Other rules take these also without the field form.
     let long = generated(2, 20, &[UPPER, LOWER, DIGITS, LOWER]);
@@ -1677,7 +1664,30 @@ fn a_generated_value_mid_line_behind_a_fields_name_is_redacted() {
         ),
     ] {
         let redacted = redact_durable_text(&input).text;
-        assert!(!redacted.contains(value.as_str()), "{redacted:?}");
+        assert_ne!(redacted, input);
+        assert!(
+            is_kept_around_a_mark(&input, &redacted, value),
+            "{redacted:?}"
+        );
+    }
+}
+
+/// An apostrophe behind the name opens a section that runs over a string's end to the next one, and
+/// two double quotes close one string and open the next: a mark there would join two members.
+#[test]
+fn a_record_whose_quotes_behind_a_fields_name_can_close_a_string_is_left_as_written() {
+    let value = generated(1, 12, &[UPPER, LOWER, DIGITS]);
+    let compact = format!(
+        r#"{{"lead":"It asks 'Password: ' first.","id":"{value}","quote":"Don't change it."}}"#
+    );
+    let spaced = compact.replace("\",", "\", ").replace("\":", "\": ");
+    let number = format!(r#"["It asks 'Password: ' first.",1,"{value} don't go"]"#);
+    let twice = quoted(&quoted(&compact));
+    let lines = quoted(&number.replace(',', ",\n  "));
+    let named = quoted(&quoted(&format!(r#"{{"Password: ":"{value} now"}}"#)));
+    for record in [compact, spaced, number, twice, lines, named] {
+        serde_json::from_str::<Value>(&record).unwrap();
+        assert_exact(&record);
     }
 }
 
@@ -1811,8 +1821,9 @@ fn a_value_that_words_follow_is_replaced_and_its_record_stays_whole() {
         for text in records(&members) {
             read += 1;
             let output = redact_durable_text(&text).text;
-            let whole = record_in(&output)
-                .is_some_and(|after| keeps_its_members(&record_in(&text).unwrap(), &after));
+            let whole = record_in(&output).is_some_and(|after| {
+                keeps_its_members(&record_in(&text).unwrap(), &after, &planted)
+            });
             if !whole || (replaced && output.contains(&planted)) {
                 failing.push(text);
             }
