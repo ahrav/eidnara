@@ -20,7 +20,8 @@
 //! The check role runs on a copy of each distinct state: it reads [`acknowledged`], the lines the run had been
 //! answered before that cut, opens the store under [`root`], and gives [`answer`] what the store fails to do.
 //!
-//! What a pass leaves open: a write that lands in part, the unsynced writes of one file landing out of order, two
+//! What a pass leaves open: a write that lands in part, a write at an offset that a read moved, the unsynced writes
+//! of one file landing out of order, two
 //! files losing bytes in one cut short of `unsynced`, and any path the run does not take. `names` takes a sync of
 //! data alone for a commit of the journal, which a file system need not make. No state loses a change of mode, and a
 //! rename between two directories is kept or lost whole. What one thread does while another's sync runs counts as
@@ -274,7 +275,7 @@ enum Handle {
     Acks,
     File {
         ino: Ino,
-        position: u64,
+        position: usize,
         append: bool,
     },
 }
@@ -298,6 +299,8 @@ struct Reader<'a> {
     sizes: Vec<u64>,
     /// The descriptors of the process whose call is being read.
     handles: HashMap<i64, Handle>,
+    /// The offset of each open, which the descriptors copied from one another share.
+    positions: Vec<u64>,
     /// The descriptor tables of the other processes, and which table each process id reads.
     parked: Vec<HashMap<i64, Handle>>,
     current: usize,
@@ -437,11 +440,12 @@ impl Reader<'_> {
             return self.skip("an open of a path the record does not hold");
         };
         let append = flags.contains("O_APPEND");
+        self.positions.push(0);
         self.handles.insert(
             fd,
             Handle::File {
                 ino,
-                position: 0,
+                position: self.positions.len() - 1,
                 append,
             },
         );
@@ -486,18 +490,10 @@ impl Reader<'_> {
                 let offset = match (positioned, append) {
                     (true, _) => args[3].parse().expect("an offset"),
                     (false, true) => self.sizes[ino],
-                    (false, false) => position,
+                    (false, false) => self.positions[position],
                 };
                 if !positioned {
-                    let position = offset + written;
-                    self.handles.insert(
-                        fd,
-                        Handle::File {
-                            ino,
-                            position,
-                            append,
-                        },
-                    );
+                    self.positions[position] = offset + written;
                 }
                 self.sizes[ino] = self.sizes[ino].max(offset + written);
                 self.push(Op::Write { ino, offset, data });
@@ -593,17 +589,10 @@ impl Reader<'_> {
             }
             "lseek" => {
                 let moved = (descriptor(args[0]).0, leading_number(result));
-                if let (Some(fd), Some(position)) = moved
-                    && let Some(Handle::File { ino, append, .. }) = self.handles.get(&fd).copied()
+                if let (Some(fd), Some(to)) = moved
+                    && let Some(Handle::File { position, .. }) = self.handles.get(&fd)
                 {
-                    self.handles.insert(
-                        fd,
-                        Handle::File {
-                            ino,
-                            position,
-                            append,
-                        },
-                    );
+                    self.positions[*position] = to;
                 }
             }
             "ftruncate" => {
@@ -745,6 +734,7 @@ fn record_a_run(run_role: &str, scratch: &Path, outside: &Path) -> Record {
         live: HashMap::from([(scratch.to_owned(), 0)]),
         sizes: vec![0],
         handles: HashMap::new(),
+        positions: Vec::new(),
         parked: vec![HashMap::new()],
         current: 0,
         table_of: HashMap::new(),

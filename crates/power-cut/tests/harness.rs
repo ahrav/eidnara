@@ -163,6 +163,12 @@ fn two_layouts_of_the_same_files_are_two_states() {
 }
 
 #[test]
+fn a_write_through_a_copied_descriptor_lands_behind_the_first() {
+    let said = failure("a_store_that_writes_through_two_descriptors", CHECK, 1);
+    assert_eq!(said, None);
+}
+
+#[test]
 fn a_record_whose_answers_are_not_the_ones_given_fails() {
     let said = failure("a_store_whose_answer_is_recorded_in_parts", CHECK, 1).expect("a failure");
     assert!(said.contains("the record lacks a line"), "{said}");
