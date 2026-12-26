@@ -1,0 +1,149 @@
+//! What the daemon's log says of the user's configuration file: the file at the start, also where it is absent, and one
+//! line at each change of what the daemon took from it for memory. Each line begins with a UTC time.
+
+use std::time::{Duration, Instant};
+
+use super::memory_off::{OFF, ON, checkout, user_tier};
+use super::support::direct_host::Launch;
+use super::support::log_time::text_of;
+use super::{Daemon, handle_of, mapped};
+
+/// The loads of the configuration behind [`Daemon::start_beside`] and two [`bind`]s: the start's readiness route is one.
+const LOADS: usize = 3;
+
+/// The clock in the form of the log's times, which order as their texts do.
+fn clock() -> String {
+    chrono::Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string()
+}
+
+/// Binds one gateway, which loads the configuration once, and ends it.
+async fn bind(daemon: &Daemon) {
+    let mut gateway = daemon.gateway();
+    let request = mapped("b-1", "ws-log", &checkout(daemon, "checkout"));
+    handle_of(&gateway.bind(&request).await);
+    gateway.close().await;
+}
+
+/// Ends `daemon`, prints its log under `state`, and answers the texts of the lines, but for the memory reviewer's one.
+/// Each line's time lies between `began` and now.
+async fn texts(daemon: Daemon, state: &str, began: &str) -> Vec<String> {
+    let Daemon {
+        fixture, client, ..
+    } = daemon;
+    client.close().await.expect("client closes");
+    let log = fixture.shutdown().stderr;
+    println!("== {state}\n{log}");
+    let ended = clock();
+    let texts = log.lines().map(|line| {
+        let text = text_of(line).unwrap_or_else(|| panic!("no time heads {line:?}"));
+        let time = line.split(' ').next().unwrap();
+        assert!((began..=&*ended).contains(&time), "{began} {ended}: {line}");
+        text.to_owned()
+    });
+    texts
+        .filter(|text| !text.starts_with("daemon: memory_reviewer activation gate closed: "))
+        .collect()
+}
+
+/// In each of four states the log names the user's file once, however many loads follow, and a refused file's
+/// warnings stand at each load. A line at each Bind fails here.
+#[tokio::test]
+async fn the_log_names_the_users_file_and_says_what_follows_for_memory() {
+    for (state, content, said, warnings) in [
+        ("absent", None, "is absent and leaves memory on", 0),
+        ("off", Some(OFF), "was read whole and turns memory off", 0),
+        (
+            "no object",
+            Some("[]"),
+            "was not read whole and turns memory off",
+            2,
+        ),
+        (
+            "cut short",
+            Some(r#"{ "memory": { "enabled": "#),
+            "was not read whole and turns memory off",
+            3,
+        ),
+    ] {
+        let began = clock();
+        let daemon = Daemon::start_beside(content).await;
+        let file = user_tier(&daemon, daemon.scratch.path());
+        bind(&daemon).await;
+        bind(&daemon).await;
+        let (warned, others): (Vec<_>, Vec<_>) = texts(daemon, state, &began)
+            .await
+            .into_iter()
+            .partition(|text| text.starts_with("daemon: config warning: "));
+        let file = file.display();
+        assert_eq!(
+            others,
+            [format!(
+                "daemon: the user's configuration file {file} {said}"
+            )]
+        );
+        assert_eq!(warned.len(), warnings * LOADS, "{state}: {warned:#?}");
+        let named = |text: &&String| text.contains(&file.to_string());
+        assert_eq!(warned.iter().any(|text| named(&text)), warnings > 0);
+    }
+}
+
+/// The user's file appears and changes while the daemon runs: each change has a line at the first Bind behind it and
+/// none at the second. A line at the start alone fails here.
+#[tokio::test]
+async fn the_log_holds_one_line_at_each_change_of_the_users_file() {
+    let began = clock();
+    let daemon = Daemon::start().await;
+    let file = user_tier(&daemon, daemon.scratch.path());
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    bind(&daemon).await;
+    for content in [OFF, ON] {
+        std::fs::write(&file, content).unwrap();
+        bind(&daemon).await;
+        bind(&daemon).await;
+    }
+    let expected = [
+        "is absent and leaves memory on",
+        "was read whole and turns memory off",
+        "was read whole and leaves memory on",
+    ]
+    .map(|said| {
+        format!(
+            "daemon: the user's configuration file {} {said}",
+            file.display()
+        )
+    });
+    let texts = texts(daemon, "absent, then false, then true", &began).await;
+    assert_eq!(texts, expected);
+}
+
+/// A daemon that no route has reached names the absent file, at a UTC time where its own zone is another. A log whose
+/// first line waits for a load, and one in local time, fail here.
+#[test]
+fn the_log_names_an_absent_user_file_ahead_of_any_route() {
+    let state = tempfile::tempdir().unwrap();
+    let config_home = tempfile::tempdir().unwrap();
+    let log = tempfile::NamedTempFile::new().unwrap();
+    let began = clock();
+    let daemon = Launch::at(state.path().to_path_buf())
+        .config_home(config_home.path())
+        .env("TZ", "Asia/Tokyo")
+        .stderr(log.reopen().unwrap().into())
+        .start();
+    let expected = format!(
+        "daemon: the user's configuration file {} is absent and leaves memory on",
+        config_home.path().join("eidnara/eidnara.jsonc").display()
+    );
+    let deadline = Instant::now() + Duration::from_secs(10);
+    let written = || std::fs::read_to_string(log.path()).unwrap();
+    let named = |line: &&str| text_of(line) == Some(&expected);
+    let line = loop {
+        if let Some(line) = written().lines().find(named) {
+            break line.to_owned();
+        }
+        assert!(Instant::now() < deadline, "{expected}: {}", written());
+        std::thread::sleep(Duration::from_millis(20));
+    };
+    let time = line.split(' ').next().unwrap();
+    assert!((&*began..=&*clock()).contains(&time), "{began}: {line}");
+    daemon.shutdown();
+}

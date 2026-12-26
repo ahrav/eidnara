@@ -3041,7 +3041,8 @@ fn real_main() -> i32 {
         Command::Serve => match serve::run() {
             Ok(()) => 0,
             Err(message) => {
-                errln!("eidnara-host serve: {message}");
+                let time = host_runtime::utc_time(std::time::SystemTime::now());
+                errln!("{time} eidnara-host serve: {message}");
                 1
             }
         },

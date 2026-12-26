@@ -26,9 +26,13 @@ pub(super) const TOOL_OFF: &str = "Error: memory is off for this project: a conf
 /// The configuration files of these tests: memory on, memory off, and two more that the daemon reads as off. One
 /// holds the switch as a string, and the daemon refuses the other for its key of `compaction` that no reader knows.
 pub(super) const ON: &str = r#"{"memory": {"enabled": true}}"#;
-const OFF: &str = r#"{"memory": {"enabled": false}}"#;
+pub(super) const OFF: &str = r#"{"memory": {"enabled": false}}"#;
 const OFF_AS_A_STRING: &str = r#"{"memory": {"enabled": "false"}}"#;
 const OFF_IN_A_REFUSED_FILE: &str = r#"{"memory": {"enabled": false}, "compaction": {"modle": 1}}"#;
+/// A user's file that turns memory off beside two values that no line of the log may hold: the daemon warns of the
+/// second, whose file is absent.
+const OFF_BESIDE_A_VALUE: &str = r#"{"memory": {"enabled": false}, "history_summarizer": {"model": "planted/quincezq"},
+    "prompt_surface": {"guidance_override_path": "/quincezq/absent.md"}}"#;
 
 /// The daemon's memory tool, as a plugin's session started at `root` reaches it behind a new route.
 pub(super) async fn memory_tool(daemon: &Daemon, root: &Path) -> String {
@@ -180,7 +184,9 @@ async fn a_mapped_bind_serves_nothing_of_a_project_once_a_refused_user_file_turn
 /// No answer tells whether a project whose memory is off holds memory: once the user turned memory off, a project
 /// that holds one, an unmapped workspace that holds one and a project that holds none answer the bytes that the last
 /// answered while its memory was on. The daemon's output names none of them: it holds no memory's id, no root of a
-/// binding and not the query, where it holds the line of a configuration file that the last Bind found malformed.
+/// binding and not the query, where it holds the lines of the configuration files that the last Binds found malformed.
+/// It names the user's file, and holds no value of one: neither the model nor the guidance file that stand beside the
+/// switch, in the whole file and in the one cut short behind it.
 #[tokio::test]
 async fn with_memory_off_a_project_answers_the_bytes_of_one_that_holds_no_memory() {
     const UNMAPPED: &str = "kept-in-the-unmapped-workspace";
@@ -197,7 +203,7 @@ async fn with_memory_off_a_project_answers_the_bytes_of_one_that_holds_no_memory
     let of_none = served(&daemon, &none, KEPT).await;
     assert_none(&of_none);
 
-    switch_memory(&daemon, &empty, &tier, OFF).await;
+    switch_memory(&daemon, &empty, &tier, OFF_BESIDE_A_VALUE).await;
     for (request, key) in [(&holding, KEPT), (&unmapped, UNMAPPED), (&none, KEPT)] {
         let answers = served(&daemon, request, key).await;
         assert_eq!(answers, of_none, "{}", request.workspace);
@@ -207,15 +213,28 @@ async fn with_memory_off_a_project_answers_the_bytes_of_one_that_holds_no_memory
     std::fs::create_dir_all(malformed.parent().unwrap()).unwrap();
     std::fs::write(&malformed, "{ memory: 1 }").unwrap();
     assert_eq!(served(&daemon, &none, KEPT).await, of_none);
-    let roots = std::fs::canonicalize(daemon.scratch.path()).unwrap();
+    let cut = OFF_BESIDE_A_VALUE.strip_suffix('}').unwrap();
+    std::fs::write(&tier, cut).unwrap();
+    assert_eq!(served(&daemon, &none, KEPT).await, of_none);
+    let roots = [&holding, &none].map(|request| request.directory.clone().unwrap());
     let Daemon {
         fixture, client, ..
     } = daemon;
     client.close().await.expect("client closes");
     let output = fixture.shutdown();
     let written = format!("{}{}", output.stdout, output.stderr);
-    assert!(written.contains("is not valid JSONC"), "{written}");
-    for named in [KEPT, UNMAPPED, QUERY, ALPHA_ROOT, roots.to_str().unwrap()] {
+    for shown in [
+        "bound project is not valid JSONC".to_owned(),
+        format!("{} is not valid JSONC", tier.display()),
+        format!("{} was read whole and turns memory off", tier.display()),
+        "prompt_surface.guidance_override_path could not be read".to_owned(),
+    ] {
+        assert!(written.contains(&shown), "{shown}: {written}");
+    }
+    let [holding, empty] = &roots;
+    for named in [
+        KEPT, UNMAPPED, QUERY, ALPHA_ROOT, holding, empty, "quincezq",
+    ] {
         assert!(!written.contains(named), "{named}: {written}");
     }
 }

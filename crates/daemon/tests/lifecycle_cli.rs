@@ -1935,9 +1935,10 @@ fn pi_and_opencode_share_a_daemon_in_either_start_order() {
             .expect("daemon log");
         let version = pi["version"].as_str().expect("Pi release");
         let runs = format!(
-            "pi model calls run on @earendil-works/pi-coding-agent {version}, closure {pi_digest}\n"
+            "eidnara-host serve: pi model calls run on @earendil-works/pi-coding-agent {version}, closure {pi_digest}"
         );
-        assert_eq!(log.matches(&runs).count(), 1, "{log}");
+        let texts = log.lines().filter_map(support::log_time::text_of);
+        assert_eq!(texts.filter(|text| *text == runs).count(), 1, "{log}");
 
         let restarted = run_with_envelope(
             &data,
@@ -2772,7 +2773,7 @@ fn serve_logs_why_it_refuses_an_unqualified_ready_snapshot() {
         let served = run_with_envelope(&data, &["serve"], Some(&envelope));
         assert_eq!(served.code, 1, "{}", served.stderr);
         assert_eq!(
-            served.stderr,
+            support::log_time::texts_of(&served.stderr),
             format!(
                 "eidnara-host serve: ready {harness} harness closure refused: descriptor_invalid\n\
                  eidnara-host serve: ready harness closure failed revalidation\n"
@@ -3686,7 +3687,7 @@ fn a_data_root_too_long_for_the_setup_socket_is_refused_before_anything_is_writt
     let served = serve(&too_long, &"a".repeat(64));
     assert_eq!(served.code, 1);
     assert_eq!(
-        served.stderr,
+        support::log_time::texts_of(&served.stderr),
         format!("eidnara-host serve: {cause}eidnara-host serve: generation store probe failed\n")
     );
     let statement = support::gateway_process::put("ws-long", "name", "summary");
@@ -3806,7 +3807,7 @@ fn a_daemon_under_the_longest_root_outlives_a_second_serve_and_a_refusal_of_its_
     let second = serve(&data, &digest);
     assert_eq!(second.code, 1);
     assert_eq!(
-        second.stderr,
+        support::log_time::texts_of(&second.stderr),
         "eidnara-host serve: instance startup failed: another eidnara-host instance holds the lock\n\
          eidnara-host serve: host runtime exited with an error\n"
     );
@@ -3842,8 +3843,13 @@ fn a_daemon_under_the_longest_root_outlives_a_second_serve_and_a_refusal_of_its_
         .expect("an occupant of the socket's name");
     let third = serve(&data, &digest);
     assert_eq!(third.code, 1);
+    // The daemon initialized ahead of the refused bind, so its own line on the user's file can stand among these.
+    let told: String = support::log_time::texts_of(&third.stderr)
+        .split_inclusive('\n')
+        .filter(|text| !text.starts_with("daemon: the user's configuration file "))
+        .collect();
     assert_eq!(
-        third.stderr,
+        told,
         "eidnara-host serve: host I/O failure: refusing insecure setup socket occupant\n\
          eidnara-host serve: host runtime exited with an error\n"
     );
@@ -5458,7 +5464,7 @@ fn serve_ends_at_a_temporary_directory_of_sqlites_that_it_cannot_secure() {
     let served = run_with_envelope(&data, &["serve"], Some(&envelope));
     assert_eq!(served.code, 1, "{}", served.stderr);
     assert_eq!(
-        served.stderr,
+        support::log_time::texts_of(&served.stderr),
         format!(
             "eidnara-host serve: SQLite temporary directory could not be secured: refusing insecure \
              runtime directory was writable by other principals at {}: wrong type, owner, mode, or link count\n\

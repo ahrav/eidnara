@@ -146,9 +146,29 @@ pub(crate) fn cut_report(mut line: String) -> String {
     line
 }
 
+/// `at` in UTC as `YYYY-MM-DDTHH:MM:SSZ`, the head of each line that [`stderr_line`] writes. A clock set before 1970
+/// gives its first second. Days are counted from 1 March of the year 0, so a leap day ends its year; an era is 400
+/// years.
+pub fn utc_time(at: std::time::SystemTime) -> String {
+    let seconds = at
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs();
+    let days = seconds / 86_400 + 719_468;
+    let (era, era_day) = (days / 146_097, days % 146_097);
+    let era_year = (era_day - era_day / 1_460 + era_day / 36_524 - era_day / 146_096) / 365;
+    let year_day = era_day - (365 * era_year + era_year / 4 - era_year / 100);
+    let months_from_march = (5 * year_day + 2) / 153;
+    let day = year_day - (153 * months_from_march + 2) / 5 + 1;
+    let month = (months_from_march + 2) % 12 + 1;
+    let year = 400 * era + era_year + u64::from(month < 3);
+    let (hour, minute, second) = (seconds / 3_600 % 24, seconds / 60 % 60, seconds % 60);
+    format!("{year:04}-{month:02}-{day:02}T{hour:02}:{minute:02}:{second:02}Z")
+}
+
 /// Reports one line on standard error through [`stderr_line`], from a format string and its arguments, as
 /// `eprintln!` takes them. `eprintln!` panics where the write fails, which ends the task that reports; here a line
-/// is dropped.
+/// is dropped. The line begins with the time of this call, as [`utc_time`] writes it.
 ///
 /// A thread of its own writes the lines in their order, so the call waits for no write. A line is dropped
 /// where its write fails, where 64 lines wait, where the process ends with it queued, and where that thread does not

@@ -14798,6 +14798,11 @@ impl PrimaryComponent for Handler {
             Ordering::AcqRel,
             Ordering::Acquire,
         );
+        // On a thread of its own, since a file system that does not answer would hold the start.
+        let config = Arc::clone(&self.config);
+        tokio::task::spawn_blocking(move || {
+            host_runtime::redact_panics(|| ConfigCache::report_user_file(&config))
+        });
         Ok(())
     }
 
@@ -22356,7 +22361,8 @@ mod tests {
             loop {
                 let text = std::fs::read_to_string(&log).unwrap();
                 let failed = |l: &&str| l.contains("store open failed: ") && l.contains(path);
-                let found: Vec<_> = text.lines().filter(failed).map(str::to_owned).collect();
+                let text_of = |line: &str| line.split_once("Z ").expect("a time").1.to_owned();
+                let found: Vec<_> = text.lines().filter(failed).map(text_of).collect();
                 if found.len() == count && text.ends_with('\n') {
                     return found;
                 }

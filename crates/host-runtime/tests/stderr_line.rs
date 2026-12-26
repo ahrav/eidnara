@@ -1,5 +1,6 @@
 //! A report's caller, and what the writer keeps, beside a standard error whose reader has stopped reading, and what
-//! the writer does behind a report that standard error refused, and behind one that met no new thread to write it.
+//! the writer does behind a report that standard error refused, and behind one that met no new thread to write it. Each
+//! report arrives behind the UTC time it was made at.
 
 #![cfg(unix)]
 #![forbid(unsafe_code)]
@@ -8,7 +9,7 @@ use std::io::{BufRead as _, BufReader, Read as _, Write as _};
 use std::os::fd::AsFd as _;
 use std::process::{Command, Stdio};
 use std::sync::mpsc;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 /// Names the child role in the environment of the process the test starts from its own binary.
 const CHILD: &str = "EIDNARA_STDERR_LINE_TEST_CHILD";
@@ -28,14 +29,40 @@ const END: &str = "the last report";
 /// The longest the parent waits for each step of the child, which takes milliseconds.
 const WAIT: Duration = Duration::from_secs(20);
 
+/// The time at the head of `line`, of the form `YYYY-MM-DDTHH:MM:SSZ`, and the text behind it.
+fn timed(line: &str) -> (&str, &str) {
+    let (time, text) = line.split_once(' ').unwrap_or((line, ""));
+    let digits_as_zero = |c: char| if c.is_ascii_digit() { '0' } else { c };
+    let shape: String = time.chars().map(digits_as_zero).collect();
+    assert_eq!(shape, "0000-00-00T00:00:00Z", "{} bytes", line.len());
+    (time, text)
+}
+
+/// Each text is what `date -u -d @<seconds> +%Y-%m-%dT%H:%M:%SZ` prints.
+#[test]
+fn a_time_is_written_in_utc() {
+    for (seconds, text) in [
+        (0, "1970-01-01T00:00:00Z"),
+        (951_782_400, "2000-02-29T00:00:00Z"),
+        (1_774_915_200, "2026-03-31T00:00:00Z"),
+        (1_782_864_307, "2026-07-01T00:05:07Z"),
+        (1_798_761_599, "2026-12-31T23:59:59Z"),
+    ] {
+        let at = UNIX_EPOCH + Duration::from_secs(seconds);
+        assert_eq!(host_runtime::utc_time(at), text);
+    }
+}
+
 /// The first report arrives, so the writer writes. From then on nobody reads the pipe, and the child still hands over
 /// every other report. Where a caller waits on the full queue, or writes the line itself, the child is still at it at
 /// the bound. Once the parent reads again, the reports that waited arrive whole and in front of a later one: the one
 /// the writer held, of 1 MiB, as its first 64 KiB, and the 64 that the queue held, where a queue of another length
 /// would deliver another count. Each report names its place among the 4,096, and the 64 are the first 64 in the
-/// order the child made them, where a queue that gives its newest line first delivers them from the last.
+/// order the child made them, where a queue that gives its newest line first delivers them from the last. The parent
+/// reads on in a later second than the one the reports were handed over in, so a time taken at the write is too late.
 #[test]
 fn a_caller_hands_over_its_reports_while_nobody_reads_standard_error() {
+    let began = host_runtime::utc_time(SystemTime::now());
     let mut child = Command::new(std::env::current_exe().unwrap())
         .args(["--exact", "child_hands_over_its_reports"])
         .args(["--ignored", "--nocapture"])
@@ -61,7 +88,11 @@ fn a_caller_hands_over_its_reports_while_nobody_reads_standard_error() {
         let mut lines = reports.lines().map_while(Result::ok);
         let _ = first_sender.send(lines.next());
         if reading.recv().is_ok() {
-            let _ = rest_sender.send(lines.take_while(|line| line != END).collect::<Vec<_>>());
+            let _ = rest_sender.send(
+                lines
+                    .take_while(|line| !line.ends_with(END))
+                    .collect::<Vec<_>>(),
+            );
         }
     });
     let (handed_sender, handed_over) = mpsc::channel();
@@ -84,15 +115,27 @@ fn a_caller_hands_over_its_reports_while_nobody_reads_standard_error() {
     }
     let _ = input.write_all(b"\n");
     let handed_over = handed_over.recv_timeout(WAIT);
+    let handed_at = host_runtime::utc_time(SystemTime::now());
+    std::thread::sleep(Duration::from_millis(1_100));
     let _ = read_on.send(());
     let rest = rest.recv_timeout(WAIT);
     let _ = child.kill();
     let _ = child.wait();
 
-    assert_eq!(first.unwrap().as_deref(), Some("the first report"));
+    let first = first.unwrap().expect("the first report");
+    assert_eq!(timed(&first).1, "the first report");
     assert!(held, "the writer wrote nothing of the long report");
     handed_over.expect("the child still waits for a reader of its reports");
     let rest = rest.expect("the reports that waited did not arrive");
+    let (times, rest): (Vec<_>, Vec<_>) = rest.iter().map(|line| timed(line)).unzip();
+    let made = &*began..=&*handed_at;
+    // Off Linux the pipe can take a report made behind the hand-over once the parent reads on.
+    if cfg!(target_os = "linux") {
+        assert!(
+            times.iter().all(|time| made.contains(time)),
+            "{made:?} {times:?}"
+        );
+    }
     // One byte and 32,767 letters of two bytes are 65,535 bytes, and one letter more would pass 65,536.
     let cut = format!("a{} [cut at 64 KiB]", "é".repeat(32_767));
     assert!(rest[0] == cut, "{} bytes", rest[0].len());
@@ -176,7 +219,7 @@ fn a_report_arrives_in_one_write_behind_a_report_that_standard_error_refused() {
     let length = received.expect("no report arrived behind the refused one");
     let message = String::from_utf8_lossy(&message[..length]);
     let taken = format!("{}\n", "t".repeat(TAKEN));
-    assert!(message == taken, "{length} bytes");
+    assert!(timed(&message).1 == taken, "{length} bytes");
 }
 
 #[cfg(target_os = "linux")]
@@ -221,7 +264,7 @@ fn a_report_behind_one_that_met_no_new_thread_arrives() {
     std::thread::spawn(move || {
         let mut seen = Vec::new();
         for line in reports.lines().map_while(Result::ok) {
-            let end = line == END;
+            let end = line.ends_with(END);
             seen.push(line);
             if end {
                 break;
@@ -239,6 +282,7 @@ fn a_report_behind_one_that_met_no_new_thread_arrives() {
         eprintln!("{UNBOUND}");
         return;
     }
+    let reports: Vec<_> = reports.iter().map(|line| timed(line).1).collect();
     assert_eq!(reports, [BEHIND, END]);
 }
 

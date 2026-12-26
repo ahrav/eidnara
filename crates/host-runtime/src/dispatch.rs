@@ -1754,7 +1754,8 @@ pub(crate) const MAX_DEFERRED_WORK: usize = 64;
 /// not start is dropped too, and the next line starts one. The caller never waits for stderr.
 pub fn stderr_line(line: String) {
     if let Ok(queue) = report_queue() {
-        let _ = queue.try_send(crate::cut_report(line));
+        let time = crate::utc_time(std::time::SystemTime::now());
+        let _ = queue.try_send(format!("{time} {}", crate::cut_report(line)));
     }
 }
 
