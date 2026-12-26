@@ -61,7 +61,11 @@ import { SUMMARY_WAIT_NOTICES } from "./request-ahead";
 import { __sessionDirectoryTest } from "./session-directory";
 import type { MessageLike } from "./tag-content-primitives";
 import { defaultTransformCaptureAdmission } from "./transform-capture";
-import { OVER_LIMIT_NOTICE, type RustModeModuleClient } from "./transform-session-client";
+import {
+    BARE_NOTICE,
+    OVER_LIMIT_NOTICE,
+    type RustModeModuleClient,
+} from "./transform-session-client";
 
 type RecordedCall = {
     sessionId: string;
@@ -3034,6 +3038,52 @@ describe("eidnara hook", () => {
         } finally {
             limit.mockRestore();
         }
+    });
+
+    it("says once in a session, and never for a subagent, that two requests in a row went out without its summary", async () => {
+        useTempDataHome("hook-bare-");
+        const client = createClientMock();
+        const liveSessionState = createLiveSessionState();
+        const answered = new Set<string>();
+        const fake = createFakeModuleClient(({ sessionId, body }) => {
+            const { native_messages: window } = body as { native_messages: MessageLike[] };
+            if (answered.has(sessionId)) throw new Error("the store is locked");
+            answered.add(sessionId);
+            const mid = window.at(-1)?.info?.id;
+            return recipeResponse(body, [message(sessionId, "m0"), ...window.slice(1)], {
+                boundary: { mid, sequence: 1 },
+            });
+        });
+        const message = (sessionID: string, id: string): MessageLike => ({
+            info: { id, role: "user", sessionID },
+            parts: [{ type: "text", text: id }],
+        });
+        const hook = requireHook(
+            createEidnaraHook(
+                createDeps({ client, liveSessionState, rustModeModuleClient: fake.client }),
+            ),
+        );
+        liveSessionState.subagentSessions.add("ses-bare-child");
+        for (const [sessionId, told] of [
+            ["ses-bare-child", [0, 0, 0, 0]],
+            // The first notice is refused, so it comes again.
+            ["ses-bare", [0, 0, 1, 2, 2]],
+        ] as const) {
+            if (sessionId === "ses-bare")
+                client.tui.showToast.mockImplementationOnce(async () => {
+                    throw new Error("no terminal");
+                });
+            const messages = installOneRawMessage(sessionId);
+            for (const [index, times] of told.entries()) {
+                messages.push(message(sessionId, `m-${index + 2}`));
+                await hook["experimental.chat.messages.transform"]({}, { messages: [...messages] });
+                await Bun.sleep(0);
+                expect([index, client.tui.showToast.mock.calls.length]).toEqual([index, times]);
+            }
+        }
+        expect(client.tui.showToast).toHaveBeenLastCalledWith({
+            body: { title: "Eidnara memory", message: BARE_NOTICE, variant: "warning" },
+        });
     });
 
     it("waits for a running summary at the limit of the model, says so, and stops with the turn", async () => {

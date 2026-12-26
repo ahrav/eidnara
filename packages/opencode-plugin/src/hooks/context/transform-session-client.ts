@@ -364,6 +364,11 @@ export interface TransformSessionState {
     hasWaitedInVain?: boolean;
     /** The daemon has named a fold of the session to this process. A move of the user can have taken it away since. */
     hasFolded?: boolean;
+    /**
+     * How many requests in a row were left whole though the session has a summary, with nothing said of it, and the newest
+     * message of the last one.
+     */
+    bare?: { readonly count: number; readonly newestId: string | undefined } | undefined;
     /** Set while such a request waits for its answer. */
     grown?: GrownRequest | undefined;
     /** The row that answered the latest one. The harness can still put an error on it. */
@@ -935,6 +940,13 @@ export const OVER_LIMIT_NOTICE =
     "once a compaction has made room. A smaller memory.injection_budget_tokens, or fewer or " +
     "shorter files in project_docs.files, makes them take less of it.";
 
+/** Shown once in a session whose pass was declined with `isBareAgain`. */
+export const BARE_NOTICE =
+    "Eidnara left the conversation as it is when it prepared the last two requests, without its " +
+    "summaries and memory. The conversation itself can take more tokens. A later request can have " +
+    "both again once they are available. `eidnara doctor` says whether Eidnara's daemon runs, and " +
+    "Eidnara's log has the reason.";
+
 /** How one pass ended. */
 export type TransformPassOutcome =
     | {
@@ -952,6 +964,11 @@ export type TransformPassOutcome =
           readonly servedLastApplied: boolean;
           /** What Eidnara adds does not fit the model's window. */
           readonly overLimit?: true;
+          /**
+           * The harness's own messages were left as they are a second time in a row in a session that is
+           * known to have a summary, and nothing else was said of it.
+           */
+          readonly isBareAgain?: true;
       };
 
 export interface TransformSessionClient {
@@ -1786,6 +1803,13 @@ export function createTransformSessionClient(
                 return false;
             }
         };
+        /** Whether the harness's own array lacks a summary that the session is known to have. */
+        const lacksSummary = (): boolean =>
+            Boolean(state.boundary) &&
+            state.nativeAuthority !== true &&
+            source.measure?.() !== undefined &&
+            // The row of a compaction can hold the history itself.
+            !source.isCompacted?.();
         const scan = (stop: (id: string, index: number) => boolean): number => {
             const index = scanHostIds(host, stop);
             timings.scannedItems += host.length - Math.max(index, 0);
@@ -2457,6 +2481,7 @@ export function createTransformSessionClient(
                 state.initialized = true;
                 state.consecutiveFailures = 0;
                 state.hasWaitedInVain = false;
+                state.bare = undefined;
                 // The place where a wait was in vain is another one now, also where an edit brings its boundary back.
                 if (state.waitedAt && !sameBoundary(state.waitedAt.boundary, nextBoundary ?? null))
                     state.waitedAt = undefined;
@@ -2575,6 +2600,24 @@ export function createTransformSessionClient(
             if (rerun?.absent?.isTold && isWhole && !hasBegun) {
                 state.hasWaitedInVain = true;
                 tellWait(later === "failed" || later === "full" ? later : "unanswered");
+            }
+            // A request that never goes out and a summary call of the harness are none of the row.
+            if (!isOver && !source.summarizes) {
+                const isQuiet =
+                    !isTooLong &&
+                    !deliveries.outcome.overLimit &&
+                    !hasBegun &&
+                    !state.hasWaitedInVain;
+                if (!isWhole || !isQuiet || !lacksSummary()) state.bare = undefined;
+                else {
+                    const newestId = host.length > 0 ? host.idAt(host.length - 1) : undefined;
+                    // The harness can send one request more than once.
+                    const isAnother = !state.bare || state.bare.newestId !== newestId;
+                    const count = (state.bare?.count ?? 0) + (isAnother ? 1 : 0);
+                    state.bare = { count, newestId };
+                    if (count > 1)
+                        deliveries.outcome = { ...deliveries.outcome, isBareAgain: true };
+                }
             }
             finishPass(false);
         }

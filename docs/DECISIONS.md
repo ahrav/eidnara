@@ -1181,6 +1181,13 @@ repository, on the evaluation host.
   summarizer since. A second pass would take that run's summary away. So behind such a one, and behind a busy session,
   each try asks by `session.status` first, and the pass is sent again only where the daemon says that no run is alive.
   A session whose folds the daemon leaves to another binding does not wait.
+- Beside it: a request that is left whole and is not known to be too long goes out at once. At the second one in a row of
+  a session that has a summary, a notice says so, once in a session. The reasons are a daemon that is gone, a look that
+  fails, a limit of bytes, a store that cannot be read. One such request is the price of a daemon that starts anew. A
+  repeated one is a fault that only the log told of. A request that is told of otherwise, as too long or behind a wait,
+  begins the row anew, and so does one in which the harness's own row tells the history. Nothing is said where no answer
+  of the daemon to this process has named the summary, or the last one said that it does not know the boundary, and
+  where a pass is refused ahead of the client, as beside another one of the same session.
 - The measure: the text of the array alone, at five bytes a token, against the whole window of the model. The system
   prompt, the tools, thinking, signatures and the data of pictures and files do not count, and a run of one blank or
   sign counts as one. Where the provider has counted the request before this one, that count stands in place of what

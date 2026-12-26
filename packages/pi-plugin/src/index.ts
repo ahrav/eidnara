@@ -51,7 +51,10 @@ import {
 import { isInVain, SUMMARY_WAIT_NOTICES } from "@eidnara/opencode/hooks/context/request-ahead";
 import { normalizeTodoStateJson } from "@eidnara/opencode/hooks/context/todo-view";
 import { readOwnDataProperty } from "@eidnara/opencode/hooks/context/transform-capture";
-import { OVER_LIMIT_NOTICE } from "@eidnara/opencode/hooks/context/transform-session-client";
+import {
+    BARE_NOTICE,
+    OVER_LIMIT_NOTICE,
+} from "@eidnara/opencode/hooks/context/transform-session-client";
 import { BoundedSessionMap } from "@eidnara/opencode/shared/bounded-session-map";
 import { createCommandLifetimes } from "@eidnara/opencode/shared/command-lifetimes";
 import { createRouteNotices } from "@eidnara/opencode/shared/credential-notice";
@@ -968,6 +971,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     // Sessions whose latest pass sent tool_present under fold authority: only those hold tags.
     const taggedSessions = new Set<string>();
     const overLimitNoticed = new Set<string>();
+    const bareNoticed = new Set<string>();
     // Pi shares these options across before_agent_start handlers. Read the override flag only
     // after the last handler, and keep no prompt text while the run continues.
     const runPromptModes = new WeakMap<
@@ -1058,18 +1062,18 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                             : undefined,
                     })),
             });
-            const outcome = result.outcome;
-            if (
-                outcome?.kind === "declined" &&
-                outcome.overLimit &&
-                !overLimitNoticed.has(sessionId)
-            ) {
+            const declined = result.outcome?.kind === "declined" ? result.outcome : undefined;
+            for (const [isDue, noticed, notice] of [
+                [declined?.overLimit, overLimitNoticed, OVER_LIMIT_NOTICE],
+                [declined?.isBareAgain, bareNoticed, BARE_NOTICE],
+            ] as const) {
+                if (!isDue || noticed.has(sessionId)) continue;
                 // Pi throws on a context it has replaced. The notice waits for the next pass that
-                // is over the limit, and this one goes on.
+                // ends so, and this one goes on.
                 try {
                     if (ctx.hasUI) {
-                        ctx.ui.notify(OVER_LIMIT_NOTICE, "warning");
-                        overLimitNoticed.add(sessionId);
+                        ctx.ui.notify(notice, "warning");
+                        noticed.add(sessionId);
                     }
                 } catch (error) {
                     warnFailed(sessionId, "notice not shown:", error);
@@ -2042,6 +2046,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         piTransform.clearSession(sessionId);
         taggedSessions.delete(sessionId);
         overLimitNoticed.delete(sessionId);
+        bareNoticed.delete(sessionId);
         offered.delete(sessionId);
         refusals.delete(sessionId);
         clearPiSystemPromptSession(sessionId);
