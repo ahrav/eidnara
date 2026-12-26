@@ -180,6 +180,28 @@ fn coordination_dir(root: &Path) -> PathBuf {
     root.join(host_runtime::COORDINATION_DIR_NAME)
 }
 
+/// The first line of the log of the daemon under `root` that holds `words`, waited for up to [`BUDGET`].
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+fn wait_for_log_line(root: &Path, words: &str) -> String {
+    let log = coordination_dir(root).join("eidnara.log");
+    let deadline = Instant::now() + BUDGET;
+    loop {
+        let text = std::fs::read_to_string(&log).expect("the daemon's log");
+        // A last line with no line feed is one the daemon still writes.
+        let mut lines = text
+            .split_inclusive('\n')
+            .filter(|line| line.ends_with('\n'));
+        if let Some(line) = lines.find(|line| line.contains(words)) {
+            return line.to_owned();
+        }
+        assert!(
+            Instant::now() < deadline,
+            "no line of the log holds {words:?}: {text}"
+        );
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
 fn daemon_id(root: &Path) -> [u8; 16] {
     let publication = host_runtime::runtime_dir_path(Some(root))
@@ -4141,20 +4163,7 @@ async fn a_daemon_started_behind_a_lost_kernel_log_answers_unavailable_and_behin
     });
     std::fs::remove_file(&log).expect("the killed daemon's log is removed");
     start(&[]);
-    let logged = coordination_dir(&data).join("eidnara.log");
-    let deadline = Instant::now() + BUDGET;
-    let line = loop {
-        let text = std::fs::read_to_string(&logged).expect("the daemon's log");
-        let mut lines = text.lines();
-        if let Some(line) = lines.find(|line| line.contains("kernel store open failed after ")) {
-            break line.to_owned();
-        }
-        assert!(
-            Instant::now() < deadline,
-            "no failed open is logged: {text}"
-        );
-        tokio::time::sleep(Duration::from_millis(20)).await;
-    };
+    let line = wait_for_log_line(&data, "kernel store open failed after ");
     for path in [&store, &record] {
         assert!(line.contains(path.to_str().expect("path")), "{line}");
     }
@@ -4350,24 +4359,11 @@ fn status_does_not_answer_healthy_for_a_daemon_that_refused_a_store_another_buil
     assert_eq!(out.code, 0, "start failed: {} {}", out.stdout, out.stderr);
 
     // The refusal stands in the log.
-    let log = coordination_dir(&data).join("eidnara.log");
-    let deadline = Instant::now() + BUDGET;
-    let refusal = loop {
-        let text = std::fs::read_to_string(&log).unwrap_or_default();
-        if let Some(line) = text.lines().find(|line| line.contains("store open failed")) {
-            break line.to_owned();
-        }
-        assert!(
-            Instant::now() < deadline,
-            "the daemon logged no refusal of the store: {text}"
-        );
-        std::thread::sleep(Duration::from_millis(20));
-    };
+    let refusal = wait_for_log_line(&data, "store open failed");
     assert!(
         refusal.contains("database does not match the baseline")
             && refusal.contains(store.to_str().expect("the store's path")),
-        "the refusal is the baseline's and names the store: {}",
-        &refusal[..refusal.len().min(200)]
+        "the refusal is the baseline's and names the store: {refusal}"
     );
 
     // What a caller meets: a Bind is bound, and its Find answers that the memory could not be searched.
