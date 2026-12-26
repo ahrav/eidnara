@@ -1148,10 +1148,10 @@ impl Runtime {
         })
     }
 
-    /// Asks `host.status` once, authenticated as [`Self::shutdown`] is, and answers the reply's kernel block; `None` where
-    /// no usable reply came before `deadline`, or discovery read another daemon's id than `daemon`, the probe's. After the
-    /// call the client closes within [`CLOSE_GRACE`], outside `deadline`. The query writes nothing.
-    fn kernel_block(
+    /// Asks `host.status` once, authenticated as [`Self::shutdown`] is, and answers the context component's metrics in the
+    /// reply; `None` where no usable reply came before `deadline`, or discovery read another daemon's id than `daemon`,
+    /// the probe's. After the call the client closes within [`CLOSE_GRACE`], outside `deadline`. The query writes nothing.
+    fn context_metrics(
         &self,
         publication: &Path,
         daemon: u128,
@@ -1169,7 +1169,7 @@ impl Runtime {
             let status = tokio::time::timeout_at(deadline, client.host_status()).await;
             let _ = tokio::time::timeout(CLOSE_GRACE, client.close()).await;
             let metrics = status.ok()?.ok()?.metrics;
-            Some(metrics["components"]["context"]["metrics"]["kernel"].clone())
+            Some(metrics["components"]["context"]["metrics"].clone())
         })
     }
 }
@@ -1284,9 +1284,9 @@ const KERNEL_COMMIT_REFUSED: &str = "kernel_commit_refused_for_storage";
 const HOST_STATUS_UNOBSERVED: &str = "host_status_unobserved";
 
 /// `probe`'s verdict, and where it finds a compatible running daemon, one `host.status` query of it inside
-/// [`STATUS_QUERY_BOUND`]. A latched artifact store fails the result with its own reason and the remedy of a restart;
-/// a refused commit without the latch, or a query with no usable reply, adds a warning and leaves the verdict; any other
-/// reply adds nothing. A query that could not be set up (no publication path, no runtime) reads as one with no usable
+/// [`STATUS_QUERY_BOUND`]. Each of the reply's [`readiness_findings`] adds its check, and the first that fails gives the
+/// result its reason and remedy; a warning leaves the verdict. A query with no usable reply adds a warning of its own,
+/// and one that could not be set up (no publication path, no runtime) reads as one with no usable
 /// reply. The query's runtime is shut down without joining its blocking work, so a discovery read that a stalled
 /// filesystem holds past the bound does not hold the result: the process exits behind its one line. The query dials only
 /// the daemon whose publication the probe judged: where discovery reads a successor's, the query has no usable reply and
@@ -1302,30 +1302,60 @@ fn cmd_status() -> DaemonResult {
     let observed = publication_path().ok().and_then(|publication| {
         let id = u128::from_str_radix(&id?, 16).ok()?;
         let runtime = Runtime::for_gateway().ok()?;
-        let kernel = runtime.kernel_block(&publication, id, Instant::now() + STATUS_QUERY_BOUND);
+        let context =
+            runtime.context_metrics(&publication, id, Instant::now() + STATUS_QUERY_BOUND);
         runtime.inner.shutdown_background();
-        kernel
+        context
     });
-    let (id, status, reason) = match observed {
-        Some(kernel) if kernel["artifact_ingestion_fail_closed"] == true => {
-            result.ok = false;
-            result.reason = KERNEL_INGESTION_FAIL_CLOSED;
-            result.remediation = remediation_for(KERNEL_INGESTION_FAIL_CLOSED);
-            ("readiness.kernel", "fail", KERNEL_INGESTION_FAIL_CLOSED)
-        }
-        Some(kernel) if kernel["commit_refused_for_storage"] == true => {
-            ("readiness.kernel", "warn", KERNEL_COMMIT_REFUSED)
-        }
-        Some(_) => return result,
-        None => ("readiness.transport", "warn", HOST_STATUS_UNOBSERVED),
+    let findings = match observed {
+        Some(context) => readiness_findings(&context),
+        None => vec![("readiness.transport", "warn", HOST_STATUS_UNOBSERVED)],
     };
-    result.checks.push(Check {
-        id,
-        status,
-        reason,
-        remediation: remediation_for(reason),
-    });
+    for (id, status, reason) in findings {
+        if status == "fail" && result.ok {
+            result.ok = false;
+            result.reason = reason;
+            result.remediation = remediation_for(reason);
+        }
+        result.checks.push(Check {
+            id,
+            status,
+            reason,
+            remediation: remediation_for(reason),
+        });
+    }
     result
+}
+
+/// What a `host.status` reply's context metrics say of the two stores, as each check's id, status and reason, in the
+/// order of the release contract's failing reasons: at most one entry for the first store, then one for the Kernel
+/// store. A `storage_state` that is absent or none of the wire's three adds no storage check and lets `store_unsupported`
+/// pass; the latch and a refused commit are read whatever the state. `store_unavailable` fails nothing, since it also
+/// names a sample that failed or went stale, which passes by itself; a Kernel open that failed for good on an I/O
+/// error reads the same.
+///
+/// The plugins' policy (`managed-policy.ts` and `policy.ts` of `packages/opencode-plugin/src/shared/host-lifecycle`)
+/// judges the same reply more strictly under the same check ids: among other cases, an opening store, a reply with no
+/// `storage_state` and each unavailable Kernel store fail there. Issue #1674 rules the cases of this command, so the two
+/// differ on purpose.
+fn readiness_findings(
+    context: &serde_json::Value,
+) -> Vec<(&'static str, &'static str, &'static str)> {
+    let (storage, kernel) = (&context["storage_state"], &context["kernel"]);
+    let mut findings = Vec::new();
+    if storage == "unavailable" {
+        findings.push(("readiness.storage", "fail", "storage_unavailable"));
+    } else if storage == "starting" {
+        findings.push(("readiness.storage", "warn", "storage_starting"));
+    }
+    if storage == "ready" && kernel["unavailable_reason"] == "store_unsupported" {
+        findings.push(("readiness.kernel", "fail", "kernel_unavailable"));
+    } else if kernel["artifact_ingestion_fail_closed"] == true {
+        findings.push(("readiness.kernel", "fail", KERNEL_INGESTION_FAIL_CLOSED));
+    } else if kernel["commit_refused_for_storage"] == true {
+        findings.push(("readiness.kernel", "warn", KERNEL_COMMIT_REFUSED));
+    }
+    findings
 }
 
 // -------------------------------------------------------------------------
@@ -4322,5 +4352,84 @@ mod tests {
         );
         assert!(observed.procfs_self_fd, "procfs self links resolve");
         assert_eq!(supported_target(), Ok("linux-x64-gnu"));
+    }
+
+    /// Each storage state is read beside each kernel block and with no block, and each block with no `storage_state`: a
+    /// member that is `None` here is missing from the reply. A `storage_state` that is none of the wire's three adds no
+    /// check of its own, which no test host can send. A reader that needs both members, that ends at a storage warning,
+    /// that fails on each state but `ready` and `starting`, that takes a refused commit beside an open store alone, that
+    /// reads `store_unsupported` beside another state than `ready`, or that fails an unavailable block with no reason,
+    /// fails here. Not every pair is one that today's daemon sends.
+    #[test]
+    fn each_storage_state_and_each_kernel_block_is_read_beside_the_other_and_alone() {
+        use serde_json::json;
+        let unusable = ("readiness.kernel", "fail", "kernel_unavailable");
+        let latch = ("readiness.kernel", "fail", "kernel_ingestion_fail_closed");
+        let refused = (
+            "readiness.kernel",
+            "warn",
+            "kernel_commit_refused_for_storage",
+        );
+        let did_not_open = ("readiness.storage", "fail", "storage_unavailable");
+        let opening = ("readiness.storage", "warn", "storage_starting");
+        let states = [
+            (Some(json!("unavailable")), Some(did_not_open)),
+            (Some(json!("starting")), Some(opening)),
+            (Some(json!("ready")), None),
+            (None, None),
+            (Some(json!("recovering")), None),
+            (Some(json!("")), None),
+            (Some(json!(false)), None),
+            (Some(json!(null)), None),
+        ];
+        // The block, its finding beside an open first store, and its finding beside any other state or none.
+        let blocks = [
+            (None, None, None),
+            (Some(json!({"kernel_state": "starting"})), None, None),
+            (Some(json!({"kernel_state": "ready"})), None, None),
+            (Some(json!({"kernel_state": "unavailable"})), None, None),
+            (
+                Some(
+                    json!({"kernel_state": "unavailable", "unavailable_reason": "store_unavailable"}),
+                ),
+                None,
+                None,
+            ),
+            (
+                Some(
+                    json!({"kernel_state": "unavailable", "unavailable_reason": "store_unsupported"}),
+                ),
+                Some(unusable),
+                None,
+            ),
+            (
+                Some(json!({"kernel_state": "ready", "artifact_ingestion_fail_closed": true})),
+                Some(latch),
+                Some(latch),
+            ),
+            (
+                Some(json!({"kernel_state": "ready", "commit_refused_for_storage": true})),
+                Some(refused),
+                Some(refused),
+            ),
+        ];
+        for (state, storage) in &states {
+            for (block, beside_ready, elsewhere) in &blocks {
+                let mut context = json!({});
+                if let Some(state) = state {
+                    context["storage_state"] = state.clone();
+                }
+                if let Some(block) = block {
+                    context["kernel"] = block.clone();
+                }
+                let kernel = if *state == Some(json!("ready")) {
+                    beside_ready
+                } else {
+                    elsewhere
+                };
+                let expected: Vec<_> = storage.iter().chain(kernel).copied().collect();
+                assert_eq!(readiness_findings(&context), expected, "{context}");
+            }
+        }
     }
 }

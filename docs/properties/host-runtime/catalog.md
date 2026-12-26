@@ -1369,16 +1369,16 @@ Required faults and enabling state: a data root on a filesystem lacking atomic
 same-filesystem exchange, with a corrupt unprotected occupant at the digest name so
 promotion reaches the exchange.
 Confidence: high - [evidence](evidence/every-declared-cli-reason-id-has-a-producer.md). the TypeScript producer and the Rust mis-mapping were both
-verified. 20 of the 36 declared ids have Rust producers: 17 of the 31 that the survey met, and 3 of the 5 added since.
+verified. 24 of the 37 declared ids have Rust producers: 19 of the 31 that the survey met, and 5 of the 6 added since.
 Existing check: the TypeScript side has targeted tests. Nothing checks that the
 native error classification uses the declared vocabulary.
 Impact: an operator-facing diagnosis exists but the native layer cannot emit it, so
 the same root cause produces different advice depending on which layer noticed.
 Open questions:
 
-- 16 of the 36 declared ids have no Rust producer. Three of them have a verified
-  TypeScript producer: `unsupported_filesystem`, `kernel_starting` and
-  `kernel_unavailable`. For the other 13, is the intent that the TypeScript policy
+- 13 of the 37 declared ids have no Rust producer. Two of them have a verified
+  TypeScript producer: `unsupported_filesystem` and `kernel_starting`. For the
+  other 11, is the intent that the TypeScript policy
   layer owns them entirely? A partial survey found producers for some; no count is
   asserted. (needs human input)
 

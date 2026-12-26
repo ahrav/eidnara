@@ -52,9 +52,9 @@ const OTHER_CHILD_PID: &str = "other-child-pid";
 
 /// The recorded block keyed `key`; `healthy-before-the-member` is the healthy block with the members of the latch and
 /// of a refused commit removed, as a daemon of an earlier version reports it, the host that holds its status reports the healthy block, and the host
-/// of an unsupported version the latched one.
+/// of an unsupported version the latched one. A key that is a JSON object is answered as it stands: a kernel block that
+/// a test's own daemon reported, a recorded one that a test changed, or the metrics [`context_metrics`] takes whole.
 fn fixture_block(key: &str) -> Value {
-    // A key that is a JSON object is the block itself: one a test's own daemon reported, or a recorded one a test changed.
     if let Ok(block @ Value::Object(_)) = serde_json::from_str(key) {
         return block;
     }
@@ -85,10 +85,21 @@ fn fixture_block(key: &str) -> Value {
     block
 }
 
-/// A host whose only work is to report one kernel block as the `context` component's health, `start_delay` behind
+/// The context component's metrics that the test host keyed `key` reports: an open store beside the block of
+/// [`fixture_block`], and a JSON object that is no kernel block, having no `kernel_state`, as it stands.
+fn context_metrics(key: &str) -> Value {
+    let value = fixture_block(key);
+    if value.get("kernel_state").is_some() {
+        serde_json::json!({"storage_state": "ready", "kernel": value})
+    } else {
+        value
+    }
+}
+
+/// A host whose only work is to report `metrics` as the `context` component's health, `start_delay` behind
 /// taking its root.
 struct BlockHost {
-    block: Value,
+    metrics: Value,
     start_delay: Duration,
 }
 
@@ -135,7 +146,7 @@ impl HostHandler for BlockHost {
             detail: None,
             metrics: Some(serde_json::json!({"components": {"context": {
                 "status": "ok",
-                "metrics": {"storage_state": "ready", "kernel": self.block},
+                "metrics": self.metrics,
             }}})),
         }
     }
@@ -154,7 +165,7 @@ fn status_query_test_host_reexecuted_by_the_parent() {
         host_runtime::hold_host_status_for_test();
     }
     let handler = BlockHost {
-        block: fixture_block(&key),
+        metrics: context_metrics(&key),
         start_delay: if key == STARTS_SLOWLY {
             SLOW_START
         } else {
@@ -253,8 +264,7 @@ impl TestHost {
             if let Ok(client) = host_runtime::Client::connect(&publication).await {
                 let ready = key == HOLDS_STATUS
                     || client.host_status().await.is_ok_and(|status| {
-                        status.metrics["components"]["context"]["metrics"]["kernel"]
-                            == fixture_block(key)
+                        status.metrics["components"]["context"]["metrics"] == context_metrics(key)
                     });
                 let _ = client.close().await;
                 if ready {
@@ -432,16 +442,18 @@ async fn status_fails_on_a_latched_artifact_store_with_the_remedy_of_a_restart()
     );
 }
 
-/// I1: an answer with no latch adds no check, so `status` prints what `probe` prints, byte for byte, for a healthy
-/// daemon, for each recorded block whose readiness reason is a warning of another kind, for a block that lacks the
-/// member, as a daemon of an earlier version sends it, and for an unavailable kernel, whose block carries no facts. A
-/// query that reads a missing member as latched, or as no usable reply, fails here.
+/// I1: where the reply gives no readiness finding `status` answers the result that `probe` answers, compared as parsed
+/// JSON: for the healthy block, for each recorded block whose readiness reason is a warning of another kind, for a block
+/// that lacks the member, as a daemon of an earlier version sends it, and for a Kernel store unavailable with the reason
+/// `store_unavailable`, whose block carries no facts. A query that reads a missing member as latched, or as no usable
+/// reply, fails here.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn status_of_a_daemon_with_no_latch_prints_what_probe_prints() {
+async fn status_with_no_readiness_finding_answers_what_probe_answers() {
     for key in [
         "healthy",
         "kernel_lagging",
         "kernel_capacity_warn_artifact",
+        "kernel_capacity_warn_core_file",
         "no_required_consumer",
         "healthy-before-the-member",
         "kernel_unavailable",
@@ -492,7 +504,7 @@ async fn status_reports_a_daemon_that_does_not_answer_and_probe_does_not_ask() {
 /// completes the connect, whose own handshake timeout equals the bound, so it does not judge the bound over the
 /// call; here the test's own client connected to the same host first, so the wait is the query's over its call. A
 /// deadline that covers the connect alone waits out the client's 30 s request timeout, a longer bound waits longer,
-/// and a failed call read as a reply with no latch prints no check: each fails here.
+/// and a failed call read as a reply with no readiness finding prints no check: each fails here.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn status_reports_a_daemon_that_authenticates_and_then_holds_the_status_request() {
     let host = TestHost::start(HOLDS_STATUS).await;
@@ -1558,4 +1570,102 @@ async fn status_warns_of_a_refused_commit_and_leaves_the_latchs_result() {
         );
     }
     assert_eq!(status_of(&latched).await, latch_alone);
+}
+
+/// `status` reads the first store's state and the Kernel store's reason from the daemon's reply. A first store
+/// that did not open fails the result, ahead of a latched artifact store, whose check stands beside it; one that is
+/// opening warns; a Kernel store this build cannot use fails it. An open store, a reply with no `storage_state`, as an
+/// earlier version's daemon may send, and a Kernel store unavailable with the reason `store_unavailable` leave the
+/// answer of a daemon that serves. The table names each row that differs, so a `status` that adds a check to every
+/// reply, reads a missing state as `unavailable`, or fails on every unavailable kernel block shows as those rows alone.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn status_reads_the_stores_state_beside_the_kernel_block() {
+    let healthy = fixture_block("healthy");
+    let latched = fixture_block("kernel_ingestion_fail_closed");
+    let mut store_unavailable = fixture_block("kernel_unavailable");
+    assert_eq!(store_unavailable["unavailable_reason"], "store_unavailable");
+    // An open that failed publishes its block ahead of any sample, so the two blocks differ in the reason alone.
+    store_unavailable["sampled_at_ms"] = Value::Null;
+    let mut store_unsupported = store_unavailable.clone();
+    store_unsupported["unavailable_reason"] = "store_unsupported".into();
+
+    let expected_check = |id: &str, status: &str, reason: &str, remediation: Option<&str>| serde_json::json!({"id": id, "status": status, "reason": reason, "remediation": remediation});
+    let inspect = Some("inspect_storage");
+    let did_not_open = expected_check("readiness.storage", "fail", "storage_unavailable", inspect);
+    let opening = expected_check(
+        "readiness.storage",
+        "warn",
+        "storage_starting",
+        Some("wait_and_retry"),
+    );
+    let latch = expected_check(
+        "readiness.kernel",
+        "fail",
+        "kernel_ingestion_fail_closed",
+        Some("run_daemon_restart"),
+    );
+    let unusable = expected_check("readiness.kernel", "fail", "kernel_unavailable", inspect);
+    let serves = (0, "healthy", None);
+    let no_store = (1, "storage_unavailable", inspect);
+    let no_kernel = (1, "kernel_unavailable", inspect);
+    // The reply's `storage_state` and kernel block; the exit code, reason and remedy; the checks behind the lifecycle's.
+    let rows = [
+        (
+            Some("unavailable"),
+            &healthy,
+            no_store,
+            vec![did_not_open.clone()],
+        ),
+        (Some("starting"), &healthy, serves, vec![opening.clone()]),
+        (Some("ready"), &healthy, serves, vec![]),
+        (None, &healthy, serves, vec![]),
+        (
+            Some("unavailable"),
+            &latched,
+            no_store,
+            vec![latch.clone(), did_not_open],
+        ),
+        (Some("ready"), &store_unsupported, no_kernel, vec![unusable]),
+        (Some("ready"), &store_unavailable, serves, vec![]),
+        // The opening store's warning is found first and leaves the result to the latch's failure.
+        (
+            Some("starting"),
+            &latched,
+            (
+                1,
+                "kernel_ingestion_fail_closed",
+                Some("run_daemon_restart"),
+            ),
+            vec![latch, opening],
+        ),
+    ];
+    let mut differing = Vec::new();
+    for (row, (storage_state, kernel, (exit, reason, remediation), added)) in (1..).zip(rows) {
+        let mut metrics = serde_json::json!({"kernel": kernel});
+        if let Some(state) = storage_state {
+            metrics["storage_state"] = state.into();
+        }
+        let host = TestHost::start(&metrics.to_string()).await;
+        let (code, result, _) = host.run("status");
+        let mut checks = vec![
+            expected_check("lifecycle.fences", "pass", "healthy", None),
+            expected_check("lifecycle.publication", "pass", "healthy", None),
+        ];
+        checks.extend(added);
+        let expected = serde_json::json!([exit, exit == 0, "running", reason, remediation, checks]);
+        let answered = serde_json::json!([
+            code,
+            result["ok"],
+            result["state"],
+            result["reason"],
+            result["remediation"],
+            result["checks"],
+        ]);
+        if answered != expected {
+            differing.push(format!(
+                "row {row}: answered {answered}, expected {expected}"
+            ));
+        }
+    }
+    assert!(differing.is_empty(), "{}", differing.join("\n"));
 }
