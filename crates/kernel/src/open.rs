@@ -1419,8 +1419,12 @@ fn classify_open_kernel(
 
 /// The engine's error behind the `report` of a `quick_check` that stopped at a page it could not read. SQLite answers
 /// it as a row of text beside the findings on pages it did read: with the error's code for a page of a tree, and with
-/// none for an overflow or a free page, whose number it has found to be in the file by then.
+/// none for an overflow or a free page, whose number it has found to be in the file by then; that row is taken as a
+/// failed read. A store of this build has no pointer map. In one that another tool set to auto-vacuum, the row
+/// `Failed to read ptrmap key=<n>` stands for a failed read and for a bad entry alike, and is left as a finding.
 fn unread_page(report: &str) -> Option<rusqlite::Error> {
+    // The check of the pages alone begins its row so. The other rows hold names that the store chose.
+    let report = report.strip_prefix("*** in database main ***\n")?;
     let code = match report.rsplit_once("unable to get the page. error code=") {
         Some((_, code)) => code.parse().ok()?,
         None if report.contains(": failed to get page ") => rusqlite::ffi::SQLITE_IOERR,
@@ -1880,9 +1884,10 @@ mod tests {
         assert_eq!(map_unread_identity(no_row), KernelError::Inconclusive);
     }
 
-    /// The rows are those of the bundled SQLite 3.51.3: each that a read failed for has a page number and is of a page
-    /// of the free list, of a tree, or of a long value, the last taken from the engine here over a log that ends ahead
-    /// of the value. A row that names a finding, or an error that is no failed read, is no such row.
+    /// The rows are those of the bundled SQLite 3.51.3. The three that a failed read of a store of this build gives are
+    /// of a page of the free list, of a tree, or of a long value, the last taken from the engine here over a log that
+    /// ends ahead of the value. A row that names a finding, an error that is no failed read, the row of a pointer map,
+    /// which does not tell the two apart, and a row that has the words in a name of the store's are no such row.
     #[test]
     fn a_quick_check_that_could_not_read_a_page_is_no_finding() {
         let dir = tempfile::tempdir().unwrap();
@@ -1927,7 +1932,16 @@ mod tests {
                 row("Tree 5 page 210: btreeInitPage() returns error code 11"),
                 None,
             ),
+            (row("Failed to read ptrmap key=3"), None),
             ("row 1 missing from index idx_commit_log".to_owned(), None),
+            (
+                "CHECK constraint failed in t: failed to get page 1".to_owned(),
+                None,
+            ),
+            (
+                "CHECK constraint failed in t: unable to get the page. error code=266".to_owned(),
+                None,
+            ),
         ] {
             assert_eq!(
                 unread_page(&report).map(map_unread_identity),
