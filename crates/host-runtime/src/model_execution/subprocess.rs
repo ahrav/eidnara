@@ -18,7 +18,8 @@ use std::process::Stdio;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::Duration;
 
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::io::unix::AsyncFd;
+use tokio::io::{AsyncReadExt, AsyncWriteExt, Interest};
 use tokio_util::sync::CancellationToken;
 use zeroize::Zeroizing;
 
@@ -522,11 +523,19 @@ pub async fn run(
     // The registrar starts as soon as the spawn job is queued, with no await between, because `spawn` blocks the spawner thread until the child execs. A job that is refused drops the registrar unstarted, with both of its pipe ends.
     // `abort_registration` keeps a stalled record publication from wedging this task: once set, the registrar withholds the exec barrier, so the child aborts before executing harness code.
     // The pid is reported the moment the child writes it, so an aborting caller can tear down the group without waiting for the registry filesystem.
-    let abort_registration = Arc::new(std::sync::atomic::AtomicBool::new(false));
-    let registrar_abort = Arc::clone(&abort_registration);
+    let abort_registration = CancellationToken::new();
+    let registrar_abort = abort_registration.clone();
     let (pid_reported_send, mut pid_reported) = tokio::sync::oneshot::channel::<i32>();
+    // The registrar's job takes these ends when it starts. Until then its waiter can take them back, so a run does not depend on a free slot or a free pool thread to end its handshake.
+    let registrar_ends = Arc::new(Mutex::new(Some((
+        pid_report_read,
+        exec_barrier_write,
+        pid_reported_send,
+    ))));
+    let unstarted_ends = Arc::clone(&registrar_ends);
     // The registrar takes a bounded blocking slot like every other filesystem job, so a run that gives up on a stalled publication cannot leave an unaccounted blocking task behind.
     let registrar = off_runtime(move || {
+        let (pid_report_read, exec_barrier_write, pid_reported_send) = take_ends(&registrar_ends)?;
         let mut pid_bytes = [0u8; size_of::<libc::pid_t>()];
         let mut filled = 0;
         while filled < pid_bytes.len() {
@@ -540,12 +549,12 @@ pub async fn run(
         }
         let leader = libc::pid_t::from_ne_bytes(pid_bytes);
         let _ = pid_reported_send.send(leader);
-        if registrar_abort.load(std::sync::atomic::Ordering::SeqCst) {
+        if registrar_abort.is_cancelled() {
             // Withholding the barrier aborts the child before exec, so no record is needed.
             return None;
         }
         let record = group_registry::GroupRecord::record(&state_root, leader, &group_nonce)?;
-        if registrar_abort.load(std::sync::atomic::Ordering::SeqCst) {
+        if registrar_abort.is_cancelled() {
             // The run gave up during publication; the barrier stays withheld so the child aborts, and the published record is returned for the abort path's cleanup task.
             return Some(record);
         }
@@ -553,6 +562,28 @@ pub async fn run(
         let _ = rustix::io::write(&exec_barrier_write, &[1u8]);
         Some(record)
     });
+    let handshake_deadline = limits.termination_grace;
+    let handshake_abort = abort_registration.clone();
+    let registrar = async move {
+        tokio::pin!(registrar);
+        tokio::select! {
+            biased;
+            registered = &mut registrar => return registered,
+            () = handshake_abort.cancelled() => {}
+            () = tokio::time::sleep(handshake_deadline) => {}
+        }
+        // A job that has started keeps its ends, and its record is awaited.
+        let Some((pid_report_read, _exec_barrier_write, _pid_reported_send)) =
+            take_ends(&unstarted_ends)
+        else {
+            return registrar.await;
+        };
+        // The child closes these ends by number, so they stay open until it has: an earlier close frees the numbers for the descriptors that `spawn` opens, and the child would close one of those. The report turns readable behind the child's closes, or when no child was forked.
+        if let Ok(report) = AsyncFd::with_interest(pid_report_read, Interest::READABLE) {
+            let _ = report.readable().await;
+        }
+        Ok(None)
+    };
 
     let mut spawn_reply = queue_spawn(command, pid_report_write, exec_barrier_read)?;
     let registrar = tokio::spawn(registrar);
@@ -565,11 +596,14 @@ pub async fn run(
         () = cancel.cancelled() => (None, Some(SubprocessEnd::Cancelled)),
         () = tokio::time::sleep_until(run_deadline) => (None, Some(SubprocessEnd::TimedOut)),
     };
+    // A run with no child to register ends its handshake now, whether or not the registrar's job has started.
+    if !matches!(spawned, Some(Ok(Ok(_)))) {
+        abort_registration.cancel();
+    }
     if let Some(end) = aborted_end {
-        abort_registration.store(true, std::sync::atomic::Ordering::SeqCst);
         let mut spawn_reply = Some(spawn_reply);
         // The child reports its pid immediately after `fork`, so this wait is bounded by process startup rather than the registry filesystem.
-        // The timeout bounds pid reporting; the abort flag makes a still-queued job's registrar withhold the exec barrier when it runs.
+        // The timeout bounds pid reporting. A registrar whose job has not started reports no pid: its ends are taken back, which closes the channel once the child has forked.
         let group_gone = match tokio::time::timeout(limits.termination_grace, &mut pid_reported)
             .await
         {
@@ -660,8 +694,6 @@ pub async fn run(
     let spawned = spawned
         .expect("the biased select returned either a spawn result or an abort")
         .map_err(|_| {
-            // The job's end of the pid report is closed. A registrar that still waits for a slot gives up its ends too.
-            registrar.abort();
             io::Error::other("the model_execution-spawner thread dropped a spawn reply")
         })?;
     let group_record = registrar.await.ok().and_then(Result::ok).flatten();
@@ -1168,6 +1200,11 @@ pub(crate) async fn off_runtime<T: Send + 'static>(
     })
     .await
     .map_err(|err| io::Error::other(format!("blocking task failed: {err}")))
+}
+
+/// A blocking job takes its ends when it starts, and a waiter that gives up first takes them back.
+fn take_ends<T>(ends: &Mutex<Option<T>>) -> Option<T> {
+    ends.lock().unwrap_or_else(PoisonError::into_inner).take()
 }
 
 /// Runs a filesystem step on a thread of its own and waits for its answer for `bound` at most.
@@ -3621,6 +3658,251 @@ mod tests {
         assert!(left.is_dir(), "no thread removed the dropped directory");
         let owed = super::DEFERRED_REMOVALS.load(std::sync::atomic::Ordering::Acquire);
         assert_eq!(owed, 0, "no thread owes the refused removal");
+    }
+
+    /// The spawn handshake of a run whose registrar cannot start, or whose fork is refused or late.
+    #[cfg(target_os = "linux")]
+    mod spawn_handshake {
+        use super::super::*;
+        use rustix::process::{Resource, Rlimit, WaitId, WaitIdOptions, getrlimit, setrlimit};
+        use tokio::runtime::Runtime;
+        use tokio::time::{sleep, timeout};
+
+        /// The handshake's deadline in a case that waits for it.
+        const SHORT: Duration = Duration::from_millis(200);
+        /// A deadline that no case waits for.
+        const LONG: Duration = Duration::from_secs(5);
+        const BOUND: Duration = Duration::from_secs(3);
+
+        /// Runs `case` in a child process of `test`: the blocking slots, the spawner thread and the process limits belong to the process.
+        fn in_a_child_of(test: &str, case: impl FnOnce(&Runtime, &Path)) {
+            const CHILD: &str = "EIDNARA_SPAWN_HANDSHAKE_TEST_CHILD";
+            if std::env::var_os(CHILD).is_some() {
+                let data = tempfile::tempdir().expect("a data root");
+                return case(&one_thread_runtime(), data.path());
+            }
+            // libtest names tests without the crate segment that `module_path!` includes.
+            let (_, module) = module_path!().split_once("::").expect("a module path");
+            let child = std::process::Command::new(std::env::current_exe().expect("this binary"))
+                .args(["--exact", &format!("{module}::{test}"), "--nocapture"])
+                .env(CHILD, "1")
+                .output()
+                .expect("the child runs");
+            let said = String::from_utf8_lossy(&child.stdout);
+            let reported = String::from_utf8_lossy(&child.stderr);
+            assert!(child.status.success(), "{said}\n{reported}");
+            assert!(said.contains("1 passed"), "{said}");
+        }
+
+        /// A runtime with one thread in its blocking pool.
+        fn one_thread_runtime() -> Runtime {
+            let mut builder = tokio::runtime::Builder::new_current_thread();
+            builder.enable_all().max_blocking_threads(1);
+            builder.build().expect("runtime")
+        }
+
+        /// Takes the pool's one thread until the returned sender is dropped.
+        fn take_the_pool(runtime: &Runtime) -> std::sync::mpsc::Sender<()> {
+            let (release, released) = std::sync::mpsc::channel();
+            runtime.spawn_blocking(move || released.recv());
+            release
+        }
+
+        fn take_every_slot(runtime: &Runtime) -> tokio::sync::SemaphorePermit<'static> {
+            let every = blocking_slots().acquire_many(BLOCKING_SLOTS as u32);
+            runtime.block_on(every).expect("the slots are open")
+        }
+
+        /// The run ends within 10 s, so a case with no bound of its own fails in seconds.
+        async fn run_true(
+            data: &Path,
+            termination_grace: Duration,
+            cancel: &CancellationToken,
+        ) -> io::Result<SubprocessResult> {
+            let spec = SubprocessSpec {
+                executable: "/bin/true".into(),
+                args: Vec::new(),
+                env: Vec::new(),
+                working_dir: data.to_owned(),
+                stdin: Zeroizing::new(Vec::new()),
+                inherit_fds: Vec::new(),
+                state_root: group_registry::StateRoot::resolve(Some(data)).expect("a root"),
+                rlimits: Vec::new(),
+            };
+            let limits = SubprocessLimits {
+                termination_grace,
+                ..Default::default()
+            };
+            let run = run(spec, &limits, cancel, StdoutFilter::default());
+            timeout(Duration::from_secs(10), run)
+                .await
+                .expect("the run is still pending 10 s after its start")
+        }
+
+        fn assert_exits(run: io::Result<SubprocessResult>) {
+            let end = run.expect("the run starts").end;
+            assert_eq!(end, SubprocessEnd::Exited(0));
+        }
+
+        /// The run failed with the class a caller can retry, and its process group is settled.
+        fn assert_transient(run: io::Result<SubprocessResult>) {
+            let refused = run.err().expect("no registrar started, so no child ran");
+            let BackendTerminal::Failed(error) = spawn_failure(Harness::Pi, &refused) else {
+                panic!("an unsettled group: {refused:?}");
+            };
+            assert_eq!(error.class, ErrorClass::Transient, "{refused:?}");
+        }
+
+        /// Whether this process has a child, running or unreaped. The call reaps nothing.
+        fn has_a_child() -> bool {
+            let options = WaitIdOptions::EXITED | WaitIdOptions::NOWAIT | WaitIdOptions::NOHANG;
+            let found = rustix::process::waitid(WaitId::All, options);
+            !matches!(found, Err(rustix::io::Errno::CHILD))
+        }
+
+        async fn until_a_child_is_forked() {
+            while !has_a_child() {
+                sleep(Duration::from_millis(5)).await;
+            }
+        }
+
+        fn assert_the_deadline_ends_the_handshake(
+            runtime: &Runtime,
+            data: &Path,
+            free: impl FnOnce(),
+        ) {
+            let cancel = CancellationToken::new();
+            let ended = runtime
+                .block_on(async { timeout(BOUND, run_true(data, SHORT, &cancel)).await })
+                .expect("the handshake is still pending 3 s after its start, where its deadline is 200 ms");
+            assert_transient(ended);
+            assert!(!has_a_child(), "the run's child is still at the spawner");
+            free();
+            assert_exits(runtime.block_on(run_true(data, LONG, &cancel)));
+        }
+
+        /// Rejects a handshake with no deadline of its own, which waits for a slot until the run deadline with its child ahead of `exec`.
+        #[test]
+        fn every_slot_taken() {
+            in_a_child_of("every_slot_taken", |runtime, data| {
+                let slots = take_every_slot(runtime);
+                assert_the_deadline_ends_the_handshake(runtime, data, || drop(slots));
+            });
+        }
+
+        /// Rejects a deadline on the slot's wait alone: this registrar has its slot and waits for a thread.
+        #[test]
+        fn every_pool_thread_taken() {
+            in_a_child_of("every_pool_thread_taken", |runtime, data| {
+                let release = take_the_pool(runtime);
+                assert_the_deadline_ends_the_handshake(runtime, data, || drop(release));
+            });
+        }
+
+        /// Rejects a refusal that waits for the registrar, until a slot is free or until the handshake's deadline.
+        #[test]
+        fn a_refused_fork_beside_taken_slots() {
+            in_a_child_of("a_refused_fork_beside_taken_slots", |runtime, data| {
+                let cancel = CancellationToken::new();
+                // This run starts the spawner thread ahead of the lowered limit.
+                assert_exits(runtime.block_on(run_true(data, LONG, &cancel)));
+                let _slots = take_every_slot(runtime);
+                let short = Rlimit {
+                    current: Some(1),
+                    maximum: getrlimit(Resource::Nproc).maximum,
+                };
+                setrlimit(Resource::Nproc, short).expect("the soft limit lowers");
+                if std::thread::Builder::new().spawn(|| {}).is_ok() {
+                    let unbound = "the lowered limit refused no thread, so this run shows nothing";
+                    assert!(std::env::var_os("CI").is_none(), "{unbound}");
+                    return eprintln!("{unbound}");
+                }
+                let refused = runtime
+                    .block_on(async { timeout(BOUND, run_true(data, LONG, &cancel)).await })
+                    .expect("the refused fork is still unanswered 3 s after it")
+                    .err()
+                    .expect("the fork is refused");
+                assert_eq!(refused.kind(), io::ErrorKind::WouldBlock, "{refused:?}");
+            });
+        }
+
+        /// Rejects a cancellation that frees the child and still answers `TeardownUnconfirmed`.
+        #[test]
+        fn a_run_cancelled_beside_taken_slots() {
+            in_a_child_of("a_run_cancelled_beside_taken_slots", |runtime, data| {
+                let _slots = take_every_slot(runtime);
+                let cancel = CancellationToken::new();
+                let (ended, took) = runtime.block_on(async {
+                    let mut run = std::pin::pin!(run_true(data, Duration::from_secs(2), &cancel));
+                    tokio::select! {
+                        _ = &mut run => panic!("the run ended ahead of its cancellation"),
+                        () = until_a_child_is_forked() => {}
+                    }
+                    cancel.cancel();
+                    let cancelled = std::time::Instant::now();
+                    (run.await, cancelled.elapsed())
+                });
+                let result = ended.expect("a cancelled run is a result");
+                assert_eq!(result.end, SubprocessEnd::Cancelled);
+                assert!(!result.record_retained);
+                assert!(!has_a_child(), "the run's child is still at the spawner");
+                assert!(took < Duration::from_secs(1), "{took:?}");
+            });
+        }
+
+        /// Rejects ends that close at the deadline ahead of the run's fork. Their numbers then name the socket on which `spawn` reads its child's failure, the child closes that socket, and the run ends with an unproven teardown.
+        #[test]
+        fn a_late_fork_behind_the_deadline() {
+            in_a_child_of("a_late_fork_behind_the_deadline", |runtime, data| {
+                let _slots = take_every_slot(runtime);
+                let spare = |count: usize| {
+                    let open = |_| fs::File::open("/dev/null").expect("a descriptor");
+                    (0..count).map(open).collect::<Vec<_>>()
+                };
+                // The lowest free numbers go to the late run: six to its child's stdio, and the next four to its handshake.
+                let (stdio, handshake) = (spare(6), spare(4));
+                let cancel = CancellationToken::new();
+                runtime.block_on(async {
+                    let mut first = std::pin::pin!(run_true(data, SHORT * 5, &cancel));
+                    tokio::select! {
+                        _ = &mut first => panic!("the first run ended ahead of its deadline"),
+                        () = until_a_child_is_forked() => {}
+                    }
+                    drop(handshake);
+                    let mut late = std::pin::pin!(run_true(data, SHORT, &cancel));
+                    tokio::select! {
+                        biased;
+                        () = sleep(SHORT * 2) => {}
+                        _ = &mut late => panic!("the late run ended ahead of its fork"),
+                    }
+                    drop(stdio);
+                    assert_transient(first.await);
+                    assert_transient(late.await);
+                });
+            });
+        }
+
+        /// Rejects a deadline on the whole registrar: this one started, and publishes its record once the late fork reports its pid.
+        #[test]
+        fn a_started_registrar_outlasts_the_deadline() {
+            in_a_child_of(
+                "a_started_registrar_outlasts_the_deadline",
+                |runtime, data| {
+                    let cancel = CancellationToken::new();
+                    std::thread::scope(|scope| {
+                        scope.spawn(|| {
+                            let stalled = one_thread_runtime();
+                            let _taken = take_the_pool(&stalled);
+                            assert_transient(stalled.block_on(run_true(data, SHORT * 5, &cancel)));
+                        });
+                        runtime.block_on(until_a_child_is_forked());
+                        let start = std::time::Instant::now();
+                        assert_exits(runtime.block_on(run_true(data, SHORT, &cancel)));
+                        assert!(start.elapsed() > SHORT, "the fork was not late");
+                    });
+                },
+            );
+        }
     }
 
     /// A FIFO that takes a record's place after the directory was listed has no writer, and a blocking open of it never returns. The pinned read opens without blocking and refuses the FIFO as no regular file.
