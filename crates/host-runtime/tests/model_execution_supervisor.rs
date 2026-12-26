@@ -2944,16 +2944,17 @@ fn start_sweeping_host(
 /// The startup sweep of crash-orphaned groups stays on the blocking pool when its initialization misses the deadline.
 /// The component's shutdown joins it, so the host's cleanup holds the instance lock and the lifetime lock until it has ended.
 /// The held round occupies the runtime's one blocking thread, which keeps the sweep in the pool's queue.
+/// The runtime has one worker, the test's thread: it polls the initialization, which queues the sweep, before it looks at the deadline's timer, and the cleanup runs while the test drives it.
 #[test]
 fn the_sweep_of_an_aborted_initialization_ends_before_the_locks_are_released() {
     let one_blocking_thread = || {
-        tokio::runtime::Builder::new_multi_thread()
-            .worker_threads(2)
+        tokio::runtime::Builder::new_current_thread()
             .max_blocking_threads(1)
             .enable_all()
             .build()
             .expect("runtime")
     };
+    let tick = Duration::from_millis(10);
 
     // The control round: the pool is free, so the sweep runs inside the initialization.
     {
@@ -2986,7 +2987,7 @@ fn the_sweep_of_an_aborted_initialization_ends_before_the_locks_are_released() {
             (false, false),
             "the instance lock and the lifetime lock are free while the sweep is still to run"
         );
-        std::thread::sleep(Duration::from_millis(10));
+        runtime.block_on(async { tokio::time::sleep(tick).await });
     }
     release.send(()).expect("the thread still waits");
     let released = std::time::Instant::now();
@@ -2995,7 +2996,7 @@ fn the_sweep_of_an_aborted_initialization_ends_before_the_locks_are_released() {
             released.elapsed() < Duration::from_secs(5),
             "the locks are released once the sweep has ended"
         );
-        std::thread::sleep(Duration::from_millis(10));
+        runtime.block_on(async { tokio::time::sleep(tick).await });
     }
     assert!(!orphan.exists(), "the sweep ran ahead of the release");
 }
