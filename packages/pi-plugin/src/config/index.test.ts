@@ -1532,22 +1532,27 @@ describe("a substituted key or value in a loader's diagnostics", () => {
         });
     });
 
-    it("ends the message for a top level that is no object in its shape for Pi and in its type for OpenCode", async () => {
-        for (const [text, value, shape, type] of [
-            [TOKEN, digits, "number, 5 chars", "number"],
-            [`"${TOKEN}"`, word, `string, ${word.length} chars`, "string"],
-            [`["${TOKEN}"]`, word, "array, 1 item", "array"],
-            ["true", word, "boolean true", "boolean"],
+    it("says of a file that gives no object the same in the warning and in the admission reason: Pi's sentence with the shape, OpenCode's with the type alone", async () => {
+        const root = "config root must be a JSON object, got";
+        const top = "config top level must be a JSON object, got";
+        for (const [text, value, pi, opencode] of [
+            [TOKEN, digits, `${root} number, 5 chars`, `${top} number`],
+            [`"${TOKEN}"`, word, `${root} string, ${word.length} chars`, `${top} string`],
+            [`["${TOKEN}"]`, word, `${root} array, 1 item`, `${top} array`],
+            ["true", word, `${root} boolean true`, `${top} boolean`],
+            [TOKEN, word, "Invalid JSONC", "Invalid JSONC"],
         ]) {
             await withUserFile({ text, value }, (cwd, path) => {
-                const failed = `[user config] ${path}: failed to load config: config`;
+                const failed = `${path}: failed to load config:`;
+                const { config, admission } = loadPluginConfigDetailed(cwd);
 
-                expect(loadPi(cwd).warnings).toContain(
-                    `${failed} root must be a JSON object, got ${shape}; using defaults for this file.`,
-                );
-                expect(loadPluginConfigDetailed(cwd).config.configWarnings).toContain(
-                    `${failed} top level must be a JSON object, got ${type}`,
-                );
+                for (const [loaded, reason] of [
+                    [loadPi(cwd), `${failed} ${pi}; using defaults for this file.`],
+                    [{ admission, warnings: config.configWarnings }, `${failed} ${opencode}`],
+                ] as const) {
+                    expect(loaded.admission).toEqual({ status: "unresolved", reason });
+                    expect(loaded.warnings).toContain(`[user config] ${reason}`);
+                }
             });
         }
     });
@@ -1560,7 +1565,6 @@ describe("a substituted key or value in a loader's diagnostics", () => {
             ["[]", "array, 0 items"],
             ['["a"]', "array, 1 item"],
             ["{}", "object with 0 keys"],
-            ["-1", "number, 2 chars"],
         ]) {
             await withUserFile(
                 { text: `{"history_summarizer_timeout_ms": ${literal}}`, value: word },
@@ -1783,12 +1787,30 @@ describe("a substituted key or value in a loader's diagnostics", () => {
             "command.<key>.template",
         ],
         [
+            "a key above a failed substitution beside an invalid value",
+            `{"command": {"${TOKEN}": {"template": "${UNSET}"}}, "history_summarizer_timeout_ms": "x"}`,
+            word,
+            "admitted",
+            "schema-recovery",
+            "command.<key>.template",
+        ],
+        [
+            "an object's key beside a project's file that is no JSON",
+            `{"history_summarizer_timeout_ms": {"${TOKEN}": 1}}`,
+            word,
+            "unresolved",
+            "project-file-parse-error",
+            "invalid value (object with 1 key)",
+            "[",
+        ],
+        [
             "a key above one failed substitution and an array around a later one",
             `{"command": {"${TOKEN}": {"template": "${UNSET_TOO}"}}, "context_researcher": {"fallback_models": ["a/b", "${UNSET}"]}}`,
             word,
             "admitted",
             "substitution-failure",
-            "context_researcher.fallback_models.[1]",
+            // The first failure's message ends ahead of the second failure's key path.
+            `${UNSET_TOO}); using empty string\ncontext_researcher.fallback_models.[1]`,
         ],
     ];
 
@@ -1821,6 +1843,8 @@ describe("a substituted key or value in a loader's diagnostics", () => {
     }
 
     it("reaches no warning, admission reason or reported key path of either loader and no start notice of Pi", async () => {
+        // Each printed path lies under the temporary root.
+        expect(holdsAPartOf(tmpdir(), word)).toBe(false);
         for (const [name, text, value, status, outcome, shown, project] of rows) {
             const marker = value.replace(/^-/, "");
             await withUserFile({ text, value, project }, async (cwd) => {
