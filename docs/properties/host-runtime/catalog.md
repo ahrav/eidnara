@@ -39,6 +39,12 @@
 > `legacy-incumbent-classification-needs-an-unforgeable-witness` is invalidated;
 > clauses below that cite the record quarantine gate or a pre-coordination
 > incumbent describe the earlier head.
+>
+> Dated note, 2026-12-24: the `session.send` generation object carries
+> `max_output_tokens` alone and refuses a `temperature` as an unknown field. No
+> caller of the daemon asks for one, so the model decodes by its own policy, and
+> every clause here that names an optional or admitted temperature is
+> invalidated.
 
 Records for `crates/host-runtime`, merged from six source catalogs (host lifecycle, ring datapath, setup identity,
 client peer, request path, runtime config) in the host repo at `39e823037`. This file is the only authority for its
@@ -236,7 +242,7 @@ Type: safety
 Reachability: default-production - the generation counter is seeded once per
 incarnation (`gen_counter: AtomicU64::new(1)` at `crates/host-runtime/src/runtime.rs:788`, re-verified) and every accepted
 connection mints from it (`shared.gen_counter.fetch_add(1, ..)` in `new_generation`,
-`crates/host-runtime/src/connection.rs:219`, re-verified).
+`crates/host-runtime/src/connection.rs:223`, re-verified).
 Status: active
 Exercised: not yet - every test hand-builds `id: 1`.
 Guarantee: Within one host incarnation every minted connection generation has a
@@ -268,11 +274,11 @@ Open questions: None.
 Type: safety
 Reachability: default-production - every accepted setup socket runs `run_connection` unconditionally (`crates/host-runtime/src/runtime.rs:893`, re-verified); no configuration gates this path.
 Status: active
-Exercised: not yet - no test lands a drain between setup completion and the registration at `connection.rs:260` and asserts that no insert occurs.
+Exercised: not yet - no test lands a drain between setup completion and the registration at `connection.rs:264` and asserts that no insert occurs.
 Guarantee: One accepted socket never has two generations registered in `shared.connections` simultaneously, and a generation minted while draining or after the shutdown token is cancelled is never registered.
-Check: `always` - for each connection task, at most one of its minted ids is in the registry at any observation point; and when `draining` is true or `shutdown.is_cancelled()` at the registration check (`connection.rs:256`), no insert occurs at `:260`.
-Fault/timing angle: `run_connection` constructs one `GenerationCore` and the registry has a single insertion at `connection.rs:260`, taken under the `connections` mutex that the shutdown snapshot also holds; that shared lock is what makes the drain-time interleaving safe. The bootstrap-to-promoted transfer window the source catalog described, with its neither-registered gap, was removed with transport negotiation (`ed487e11`) and is recorded in the evidence file as history.
-Required faults and enabling state: a shutdown or signal drain landing between setup completion and the registration check at `connection.rs:256`.
+Check: `always` - for each connection task, at most one of its minted ids is in the registry at any observation point; and when `draining` is true or `shutdown.is_cancelled()` at the registration check (`crates/host-runtime/src/connection.rs:260`), no insert occurs at `:264`.
+Fault/timing angle: `run_connection` constructs one `GenerationCore` and the registry has a single insertion at `connection.rs:264`, taken under the `connections` mutex that the shutdown snapshot also holds; that shared lock is what makes the drain-time interleaving safe. The bootstrap-to-promoted transfer window the source catalog described, with its neither-registered gap, was removed with transport negotiation (`ed487e11`) and is recorded in the evidence file as history.
+Required faults and enabling state: a shutdown or signal drain landing between setup completion and the registration check at `crates/host-runtime/src/connection.rs:260`.
 Confidence: high - [evidence](evidence/at-most-one-registered-generation-per-connection.md). The single insertion and its lock are read directly at HEAD; the exclusion is structural now that only one generation exists per connection.
 Existing check: none at HEAD. The source catalog's `shutdown_during_candidate_setup_reaps_both_channels` was removed with the candidate-handoff path (`ed487e11`); `tests/lifecycle.rs` shutdown cases execute `run_connection` under drain incidentally and assert nothing about registration.
 Impact: shutdown, route ownership, and Goodbye delivery all enumerate the registry assuming one live owner per socket; a generation registered after the drain snapshot is never told to stop.
@@ -284,7 +290,7 @@ Open questions:
 
 Type: safety
 Reachability: default-production - the `ReadExit` match runs on every
-connection teardown (`crates/host-runtime/src/connection.rs:293-319`), reached
+connection teardown (`crates/host-runtime/src/connection.rs:297-323`), reached
 unconditionally from `run_connection` (`crates/host-runtime/src/runtime.rs:1043`).
 Status: active
 Exercised: partial - the current three-arm disposition is proven only by
@@ -300,7 +306,7 @@ Fault/timing angle: a peer-driven close racing queued off-reader emissions. The
 `ReadExit::HostCancelled if !gen.token.is_cancelled()` guard means a *new*
 cancellation source silently falls into the silent-close arm.
 Required faults and enabling state: each `ReadExit` construction site in the current
-`read_loop` (fourteen between `connection.rs:354` and `:518`, several covering more
+`read_loop` (fourteen between `connection.rs:358` and `:526`, several covering more
 than one input cause; the source catalog's count of eleven predates the ring
 transport), with queued emissions in flight. The census is regenerated from the
 function, not carried forward, so a campaign's input list is the live set of
@@ -325,13 +331,13 @@ Type: safety
 Reachability: default-production - `discard` and the `retired` token are the
 shipped writer's own gates (`crates/host-runtime/src/frame_channel.rs:701`, `:727`),
 and retirement runs on every connection exit
-(`crates/host-runtime/src/connection.rs:307`, `:317`).
+(`crates/host-runtime/src/connection.rs:311`, `:321`).
 Status: active
 Exercised: not yet - nothing exercises admission after cancel.
 Guarantee: After a generation is retired with both `token.cancel()` and
 `writer.discard()`, no byte of any frame admitted after the cancel reaches the
 socket.
-Check: `always` - two interleavings. First, cancel the token and call `writer.discard()`, then have a producer that already passed its `is_cancelled` precheck call send; assert the bytes never appear on the peer socket. Second, the gap the guarantee is really about: place a barrier between `token.cancel()` and `writer.discard()`, and in that gap release both the prechecked producer (so its frame is enqueued) and the endpoint (so it dequeues), then call `discard()` and assert the bytes never appear. `run_endpoint` checks `discard` only at the top of its loop (`ring_transport.rs:743-745`); a frame dequeued afterwards is handed to `Publisher::push` (`:933`) and `Publisher::pump` (`:935`, defined at `:1265`) publishes it through `try_publish` (`:1327`) without re-checking `discard`, so a frame dequeued in the gap is published; that is the predicted violation at HEAD and the reason the first interleaving alone cannot fail. Both halves of the precondition are required: `FrameSender::send_before` gates on the writer's own `retired` token (`frame_channel.rs:230-256`), and the endpoint select services a ready queue (`ring_transport.rs:869`) before `root.cancelled()` (`:929`), so cancelling the generation token alone may still publish the newly queued frame. Separately assert `token.cancel()` alone does *not* stop queued frames, because the drain paths depend on that.
+Check: `always` - two interleavings. First, cancel the token and call `writer.discard()`, then have a producer that already passed its `is_cancelled` precheck call send; assert the bytes never appear on the peer socket. Second, the gap the guarantee is really about: place a barrier between `token.cancel()` and `writer.discard()`, and in that gap release both the prechecked producer (so its frame is enqueued) and the endpoint (so it dequeues), then call `discard()` and assert the bytes never appear. `run_endpoint` checks `discard` only at the top of its loop (`ring_transport.rs:743-745`); a frame dequeued afterwards is handed to `Publisher::push` (`:933`) and `Publisher::pump` (`:935`, defined at `:1649`) publishes it through `try_publish` (`:1301`) without re-checking `discard`, so a frame dequeued in the gap is published; that is the predicted violation at HEAD and the reason the first interleaving alone cannot fail. Both halves of the precondition are required: `FrameSender::send_before` gates on the writer's own `retired` token (`frame_channel.rs:230-256`), and the endpoint select services a ready queue (`ring_transport.rs:869`) before `root.cancelled()` (`:929`), so cancelling the generation token alone may still publish the newly queued frame. Separately assert `token.cancel()` alone does *not* stop queued frames, because the drain paths depend on that.
 Fault/timing angle: `FrameSender::send_before` gates on `retired` only, not on the
 generation token or `discard` (`frame_channel.rs:230-256`). So the guarantee is
 enforced downstream by the writer's biased discard arm, not by admission: a
@@ -349,7 +355,7 @@ Open questions: None.
 
 Type: safety
 Reachability: default-production - cancel-then-discard is the default
-retirement path (`crates/host-runtime/src/connection.rs:315-318`, and `:350-354` for
+retirement path (`crates/host-runtime/src/connection.rs:319-322`, and `:354-358` for
 the unregistered case).
 Status: active
 Exercised: partial - one shape covered.
@@ -373,7 +379,7 @@ with a peer-driven close.
 Confidence: high - [evidence](evidence/a-retired-generation-emits-nothing-and-mutates-nothing.md). every emit path routes through a charge helper or an explicit
 `is_cancelled` pair.
 Existing check: `tests/transport_negotiation.rs:907` covers one shape;
-`connection.rs:1598-1606` (source-catalog line, not present at HEAD) pins the positive fence, not the negative case.
+lines 1598-1606 of `connection.rs` (source-catalog line, not present at HEAD) pins the positive fence, not the negative case.
 Impact: the fail-closed property the whole retirement design rests on.
 Open questions: None.
 
@@ -397,7 +403,7 @@ Required faults and enabling state: a panic on the connection task's own inline
 stack between the insert and the removal (the read loop or the inline part of
 control handling), or an explicit abort of that task in the same window. A panic
 in the route-open or close-route callbacks does not qualify: `RouteOpen` launches
-`open_route` in a separate lifecycle task (`connection.rs:662-665`) whose failure
+`open_route` in a separate lifecycle task (`connection.rs:680-683`) whose failure
 leaves `serve_generation` alive to perform its ordinary removal, and the
 mandatory-ring implementation has no grant branch.
 Confidence: high - [evidence](evidence/generation-registry-entry-released-on-every-connection-exit.md). the single-remover structure is directly readable and nothing
@@ -409,16 +415,16 @@ Open questions: None.
 ### disconnect-releases-every-resource-keyed-to-the-connection
 
 Type: safety
-Reachability: default-production - the draining early return is on the default connection path (`crates/host-runtime/src/connection.rs:256-258`, re-verified): under the connections lock, if `draining` is set or the shutdown token is cancelled, `discard_unregistered_generation` (`:319-323`) cancels `read_cancel`, cancels the root `token`, and discards the writer before returning. The promoted-versus-unpromoted asymmetry the source catalog described was removed with transport negotiation; one arm remains.
+Reachability: default-production - the draining early return is on the default connection path (`crates/host-runtime/src/connection.rs:260-262`, re-verified): under the connections lock, if `draining` is set or the shutdown token is cancelled, `discard_unregistered_generation` (`:323-327`) cancels `read_cancel`, cancels the root `token`, and discards the writer before returning. The promoted-versus-unpromoted asymmetry the source catalog described was removed with transport negotiation; one arm remains.
 Status: active
 Exercised: not yet - no test lands shutdown in the post-commit,
 pre-registration window.
 Guarantee: When a connection ends, every permit, charge, map entry, task, and
 cancellation root created for it is released, including on the early-return path
 taken while the host is draining.
-Check: `always` - after the connection task returns, both permits are released, every setup-phase byte and ring charge has returned the accounting snapshot to its pre-connection baseline, the registry holds neither generation id, every owned route is finalized, no connection-owned task set retains a task and no reference to the `GenerationCore` survives, and the generation's root token is cancelled, on the normal path and on the draining early return at `connection.rs:256-258`. Permits and registry entries alone are not enough, because the early return can leave a setup-phase charge or a detached task live while both permits are back.
-Fault/timing angle: the window is a committed shutdown landing after setup completes and before the generation is registered under the connections lock. The early return at `connection.rs:256-258` handles it with one arm that cancels the root directly, so release no longer depends on the abort-on-drop handle. What is unverified is the rest of the guarantee on that arm: whether the setup-phase permits and charges taken before `:256` are released by the discard or only by task exit.
-Required faults and enabling state: a committed shutdown landing between setup completion and the generation's registration at `connection.rs:260`.
+Check: `always` - after the connection task returns, both permits are released, every setup-phase byte and ring charge has returned the accounting snapshot to its pre-connection baseline, the registry holds neither generation id, every owned route is finalized, no connection-owned task set retains a task and no reference to the `GenerationCore` survives, and the generation's root token is cancelled, on the normal path and on the draining early return at `connection.rs:260-262`. Permits and registry entries alone are not enough, because the early return can leave a setup-phase charge or a detached task live while both permits are back.
+Fault/timing angle: the window is a committed shutdown landing after setup completes and before the generation is registered under the connections lock. The early return at `connection.rs:260-262` handles it with one arm that cancels the root directly, so release no longer depends on the abort-on-drop handle. What is unverified is the rest of the guarantee on that arm: whether the setup-phase permits and charges taken before `crates/host-runtime/src/connection.rs:260` are released by the discard or only by task exit.
+Required faults and enabling state: a committed shutdown landing between setup completion and the generation's registration at `connection.rs:264`.
 Confidence: medium - [evidence](evidence/disconnect-releases-every-resource-keyed-to-the-connection.md). The early return and the discard are read directly at HEAD; the source catalog's candidate-specific fault is recorded in the evidence file as history. What is not established is which permits the early return releases.
 Existing check: `tests/lifecycle.rs` covers shutdown before a connection registers; nothing lands shutdown in the post-setup, pre-registration window. The source catalog's `tests/transport_negotiation.rs` reference was removed with that file.
 Impact: a connection retired during shutdown that leaks a permit or charge until the host exits.
@@ -434,7 +440,7 @@ Open questions:
 
 Type: safety
 Reachability: default-production - the consumer watermark is evaluated in the
-read loop of every connection (`crates/host-runtime/src/connection.rs:381`), reached
+read loop of every connection (`crates/host-runtime/src/connection.rs:385`), reached
 unconditionally from `run_connection` (`crates/host-runtime/src/runtime.rs:1043`).
 Status: active
 Exercised: partial - the watermark is covered; the pending insert is not.
@@ -450,7 +456,7 @@ Required faults and enabling state: a repeated or lower correlation; and for the
 second clause, a mutation weakening the watermark while leaving the insert alone.
 Confidence: high - [evidence](evidence/request-correlation-strictly-increases-per-generation.md). both sites read; the check precedes the channel-0 split, so it
 covers control and routed requests alike.
-Existing check: `tests/dispatch.rs:211`
+Existing check: `tests/dispatch.rs:213`
 `a_non_increasing_correlation_closes_the_generation_before_dispatch` covers the
 watermark. Nothing pins the insert return value. Status unaudited.
 Impact: correlation reuse would cross-settle two requests.
@@ -461,10 +467,10 @@ Open questions: None.
 Type: safety
 Reachability: default-production when live - at `ed487e11^`
 `HostConfig::default` injected the candidate provider itself
-(`crates/host-runtime/src/config.rs:297-303`), so reaching a promoted generation
+(`crates/host-runtime/src/config.rs:300-306`), so reaching a promoted generation
 needed no explicit host config, only a client that drove the candidate exchange;
 the read-loop watermark it seeded is on the unconditional path
-(`crates/host-runtime/src/connection.rs:381`, reached from
+(`crates/host-runtime/src/connection.rs:385`, reached from
 `crates/host-runtime/src/runtime.rs:1043`). Superseded rather than live: the
 ring-transport refactor removed the promotion and candidate-handoff path, so no
 promoted generation exists at HEAD and the subject of this record is unreachable
@@ -492,12 +498,12 @@ deleted, so that citation resolves only at the commit the lens pass read.
 Impact: a single wrong constant silently permits replay of the activation and
 commit correlations. `ed487e11 refactor(host): make ring transport mandatory`
 removed the promotion path and the `ConnectionSetup::initial_watermark` field it
-seeded, so `crates/host-runtime/src/connection.rs:381` now seeds the watermark to 0
+seeded, so `crates/host-runtime/src/connection.rs:385` now seeds the watermark to 0
 unconditionally, correlations 1 and 2 are not spent, and the guarantee is vacuous
 rather than violated.
 Open questions:
 
-- `crates/host-runtime/src/connection.rs:379-380` still tells a reader that "A
+- `crates/host-runtime/src/connection.rs:383-384` still tells a reader that "A
   promoted candidate starts at 2 so application correlations begin at 3
   (§7.7.4)" immediately above the unconditional `= 0` seed, and two further
   comments describe the removed mechanism as present: `:250-251` says
@@ -508,16 +514,16 @@ Open questions:
   performs, and therefore whether the comments or the constant are the defect, is
   a protocol-ownership question (needs human input). Note also that
   `provider_active()` already seeded `initial_watermark: 0` at `ed487e11^`
-  (`crates/host-runtime/src/connection.rs:804`) while its own doc comment claimed 3,
+  (`crates/host-runtime/src/connection.rs:822`) while its own doc comment claimed 3,
   so the comment-versus-constant disagreement predates the refactor.
 
 ### ping-and-consumer-correlations-cannot-cross-settle
 
 Type: safety
 Reachability: explicit-config-only - the liveness loop is spawned only when a
-policy is configured (`crates/host-runtime/src/connection.rs:279`),
+policy is configured (`crates/host-runtime/src/connection.rs:283`),
 `HostConfig::default` leaves `liveness: None`
-(`crates/host-runtime/src/config.rs:236`, re-verified), and no in-tree caller of `run`, in
+(`crates/host-runtime/src/config.rs:237`, re-verified), and no in-tree caller of `run`, in
 `crates/host-runtime/examples/` or the bench, sets `liveness`; the daemon that will build the
 production config is scheduled for U4 (`docs/properties/README.md:52`).
 Status: active
@@ -546,9 +552,9 @@ Open questions: None.
 
 Type: safety
 Reachability: explicit-config-only - the liveness loop is spawned only when a
-policy is configured (`crates/host-runtime/src/connection.rs:279`),
+policy is configured (`crates/host-runtime/src/connection.rs:283`),
 `HostConfig::default` leaves `liveness: None`
-(`crates/host-runtime/src/config.rs:236`, re-verified), and no in-tree caller of `run`, in
+(`crates/host-runtime/src/config.rs:237`, re-verified), and no in-tree caller of `run`, in
 `crates/host-runtime/examples/` or the bench, sets `liveness`; the daemon that will build the
 production config is scheduled for U4 (`docs/properties/README.md:52`).
 Status: active
@@ -560,8 +566,8 @@ observation instant is at or after the probe's recorded write-completion instant
 The type's own doc states this unconditionally, so an accepted pre-answer is a
 violation rather than a tolerated case.
 Fault/timing angle: verified by direct read. The read loop samples
-`now = Instant::now()` at `connection.rs:504` **before** acquiring the pings lock
-at `:505`. If the writer's completion hook wins the lock first, it sets the
+`now = Instant::now()` at `connection.rs:512` **before** acquiring the pings lock
+at `:513`. If the writer's completion hook wins the lock first, it sets the
 probe's `sent` to the completion instant; the read loop then takes the
 completion-recorded arm and evaluates only
 `now.duration_since(probe.sent) < pong_deadline` at `:519-521`. With
@@ -592,16 +598,16 @@ Open questions:
 Type: safety
 Reachability: explicit-config-only - the egress half that carries the gap, the
 host's ping allocator, runs only under a configured policy
-(`crates/host-runtime/src/connection.rs:279`), and `HostConfig::default` leaves
-`liveness: None` (`crates/host-runtime/src/config.rs:236`, re-verified), which no in-tree caller of
+(`crates/host-runtime/src/connection.rs:283`), and `HostConfig::default` leaves
+`liveness: None` (`crates/host-runtime/src/config.rs:237`, re-verified), which no in-tree caller of
 `run` overrides; the daemon that will build the production config is scheduled for U4
 (`docs/properties/README.md:52`). The enforced ingress
-watermark half is default-production (`crates/host-runtime/src/connection.rs:381`).
+watermark half is default-production (`crates/host-runtime/src/connection.rs:385`).
 Status: active
 Exercised: not yet - practically unreachable by exhaustion.
 Guarantee: A correlation is never reused or wrapped; at exhaustion the sender
 retires the generation instead.
-Check: `always` - ingress holds by the strict watermark. Egress: seed `next_ping_corr` (`connection.rs:75`, allocated by `fetch_add` at `:780`) at `u64::MAX`, let the next tick allocate and complete the `u64::MAX` Ping, which the protocol permits as one final request (`docs/host-wire-protocol.md:4327`), then trigger one more tick and assert that the second attempt retires the generation without writing a Ping carrying correlation `0` or any reused value; an allocator that stops incrementing, returns an error, or saturates without retiring fails the check, because the guarantee requires both halves, no reuse and retirement at exhaustion. Predicted to fail at HEAD: `fetch_add` wraps and no retirement path exists.
+Check: `always` - ingress holds by the strict watermark. Egress: seed `next_ping_corr` (`connection.rs:77`, allocated by `fetch_add` at `:798`) at `u64::MAX`, let the next tick allocate and complete the `u64::MAX` Ping, which the protocol permits as one final request (`docs/host-wire-protocol.md:4373`), then trigger one more tick and assert that the second attempt retires the generation without writing a Ping carrying correlation `0` or any reused value; an allocator that stops incrementing, returns an error, or saturates without retiring fails the check, because the guarantee requires both halves, no reuse and retirement at exhaustion. Predicted to fail at HEAD: `fetch_add` wraps and no retirement path exists.
 Fault/timing angle: none. The ping counter uses an unbounded `fetch_add`, so the
 2^64-th ping wraps to correlation 0, and a ping with correlation 0 violates the
 frame-shape rule the host's own client-side matching enforces.
@@ -655,8 +661,8 @@ Open questions:
 
 Type: safety
 Reachability: default-production - every connection builds its writer through
-the shipped frame channel (`crates/host-runtime/src/connection.rs:147-148`) and
-spawns the endpoint task into the host tracker (`:190`); the forced sweep is
+the shipped frame channel (`crates/host-runtime/src/connection.rs:151-152`) and
+spawns the endpoint task into the host tracker (`:194`); the forced sweep is
 part of the ordinary shutdown path.
 Status: active
 Exercised: not yet - no test parks a writer on a stalled peer and runs the forced shutdown path; the existing frame-channel stalled-writer coverage does not reach `abort_all`.
@@ -692,7 +698,7 @@ Open questions:
 Type: liveness
 Reachability: default-production - the rendezvous await is on the default
 teardown path whenever draining is set
-(`crates/host-runtime/src/connection.rs:328-330`).
+(`crates/host-runtime/src/connection.rs:332-334`).
 Status: active
 Exercised: not yet - no test drives a generation into the rendezvous with draining set, exhausts the drain window during route-settle, and asserts that the sequence returns inside the forced-exit bound with a non-graceful result.
 Guarantee: A generation that observes draining while tearing down proceeds past the shutdown rendezvous, or the host declares that it did not, within the forced-exit bound `run` already carries.
@@ -729,7 +735,7 @@ Open questions:
 Type: safety
 Reachability: default-production - the draining check and the registry insert
 share the connections lock on every accepted connection
-(`crates/host-runtime/src/connection.rs:267-278`).
+(`crates/host-runtime/src/connection.rs:271-282`).
 Status: active
 Exercised: not yet - no test races a registration against the drain snapshot and asserts the late generation is either in the snapshot or cancelled by the read-loop wait.
 Guarantee: The shutdown sequence's one-shot registry snapshot contains every
@@ -759,7 +765,7 @@ Open questions: None.
 
 Type: safety
 Reachability: default-production - the read-task tracker is closed and awaited
-on every connection teardown (`crates/host-runtime/src/connection.rs:326-327`).
+on every connection teardown (`crates/host-runtime/src/connection.rs:330-331`).
 Status: active
 Exercised: not yet - the existing fence tests hand-roll the producer.
 Guarantee: Once a generation's read-task set is closed and empty, nothing can
@@ -776,7 +782,7 @@ Required faults and enabling state: a read cancellation fired while an emission
 task is mid-flight.
 Confidence: high - [evidence](evidence/read-task-quiescence-implies-no-further-registration.md). all ten registration sites enumerated; all are inside the read
 loop's dynamic extent or precede it.
-Existing check: `connection.rs:1598-1607` (source-catalog line, not present at HEAD) proves an already-started producer is
+Existing check: lines 1598-1607 of `connection.rs` (source-catalog line, not present at HEAD) proves an already-started producer is
 waited for, but hand-rolls the producer with a bare spawn instead of driving the
 real read loop, so it does not cover who else can register. Both are
 current-thread.
@@ -790,7 +796,7 @@ Type: safety
 Reachability: default-production - the pending, reject, and egress pools are
 constructed for every host incarnation
 (`crates/host-runtime/src/runtime.rs:903-914`) and the per-generation reject permits
-per connection (`crates/host-runtime/src/connection.rs:244`).
+per connection (`crates/host-runtime/src/connection.rs:248`).
 Status: active
 Exercised: partial - connection permits on the candidate path only.
 Guarantee: Aborting or dropping any off-reader emission task returns its pending
@@ -815,9 +821,9 @@ Open questions: None.
 
 Type: safety
 Reachability: explicit-config-only - the liveness loop is spawned only when a
-policy is configured (`crates/host-runtime/src/connection.rs:279`),
+policy is configured (`crates/host-runtime/src/connection.rs:283`),
 `HostConfig::default` leaves `liveness: None`
-(`crates/host-runtime/src/config.rs:236`, re-verified), and no in-tree caller of `run`, in
+(`crates/host-runtime/src/config.rs:237`, re-verified), and no in-tree caller of `run`, in
 `crates/host-runtime/examples/` or the bench, sets `liveness`; the daemon that will build the
 production config is scheduled for U4 (`docs/properties/README.md:52`).
 Status: active
@@ -1369,16 +1375,16 @@ Required faults and enabling state: a data root on a filesystem lacking atomic
 same-filesystem exchange, with a corrupt unprotected occupant at the digest name so
 promotion reaches the exchange.
 Confidence: high - [evidence](evidence/every-declared-cli-reason-id-has-a-producer.md). the TypeScript producer and the Rust mis-mapping were both
-verified. 20 of the 36 declared ids have Rust producers: 17 of the 31 that the survey met, and 3 of the 5 added since.
+verified. 24 of the 37 declared ids have Rust producers: 19 of the 31 that the survey met, and 5 of the 6 added since.
 Existing check: the TypeScript side has targeted tests. Nothing checks that the
 native error classification uses the declared vocabulary.
 Impact: an operator-facing diagnosis exists but the native layer cannot emit it, so
 the same root cause produces different advice depending on which layer noticed.
 Open questions:
 
-- 16 of the 36 declared ids have no Rust producer. Three of them have a verified
-  TypeScript producer: `unsupported_filesystem`, `kernel_starting` and
-  `kernel_unavailable`. For the other 13, is the intent that the TypeScript policy
+- 13 of the 37 declared ids have no Rust producer. Two of them have a verified
+  TypeScript producer: `unsupported_filesystem` and `kernel_starting`. For the
+  other 11, is the intent that the TypeScript policy
   layer owns them entirely? A partial survey found producers for some; no count is
   asserted. (needs human input)
 
@@ -1390,8 +1396,8 @@ Open questions:
 
 Type: safety
 Reachability: default-production - every handler callback on the default
-dispatch path goes through the guard (`crates/host-runtime/src/dispatch.rs:994-995`,
-`:1148-1150`, `:1263-1264`) as does the shutdown callback
+dispatch path goes through the guard (`crates/host-runtime/src/dispatch.rs:999-1000`,
+`:1153-1155`, `:1268-1269`) as does the shutdown callback
 (`crates/host-runtime/src/runtime.rs:303-304`).
 Status: active
 Exercised: partial - one test pins the not-over-broad direction.
@@ -1411,8 +1417,8 @@ panicking unrelated task on the same worker to prove the guard is not over-broad
 Confidence: high - [evidence](evidence/every-callback-invocation-is-inside-the-redaction-guard.md). On the inventory, which is an exhaustive grep of roughly twenty
 call sites; medium on the guarantee, because the promise is enforced by convention
 at each site with nothing in the type system requiring a new site to wrap.
-Existing check: `tests/dispatch.rs:682` pins the not-over-broad direction. `tests/dispatch.rs:616-622` asserts the fixed redacted
-diagnostic is printed and the handler payload is not, and `:624-627` asserts an
+Existing check: `tests/dispatch.rs:684` pins the not-over-broad direction. `tests/dispatch.rs:618-624` asserts the fixed redacted
+diagnostic is printed and the handler payload is not, and `:626-629` asserts an
 unrelated panic still reaches the previously installed hook. Verified:
 `panic_boundary.rs` has **zero** test modules of its own, so what remains
 unasserted is that the depth counter unwinds correctly through a panic and that
@@ -1424,7 +1430,7 @@ Open questions: None.
 
 Type: safety
 Reachability: default-production - the redaction guard and its reporting run on
-the default dispatch path (`crates/host-runtime/src/dispatch.rs:994-995`).
+the default dispatch path (`crates/host-runtime/src/dispatch.rs:999-1000`).
 Status: active
 Exercised: not yet - no test installs the hook and drives it with a panic payload that fails to format, a poisoned lock, or a blocked writer to assert it neither panics nor blocks.
 Guarantee: Reporting a redacted callback panic never escalates into process abort
@@ -1458,7 +1464,7 @@ Open questions: None.
 Type: safety
 Reachability: default-production - both rejection arms are on the default
 connection path: the authentication return and the connection-permit
-`try_acquire_owned` failure (`crates/host-runtime/src/connection.rs:130-138`).
+`try_acquire_owned` failure (`crates/host-runtime/src/connection.rs:134-142`).
 Status: active
 Exercised: not yet - no test triggers each rejection class and asserts an operator-visible record; the record itself finds there is no channel to carry one.
 Guarantee: Every rejected connection produces some record an operator can see.
@@ -1545,8 +1551,8 @@ close, no non-negotiate channel-0 control action is admitted, and no
 oversize-rejection terminal is emitted; the generation retires instead.
 Check: `always` - for every inbound frame, assert that
 `transport_ready(setup) == false` implies the read loop returned
-`ReadExit::Peer` without reaching `dispatch_request` (`connection.rs:486`),
-`handle_cancel` (`:498`), `begin_close_owned` (`:566`), the control admission
+`ReadExit::Peer` without reaching `dispatch_request` (`connection.rs:494`),
+`handle_cancel` (`:506`), `begin_close_owned` (`:574`), the control admission
 block (`:659` onward), or `emit_authoritative_rejection` (`:454`). `always` and
 not `unreachable`, because the forbidden thing is a *state pairing* (not ready,
 yet dispatched) rather than a code location that must never execute: all five
@@ -1566,7 +1572,7 @@ test-only; the `BootstrapTcp` half is the default path.
 Confidence: high - [evidence](evidence/negotiation-precedes-every-gated-frame-kind.md).
 All five
 gate sites and all fourteen frame-kind arms enumerated against
-`connection.rs:417-598` and `:626-647`.
+`connection.rs:428-598` and `:634-660`.
 Existing check: `tests/transport_negotiation.rs:906` covers six of the eight
 gated shapes and asserts no bind occurred; it does not cover `Cancel`, routed
 `Goodbye`, or the absence of a terminal on the oversize path.
@@ -1599,8 +1605,8 @@ the at-most-one-candidate claim are uncovered.
 Guarantee: at most one negotiation commits per generation. Once the state
 leaves `BootstrapTcp` it never returns, at most one candidate handoff is ever
 recorded, and any later or repeated negotiation retires the generation.
-Check: `always` - instrument the two `setup.state` writes (`connection.rs:960` (source-catalog line, not present at HEAD),
-`:1103`) and the `setup.handoff` write (`:1104`); assert at most one of each
+Check: `always` - instrument the two `setup.state` writes (`connection.rs:978` (source-catalog line, not present at HEAD),
+line 1103 of `connection.rs`) and the `setup.handoff` write (line 1104 of `connection.rs`); assert at most one of each
 per `ConnectionSetup`, assert no write whose prior state is not `BootstrapTcp`,
 and assert every `handle_negotiate` entry with a non-`BootstrapTcp` state
 returns `ControlFlow::Close` (`:846-848`). `always` because stickiness is
@@ -1645,8 +1651,8 @@ Guarantee: exactly one definition decides whether a generation may carry
 non-setup traffic, and every frame-kind gate consults that one definition, so a
 new setup state cannot be ready for one frame class and not another.
 Check: `always` - assert that the set of `TransportState` variants accepted by
-`transport_ready` (`connection.rs:832-837`) equals the set accepted by the
-inline `matches!` in `handle_control` (`:642-645`), and that no third readiness
+`transport_ready` (`connection.rs:850-855`) equals the set accepted by the
+inline `matches!` in `handle_control` (`:660-663`), and that no third readiness
 test exists. Enforceable as a test over an extracted predicate, or mechanically
 by deleting the inline copy and calling `transport_ready`; the property is the
 agreement, not the shape. `always` because the two copies are evaluated
@@ -1687,9 +1693,9 @@ Exercised: not yet - no test sends a `Pong` before negotiation, and no test
 runs a configured liveness policy against a generation that has not yet
 negotiated.
 Guarantee: contested. The source repository's wire document states that a `Pong`
-retires the setup generation. `connection.rs:500-540` implements no readiness
-gate in the `Pong` arm, and `connection.rs:291-302` starts liveness probing
-before the read loop is awaited at `:304`, so with liveness configured the host
+retires the setup generation. `connection.rs:508-548` implements no readiness
+gate in the `Pong` arm, and `connection.rs:295-306` starts liveness probing
+before the read loop is awaited at `:308`, so with liveness configured the host
 demands a `Pong` in exactly the window the document says a `Pong` must retire.
 This record catalogues the contradiction with both sides cited and does not
 choose between them.
@@ -1757,7 +1763,7 @@ Guarantee: when both conditions are present across the evaluated offers,
 provider and a panicking preflight both contribute no reason and select
 reasonless TCP.
 Check: `always-or-unreached` - whenever a reason is computed
-(`connection.rs:953-959` (source-catalog line, not present at HEAD)), assert `dynamically_unavailable` implies the emitted
+(`connection.rs:971-977` (source-catalog line, not present at HEAD)), assert `dynamically_unavailable` implies the emitted
 reason is `Unavailable` regardless of `capability_mismatch`, and that a
 `StaticallyOmitted` or panicking preflight contributes no reason. These
 semantics and not `always`, because the path may never run in a shipped
@@ -1848,7 +1854,7 @@ call.
 Confidence: high - [evidence](evidence/cancellation-preempts-every-bounded-frame-read.md).
 Verified the `biased;` keyword and branch order at `frame_read.rs:47-49`,
 `:81-83`, `:111-113`; the production cancellation sources at
-`connection.rs:305`, `runtime.rs:1160`, and `runtime.rs:431`; and by exhaustive
+`connection.rs:309`, `runtime.rs:1160`, and `runtime.rs:431`; and by exhaustive
 `awk` over both test modules that no in-crate test cancels a read token.
 Existing check: none. The 24 tests in `tcp_frame_channel.rs:512-1155` and the
 two `read_active_frame` tests at `client.rs:3650` and `:3683` all construct a
@@ -1954,7 +1960,7 @@ Existing check: three tests, of unequal strength.
 `Corrupt("EOF inside frame")` and does discriminate a looping `read_body`.
 `:580-597` asserts only `Corrupt(_)`, which a looping `read_exact` would also
 satisfy. `:810-834` covers `drain` through `RejectedDrainFailed`, which
-collapses every stop class into one variant (`connection.rs:401-410`) and so
+collapses every stop class into one variant (`connection.rs:405-414`) and so
 cannot discriminate either. Status unaudited.
 Impact: a hot spin for the whole frame deadline on every orderly mid-frame
 close, plus a close reason that blames a slow peer for a clean disconnect.
@@ -1983,7 +1989,7 @@ offset, so a resumed read would begin mid-frame.
 Check: `always` - for every `Err` exit of the host's `recv` and the client's
 `read_active_frame`, the enclosing loop terminates without calling the reader
 again. The compile-time form is stronger and already present on the host side:
-the `ReadClose` match at `connection.rs:398-415` is exhaustive with every arm
+the `ReadClose` match at `connection.rs:402-419` is exhaustive with every arm
 returning, so a new variant cannot be handled by falling through. `always`
 rather than `unreachable`, because the forbidden thing is a *state* (a second
 read after a stop) reached from many call sites, not one code location.
@@ -1992,17 +1998,17 @@ caller. `recv` takes `pending_drain` at `tcp_frame_channel.rs:97` before
 running the drain, so a failed drain both leaves the stream misaligned and
 clears the state that would realign it. A retry of `recv` after
 `Err(RejectedDrainFailed)` would read body bytes as a header with no pending
-drain left. `connection.rs:401-410` is the only thing preventing that.
+drain left. `connection.rs:405-414` is the only thing preventing that.
 Required faults and enabling state: any stop class, then an attempted second
 read. Cheapest construction: a truncated declared body for EOF, a paused clock
 for the deadline, a cancelled token for cancellation.
 Confidence: high - [evidence](evidence/no-framed-read-resumes-after-a-read-stop.md).
 Verified that
 no helper retains an offset (`frame_read.rs:45`, `:79`, `:108`), and that both
-callers stop: the host's four exhaustive `Err` arms at `connection.rs:400`,
-`:401-410`, `:411-414`, and the client's `break` at `client.rs:1897-1900` plus
+callers stop: the host's four exhaustive `Err` arms at `connection.rs:404`,
+`:405-414`, `:415-418`, and the client's `break` at `client.rs:1897-1900` plus
 its clean-EOF `break` at `:1894-1897`.
-Existing check: `connection.rs:398-415` is a production structural guard rather
+Existing check: `connection.rs:402-419` is a production structural guard rather
 than a test, and covers the host completely. The client has neither a test nor
 a guard, only `reader_loop`'s shape. Status unaudited.
 Impact: a resumed read parses body bytes as a header. Every downstream identity
@@ -2041,13 +2047,13 @@ fails within the deadline armed at the rejected frame's first header byte. State
 there is none.
 Fault/timing angle: the deadline is armed at the *first header byte*, not at
 the drain's start, and is spent by the header read and by the engine's
-rejection emission before the drain begins (`connection.rs:433-462` spawns the
+rejection emission before the drain begins (`connection.rs:450-462` spawns the
 emission between the two `recv` calls). So a host slow to emit shortens its own
 drain window and converts the drain into `RejectedDrainFailed`, which closes
 the generation. That makes the loop self-limiting under host slowness but not
 under host health.
 Required faults and enabling state: a peer sending channel-0 `Request` headers
-with strictly increasing correlations (`connection.rs:426-429`) declaring
+with strictly increasing correlations (`connection.rs:433-436`) declaring
 `len > MAX_CONTROL_BODY_LEN`, each followed by the declared bytes, repeated. To
 observe the aggregate, run `max_connections` of them.
 Confidence: high on the mechanism, medium on whether the cost is a defect - [evidence](evidence/oversize-control-drain-work-is-bounded-without-ingress-budget.md).
@@ -2055,8 +2061,8 @@ Verified that the oversize branch at `tcp_frame_channel.rs:198-202` precedes
 the budget charge at `:204-215`; that the ceiling is `MAX_BODY_LEN` and not the
 control cap, because `validate_inbound_header` (`frame_channel.rs:58-61`) runs
 first at `:196` (`wire.rs:35`, `:371`, `:374`); and that the only permits in
-the path are `connection_permits` (`connection.rs:165-169`) and `busy_rejects`
-(`:443-447`, cap 32 at `:53`), the latter bounding the emissions rather than
+the path are `connection_permits` (`connection.rs:169-173`) and `busy_rejects`
+(`:445-449`, cap 32 at `:55`), the latter bounding the emissions rather than
 the drain, exactly as its comment at `:437-442` says.
 Existing check: `tcp_frame_channel.rs:772-808` covers one reject-then-drain
 cycle and asserts the zero-budget property at `:803-807` with a deliberately
@@ -2152,7 +2158,7 @@ reference.
 
 Type: liveness
 Reachability: explicit-config-only - the liveness loop is spawned only when a
-policy is configured (`crates/host-runtime/src/connection.rs:264-270`, re-verified),
+policy is configured (`crates/host-runtime/src/connection.rs:268-274`, re-verified),
 `HostConfig::default` leaves `liveness: None` (`config.rs:236`, re-verified), and no
 in-tree caller of `run`, in `crates/host-runtime/examples/` or the bench, sets
 `liveness`; the daemon that will build the production config is scheduled for U4
@@ -2171,16 +2177,16 @@ write completion.
 Check: `always` - under paused virtual time, for a policy with a chosen
 `ping_interval` and `pong_deadline`: (a) answer every Ping strictly inside
 `pong_deadline` measured from the write-completion instant recorded at
-`connection.rs:816`, advance the clock by `k * ping_interval` for a fixed small `k` and assert exactly
+`connection.rs:834`, advance the clock by `k * ping_interval` for a fixed small `k` and assert exactly
 `k` Pings were written (the loop rearms `next_ping_at` after every send at
-`connection.rs:779`, so the cadence count is taken over the requested intervals
+`connection.rs:797`, so the cadence count is taken over the requested intervals
 only), then advance a further `pong_deadline` and assert `gen.token` is not
 cancelled without asserting the count, since `pong_deadline >= ping_interval` is
 a valid configuration (`config.rs:304-317`) under which that tail produces more
 Pings, and additionally assert the per-round inductive invariant that
 makes the finite run stand for the unbounded guarantee: after each timely Pong the
 liveness state carries no counter, deadline, or flag that depends on how many
-rounds have passed (the `expired` predicate at `connection.rs:755-760` reads only
+rounds have passed (the `expired` predicate at `connection.rs:773-778` reads only
 each outstanding probe's `written_at` and `sent`, and an answered probe is removed
 from `pings`), so round `k + 1` is decided by the
 same inputs as round 1; (b) with `invalidate_on_missed: true`, answer nothing,
@@ -2189,13 +2195,13 @@ cancelled; and assert it is *not* cancelled at `write_completion +
 pong_deadline
 
 - 1ns`.`always` because the two directions are the dual outcomes of one
-  predicate, `expired` at `connection.rs:755-760`, and both must hold at
+  predicate, `expired` at `connection.rs:773-778`, and both must hold at
   every evaluation of the loop.
 Fault/timing angle: the bound is stated in the units the code bounds, so this
 is a finite check rather than an unbounded "eventually". The wake is the
 minimum of the next tick and the earliest`probe.sent + pong_deadline`
-(`connection.rs:741-749`); expiry is`>= pong_deadline` from `probe.sent`
-(`:755-760`); the tick re-arms at`now + ping_interval`(`:779`).
+(`connection.rs:759-767`); expiry is`>= pong_deadline` from `probe.sent`
+(`:773-778`); the tick re-arms at`now + ping_interval`(`:797`).
 `config.rs:370-382` rejects a zero value for either, so both bounds are
 strictly positive in any accepted configuration. The subtle part is which
 instant `probe.sent` holds: the insert at `:783-792` records the enqueue
@@ -2206,7 +2212,7 @@ queueing delay neither expires a probe nor arms one. Both halves need paused
 time; wall-clock sleeps cannot distinguish the boundary from scheduler noise.
 Required faults and enabling state: a configured`LivenessPolicy`, which no
 shipped configuration supplies. For (a) a cooperative peer, which the in-crate
-duplex harness at`connection.rs:1480` (source-catalog line, not present at HEAD; the duplex harness lives in the crate's test module) onward already provides. For (b) a peer
+duplex harness at line 1480 of `connection.rs` (source-catalog line, not present at HEAD; the duplex harness lives in the crate's test module) onward already provides. For (b) a peer
 that reads but never sends a Pong, plus `invalidate_on_missed: true`. Paused
 tokio time for both. No adversary and no concurrency campaign.
 Confidence: high - [evidence](evidence/a-timely-pong-sustains-the-generation-within-a-bounded-round.md).
@@ -2232,7 +2238,7 @@ Open questions:
 
 Type: safety
 Reachability: explicit-config-only - the liveness loop is spawned only when a
-policy is configured (`crates/host-runtime/src/connection.rs:264-270`, re-verified),
+policy is configured (`crates/host-runtime/src/connection.rs:268-274`, re-verified),
 `HostConfig::default` leaves `liveness: None` (`config.rs:236`, re-verified), and no
 in-tree caller of `run`, in `crates/host-runtime/examples/` or the bench, sets
 `liveness`; the daemon that will build the production config is scheduled for U4
@@ -2249,7 +2255,7 @@ fires when all of these independent, legal preconditions hold at one instant: a
 queue holds `writer_queue_frames` admitted frames; and a Ping tick is due. A
 second constant marker `pong_parked_pending_write_completion` fires when a
 matching Pong is observed while `probe.written_at.is_none()`, which is the park
-branch at `connection.rs:464`. The markers use situation coverage rather than line coverage because a
+branch at `connection.rs:472`. The markers use situation coverage rather than line coverage because a
 campaign can execute those lines while never producing the operational state:
 line coverage of `:464` proves the branch compiled and ran, whereas the
 property needs a full queue coinciding with a due tick, which is situation
@@ -2264,10 +2270,10 @@ lane. `frame_channel.rs:590-597` (re-verified) holds a single
 There is no reserved control slot, unlike the client, which reserves one
 (`client.rs:954`). Two distinct consequences follow, and only the first is
 handled. First, a Ping queued behind application frames is deadline-anchored at
-completion (`connection.rs:816-817` (re-verified)) and its Pong is parked rather than judged
-(`:528-535`), so queueing delay is not charged to the peer. That is correct and
+completion (`connection.rs:834-835` (re-verified)) and its Pong is parked rather than judged
+(`:536-543`), so queueing delay is not charged to the peer. That is correct and
 deliberate. Second, and unhandled: the Ping's *admission* is bounded.
-`generation.writer.send(...)` at `connection.rs:823-835` (re-verified) reaches `FrameSender::send`
+`generation.writer.send(...)` at `connection.rs:841-853` (re-verified) reaches `FrameSender::send`
 (`frame_channel.rs:609-614` (re-verified)), which passes `admission_deadline()`, that is
 `now + admission_timeout` (`:613-614`), and the ring transport supplies
 `shared.timing.frame_deadline` as that timeout when it constructs the sender
@@ -2677,13 +2683,13 @@ wording, "recovery is owned by nothing", is withdrawn: it was refuted by an
 independent evaluation and the refutation holds. Two recovery duties that the
 broad claim swept up do have owners, and both were re-read at `HEAD` for this
 correction. **Peer-death teardown** is owned by the sentinel task at
-`connection.rs:195-207`: `observe_peer` returns, a non-`Goodbye` close calls
-`record_peer_death()` (`:200-202`), and the generation's token and read-cancel
+`connection.rs:199-211`: `observe_peer` returns, a non-`Goodbye` close calls
+`record_peer_death()` (`:204-206`), and the generation's token and read-cancel
 are both cancelled (`:203-204`). **Capacity reclamation** is owned by the
 endpoint thread at `ring_transport.rs:264-277`: `admission.release()` (`:276`)
 and `done_tx.send(())` (`:277`) sit outside the `catch_unwind` at `:264-275`, so
 they run on every exit including a swallowed panic, and `record_reclamation()`
-follows at `connection.rs:209`. The charge comes back unconditionally, which is
+follows at `connection.rs:213`. The charge comes back unconditionally, which is
 also this catalog's own guarantee in
 [ring-a-admission-charge-releases-on-every-endpoint-thread-exit](#ring-a-admission-charge-releases-on-every-endpoint-thread-exit);
 the broad claim contradicted it.
@@ -2720,7 +2726,7 @@ settled before the charge records can be made consistent with each other.
 
 **A host that cannot create shared-memory objects refuses every connection while
 reporting healthy.** Ring unavailability fails closed, which is the important
-half and it holds: `connection.rs:149-164` is a straight-line
+half and it holds: `connection.rs:153-168` is a straight-line
 `let Ok(Ok(Ok(PreparedRing { .. }))) = timeout_at(..) else { return; }`, and the
 `activate_server` call is at `:170`, after it. So a failed `prepare` refuses the
 connection before activation and no application frame can flow. The reportability
@@ -2744,7 +2750,7 @@ in this surface discard the `ReleaseIdentity` that
 `ring_transport.rs:615`, `:628`, and `:696`; the first two are
 `reservation.commit(body_len).map_err(|_| ())?`, verified by printing them. The
 three inline tests (`:935`, `:985`, `:1022`) and the three integration helpers
-(`tests/support/raw_client.rs:698`, `:743`, `:799`) discard it too. This was
+(`tests/support/raw_client.rs:699`, `:744`, `:801`) discard it too. This was
 verified independently by two passes, lens A by enumerating every `.commit(`
 call in the tree and this synthesis by re-printing the six sites in
 `ring_transport.rs`. The consequence is a verdict that carries over rather than
@@ -2780,7 +2786,7 @@ constructed unconditionally during host startup at `runtime.rs:876`, and this
 synthesis printed the surrounding lines to confirm it: `process_limits` failure
 becomes a hard `HostError::InitFailed` (`:872-875`) and the transport is stored
 non-optionally as `HostShared.ring` (`:104`). Every authenticated connection
-calls `ring.prepare(...)` at `connection.rs:148`. There is no `Option`, no
+calls `ring.prepare(...)` at `connection.rs:152`. There is no `Option`, no
 `if config`, and no alternative branch, which matches
 `docs/shm-transport.md:7`: "There is no runtime transport selector,
 alternate shared-memory backend, compatibility reader, or degraded data path."
@@ -2947,7 +2953,7 @@ any fault.
 Type: safety
 Reachability: default-production - the thread is spawned by `prepare`
 (`ring_transport.rs:238-240`), which every authenticated connection calls at
-`connection.rs:148`; `RingTransport` is constructed unconditionally at
+`connection.rs:152`; `RingTransport` is constructed unconditionally at
 `runtime.rs:876` and stored non-optionally as `HostShared.ring` (`:104`), so
 there is no `Option`, no `cfg`, and no config branch on this path.
 Status: active
@@ -3000,8 +3006,8 @@ Open questions:
 Type: safety
 Reachability: default-production - the two producer `commit` call sites are on
 the host's publication path, which every activated connection runs:
-`ring_transport.rs:1316` is inside `commit_before` (`:1308`), shared by
-`Publisher::try_publish`'s helpers `publish_direct` (`:1280`) and
+`ring_transport.rs:1290` is inside `commit_before` (`:1832`), shared by
+`Publisher::try_publish`'s helpers `publish_direct` (`:1255`) and
 `publish_owned` (`:1294`), reached from `Publisher::pump` (`:1159`), which
 `run_endpoint` calls at `:696` and `:884` and `receive_one` calls at `:972`,
 `:1003`, and `:1017`; and `:1601` is inside `RingClientEndpoint::publish`
@@ -3048,7 +3054,7 @@ Confidence: high - [evidence](evidence/ring-a-no-producer-retains-a-committed-re
 Verified by enumerating every `.commit(` call in the tree: the three non-test
 producers are `ring_transport.rs:615`, `:628`, `:696`, all of which apply
 `map_err(..)?` and discard the `Ok` value; the inline tests `:935`, `:985`,
-`:1022` and `tests/support/raw_client.rs:698`, `:743`, `:799` also discard it;
+`:1022` and `tests/support/raw_client.rs:699`, `:744`, `:801` also discard it;
 `contract_tests.rs:567` and `:600` call the unrelated
 `frame_channel::ProducerReservation::commit`, which returns `ProducedBody`. Also
 re-verified for this disposition: `commit` is
@@ -3083,7 +3089,7 @@ no host path raises a quarantine, so a condemned ring returns its charge on
 exactly the same line as a clean one and the documented quarantined figure is
 structurally zero. Note what the second does **not** say. The charge itself has a
 clear owner and it does come back; peer-death teardown has an owner too
-(`connection.rs:195-207`). What is missing is the accounting distinction between
+(`connection.rs:199-211`). What is missing is the accounting distinction between
 a clean recycle and a condemned one, and whether that distinction should exist is
 a policy question this catalog does not settle. They share one mechanism, the
 `Admission` guard moved into the thread closure at `:240`.
@@ -3093,7 +3099,7 @@ a policy question this catalog does not settle. They share one mechanism, the
 Type: safety
 Reachability: default-production - `admit` (`ring_transport.rs:223`) runs on
 every `prepare`, and `prepare` runs on every authenticated connection
-(`connection.rs:148`). All five exit paths this record enumerates are on that
+(`connection.rs:152`). All five exit paths this record enumerates are on that
 same unconditional path; none is behind a `cfg` or a config gate.
 Status: active
 Exercised: partial - `docs/shm-transport.md:79` states the obligation
@@ -3154,7 +3160,7 @@ Type: safety
 Reachability: default-production for the release path this record contrasts
 against, and **compiled-with-no-production-caller** for the subject itself.
 `admission.release()` (`ring_transport.rs:276`) runs on every endpoint exit of
-every authenticated connection (`connection.rs:148`), with no gate.
+every authenticated connection (`connection.rs:152`), with no gate.
 `Admission::quarantine` (`profile.rs:568`) is compiled into every host build
 because `shm-transport` is a non-optional dependency, and it has **no caller
 anywhere in `crates/host-runtime/src`**, in production or in test. That is stated
@@ -3234,11 +3240,11 @@ on the erasure of a cause that existed at the failure site.
 
 Type: safety
 Reachability: default-production - `Publisher::try_publish`
-(`ring_transport.rs:1327`) is reached from `Publisher::pump` (`:1265`), which
+(`ring_transport.rs:1301`) is reached from `Publisher::pump` (`:1649`), which
 `run_endpoint` calls at `:696` and `:884` and `receive_one` calls at `:972`,
 `:1003`, and `:1017`, all on the endpoint thread every authenticated connection
-runs (`connection.rs:142-143`). `ShmReceiver::recv`'s `CleanEof` mapping
-(`:631`) and its consumer (`connection.rs:364-366`) are on the same ungated
+runs (`connection.rs:146-147`). `ShmReceiver::recv`'s `CleanEof` mapping
+(`:643`) and its consumer (`connection.rs:368-370`) are on the same ungated
 path.
 Status: active
 Exercised: not yet - needs an outbound publication that fails while the
@@ -3247,7 +3253,7 @@ disposition rather than on liveness.
 Guarantee: An outbound publication failure is reported to the connection engine
 with a close cause distinct from a clean peer EOF, so a host-side transport
 fault is never attributed to the peer.
-Check: `always` - whenever `Publisher::pump` (`ring_transport.rs:1265`) returns `Err`, the cause delivered on the inbound channel is not `ReadClose::CleanEof`, and the connection's final disposition or operator-visible classification distinguishes the host-side transport fault from a peer close. The first clause holds at HEAD: every caller maps the `Err` to `ReadClose::Corrupt("shared-memory publish failed")` (`:696-704`, `:884-892`, `:973`, `:1004`, `:1018`, `:1022`, and the deadline arm at `:867-877`). The second clause is a predicted violation at HEAD: `read_loop` folds `Err(ReadClose::Corrupt(_))` into the same `ReadExit::Peer` arm as `CleanEof` (`crates/host-runtime/src/connection.rs:364-366`, re-verified), so the intermediate enum distinguishes the cause and the disposition does not. `always` fits because the close disposition is a total function of the cause (Part 2a, `close-disposition-is-a-total-function-of-the-read-exit-cause`) and a misclassified cause silently selects the wrong teardown every time it occurs.
+Check: `always` - whenever `Publisher::pump` (`ring_transport.rs:1649`) returns `Err`, the cause delivered on the inbound channel is not `ReadClose::CleanEof`, and the connection's final disposition or operator-visible classification distinguishes the host-side transport fault from a peer close. The first clause holds at HEAD: every caller maps the `Err` to `ReadClose::Corrupt("shared-memory publish failed")` (`:696-704`, `:884-892`, `:973`, `:1004`, `:1018`, `:1022`, and the deadline arm at `:867-877`). The second clause is a predicted violation at HEAD: `read_loop` folds `Err(ReadClose::Corrupt(_))` into the same `ReadExit::Peer` arm as `CleanEof` (`crates/host-runtime/src/connection.rs:368-370`, re-verified), so the intermediate enum distinguishes the cause and the disposition does not. `always` fits because the close disposition is a total function of the cause (Part 2a, `close-disposition-is-a-total-function-of-the-read-exit-cause`) and a misclassified cause silently selects the wrong teardown every time it occurs.
 Fault/timing angle: no interleaving is needed; the misreport is the
 straight-line behaviour. Superseded in part: the outbound failure path once
 returned from `run_endpoint` without sending on `inbound`, so the dropped sender
@@ -3258,9 +3264,9 @@ slot before cancelling `queue.retired` and `root` (`:696-704`, `:884-892`), and
 `receive_one` returns the same cause from inside the ingress wait (`:973`,
 `:1004`, `:1018`, `:1022`). The `CleanEof` mapping at `:631` is therefore not
 reached by a publish failure, and the two loops classify the fault
-identically. What survives is the disposition: `connection.rs:364-366` maps
+identically. What survives is the disposition: `connection.rs:368-370` maps
 `Corrupt` to `ReadExit::Peer`, a silent retirement with no terminals and no
-Goodbye (`connection.rs:309-315`).
+Goodbye (`connection.rs:313-319`).
 Required faults and enabling state: an outbound publish failure. Four
 mechanisms reach it: a pending frame that outlives `frame_deadline` while
 `Ring::try_reserve_in` (`ring.rs:940`) keeps returning `Exhausted` under a
@@ -3274,13 +3280,13 @@ the host-to-peer ring until the head frame's publication deadline passes.
 Confidence: high - [evidence](evidence/ring-a-publish-failure-is-reported-as-a-clean-peer-close.md). Verified by inspection: `Publisher::try_publish` returns `Result<bool, ()>` (`:1221`) and `pump` returns `Result<(), ()>` (`:1159`), so
 every distinct cause is erased to a unit before `run_endpoint` sees it; `fail`
 (`:897-908`) sends `Corrupt` before cancelling; `:631` is the only `CleanEof`
-producer in the crate; `connection.rs:364` is the only `CleanEof` consumer.
-Existing check: none. `connection.rs:364-366` is the consuming match, not a
+producer in the crate; `connection.rs:368` is the only `CleanEof` consumer.
+Existing check: none. `connection.rs:368-370` is the consuming match, not a
 check.
 Impact: two consequences. Operationally, a host-side ring fault is indexed as a
 peer disconnect, so the diagnostics counters and any operator narrative blame
 the client. Protocol-wise, `ReadExit::Peer` retires silently and discards the
-queued frames (`connection.rs:315-318`), which is the correct handling for a
+queued frames (`connection.rs:319-322`), which is the correct handling for a
 peer-caused close but means a host-caused close also produces no terminal, so
 every pending correlation becomes `outcome_unknown` with no recorded reason.
 Open questions:
@@ -3330,7 +3336,7 @@ on `inbound` (`:501-507`) before `done_tx.send(())` (`:526`). In the
 superseded shape neither `queue.retired` nor `root` was cancelled,
 so `FrameSender::send_ticket_before` kept admitting frames until its own
 admission timeout fires (`frame_channel.rs:742-750` (source-catalog line, not present at HEAD)), and the `io` future
-completes successfully, which `connection.rs:347` reads as a clean join. A
+completes successfully, which `connection.rs:351` reads as a clean join. A
 second, narrower window: a panic inside `on_publish()` (`frame_channel.rs:653-655`)
 leaves the ticket state at `PUBLISHED` with the frame never written, so a
 later `FrameSendTicket::cancel` returns `PossibleSend` for a frame that was
@@ -3357,7 +3363,7 @@ Open questions:
   `ReadClose::Corrupt("shared-memory endpoint panicked")` (`:501-507`), so the
   connection observes a cause other than a clean completion. The record's
   first clause holds at HEAD; what remains is `read_loop` folding that
-  `Corrupt` into `ReadExit::Peer` (`connection.rs:364-366`), and the
+  `Corrupt` into `ReadExit::Peer` (`connection.rs:368-370`), and the
   `Impact:`, `Confidence:`, and `Exercised:` fields need re-derivation against
   the HEAD boundary.
 
@@ -3366,9 +3372,9 @@ Open questions:
 Type: safety
 Reachability: default-production - all five `Err(RingUnavailable)` returns are
 inside `prepare` (`ring_transport.rs:217-303`), which every authenticated
-connection calls at `connection.rs:148`, and the refusal is consumed by the
-straight-line `let ... else` at `connection.rs:149-164`. `diagnostics()`
-(`:142-196`) is reached from the daemon's own status surface with no gate.
+connection calls at `connection.rs:152`, and the refusal is consumed by the
+straight-line `let ... else` at `connection.rs:153-168`. `diagnostics()`
+(`:146-200`) is reached from the daemon's own status surface with no gate.
 Status: active
 Exercised: partial - the exhaustion sub-case is covered by
 `docs/shm-transport.md:79`'s stated gate and is counted at
@@ -3384,10 +3390,10 @@ second is the reportability half and is where the property is expected to fail.
 refactor, `docs/shm-transport.md:7` makes ring failure terminal for the
 connection, so every occurrence must be attributable or the operator has no
 signal at all.
-Fault/timing angle: none for the fail-closed half; `connection.rs:149-164` is a
+Fault/timing angle: none for the fail-closed half; `connection.rs:153-168` is a
 straight-line `let ... else { return; }` placed before the
-`activate_server` call at `connection.rs:170`. The reportability half has a
-timing wrinkle: `connection.rs:158-164` wraps `prepare` in `timeout_at`, and
+`activate_server` call at `connection.rs:174`. The reportability half has a
+timing wrinkle: `connection.rs:162-168` wraps `prepare` in `timeout_at`, and
 `spawn_blocking` work cannot be cancelled, so on timeout the blocking task
 continues, `prepare` succeeds, and the resulting `PreparedRing` is dropped
 inside the blocking task. Dropping a `CancellationToken` does not cancel it, so
@@ -3403,7 +3409,7 @@ handshake. The timeout path needs `prepare` to exceed
 `transport_setup_deadline`.
 Confidence: high - [evidence](evidence/ring-a-ring-unavailability-fails-closed-without-a-classified-reason.md). Verified by inspection: `RingUnavailable` (`:103-112`) is a unit struct with a
 fixed `Display` string and no cause field; only `:224` increments a counter;
-`connection.rs:149-164`'s `else` branch is a bare `return` that emits no
+`connection.rs:153-168`'s `else` branch is a bare `return` that emits no
 `ServerMessage`, so the peer observes a closed setup socket and
 `activate_client` (`client.rs:367`) reports the generic
 `ClientError::new("setup_failed", ...)` at `client.rs:368`.
@@ -3440,7 +3446,7 @@ trace.
 ### ring-a-reclamation-count-does-not-witness-charge-release
 
 Type: safety
-Reachability: default-production - `record_reclamation` (`connection.rs:209`)
+Reachability: default-production - `record_reclamation` (`connection.rs:213`)
 runs at the end of every `run_connection`, and the early return that skips the
 `io_task` await (`:273-276`) is on the ordinary drain path, reached whenever
 `shared.draining` is set or `shared.shutdown` is cancelled. Both are shipped
@@ -3460,23 +3466,23 @@ release gate, so an operator reading the count as a witness of release draws a
 false conclusion.
 Fault/timing angle: the ordering holds on the normal path and breaks on one
 early return. Normally `serve_generation` awaits `io_task` at
-`connection.rs:347`; `io` is `done_rx.await` (`ring_transport.rs:286-288`) and
+`connection.rs:351`; `io` is `done_rx.await` (`ring_transport.rs:286-288`) and
 `done_tx.send(())` runs at `:277`, after `admission.release()` at `:276`. So
-`record_reclamation` at `connection.rs:209` follows the release. But
-`connection.rs:273-276` returns from `serve_generation` without awaiting
-`io_task`, and `io_task` is an `AbortOnDropHandle` (`connection.rs:190`), so the
-awaiting task is aborted. Control returns to `connection.rs:209`, which
+`record_reclamation` at `connection.rs:213` follows the release. But
+`connection.rs:277-280` returns from `serve_generation` without awaiting
+`io_task`, and `io_task` is an `AbortOnDropHandle` (`connection.rs:194`), so the
+awaiting task is aborted. Control returns to `connection.rs:213`, which
 increments the counter while the endpoint thread may still be running. The
 window is bounded only by how long `run_endpoint` takes to observe
-`writer.discard()` (`connection.rs:353` via
+`writer.discard()` (`crates/host-runtime/src/connection.rs:357` via
 `discard_unregistered_generation`), which the `received == true` branch can
 defer indefinitely.
 Required faults and enabling state: a connection that reaches
 `serve_generation` and finds `shared.draining` already set or
 `shared.shutdown` already cancelled - that is, a connection accepted and
 authenticated during the shutdown sequence.
-Confidence: high - [evidence](evidence/ring-a-reclamation-count-does-not-witness-charge-release.md). Verified by inspection: `connection.rs:208-209` places `record_reclamation`
-after the `serve_generation` await, and an inner `return` at `:275` still
+Confidence: high - [evidence](evidence/ring-a-reclamation-count-does-not-witness-charge-release.md). Verified by inspection: `connection.rs:212-213` places `record_reclamation`
+after the `serve_generation` await, and an inner `return` at `crates/host-runtime/src/connection.rs:279-279` still
 returns there; `AbortOnDropHandle` aborts on drop; `ring_transport.rs:276-277`
 orders release before the done signal.
 Existing check: `ring_transport.rs:883` asserts
@@ -3685,14 +3691,14 @@ retiring and cannot accumulate across its life. What is lost is the signal that
 the ring was quarantined rather than merely overloaded, and that matters because
 `ReadClose::Overloaded`'s own doc comment (`frame_channel.rs:40-43`) asserts
 "the peer and the transport are healthy" - false on a quarantined ring. Today
-`connection.rs:401-404` collapses `Corrupt` and `Overloaded` into the same
+`connection.rs:405-408` collapses `Corrupt` and `Overloaded` into the same
 `ReadExit::Peer`, so the gap is latent and becomes live only if that taxonomy is
 split.
 Open questions:
 
 - Should the `Overloaded` and `Cancelled` paths release explicitly and upgrade a
   release failure to `Corrupt`? Investigation found this buys nothing until
-  `connection.rs:401-404` stops collapsing the two causes into one `ReadExit`,
+  `connection.rs:405-408` stops collapsing the two causes into one `ReadExit`,
   so the two changes travel together or not at all.
 - A peer can condemn the shared ring unilaterally through the public
   `Ring::enter_quarantine` (`ring.rs:1373`) while the host holds a lease. Is that
@@ -3701,11 +3707,11 @@ Open questions:
   threat model may not want. (needs human input)
 - Mechanism changed on the success path: `receive_one` does not release the
   lease before delivery. The `PayloadLease` travels inside `InboundFrame::new`
-  (`ring_transport.rs:1076-1078`) and is released inside
+  (`ring_transport.rs:1057-1059`) and is released inside
   `InboundFrame::into_private`, which propagates a failed release as
   `PrivateCopyError::Transport` (`frame_channel.rs:118`); both callers end the
   generation on it, and `into_private_reports_a_failed_return_wake_as_a_transport_error`
-  (`ring_transport.rs:3240`) exercises the failing return. The oversize
+  (`ring_transport.rs:3214`) exercises the failing return. The oversize
   channel-0 rejection still reports its own release error
   (`ring_transport.rs:986-988`). The failure paths that drop the lease still
   discard the `Result`.
@@ -3720,7 +3726,7 @@ the generation root created in `prepare` (`:227-228`) for every connection.
 `frame_deadline` (`config.rs:165`, 30 seconds) ships with a default.
 Status: active
 Exercised: partial - `budget_wait_observes_read_cancellation`
-(`ring_transport.rs:1008-1043`) covers cancellation observed *inside* the
+(`ring_transport.rs:4370-4429`) covers cancellation observed *inside* the
 ingress-charge wait, which is the one path that does not need an empty
 observation, and the post-#131 test
 `finish_wakes_after_read_cancellation_with_unread_peer_data` (`:809-846`)
@@ -3800,7 +3806,7 @@ file's failure scenario.
 Required faults and enabling state: an attached peer publishing continuously,
 enough ingress budget that each `charge` future (`:520-521`) resolves
 immediately, and a cancellation of `root` or `read_cancel` from the host side
-while that traffic continues. `connection.rs:183-189`'s peer-death handler is
+while that traffic continues. `connection.rs:187-193`'s peer-death handler is
 one natural trigger, since it cancels `peer_gen.token` - the ring's `root` -
 while frames may still be queued in the ring. Closing the window additionally
 needs the peer to stop publishing, which is a fixture choice, and the
@@ -3818,7 +3824,7 @@ are undeadlined. What I did not verify is the exact behaviour of `read_loop` und
 cancellation, so I cannot state whether the host reliably stops draining and
 closes the inbound channel promptly; that is why this is medium and not high,
 and it is the first open question below.
-Existing check: `ring_transport.rs:1008-1043`
+Existing check: `ring_transport.rs:4370-4429`
 `budget_wait_observes_read_cancellation` covers the charge-wait path, and
 `:809-846` `finish_wakes_after_read_cancellation_with_unread_peer_data` covers
 the empty-ring report plus the post-cancellation finishing wake. `host-runtime`
@@ -3850,7 +3856,7 @@ Reachability: default-production - the charge wait
 (`ring_transport.rs:519-542`) is entered whenever `ingress.charge(header.len)`
 (`:520`) cannot resolve immediately against the process-wide `ByteBudget` built
 at `runtime.rs:761-767` and cloned into every connection at
-`connection.rs:113`. The budget is derived from `max_resident_bytes` with
+`connection.rs:117`. The budget is derived from `max_resident_bytes` with
 shipped defaults, so no opt-in is needed to reach the wait; sustained ingress
 pressure is sufficient.
 Status: active
@@ -3879,8 +3885,8 @@ Fault/timing angle: this is the state where the ingress budget and the outbound
 deadline interact. The ingress budget is process-wide, a single `ByteBudget`
 built at `runtime.rs:761-767` from `config.limits.max_resident_bytes` minus the
 egress, scratch, catalog, and retained reservations, and cloned into every
-connection at `connection.rs:113`, so pressure originating elsewhere in the
-host stalls this receive. The `select!` at `:522-542` is biased: `read_cancel`
+connection at `connection.rs:117`, so pressure originating elsewhere in the
+host stalls this receive. The `select!` at `:530-550` is biased: `read_cancel`
 first (`:525`, exiting `Cancelled`), then the `charge` future, then the
 absolute deadline (`:527-532`, `sleep_until` on the `Instant` taken at `:519`,
 exiting `Overloaded` at `:531`), then queued outbound frames through
@@ -3948,11 +3954,11 @@ stale `reason` string reads as coverage, which is how it survives review.
 
 Type: reachability
 Reachability: default-production - the consumer side runs on every connection, but the subject is compiled with no production producer. Stated rather than
-defaulted: `connection.rs:391` and
-`:397` are on the ungated read-exit match every connection runs. The subject,
+defaulted: `connection.rs:395` and
+`:401` are on the ungated read-exit match every connection runs. The subject,
 `ReadClose::RejectedDrainFailed` (`frame_channel.rs:47`), has no producer
 anywhere in the tree, in production or in test, so `ReadExit::PeerKeepQueue`
-(`connection.rs:355-358`) and the `serve_generation` arm at `:281-285` are compiled
+(`connection.rs:359-362`) and the `serve_generation` arm at `:285-289` are compiled
 and unreachable. `#[allow(dead_code)]` on the enum (`frame_channel.rs:32`) is
 what keeps that compiling silently.
 Status: active
@@ -3967,8 +3973,8 @@ Check: `reachable` - for every `ReadClose` variant the engine handles
 `Io`, `RejectedDrainFailed`), the engine arm that consumes it is executed at least
 once per campaign, asserted per variant; the two arms the producer census found
 unproduced are the `Err(ReadClose::RejectedDrainFailed)` arm at
-`connection.rs:355-358`, which is the only producer of `ReadExit::PeerKeepQueue`,
-and the `Err(ReadClose::Io(_))` arm at `:364`; `connection.rs:397` is the
+`connection.rs:359-362`, which is the only producer of `ReadExit::PeerKeepQueue`,
+and the `Err(ReadClose::Io(_))` arm at `:368`; `connection.rs:401` is the
 ordinary oversize-rejection task and must not be used as the marker, since an
 ordinary rejection would satisfy it while the close variant stays dead. `reachable` fits because the claim is
 location coverage over each branch, and the finding is that no input can reach
@@ -3980,12 +3986,12 @@ oversize channel-0 rejection whose realignment failed. On the ring there is no
 realignment: a frame is one descriptor, and `receive_one:475-477` releases the
 lease and returns `Ok(true)` with no drain step.
 Confidence: high - [evidence](evidence/ring-a-rejected-drain-failure-close-has-no-producer.md). Verified by grepping both variants: `ReadClose::RejectedDrainFailed` appears at
-`frame_channel.rs:47` (declaration) and `connection.rs:391` (consumer) and
+`frame_channel.rs:47` (declaration) and `connection.rs:395` (consumer) and
 nowhere else; `ReadClose::Io` appears at `frame_channel.rs:45` and
-`connection.rs:364` and nowhere else. `ReadExit::PeerKeepQueue` is produced only
-at `connection.rs:355-358`, so the `serve_generation` arm at
-`connection.rs:281-285` plus the `reject_written` bookkeeping at
-`connection.rs:349`, `:357`, and `:393` are dead. `#[allow(dead_code)]` on the `ReadClose` enum
+`connection.rs:368` and nowhere else. `ReadExit::PeerKeepQueue` is produced only
+at `connection.rs:359-362`, so the `serve_generation` arm at
+`connection.rs:285-289` plus the `reject_written` bookkeeping at
+`crates/host-runtime/src/connection.rs:353`, `:361`, and `crates/host-runtime/src/connection.rs:397` are dead. `#[allow(dead_code)]` on the `ReadClose` enum
 (`frame_channel.rs:32`) is what keeps this compiling silently.
 Existing check: none. Part 2a's
 `the-client-body-budget-refusal-drain-is-never-entered` is the closest analogue
@@ -4015,7 +4021,7 @@ Exercised: not yet - unconstructible from any host path.
 Guarantee: The zero-copy segmented inbound path that the frame-channel
 abstraction and the transport doc both describe has a production producer, so
 the copy accounting and the wrap-around lease handling are exercised.
-Check: `reachable` - when live, the code location `InboundFrame::segmented` is executed at least once per campaign. No live location corresponds to it. Superseded twice over: the owned conversion this check once named is also gone, and at HEAD the lease itself travels with the frame (`InboundFrame::new`, `ring_transport.rs:1032-1034`) until `InboundFrame::into_private` (`frame_channel.rs:107-128`) copies it with `PayloadLease::to_vec` (`crates/shm-transport/src/lease.rs:332-338`); no lease-level segmented constructor exists in either crate. `reachable` fit because this was location coverage.
+Check: `reachable` - when live, the code location `InboundFrame::segmented` is executed at least once per campaign. No live location corresponds to it. Superseded twice over: the owned conversion this check once named is also gone, and at HEAD the lease itself travels with the frame (`InboundFrame::new`, `ring_transport.rs:1342-1344`) until `InboundFrame::into_private` (`frame_channel.rs:107-128`) copies it with `PayloadLease::to_vec` (`crates/shm-transport/src/lease.rs:332-338`); no lease-level segmented constructor exists in either crate. `reachable` fit because this was location coverage.
 Fault/timing angle: none. Static producer enumeration. The interesting
 consequence is that a body wrapping the arena end is copied twice on the peer
 side of the in-process client (`client.rs:1878` charges then
@@ -4031,8 +4037,8 @@ tree, including tests. `ReceiveBody::Segmented` (`frame_channel.rs:448`) was
 therefore unconstructible, and the borrowing adapter and the connection
 engine's contiguous-or-copy decoder that consumed it are absent from HEAD: the
 only `InboundFrame` constructor call on the host path is `InboundFrame::new`
-at `ring_transport.rs:1032-1034`, which carries the `PayloadLease` itself, and
-a channel-0 body is copied by `decode_control_frame` (`connection.rs:532-543`)
+at `ring_transport.rs:1342-1344`, which carries the `PayloadLease` itself, and
+a channel-0 body is copied by `decode_control_frame` (`connection.rs:540-551`)
 through `InboundFrame::into_private` (`frame_channel.rs:107-128`).
 Existing check: `frame_channel/contract_tests.rs:137` and `:405` call
 `into_private` on frames received through a real ring and assert the copied
@@ -4101,7 +4107,7 @@ none of those checks targets these records.
   `:1302-1303`, and `:1316`); the outer `catch_unwind` (`:488-500`) counts a
   panic in `endpoint_panics` and reports it as
   `ReadClose::Corrupt("shared-memory endpoint panicked")` (`:501-507`), which
-  `read_loop` folds into `ReadExit::Peer` (`connection.rs:364-366`);
+  `read_loop` folds into `ReadExit::Peer` (`connection.rs:368-370`);
   `RingUnavailable` is a unit struct with no cause field
   (`:103-112`); and `diagnostics()` has two arms and no counter can move `state`
   off `"healthy"` (`:165-179`), so the client classifier that owns the five-class
@@ -4243,9 +4249,9 @@ otherwise](#what-this-part-is-about): the profile literal containing "test", the
 wrong `RingClientEndpoint` doc comment, and `#[doc(hidden)]` on the module. Its
 anchors were re-printed here: `RingTransport` is constructed unconditionally at
 `runtime.rs:876` and stored non-optionally as `HostShared.ring` (`:104`), and
-every authenticated connection calls `ring.prepare(...)` at `connection.rs:148`.
-`wire.rs` contains exactly two `#[cfg]` attributes, `:541` and `:646`, and
-neither is on the decode path; `:541` gates the test-only `encode_frame`, which
+every authenticated connection calls `ring.prepare(...)` at `connection.rs:152`.
+`wire.rs` contains exactly two `#[cfg]` attributes, `wire.rs:617` and `wire.rs:672`, and
+neither is on the decode path; `:617` gates the test-only `encode_frame`, which
 matters to the fourth record and is recorded there.
 
 **Citations repaired at carry time, per METHOD rule 1.** Six, across three of
@@ -4276,7 +4282,7 @@ production call sites, all on ungated paths: `ring_transport.rs:503` in
 and `client.rs:1978` in `decode_outbound`. The first is under the chain this
 catalog established against three misleading signals: `RingTransport` built
 unconditionally at `runtime.rs:876`, stored non-optionally at `:104`,
-`ring.prepare` called by every authenticated connection at `connection.rs:148`.
+`ring.prepare` called by every authenticated connection at `connection.rs:152`.
 A fourth call site, `ring_transport.rs:593`, is inside the test-only
 `PublishHook` branch at `:592` and is not counted. Neither `#[cfg]` in the file
 (`:541`, `:646`) is on this path.
@@ -4349,7 +4355,7 @@ encoders: `encode_owned_frame`, whose `EnvelopeHeader { .. }.encode()` chain is 
 and `encode_split_frame`, whose chain is `:622-631` and which also delegates
 small bodies to `encode_owned_frame` at `:615`. Those
 encoders are called from `dispatch.rs:292`, `:329`, `:723`, `:802`, `:1458`,
-`connection.rs:779`, `:866`, and `client.rs:1329`, `:2092`, none `cfg`-gated.
+`connection.rs:797`, `:884`, and `client.rs:1329`, `:2092`, none `cfg`-gated.
 Status: active
 Exercised: partial - `wire.rs:703-719` pins all seven field offsets with
 distinctive byte values, and `wire.rs:680-690` round-trips one header. Missing:
@@ -4465,8 +4471,8 @@ Open questions: None.
 Type: safety
 Reachability: default-production - the two production encoders are
 `encode_owned_frame` (`wire.rs:571`) and `encode_split_frame` (`:608`), called
-from `dispatch.rs:292`, `:329`, `:723`, `:802`, `:1458`, `connection.rs:779`,
-`:866`, and `client.rs:1329`, `:2092`, none of them `cfg`-gated and all on the
+from `dispatch.rs:292`, `:329`, `:723`, `:802`, `:1458`, `connection.rs:797`,
+`:884`, and `client.rs:1329`, `:2092`, none of them `cfg`-gated and all on the
 terminal-emission path this catalog's siblings in 2e describe. The illegal
 argument region is reachable from outside the crate: `pub mod wire` (`lib.rs:36`;
 post-#131 it carries `#[doc(hidden)]` at `:35`, which hides it from rustdoc but
@@ -4666,14 +4672,14 @@ admission, capacity, or privilege". So there is **no second factor to bypass**, 
 nothing below should be read as reporting one. What follows is the mechanism, which
 is worth pinning against regression precisely because it is intended. The only gate
 on the accept path is the `if auth.is_err() { return; }` at
-`connection.rs:130-133`, immediately after `authenticate_server`. Everything past
-it is unconditional from the peer's point of view. `connection.rs:146-164` builds
+`connection.rs:134-137`, immediately after `authenticate_server`. Everything past
+it is unconditional from the peer's point of view. `connection.rs:150-168` builds
 the ring, and `activate_server`'s first peer-facing statement is the `send_grant`
 call at `setup_socket.rs:249-260`, which writes the grant and both file
 descriptors in one `sendmsg` with `SCM_RIGHTS` (`:151-159`) before the first
 `read_message` at `:261`. So both descriptors leave the host before any
 setup-phase byte is read. The activation token cannot gate mapping, because the
-host mints it (`connection.rs:165`, `:212-226`), ships it *inside* the same
+host mints it (`connection.rs:169`, `:216-230`), ships it *inside* the same
 `GrantMessage` that carries the descriptors (`setup_socket.rs:254`), and only then
 checks that the peer echoed it back (`:266-276`). A peer that never echoes has
 already been paid. That peer is not hypothetical: `tests/shm_failure_modes.rs:44-58`
@@ -4686,7 +4692,7 @@ ever sending `Activate`.
 (`setup_socket.rs:275`), `InvalidIdentity` (`:278`), `InvalidMessage` (`:279`,
 `:283`), or a `Timeout` in either `read_message`, and in every one of those cases
 the host's response is to drop *its own* copies and cancel its own work
-(`connection.rs:180-185`). The peer keeps both mapping descriptors. They are
+(`connection.rs:184-189`). The peer keeps both mapping descriptors. They are
 ordinary file descriptors over ordinary memfds; the only stated containment is the
 Linux size seal. The `docs/shm-transport.md:85` macOS caveat previously
 cited here is gone: after PR #131 (merge `5d638e3e8`) that doc states a
@@ -4844,7 +4850,7 @@ that would break, because that is what decides which oracle subsumes which.
 
 ## Group S1: the one authorization gate and what possession of the key buys
 
-Three records on the single `if auth.is_err()` at `connection.rs:130-133` and on
+Three records on the single `if auth.is_err()` at `connection.rs:134-137` and on
 what the code does immediately after it. The first is the ordering invariant that
 no descriptor precedes a verified proof. The second is the documented consequence
 of a bearer-capability model, that once the proof lands the descriptors are
@@ -4854,7 +4860,7 @@ peer that received a grant from any other authenticated peer, one connection at 
 time.
 
 They are grouped because they are three readings of one straight-line sequence,
-`connection.rs:120-170` into `setup_socket.rs:249-284`, and because the second and
+`connection.rs:124-174` into `setup_socket.rs:249-284`, and because the second and
 third are the two halves of the doc's "one-use activation token" claim
 (`docs/host-wire-protocol.md:561`): the mechanism is real, and it is structural
 rather than a consumed nonce.
@@ -4871,9 +4877,9 @@ receives no bytes; none instruments the descriptor-send site itself.
 Guarantee: A `SCM_RIGHTS` message carrying ring descriptors is never written to a
 setup socket on which `authenticate_server` has not returned `Ok`.
 Check: `always` - instrument the production call path, `activate_server`'s
-`send_grant` call at `setup_socket.rs:247` as reached from `connection.rs:155-164`,
+`send_grant` call at `setup_socket.rs:247` as reached from `connection.rs:159-168`,
 and assert every invocation is preceded on that same stream by the
-`Ok(Authenticated)` that `authenticate_server` returned at `connection.rs:91-103`.
+`Ok(Authenticated)` that `authenticate_server` returned at `connection.rs:126-134`.
 The helper itself (`send_grant`, `setup_socket.rs:133`) is also called directly by
 its unit tests at `:448` and `:774` on `UnixStream::pair` sockets with no
 authentication, so a marker on every `send_grant` invocation would false-fail
@@ -4882,14 +4888,14 @@ a provenance predicate. `always` because it is a per-send ordering invariant wit
 optional path and no eventual convergence; a single violation is a full loss of
 the boundary.
 Fault/timing angle: none in the ordering itself, it is straight-line. The window
-worth attacking is `connection.rs:130-133`: it discriminates on `is_err()`, so
+worth attacking is `connection.rs:134-137`: it discriminates on `is_err()`, so
 any future refactor that makes `authenticate_server` return `Ok` on a partial
 handshake silently opens the gate.
 Required faults and enabling state: a peer that connects and then presents a
 malformed `ClientHello`, a short nonce, a wrong `ClientAuth`, or nothing at all,
 while the send site is instrumented.
-Confidence: high - [evidence](evidence/setup-a-no-descriptor-leaves-the-host-without-a-verified-client-proof.md). Verified: `authenticate_server` is called at `connection.rs:120-129` and its
-error return exits at `:130-133`; `activate_server` is reached only at `:170`;
+Confidence: high - [evidence](evidence/setup-a-no-descriptor-leaves-the-host-without-a-verified-client-proof.md). Verified: `authenticate_server` is called at `connection.rs:124-133` and its
+error return exits at `:134-137`; `activate_server` is reached only at `:174`;
 `send_grant` is `activate_server`'s first statement (`setup_socket.rs:249`).
 Existing check: `crates/host-runtime/tests/lifecycle.rs:2075-2139`
 `shutdown_requires_authentication_and_a_valid_shape` and
@@ -4937,7 +4943,7 @@ Required faults and enabling state: a peer that completes authentication, calls
 `receive_grant`, and then diverges from the protocol. `shm_failure_modes.rs:44-58`
 already builds it; the missing part is mapping the received fds and writing.
 Confidence: high - [evidence](evidence/setup-a-mapping-authority-derives-only-from-the-key-never-from-the-token.md). Verified: `activate_server` sends before it reads (`setup_socket.rs:249-261`);
-the token is minted by the host (`connection.rs:165`, `:216-226`) and travels
+the token is minted by the host (`connection.rs:169`, `:220-230`) and travels
 inside the same message as the descriptors (`setup_socket.rs:254`).
 Existing check: none for the authority claim. `setup_socket.rs:768-808`
 `client_rejects_stale_identity_without_activate_write_or_returned_descriptors`
@@ -4962,7 +4968,7 @@ Open questions:
 ### setup-a-an-activation-token-is-scoped-to-the-connection-that-minted-it
 
 Type: safety
-Reachability: default-production - every accepted socket authenticates through `authenticate_server` (called at `connection.rs:91`, re-verified) and receives its activation token from the grant path inside `run_connection` (`activate_server` at `:155-165`), with no configuration gate on either step.
+Reachability: default-production - every accepted socket authenticates through `authenticate_server` (called at `connection.rs:93`, re-verified) and receives its activation token from the grant path inside `run_connection` (`activate_server` at `:159-169`), with no configuration gate on either step.
 Status: active
 Exercised: partial - the matching and mismatching wire-identity cases are tested
 in-crate; the cross-connection token case is not.
@@ -4979,8 +4985,8 @@ Fault/timing angle: two setups overlapping inside the same
 rather than a rare one.
 Required faults and enabling state: two peers that both authenticate and then
 swap the tokens they received.
-Confidence: high - [evidence](evidence/setup-a-an-activation-token-is-scoped-to-the-connection-that-minted-it.md). Verified: the token is drawn per `run_connection` at `connection.rs:165` from a
-32-byte `getrandom` (`:216-226`), compared with `subtle::ConstantTimeEq` at
+Confidence: high - [evidence](evidence/setup-a-an-activation-token-is-scoped-to-the-connection-that-minted-it.md). Verified: the token is drawn per `run_connection` at `connection.rs:169` from a
+32-byte `getrandom` (`:220-230`), compared with `subtle::ConstantTimeEq` at
 `setup_socket.rs:267-272`, and `activate_server` reads exactly one message in the
 `Activate` position (`:261-280`) then only accepts `Commit` (`:281-284`).
 Existing check: `setup_socket.rs:725-765`
@@ -5018,7 +5024,7 @@ the three whose existing tests are direct.
 ### setup-a-a-captured-client-proof-never-authenticates-twice
 
 Type: safety
-Reachability: default-production - the proof check runs in `authenticate_server` (called at `connection.rs:91`, re-verified) for every accepted socket before any transport work; no option disables authentication.
+Reachability: default-production - the proof check runs in `authenticate_server` (called at `connection.rs:93`, re-verified) for every accepted socket before any transport work; no option disables authentication.
 Status: active
 Exercised: partial - nonce freshness is asserted; no test replays a captured
 `ClientAuth`.
@@ -5057,7 +5063,7 @@ Open questions:
 Type: safety
 Reachability: default-production - `InstanceGuard::acquire` runs on every host
 start (`runtime.rs` startup path), and the fields it mints are the only ones the
-handshake consults (`runtime.rs:913` region, `connection.rs:120-129`).
+handshake consults (`runtime.rs:913` region, `connection.rs:124-133`).
 Status: active
 Exercised: not yet - no test authenticates against incarnation N+1 using
 incarnation N's snapshot.
@@ -5246,7 +5252,7 @@ and it gained the sentinel's cancellation clause as a record of its own.
 The five substantive records follow one connection's charge from accept to death.
 `runtime.rs:1035-1040` takes an unauthenticated handshake permit before spawning
 anything, bounded at `max_handshakes` = 32 (`config.rs:128`). The swap at
-`connection.rs:137-141` acquires the *connection* permit before releasing the
+`connection.rs:141-145` acquires the *connection* permit before releasing the
 handshake permit, bounded at `max_connections` = 64 (`config.rs:129`), which is why
 the post-auth descriptor transfer and its 2-second `transport_setup_deadline`
 (`config.rs:227`) are charged to 64 rather than to 32. Then the prepared ring's own
@@ -5281,20 +5287,20 @@ Check: `always` - with `max_handshakes = 1`, hold the slot with a socket that
 never speaks, assert a second accept closes with no bytes read, then release the
 squatter and assert the slot becomes available. Enumerate every exit from
 `run_connection` before `drop(handshake_permit)` and assert each releases:
-auth error (`connection.rs:101-103`) and connection-permit exhaustion
-(`:106-108`), and the two exits that take neither return: the tracked
+auth error (`connection.rs:105-107`) and connection-permit exhaustion
+(`:110-112`), and the two exits that take neither return: the tracked
 `run_connection` future aborted by forced shutdown while awaiting
 authentication, and the future dropped by an unwinding panic; in each case assert
 the handshake slot is available again, since a permit transferred or leaked on
 those paths is invisible to the two explicit returns. `always` because the bound must hold at every instant.
-Fault/timing angle: the permit swap at `connection.rs:137-141` acquires the
+Fault/timing angle: the permit swap at `connection.rs:141-145` acquires the
 connection permit *before* releasing the handshake permit, so a peer is briefly
 charged to both classes. The consequence is that the post-auth descriptor
 transfer, bounded by `transport_setup_deadline` at 2 seconds
 (`config.rs:227`), is charged to `max_connections` and not to `max_handshakes`.
 Required faults and enabling state: a squatter that authenticates and stalls, and
 a squatter that never speaks; both already exist in the test support
-(`tests/support/raw_client.rs:878` (source-catalog line, not present at HEAD)).
+(`tests/support/raw_client.rs:887` (source-catalog line, not present at HEAD)).
 Confidence: high - [evidence](evidence/setup-a-unauthenticated-setup-work-is-bounded-and-every-slot-is-released.md). Verified: `try_acquire_owned` before spawn at `runtime.rs:887-894`, the
 `drop(stream)` on failure at `:889`, and the two pre-swap exits in
 `connection.rs`.
@@ -5317,7 +5323,7 @@ Open questions:
 
 Type: safety
 Reachability: default-production - `ring.prepare` runs on every authenticated
-connection (`connection.rs:148`) and all four post-prepare exits are on that
+connection (`connection.rs:152`) and all four post-prepare exits are on that
 ungated path; `transport_setup_deadline` ships with a 2-second default
 (`config.rs:227`).
 Status: active
@@ -5332,8 +5338,8 @@ the ring accounting reported at `ring_transport.rs:186-190` returns to its
 pre-attempt value. `always` because the accounting must balance after every
 attempt, not eventually.
 Fault/timing angle: the `prepare`-timeout exit is now explicit rather than
-implicit. `timeout_at` (`connection.rs:121-124`) cannot abort the `spawn_blocking`
-task, so on timeout `connection.rs:128-134` moves the join handle into a tracked
+implicit. `timeout_at` (`connection.rs:125-128`) cannot abort the `spawn_blocking`
+task, so on timeout `connection.rs:132-138` moves the join handle into a tracked
 async task that awaits the late result and calls `late.sender.discard()` and
 `late.root.cancel()`, the same pair the other three exits call inline
 (`:166-169`, `:180-185`). The earlier mechanism, sender-drop closing the queue so
@@ -5352,8 +5358,8 @@ normally; the test would pass having exercised the wrong path and would flake in
 both directions. Reaching it deterministically needs either injected slowness
 inside `prepare` - which is 2b's R1 and has no seam - or a barrier that holds the
 blocking task past the deadline. That is why this record stays `partial`.
-Confidence: high - [evidence](evidence/setup-a-an-abandoned-setup-strands-no-ring-charge.md). Verified by inspection: the discard-and-cancel pairs at `connection.rs:166-169`
-and `:180-185`, and the tracked late-cleanup task that performs the same pair on
+Confidence: high - [evidence](evidence/setup-a-an-abandoned-setup-strands-no-ring-charge.md). Verified by inspection: the discard-and-cancel pairs at `connection.rs:170-173`
+and `:184-189`, and the tracked late-cleanup task that performs the same pair on
 the `prepare`-timeout exit at `:128-134`. Verified for this disposition and
 previously recorded as unverified: `FrameSender` holds the queue's only
 `mpsc::Sender` (`frame_channel.rs:685-694`), `run_endpoint` returns when
@@ -5379,8 +5385,8 @@ Open questions: None.
 
 Type: liveness
 Reachability: default-production - `activate_server` is called at
-`connection.rs:170-179` on every authenticated connection and is passed
-`shared.timing.transport_setup_deadline` (`:177`), which ships at 2 seconds
+`connection.rs:174-183` on every authenticated connection and is passed
+`shared.timing.transport_setup_deadline` (`:181`), which ships at 2 seconds
 (`config.rs:227`). No opt-in and no alternative branch.
 Status: active
 Exercised: not yet - the existing stalling peer (`shm_failure_modes.rs:44-58`)
@@ -5405,7 +5411,7 @@ at each position **stop all peer activity**, which is what makes the window
 fault-free; then assert two bounds in
 sequence: `activate_server` returns its timeout by `transport_setup_deadline`
 measured from the deadline anchor, and the teardown that follows it, the discard
-and cancel at `connection.rs:166-169` and the ring-charge release the endpoint
+and cancel at `connection.rs:170-173` and the ring-charge release the endpoint
 thread performs at `ring_transport.rs:273-274`, is asserted as a separate safety clause at task quiescence, not as part of
 this liveness bound: after the endpoint's completion signal (`done_rx`, awaited
 by the tracked io task at `ring_transport.rs:284`) has resolved, the handshake
@@ -5433,7 +5439,7 @@ and shared*, not per-message. A per-message timeout would let a peer that
 dribbles one byte per interval hold the setup open indefinitely; this construction
 forbids that by design, and the property is that the single-anchor construction
 does not regress into a per-read one. The teardown that follows is
-`connection.rs:180-185`: `activate_server` returning `Err` runs `sender.discard()`
+`connection.rs:184-189`: `activate_server` returning `Err` runs `sender.discard()`
 and `root.cancel()` and returns, which drops the permits and releases the ring
 charge through the mechanism recorded in
 [setup-a-an-abandoned-setup-strands-no-ring-charge](#setup-a-an-abandoned-setup-strands-no-ring-charge).
@@ -5450,9 +5456,9 @@ record could not write under `evidence/`, and the merge supplied it). Verified: 
 reuse at `:249-260`, `:261`, `:273`, `:281`, and `:282`; `read_message`
 (`:369-386`) wrapping both reads in `timeout_at(deadline, ..)` and mapping expiry
 to `SetupError::Timeout`; `activate_server` being called with
-`shared.timing.transport_setup_deadline` at `connection.rs:177`; the default of 2
+`shared.timing.transport_setup_deadline` at `connection.rs:181`; the default of 2
 seconds at `config.rs:227`; and the discard-and-cancel teardown at
-`connection.rs:180-185`.
+`connection.rs:184-189`.
 Existing check: none. `tests/shm_failure_modes.rs:232-245`
 `setup_active_and_idle_sigkill_each_return_exact_capacity` asserts capacity returns
 after a killed peer, which is a different exit and carries no timing claim.
@@ -5475,7 +5481,7 @@ Open questions:
 
 Type: safety
 Reachability: default-production - `observe_peer` runs for the whole life of
-every activated connection (`connection.rs:196-206`), reached unconditionally
+every activated connection (`connection.rs:200-210`), reached unconditionally
 after commit; `MAX_SETUP_MESSAGE_LEN` is a compile-time constant
 (`setup_socket.rs:24`) with no configuration behind it.
 Status: active
@@ -5516,7 +5522,7 @@ Open questions:
 
 Type: liveness
 Reachability: default-production - the sentinel task is spawned for every
-activated connection (`connection.rs:195-207`) and `read_cancel` is the
+activated connection (`connection.rs:199-211`) and `read_cancel` is the
 generation's own child token, cancelled on every close path including peer death
 (`:203-204`) and generation teardown.
 Status: active
@@ -5532,8 +5538,8 @@ exactly once and assert that poll returns `Ready`, and assert the generation's
 tracked task set is then empty; the attempt cap is one, fixed by the record, not a
 test parameter. The bound is stated in the unit the
 code bounds, which is a **cancellation edge and one poll of a `biased` select**,
-not a duration: `connection.rs:180-190` is `tokio::select!` with `biased` and
-`peer_read_cancel.cancelled()` as its **first** arm (`:182`), so the cancellation
+not a duration: `connection.rs:184-194` is `tokio::select!` with `biased` and
+`peer_read_cancel.cancelled()` as its **first** arm (`:186`), so the cancellation
 branch is chosen the next time the task is polled and the `observe_peer` future is
 dropped where it stands. A regression that adds yields after the cancellation arm fails
 the one-poll assertion, which a generous cap would hide.
@@ -5561,8 +5567,8 @@ are in-process over a `UnixStream::pair`, the shape `setup_socket.rs:810-825`
 already uses.
 Confidence: high - [evidence](evidence/setup-a-the-peer-lifetime-sentinel-exits-on-cancellation-without-further-peer-input.md). Verified: `read_message_unbounded` (`:355-367`) applies no `timeout_at`, unlike
 `read_message` (`:369-386`) which wraps both `read_exact` calls; the `select!` at
-`connection.rs:196-206` is `biased` with `peer_read_cancel.cancelled()` first
-(`:198`); `observe_peer` is `setup_socket.rs:345-353`. The evidence file for
+`connection.rs:200-210` is `biased` with `peer_read_cancel.cancelled()` first
+(`:202`); `observe_peer` is `setup_socket.rs:345-353`. The evidence file for
 this record is its own; the safety sibling links
 `evidence/setup-a-the-peer-lifetime-sentinel-allocates-under-a-cap.md`, and the
 evidence files re-verify the line citations above against this tree.
@@ -5593,7 +5599,7 @@ independent preconditions of the vulnerable window, so the marker still fires on
 a correct implementation, per the coverage-check rule. `sometimes` and not
 `reachable` because a campaign can execute every line of both bounding paths
 while never producing the concurrent operational state that makes the
-class-crossing window at `connection.rs:106-110` observable.
+class-crossing window at `connection.rs:110-114` observable.
 Fault/timing angle: this record exists because records
 `setup-a-unauthenticated-setup-work-is-bounded-and-every-slot-is-released`,
 `setup-a-an-activation-token-is-scoped-to-the-connection-that-minted-it` and
@@ -5848,8 +5854,8 @@ executes anywhere, so nothing here has been measured.
   Called out separately because it **was** the part's only medium-confidence record
   and the reason was a scope boundary rather than a weak reading. Three of the four
   post-prepare exits pair `sender.discard()` with `root.cancel()`
-  (`connection.rs:166-169`, `:180-185`). The fourth, the `prepare` timeout at
-  `:157-164`, has no handle to discard, because the `PreparedRing` is dropped inside
+  (`connection.rs:170-173`, `:184-189`). The fourth, the `prepare` timeout at
+  `:161-168`, has no handle to discard, because the `PreparedRing` is dropped inside
   a detached `spawn_blocking` task tokio cannot abort. **The 2b dependency is now
   closed and the record is `high`.** Dropping the `PreparedRing` drops the
   `FrameSender` it carries (`frame_channel.rs:685-694`), the sole holder of the
@@ -5967,8 +5973,8 @@ their line references at that commit. Scope and CI findings come from
 line numbers win wherever the two differ.** All three are in the normative
 document and none changes a finding.
 
-- The client `Recovering` state is at `docs/host-wire-protocol.md:4454-4456`,
-  and the quoted string "bounded backoff, reread file" is at `:4455`. Lens A's
+- The client `Recovering` state is at `docs/host-wire-protocol.md:4500-4502`,
+  and the quoted string "bounded backoff, reread file" is at `:4501`. Lens A's
   earlier section cited `:12`, which is "This document is the direct-only wire
   authority". Lens A's own lead L4 cites section 12 correctly.
 - The shared queued-byte sentence is at `:745`, not `:746`. `:746` is blank.
@@ -6019,14 +6025,14 @@ hold.** The bridge thread attempts a setup-socket goodbye unconditionally after
 every exit. `:1890-1893` runs `encoded_goodbye` then `shutdown(Both)` outside the
 `while` loop that closes at `:1889`, with no branch on why the loop ended, so a
 client whose ring collapsed attempts to depart looking clean. On the host side
-`connection.rs:199-206` observes that socket and calls `record_peer_death()`
-**only** when `close != PeerClose::Goodbye` (`:200`), which this synthesis printed
+`connection.rs:203-210` observes that socket and calls `record_peer_death()`
+**only** when `close != PeerClose::Goodbye` (`:204`), which this synthesis printed
 and confirmed. So the host can skip its peer-death record even on a real ring
 fault. Two qualifications were added during disposition and both narrow the claim.
 The write is best-effort with its result discarded (`:1890` is `if let Ok(..)`,
 `:1891` is `let _ = setup.write_all(..)`), so an *attempt* is not a delivery. And
 the host's watcher is a `biased` select whose first arm is
-`peer_read_cancel.cancelled()` (`connection.rs:196-198`), so a generation already
+`peer_read_cancel.cancelled()` (`crates/host-runtime/src/connection.rs:200-202`), so a generation already
 retired from ring evidence stops watching the socket regardless of what arrives on
 it.
 
@@ -6065,7 +6071,7 @@ enqueue are atomic under the correlations guard: `admit` takes it at `:1176` and
 holds it through allocation (`:1177`), frame encoding (`:1186`), and
 `data_tx.try_send` (`:1207`), with the `admission` and `pending` mutexes held too
 (`:1140-1141`). Enqueue order therefore equals allocation order, which is exactly
-what `docs/host-wire-protocol.md:4329` obliges of a sender. The rewind path
+what `docs/host-wire-protocol.md:4375` obliges of a sender. The rewind path
 cannot break it either: `Correlations::restore` (`crates/host-runtime/src/client.rs#restore`) only rewinds when
 `self.next == correlation.checked_add(1)`, or for the `u64::MAX` exhaustion case,
 and both call sites (`:1196`, `:1209`) precede any delivery to the writer.
@@ -6167,7 +6173,7 @@ were printed and confirmed.
    deleted `read_active_frame` and `read_exact_until` were what made the sentence
    true. `CLIENT_FRAME_TIMEOUT` (`:45`) survives as a real bound, but it bounds
    the *writer's* per-frame publication (`:1353`, `:1960`).
-2. `docs/host-wire-protocol.md:4422` - "frame completion after first header
+2. `docs/host-wire-protocol.md:4468` - "frame completion after first header
    byte | one 30 s absolute deadline; idle first-header wait is unbounded". The
    same mechanism, stated normatively for both managed clients, neither of which
    reads a byte stream any more.
@@ -6371,7 +6377,7 @@ Open questions:
 ## Group B: the departure signal, one direction not two
 
 Two records on the same unconditional post-loop block at `client.rs:1890-1893`
-read by the same host gate at `connection.rs:200`. **This disposition removed the
+read by the same host gate at `connection.rs:204`. **This disposition removed the
 symmetry the group was originally built on.** The claim that a clean close
 over-counts peer deaths does not hold, for two independent reasons verified
 below: `close` sends and *waits for* a ring channel-0 `Goodbye` before it cancels
@@ -6399,7 +6405,7 @@ post-loop block is unconditional and evaluable on every thread exit. **Scope
 correction applied during disposition: the check is over the attempt, not over
 the host's resulting classification.** `:1954` is `if let Ok(goodbye)` and `:1955`
 is `let _ = setup.write_all(&goodbye)`, so both the encode and the write can fail
-with the result discarded; and the host's watcher (`connection.rs:180-190`) is a
+with the result discarded; and the host's watcher (`connection.rs:184-194`) is a
 `biased` select whose first arm is `peer_read_cancel.cancelled()`, so a
 generation already retired by ring evidence stops observing the socket before
 `observe_peer` resolves. Asserting that `record_peer_death` did not fire therefore
@@ -6411,8 +6417,8 @@ armed (the host generation not yet retired by ring evidence), assert the host di
 not count the ring failure as peer death; a run where either condition cannot be
 established owes nothing on this clause.
 Fault/timing angle: None for the write itself. The consequence lands on the host,
-whose watcher at `connection.rs:199-206` calls `record_peer_death()` only for a
-non-`Goodbye` close (`:200`), and only if that arm of the select wins.
+whose watcher at `connection.rs:203-210` calls `record_peer_death()` only for a
+non-`Goodbye` close (`:204`), and only if that arm of the select wins.
 Required faults and enabling state: Force the ring endpoint to fail after
 activation, so the bridge breaks at `:1874` or `:1887`. Observe the host's setup
 socket and assert whether `record_peer_death` fired. Per the scope correction,
@@ -6421,8 +6427,8 @@ record separately whether `:1891` returned `Ok` and whether the host's
 both, a negative result is unattributable.
 Confidence: high - [evidence](evidence/client-a-a-ring-failure-departs-the-setup-socket-as-a-clean-goodbye.md).
 Verified the post-loop block is outside every `break` and that
-`connection.rs:200` gates the peer-death counter on the message. This disposition
-additionally verified that the write result is discarded at `:1891` and that the
+`connection.rs:204` gates the peer-death counter on the message. This disposition
+additionally verified that the write result is discarded at line 1891 of `connection.rs` and that the
 host's watcher is a biased select against `peer_read_cancel` (`:196-198`), which
 is what demotes the consequence from proved to conditional.
 Existing check: `setup_socket.rs:820` and `:824` assert `observe_peer` returns
@@ -6490,7 +6496,7 @@ only after the writer's per-frame `completed_rx` resolved `Ok` and the `ack` fir
 at `:711`; and the setup socket is moved into the thread closure at `:1854`, so
 nothing closes it when `close` returns and the host sees no EOF at that instant.
 The host's watcher is additionally a biased select on `peer_read_cancel`
-(`connection.rs:196-198`), which the ring goodbye has already tripped.
+(`crates/host-runtime/src/connection.rs:200-202`), which the ring goodbye has already tripped.
 Existing check: none constructs the ordering. Partial credit at the integration
 layer for the thread's exit, in CI: `tests/shm_soak.rs:54-110` (`cycle` plus
 `await_envelope`, whose predicate compares the process thread count to the
@@ -6586,7 +6592,7 @@ Check: `always` - for every pair of `Request` frames the writer completes in
 order, the second correlation is strictly greater than the first, across control
 (`0/0`) and routed identities alike, since both draw from one `Correlations`
 (`client.rs:368`). `always` because the host evaluates it on every ingress frame
-(`docs/host-wire-protocol.md:4329`).
+(`docs/host-wire-protocol.md:4375`).
 Fault/timing angle: Two windows. First, `admit` must not release the
 `correlations` guard between allocation and enqueue; it does not (`:1176-1217`).
 Second, `restore` must never rewind past a frame already handed to the writer;
@@ -6604,7 +6610,7 @@ enforcement this satisfies.
 Existing check: `max_correlation_is_used_once_then_exhausted` (`:2328`); status
 `unaudited`.
 Impact: A violation is a host-side generation close before dispatch
-(`docs/host-wire-protocol.md:4329`, vector V44), taking every unrelated route
+(`docs/host-wire-protocol.md:4375`, vector V44), taking every unrelated route
 down. I found no path that produces one.
 Open questions: None.
 
@@ -6748,7 +6754,7 @@ cap.
 Confidence: high - [evidence](evidence/client-a-live-route-handles-are-bounded-only-by-the-host.md).
 Verified only two `CLIENT_MAX_*` constants exist (`:53`, `:55`) and that neither
 is consulted at `:507`. Contract side at
-`docs/host-wire-protocol.md:4331`, which names routes in its finite-limits
+`docs/host-wire-protocol.md:4377`, which names routes in its finite-limits
 list.
 Existing check: none.
 Impact: Unbounded caller-driven growth with no local reaper is the recurring
@@ -6758,7 +6764,7 @@ exhausts host resources rather than its own.
 Open questions:
 
 - Does the host cap concurrent routes per generation, and does it answer
-  `target_unavailable` on exhaustion as `docs/host-wire-protocol.md:4331`
+  `target_unavailable` on exhaustion as `docs/host-wire-protocol.md:4377`
   implies? If so the transitive bound is real, though undeclared on this side.
   (unresolved, needs the 2e or 2f route-admission figure)
 
@@ -6934,7 +6940,7 @@ Open questions:
   host's emitted code set? They are independent literals today, and one of the
   four has no producer. (needs human input)
 - Is `module_timeout` reserved for a host version not in this tree, or is it
-  vestigial? `docs/host-wire-protocol.md:4331` gives each code "exactly one
+  vestigial? `docs/host-wire-protocol.md:4377` gives each code "exactly one
   recovery rule in Section 10.2" but does not say which codes a host must be able
   to emit. (unresolved, needs the 2e or 2f control-vocabulary pass)
 
@@ -7231,7 +7237,7 @@ are control-channel `route.open` exits.
 2. `dispatch.rs:637-638` - busy-reject exhaustion, which is **pre-dispatch**: the
    rejection never became an admitted request and no `Settlement` exists for it.
    Past the per-generation `MAX_INFLIGHT_BUSY_REJECTS` of 32
-   (`connection.rs:42`, used at `:244`) the code cancels the token and calls
+   (`connection.rs:44`, used at `:248`) the code cancels the token and calls
    `gen.writer.discard()`, which drops **other correlations' already queued
    terminals**, not just the rejection that could not be emitted. This is the
    worst of the five by blast radius, and its blast radius is precisely the reason
@@ -7357,7 +7363,7 @@ The acquisition discipline is the part that is unambiguously right and tested:
 `server_busy` and zero handler invocation, and the comment at
 `dispatch.rs:881-883` states the reason - acquiring inside the spawned task
 would let a client pipeline unbounded tasks ahead of the gate
-(`tests/dispatch.rs:295`, `:1005`, `:1103`). The class comes from the route, not
+(`tests/dispatch.rs:297`, `:1007`, `:1105`). The class comes from the route, not
 the body: `route_tracker` returns `(TaskTracker, RouteClass)`
 (`routing.rs:326-340`) and `dispatch.rs:873-879` selects the pool pair from it,
 so the host never parses an application body to pick a class. The split into two
@@ -7516,7 +7522,7 @@ per METHOD rule 4.
 
 1. **The routed request path is `run`'s default path.** `host_runtime::run`
    (`runtime.rs:541`) accepts every connection through `run_connection`
-   (`connection.rs:86`), whose `read_loop` (`:337`) is the ring's only frame
+   (`connection.rs:88`), whose `read_loop` (`:341`) is the ring's only frame
    consumer and calls `dispatch_request` (`dispatch.rs:780`). The source catalog
    cited the daemon binary `crates/daemon/src/bin/eidnara_host/serve.rs` as the
    production caller of `run`; that crate is not in this tree (scheduled for U4,
@@ -7627,9 +7633,9 @@ violate.
 ### req-a-an-admitted-routed-request-emits-at-most-one-terminal-frame
 
 Type: safety
-Reachability: default-production - on the routed request path of `host_runtime::run` with no configuration gate: `accept_loop` (`runtime.rs:870`) spawns `run_connection` (`connection.rs:86`), which serves one generation (`:192`) whose `read_loop` hands control frames to `handle_control` (`:549`) and routed frames to `dispatch_request` (`dispatch.rs:780`); none of those steps is behind a feature, an option, or a composition choice.
+Reachability: default-production - on the routed request path of `host_runtime::run` with no configuration gate: `accept_loop` (`runtime.rs:870`) spawns `run_connection` (`connection.rs:88`), which serves one generation (`:196`) whose `read_loop` hands control frames to `handle_control` (`:557`) and routed frames to `dispatch_request` (`dispatch.rs:780`); none of those steps is behind a feature, an option, or a composition choice.
 Status: active
-Exercised: partial - `tests/dispatch.rs:358` and `:453` race cancel against
+Exercised: partial - `tests/dispatch.rs:360` and `:455` race cancel against
 completion and assert one terminal; both binaries run in CI through `cargo test --workspace --all-targets` (`ci.yml:118`, `:126`), and neither
 races route close or generation teardown into the same settlement.
 Guarantee: For one routed correlation, at most one of `Response`, `Error`, or
@@ -7650,8 +7656,8 @@ claimants must be in flight at once.
 Confidence: high - [evidence](evidence/req-a-an-admitted-routed-request-emits-at-most-one-terminal-frame.md).
 Verified the `swap` is the only mutator of `won`, that all five emission sites
 take the order lock, and that the `streamed` store precedes lock release.
-Existing check: `tests/dispatch.rs:358` `cancel_and_completion_settle_exactly_once`,
-`:453` `simultaneous_cancel_and_completion_still_emit_one_terminal`,
+Existing check: `tests/dispatch.rs:360` `cancel_and_completion_settle_exactly_once`,
+`:455` `simultaneous_cancel_and_completion_still_emit_one_terminal`,
 `:504` `cancelling_a_stream_stops_it_with_one_terminal`. Status unaudited; runs
 in CI through `cargo test --workspace --all-targets` (`ci.yml:118`, `:126`).
 Impact: A duplicate terminal settles a correlation the client has already
@@ -7662,9 +7668,9 @@ Open questions: None.
 ### req-a-no-emission-reaches-a-retired-generation-or-a-settled-correlation
 
 Type: safety
-Reachability: default-production - on the routed request path of `host_runtime::run` with no configuration gate: `accept_loop` (`runtime.rs:870`) spawns `run_connection` (`connection.rs:86`), which serves one generation (`:192`) whose `read_loop` hands control frames to `handle_control` (`:549`) and routed frames to `dispatch_request` (`dispatch.rs:780`); none of those steps is behind a feature, an option, or a composition choice.
+Reachability: default-production - on the routed request path of `host_runtime::run` with no configuration gate: `accept_loop` (`runtime.rs:870`) spawns `run_connection` (`connection.rs:88`), which serves one generation (`:196`) whose `read_loop` hands control frames to `handle_control` (`:557`) and routed frames to `dispatch_request` (`dispatch.rs:780`); none of those steps is behind a feature, an option, or a composition choice.
 Status: active
-Exercised: partial - `tests/dispatch.rs:864`
+Exercised: partial - `tests/dispatch.rs:866`
 `closing_a_route_settles_its_admitted_work` and `tests/routing.rs:435` cover
 close-then-request. No test lets a handler complete *after* its generation
 retired and asserts nothing is emitted.
@@ -7690,7 +7696,7 @@ Confidence: high - [evidence](evidence/req-a-no-emission-reaches-a-retired-gener
 Verified all four entry points recheck, and that `StreamSink::reserve` rechecks
 on both sides of the await so a charge granted before cancellation cannot be
 used after it.
-Existing check: `tests/dispatch.rs:864`, `tests/routing.rs:435`
+Existing check: `tests/dispatch.rs:866`, `tests/routing.rs:435`
 `closed_route_requests_are_unknown_and_cleanup_is_idempotent`. Status
 unaudited; runs in CI through `cargo test --workspace --all-targets` (`ci.yml:118`, `:126`).
 Impact: A frame emitted onto a retired generation would be delivered to a
@@ -7715,9 +7721,9 @@ chosen outcome has no observation point.
 ### req-a-a-pre-dispatch-rejection-is-emitted-or-the-generation-is-retired
 
 Type: safety
-Reachability: default-production - on the routed request path of `host_runtime::run` with no configuration gate: `accept_loop` (`runtime.rs:870`) spawns `run_connection` (`connection.rs:86`), which serves one generation (`:192`) whose `read_loop` hands control frames to `handle_control` (`:549`) and routed frames to `dispatch_request` (`dispatch.rs:780`); none of those steps is behind a feature, an option, or a composition choice.
+Reachability: default-production - on the routed request path of `host_runtime::run` with no configuration gate: `accept_loop` (`runtime.rs:870`) spawns `run_connection` (`connection.rs:88`), which serves one generation (`:196`) whose `read_loop` hands control frames to `handle_control` (`:557`) and routed frames to `dispatch_request` (`dispatch.rs:780`); none of those steps is behind a feature, an option, or a composition choice.
 Status: active
-Exercised: partial - `tests/dispatch.rs:295` and `:271` assert the terminal on
+Exercised: partial - `tests/dispatch.rs:297` and `:273` assert the terminal on
 the healthy path. Nothing exercises the exhaustion path.
 Guarantee: Every pre-dispatch rejection either enters the writer queue or the
 generation is retired with its queue discarded; no rejection is silently
@@ -7729,16 +7735,16 @@ call, and the second disjunct is the code's actual answer past the bound
 (`dispatch.rs:598-602`).
 Fault/timing angle: The window is 32 concurrent no-dispatch rejections per
 generation, all blocked on contended egress budget, before a 33rd arrives.
-`busy_rejects` is `MAX_INFLIGHT_BUSY_REJECTS = 32` (`connection.rs:42`, `:244`).
+`busy_rejects` is `MAX_INFLIGHT_BUSY_REJECTS = 32` (`connection.rs:44`, `:248`).
 Required faults and enabling state: A saturated egress byte budget plus a client
 pipelining more than 32 requests that fail admission. Both are reachable: the
-budget saturates in `tests/dispatch.rs:817`, and admission failure needs only a
+budget saturates in `tests/dispatch.rs:819`, and admission failure needs only a
 closed route or an exhausted permit pool.
 Confidence: high - [evidence](evidence/req-a-a-pre-dispatch-rejection-is-emitted-or-the-generation-is-retired.md).
 Verified the permit is acquired before the spawn on both call paths and that the
 exhaustion arm cancels and discards rather than awaiting inline.
-Existing check: `tests/dispatch.rs:271` `an_unknown_route_is_refused_with_zero_dispatch`,
-`:295` `saturated_request_capacity_returns_server_busy_without_dispatch`. Status
+Existing check: `tests/dispatch.rs:273` `an_unknown_route_is_refused_with_zero_dispatch`,
+`:297` `saturated_request_capacity_returns_server_busy_without_dispatch`. Status
 unaudited; runs in CI through `cargo test --workspace --all-targets` (`ci.yml:118`, `:126`).
 Impact: `writer.discard()` drops queued frames belonging to *other*
 correlations, so one client's rejection flood converts every in-flight peer
@@ -7751,7 +7757,7 @@ Open questions: None.
 ### req-a-a-route-open-is-answered-unless-the-host-is-failing-or-draining
 
 Type: safety
-Reachability: default-production - on the routed request path of `host_runtime::run` with no configuration gate: `accept_loop` (`runtime.rs:870`) spawns `run_connection` (`connection.rs:86`), which serves one generation (`:192`) whose `read_loop` hands control frames to `handle_control` (`:549`) and routed frames to `dispatch_request` (`dispatch.rs:780`); none of those steps is behind a feature, an option, or a composition choice.
+Reachability: default-production - on the routed request path of `host_runtime::run` with no configuration gate: `accept_loop` (`runtime.rs:870`) spawns `run_connection` (`connection.rs:88`), which serves one generation (`:196`) whose `read_loop` hands control frames to `handle_control` (`:557`) and routed frames to `dispatch_request` (`dispatch.rs:780`); none of those steps is behind a feature, an option, or a composition choice.
 Status: active
 Exercised: partial - `tests/routing.rs:396` and `:570`, and
 `tests/handler_contract.rs:229`, cover the answering exits. No test drives a
@@ -7797,7 +7803,7 @@ Open questions:
 ### req-a-every-pending-entry-is-removed-by-its-owner-or-its-route-close
 
 Type: safety
-Reachability: default-production - on the routed request path of `host_runtime::run` with no configuration gate: `accept_loop` (`runtime.rs:870`) spawns `run_connection` (`connection.rs:86`), which serves one generation (`:192`) whose `read_loop` hands control frames to `handle_control` (`:549`) and routed frames to `dispatch_request` (`dispatch.rs:780`); none of those steps is behind a feature, an option, or a composition choice.
+Reachability: default-production - on the routed request path of `host_runtime::run` with no configuration gate: `accept_loop` (`runtime.rs:870`) spawns `run_connection` (`connection.rs:88`), which serves one generation (`:196`) whose `read_loop` hands control frames to `handle_control` (`:557`) and routed frames to `dispatch_request` (`dispatch.rs:780`); none of those steps is behind a feature, an option, or a composition choice.
 Status: active
 Exercised: not yet - no test inspects `gen.pending` after a forced close.
 Guarantee: Every entry inserted into `gen.pending` is removed either by the
@@ -7823,23 +7829,23 @@ with requests in flight, so `force_close_all_routes` aborts outer tasks whose
 keys no `settle_route_work` collected. **Placement constraint, established during
 disposition:** the oracle must live in-crate. `mod connection` is private
 (`lib.rs:24`), so no integration test can name `GenerationCore`, but `pending` is
-`pub` on it (`connection.rs:95`) and therefore directly readable and insertable
+`pub` on it (`connection.rs:97`) and therefore directly readable and insertable
 from any in-crate test.
 Confidence: medium - [evidence](evidence/req-a-every-pending-entry-is-removed-by-its-owner-or-its-route-close.md).
 The sweep asymmetry is verified by reading both functions. What I could not
 verify is whether the forced path is always followed by the whole
 `GenerationCore` being dropped, which would make the leak unobservable; that
-depends on `runtime.rs:1144-1244`, which is sub-part 2f. **One premise of the
+depends on `runtime.rs:1174-1275`, which is sub-part 2f. **One premise of the
 original record was wrong and is corrected here: the map is not unobservable.**
 The claim that "the map is private to the crate" and that "no in-crate test
 constructs a `GenerationCore`" is false on the second half.
-`connection.rs:946-963` (source-catalog line, not present at HEAD) (`shutdown_registration_rejection_leaves_no_graceful_drain_work`)
+`connection.rs:964-981` (source-catalog line, not present at HEAD) (`shutdown_registration_rejection_leaves_no_graceful_drain_work`)
 constructs a complete `GenerationCore` today, all eleven fields, using
 `frame_sender` for the writer, and asserts against it. So the postcondition is
 assertable; what it costs is placing the oracle in an inline unit-test lane, which
 CI runs in this tree (`ci.yml:118`, `:126`); that is a trade rather than a block.
 Existing check: none for this record's postcondition.
-`connection.rs:946-963` (source-catalog line, not present at HEAD) is not a check of it - it constructs a `GenerationCore`
+`connection.rs:964-981` (source-catalog line, not present at HEAD) is not a check of it - it constructs a `GenerationCore`
 for an unrelated claim - but it is the construction proof this record's oracle
 needs. Status `unaudited`.
 Impact: Bounded by the pending-permit pool in the worst case, so this is not
@@ -7860,13 +7866,13 @@ Open questions:
 > Synthesis note on this record's open question, carried here rather than edited
 > into it. Sub-part 2f's construction conditionality map answers the adjacent
 > question and not this one. 2f establishes that `shutdown_sequence`
-> (`runtime.rs:936`) calls `force_close_all_routes` twice (`:1206`, `:1216`)
+> (`runtime.rs:936`) calls `force_close_all_routes` twice (`:1210`, `:1220`)
 > with no enclosing timeout, and that `run` returns after
 > `run_handler_shutdown` (`:1240`). It does **not** establish that the
 > `GenerationCore` is dropped at either call site, because the connections map
 > is cleared elsewhere. So the record's `medium` confidence and its open
 > question both stand, and the question is now known to be answerable only from
-> 2f's `runtime.rs:1144-1244`, not from `harness_closure.rs` as lens A guessed.
+> 2f's `runtime.rs:1174-1275`, not from `harness_closure.rs` as lens A guessed.
 
 ---
 
@@ -7888,7 +7894,7 @@ empty-response acceptance; see its `Confidence:` line.
 ### req-a-a-routed-terminal-carries-no-delivery-acknowledgement
 
 Type: safety
-Reachability: default-production - on the routed request path of `host_runtime::run` with no configuration gate: `accept_loop` (`runtime.rs:870`) spawns `run_connection` (`connection.rs:86`), which serves one generation (`:192`) whose `read_loop` hands control frames to `handle_control` (`:549`) and routed frames to `dispatch_request` (`dispatch.rs:780`); none of those steps is behind a feature, an option, or a composition choice.
+Reachability: default-production - on the routed request path of `host_runtime::run` with no configuration gate: `accept_loop` (`runtime.rs:870`) spawns `run_connection` (`connection.rs:88`), which serves one generation (`:196`) whose `read_loop` hands control frames to `handle_control` (`:557`) and routed frames to `dispatch_request` (`dispatch.rs:780`); none of those steps is behind a feature, an option, or a composition choice.
 Status: active
 Exercised: not yet - no test distinguishes a queued terminal from a delivered
 one for a routed correlation, because the host exposes no signal to distinguish
@@ -7924,7 +7930,7 @@ Open questions:
 ### req-a-a-response-publication-failure-never-reaches-the-settling-path
 
 Type: safety
-Reachability: default-production - on the routed request path of `host_runtime::run` with no configuration gate: `accept_loop` (`runtime.rs:870`) spawns `run_connection` (`connection.rs:86`), which serves one generation (`:192`) whose `read_loop` hands control frames to `handle_control` (`:549`) and routed frames to `dispatch_request` (`dispatch.rs:780`); none of those steps is behind a feature, an option, or a composition choice.
+Reachability: default-production - on the routed request path of `host_runtime::run` with no configuration gate: `accept_loop` (`runtime.rs:870`) spawns `run_connection` (`connection.rs:88`), which serves one generation (`:196`) whose `read_loop` hands control frames to `handle_control` (`:557`) and routed frames to `dispatch_request` (`dispatch.rs:780`); none of those steps is behind a feature, an option, or a composition choice.
 Status: active
 Exercised: not yet - no test drives a serializer that writes the wrong number
 of bytes, and none asserts what the client observes when a settled terminal
@@ -7932,7 +7938,7 @@ fails to publish.
 Guarantee: When a settled terminal fails to publish, the settling path has
 already returned success, the request is recorded as settled, and the client's
 only signal is a clean connection close.
-Check: `always` - whenever `Publisher::try_publish` (`ring_transport.rs:1327`) returns `Err` for a frame whose
+Check: `always` - whenever `Publisher::try_publish` (`ring_transport.rs:1301`) returns `Err` for a frame whose
 correlation has `won == true`, assert that no `Error` terminal for that
 correlation is emitted afterwards and that the generation's close carries no
 distinguishing reason; and, positively, that the client observes the clean
@@ -7951,8 +7957,8 @@ match, or a ring reservation that fails under contention.
 (`shm-transport/src/backend/ring.rs:1719-1721`).
 Confidence: high - [evidence](evidence/req-a-a-response-publication-failure-never-reaches-the-settling-path.md).
 Traced the direct-output path from `dispatch.rs:332-349` through
-`Publisher::try_publish` (`ring_transport.rs:1259-1265`) and `publish_direct`
-(`:1280-1292`) into `commit_before` (`:1308-1318`), and confirmed
+`Publisher::try_publish` (`ring_transport.rs:1724-1787`) and `publish_direct`
+(`:1255-1267`) into `commit_before` (`:1832-1842`), and confirmed
 `try_publish` returns `Err` at `:1263-1265` before the `written` hook at
 `:1272-1274`, so the hook is dropped unrun without touching the settlement.
 Existing check: none in this sub-part. Part 2b holds
@@ -7971,9 +7977,9 @@ Open questions:
 ### req-a-a-handler-response-is-length-checked-and-never-content-checked
 
 Type: safety
-Reachability: default-production - on the routed request path of `host_runtime::run` with no configuration gate: `accept_loop` (`runtime.rs:870`) spawns `run_connection` (`connection.rs:86`), which serves one generation (`:192`) whose `read_loop` hands control frames to `handle_control` (`:549`) and routed frames to `dispatch_request` (`dispatch.rs:780`); none of those steps is behind a feature, an option, or a composition choice.
+Reachability: default-production - on the routed request path of `host_runtime::run` with no configuration gate: `accept_loop` (`runtime.rs:870`) spawns `run_connection` (`connection.rs:88`), which serves one generation (`:196`) whose `read_loop` hands control frames to `handle_control` (`:557`) and routed frames to `dispatch_request` (`dispatch.rs:780`); none of those steps is behind a feature, an option, or a composition choice.
 Status: active
-Exercised: partial - `tests/dispatch.rs:686`
+Exercised: partial - `tests/dispatch.rs:688`
 `oversized_handler_output_cannot_corrupt_framing` covers the upper bound only.
 No test constructs a handler that reserves owned output and returns `Response`
 without writing.
@@ -8008,7 +8014,7 @@ handler *failure* surfacing as a success: the handler explicitly returned the
 variant `handler.rs:220-225` documents as "Unary success", so nothing in the
 observable state distinguishes a failed reservation from a deliberate empty
 result. That question is upstream of the record and is referred to a human.
-Existing check: `tests/dispatch.rs:686` for the ceiling. Status unaudited; runs
+Existing check: `tests/dispatch.rs:688` for the ceiling. Status unaudited; runs
 in CI through `cargo test --workspace --all-targets` (`ci.yml:118`, `:126`).
 Impact: An empty `Response` is indistinguishable from a legitimately empty result
 at every layer that could reject it, so a handler that abandons its output
@@ -8051,7 +8057,7 @@ must construct.
 Type: safety
 Reachability: default-production for the general-class pair, which every routed request through `host_runtime::run` takes; the reserved-class pair is declared only by `ModelExecutionComponent::resources` (`model_execution/mod.rs:153`), whose constructors have only test callers in this tree, so the reserved half of the bound is exercised only in tests until a production composition declares a reservation.
 Status: active
-Exercised: partial - `tests/dispatch.rs:1005` and `:1103` prove the two classes
+Exercised: partial - `tests/dispatch.rs:1007` and `:1105` prove the two classes
 cannot consume each other; `tests/handler_contract.rs:323` and `:636` prove the
 startup checked-sum. No test proves the permits are acquired *before* the spawn
 rather than inside it.
@@ -8072,8 +8078,8 @@ Confidence: high - [evidence](evidence/req-a-handler-concurrency-is-bounded-by-t
 Verified pool construction at `runtime.rs:905-912`, class selection at
 `dispatch.rs:873-879` from `route_tracker`'s stored class, and ModelExecution's live
 96/96 reserved declaration.
-Existing check: `tests/dispatch.rs:1005` `saturated_model_execution_reserve_cannot_consume_a_general_slot`,
-`:1103` `saturated_general_capacity_cannot_consume_the_model_execution_reserve`,
+Existing check: `tests/dispatch.rs:1007` `saturated_model_execution_reserve_cannot_consume_a_general_slot`,
+`:1105` `saturated_general_capacity_cannot_consume_the_model_execution_reserve`,
 `tests/handler_contract.rs:323` `reservations_must_leave_one_general_slot_in_each_pool`,
 `:636` `zero_reservation_handlers_keep_single_pool_admission`. Status unaudited.
 All run in CI through `cargo test --workspace --all-targets` (`ci.yml:118`, `:126`).
@@ -8091,7 +8097,7 @@ Open questions:
 > fairness.** Sub-part 2f enumerated every field of `HostLimits`, `HostTiming`,
 > `LivenessPolicy`, `HostInit`, and `HostConfig` against its consumers, 21 keys
 > in total, and the only per-connection capacity key is `writer_queue_frames`
-> (`config.rs:141`, consumed at `connection.rs:145`), which bounds one
+> (`config.rs:141`, consumed at `connection.rs:149`), which bounds one
 > generation's writer queue depth and not its dispatch share. `max_connections`
 > (`config.rs:129`) bounds connection count at `runtime.rs:872` and `:914`. All
 > four admission pools are constructed once at `runtime.rs:905-912` and stored
@@ -8103,9 +8109,9 @@ Open questions:
 ### req-a-a-handler-outliving-every-host-deadline-is-reached
 
 Type: reachability
-Reachability: default-production - on the routed request path of `host_runtime::run` with no configuration gate: `accept_loop` (`runtime.rs:870`) spawns `run_connection` (`connection.rs:86`), which serves one generation (`:192`) whose `read_loop` hands control frames to `handle_control` (`:549`) and routed frames to `dispatch_request` (`dispatch.rs:780`); none of those steps is behind a feature, an option, or a composition choice.
+Reachability: default-production - on the routed request path of `host_runtime::run` with no configuration gate: `accept_loop` (`runtime.rs:870`) spawns `run_connection` (`connection.rs:88`), which serves one generation (`:196`) whose `read_loop` hands control frames to `handle_control` (`:557`) and routed frames to `dispatch_request` (`dispatch.rs:780`); none of those steps is behind a feature, an option, or a composition choice.
 Status: active
-Exercised: partial - `tests/dispatch.rs:295` parks a handler in a "hang" mode to
+Exercised: partial - `tests/dispatch.rs:297` parks a handler in a "hang" mode to
 occupy a permit, so the state is constructed; nothing asserts the absence of a
 host-side bound or measures how long the permits stay held.
 Guarantee: A campaign reaches the state where an admitted request's handler has
@@ -8129,7 +8135,7 @@ sending `Cancel` leaves the host holding the permits indefinitely.
 Confidence: high - [evidence](evidence/req-a-a-handler-outliving-every-host-deadline-is-reached.md).
 Read all seven `HostTiming` fields and every `timeout`/`timeout_at` call in
 `dispatch.rs`; none wraps the handler callback.
-Existing check: `tests/dispatch.rs:295` constructs the state incidentally.
+Existing check: `tests/dispatch.rs:297` constructs the state incidentally.
 Status unaudited; runs in CI through `cargo test --workspace --all-targets` (`ci.yml:118`, `:126`).
 Impact: Handler-task capacity is reclaimed only by handler cooperation, client
 `Cancel`, route close, or generation teardown. A module with a missing internal
@@ -8147,7 +8153,7 @@ Open questions:
 Type: reachability
 Reachability: test-only - the reserved class exists only when a composed component declares it, and the only declarer in this tree is `ModelExecutionComponent::resources` (`crates/host-runtime/src/model_execution/mod.rs:153`), whose constructors are called only from `crates/host-runtime/tests/`. Reserved-pending and reserved-task saturation are therefore reachable only in tests here; reclassify when a production composition declares a reservation.
 Status: active
-Exercised: partial - `tests/dispatch.rs:295`, `:1005`, and `:1103` saturate
+Exercised: partial - `tests/dispatch.rs:297`, `:1007`, and `:1105` saturate
 pending capacity in both classes. Task-permit saturation and `busy_rejects`
 saturation are constructed by no test.
 Guarantee: A campaign reaches each of the five distinct saturation states this
@@ -8165,13 +8171,13 @@ the task permit releases on handler return.
 `busy_rejects` exhaustion additionally requires contended egress so the 32
 in-flight rejections do not drain.
 Required faults and enabling state: A shrunk configuration (`max_handler_tasks`
-and `max_pending_requests` lowered, as `tests/dispatch.rs:295` already does for
+and `max_pending_requests` lowered, as `tests/dispatch.rs:297` already does for
 pending), a parked handler, a saturated egress budget, and a client pipelining
 past each bound.
 Confidence: high - [evidence](evidence/req-a-both-admission-classes-and-the-rejection-bound-saturate.md).
 Enumerated the five `try_acquire_owned` sites and confirmed which existing tests
 reach which.
-Existing check: `tests/dispatch.rs:295`, `:1005`, `:1103` for pending in both
+Existing check: `tests/dispatch.rs:297`, `:1007`, `:1105` for pending in both
 classes. Status unaudited; runs in CI through `cargo test --workspace --all-targets` (`ci.yml:118`, `:126`).
 Impact: The reserved class exists specifically to survive general-load
 saturation. If reserved *task* exhaustion is never constructed, the carve-out's
@@ -8196,7 +8202,7 @@ no, which the routed and control chains do differently at every level.
 ### req-a-shutdown-rejects-routed-and-control-work-under-divergent-codes
 
 Type: safety
-Reachability: default-production - on the routed request path of `host_runtime::run` with no configuration gate: `accept_loop` (`runtime.rs:870`) spawns `run_connection` (`connection.rs:86`), which serves one generation (`:192`) whose `read_loop` hands control frames to `handle_control` (`:549`) and routed frames to `dispatch_request` (`dispatch.rs:780`); none of those steps is behind a feature, an option, or a composition choice.
+Reachability: default-production - on the routed request path of `host_runtime::run` with no configuration gate: `accept_loop` (`runtime.rs:870`) spawns `run_connection` (`connection.rs:88`), which serves one generation (`:196`) whose `read_loop` hands control frames to `handle_control` (`:557`) and routed frames to `dispatch_request` (`dispatch.rs:780`); none of those steps is behind a feature, an option, or a composition choice.
 Status: active
 Exercised: yes - `tests/lifecycle.rs:582` (re-located at HEAD)
 `shutdown_refuses_new_routes_and_new_routed_work` asserts both codes against one
@@ -8248,7 +8254,7 @@ Open questions:
 ### req-a-three-control-rejection-paths-carry-three-different-bounds
 
 Type: safety
-Reachability: default-production - on the routed request path of `host_runtime::run` with no configuration gate: `accept_loop` (`runtime.rs:870`) spawns `run_connection` (`connection.rs:86`), which serves one generation (`:192`) whose `read_loop` hands control frames to `handle_control` (`:549`) and routed frames to `dispatch_request` (`dispatch.rs:780`); none of those steps is behind a feature, an option, or a composition choice.
+Reachability: default-production - on the routed request path of `host_runtime::run` with no configuration gate: `accept_loop` (`runtime.rs:870`) spawns `run_connection` (`connection.rs:88`), which serves one generation (`:196`) whose `read_loop` hands control frames to `handle_control` (`:557`) and routed frames to `dispatch_request` (`dispatch.rs:780`); none of those steps is behind a feature, an option, or a composition choice.
 Status: active
 Exercised: partial - `tests/routing.rs:212` and `:98` exercise the semantic
 path. Part 2a holds `oversize-control-drain-work-is-bounded-without-ingress-budget`
@@ -8262,18 +8268,18 @@ rejections and oversize rejections by the per-generation `busy_rejects` count of
 32, and assert that only the oversize path attaches a `written` hook.
 `always` because the classification holds on every rejection.
 Fault/timing angle: The three paths are `emit_error_terminal` inside a
-pending-permit-holding task (`connection.rs:638-655`), `emit_rejection`
-(`connection.rs:625-635` and `dispatch.rs:613-641`), and
-`emit_authoritative_rejection` (`connection.rs:430-450`,
+pending-permit-holding task (`connection.rs:656-673`), `emit_rejection`
+(`connection.rs:651-658` and `dispatch.rs:613-641`), and
+`emit_authoritative_rejection` (`connection.rs:453-461`,
 `dispatch.rs:786-821`). Only the third carries `written_tx`, which the read
 loop uses to fence exactly one authoritative frame past an otherwise silent
-close (`connection.rs:391-400`).
+close (`connection.rs:395-404`).
 Required faults and enabling state: Concurrent floods of malformed control
 bodies, oversize control bodies, and requests past the pending-permit bound on
 one generation.
 Confidence: high - [evidence](evidence/req-a-three-control-rejection-paths-carry-three-different-bounds.md).
 All three call sites and both bounding counters read; `MAX_INFLIGHT_BUSY_REJECTS`
-confirmed as 32 at `connection.rs:42` and used at `:244`.
+confirmed as 32 at `connection.rs:44` and used at `:248`.
 Existing check: `tests/routing.rs:98` `unsupported_operations_leave_the_generation_usable`,
 `:212` `malformed_control_bodies_are_refused_before_handler_work`. Status
 unaudited; runs in CI through `cargo test --workspace --all-targets` (`ci.yml:118`, `:126`).
@@ -8291,9 +8297,9 @@ Open questions:
 ### req-a-handler-authored-diagnostics-are-capped-before-any-egress-wait
 
 Type: safety
-Reachability: default-production - on the routed request path of `host_runtime::run` with no configuration gate: `accept_loop` (`runtime.rs:870`) spawns `run_connection` (`connection.rs:86`), which serves one generation (`:192`) whose `read_loop` hands control frames to `handle_control` (`:549`) and routed frames to `dispatch_request` (`dispatch.rs:780`); none of those steps is behind a feature, an option, or a composition choice.
+Reachability: default-production - on the routed request path of `host_runtime::run` with no configuration gate: `accept_loop` (`runtime.rs:870`) spawns `run_connection` (`connection.rs:88`), which serves one generation (`:196`) whose `read_loop` hands control frames to `handle_control` (`:557`) and routed frames to `dispatch_request` (`dispatch.rs:780`); none of those steps is behind a feature, an option, or a composition choice.
 Status: active
-Exercised: partial - `tests/dispatch.rs:1553` (source-catalog line, not present at HEAD) `diagnostic_limit_substitution_drops_retry_hint`
+Exercised: partial - `tests/dispatch.rs:1555` (source-catalog line, not present at HEAD) `diagnostic_limit_substitution_drops_retry_hint`
 is an inline unit test covering `bounded_terminal_error` only, and inline
 `host-runtime` tests run in CI in this tree (`ci.yml:118`, `:126`). The `BindOutcome::Reject` copy of the same
 policy has no test.
@@ -8315,7 +8321,7 @@ the terminals queue.
 Confidence: high - [evidence](evidence/req-a-handler-authored-diagnostics-are-capped-before-any-egress-wait.md). Both capping sites read and their limits compared: same constants, different
 substitute messages, and the bind path re-implements the comparison by hand
 instead of calling `bounded_terminal_error`.
-Existing check: `tests/dispatch.rs:1553` (source-catalog line, not present at HEAD) (inline; runs in CI through `cargo test --workspace --all-targets` (`ci.yml:118`, `:126`)). Status unaudited.
+Existing check: `tests/dispatch.rs:1555` (source-catalog line, not present at HEAD) (inline; runs in CI through `cargo test --workspace --all-targets` (`ci.yml:118`, `:126`)). Status unaudited.
 Impact: Without the cap, `max_pending_requests` (1024) times an arbitrary
 message is unbounded uncharged residency. With two hand-written copies of one
 policy, a future limit change applied to one and missed in the other silently
@@ -8407,7 +8413,7 @@ something CI executes today.
   about *duration* rather than about *count*: a campaign can saturate every pool
   with fast handlers and never produce a handler that outlives
   `lifecycle_callback_deadline`. Conversely the parked-handler state is the
-  cheapest way to reach task saturation, since `tests/dispatch.rs:295` already
+  cheapest way to reach task saturation, since `tests/dispatch.rs:297` already
   parks a handler, so the two are cheapest to build together even though neither
   dominates the other.
 
@@ -8705,7 +8711,7 @@ printing the lines, plus one cross-part correction of its own.
 - **The forced-shutdown total is a per-branch ceiling of about 100 seconds, not a
   floor, and the word "floor" was wrong wherever this catalog used it.** Lens A's
   observation O3 states the mechanism correctly - `runtime.rs:1148` computes one
-  absolute deadline, `:1214`'s `timeout_at` is entered only when it has already
+  absolute deadline, `:1218`'s `timeout_at` is entered only when it has already
   expired, and `:1223` then arms a *fresh* `lifecycle_callback_deadline
   .saturating_mul(2)` awaited at `:1224` - and then reads the total as 60 s
   added after 10 s. Lens B composed the whole sequence and reported about
@@ -8794,7 +8800,7 @@ the additional condition that the caller keeps polling `run`.**
 | 19 | `AbandonGuard` | `:929-931` | Unconditional **construction**, and it is the switch every row below depends on. Armed with `Arc::clone(&shared)` and the `InstanceGuard`; `disarm` at `:937` is reached only if `:936` returned |
 | 20 | Activation task | `:932` | **Unconditional.** Tracked, abort-exempt, not awaited by startup |
 | 21 | Health task | `:933` | **Unconditional.** No config key disables it. `liveness: None` does not suppress it |
-| 22 | Liveness loop | `connection.rs:279-284` | **Conditional on `shared.liveness.is_some()`**, which is `None` by default (`config.rs:294`) and `None` in production (`serve.rs:593`) |
+| 22 | Liveness loop | `connection.rs:283-288` | **Conditional on `shared.liveness.is_some()`**, which is `None` by default (`config.rs:294`) and `None` in production (`serve.rs:593`) |
 | 23 | Accept loop | `:934` | Unconditional. 100 ms fixed `ACCEPT_ERROR_BACKOFF` (`:965`), not configurable |
 | 24 | Setup-socket unlink | `:935` | **Conditional on `accept_loop` returning to a live poller**, result discarded |
 | 25 | `shutdown_sequence` | `:936` | **Conditional, and this row previously said "Unconditional", which was wrong.** It is reached only if the caller polls `run` past `:934`. If the `run` future is *dropped* at any point after `:929` - a supervisor aborting the task, or a `select!` arm losing - the guard's `Drop` (`:419-476`) runs the teardown instead and `shutdown_sequence` never executes. The two paths are not equivalent: the drop path cancels the token and every generation's three tokens (`:424-434`), calls `abort_all` (`:435`), demotes the phase (`:442`), and then spawns a task that runs `force_close_all_routes`, `tracker.close()`, an **explicitly unbounded** `tracker.wait()` (`:457`, comment at `:452-456`), `run_handler_shutdown` (`:467`), and a **second** unbounded `tracker.wait()` (`:471`) before dropping the lock. So it performs no graceful drain, sends no connection Goodbyes, honours no `shutdown_deadline`, and is bounded by nothing at all. `run_handler_shutdown`'s once-latch (`:1265-1270`) is what keeps the two paths from double-running the handler callback, and its own comment at `:1260-1264` names this exact interleaving, which is direct evidence the drop path is a live concern rather than a theoretical one |
@@ -8832,7 +8838,7 @@ re-derived rather than assumed:
 
 - **Part 2a's three `explicit-config-only` liveness records: unchanged.** They
   rest on conclusion 3, which is untouched by either error. Re-verified:
-  `config.rs:294`, `connection.rs:279`, `serve.rs:593`.
+  `config.rs:294`, `connection.rs:283`, `serve.rs:593`.
 - **2b's and 2d's citation of `RingTransport` at `:876` as unconditional:
   unchanged.** Row 17 is above the abandon window and carries no condition.
 - **2e's citation of the map for "nothing is `cfg`-gated"
@@ -8842,7 +8848,7 @@ re-derived rather than assumed:
   (`../part-2e-request-path/catalog.md:690-698`): still true, now incomplete.**
   It cites `shutdown_sequence` calling `force_close_all_routes` twice and `run`
   returning after `run_handler_shutdown`, to argue its own open question is
-  answerable only from `runtime.rs:1144-1244`. Every fact it cites is correct.
+  answerable only from `runtime.rs:1174-1275`. Every fact it cites is correct.
   What it did not know is that there is a *second* call site of
   `force_close_all_routes`, at `:450` on the drop path, so the census that
   question needs is three sites rather than two. Its `medium` confidence and its
@@ -8891,7 +8897,7 @@ now determined by a line outside the crate.
 
 The chain is three facts, each verified. `HostConfig::default` sets
 `liveness: None` at `config.rs:294`, printed and confirmed. The liveness loop is
-spawned only under `shared.liveness.is_some()` at `connection.rs:279`. And the
+spawned only under `shared.liveness.is_some()` at `connection.rs:283`. And the
 sole production `HostConfig` construction, `serve.rs:582-593`, overrides only
 `max_resident_bytes` and then falls through to `..HostConfig::default()` at
 `:593`, printed and confirmed, so the production host inherits `None`. No other
@@ -8971,7 +8977,7 @@ overridden rather than clamped.
 **Second, a doubled callback deadline is armed after the shutdown deadline
 already expired, so 10 seconds configured admits a ceiling of about 100 seconds
 on one branch, and no finite ceiling at all against a callback that never
-yields.** `runtime.rs:1223` (source-catalog line, not present at HEAD), printed and confirmed as
+yields.** `runtime.rs:1227` (source-catalog line, not present at HEAD), printed and confirmed as
 `let lifecycle_chain = shared.timing.lifecycle_callback_deadline.saturating_mul(2);`,
 armed at `:1224` with a fresh `timeout(...)` rather than a
 `timeout_at(deadline, ...)`. The ordering is what makes it a finding: `deadline`
@@ -9047,8 +9053,8 @@ absolute deadline; per-stage timers MUST NOT multiply it."
 
 A third site multiplies in the same way and is a refinement of Part 2c's finding
 rather than a new one: `transport_setup_deadline` is armed twice, serially, at
-`connection.rs:158` for `ring.prepare` and again at `:177` for `activate_server`,
-so with `auth_deadline` consumed first at `:125` the host's serial pre-service
+`connection.rs:162` for `ring.prepare` and again at `:181` for `activate_server`,
+so with `auth_deadline` consumed first at `:129` the host's serial pre-service
 budget at defaults is 2 + 2 + 2 = **6 seconds** against a documented client
 whole-handshake deadline of 2 s (protocol `:737`). Part 2c's
 `existing-checks.md:569-575` recorded 4 s, which counts
@@ -9095,16 +9101,16 @@ the key changes host behaviour.
 | `max_pending_requests` | 1024 (`:131`) | "MAY cap ... pending correlations" (`:290`), no value | same | Yes - `:693`, `:906` |
 | `max_handler_tasks` | 256 (`:132`) | "MAY cap ... handler tasks" (`:290`), no value | same | Yes - `:698`, `:707`, `:909` |
 | `max_resident_bytes` | 385,942,805 (`:140`, computed) | Described at `:423` as an accounting boundary over named payloads, not an exact RSS claim; no value given | ≥ `MIN_RESIDENT_BYTES` = 318,833,941 (`config.rs:175`), ≤ `min(Semaphore::MAX_PERMITS, u32::MAX)` (`:185-191`), plus the startup floor at `runtime.rs:736` | Yes - `:897`. **Raises only the admission pool**; the egress and scratch slices are constants |
-| `writer_queue_frames` | 64 (`:141`) | Not documented for the host. `:742-743` gives 256 data + 32 reserved as *managed client* defaults | nonzero, ≤ `Semaphore::MAX_PERMITS` | Yes - `connection.rs:145` |
-| `auth_deadline` | 2 s (`:223`) | "Recommended host default is 2 seconds" (`:159`) - **the only host default the specification states** | nonzero, ≤ 365 days (`config.rs:356-363`) | Yes - `connection.rs:125` |
-| `frame_deadline` | 30 s (`:224`) | 30 s appears at `:738` but that table is scoped "Managed Rust and TypeScript client defaults" (`:733`) | same | Yes - `connection.rs:146`, then `ring_transport.rs` |
-| `lifecycle_callback_deadline` | 30 s (`:225`) | Not documented | same | Yes - `runtime.rs:184`, `:761`, `:1084`, `:1276`, `dispatch.rs:1140`. **Also doubled at `runtime.rs:1223` (source-catalog line, not present at HEAD)** |
+| `writer_queue_frames` | 64 (`:141`) | Not documented for the host. `:742-743` gives 256 data + 32 reserved as *managed client* defaults | nonzero, ≤ `Semaphore::MAX_PERMITS` | Yes - `connection.rs:149` |
+| `auth_deadline` | 2 s (`:223`) | "Recommended host default is 2 seconds" (`:159`) - **the only host default the specification states** | nonzero, ≤ 365 days (`config.rs:356-363`) | Yes - `connection.rs:129` |
+| `frame_deadline` | 30 s (`:224`) | 30 s appears at `:738` but that table is scoped "Managed Rust and TypeScript client defaults" (`:733`) | same | Yes - `connection.rs:150`, then `ring_transport.rs` |
+| `lifecycle_callback_deadline` | 30 s (`:225`) | Not documented | same | Yes - `runtime.rs:184`, `:761`, `:1084`, `:1280`, `dispatch.rs:1140`. **Also doubled at `runtime.rs:1227` (source-catalog line, not present at HEAD)** |
 | `route_close_budget` | 5 s (`:226`) | "finite close budget" (`:296`, `:691`), no value | same | Yes - `dispatch.rs:1348`, `:1358` |
-| `transport_setup_deadline` | 2 s (`:227`) | Not documented as a host key. `:737` gives the client one 2 s deadline covering descriptor transfer and ring attachment | same | Yes - `connection.rs:158` **and** `:177`, armed twice serially |
-| `shutdown_deadline` | 10 s (`:228`) | Not documented for the host. `:741` gives 5 s as the *client* shutdown deadline | same | Yes - `runtime.rs:1148`. **Exceeded on the forced path** by `:1223` |
+| `transport_setup_deadline` | 2 s (`:227`) | Not documented as a host key. `:737` gives the client one 2 s deadline covering descriptor transfer and ring attachment | same | Yes - `connection.rs:162` **and** `:181`, armed twice serially |
+| `shutdown_deadline` | 10 s (`:228`) | Not documented for the host. `:741` gives 5 s as the *client* shutdown deadline | same | Yes - `runtime.rs:1148`. **Exceeded on the forced path** by `:1227` |
 | `health_interval` | 30 s (`:229`) | §9.3 (`:679-685`) describes the probe; no interval | same | Yes - `runtime.rs:1132`, **but only in the `else` branch**; `:1130` substitutes a fixed 50 ms |
-| `liveness` | `None` (`:294`) | "A missed Pong invalidates the connection only under host's bounded liveness policy" (`:681`) - absence permitted | if `Some`, both periods nonzero and ≤ 365 days (`config.rs:364-377`) | Yes when `Some` (`connection.rs:279`). **Never `Some` in production** |
-| `liveness.invalidate_on_missed` | n/a; `false` at both call sites | Not documented | none | Yes - `connection.rs:830`. `config.rs:236-238` states it must stay `false` until the source module-host work |
+| `liveness` | `None` (`:294`) | "A missed Pong invalidates the connection only under host's bounded liveness policy" (`:681`) - absence permitted | if `Some`, both periods nonzero and ≤ 365 days (`config.rs:364-377`) | Yes when `Some` (`connection.rs:283`). **Never `Some` in production** |
+| `liveness.invalidate_on_missed` | n/a; `false` at both call sites | Not documented | none | Yes - `connection.rs:848`. `config.rs:236-238` states it must stay `false` until the source module-host work |
 | `data_dir` | `None`, so XDG (`:288`) | `${dataDir}/eidnara/...` layout is normative (`:143-147`) | **none** | Yes - `runtime.rs:660` |
 | `daemon_ver` | `host-runtime/{CARGO_PKG_VERSION}` (`:289`) | Published as `daemon_ver`, echoed in the proof; `auth.rs:132-133` says it is not an authentication input | nonempty (`config.rs:302`); worst-case auth and connection-file size (`:314-340`) | Yes - `:842`, `:926` |
 | `payload_manifest_digest` | SHA-256 of zero bytes (`:84-85`, `:290`) | Required persisted identity; `lifecycle.rs:378` treats an *empty* digest as legacy | 64 lowercase hex (`config.rs:305`) | Yes - `:661` |
@@ -9173,7 +9179,7 @@ started, so a wedged peer is invisible at the application layer. The health
 snapshot is seeded `Degraded` with an empty `components` map (`runtime.rs:889-893`)
 and the health task is spawned one line before `accept_loop` (`:933` versus
 `:934`), so a client can be served, and can read `host.status`
-(`connection.rs:691-695`), before the first probe returns - for up to
+(`connection.rs:709-713`), before the first probe returns - for up to
 `lifecycle_callback_deadline`, 30 s at defaults, under a slow `handler.health`.
 The distinguishing signal exists, because `build_target_index` requires one to
 three manifests (`:500`) and `composite.rs:334-348` emits one entry per
@@ -9241,7 +9247,7 @@ shutdown-is-unconditional row was refuted. Carried in full in
    proven to bound shutdown.
 3. **The forced shutdown path makes five unbounded or re-armed decisions and is
    tested nowhere, and there is a sixth teardown path that is not this one.**
-   `runtime.rs:1144-1244` calls `force_close_all_routes` twice (`:1206`, `:1216`)
+   `runtime.rs:1174-1275` calls `force_close_all_routes` twice (`:1210`, `:1220`)
    with no enclosing timeout, re-arms a doubled deadline after the original
    expired (`:1223`), trips the fatal latch on one branch (`:1234`), and runs the
    handler callback on another (`:1240`), returning `false` from three separate
@@ -9307,7 +9313,7 @@ One asymmetry to state explicitly, because it is the opposite of what the
 `runtime.rs:118-119` comment implies. The reserved admission pools are
 **`default-production` reachable**, not dormant: `model_execution/mod.rs:294-303` returns a
 `ResourceDeclaration` with `route_class: RouteClass::Reserved` and 96/96 counts
-(`model_execution/config.rs:185`, `:188`), the comment at `model_execution/mod.rs:171-172` makes it
+(`model_execution/config.rs:182-185`), the comment at `model_execution/mod.rs:171-172` makes it
 deliberate and unconditional, `composite.rs:10-13` fixes the direct profile's
 tertiary as `model_execution/management_surface`; the daemon that would compose it (`serve.rs:575` in the source repository) is not in this tree, so in this checkout the reserved ModelExecution class is `test-only`, as the ModelExecution records below classify it. So the
 comment's second clause is false and its first clause is true only of a
@@ -9560,7 +9566,7 @@ Open questions:
 ### rt-a-the-serial-setup-budget-triples-the-configured-transport-deadline
 
 Type: safety
-Reachability: default-production - every accepted socket runs `run_connection` (`connection.rs:86`) through authentication (`auth_deadline`), `ring.prepare` (`:116-125`), and `activate_server` (`:155-165`), each under a `HostTiming` deadline with a non-zero default; no option skips a stage.
+Reachability: default-production - every accepted socket runs `run_connection` (`connection.rs:88`) through authentication (`auth_deadline`), `ring.prepare` (`crates/host-runtime/src/connection.rs:120-129`), and `activate_server` (`:159-169`), each under a `HostTiming` deadline with a non-zero default; no option skips a stage.
 Status: active
 Exercised: not yet - 2c's `fault-map.md:180` reaches one of the two
 `transport_setup_deadline` sites; nothing measures the serial sum
@@ -9568,9 +9574,9 @@ Guarantee: The host's total pre-service budget for one accepted socket is a
 stated function of the configured deadlines, and the specification's coupling
 warning accounts for every stage that consumes one.
 Check: `always` - measure wall-clock from `run_connection` entry
-(`connection.rs:86`) to the return of `activate_server` (`:155-165`) on a peer that
+(`connection.rs:88`) to the return of `activate_server` (`:159-169`) on a peer that
 stalls maximally at each stage it controls, plus an injected barrier or slowness
-seam inside `ring.prepare`, which runs in `spawn_blocking` at `connection.rs:116-125`
+seam inside `ring.prepare`, which runs in `spawn_blocking` at `crates/host-runtime/src/connection.rs:120-129`
 before any descriptor exchange and cannot be stalled by the peer; without that seam
 the first `transport_setup_deadline` is never spent and a removed or extended
 prepare timeout passes unnoticed. Assert the total is at most
@@ -9712,9 +9718,9 @@ three the signal either does not exist or exists by accident.
 ### rt-a-the-default-configuration-arms-no-liveness-probe
 
 Type: safety
-Reachability: default-production - the assertion is about the default path itself: `HostConfig::default` leaves `liveness: None` (`config.rs:236`, re-verified) and `connection.rs:264-270` spawns `liveness_loop` only inside `if let Some(policy)`, so the no-spawn outcome is what every unconfigured `run` produces.
+Reachability: default-production - the assertion is about the default path itself: `HostConfig::default` leaves `liveness: None` (`config.rs:236`, re-verified) and `connection.rs:268-274` spawns `liveness_loop` only inside `if let Some(policy)`, so the no-spawn outcome is what every unconfigured `run` produces.
 Status: active
-Exercised: partial - `tests/lifecycle.rs:496` `liveness_is_disabled_by_default` asserts no Ping arrives within 500 ms on a default host (`:502-518`), which covers the frame half only; nothing observes whether a `liveness_loop` task was spawned at `connection.rs:267`, so a loop started with a longer first interval passes unchanged and the whole-incarnation no-spawn half of the check is unasserted (evidence names the missing task-level marker).
+Exercised: partial - `tests/lifecycle.rs:496` `liveness_is_disabled_by_default` asserts no Ping arrives within 500 ms on a default host (`:502-518`), which covers the frame half only; nothing observes whether a `liveness_loop` task was spawned at `connection.rs:271`, so a loop started with a longer first interval passes unchanged and the whole-incarnation no-spawn half of the check is unasserted (evidence names the missing task-level marker).
 Guarantee: With `liveness` unset, the host arms no Ping timer, sends no Ping, and
 never invalidates a connection for a missing Pong.
 Check: `always` - whenever `shared.liveness.is_none()`, assert no `liveness_loop`
@@ -9727,7 +9733,7 @@ by the ring's own path.
 Required faults and enabling state: a default `HostConfig`. That is the
 production configuration.
 Confidence: high - [evidence](evidence/rt-a-the-default-configuration-arms-no-liveness-probe.md).
-Verified `config.rs:294`, the single spawn condition at `connection.rs:279`, and
+Verified `config.rs:294`, the single spawn condition at `connection.rs:283`, and
 that `serve.rs:582-593` reaches `HostConfig::default` for this field.
 Existing check: `tests/lifecycle.rs:496`. Status `unaudited`.
 Impact: this is the reachability label for every liveness property in the
@@ -9942,8 +9948,8 @@ Open questions: None.
 > **false in the composed production host**. The comment says the reserved pools
 > are "Zero-permit when no module declared a reservation, and then unreachable
 > because every route is general-class". `model_execution/mod.rs:294-303` declares
-> `route_class: RouteClass::Reserved` with 96/96 counts (`model_execution/config.rs:185`,
-> `:188`), `composite.rs:10-13` fixes the direct profile's tertiary as
+> `route_class: RouteClass::Reserved` with 96/96 counts (`model_execution/config.rs:182-185`),
+> `composite.rs:10-13` fixes the direct profile's tertiary as
 > `model_execution/management_surface`, and `serve.rs:575` composes it. So the second
 > clause is false and the first is true only of a composition that excludes
 > ModelExecution. Sub-part 2e's lens B reached the same verdict independently and both
@@ -9970,7 +9976,7 @@ Type: safety
 Reachability: test-only - the daemon's host binary opens the store outside tests: the launcher's
 `prepare` (`crates/daemon/src/bin/eidnara_host/serve.rs:262`), `clear_selection_at` (`:876`), and
 `harness_backend` (`:969`). In this crate `HarnessClosureStore::open` is called from
-`crates/host-runtime/tests/harness_closure.rs` and `tests/model_execution_subprocess.rs:1134`, which
+`crates/host-runtime/tests/harness_closure.rs` and `tests/model_execution_subprocess.rs:1072`, which
 opens a store to materialise a fixture closure. The label is retained under this catalog's definition
 of `default-production` (Provenance and scope) until the composed-component and daemon-path
 records are reclassified together.
@@ -10097,7 +10103,7 @@ rather than the configuration contract.
   change both need (`tests/lifecycle.rs:165` currently sets exactly 50 ms, which
   makes the two branches inseparable). Hypothesis: nothing dominates across the
   three sites. A clamp on the 50 ms path says nothing about the shutdown chain, a
-  `timeout_at` at `:1224` says nothing about `connection.rs:158`, and a
+  `timeout_at` at `:1224` says nothing about `connection.rs:162`, and a
   cross-field check in `validate` cannot see any of the three, because all three
   multiply at the *consumer* rather than at the configuration boundary. That is
   the argument for a single review-level census of every `timeout` and
@@ -10270,7 +10276,7 @@ Open questions: None.
 ### credential-fingerprint-derives-from-the-product-domain
 
 Type: safety
-Reachability: test-only - the fingerprint comparison runs only when a verifier is installed, and only `ModelExecutionComponent::new_with_credentials` (`crates/host-runtime/src/model_execution/mod.rs:186`) installs one. The daemon's host binary calls it when its startup envelope carries credentials or an AWS source (`crates/daemon/src/bin/eidnara_host/serve.rs:1105-1107`, `:1325-1334`), and its first test caller is `tests/model_execution_protocol.rs:477`. `ModelExecutionComponent::new` (`crates/host-runtime/src/model_execution/mod.rs:163-175`) sets no verifier, so a host started with neither skips the check (`crates/host-runtime/src/model_execution/mod.rs:424-436`). The label is retained under this catalog's definition of `default-production` (Provenance and scope) until the ModelExecution records are reclassified together. The vector the code pins for this record's documented row is `c399334c...f651` (`crates/host-runtime/src/model_execution/subprocess.rs:4851-4871`), under the claim domain and canonicalization the #989 note above names; the `ecac831b...7e80` literal in the Guarantee is invalidated with the version-named clauses that note covers.
+Reachability: test-only - the fingerprint comparison runs only when a verifier is installed, and only `ModelExecutionComponent::new_with_credentials` (`crates/host-runtime/src/model_execution/mod.rs:186`) installs one. The daemon's host binary calls it when its startup envelope carries credentials or an AWS source (`crates/daemon/src/bin/eidnara_host/serve.rs:1105-1107`, `:1325-1334`), and its first test caller is `crates/host-runtime/tests/model_execution_protocol.rs:460`. `ModelExecutionComponent::new` (`crates/host-runtime/src/model_execution/mod.rs:163-175`) sets no verifier, so a host started with neither skips the check (`crates/host-runtime/src/model_execution/mod.rs:424-436`). The label is retained under this catalog's definition of `default-production` (Provenance and scope) until the ModelExecution records are reclassified together. The vector the code pins for this record's documented row is `c399334c...f651` (`crates/host-runtime/src/model_execution/subprocess.rs:4851-4871`), under the claim domain and canonicalization the #989 note above names; the `ecac831b...7e80` literal in the Guarantee is invalidated with the version-named clauses that note covers.
 Status: active
 Exercised: yes - the committed vector is asserted, an independent HMAC oracle reproduced it, and a campaign over generated keys, every harness-and-provider pair including both Pi aliases, and value shapes including a multibyte value and two non-UTF-8 byte values agrees with an in-test implementation of the documented derivation and yields distinct fingerprints for distinct rows; field-boundary pairs, including an empty name and an empty harness, are encoded apart by the pure encoder.
 Guarantee: The credential fingerprint is `HMAC(derive(connection_key, "eidnara-model-execution-credential-v3"), canonical_row)` where the canonical row is length-prefixed fields under canonicalization `harness-provider-name-length-value/1`; the committed vector for the documented inputs is `ecac831b...7e80`.
@@ -10305,7 +10311,7 @@ Reachability: test-only - every ModelExecution send through a composed `ModelExe
 Status: active
 Exercised: partial - identical resends and racing identical sends are covered; a resend after the run's terminal was retained then evicted is not.
 Guarantee: While a session entry is retained, byte-identical resends of `session.send` converge on one backend run and a differing body for the same key is rejected as a conflict. Retention ends when `TERMINAL_RETENTION` (15 minutes, `crates/host-runtime/src/model_execution/config.rs:126`) expires or `enforce_terminal_cap` evicts the entry beyond `MAX_TERMINAL_SESSIONS` (256, `:122`); a resend after that legitimately starts a new run.
-Check: `always` - within the retention of a session entry, `runs_started <= 1` per identical send key and a differing body returns the conflict terminal; the campaign reads `terminal_retention` and the cap from the supervisor limits and stops counting a key only once `sweep_for` or `enforce_terminal_cap` (`supervisor.rs:1085`, `:1005`) has removed it or `session.delete` has replaced the live run with a retained `SessionEntry::Tombstone` (`:509-527`); the conflict assertion is scoped to live entries, and a send against a tombstone must return `session_deleted` (`:356-372`) rather than the conflict terminal until the tombstone expires or is evicted; and a session entry is present until `terminal_retention` has elapsed since its terminal or the cap has been exceeded, so a removal before either condition holds fails the check rather than ending the count.
+Check: `always` - within the retention of a session entry, `runs_started <= 1` per identical send key and a differing body returns the conflict terminal; the campaign reads `terminal_retention` and the cap from the supervisor limits and stops counting a key only once `sweep_for` or `enforce_terminal_cap` (`supervisor.rs:1084`, `:1004`) has removed it or `session.delete` has replaced the live run with a retained `SessionEntry::Tombstone` (`:509-527`); the conflict assertion is scoped to live entries, and a send against a tombstone must return `session_deleted` (`:356-372`) rather than the conflict terminal until the tombstone expires or is evicted; and a session entry is present until `terminal_retention` has elapsed since its terminal or the cap has been exceeded, so a removal before either condition holds fails the check rather than ending the count.
 Fault/timing angle: Two harness clients retry the same prompt concurrently.
 Required faults and enabling state: Concurrent identical sends; a differing resend under the same key.
 Confidence: medium - [evidence](evidence/model_execution-identical-resends-converge-on-one-run.md). `identical_resend_dedups_and_any_byte_difference_conflicts`, `racing_identical_sends_converge_on_one_run_and_one_backend_start` (`crates/host-runtime/tests/model_execution_supervisor.rs`).
@@ -10320,7 +10326,7 @@ Reachability: test-only - every run path of a composed `ModelExecutionComponent`
 Status: active
 Exercised: partial - success, failure, cancel, transport detach, and shutdown paths are covered in-process; a backend that never exits is covered only through the escalation timers.
 Guarantee: Every run path returns its pending permits, task permits, and byte charges to the supervisor baseline, and host shutdown drains the supervisor to zero state; when an uncooperative backend outlives the termination grace, shutdown reports the unresolved count to the caller instead of claiming zero state.
-Check: `always` - at terminal commitment the run slot is released; once `work_done` is set or the run task has quiesced, the supervisor's pending permits and task permits equal their starting values and the run's excess bytes are released, because the run task retains `_backend_permit` until backend teardown finishes (`crates/host-runtime/src/model_execution/supervisor.rs:748-782`), `finish` (`:938`) releases the excess only when `work_done` is already true (`:989-995`), and `DoneGuard` releases it at task exit otherwise (`:792-809`), so a committed `Cancelled` terminal may legitimately coexist with a held backend permit until then; while the retained session's base charge and replay frames are still held for `terminal_retention`; the full byte-budget baseline is required only once `remove_session` (`:1059`) has removed that entry by expiry, cap eviction, deletion, or shutdown; after shutdown, either the state is empty and the unresolved count `shutdown` returns (`crates/host-runtime/src/model_execution/supervisor.rs:611`, `:630-633`) is zero, or the count is nonzero and exactly equals the number of runs whose final `work_unresolved` verdict is set (`supervisor.rs:629-634` counts unproven teardowns, not processes live at inspection time, and a process may exit after `terminate_group` fails to confirm it), with no permit, charge, or run state retained; a zero count with retained state, or a nonzero count that is not surfaced to the caller, fails the check.
+Check: `always` - at terminal commitment the run slot is released; once `work_done` is set or the run task has quiesced, the supervisor's pending permits and task permits equal their starting values and the run's excess bytes are released, because the run task retains `_backend_permit` until backend teardown finishes (`crates/host-runtime/src/model_execution/supervisor.rs:747-781`), `finish` (`:937`) releases the excess only when `work_done` is already true (`:988-994`), and `DoneGuard` releases it at task exit otherwise (`:791-808`), so a committed `Cancelled` terminal may legitimately coexist with a held backend permit until then; while the retained session's base charge and replay frames are still held for `terminal_retention`; the full byte-budget baseline is required only once `remove_session` (`:1058`) has removed that entry by expiry, cap eviction, deletion, or shutdown; after shutdown, either the state is empty and the unresolved count `shutdown` returns (`crates/host-runtime/src/model_execution/supervisor.rs:610`, `:629-632`) is zero, or the count is nonzero and exactly equals the number of runs whose final `work_unresolved` verdict is set (`supervisor.rs:628-633` counts unproven teardowns, not processes live at inspection time, and a process may exit after `terminate_group` fails to confirm it), with no permit, charge, or run state retained; a zero count with retained state, or a nonzero count that is not surfaced to the caller, fails the check.
 Fault/timing angle: A leaked permit shrinks the admission pool until the host restarts.
 Required faults and enabling state: Each terminal path: success, error, cancel, detach, shutdown.
 Confidence: medium - [evidence](evidence/model_execution-permits-and-charges-return-to-baseline.md). `every_path_returns_permits_and_charges_to_baseline`, `host_shutdown_drains_the_supervisor_to_zero_state`, `transport_detach_paths_leave_the_run_untouched` (`crates/host-runtime/tests/model_execution_supervisor.rs`).
@@ -10335,7 +10341,7 @@ Reachability: test-only - every harness child a composed `ModelExecutionComponen
 Status: active
 Exercised: partial - SIGTERM-then-SIGKILL reaping on cancel, delete, and shutdown is covered with real processes; the orphan sweep is covered for dead owners, for a published record of no bytes, which it removes with no signal, and for a damaged one, which it keeps and fails on.
 Guarantee: On cancellation, deletion, or shutdown, every harness child's process group is terminated within four applications of `termination_grace`, or `terminate_group` reports the group unresolved and the operation that triggered the teardown surfaces `teardown_unconfirmed` (cancel and delete return it; shutdown reports the unresolved count); the orphan sweep never signals a group whose owner is alive.
-Check: `always` - measured from the cancellation, deletion, or shutdown instant, `terminate_group` (`crates/host-runtime/src/model_execution/subprocess.rs:1389`) completes within four applications of `termination_grace` (the TERM wait, the KILL wait, the member sweep, and the bounded leader reap at `:1398-1415`), and the backend task finishes within that bound plus the fixed one-second stdin-task wait at `:995-1002`; at completion either no process of the reaped group survives, or `terminate_group` has reported the group unresolved and the classification is surfaced on the operation result, `teardown_unconfirmed` from cancel or delete (`supervisor.rs:560`, after the `Cancelled` terminal has already been committed at `:456-465` and `:486-496` and cannot be replaced, `:767-781`) or the unresolved count from `shutdown`; the terminal itself is not required to carry the classification. The sweep never signals a group whose owner is alive. A teardown that exceeds the bound, or that never surfaces the result, fails the check rather than deferring it.
+Check: `always` - measured from the cancellation, deletion, or shutdown instant, `terminate_group` (`crates/host-runtime/src/model_execution/subprocess.rs:1389`) completes within four applications of `termination_grace` (the TERM wait, the KILL wait, the member sweep, and the bounded leader reap at `:1398-1415`), and the backend task finishes within that bound plus the fixed one-second stdin-task wait at `:995-1002`; at completion either no process of the reaped group survives, or `terminate_group` has reported the group unresolved and the classification is surfaced on the operation result, `teardown_unconfirmed` from cancel or delete (`crates/host-runtime/src/model_execution/supervisor.rs:559`, after the `Cancelled` terminal has already been committed at `:456-465` and `:486-496` and cannot be replaced, `:766-780`) or the unresolved count from `shutdown`; the terminal itself is not required to carry the classification. The sweep never signals a group whose owner is alive. A teardown that exceeds the bound, or that never surfaces the result, fails the check rather than deferring it.
 Fault/timing angle: A grandchild that survives its parent keeps a credential in its environment.
 Required faults and enabling state: A child that ignores SIGTERM; a forked grandchild; a dead owner with a live group; a record of no bytes; a damaged record; a record whose sync fails.
 Confidence: medium - [evidence](evidence/model_execution-children-are-reaped-as-a-process-group.md). `cancel_reaps_group_with_sigterm_first`, `sigkill_escalation_when_term_ignored`, `supervisor_shutdown_reaps_group`, `group_registry_sweep_kills_only_dead_owner_groups` (`crates/host-runtime/tests/model_execution_subprocess.rs`, `harness = false` runner).
@@ -10343,7 +10349,7 @@ Existing check: The checks named above, and for the record `the_sweep_retires_a_
 Impact: Orphaned model processes holding credentials.
 Open questions:
 
-- `supervisor_shutdown_reaps_group` discards the unresolved count `shutdown()` returns (`tests/model_execution_subprocess.rs:3874`), so it cannot refute a late kill; the cancel and delete variants can. Strengthen it or record the shutdown path as `partial`. (needs human input)
+- `supervisor_shutdown_reaps_group` discards the unresolved count `shutdown()` returns (`tests/model_execution_subprocess.rs:3864`), so it cannot refute a late kill; the cancel and delete variants can. Strengthen it or record the shutdown path as `partial`. (needs human input)
 
 ### model_execution-child-environment-carries-only-the-provider-row
 
@@ -10370,7 +10376,7 @@ Reachability: test-only - every request a composed `ModelExecutionComponent` rec
 Status: active
 Exercised: partial - each valid operation decodes its exact schema, every enumerated malformed shape is rejected, and the 512 KiB boundary is exact; two cases remain open (evidence, "What a test must construct"): the array-params case uses an empty array and cannot detect a decoder that accepts a correctly sized positional sequence, and the host-level rejection test does not observe release of its resident scratch charge, so the exact-schema and no-state halves are not fully exercised.
 Guarantee: The ModelExecution application protocol accepts exactly the enumerated operations with their exact schemas; unknown fields, wrong types, and oversize bodies are `schema_violation` terminals, an unsupported harness name is rejected at bind as `invalid_identity`, and malformed requests create no run state.
-Check: `always` - every malformed shape is rejected with `schema_violation`, a 512 KiB body is admitted and one byte more is rejected, a bind naming a harness outside the supported set is rejected with exactly `invalid_identity` (`bind_requires_absolute_root_nonempty_session_and_supported_harness`, `crates/host-runtime/tests/model_execution_protocol.rs:647`, asserts the code at `:675`), and a rejected request or bind leaves no run state; every clause is an invariant over every request, so one `always` covers the conjunction.
+Check: `always` - every malformed shape is rejected with `schema_violation`, a 512 KiB body is admitted and one byte more is rejected, a bind naming a harness outside the supported set is rejected with exactly `invalid_identity` (`bind_requires_absolute_root_nonempty_session_and_supported_harness` in `crates/host-runtime/tests/model_execution_protocol.rs` asserts the code), and a rejected request or bind leaves no run state; every clause is an invariant over every request, so one `always` covers the conjunction.
 Fault/timing angle: A permissive decoder lets a harness smuggle fields the host does not validate.
 Required faults and enabling state: Malformed and boundary-sized bodies.
 Confidence: medium - [evidence](evidence/model_execution-protocol-shapes-are-closed.md). `each_valid_operation_decodes_its_exact_schema`, `every_malformed_shape_is_rejected_with_schema_violation`, `the_512kib_boundary_admits_exactly_and_rejects_one_byte_over`, `malformed_requests_over_the_host_create_no_run_state`, `harness_vocabulary_is_closed` (`crates/host-runtime/tests/model_execution_protocol.rs`).
@@ -10383,17 +10389,15 @@ Open questions: None.
 Type: safety
 Reachability: test-only - every Pi run loads the compiled-in hook as the last `--extension` after `--no-extensions` disables discovery, so the hook is the final `before_provider_request` handler on every provider request. The daemon's host binary constructs `PiBackend::new` when the Pi harness closure snapshot opens and its manifest names an interpreter and an entrypoint (`crates/daemon/src/bin/eidnara_host/serve.rs:1000-1025`), so Pi runs reach the hook outside tests at this head. The label is retained until the ModelExecution records are reclassified together; the dated note for #1223 in the evidence record states that decision.
 Status: active
-Exercised: partial - a driver that registers a tampering handler ahead of the hook covers the OpenAI-style, Gemini-style, Bedrock-style, and mixed-spelling payloads plus one unrecognized shape with a temperature admitted, and, with the temperature variable removed, an OpenAI-style and a Bedrock-style payload for a request that admits none; a second driver passes extension contexts whose model is marked `compat.supportsTemperature: false`, marked accepting, unmarked, unreadable, and absent, and refusing contexts whose payloads already carry a `temperature`; a third driver covers cache markers on user messages and on the system prompt in the Bedrock Converse, Anthropic Messages, and OpenAI-completions shapes, and user blocks that carry a marker beside other members; nothing runs the hook inside a real Pi process or covers a non-numeric environment value; the fail-closed clause is unexercised: the first driver observes the hook's throw on an unrecognized payload and on a non-object `inferenceConfig`, and no check observes a failed run under a runner that catches the throw, as Pi 0.80.2's does.
-Guarantee: The provider payload Pi sends carries exactly the output-token bound the `session.send` request admitted and, when the request admitted a temperature, exactly that temperature: every recognized output-token spelling present on the payload, `generationConfig.maxOutputTokens`, and `inferenceConfig.maxTokens` are rewritten to the request's `max_output_tokens`; `temperature` follows it when admitted, is left untouched when the request omits it, and is absent from every spelling the hook owns when the request's model carries `compat.supportsTemperature: false` in Pi's registry, so the model's native decoding policy applies; a user message leaves the hook with no provider cache marker, while every marker the provider placed on the system prompt stays, so only the system prompt can carry cache markers in a single-turn run; every unrelated field survives; and a payload with no recognized output-token field or a non-object payload fails the request rather than running uncapped.
-Check: `always` - for every payload the hook returns, each recognized output-token field equals the admitted bound; when `EIDNARA_MODEL_EXECUTION_TEMPERATURE` is set and the extension context's model does not carry `compat.supportsTemperature: false`, `temperature` equals it; when the model carries that flag, no `temperature` remains on the payload, in `generationConfig`, or in `inferenceConfig`; and otherwise no `temperature` field is written or removed; no content block of a user message carries a `cachePoint` or `cache_control` member, and every other member of its blocks is unchanged; every other field the hook does not own, the system prompt's cache marker included, is byte-identical to the input; and when the hook refuses a request (a payload with no recognized field, a non-object payload, a non-object `generationConfig` or `inferenceConfig`, a missing output-token variable, or an empty or non-finite generation-control variable), the run fails and Pi sends no provider request. The rewrite is an invariant over every provider request, so one `always` covers the conjunction.
-Fault/timing angle: An earlier trusted extension leaves a larger limit in a second spelling, or a provider adds a wire family the hook does not recognize; either lets a provider default exceed the caller's budget. With no admitted temperature, a temperature an earlier handler set survives by design; the hook owns only the output-token bound there.
-Required faults and enabling state: A payload touched by an earlier handler; a payload carrying two output-token spellings; a payload with no recognized spelling; a request that omits temperature; a payload whose user messages and system prompt carry cache markers, as a `cachePoint` block in the Bedrock Converse shape and as a `cache_control` member in the Anthropic Messages and OpenAI-completions shapes; a user content block that carries a marker beside other members.
-Confidence: medium - [evidence](evidence/model_execution-payload-hook-owns-the-generation-controls.md). `pi_model_execution_hook_owns_generation_controls`, `pi_model_execution_hook_omits_temperature_for_registry_refusing_models`, and `pi_model_execution_hook_keeps_cache_writes_to_the_system_prompt` (`crates/host-runtime/tests/model_execution_subprocess.rs`, `harness = false` runner) materialize the hook bytes from `PI_MODEL_EXECUTION_EXTENSION_BYTES` and drive them under Node or Bun. The fail-closed clause has no supporting evidence inside Pi; see Open questions.
+Exercised: partial - a driver that registers a tampering handler ahead of the hook covers the OpenAI-style, Gemini-style, Bedrock-style, and mixed-spelling payloads plus one unrecognized shape, with a `temperature` from the earlier handler, and, without that handler, an OpenAI-style, a Bedrock-style, and a Google-style payload that carry none; a second driver covers cache markers on user messages and on the system prompt in the Bedrock Converse, Anthropic Messages, and OpenAI-completions shapes, and user blocks that carry a marker beside other members; nothing runs the hook inside a real Pi process or covers a non-numeric environment value; a third driver covers the fail-closed clause: it catches a handler's throw and sends the payload it had, as Pi's runner does, and each refusal ends the process ahead of that with a failing status and its reason on standard error.
+Guarantee: The provider payload Pi sends carries exactly the output-token bound the `session.send` request admitted: every recognized output-token spelling present on the payload, `generationConfig.maxOutputTokens`, and `inferenceConfig.maxTokens` are rewritten to the request's `max_output_tokens`; no request asks for a temperature, so the hook writes none and leaves one that an earlier handler wrote as it stood; a user message leaves the hook with no provider cache marker, while every marker the provider placed on the system prompt stays, so only the system prompt can carry cache markers in a single-turn run; every unrelated field survives; and a payload with no recognized output-token field or a non-object payload fails the request rather than running uncapped.
+Check: `always` - for every payload the hook returns, each recognized output-token field equals the admitted bound; no `temperature` field is written, changed, or removed; no content block of a user message carries a `cachePoint` or `cache_control` member, and every other member of its blocks is unchanged; every other field the hook does not own, the system prompt's cache marker included, is byte-identical to the input; and when the hook refuses a request (a payload with no recognized field, a non-object payload, a non-object `generationConfig` or `inferenceConfig`, or a missing, empty, or non-finite output-token variable), the run fails and Pi sends no provider request. The rewrite is an invariant over every provider request, so one `always` covers the conjunction.
+Fault/timing angle: An earlier trusted extension leaves a larger limit in a second spelling, or a provider adds a wire family the hook does not recognize; either lets a provider default exceed the caller's budget. A temperature an earlier handler set survives by design; the hook owns only the output-token bound.
+Required faults and enabling state: A payload touched by an earlier handler; a payload carrying two output-token spellings; a payload with no recognized spelling; a payload that carries a temperature and one that carries none; a payload whose user messages and system prompt carry cache markers, as a `cachePoint` block in the Bedrock Converse shape and as a `cache_control` member in the Anthropic Messages and OpenAI-completions shapes; a user content block that carries a marker beside other members.
+Confidence: medium - [evidence](evidence/model_execution-payload-hook-owns-the-generation-controls.md). `pi_model_execution_hook_owns_generation_controls` and `pi_model_execution_hook_keeps_cache_writes_to_the_system_prompt` (`crates/host-runtime/tests/model_execution_subprocess.rs`, `harness = false` runner) materialize the hook bytes from `PI_MODEL_EXECUTION_EXTENSION_BYTES` and drive them under Node or Bun. `pi_model_execution_hook_refuses_before_any_request` in the same file drives the refusals; no check watches one inside a real Pi.
 Existing check: The check named above; unaudited.
-Impact: A provider request runs with a token budget the caller did not admit, or with a temperature other than the one a request admitted, or a single-turn run pays a cache-write premium for an entry only a Pi retry reads.
-Open questions:
-
-- Contract versus code: the Guarantee says a payload with no recognized output-token field or a non-object payload fails the request rather than running uncapped, and the Check requires a failed run with no provider request. The hook throws on those payloads, on a non-object `generationConfig` or `inferenceConfig`, on a missing output-token variable, and on an empty or non-finite generation-control variable (`crates/host-runtime/assets/pi-model_execution-extension.mjs:38-45`, `:141-145`, `:162-166`, `:173-177`). Pi 0.80.2's `emitBeforeProviderRequest` catches a handler's throw, reports it, and returns the payload as it stood (`pi-coding-agent/dist/core/extensions/runner.js:714-744`), so the request goes out without the admitted bound. The hook's plain-system check ends the child with a failing exit status (`crates/host-runtime/assets/pi-model_execution-extension.mjs:124-134`). Unresolved, needs the hook to end the child on these four checks and a check that runs the hook under a runner that catches a throw.
+Impact: A provider request runs with a token budget the caller did not admit, or a single-turn run pays a cache-write premium for an entry only a Pi retry reads.
+Open questions: None. A refusal does not throw, since Pi's runner catches a throw and sends the payload as it stood: the hook writes the reason and ends the process, and an exception inside the hook ends it the same way (`refuse` in `crates/host-runtime/assets/pi-model_execution-extension.mjs`).
 
 ### local_embeddings-admission-boundaries-are-exact
 

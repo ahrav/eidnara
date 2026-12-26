@@ -203,6 +203,70 @@ fn coordination_dir(root: &Path) -> PathBuf {
     root.join(host_runtime::COORDINATION_DIR_NAME)
 }
 
+/// The first line of the log of the daemon under `root` that holds `words`, waited for up to [`BUDGET`].
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+fn wait_for_log_line(root: &Path, words: &str) -> String {
+    let log = coordination_dir(root).join("eidnara.log");
+    let deadline = Instant::now() + BUDGET;
+    loop {
+        let text = std::fs::read_to_string(&log).expect("the daemon's log");
+        // A last line with no line feed is one the daemon still writes.
+        let mut lines = text
+            .split_inclusive('\n')
+            .filter(|line| line.ends_with('\n'));
+        if let Some(line) = lines.find(|line| line.contains(words)) {
+            return line.to_owned();
+        }
+        assert!(
+            Instant::now() < deadline,
+            "no line of the log holds {words:?}: {text}"
+        );
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
+/// Holds that the portable contract's "Deployment" has each of `sentences`, with the section's white space joined.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+fn assert_deployment_says(sentences: &[String]) {
+    let document = include_str!("../../../docs/portable-contract.md");
+    let section = document
+        .split("\n## ")
+        .find_map(|section| section.strip_prefix("Deployment\n"));
+    let section = section.expect("the contract's Deployment section");
+    let section = section.split_whitespace().collect::<Vec<_>>().join(" ");
+    for sentence in sentences {
+        assert!(section.contains(sentence), "Deployment lacks: {sentence}");
+    }
+}
+
+/// Asks `status` of the daemon under `root`, whose open of one store was refused, for up to [`BUDGET`] until it exits
+/// other than 0, and holds the answer: exit 1 with `reason`, and the failing check `id` alone behind the lifecycle's two.
+/// The daemon answers `host.status` from its last health sample, which can be of the moment ahead of the refusal.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+fn assert_status_fails(root: &Path, id: &str, reason: &str) {
+    let deadline = Instant::now() + BUDGET;
+    let out = loop {
+        let out = run(root, &["status"]);
+        if out.code != 0 || Instant::now() >= deadline {
+            break out;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    };
+    let status = out.json();
+    assert_eq!(out.code, 1, "{status}");
+    assert_result(&status, "status", false, "running", reason);
+    assert_eq!(status["remediation"], "inspect_storage", "{status}");
+    assert_eq!(
+        status["checks"],
+        serde_json::json!([
+            {"id": "lifecycle.fences", "status": "pass", "reason": "healthy", "remediation": null},
+            {"id": "lifecycle.publication", "status": "pass", "reason": "healthy", "remediation": null},
+            {"id": id, "status": "fail", "reason": reason, "remediation": "inspect_storage"},
+        ]),
+        "{status}"
+    );
+}
+
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
 fn daemon_id(root: &Path) -> [u8; 16] {
     let publication = host_runtime::runtime_dir_path(Some(root))
@@ -1008,11 +1072,22 @@ async fn a_peer_of_the_shipped_host_asks_for_pages_and_stops() {
     support::stopped_peer::ask_and_stop().await;
 }
 
+/// The most the shipped host's `stop` may take beside a stopped peer: the 2 s stall bound, the rest of the teardown and
+/// a loaded machine's scheduling, short of the 10 s shutdown deadline.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+const STOP_BESIDE_A_PEER: Duration = Duration::from_secs(8);
+
+/// What the daemon's log says of a client that the stall rule retired.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+const STALL_LINE: &str = "eidnara-host: closed a connection that left answers unread past the stall bound while another \
+                          answer or the host's stop waited";
+
 /// The shipped host end to end: beside a client that is stopped with page answers it never reads, which hold the
-/// daemon's shared egress budget, `stop` exits 0 and the daemon is stopped. On the base the stop's answer waited
-/// behind the stopped client for its 30 s frame deadline; here the stall rule retires the client, and the answer
-/// draws on the terminal reserve. `host_shutdown_is_answered_while_the_egress_budget_is_spent` in the host
-/// runtime's dispatch tests separates the second from the first.
+/// daemon's shared egress budget, `stop` exits 0 inside [`STOP_BESIDE_A_PEER`] and the daemon is stopped, with nobody
+/// but the drain waiting behind that client. A daemon whose drain is no wait of the stall rule keeps the client to its
+/// 10 s shutdown deadline. Nothing here asks for bytes of that budget ahead of the stop, since such a wait would retire
+/// the client first. `host_shutdown_is_answered_while_the_egress_budget_is_spent` in the host runtime's dispatch tests
+/// holds the stop's answer to the terminal reserve.
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn stop_succeeds_beside_a_stopped_peer_with_unread_answers() {
@@ -1048,32 +1123,45 @@ async fn stop_succeeds_beside_a_stopped_peer_with_unread_answers() {
     support::direct_host::wait_for_store(&client, readiness, "readiness").await;
     support::stopped_peer::fill_workspaces(&client).await;
 
-    let peer = support::stopped_peer::StoppedPeer::start(
+    let mut peer = support::stopped_peer::StoppedPeer::start(
         "a_peer_of_the_shipped_host_asks_for_pages_and_stops",
         &publication,
     )
     .await;
-    // The stall is met once a route open, whose answer is charged to the egress budget, waits on it.
-    let deadline = tokio::time::Instant::now() + BUDGET;
-    while let Ok(route) = tokio::time::timeout(
-        Duration::from_millis(200),
-        support::stopped_peer::plugin_route(&client, support::stopped_peer::SMALL, "probe"),
-    )
-    .await
-    {
-        client.close_route(route).await.expect("route closes");
-        assert!(
-            tokio::time::Instant::now() < deadline,
-            "the stopped peer's answers never held the egress budget"
-        );
-        tokio::time::sleep(Duration::from_millis(10)).await;
-    }
+    // The daemon builds the pages that the peer asked for before it stopped, more than its ring takes. A stop that comes
+    // ahead of them cancels them and meets no stall. The wait is no proof that they are built, which the line below is;
+    // it is short of the frame deadline, and past the stall bound, so the drain retires the peer at once.
+    tokio::time::sleep(Duration::from_secs(5)).await;
+    let log = coordination_dir(&janitor.root).join("eidnara.log");
+    let retired = || {
+        let log = std::fs::read_to_string(&log).expect("the daemon's log");
+        log.lines().filter(|line| *line == STALL_LINE).count()
+    };
+    assert_eq!(retired(), 0, "the peer stands until the stop");
 
+    let asked = std::time::Instant::now();
     let stopped = tokio::task::spawn_blocking(move || run(&data, &["stop"]));
     let out = stopped.await.expect("stop runs");
+    let took = asked.elapsed();
+    eprintln!("the stop beside the stopped peer took {took:?}");
     assert_eq!(out.code, 0, "stop failed: {} {}", out.stdout, out.stderr);
     assert_result(&out.json(), "stop", true, "stopped", "stopped");
     janitor.active = false;
+    assert!(
+        peer.stands(),
+        "the peer's process stands stopped to the end"
+    );
+    assert!(
+        took < STOP_BESIDE_A_PEER,
+        "the stop beside the stopped peer took {took:?}"
+    );
+    // Nobody but the drain waited, so this line shows that the peer held the budget and that the drain retired it. The
+    // daemon writes it on a thread that the stop does not wait for, and that its exit can cut short.
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+    while retired() == 0 && tokio::time::Instant::now() < deadline {
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert_eq!(retired(), 1, "the drain retires the stopped peer");
     drop(peer);
     assert!(!publication.exists(), "publication removed at teardown");
     let probe = host_runtime::probe_lifecycle(
@@ -5048,7 +5136,7 @@ fn tree_snapshot(root: &Path) -> Vec<(PathBuf, u64, i64, i64, u32, Option<String
 
 /// The connections the daemon has activated since it started, as `host.status` counts them. Every connection the
 /// daemon admits and sets up adds one, as a gateway's Bind and the probe of a `start` command do; a client it
-/// authenticates and gives no connection adds none, and `status` opens no connection.
+/// authenticates and gives no connection adds none, and `status` of a running daemon opens one for its query.
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
 async fn activated_connections(observer: &host_runtime::Client) -> u64 {
     let status = observer.host_status().await.expect("host.status");
@@ -5449,7 +5537,8 @@ fn end_and_wait(data: &Path, end: impl FnOnce(&str)) {
 /// in `kernel.sqlite` and no log is left to lose, so the next start answers each record as before. Behind a kill they
 /// stand in the log, and with the log removed a Find and a Read answer `unavailable`, where SQLite reads the older
 /// store with no error; the daemon's log names the store's file and the record that refused it, and no text of a
-/// memory or a workspace. With that record removed the next start serves the store as it stands, which is the way back
+/// memory or a workspace, and `status` fails with the Kernel store's reason. With that record removed the next start
+/// serves the store as it stands, which is the way back
 /// that the line names. The fault was found by the outside seat `outside-attack-hardening` (h81) of the portable memory
 /// interface campaign.
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
@@ -5464,7 +5553,7 @@ async fn a_daemon_started_behind_a_lost_kernel_log_answers_unavailable_and_behin
     write_payload(&payload);
     let mut janitor = DaemonJanitor {
         root: data.clone(),
-        active: false,
+        active: true,
     };
     let start = |args: &[&str]| {
         let out = run(&data, &[&["start"], args].concat());
@@ -5477,7 +5566,6 @@ async fn a_daemon_started_behind_a_lost_kernel_log_answers_unavailable_and_behin
         assert_result(&out.json(), "stop", true, "stopped", "stopped");
     };
     start(&["--payload-dir", payload.to_str().expect("path")]);
-    janitor.active = true;
     wait_for_storage(&data, root.path()).await;
 
     let kernel = data.join("eidnara/context/kernel");
@@ -5533,20 +5621,17 @@ async fn a_daemon_started_behind_a_lost_kernel_log_answers_unavailable_and_behin
     });
     std::fs::remove_file(&log).expect("the killed daemon's log is removed");
     start(&[]);
-    let logged = coordination_dir(&data).join("eidnara.log");
-    let deadline = Instant::now() + BUDGET;
-    let line = loop {
-        let text = std::fs::read_to_string(&logged).expect("the daemon's log");
-        let mut lines = text.lines();
-        if let Some(line) = lines.find(|line| line.contains("kernel store open failed after ")) {
-            break line.to_owned();
-        }
-        assert!(
-            Instant::now() < deadline,
-            "no failed open is logged: {text}"
-        );
-        tokio::time::sleep(Duration::from_millis(20)).await;
-    };
+    // The check, its reason and the log's words are held as the contract gives them to an operator.
+    let (check, reason, words) = (
+        "readiness.kernel",
+        "kernel_unavailable",
+        "kernel store open failed",
+    );
+    assert_deployment_says(&[
+        format!("`status` shows the failing check `{check}`, whose reason is `{reason}`"),
+        format!("the daemon's log has a line that holds the words `{words}`"),
+    ]);
+    let line = wait_for_log_line(&data, &format!("{words} after "));
     for path in [&store, &record] {
         assert!(line.contains(path.to_str().expect("path")), "{line}");
     }
@@ -5563,6 +5648,7 @@ async fn a_daemon_started_behind_a_lost_kernel_log_answers_unavailable_and_behin
         content,
         serde_json::json!({"request_id": "r-1", "outcome": "unavailable"})
     );
+    assert_status_fails(&data, check, reason);
 
     end_and_wait(&data, stop);
     std::fs::remove_file(&record).expect("the record is removed");
@@ -5697,6 +5783,99 @@ async fn a_start_raises_a_low_limit_on_open_files_and_says_where_it_may_not() {
         assert_eq!(out.code, 0, "stop failed: {} {}", out.stdout, out.stderr);
         janitor.active = false;
     }
+}
+
+/// The memory store's baseline before #1242, byte for byte: the one `crates/memory-store/baseline.sql` of the
+/// default branch held up to `aa24ff383` (24 November 2026), and so the baseline of a store that build wrote.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+const BASELINE_OF_AN_EARLIER_BUILD: &str =
+    include_str!("../../memory-store/tests/fixtures/prior_baseline.sql");
+
+/// A data root whose `eidnara/context/store.db` a build of another baseline wrote: the open refuses the store, the
+/// daemon runs on with no store and answers a Find `unavailable`, and the store holds its bytes behind the daemon's
+/// end. An operator sees it where the portable contract says: in the failing check `readiness.storage` of `status`,
+/// whose reason is `storage_unavailable`, and in the log's line, which names the store's file.
+///
+/// Fails a `status` that asks the running daemon for the artifact store's latch alone, and one whose query got no
+/// reply, which warns of that instead.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[test]
+fn status_does_not_answer_healthy_for_a_daemon_that_refused_a_store_another_build_wrote() {
+    use support::gateway_process::{GatewayProcess, bind, find, handle_of};
+
+    require_debug_build();
+    let root = tempfile::tempdir().expect("root");
+    let data = root.path().join("data");
+    let payload = root.path().join("payload");
+    write_payload(&payload);
+    let payload_arg = payload.to_str().expect("payload path");
+
+    // The store as the earlier build left it at a clean stop: its main file alone.
+    let descriptor = daemon::managed_store_descriptor(&data).expect("the store's descriptor");
+    drop(
+        storage::open_sqlite(&descriptor, BASELINE_OF_AN_EARLIER_BUILD)
+            .expect("the earlier build's store is laid down"),
+    );
+    let store = data.join("eidnara/context/store.db");
+    let family = || {
+        ["", "-wal", "-shm", "-journal"].map(|suffix| {
+            match std::fs::read(format!("{}{suffix}", store.display())) {
+                Ok(bytes) => Some(bytes),
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
+                Err(error) => panic!("store.db{suffix}: {error}"),
+            }
+        })
+    };
+    let before = family();
+    assert_eq!(
+        before.each_ref().map(Option::is_some),
+        [true, false, false, false]
+    );
+
+    let mut janitor = DaemonJanitor {
+        root: data.clone(),
+        active: true,
+    };
+    let out = run(&data, &["start", "--payload-dir", payload_arg]);
+    assert_eq!(out.code, 0, "start failed: {} {}", out.stdout, out.stderr);
+
+    // The refusal stands in the log. The log's words, the check and its reason are held as the contract gives them to
+    // an operator.
+    let (check, reason, words) = (
+        "readiness.storage",
+        "storage_unavailable",
+        "store open failed",
+    );
+    assert_deployment_says(&[
+        format!(
+            "the failing check `{check}` of the host's `status` command, whose reason is `{reason}`"
+        ),
+        format!("a line of the daemon's log that holds the words `{words}`"),
+    ]);
+    let refusal = wait_for_log_line(&data, words);
+    assert!(
+        refusal.contains("database does not match the baseline")
+            && refusal.contains(store.to_str().expect("the store's path")),
+        "the refusal is the baseline's and names the store: {refusal}"
+    );
+
+    // What a caller meets: a Bind is bound, and its Find answers that the memory could not be searched.
+    let mut gateway = GatewayProcess::start(&data, &[]);
+    let handle = handle_of(&gateway.exchange(&bind("b-1", "ws-h101")), "b-1");
+    let found = gateway.exchange(&find("f-1", &handle, "anything"));
+    assert_eq!(
+        found["sources"],
+        serde_json::json!([{"source": "memory", "outcome": "unavailable"}]),
+        "{found}"
+    );
+    let (code, _, stderr) = gateway.finish();
+    assert_eq!(code, 0, "{stderr}");
+
+    assert_status_fails(&data, check, reason);
+    let stopped = run(&data, &["stop"]);
+    janitor.active = stopped.code != 0;
+    assert_eq!(stopped.code, 0, "{} {}", stopped.stdout, stopped.stderr);
+    assert!(family() == before, "the refused store's files changed");
 }
 
 /// Runs the host binary under `root` as [`run`] does, with its standard error on `/dev/full`, which refuses every
