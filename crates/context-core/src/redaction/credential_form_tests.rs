@@ -41,25 +41,37 @@ fn private_key_body_line() -> String {
     line
 }
 
+/// Asserts that `reported` is all that is replaced in `input`.
+#[track_caller]
+fn assert_replaced(input: &str, reported: &str) {
+    assert_eq!(
+        input.matches(reported).count(),
+        1,
+        "{input:?} holds {reported:?} once"
+    );
+    let redaction = redact_durable_text(input);
+    assert_eq!(
+        redaction.detections.len(),
+        1,
+        "{input:?}: {:?}",
+        redaction.text
+    );
+    let detection = &redaction.detections[0];
+    assert_eq!(detection.offset, input.find(reported).unwrap(), "{input:?}");
+    assert_eq!(detection.length, reported.len(), "{input:?}");
+}
+
 #[track_caller]
 fn assert_redacts(input: &str, value: &str, placeholder: &str) {
-    assert_eq!(
-        input.matches(value).count(),
-        1,
-        "{input:?} holds {value:?} once"
-    );
+    assert_replaced(input, value);
     let redaction = redact_durable_text(input);
     assert_eq!(
         redaction.text,
         input.replacen(value, placeholder, 1),
         "{input:?}"
     );
-    assert_eq!(redaction.detections.len(), 1, "{input:?}");
-    let detection = &redaction.detections[0];
-    assert_eq!(detection.offset, input.find(value).unwrap(), "{input:?}");
-    assert_eq!(detection.length, value.len(), "{input:?}");
     assert_eq!(
-        format!("<REDACTED:{}>", detection.secret_type),
+        format!("<REDACTED:{}>", redaction.detections[0].secret_type),
         placeholder,
         "{input:?}"
     );
@@ -1031,6 +1043,7 @@ fn text_with_line_at(target_offset: usize, line: &str, total: usize) -> (String,
 fn windowed_redaction_agrees_with_the_redaction_of_a_line_alone_at_every_window_edge() {
     const FILLER: &str = "plain filler line with nothing to report 0123\n";
     let (issued, chosen) = (issued(), chosen());
+    let mid_line = generated(1, 12, &[UPPER, LOWER, DIGITS]);
     let lines = [
         format!("deploy --password {chosen} --verbose"),
         format!(
@@ -1044,7 +1057,7 @@ fn windowed_redaction_agrees_with_the_redaction_of_a_line_alone_at_every_window_
         format!("out\\npassword: {chosen}\\nuser: bob"),
         format!("X-Api-Key: {issued}"),
         format!(
-            "token: '{issued}'{} more",
+            "{{\"a\":\"token: {mid_line}\",\"b\":\"{}\"}} more",
             "x".repeat(EDGE_MARGIN_BYTES + 1024)
         ),
         format!("PGPASSWORD={chosen} psql -h host"),
@@ -1071,6 +1084,7 @@ fn windowed_redaction_agrees_with_the_redaction_of_a_line_alone_at_every_window_
         for secret in [
             chosen.as_str(),
             issued.as_str(),
+            mid_line.as_str(),
             "two",
             "a9",
             &digits(),
@@ -1090,6 +1104,8 @@ fn windowed_redaction_agrees_with_the_redaction_of_a_line_alone_at_every_window_
                 edge - size - FILLER.len(),
                 edge - size - 2,
                 edge - size,
+                // The value of the longest line ends ahead of the edge and its word behind it.
+                edge - size + 64,
                 edge - size / 2,
                 edge - 7,
                 edge - 1,
@@ -1471,21 +1487,6 @@ fn generated(mut seed: u64, len: usize, alphabets: &[&str]) -> String {
         .collect()
 }
 
-#[track_caller]
-fn assert_replaced(input: &str, reported: &str) {
-    assert_eq!(input.matches(reported).count(), 1, "{input:?}");
-    let redaction = redact_durable_text(input);
-    assert_eq!(
-        redaction.detections.len(),
-        1,
-        "{input:?}: {:?}",
-        redaction.text
-    );
-    let detection = &redaction.detections[0];
-    assert_eq!(detection.offset, input.find(reported).unwrap(), "{input:?}");
-    assert_eq!(detection.length, reported.len(), "{input:?}");
-}
-
 #[test]
 fn a_generated_value_mid_line_behind_a_fields_name_is_redacted() {
     let value = generated(1, 12, &[UPPER, LOWER, DIGITS]);
@@ -1501,14 +1502,6 @@ fn a_generated_value_mid_line_behind_a_fields_name_is_redacted() {
         (
             format!("password: '{value}' for the admin account"),
             format!("'{value}'"),
-        ),
-        (
-            format!("{{\"note\":\"token: {value} and more\",\"n\":1}}"),
-            value.clone(),
-        ),
-        (
-            format!("{{\"stdout\": \"api_key: {value}\", \"exit_code\": 0}}"),
-            value.clone(),
         ),
         (format!("TOKEN: {value} then restart"), value.clone()),
         (format!("db_password: {value} then restart"), value.clone()),
@@ -1529,11 +1522,36 @@ fn a_generated_value_mid_line_behind_a_fields_name_is_redacted() {
         ),
     ] {
         assert_replaced(&input, &reported);
-        if input.starts_with('{') {
-            let redacted = redact_durable_text(&input).text;
-            serde_json::from_str::<serde_json::Value>(&redacted).unwrap();
-        }
     }
+    for (record, reported) in [
+        (r#"{"note":"token: {} and more","n":1}"#, "{}"),
+        (r#"{"stdout": "api_key: {}", "exit_code": 0}"#, "{}"),
+        (r#"{"note": "password: '{}'", "n": 1}"#, "'{}'"),
+        (r#"{"note": "password: \"{}\"", "n": 1}"#, r#"\"{}\""#),
+    ] {
+        let record = record.replace("{}", &value);
+        assert_replaced(&record, &reported.replace("{}", &value));
+        let redacted = redact_durable_text(&record).text;
+        let members = |text: &str| -> usize {
+            let parsed: serde_json::Value = serde_json::from_str(text).expect(text);
+            parsed.as_object().unwrap().len()
+        };
+        assert_eq!(members(&redacted), members(&record), "{redacted:?}");
+    }
+    // An apostrophe behind the name opens a section that runs over a string's end to the next one.
+    let compact = format!(
+        r#"{{"lead":"It asks 'Password: ' first.","id":"{value}","quote":"Don't change it."}}"#
+    );
+    let spaced = compact.replace("\",", "\", ").replace("\":", "\": ");
+    let number = format!(r#"["It asks 'Password: ' first.",1,"{value} don't go"]"#);
+    let quote = |text: &str| serde_json::Value::from(text).to_string();
+    let twice = quote(&quote(&compact));
+    let lines = quote(&number.replace(',', ",\n  "));
+    for record in [compact, spaced, number, twice, lines] {
+        serde_json::from_str::<serde_json::Value>(&record).unwrap();
+        assert_exact(&record);
+    }
+    // Other rules take these also without the field form.
     let long = generated(2, 20, &[UPPER, LOWER, DIGITS, LOWER]);
     let base64 = generated(4, 40, &[UPPER, LOWER, DIGITS, "+/", LOWER, UPPER]);
     let padded = format!("{}==", generated(5, 22, &[UPPER, LOWER, DIGITS]));

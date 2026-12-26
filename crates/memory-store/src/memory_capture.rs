@@ -1193,10 +1193,10 @@ mod tests {
         ["ya29.", "a0AfH6SMBq7Zt3Kp1Lm9"].concat()
     }
 
-    /// A message the build before this one queued, whose rules left a vendor's token in its
-    /// text or took a part of it, is offered again after the upgrade: it is a replay of that
-    /// build's job, waiting or done. Without that job the message is stored under the id of the
-    /// text this build leaves, and no digest of the token is.
+    /// A message the build before this one queued, whose rules left a vendor's token or a field's
+    /// value in its text or took a part of it, is offered again after the upgrade: it is a replay
+    /// of that build's job, waiting or done. Without that job the message is stored under the id of
+    /// the text this build leaves, and no digest of the token is.
     #[test]
     fn a_source_the_build_before_queued_is_a_replay_of_its_job() {
         let google = google_token();
@@ -1223,6 +1223,8 @@ mod tests {
         let (dull, sharp) = ("A".repeat(40), "q8Zt3Kp1Lm9Xw2Vb7Ny4".repeat(2));
         let joined = |run: &str, token: &str| format!("Use SG.{run}.{token} now");
         let secret = "<REDACTED:secret>";
+        let value = ["Qd6Gj5", "Cc3Ly4"].concat();
+        let field = |value: &str| format!("The api_key: {value} is good until Friday.");
         for (raw, stored_then, stored_now) in [
             (
                 sentence(&google),
@@ -1255,6 +1257,7 @@ mod tests {
                 joined(&sharp, secret),
                 format!("Use {secret} now"),
             ),
+            (field(&value), field(&value), field("<REDACTED:api_key>")),
         ] {
             for finished in [false, true] {
                 let dir = tempfile::tempdir().unwrap();
@@ -1276,35 +1279,6 @@ mod tests {
             assert_eq!(id, job_id(JOB_ID_DOMAIN, &source(&raw), &stored_now));
             assert_eq!(job_rows(&store), [(id, stored_now)]);
         }
-    }
-
-    /// A field's value with more words behind it on its line, which the scanners of versions 11
-    /// to 14 left in the text: the message, offered again, is a replay of the job version 11 gave
-    /// it. Without that job the text is stored with the value replaced.
-    #[test]
-    fn a_source_with_a_value_mid_line_is_a_replay_of_the_job_the_build_before_gave_it() {
-        let value = ["Qd6Gj5", "Cc3Ly4"].concat();
-        let sentence = |value: &str| format!("The api_key: {value} is good until Friday.");
-        let raw = sentence(&value);
-        let stored_now = sentence("<REDACTED:api_key>");
-        for finished in [false, true] {
-            let dir = tempfile::tempdir().unwrap();
-            let store = MemoryStore::open_for_test(dir.path(), "capture");
-            let earlier = earlier_row(&store, &source(&raw), &raw, finished);
-            assert_eq!(
-                store.enqueue_memory_capture(source(&raw), 2).unwrap(),
-                CaptureEnqueue::Accepted {
-                    job_id: earlier,
-                    replayed: true
-                }
-            );
-            assert_eq!(job_rows(&store).len(), 1);
-        }
-        let dir = tempfile::tempdir().unwrap();
-        let store = MemoryStore::open_for_test(dir.path(), "capture");
-        let id = accepted(store.enqueue_memory_capture(source(&raw), 1).unwrap());
-        assert_eq!(id, job_id(JOB_ID_DOMAIN, &source(&raw), &stored_now));
-        assert_eq!(job_rows(&store), [(id, stored_now)]);
     }
 
     /// A source at the bound whose placeholder is longer than its token: the job that the build

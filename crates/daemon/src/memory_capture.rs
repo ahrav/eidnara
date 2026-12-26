@@ -14321,7 +14321,7 @@ mod tests {
     /// The plan quotes the message as the user typed it, so the Kernel's own redaction is what
     /// keeps the value out of the stored summary and record.
     #[test]
-    fn a_generated_value_mid_line_stands_in_no_durable_text_of_its_capture() {
+    fn a_generated_value_mid_line_stands_in_no_queued_text_summary_or_record_of_its_capture() {
         let dir = tempfile::tempdir().unwrap();
         let project = ProjectBinding::new(dir.path());
         let value = ["Qd6Gj5", "Cc3Ly4"].concat();

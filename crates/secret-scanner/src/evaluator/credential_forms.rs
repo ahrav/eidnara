@@ -442,6 +442,13 @@ fn word_findings(input: &str) -> Vec<Finding> {
         .collect()
 }
 
+fn word_values(input: &str) -> Vec<String> {
+    word_findings(input)
+        .into_iter()
+        .map(|finding| input[finding.value_span.start()..finding.value_span.end()].to_owned())
+        .collect()
+}
+
 const SEP: &str =
     r"\t\n\x0B\f\r \x{a0}\x{1680}\x{2000}-\x{200a}\x{2028}\x{2029}\x{202f}\x{205f}\x{3000}\x{feff}";
 const BRK: &str = r"\n\x0B\f\r\x{2028}\x{2029}";
@@ -609,29 +616,23 @@ fn digits_are_reported_when_they_are_the_whole_assigned_word() {
 #[test]
 fn a_password_assignment_on_the_next_serialized_line_has_its_own_match() {
     let chosen = chosen();
-    let values = |input: &str| -> Vec<String> {
-        word_findings(input)
-            .into_iter()
-            .map(|finding| input[finding.value_span.start()..finding.value_span.end()].to_owned())
-            .collect()
-    };
     for line_break in ["\\n", "\\r\\n", "\\u000a", "\\u000D"] {
         let reference = format!("PGPASSWORD=$PGPASS{line_break}PGPASSWORD={chosen} psql");
         assert_eq!(
-            values(&reference),
+            word_values(&reference),
             std::slice::from_ref(&chosen),
             "{reference:?}"
         );
         let first = ["one", "9!"].concat();
         let both = format!("PGPASSWORD={first}{line_break}PGPASSWORD={chosen} psql");
-        assert_eq!(values(&both), [first, chosen.clone()], "{both:?}");
+        assert_eq!(word_values(&both), [first, chosen.clone()], "{both:?}");
     }
     let literal_pair = format!("PGPASSWORD={chosen}\\\\nine psql");
-    assert_eq!(values(&literal_pair), [format!("{chosen}\\\\nine")]);
+    assert_eq!(word_values(&literal_pair), [format!("{chosen}\\\\nine")]);
     let escaped_blank = format!("PGPASSWORD=$PGPASS\\ PGPASSWORD={chosen} psql");
-    assert_eq!(values(&escaped_blank), Vec::<String>::new());
+    assert_eq!(word_values(&escaped_blank), Vec::<String>::new());
     let one_word = format!("PGPASSWORD=$PGPASS;PGPASSWORD={chosen} psql");
-    assert_eq!(values(&one_word), Vec::<String>::new());
+    assert_eq!(word_values(&one_word), Vec::<String>::new());
 }
 
 #[test]
@@ -748,25 +749,25 @@ fn the_word_reader_stops_at_the_work_budget_and_charges_what_it_read() {
 #[test]
 fn a_fields_word_that_more_text_follows_is_a_value_where_its_text_holds_a_mixed_run() {
     let value = MIXED_RUN;
-    let reported = |input: &str| -> Vec<String> {
-        word_findings(input)
-            .into_iter()
-            .map(|finding| input[finding.value_span.start()..finding.value_span.end()].to_owned())
-            .collect()
-    };
+    let (eleven, last) = value.split_at(11);
     for (template, part) in [
         ("token: {} more", "{}"),
         ("token: Z-{}! more", "Z-{}!"),
         ("token: \"a {}\" more", "\"a {}\""),
-        ("token: '{}''b c'd more", "'{}''b c'"),
+        ("token: '{}''b c'd more", "'{}'"),
         ("token: \\\"{}\\\"d more", "\\\"{}\\\""),
+        ("{\"a\": \"token: '{}'\", \"b\": 1}", "'{}'"),
         ("{'a':'token: {}','b': 1}", "{}"),
         ("{\"a\":\"token: {}\"}, more", "{}"),
         ("{\\\"a\\\":\\\"token: {}\\\",\\\"b\\\": 1}", "{}"),
         ("token: {}\"d more", "{}\"d"),
     ] {
         let input = template.replace("{}", value);
-        assert_eq!(reported(&input), [part.replace("{}", value)], "{input:?}");
+        assert_eq!(
+            word_values(&input),
+            [part.replace("{}", value)],
+            "{input:?}"
+        );
         let earlier = evaluate_as(
             &EMBEDDED,
             ScanProfile::Conservative,
@@ -780,28 +781,37 @@ fn a_fields_word_that_more_text_follows_is_a_value_where_its_text_holds_a_mixed_
     }
     for template in [
         "token: '{-}'{} more",
+        "token: '{-}''{}' more",
+        "token: '{\"a\":\"{}\"}' more",
+        "token: 'a \"{}\"' more",
+        "token: \"it's {}\" more",
+        "['token: \"', 1, '{}', '\"'] more",
+        "[\"'token: '\",1,\"{} it's\"] more",
+        r#"[\\\"'token: '\\\",\\\"{}\\\",\\\"it's\\\"] more"#,
+        "{\"a\":\"'token: '\",\"b\":\"{}\",\"c\":\"it's\"} more",
         "token: {-}\",\"b\":\"{}\" more",
         "token: {}, more",
         "token: `{}` more",
         "token: [{}] more",
     ] {
-        let input = template.replace("{}", value).replace("{-}", &value[1..]);
-        assert_eq!(reported(&input), Vec::<String>::new(), "{input:?}");
+        let input = template.replace("{}", value).replace("{-}", eleven);
+        assert_eq!(word_values(&input), Vec::<String>::new(), "{input:?}");
     }
-    let (eleven, last) = value.split_at(11);
     for symbol in ['_', '+', '/', '='] {
         let input = format!("token: {eleven}{symbol} more");
-        assert_eq!(reported(&input), [format!("{eleven}{symbol}")]);
+        assert_eq!(word_values(&input), [format!("{eleven}{symbol}")]);
     }
     for word in [
         eleven.to_owned(),
         format!("{eleven}-{last}"),
+        format!("{eleven}.{last}"),
+        format!("Z-{}", value.to_ascii_lowercase()),
         value.to_ascii_lowercase(),
         value.to_ascii_uppercase(),
-        value.replace(|character: char| character.is_ascii_digit(), "x"),
+        value.replace(|character: char| character.is_ascii_digit(), "+"),
     ] {
         let input = format!("token: {word} more");
-        assert_eq!(reported(&input), Vec::<String>::new(), "{input:?}");
+        assert_eq!(word_values(&input), Vec::<String>::new(), "{input:?}");
     }
 }
 
@@ -841,25 +851,23 @@ const ENDS: [&str; 12] = [
     " '",
 ];
 
-/// A serialized line break in a word, a line that ends behind a word, and a run of the characters
-/// that a generated value is made of.
-static FIELD_PATTERNS: LazyLock<(regex::Regex, regex::Regex, regex::Regex)> = LazyLock::new(|| {
+/// A serialized line break in a word, a line that ends behind a word, a run of the characters that
+/// a generated value is made of, and one quoted section.
+static FIELD_PATTERNS: LazyLock<[regex::Regex; 4]> = LazyLock::new(|| {
     let escaped_break = r"\\(?:[nr]|u000[aAdD])";
     let line_end = format!(r"^(?:[{BLK}]*(?:$|[{BRK}])|[{BLK}]+(?:#|\\{{0,7}}{escaped_break}))");
-    (
-        regex::Regex::new(escaped_break).unwrap(),
-        regex::Regex::new(&line_end).unwrap(),
-        regex::Regex::new("[A-Za-z0-9_+/=]{12,}").unwrap(),
-    )
+    let section = WORD_PATTERNS.0.as_str().strip_suffix('*').unwrap();
+    [escaped_break, &line_end, "[A-Za-z0-9_+/=]{12,}", section]
+        .map(|pattern| regex::Regex::new(pattern).unwrap())
 });
 
 /// Asserts that a field's word, at the start of `text`, is reported over its first `reported`
 /// bytes as the overlay's table says: whole, or where more text follows it on its line and it
-/// holds a mixed run, its sections, or without one the word up to a quote.
+/// holds a mixed run, its first section, or without one the word up to a quote.
 fn assert_a_field_reports_its_word_or_the_value_in_it(text: &str, reported: usize) {
     let sections = WORD_PATTERNS.0.find(text).unwrap().end();
     let word = WORD_PATTERNS.1.find(text).unwrap().end();
-    let (break_in_word, line_end, long_run) = &*FIELD_PATTERNS;
+    let [break_in_word, line_end, long_run, section] = &*FIELD_PATTERNS;
     if break_in_word.is_match(&text[sections..word]) || line_end.is_match(&text[word..]) {
         assert_eq!(reported, word, "{text:?}");
         return;
@@ -873,8 +881,8 @@ fn assert_a_field_reports_its_word_or_the_value_in_it(text: &str, reported: usiz
         }),
         "{text:?}"
     );
-    if sections > 0 {
-        assert_eq!(reported, sections, "{text:?}");
+    if let Some(section) = section.find(text) {
+        assert_eq!(reported, section.end(), "{text:?}");
     } else {
         let rest = &text[reported..word];
         assert!(

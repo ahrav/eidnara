@@ -57,9 +57,10 @@ pub(crate) fn evaluate(
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Build {
     Current,
-    /// The build before this one: without [`RULES_THIS_BUILD_ADDS`], with the edges that the
-    /// corpus gives a token, with the words around a token asked for by each rule that mirrors
-    /// the corpus, and with a field's value left where more text follows it on its line.
+    /// The build before this one, whose scanner had version 11: without [`RULES_THIS_BUILD_ADDS`],
+    /// with the edges that the corpus gives a token, with the words around a token asked for by
+    /// each rule that mirrors the corpus, and with a field's value left where more text follows it
+    /// on its line.
     Earlier,
 }
 
@@ -2239,6 +2240,8 @@ struct Word {
     start: usize,
     plain_start: usize,
     end: usize,
+    /// Where the value ends: `end`, except where the field form reports a part of the word.
+    value_end: usize,
 }
 
 fn read_word(reader: &mut WordReader<'_>, ends_at_serialized_break: bool) -> Result<Word, Abort> {
@@ -2265,6 +2268,7 @@ fn read_word(reader: &mut WordReader<'_>, ends_at_serialized_break: bool) -> Res
         start,
         plain_start,
         end: reader.at,
+        value_end: reader.at,
     })
 }
 
@@ -2319,20 +2323,22 @@ fn ends_its_line(reader: &mut WordReader<'_>) -> Result<bool, Abort> {
     }
 }
 
-/// The part of `word` that is a value where more text follows the word on its line, or `None`
-/// where the text the gates read holds no mixed run: such a word is taken for prose. Each byte
-/// is read a bounded number of times, and `read_word` has charged it.
-fn mid_line_value(input: &str, word: Word) -> Option<Word> {
-    let bytes = &input.as_bytes()[word.start..word.end];
-    if !holds_a_mixed_run(value_text(bytes).text) {
+/// Where the value of a field's `word` ends when more text follows the word on its line, or `None`
+/// where the word is left: the text the gates read holds no mixed run, or it is a quoted section
+/// that holds a quote of the other kind. An apostrophe behind the name opens a section that runs
+/// over the end of a serialized string to the next apostrophe. Each byte is read a bounded number
+/// of times, and `read_word` has charged it.
+fn mid_line_value_end(word: &[u8]) -> Option<usize> {
+    let ValueText { text, quote, .. } = value_text(word);
+    if !holds_a_mixed_run(text) {
         return None;
     }
-    let end = if word.plain_start > word.start {
-        word.plain_start
-    } else {
-        string_closing_quote(bytes).map_or(word.end, |quote| word.start + quote)
-    };
-    Some(Word { end, ..word })
+    if quote == Quote::Bare {
+        return Some(string_closing_quote(word).unwrap_or(word.len()));
+    }
+    let other_kind = if word[0] == b'\'' { b'"' } else { b'\'' };
+    let quote_len = if word[0] == b'\\' { 2 } else { 1 };
+    (!text.contains(&other_kind)).then_some(quote_len + text.len() + quote_len)
 }
 
 /// A working value: 12 spares the type names of 10 and 11 characters that a user writes in a
@@ -2513,6 +2519,7 @@ fn read_key_lines(reader: &mut WordReader<'_>) -> Result<Option<Word>, Abort> {
         start,
         plain_start: start,
         end,
+        value_end: end,
     }))
 }
 
@@ -2526,6 +2533,7 @@ fn read_basic_credentials(reader: &mut WordReader<'_>) -> Result<Option<Word>, A
         start,
         plain_start: start,
         end: reader.at,
+        value_end: reader.at,
     }))
 }
 
@@ -2590,7 +2598,7 @@ impl CredentialForm {
         let Some(word) = word? else {
             return Ok(None);
         };
-        let value = TextSpan::new(input, word.start, word.end)?;
+        let value = TextSpan::new(input, word.start, word.value_end)?;
         Ok(Some(CandidateSpans {
             full: TextSpan::new(input, spans.full.start(), word.end.max(spans.full.end()))?,
             value,
@@ -2610,6 +2618,7 @@ impl CredentialForm {
             start: spans.value.start(),
             plain_start: spans.value.start(),
             end: spans.value.end(),
+            value_end: spans.value.end(),
         };
         let (blanks, dash_opens_an_option) = match self {
             Self::UrlPassword => return Ok(Some(matched)),
@@ -2646,10 +2655,14 @@ impl CredentialForm {
             let holds_a_break =
                 (0..plain.len()).any(|at| opens_a_serialized_line_break(&plain[at..]));
             if !holds_a_break && !ends_its_line(reader)? {
-                return Ok(match build {
-                    Build::Current => mid_line_value(input, word),
+                let value = match build {
+                    Build::Current => mid_line_value_end(&input.as_bytes()[word.start..word.end]),
                     Build::Earlier => None,
-                });
+                };
+                return Ok(value.map(|len| Word {
+                    value_end: word.start + len,
+                    ..word
+                }));
             }
         }
         Ok(Some(word))

@@ -913,8 +913,10 @@ repository, on the evaluation host.
   (`--passphrase 'gentle winter morning'`) and behind the colon of a name that ends in `pwd`
   (`db_pwd: 'gentle winter morning'`), since letters alone are taken for a stand-in there. Of a value with no quotes
   and a blank in it behind `;Pwd=`, the first word alone is masked, and of one in several pieces, quoted or not, a part
-  can stay. Digits in a list stay, as in `passcode: [314159, 271828]`. So does a value behind `pwd` alone, one in a
-  sentence that holds no run of 12 letters and digits with both cases and a digit in it, and the value of such a key in
+  can stay. Digits in a list stay, as in `passcode: [314159, 271828]`. So does a value behind `pwd` alone. In a sentence
+  and with no quotes around it a value stays too, but for two kinds: 4 digits or more, which stay behind `_pwd` alone,
+  and a word that holds a run of 12 or more letters, digits, `_`, `+`, `/` and `=` with both cases and a digit in it and
+  has no comma, semicolon or closing bracket behind it. So does the value of such a key in
   a JSON object that is stored as an object, whose keys `context-core` judges
   by its own words. A literal in code that a user pastes is masked, such as `passphrase: 'top secret'` in a sample.
 - Evidence: `a_passphrase_a_passcode_and_a_pwd_are_redacted` in
