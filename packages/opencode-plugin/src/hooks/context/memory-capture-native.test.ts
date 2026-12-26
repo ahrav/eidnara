@@ -14,6 +14,7 @@ import type { Hooks } from "@opencode-ai/plugin";
 import * as config from "../../config";
 import * as logger from "../../shared/logger";
 import { freshPluginServer, isolateEnv } from "../../testing/plugin-server";
+import { QUOTA_REFUSAL } from "../../testing/quota-refusal";
 import {
     __nativeCaptureTest,
     disposeNativeCaptureProjects,
@@ -37,6 +38,8 @@ const PLUGIN = "file:///opt/eidnara/dist/index.js";
 interface Harness {
     client: unknown;
     cleanup: string[];
+    /** The calls that name a session, each with the session it named. */
+    calls: string[];
     directories: string[];
     disposed: string[];
 }
@@ -55,8 +58,12 @@ function harness(overrides: {
     finish?: string;
     /** OpenCode's recorded failure on the private session's answer. */
     error?: unknown;
+    /** What the client returns for the prompt in the place of a usable answer. */
+    answered?: unknown;
     /** Settles before the private session's answer is returned. */
     answerGate?: Promise<void>;
+    /** Runs once the prompt has passed the client's checks. */
+    onPrompt?: () => void;
     /** The prompt resolves with OpenCode's aborted-message error once the capture signal aborts. */
     abortedAnswer?: boolean;
     /** The private root is created without `git`; the harness skips the `.git` expectation. */
@@ -65,6 +72,8 @@ function harness(overrides: {
     const directories: string[] = [];
     const disposed: string[] = [];
     const cleanup: string[] = [];
+    const calls: string[] = [];
+    const sessions = new Map<string, string>();
     const client = {
         config: {
             get: async (input: { query: { directory: string } }) => {
@@ -88,17 +97,23 @@ function harness(overrides: {
                     permission: [{ permission: "*", pattern: "*", action: "deny" }],
                 });
                 overrides.onCreate?.(directory);
-                return { data: { id: `native-child-${directories.length}` } };
+                const id = `native-child-${directories.length}`;
+                sessions.set(id, directory);
+                return { data: { id } };
             },
             prompt: async (input: {
+                path: { id: string };
                 query: { directory: string };
                 body: { model: unknown; system?: unknown; parts: unknown };
                 signal?: AbortSignal;
             }) => {
-                expect(directories).toContain(input.query.directory);
+                expect(sessions.get(input.path.id)).toBe(input.query.directory);
                 expect(input.body.model).toEqual({ providerID: "custom", modelID: "m" });
                 expect(input.body.system).toBeUndefined();
                 expect(input.body.parts).toEqual([{ type: "text", text: work.prompt }]);
+                // A check that fails above rejects the prompt, which the executor reports as an endpoint's fault.
+                calls.push(`prompt ${input.path.id}`);
+                overrides.onPrompt?.();
                 if (overrides.abortedAnswer) {
                     await new Promise<void>((resolve) =>
                         input.signal?.addEventListener("abort", () => resolve(), { once: true }),
@@ -118,6 +133,7 @@ function harness(overrides: {
                     };
                 }
                 await overrides.answerGate;
+                if ("answered" in overrides) return overrides.answered;
                 return {
                     data: {
                         info: {
@@ -133,12 +149,15 @@ function harness(overrides: {
                     },
                 };
             },
-            abort: async () => {
+            abort: async (input: { path: { id: string }; query: { directory: string } }) => {
+                expect(sessions.get(input.path.id)).toBe(input.query.directory);
                 cleanup.push("abort");
+                calls.push(`abort ${input.path.id}`);
             },
-            delete: async (input: { query: { directory: string } }) => {
-                expect(directories).toContain(input.query.directory);
+            delete: async (input: { path: { id: string }; query: { directory: string } }) => {
+                expect(sessions.get(input.path.id)).toBe(input.query.directory);
                 cleanup.push("delete");
+                calls.push(`delete ${input.path.id}`);
                 await overrides.delete?.(input.query.directory);
             },
         },
@@ -151,7 +170,7 @@ function harness(overrides: {
             },
         },
     };
-    return { client, cleanup, directories, disposed };
+    return { client, cleanup, calls, directories, disposed };
 }
 
 let lastClient: unknown;
@@ -182,6 +201,35 @@ async function privateProjectHooks(
         load.mockRestore();
     }
 }
+
+/** An error that the provider sends inside its stream, as OpenCode 1.19.6 records it: the code stands in the body. */
+const streamError = (code: string) => ({
+    name: "APIError",
+    data: {
+        message: "refused",
+        isRetryable: false,
+        responseBody: JSON.stringify({
+            type: "error",
+            error: { code, message: "not insufficient_quota" },
+        }),
+    },
+});
+
+const answerOf = (info: object, more: object[] = []) => ({
+    data: {
+        info: { modelID: "m", providerID: "custom", finish: "stop", ...info },
+        parts: [{ type: "text", text: '{"ok":true}' }, ...more],
+    },
+});
+
+const REFUSED = {
+    name: "APIError",
+    data: { message: "400", statusCode: 400, isRetryable: false },
+};
+const OVERFLOW = "prompt is too long: 213462 tokens > 200000 maximum";
+const RATES = "See the page on rate limits.";
+const LONG = "x".repeat(5_000);
+const inBody = (error: object) => JSON.stringify({ error });
 
 describe("OpenCode native memory capture executor", () => {
     it("isolates native auth/model execution from repository config and denies tools", async () => {
@@ -250,9 +298,28 @@ describe("OpenCode native memory capture executor", () => {
         ],
         [
             { name: "APIError", data: { message: "400", statusCode: 400, isRetryable: false } },
-            "model_failed",
+            "provider_unavailable",
         ],
-        [{ name: "ContextOverflowError", data: { message: "too long" } }, "model_failed"],
+        [
+            { name: "APIError", data: { message: "404", statusCode: 404, isRetryable: false } },
+            "provider_unavailable",
+        ],
+        // The number 413 in a server's text is no size. OpenCode keeps the status of such an answer.
+        [
+            {
+                name: "APIError",
+                data: {
+                    message: "Internal error after 413 ms: context deadline exceeded",
+                    statusCode: 500,
+                    isRetryable: true,
+                },
+            },
+            "provider_unavailable",
+        ],
+        [{ name: "APIError", data: { message: "refused", isRetryable: false } }, "model_failed"],
+        [streamError("insufficient_quota"), "provider_unavailable"],
+        [streamError("usage_not_included"), "provider_unavailable"],
+        [streamError("invalid_prompt"), "model_failed"],
         [{ name: "UnknownError", data: { message: "boom" } }, "model_failed"],
     ] as const)("maps recorded error %j to %s", async (error, outcome) => {
         const h = harness({ error });
@@ -263,6 +330,212 @@ describe("OpenCode native memory capture executor", () => {
                 new AbortController().signal,
             ),
         ).rejects.toThrow(`Native memory capture: ${outcome}`);
+        expect(h.calls).toContain("prompt native-child-1");
+    });
+
+    // OpenCode gives a refused prompt this name for its words, for a 413 or for the code of the window, and keeps no
+    // status. A text that names the window or the size is the model's. One that counts tokens or speaks of a throttle
+    // is the provider's, whatever code stands in the body.
+    it.each([
+        ["a size alone", "too long", undefined, "model_failed"],
+        ["a window beside a page's name", OVERFLOW, inBody({ help: RATES }), "model_failed"],
+        [
+            "a window beside a code",
+            OVERFLOW,
+            inBody({ code: "insufficient_quota" }),
+            "model_failed",
+        ],
+        [
+            "a window ahead of a long rest",
+            `${OVERFLOW} ${LONG}`,
+            inBody({ help: RATES }),
+            "model_failed",
+        ],
+        [
+            "a window in the body",
+            "Bad Request: Too many tokens",
+            inBody({ message: OVERFLOW }),
+            "model_failed",
+        ],
+        [
+            "Together's window",
+            "The input (12000 tokens) is longer than the model's context length (8192 tokens). Please wait before trying again.",
+            undefined,
+            "model_failed",
+        ],
+        [
+            "one request larger than a quota",
+            "Request too large for model `m` on tokens per minute (TPM): Limit 7000, Requested 7362, please reduce your message size and try again.",
+            inBody({ type: "tokens", code: "rate_limit_exceeded" }),
+            "model_failed",
+        ],
+        [
+            "the window's code",
+            "Invalid request",
+            inBody({ code: "context_length_exceeded", detail: LONG }),
+            "model_failed",
+        ],
+        [
+            "the window's code behind a long detail",
+            "Invalid request",
+            inBody({ detail: LONG, code: "context_length_exceeded" }),
+            "model_failed",
+        ],
+        ["a 413's words", "request entity too large", undefined, "model_failed"],
+        [
+            "Copilot's window",
+            "prompt token count of 70000 exceeds the limit of 64000",
+            inBody({ help: RATES }),
+            "model_failed",
+        ],
+        ["a count of tokens", "Too many tokens", undefined, "provider_unavailable"],
+        ["a used-up count", "Token limit exceeded", undefined, "provider_unavailable"],
+        [
+            "a numeric limit",
+            "Monthly account usage exceeds the limit of 1000 credits",
+            undefined,
+            "provider_unavailable",
+        ],
+        [
+            "a quota for a time",
+            "Too many tokens in the last 60 seconds; retry in 5 seconds",
+            inBody({ code: "rate_limit_exceeded" }),
+            "provider_unavailable",
+        ],
+        [
+            "a quota for a month",
+            "Monthly token limit exceeded",
+            inBody({ code: "rate_limit_exceeded" }),
+            "provider_unavailable",
+        ],
+        [
+            "a quota with a number",
+            "Too many tokens per minute. Account usage exceeds the limit of 6000 tokens.",
+            inBody({ type: "rate_limit_error" }),
+            "provider_unavailable",
+        ],
+        [
+            "a throttle's code in a flat body",
+            "Token limit exceeded",
+            '{"type":"rate_limit_error"}',
+            "provider_unavailable",
+        ],
+        [
+            "Cerebras's quota",
+            QUOTA_REFUSAL.message,
+            QUOTA_REFUSAL.responseBody,
+            "provider_unavailable",
+        ],
+        [
+            "a 413 beside a throttle's words",
+            "Body rejected",
+            inBody({ message: RATES }),
+            "model_failed",
+        ],
+        [
+            "Cohere's window",
+            "too many tokens: size limit exceeded by 168512 tokens. Try using shorter or fewer inputs. The limit for this model is 132000 tokens.",
+            undefined,
+            "model_failed",
+        ],
+        [
+            "a count behind a long text",
+            `${LONG} Too many tokens`,
+            undefined,
+            "provider_unavailable",
+        ],
+        [
+            "Bedrock's throttle",
+            "Too many tokens, please wait before trying again.",
+            undefined,
+            "provider_unavailable",
+        ],
+    ] as const)("maps an overflow that OpenCode records for %s", async (_name, message, responseBody, outcome) => {
+        const h = harness({
+            error: { name: "ContextOverflowError", data: { message, responseBody } },
+        });
+        lastClient = h.client;
+        const executor = openCodeMemoryCaptureExecutor(h.client as never, PLUGIN);
+        await expect(executor(work, new AbortController().signal)).rejects.toMatchObject({
+            code: outcome,
+        });
+        expect(h.calls).toContain("prompt native-child-1");
+    });
+
+    // OpenCode's own list lacks these windows' texts, so it keeps the status of such a refusal. With a 400 they are the
+    // model's, as is a 413.
+    it.each([
+        ["z.ai", "Bad Request", { error: { code: "1261", message: "Prompt exceeds max length" } }],
+        ["LiteLLM", "Context Window exceeded for given call", undefined],
+        ["DashScope", "Range of input length should be [1, 30720]", undefined],
+    ])("judges a window's text of %s by its status", async (_name, message, body) => {
+        for (const [statusCode, code] of [
+            [400, "model_failed"],
+            [413, "model_failed"],
+            [429, "provider_unavailable"],
+            [500, "provider_unavailable"],
+        ] as const) {
+            const data = { message, statusCode, responseBody: JSON.stringify(body) };
+            const h = harness({ error: { name: "APIError", data } });
+            lastClient = h.client;
+            const executor = openCodeMemoryCaptureExecutor(h.client as never, PLUGIN);
+            const ended = await executor(work, new AbortController().signal).catch(
+                (error) => (error as { code?: string }).code,
+            );
+            expect([statusCode, ended]).toEqual([statusCode, code]);
+            expect(h.calls).toContain("prompt native-child-1");
+        }
+    });
+
+    it.each([
+        ["no result", undefined, "model_failed"],
+        ["another model's answer", answerOf({ modelID: "other" }), "model_failed"],
+        [
+            "another model's cut answer",
+            answerOf({ modelID: "other", finish: "length" }),
+            "model_failed",
+        ],
+        ["another provider's answer", answerOf({ providerID: "other" }), "model_failed"],
+        [
+            "an answer without parts",
+            { data: { ...answerOf({}).data, parts: undefined } },
+            "model_failed",
+        ],
+        [
+            "an answer with an empty list of parts",
+            { data: { ...answerOf({}).data, parts: [] } },
+            "model_failed",
+        ],
+        [
+            "a cut answer with an empty list of parts",
+            { data: { ...answerOf({ finish: "length" }).data, parts: [] } },
+            "output_limit",
+        ],
+        ["an answer with a tool part", answerOf({}, [{ type: "tool" }]), "model_failed"],
+        // An error with a status is the endpoint's, but on an answer that names another model than the lease.
+        ["a refused call", answerOf({ error: REFUSED }), "provider_unavailable"],
+        [
+            "a refused call that names no model",
+            answerOf({ error: REFUSED, modelID: undefined, providerID: undefined }),
+            "provider_unavailable",
+        ],
+        [
+            "another model's refused call",
+            answerOf({ error: REFUSED, modelID: "other" }),
+            "model_failed",
+        ],
+        [
+            "another provider's refused call",
+            answerOf({ error: REFUSED, providerID: "other" }),
+            "model_failed",
+        ],
+    ])("reports %s by its word", async (_name, answered, code) => {
+        const h = harness({ answered });
+        lastClient = h.client;
+        const executor = openCodeMemoryCaptureExecutor(h.client as never, PLUGIN);
+        await expect(executor(work, new AbortController().signal)).rejects.toMatchObject({
+            code,
+        });
     });
 
     it("evicts a project beyond the bound once its captures finish, not only when the next capture starts", async () => {
@@ -719,5 +992,86 @@ describe("OpenCode native memory capture executor", () => {
             rmSync(first, { recursive: true, force: true });
         }
         expect(isNativeCaptureProject(first)).toBe(false);
+    });
+});
+
+// What the executor tells the daemon when the endpoint of the extraction model is at fault. The records
+// are the ones OpenCode 1.19.6 answered `session.prompt` with against a local peer that ended, delayed or
+// corrupted its answer, read by the outside seat `outside-attack-faults` (h96) of the portable memory
+// interface campaign. The daemon erases a queued statement once the model has failed it too often, so a
+// fault of the endpoint reported as `model_failed` can cost the user the statement they typed.
+describe("OpenCode native memory capture executor at an endpoint at fault", () => {
+    const reported = async (overrides: Parameters<typeof harness>[0]) => {
+        const h = harness(overrides);
+        lastClient = h.client;
+        try {
+            await openCodeMemoryCaptureExecutor(h.client as never, PLUGIN)(
+                work,
+                new AbortController().signal,
+            );
+        } catch (error) {
+            expect(h.calls).toContain("prompt native-child-1");
+            return (error as { code?: string }).code;
+        }
+        return "answered";
+    };
+    const apiError = (statusCode: number, message: string, isRetryable: boolean) => ({
+        name: "APIError",
+        data: { message, statusCode, isRetryable, metadata: { url: "http://127.0.0.1/messages" } },
+    });
+
+    it("reports a refused key as provider_unavailable", async () => {
+        expect(await reported({ error: apiError(401, "invalid x-api-key", false) })).toBe(
+            "provider_unavailable",
+        );
+    });
+
+    // OpenCode records a 400 as not retryable, whatever it says.
+    it("reports a 400 that names an expired credential as provider_unavailable", async () => {
+        const expired = "The security token included in the request is expired";
+        expect(await reported({ error: apiError(400, expired, false) })).toBe(
+            "provider_unavailable",
+        );
+    });
+
+    // OpenCode asks a throttled, overloaded, closed or cut endpoint again by itself and answers the prompt
+    // with nothing while it does, as it answers nothing for a stream that stalls: no answer of the model's
+    // was seen when the executor's own bound ends the call. Its timer is the first one behind the prompt.
+    it("reports a prompt that OpenCode does not answer inside the time limit as provider_unavailable", async () => {
+        const timers = spyOn(globalThis, "setTimeout");
+        let earlier = 0;
+        const h = harness({
+            answerGate: new Promise(() => {}),
+            onPrompt: () => {
+                earlier = timers.mock.calls.length;
+            },
+        });
+        lastClient = h.client;
+        const executor = openCodeMemoryCaptureExecutor(h.client as never, PLUGIN);
+        try {
+            await expect(
+                executor({ ...work, maxDurationMs: 1_017 }, new AbortController().signal),
+            ).rejects.toMatchObject({ code: "provider_unavailable" });
+            expect(timers.mock.calls[earlier]?.[1]).toBe(1_017);
+        } finally {
+            timers.mockRestore();
+        }
+        expect(h.calls).toEqual([
+            "prompt native-child-1",
+            "abort native-child-1",
+            "delete native-child-1",
+        ]);
+    });
+
+    // Without `throwOnError` the SDK's client returns the error of a status and throws nothing.
+    it("reports a status of OpenCode's own server as provider_unavailable", async () => {
+        const error = { name: "UnknownError", data: { message: "Internal server error" } };
+        expect(await reported({ answered: { error, response: {} } })).toBe("provider_unavailable");
+    });
+
+    it("reports a prompt whose call throws as provider_unavailable", async () => {
+        const answerGate = Promise.reject(new Error("The socket connection was closed"));
+        answerGate.catch(() => {});
+        expect(await reported({ answerGate })).toBe("provider_unavailable");
     });
 });

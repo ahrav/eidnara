@@ -11,8 +11,10 @@ import {
 import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import type { Hooks } from "@opencode-ai/plugin";
+import { countsTokens, namesWindow } from "../../features/context/overflow-detection";
 import { log } from "../../shared/logger";
 import { NativeCaptureError, type NativeCaptureExecutor } from "../../shared/memory-capture";
+import { resolvedSdkError } from "../../shared/model-suggestion-retry";
 import { normalizeSDKResponse } from "../../shared/normalize-sdk-response";
 import { getOpenCodeConfigPaths } from "../../shared/opencode-config-dir";
 import { readRegularFileSync } from "../../shared/regular-file";
@@ -199,19 +201,47 @@ function describeFailure(error: unknown): string {
     return error instanceof Error ? error.message : String(error);
 }
 
-/** OpenCode records missing/expired credentials and provider transport failures on the
- * answer; they say nothing about the model's output, so they must not spend the daemon's
- * model-failure allowance. Non-retryable HTTP errors other than auth are the model's. */
+/** The codes of an account's fault that OpenCode records without a status. It records `invalid_prompt` so as well. */
+const ACCOUNT_FAULTS: ReadonlySet<unknown> = new Set(["insufficient_quota", "usage_not_included"]);
+
+/**
+ * Whether an error that OpenCode recorded on the answer says nothing about the model's output, so that it must not
+ * spend the daemon's model-failure allowance. A `ProviderAuthError` always does. An `APIError` does where it has a
+ * status, is marked retryable or names one of `ACCOUNT_FAULTS` in its body. A 400 or 413 whose text or body names the
+ * window is the model's all the same: OpenCode's own list of such texts lacks some.
+ *
+ * A `ContextOverflowError` keeps no status. It is the model's, since `model_failed` is the word by which the daemon
+ * can make a later extraction smaller. OpenCode gives the name for a window's text or code, for a 413 and for
+ * words that count tokens, by which a throttle and a used-up quota are told as well. Such words are the provider's,
+ * unless the text or the body names the window. No code of a fault is read there: `rate_limit_exceeded` also stands on
+ * one request that is larger than a quota.
+ *
+ * An error of any other name is the model's.
+ */
 function isProviderUnavailable(error: unknown): boolean {
     const failure = error as {
         name?: unknown;
-        data?: { statusCode?: unknown; isRetryable?: unknown };
+        data?: Record<string, unknown>;
     } | null;
     if (!failure || typeof failure !== "object") return false;
     if (failure.name === "ProviderAuthError") return true;
+    const text = String(failure.data?.message);
+    const body = String(failure.data?.responseBody);
+    const isWindow = namesWindow(text) || namesWindow(body);
+    if (failure.name === "ContextOverflowError") return countsTokens(text) && !isWindow;
     if (failure.name !== "APIError") return false;
     const status = failure.data?.statusCode;
-    return failure.data?.isRetryable === true || status === 401 || status === 403;
+    if (isWindow && (status === 400 || status === 413)) return false;
+    return failure.data?.isRetryable === true || typeof status === "number" || isAccountFault(body);
+}
+
+function isAccountFault(responseBody: string): boolean {
+    try {
+        return ACCOUNT_FAULTS.has(JSON.parse(responseBody).error.code);
+    } catch {
+        // No body, or one in another form: it names nothing.
+        return false;
+    }
 }
 
 /** Removes the directory; the guard outlives a directory that cannot be removed, and
@@ -412,6 +442,13 @@ export async function disposeNativeCaptureProjects(client: EidnaraDeps["client"]
  * Captures run in a warm private project; only the session is per capture. `pluginUrl` is the address of
  * this plugin's file as OpenCode runs it, by which a private project loads it. Without a file nothing is
  * extracted, since the project would lack `nativeCaptureHooks`.
+ *
+ * The daemon counts an extraction's `model_failed` against the turn the user typed. A failed call is the
+ * model's where the answer names another provider or model than the lease, however it ended, and where OpenCode
+ * finished it with a reason of `FAILED_FINISH_REASONS`, recorded an error that `isProviderUnavailable` does not
+ * take, or answered without a usable result. An answer cut at an output limit is `output_limit`, and one that
+ * the caller ended is `cancelled`. Any other status, also one of OpenCode's own server, a thrown error with no word of
+ * its own and this executor's own time limit are `provider_unavailable`.
  */
 export function openCodeMemoryCaptureExecutor(
     client: EidnaraDeps["client"],
@@ -516,6 +553,7 @@ export function openCodeMemoryCaptureExecutor(
                 work.maxDurationMs,
                 "native capture timed out",
             );
+            if (resolvedSdkError(response)) throw new NativeCaptureError("provider_unavailable");
             const result = normalizeSDKResponse(
                 response,
                 null as {
@@ -529,7 +567,12 @@ export function openCodeMemoryCaptureExecutor(
                 } | null,
                 { preferResponseOnMissingData: true },
             );
-            if (isProviderUnavailable(result?.info?.error))
+            // Another model's or provider's answer is the model's failure, however it ended. One that names none is
+            // judged by its error.
+            const isOther =
+                (result?.info?.modelID ?? modelID) !== modelID ||
+                (result?.info?.providerID ?? providerID) !== providerID;
+            if (!isOther && isProviderUnavailable(result?.info?.error))
                 throw new NativeCaptureError("provider_unavailable");
             if (
                 !result ||
@@ -542,7 +585,7 @@ export function openCodeMemoryCaptureExecutor(
                 throw new NativeCaptureError("model_failed");
             }
             if (result.info.finish === "length") throw new NativeCaptureError("output_limit");
-            if (FAILED_FINISH_REASONS.has(result.info.finish ?? ""))
+            if (!result.parts.length || FAILED_FINISH_REASONS.has(result.info.finish ?? ""))
                 throw new NativeCaptureError("model_failed");
             const text = result.parts
                 .filter((part) => part.type === "text")
@@ -560,7 +603,7 @@ export function openCodeMemoryCaptureExecutor(
                 ? new NativeCaptureError("cancelled")
                 : error instanceof NativeCaptureError
                   ? error
-                  : new NativeCaptureError("model_failed");
+                  : new NativeCaptureError("provider_unavailable");
         } finally {
             signal.removeEventListener("abort", abort);
             if (session)
