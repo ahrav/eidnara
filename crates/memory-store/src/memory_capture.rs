@@ -865,6 +865,30 @@ impl MemoryStore {
         })
     }
 
+    /// The prune an enqueue runs, for a caller with a clock of its own and no source to queue:
+    /// at most once an hour, and it drops the text of sources that waited seven days only where
+    /// the reading before it is one to two hours old. Answers the sources it expired and the rows
+    /// it deleted. A prototype of outside seat h143: nothing calls it yet.
+    pub fn sweep_memory_captures(&self, now_ms: i64) -> Result<(usize, usize), MemoryStoreError> {
+        let Some(prune) = self.claim_capture_prune(now_ms) else {
+            return Ok((0, 0));
+        };
+        let swept =
+            PreparedWrite::new(DurableWriteFamily::MemoryCapture).execute(&self.inner, |tx| {
+                let tx = tx.tx();
+                let expired = match prune.expires() {
+                    true => expire_unprepared_captures(tx, now_ms)?,
+                    false => 0,
+                };
+                Ok(WriteDisposition::Applied((
+                    expired,
+                    prune_terminal_captures(tx, now_ms)?,
+                )))
+            })?;
+        prune.log(&mut std::io::stderr(), swept.0);
+        Ok(swept)
+    }
+
     /// The row that holds `job_id` now, as a lease taken now would name it.
     #[cfg(any(test, feature = "test-support"))]
     pub fn capture_row_for_test<'a>(&self, project: &'a str, job_id: &'a str) -> CaptureRow<'a> {

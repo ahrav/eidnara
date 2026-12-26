@@ -1573,3 +1573,46 @@ fn write_note_evaluation_no_work(store: &MemoryStore, at_ms: i64) {
         )
         .unwrap();
 }
+
+/// The same queued message as `row_ends_capture_clock`, with no later message at all: a sweep
+/// that a clock of the daemon's own would call takes the text at its second hourly reading.
+#[test]
+fn row_ends_capture_clock_with_a_sweep() {
+    let (dir, _keep) = run_dir("capture-sweep");
+    let store = MemoryStore::open(&descriptor(&dir)).unwrap();
+    write_memory_capture(&store, long_ago_ms());
+    drop(store);
+    let store = MemoryStore::open(&descriptor(&dir)).unwrap();
+    let show = |when: &str, swept: (usize, usize)| {
+        let rows = capture_rows(&dir);
+        let state = match rows.first() {
+            Some((_, stored, _, _)) if stored.contains(WORD) => "the row stands with its text",
+            Some(_) => "the row stands, its text gone",
+            None => "the row is gone",
+        };
+        println!(
+            "SWEEP {when}: expired {}, deleted {}; {state}",
+            swept.0, swept.1
+        );
+    };
+    let now = now_ms();
+    let hour = 60 * 60 * 1000;
+    show("at the reopen", store.sweep_memory_captures(now).unwrap());
+    show(
+        "30 seconds on",
+        store.sweep_memory_captures(now + 30_000).unwrap(),
+    );
+    show(
+        "one hour on",
+        store.sweep_memory_captures(now + hour).unwrap(),
+    );
+    show("30 days and two hours on, behind hourly sweeps", {
+        // The hourly readings between are left out: each finds nothing aged.
+        store
+            .sweep_memory_captures(now + 30 * 24 * hour + hour)
+            .unwrap();
+        store
+            .sweep_memory_captures(now + 30 * 24 * hour + 2 * hour)
+            .unwrap()
+    });
+}
