@@ -1316,6 +1316,75 @@ describe("window-scoped fail-open", () => {
         }
     });
 
+    it.each([
+        "counted",
+        "placeholder",
+    ] as const)("checks the capture before reading a window changed during the %s pass", async (mode) => {
+        const sessionId = `read-capture-${mode}`;
+        const limit = 10_000;
+        const limitSpy = spyOn(eventResolvers, "resolveTrustedContextLimit").mockReturnValue(limit);
+        const debug = spyOn(logger.sessionLog, "debug");
+        try {
+            const host = hostArray(sessionId, 5);
+            const [first, , , answer, prompt] = host;
+            if (!first || !answer || !prompt) throw new Error("fixture has no prompt or answer");
+            Object.assign(first.info, { model: GATED_MODEL });
+            Object.assign(prompt.info, { model: GATED_MODEL });
+            Object.assign(answer.info, {
+                role: "assistant",
+                ...GATED_MODEL,
+                time: { created: 1, completed: 2 },
+                finish: "stop",
+                tokens: { input: 9_500 },
+            });
+            const parts = prompt.parts;
+            const readParts = mock(() => parts);
+            const { client, bodies } = fakeDaemon({
+                transform: async (body, index) => {
+                    if (index === 0) return keepAll(body, null);
+                    await Promise.resolve();
+                    Object.defineProperty(prompt, "parts", { get: readParts, enumerable: true });
+                    if (mode === "counted") return keepAll(body, null);
+                    const placeholder = { parts: [{ type: "text", text: "<REDACTED:scan>" }] };
+                    return keepAll(
+                        body,
+                        { mid: "m-2", sequence: 1 },
+                        {
+                            operations: [{ op: "insert", values: [placeholder] }],
+                        },
+                    );
+                },
+            });
+            const waits: string[] = [];
+            const transform = createRustModeTransform(
+                { ...makeDeps(), onSummaryWait: (_, wait) => void waits.push(wait) },
+                { moduleClient: client },
+            );
+            expect((await transform.run(sessionId, { messages: host.slice(0, 3) }))?.kind).toBe(
+                "applied",
+            );
+            expect(transform.getState(sessionId).requests[0]?.window?.endId).toBe("m-2");
+            const output = { messages: [...host] };
+            expect(await transform.run(sessionId, output)).toEqual({
+                kind: "declined",
+                servedLastApplied: false,
+            });
+            expect(bodies).toHaveLength(2);
+            expect(output.messages.at(-1)).toBe(prompt);
+            expect(readParts).not.toHaveBeenCalled();
+            expect(waits).toEqual([]);
+            expect(
+                logsOf(debug, sessionId).find(
+                    (line) =>
+                        line.startsWith("rust pass:") && line.includes("declined:source_changed"),
+                ),
+            ).toBeDefined();
+        } finally {
+            limitSpy.mockRestore();
+            debug.mockRestore();
+        }
+    });
+
     it("does not wait on a provider count paired with a stopped turn's shorter output", async () => {
         const limit = 10_000;
         const limitSpy = spyOn(eventResolvers, "resolveTrustedContextLimit").mockReturnValue(limit);
@@ -1573,22 +1642,63 @@ describe("a host longer than the window cap by fold authority", () => {
         }
     });
 
-    it("takes the newest message of the user for the turn, however many rows stand behind it and the window", async () => {
-        const sessionId = `long-turn-${Date.now()}`;
-        const { client, bodies } = fakeDaemon({});
-        const transform = createRustModeTransform(deps(false), { moduleClient: client });
+    const longTurn = (sessionId: string) => {
         const answers = Array.from({ length: 40 }, (_, index) => ({
             info: { id: `a-${index}`, role: "assistant", sessionID: sessionId },
             parts: [{ type: "text", text: `step ${index}` }],
         }));
         const goOn = {
-            info: { id: "go-on", role: "user", sessionID: sessionId },
+            info: {
+                id: "go-on",
+                role: "user",
+                sessionID: sessionId,
+                model: { providerID: "eidnara-test", modelID: "long-turn" },
+            },
             parts: [{ type: "text", text: "Continue", synthetic: true }],
         };
-        const messages = [...beyondCap(sessionId), goOn, ...answers];
-        await transform.run(sessionId, { messages });
+        return { goOn, messages: [...beyondCap(sessionId), goOn, ...answers] };
+    };
+
+    it("takes the newest message of the user for the turn, however many rows stand behind it and the window", async () => {
+        const sessionId = `long-turn-${Date.now()}`;
+        const { client, bodies } = fakeDaemon({});
+        const transform = createRustModeTransform(deps(false), { moduleClient: client });
+        await transform.run(sessionId, longTurn(sessionId));
         expect(bodies[0]?.suffix_follows).toBe(true);
         expect(transform.getState(sessionId).syntheticTurnCount).toBe(1);
+    });
+
+    it.each([
+        "parts",
+        "model",
+    ] as const)("declines an unreadable distant prompt before reading its %s", async (field) => {
+        const sessionId = `unreadable-long-turn-${field}`;
+        const { client, bodies } = fakeDaemon({});
+        const transform = createRustModeTransform(deps(false), { moduleClient: client });
+        const { goOn, messages } = longTurn(sessionId);
+        const value = field === "parts" ? goOn.parts : goOn.info.model;
+        const getter = mock(() => value);
+        Object.defineProperty(field === "parts" ? goOn : goOn.info, field, {
+            get: getter,
+            enumerable: true,
+        });
+        const limit = spyOn(eventResolvers, "resolveTrustedContextLimit").mockReturnValue(
+            field === "parts" ? undefined : 20_000,
+        );
+        const debug = spyOn(logger.sessionLog, "debug");
+        try {
+            const outcome = await transform.run(sessionId, { messages });
+            expect(getter).not.toHaveBeenCalled();
+            expect(outcome).toEqual({ kind: "declined", servedLastApplied: false });
+            expect(bodies).toEqual([]);
+            expect(messages[CAP_BLOCKS + 1]).toBe(goOn);
+            expect(transform.getState(sessionId).syntheticTurnCount).toBe(0);
+            const passLine = logsOf(debug, sessionId).find((line) => line.startsWith("rust pass:"));
+            expect(passLine).toContain("decision=declined:unsupported_source");
+        } finally {
+            debug.mockRestore();
+            limit.mockRestore();
+        }
     });
 
     for (const [when, learned, first] of [

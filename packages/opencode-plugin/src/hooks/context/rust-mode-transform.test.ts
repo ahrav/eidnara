@@ -4846,7 +4846,7 @@ describe("capture verified against the retained prefix", () => {
             expect(bodies[1]?.previous_output_revision).toBeDefined();
             expect(output.messages).toEqual(history);
             expect(sessionLogs(debugSpy, sessionId)).toContain(
-                `rust session ${sessionId} pass declined: source_changed (publish)`,
+                `rust session ${sessionId} pass declined: source_changed (apply)`,
             );
         } finally {
             debugSpy.mockRestore();
@@ -4881,7 +4881,7 @@ describe("capture verified against the retained prefix", () => {
             expect(tapedFlags(debugSpy, sessionId)).toEqual([false, true]);
             expect(output.messages).toEqual(history);
             expect(sessionLogs(debugSpy, sessionId)).toContain(
-                `rust session ${sessionId} pass declined: source_changed (publish)`,
+                `rust session ${sessionId} pass declined: source_changed (apply)`,
             );
             expect(reads).toBe(0);
         } finally {

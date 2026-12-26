@@ -827,6 +827,88 @@ describe("Pi publication by return", () => {
     }, 60_000);
 
     it.each([
+        [1_000, false],
+        [10_000, false],
+        [10_000, true],
+    ] as const)("aligns only the counted window at %i entries with an off-branch receipt: %s", async (count, offBranch) => {
+        const messages = Array.from({ length: count }, (_, index) =>
+            index === count - 2
+                ? { ...assistant("answered"), timestamp: index + 1 }
+                : { ...user(`m${index + 1}`), timestamp: index + 1 },
+        );
+        const window = 8;
+        const anchor = { mid: `e${count - window + 1}`, sequence: 7 };
+        const branch = new PiBranchIndex();
+        const reader = branchOver(messages);
+        expect(branch.sync(reader)).toBe(count);
+        const transport = fakeTransport({
+            "transform.boundary": [() => ({ anchors: [anchor] })],
+            transform: [foldReply(anchor), foldReply(anchor)],
+        });
+        const transform = transformOver(transport.client, branch);
+        if (offBranch) {
+            const departed = [...messages, user("a prompt on another branch")];
+            const seeded = await transform.run(passOver(branchOver(departed), departed, branch));
+            expect(seeded.outcome).toEqual({ kind: "applied", boundary: anchor });
+        }
+        const result = await transform.run({
+            ...passOver(reader, messages, branch),
+            contextLimit: 1_000,
+            longestInput: 1_000,
+            model: { provider: "faux", id: "faux-model" },
+        });
+        expect(result.outcome).toEqual({ kind: "applied", boundary: anchor });
+        expect(result.branchEntriesVisited).toBe(0);
+        expect(result.entriesAligned).toBe(window);
+        const sent = transport.calls.at(-1)?.body;
+        expect((sent?.native_messages as unknown[]).length).toBe(window);
+    });
+
+    // The request before stands on the branch in both cases, so it is looked for. A far one is behind the 4,096 slots
+    // that a pass reads for it: the look ends there, and the provider's count is compared with nothing.
+    it.each([
+        ["far behind the newest messages", 100, 1],
+        ["next to the newest messages", 9_998, 2],
+    ] as const)("looks for a request no further than 4,096 slots back, and counts by one that stands %s", async (_, at, asks) => {
+        const count = 10_000;
+        const counted = { ...assistant("").usage, input: 9_800 };
+        const messages: Json[] = Array.from({ length: count }, (_, index) => ({
+            ...user(`m${index + 1}`),
+            timestamp: index + 1,
+        }));
+        messages[count - 2] = { ...assistant("answered"), usage: counted };
+        messages[count - 1] = user("x y ".repeat(875));
+        const window = 8;
+        const anchor = { mid: `e${count - window + 1}`, sequence: 7 };
+        // The daemon names no fold while the session ends ahead of the anchor, and Pi's own array goes out then.
+        const isFar = at <= count - window;
+        const listed = () => ({ anchors: [anchor] });
+        const transport = fakeTransport({
+            "transform.boundary": isFar ? [() => ({ anchors: null }), listed] : [listed],
+            transform: [foldReply(anchor), foldReply(anchor), foldReply(anchor)],
+        });
+        const branch = new PiBranchIndex();
+        const transform = transformOver(transport.client, branch);
+        const run = (context: readonly Json[]) =>
+            transform.run({
+                ...passOver(branchOver(context), context, branch),
+                contextLimit: 10_000,
+                model: { provider: "faux", id: "faux-model" },
+            });
+        const before = await run(messages.slice(0, at));
+        expect(before.outcome?.kind).toBe(isFar ? "declined" : "applied");
+        const sent = () => transport.calls.filter(({ method }) => method === "transform").length;
+        const asked = sent();
+
+        const result = await run(messages);
+        expect(result.outcome).toEqual({ kind: "applied", boundary: anchor });
+        expect(sent() - asked).toBe(asks);
+        const looked = result.entriesAligned - window;
+        if (isFar) expect([looked > 4_000, looked <= 4_096]).toEqual([true, true]);
+        else expect(looked).toBe(0);
+    });
+
+    it.each([
         10_000, 1_000_000,
     ])("aligns only the window after a navigation drops the boundary at %i entries", async (count) => {
         const { reader, messages, navigate } = syntheticBranch(count);

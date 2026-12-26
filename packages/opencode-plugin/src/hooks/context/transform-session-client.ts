@@ -111,6 +111,8 @@ const HOST_BYTES_BEFORE_CHUNK = 32;
  * and the turn are those of the latest messages.
  */
 export const NEWEST_SLOTS = HOST_BYTES_BEFORE_CHUNK;
+/** A request count is optional; looking up its receipt must not align the entire host transcript. */
+const REQUEST_LOOKBACK_SLOTS = 4096;
 /** WIRE_PROJECTION_FACTOR accounts for the native text, the paging parse copy, and the page texts. */
 const WIRE_PROJECTION_FACTOR = 3;
 /** `transform.boundary` lists at most this many anchors per page (docs/host-wire-protocol.md). */
@@ -1572,10 +1574,11 @@ export function createTransformSessionClient(
         };
         /** The newest message with the provider's count of its request, and that count. */
         const latestCount = (): { answer: number; counted: number | undefined } => {
+            if (!source.requestTokensAt) return { answer: -1, counted: undefined };
             let answer = host.length - 1;
             let counted: number | undefined;
             for (; answer >= 0; answer -= 1) {
-                counted = source.requestTokensAt?.(answer);
+                counted = source.requestTokensAt(answer);
                 if (counted !== undefined) break;
             }
             return { answer, counted };
@@ -1654,9 +1657,21 @@ export function createTransformSessionClient(
          * behind it brought none. `newest` is the slot of its newest message, and -1 where none is known.
          */
         const requestOf = (answer: number): { newest: number; sent: SentRequest["window"] } => {
-            const requests = new Map(state.requests.map((made) => [made.newestId, made.window]));
-            const newest = scanHostIds(host, (id, index) => index < answer && requests.has(id));
-            return { newest, sent: newest < 0 ? undefined : requests.get(host.idAt(newest) ?? "") };
+            const from = Math.max(0, host.length - REQUEST_LOOKBACK_SLOTS);
+            if (state.requests.length === 0 || answer <= from)
+                return { newest: -1, sent: undefined };
+            const requests = new Map<string, SentRequest["window"]>();
+            for (const { newestId, window } of state.requests)
+                if (host.holds?.(newestId) !== false) requests.set(newestId, window);
+            if (requests.size > 0) {
+                for (let index = answer - 1; index >= from; index -= 1) {
+                    const id = host.idAt(index);
+                    // An untransformed receipt still takes precedence over an older windowed one.
+                    if (id !== undefined && requests.has(id))
+                        return { newest: index, sent: requests.get(id) };
+                }
+            }
+            return { newest: -1, sent: undefined };
         };
         /** The tokens of a request by the provider's count of the one before it, where the two can be compared. */
         const countSince = (
@@ -1877,8 +1892,9 @@ export function createTransformSessionClient(
          */
         const isTooLongForSure = (held: CapturedWindow | undefined): boolean => {
             const longest = source.longestInput?.();
+            if (longest === undefined) return false;
             const { answer, counted = 0 } = latestCount();
-            if (longest === undefined || counted > longest) return false;
+            if (counted > longest) return false;
             if (!held) lease.refund();
             const needed = longest * MOST_BYTES_A_TOKEN;
             const whole = sureBytesBetween(0, host.length, held, needed);
@@ -1942,7 +1958,10 @@ export function createTransformSessionClient(
          * refused that, and then the harness's own array where it is not too long. The pass that has the answer decides it, so
          * that none is made twice.
          */
-        const goesWithoutHistory = (window: CapturedWindow): boolean => {
+        const goesWithoutHistory = (
+            window: CapturedWindow,
+            recheck: (phase: string) => void,
+        ): boolean => {
             // The harness keeps what comes of its summary call. It makes room by itself where it has no `isRefused`, and in a
             // session that Eidnara does not fold.
             if (source.summarizes || !source.isRefused || !isFolding()) return false;
@@ -1954,7 +1973,10 @@ export function createTransformSessionClient(
             if (!source.isRefused() && !rerun?.ahead?.from) {
                 hasServedLast = serveLastApplied();
                 if (hasServedLast) return false;
-                if (!isKnownTooLong && !looksTooLong(window)) return false;
+                if (!isKnownTooLong) {
+                    recheck("without-history");
+                    if (!looksTooLong(window)) return false;
+                }
             }
             sessionLog.warn(
                 sessionId,
@@ -2472,6 +2494,9 @@ export function createTransformSessionClient(
             captureResponseTelemetry(response);
             const nativeAuthority = reportsNativeAuthority(response);
             if (nativeAuthority !== undefined) state.nativeAuthority = nativeAuthority;
+            // The recipe can keep host objects. Plain reads for history and counts need a fresh
+            // capture check after the daemon's await, not just the final publication guard.
+            recheckCapture("apply");
             // The apply stage runs in laps around the publish recheck, which the prefix guard
             // times, so the two stages stay disjoint.
             let applyLapFrom: number | undefined = performance.now();
@@ -2516,7 +2541,7 @@ export function createTransformSessionClient(
                 if (lacksNotes) for (const id of passIds) deliveries.attempted.delete(id);
                 const appliedDeliveryPassIds = new Set(lacksNotes ? [] : passIds);
                 let textOfCandidate: number | undefined;
-                /** A value of the host can have become an accessor since, so nothing is read before it is needed. */
+                /** Count only when sizing a request or recording that this output went out. */
                 const candidateBytes = (): number => {
                     textOfCandidate ??= textBytesOf(candidate);
                     return textOfCandidate;
@@ -2527,7 +2552,7 @@ export function createTransformSessionClient(
                     state.nativeAuthority !== true &&
                     (lacksHistory(m0) || summariesSince(m1) === undefined);
                 const window = { start: boundaryIndex, members: messages };
-                if (isWithoutHistory && !goesWithoutHistory(window)) {
+                if (isWithoutHistory && !goesWithoutHistory(window, recheckCapture)) {
                     throw new PassDeclined(
                         sessionId,
                         "history_unreadable",

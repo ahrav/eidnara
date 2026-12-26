@@ -46,6 +46,8 @@ import {
 } from "./session-directory";
 import type { MessageLike } from "./tag-content-primitives";
 import {
+    CaptureBudgetExceeded,
+    type CaptureLease,
     copyWindow,
     defaultTransformCaptureAdmission,
     fnv1a32,
@@ -648,6 +650,7 @@ export function createRustModeTransform(
         target: unknown[],
         summarizes: boolean,
         turn: AbortSignal,
+        lease: CaptureLease,
     ): TransformPassSource => {
         let model: PassModel | undefined;
         let preflightError: unknown;
@@ -665,27 +668,81 @@ export function createRustModeTransform(
         /** The refusal that this pass makes room for, by the attempt that was prepared last. */
         let refusal: string | undefined;
         let promptSent: (() => string | undefined) | undefined;
-        /**
-         * The captured window and the newest messages behind it, so that the last one is the newest. A
-         * long turn has more rows than that behind its prompt, so the newest message of the user is
-         * looked for ahead of them, or an old one of the window would be taken for it.
-         */
-        const throughNewest = (members: readonly unknown[], end: number): MessageLike[] => {
+        const unreadNewest = (): PassDeclined => {
+            resolvedContextLimit = undefined;
+            resolvedWindowGeometry = undefined;
+            return new PassDeclined(
+                sessionId,
+                "unsupported_source",
+                "the newest messages outside the window cannot be read",
+            );
+        };
+        /** The inspected tail, with the newest visible user row if it stands between the tail and the window. */
+        const newestBehind = (end: number, inspectTail = false): unknown[] => {
+            const length = readOwnDataProperty(target, "length");
+            if (typeof length !== "number") throw unreadNewest();
             const isUsers = (index: number) =>
                 readOwnDataProperty(
                     readOwnDataProperty(readOwnDataProperty(target, index), "info"),
                     "role",
                 ) === "user";
-            const from = Math.max(end, target.length - NEWEST_SLOTS);
-            let prompt = target.length - 1;
+            const from = Math.max(end, length - NEWEST_SLOTS);
+            let prompt = length - 1;
             while (prompt >= end && !isUsers(prompt)) prompt -= 1;
-            return [
-                ...members,
-                ...(prompt >= end && prompt < from
-                    ? (copyWindow(target, prompt, prompt + 1) ?? [])
-                    : []),
-                ...(copyWindow(target, from, target.length) ?? []),
-            ] as MessageLike[];
+            const lone =
+                prompt >= end && prompt < from ? copyWindow(target, prompt, prompt + 1) : [];
+            const tail = copyWindow(target, from, length);
+            if (!lone || !tail) throw unreadNewest();
+            // The client inspected the window and the tail but has not read this one prompt.
+            // The fallback may know nothing of those reads, so admit its whole sample together.
+            const unchecked = inspectTail ? [...lone, ...tail] : lone;
+            if (
+                unchecked.length > 0 &&
+                !inspectReferenceableMessages(unchecked, lease.remainingBytes, 0, false).ok
+            )
+                throw unreadNewest();
+            return [...lone, ...tail];
+        };
+        const contextLimit = (
+            members: readonly unknown[],
+            end: number,
+            inspectTail = false,
+        ): number | undefined => {
+            // Each attempt resolves afresh; a rediscovery rerun calls this again.
+            preflightError = undefined;
+            resolvedContextLimit = undefined;
+            resolvedWindowGeometry = undefined;
+            const newest = newestBehind(end, inspectTail);
+            // A compaction can ask the model of its own agent, which no user row names.
+            model =
+                (summarizes ? undefined : lastUserModel(target, end - members.length)) ??
+                modelFromMessages([...members, ...newest] as MessageLike[]);
+            if (!model) {
+                try {
+                    model = findLastAssistantModelFromOpenCodeDb(sessionId) ?? undefined;
+                } catch (error) {
+                    preflightError = error;
+                }
+            }
+            if (model) {
+                try {
+                    resolvedContextLimit = resolveTrustedContextLimit(
+                        model.providerID,
+                        model.modelID,
+                        deps.modelLimits,
+                    );
+                    resolvedWindowGeometry = resolveContextWindowGeometry(
+                        model.providerID,
+                        model.modelID,
+                        deps.modelLimits,
+                    );
+                } catch (error) {
+                    preflightError ??= error;
+                }
+            }
+            return resolvedContextLimit && resolvedContextLimit > 0
+                ? resolvedContextLimit
+                : undefined;
         };
         return {
             serializerProfile: "opencode-aisdk",
@@ -747,56 +804,22 @@ export function createRustModeTransform(
             waits: (wait) => deps.onSummaryWait?.(sessionId, wait),
             turn,
             longestInput() {
-                // A pass can fail ahead of the look at its messages, or because of it. Nothing of a message is
-                // read here that has not passed that look.
-                const trusted =
-                    resolvedContextLimit ??
-                    (inspectReferenceableMessages(throughNewest([], 0)).ok
-                        ? this.contextLimit([], 0)
-                        : undefined);
-                if (trusted === undefined) return undefined;
-                const { usableHard = 0, derivation } = resolvedWindowGeometry ?? {};
-                return Math.max(trusted, usableHard, derivation?.window ?? 0);
+                // Failure paths can ask before any inspection. Refusal leaves the limit unknown.
+                try {
+                    const trusted = resolvedContextLimit ?? contextLimit([], 0, true);
+                    if (trusted === undefined) return undefined;
+                    const { usableHard = 0, derivation } = resolvedWindowGeometry ?? {};
+                    return Math.max(trusted, usableHard, derivation?.window ?? 0);
+                } catch (error) {
+                    if (error instanceof PassDeclined || error instanceof CaptureBudgetExceeded)
+                        return undefined;
+                    throw error;
+                }
             },
             askedModel: () => model && `${model.providerID}/${model.modelID}`,
-            contextLimit(members, end) {
-                // Each attempt resolves afresh; a rediscovery rerun calls this again.
-                preflightError = undefined;
-                resolvedContextLimit = undefined;
-                resolvedWindowGeometry = undefined;
-                // A compaction can ask the model of its own agent, which no user row names.
-                model =
-                    (summarizes ? undefined : lastUserModel(target, end - members.length)) ??
-                    modelFromMessages(throughNewest(members, end));
-                if (!model) {
-                    try {
-                        model = findLastAssistantModelFromOpenCodeDb(sessionId) ?? undefined;
-                    } catch (error) {
-                        preflightError = error;
-                    }
-                }
-                if (model) {
-                    try {
-                        resolvedContextLimit = resolveTrustedContextLimit(
-                            model.providerID,
-                            model.modelID,
-                            deps.modelLimits,
-                        );
-                        resolvedWindowGeometry = resolveContextWindowGeometry(
-                            model.providerID,
-                            model.modelID,
-                            deps.modelLimits,
-                        );
-                    } catch (error) {
-                        preflightError ??= error;
-                    }
-                }
-                return resolvedContextLimit && resolvedContextLimit > 0
-                    ? resolvedContextLimit
-                    : undefined;
-            },
+            contextLimit,
             async prepare(members, assertCurrent, end) {
-                const messages = throughNewest(members, end);
+                const messages = [...members, ...newestBehind(end)] as MessageLike[];
                 const reportedContextLimit =
                     resolvedContextLimit && resolvedContextLimit > 0
                         ? resolvedContextLimit
@@ -1022,7 +1045,7 @@ export function createRustModeTransform(
             const outcome = await client.run(
                 sessionId,
                 lease,
-                passSource(sessionId, output, target, summarizes, turn.signal),
+                passSource(sessionId, output, target, summarizes, turn.signal, lease),
             );
             const isOwn = outcome.kind === "declined" && !outcome.isWithoutHistory;
             if (isOwn && !summarizes && !turn.signal.aborted) deps.onHistory?.(sessionId);
