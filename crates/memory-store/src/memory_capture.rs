@@ -1152,7 +1152,7 @@ mod tests {
         );
         let row = store.capture_row_for_test("/project", &id);
         // Whether the job is handed out at each edge of a wait of `longest_ms`.
-        let offered = |longest_ms: i64| {
+        let offered = |store: &MemoryStore, longest_ms: i64| {
             [-1, 0, longest_ms - 1, longest_ms].map(|since_now_ms| {
                 let jobs = store
                     .pending_memory_captures("/project", "pi", NOW + since_now_ms)
@@ -1165,20 +1165,29 @@ mod tests {
         store
             .begin_memory_capture_attempt(row, NOW + RETRY_MS)
             .unwrap();
-        assert_eq!(offered(RETRY_MS), held_between, "a source's retry");
+        // A retry deadline holds in the store's next opening too.
+        drop(store);
+        let store = MemoryStore::open_for_test(dir.path(), "capture");
+        assert_eq!(offered(&store, RETRY_MS), held_between, "a source's retry");
 
         for _ in 0..MAX_CAPTURE_FAILURES {
             store
                 .fail_memory_capture(row, "extraction_failed", 0, true, NOW)
                 .unwrap();
         }
-        assert_eq!(offered(PAUSE_MS), held_between, "a source's pause");
+        assert_eq!(offered(&store, PAUSE_MS), held_between, "a source's pause");
 
         store.prepare_memory_capture(row, "[]").unwrap();
         store
             .fail_memory_capture(row, "kernel_write_failed", NOW + RETRY_MS, false, NOW)
             .unwrap();
-        assert_eq!(offered(RETRY_MS), held_between, "a frozen plan's retry");
+        drop(store);
+        let store = MemoryStore::open_for_test(dir.path(), "capture");
+        assert_eq!(
+            offered(&store, RETRY_MS),
+            held_between,
+            "a frozen plan's retry"
+        );
     }
 
     /// 34 turns queued under a clock that is set back before each: a full window holds the
