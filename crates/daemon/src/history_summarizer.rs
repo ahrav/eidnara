@@ -6459,19 +6459,20 @@ mod tests {
     }
 
     fn source_run_failure(class: ErrorClass) -> HistorySummarizerProducerError {
-        source_run_failure_with_detail(class, "opencode AWS credential source is unavailable")
+        source_run_failure_with_detail(class, "opencode AWS credential source is unavailable", 120)
     }
 
     fn source_run_failure_with_detail(
         class: ErrorClass,
         detail: &str,
+        retry_after_secs: u64,
     ) -> HistorySummarizerProducerError {
         HistorySummarizerProducerError::RunFailed {
             run_id: "run-1".to_owned(),
             detail: detail.to_owned(),
             classification: Some(ErrorClassification {
                 class,
-                retry_after_secs: Some(120),
+                retry_after_secs: Some(retry_after_secs),
                 scope: ErrorScope::CredentialSource,
             }),
             class_field_present: true,
@@ -6499,6 +6500,7 @@ mod tests {
                 .with_output(Err(source_run_failure_with_detail(
                     ErrorClass::Transient,
                     detail,
+                    120,
                 )))
                 .with_start(Ok(run_handle("run-2")))
                 .with_output(Ok(producer_output(history_summarizer_xml("other source"))));
@@ -6951,16 +6953,11 @@ mod tests {
         ];
         let mut producer = ScriptedProducer::default()
             .with_start(Ok(run_handle("run-1")))
-            .with_output(Err(HistorySummarizerProducerError::RunFailed {
-                run_id: "run-1".to_owned(),
-                detail: "opencode AWS credential source is unavailable".to_owned(),
-                classification: Some(ErrorClassification {
-                    class: ErrorClass::Transient,
-                    retry_after_secs: Some(3_600),
-                    scope: ErrorScope::CredentialSource,
-                }),
-                class_field_present: true,
-            }))
+            .with_output(Err(source_run_failure_with_detail(
+                ErrorClass::Transient,
+                "opencode AWS credential source is unavailable",
+                3_600,
+            )))
             .with_start(Ok(run_handle("run-2")))
             .with_output(Ok(producer_output("not history_summarizer xml".to_owned())));
         let mut request = fire_request(&store, "placeholder prompt", &models, &chunk, &prior);
