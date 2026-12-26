@@ -523,11 +523,13 @@ fn prepare_reclaim(
         return Ok(None);
     }
 
+    // A row held as a reference alone names the digest and asks for no bytes, so it keeps no object.
     let live_reference: bool = tx
         .query_row(
             "SELECT EXISTS(SELECT 1 FROM evidence_meta
-                           WHERE artifact_digest=?1 AND invalidated_commit_seq IS NULL)",
-            [&candidate.digest],
+                           WHERE artifact_digest=?1 AND invalidated_commit_seq IS NULL
+                             AND retention_class<>?2)",
+            params![candidate.digest, super::REFERENCE_RETENTION_CLASS],
             |row| row.get(0),
         )
         .map_err(|_| KernelError::Io)?;
