@@ -189,8 +189,9 @@ fn each_request_decodes_to_its_fields_and_encodes_back() {
 }
 
 /// A `reach` holds 1 to 16 entries of closed members, each an alias of its own under Bind's rules for its workspace.
-/// Two entries of one workspace decode: a provider answers `denied` ahead of that refusal, which the decoder cannot
-/// tell, so a decoder that refused them would take the answer from it.
+/// Two entries that reach one memory decode, by one workspace id or by statements that map one directory: a provider
+/// answers `denied` ahead of that refusal, which the decoder cannot tell, so a decoder that refused them would take the
+/// answer from it.
 #[test]
 fn a_reach_is_closed_and_each_of_its_entries_is_bounded() {
     for count in [1, 16] {
@@ -201,6 +202,9 @@ fn a_reach_is_closed_and_each_of_its_entries_is_bounded() {
     }
     decoded(&reach(
         r#"{"source":"a","workspace":"ws"},{"source":"b","workspace":"ws"}"#,
+    ));
+    decoded(&reach(
+        r#"{"source":"a","workspace":"ws-1","directory":"/w","existing_project":true},{"source":"b","workspace":"ws-2","directory":"/w","existing_project":true}"#,
     ));
 
     let whole = r#"{"source":"team","workspace":"ws-9","directory":"/w","existing_project":true}"#;

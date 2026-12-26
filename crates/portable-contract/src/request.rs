@@ -64,8 +64,8 @@ pub struct BindRequest {
     #[serde(deserialize_with = "bounded::<MAX_LIST_ENTRIES, _, _>")]
     pub operations: Vec<String>,
     /// Where the host's session runs. Without `existing_project` it identifies nothing and nothing of it reaches
-    /// the daemon; with it, it names the existing project the binding reaches, so a host sets both from its own
-    /// trusted configuration.
+    /// the daemon; with it, it names the existing project that the binding's own workspace is, so a host sets both from
+    /// its own trusted configuration.
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",
@@ -196,16 +196,25 @@ pub struct Malformed {
 /// that is not UTF-8, is refused unread, so its refusal carries no request id. Every other line is refused when it
 /// does not parse as exactly one request object, when a field is unknown, repeated, missing or of another JSON
 /// type, when a number is not an integer, or when a value is out of range. A list that the contract bounds is
-/// refused at its first entry past the bound, so the decode keeps no more of it than the bound. The provider then
-/// refuses a present `candidates`, an empty list among them, where an entry's source or every requested source lacks
-/// `candidates: true`, before it weighs the handle.
+/// refused at its first entry past the bound, so the decode keeps no more of it than the bound.
+///
+/// A line that decodes is a request of the contract and no more. It does not say who wrote it: Bind and `reach` are the
+/// host's alone, so a host forwards a tool caller's line only where it decodes as a Find or a Read. And a provider
+/// still refuses with `malformed_request`:
+///
+/// - a present `candidates`, an empty list among them, where an entry's source or every requested source lacks
+///   `candidates: true`, before it weighs the handle;
+/// - each [`Request::Reach`], where it serves version 1 alone; where it serves version 2 too, a `reach` on a version 1
+///   binding is `denied`;
+/// - a `reach` two of whose source names reach one memory, behind the checks that answer `denied`, as
+///   [`ReachRequest`] states.
 pub fn decode_request(line: &[u8]) -> Result<Request, Malformed> {
     let line = line.strip_suffix(b"\n").unwrap_or(line);
     checked(line).map_err(|refused| malformed(line, &refused))
 }
 
 /// [`decode_request`] for a provider that logs why it refused a line: the refusal and the fault that [`request_fault`]
-/// names, from one decode of the line.
+/// names, from one decode of the line. What `decode_request` leaves to a host and to a provider holds here too.
 pub fn decode_request_or_fault(line: &[u8]) -> Result<Request, (Malformed, Fault)> {
     let line = line.strip_suffix(b"\n").unwrap_or(line);
     checked(line).map_err(|refused| (malformed(line, &refused), fault_of(line, &refused)))
@@ -226,9 +235,9 @@ enum Refused {
     Unread,
     Undecoded(serde_json::Error),
     OutOfRange(&'static str),
-    /// An entry of this member's list, or the request itself, is written as a list of its values, which the derived
-    /// decode also reads. For the request itself the name says nothing, and [`fault_of`] reports none.
-    Listed(&'static str),
+    /// An entry of a list of objects, or the request itself, is written as a list of its values, which the derived
+    /// decode also reads. It holds the member of the request's list of objects, `None` for a request that has none.
+    Listed(Option<&'static str>),
 }
 
 /// The one check behind [`decode_request`], [`decode_request_or_fault`] and [`request_fault`], of a line without its
@@ -248,16 +257,18 @@ fn checked(line: &[u8]) -> Result<Request, Refused> {
         if let Some(bind) = value.get_mut("bind") {
             drop_false_statement(bind);
         }
-        if let Some(Value::Array(entries)) = value.pointer_mut("/reach/sources") {
+        if let Some(reach) = value.get_mut("reach")
+            && let Some(Value::Array(entries)) = reach.get_mut("sources")
+        {
             entries.iter_mut().for_each(drop_false_statement);
         }
         serde_json::to_value(&request).is_ok_and(|ours| ours == value)
     });
     if !same_form {
         return Err(Refused::Listed(match request {
-            Request::Reach(_) => "sources",
-            // Of the others a Find alone holds a list of objects.
-            _ => "candidates",
+            Request::Find(_) => Some("candidates"),
+            Request::Reach(_) => Some("sources"),
+            Request::Bind(_) | Request::Read(_) => None,
         }));
     }
     Ok(request)
@@ -384,8 +395,8 @@ fn fault_of(line: &[u8], refused: &Refused) -> Fault {
             Fault::of(Rule::NoOperation, None)
         }
         Refused::OutOfRange(member) => Fault::of(Rule::OutOfRange, Some(member)),
-        // On a line read for its member the request is an object, so what is written as a list is an entry of `member`.
-        Refused::Listed(member) => Fault::of(Rule::WrongType, short.then_some(*member)),
+        // On a line read for its member the request is an object, so what is written as a list is an entry of `list`.
+        Refused::Listed(list) => Fault::of(Rule::WrongType, list.filter(|_| short)),
     }
 }
 
@@ -610,11 +621,9 @@ impl ReachRequest {
         if !bytes_within(&self.handle, HANDLE_BYTES) {
             return Some("handle");
         }
-        let named: Vec<&str> = (self.sources.iter())
-            .map(|entry| entry.source.as_str())
-            .collect();
-        let sources_ok = distinct_within(&named, MAX_LIST_ENTRIES)
-            && self.sources.iter().all(ReachSource::in_range);
+        let mut named = HashSet::new();
+        let sources_ok = (1..=MAX_LIST_ENTRIES).contains(&self.sources.len())
+            && (self.sources.iter()).all(|entry| entry.in_range() && named.insert(&entry.source));
         (!sources_ok).then_some("sources")
     }
 }

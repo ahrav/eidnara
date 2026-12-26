@@ -3,8 +3,8 @@
 //!
 //! `docs/portable-contract.md` is the normative text; this crate holds the same messages as types, and they change
 //! only together with it. Requests are closed: [`decode_request`], whose check of a line's shape and ranges every
-//! entry point shares, refuses every line the contract does not define, and nothing is clamped; a provider adds the one
-//! range check that needs its capabilities, on `candidates`, before it weighs the handle. Answers are open:
+//! entry point shares, refuses every line the contract does not define, and nothing is clamped; its documentation
+//! names the checks that it leaves to a provider. Answers are open:
 //! [`decode_answer`], the one entry point for an answer line's own bytes, ignores unknown fields and capabilities
 //! and reads each unknown word as its documented fallback.
 //!

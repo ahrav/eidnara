@@ -4,8 +4,8 @@
 use portable_contract::{
     Answer, BindAnswer, BindBody, BindingScope, Capability, Coverage, FindAnswer, FindBody,
     FindResult, Freshness, Gap, Label, MemoryContent, Operation, Provenance, ReachAnswer,
-    ReachBody, ReachOutcome, ReadAnswer, ReadBody, ReadOutcome, Refusal, Scope, SourceReport,
-    choose_version, decode_answer,
+    ReachBody, ReachOutcome, ReadAnswer, ReadBody, ReadOutcome, Refusal, Request, Scope,
+    SourceReport, choose_version, decode_answer,
 };
 use serde::Serialize;
 use serde_json::Value;
@@ -550,7 +550,7 @@ fn the_variants_that_only_unknown_words_decode_to_are_never_encoded() {
 fn reach_answers_decode_and_encode_back_and_every_other_word_reads_as_unknown() {
     let answered = |outcome| ReachAnswer {
         request_id: Some("h-1".to_owned()),
-        body: ReachBody::Answered(outcome),
+        body: ReachBody::Answered { outcome },
     };
     for (word, outcome) in [
         ("reached", ReachOutcome::Reached),
@@ -559,32 +559,41 @@ fn reach_answers_decode_and_encode_back_and_every_other_word_reads_as_unknown() 
         let line = format!(r#"{{"request_id":"h-1","outcome":"{word}"}}"#);
         assert_eq!(round_trip::<ReachAnswer>(&line), answered(outcome));
     }
-    for (word, refusal, retryable) in [
-        ("malformed_request", Refusal::MalformedRequest, false),
-        ("directory_unresolved", Refusal::DirectoryUnresolved, false),
-        ("reserved_path_present", Refusal::ReservedPathPresent, false),
-        ("daemon_unreachable", Refusal::DaemonUnreachable, true),
-        ("daemon_busy", Refusal::DaemonBusy, true),
+    for (word, refusal) in [
+        ("malformed_request", Refusal::MalformedRequest),
+        ("directory_unresolved", Refusal::DirectoryUnresolved),
+        ("reserved_path_present", Refusal::ReservedPathPresent),
+        ("daemon_unreachable", Refusal::DaemonUnreachable),
+        ("daemon_busy", Refusal::DaemonBusy),
     ] {
         let line = format!(r#"{{"request_id":"h-1","refusal":"{word}"}}"#);
         let answer: ReachAnswer = round_trip(&line);
         assert_eq!(answer.request_id.as_deref(), Some("h-1"), "{word}");
         assert_eq!(answer.body, ReachBody::Refused { refusal }, "{word}");
-        assert_eq!(refusal.retryable(), retryable, "{word}");
     }
     let unnamed: ReachAnswer = round_trip(r#"{"refusal":"malformed_request"}"#);
     assert_eq!(unnamed.request_id, None);
+    // A provider that answers a `reach` with a word of Bind's alone gets an error and writes no line.
+    for refusal in [Refusal::AlreadyBound, Refusal::UnsupportedVersion] {
+        let body = ReachBody::Refused { refusal };
+        assert!(serde_json::to_string(&body).is_err(), "{refusal:?}");
+    }
 
     for outcome in [r#""unavailable""#, r#""mapped""#, "0", "null"] {
         let line = format!(r#"{{"request_id":"h-1","outcome":{outcome}}}"#);
         let unknown = answered(ReachOutcome::Unrecognized);
         assert_eq!(decoded::<ReachAnswer>(&line), unknown, "{line}");
+        // The derive is no step of the decoder and gives these fallbacks too, through `outcome_word`.
+        let derived: ReachAnswer = serde_json::from_str(&line).unwrap();
+        assert_eq!(derived, unknown, "{line}");
     }
     for word in ["already_bound", "unsupported_version", "quota"] {
         let line = format!(r#"{{"request_id":"h-1","refusal":"{word}"}}"#);
         let refusal = Refusal::Unrecognized;
         let answer: ReachAnswer = decoded(&line);
         assert_eq!(answer.body, ReachBody::Refused { refusal }, "{line}");
+        let derived: ReachAnswer = serde_json::from_str(&line).unwrap();
+        assert_eq!(derived, answer, "{line}");
     }
     // A held refusal wins over an outcome, and an answer holds one of the two and its id.
     let both = r#"{"request_id":"h-1","outcome":"reached","refusal":"daemon_busy"}"#;
@@ -705,6 +714,11 @@ fn unknown_members_of_any_depth_or_number_leave_the_answer_as_it_reads_without_t
         );
         reads_as_without::<ReadAnswer>(
             r#"{"request_id":"r-1","refusal":"malformed_request"<M>}"#,
+            extra,
+        );
+        reads_as_without::<ReachAnswer>(r#"{"request_id":"h-1","outcome":"reached"<M>}"#, extra);
+        reads_as_without::<ReachAnswer>(
+            r#"{"request_id":"h-1","refusal":"daemon_busy"<M>}"#,
             extra,
         );
     }
@@ -893,7 +907,7 @@ fn each_example_line_of_the_document_decodes() {
     let mut lines = 0;
     let mut bound = 0;
     let mut reached = 0;
-    let mut requests = Vec::new();
+    let mut asked = None;
     let mut refused = Vec::new();
     for line in document.lines() {
         let line = line.trim();
@@ -907,41 +921,51 @@ fn each_example_line_of_the_document_decodes() {
         lines += 1;
         let value: Value = serde_json::from_str(line).unwrap();
         let object = value.as_object().unwrap();
-        let operation = object.keys().next().map(String::as_str);
-        if object.len() == 1 && matches!(operation, Some("bind" | "find" | "read" | "reach")) {
-            let request = portable_contract::decode_request(line.as_bytes()).unwrap();
-            requests.push(request.request_id().to_owned());
-        } else if object.contains_key("outcome") {
-            // The one answer of the document's examples that holds an outcome is its `reach`'s.
-            let answer: ReachAnswer = round_trip(line);
-            assert_eq!(answer.request_id, requests.last().cloned(), "{line}");
-            assert_eq!(answer.body, ReachBody::Answered(ReachOutcome::Reached));
-            reached += 1;
-        } else {
+        if object.contains_key("refusal") {
+            // The document's refusal examples are the ones the operations share, each apart from the request it answers.
             let bind: BindAnswer = round_trip(line);
-            if let BindBody::Bound { .. } = bind.body {
-                assert_eq!(bind.request_id, requests.last().cloned(), "{line}");
-                bound += 1;
-            } else {
-                // The document's refusal examples are the ones the operations share.
-                let find: FindAnswer = decoded(line);
-                let read: ReadAnswer = decoded(line);
-                let reach: ReachAnswer = decoded(line);
-                let word = Refusal::MalformedRequest;
-                assert_eq!(
-                    bind.body,
-                    BindBody::Refused {
-                        refusal: word,
-                        versions: None
-                    },
-                    "{line}"
-                );
-                assert_eq!(find.body, FindBody::Refused { refusal: word }, "{line}");
-                assert_eq!(read.body, ReadBody::Refused { refusal: word }, "{line}");
-                assert_eq!(reach.body, ReachBody::Refused { refusal: word }, "{line}");
-                assert_eq!(find.request_id, bind.request_id, "{line}");
-                assert_eq!(read.request_id, bind.request_id, "{line}");
-                refused.push(bind.request_id);
+            let find: FindAnswer = decoded(line);
+            let read: ReadAnswer = decoded(line);
+            let reach: ReachAnswer = decoded(line);
+            let word = Refusal::MalformedRequest;
+            assert_eq!(
+                bind.body,
+                BindBody::Refused {
+                    refusal: word,
+                    versions: None
+                },
+                "{line}"
+            );
+            assert_eq!(find.body, FindBody::Refused { refusal: word }, "{line}");
+            assert_eq!(read.body, ReadBody::Refused { refusal: word }, "{line}");
+            assert_eq!(reach.body, ReachBody::Refused { refusal: word }, "{line}");
+            assert_eq!(find.request_id, bind.request_id, "{line}");
+            assert_eq!(read.request_id, bind.request_id, "{line}");
+            assert_eq!(reach.request_id, bind.request_id, "{line}");
+            if bind.request_id.is_some() {
+                let read = matches!(&asked, Some(Request::Read(read)) if bind.request_id.as_ref() == Some(&read.request_id));
+                assert!(read, "{line} refuses the Read example");
+            }
+            refused.push(bind.request_id);
+        } else if object.len() == 1 {
+            asked = Some(portable_contract::decode_request(line.as_bytes()).unwrap());
+        } else {
+            // An answer's type is its request's, the example ahead of it.
+            match asked.take() {
+                Some(Request::Bind(request)) => {
+                    let answer: BindAnswer = round_trip(line);
+                    assert_eq!(answer.request_id, Some(request.request_id), "{line}");
+                    assert!(matches!(answer.body, BindBody::Bound { .. }), "{line}");
+                    bound += 1;
+                }
+                Some(Request::Reach(request)) => {
+                    let answer: ReachAnswer = round_trip(line);
+                    assert_eq!(answer.request_id, Some(request.request_id), "{line}");
+                    let outcome = ReachOutcome::Reached;
+                    assert_eq!(answer.body, ReachBody::Answered { outcome }, "{line}");
+                    reached += 1;
+                }
+                other => panic!("{line} answers {other:?}, which has no arm here"),
             }
         }
     }
@@ -1175,6 +1199,12 @@ fn a_request_id_that_is_not_a_string_makes_the_line_undecodable() {
         assert_eq!(decode_answer::<FindAnswer>(find.as_bytes()), None, "{find}");
         let read = format!(r#"{{"request_id":{id},{missing}}}"#);
         assert_eq!(decode_answer::<ReadAnswer>(read.as_bytes()), None, "{read}");
+        let reach = format!(r#"{{"request_id":{id},"outcome":"reached"}}"#);
+        assert_eq!(
+            decode_answer::<ReachAnswer>(reach.as_bytes()),
+            None,
+            "{reach}"
+        );
         // The rule holds on a refusal as on any other answer.
         let refusal = format!(r#"{{"request_id":{id},"refusal":"malformed_request"}}"#);
         let line = refusal.as_bytes();

@@ -202,14 +202,51 @@ fn table<'a>(document: &'a str, header: &str) -> Vec<Vec<&'a str>> {
         .collect()
 }
 
+/// Each request's table lists the request's own members, and `sources` in the form the request takes: a row that stands
+/// in another request's table fails here, where the counts over the whole document hold.
+#[test]
+fn each_requests_table_lists_its_own_members() {
+    let document = include_str!("../../../docs/portable-contract.md");
+    let (all, required) = (
+        "| Field | Type | Bounds | Required |",
+        "| Field | Type | Bounds |",
+    );
+    let list = portable_contract::MAX_LIST_ENTRIES;
+    let names = format!("1 to {list} distinct source names");
+    let entries = format!("1 to {list} entries, below");
+    #[rustfmt::skip]
+    let tables = [
+        (&["\n### Bind's request\n"][..], all, Some(&names),
+            "request_id versions workspace principal host_session sources operations directory existing_project"),
+        (&["\n## Reach\n"], all, Some(&entries), "request_id handle sources"),
+        (&["\n## Reach\n", "\nEach entry is an object:\n"], all, None, "source workspace directory existing_project"),
+        (&["\n### Find's request\n"], all, Some(&names),
+            "request_id handle query sources limit deadline_ms candidates"),
+        (&["\n### Read's request\n"], required, None, "request_id handle source key revision deadline_ms"),
+    ];
+    for (ahead, header, sources, members) in tables {
+        let behind = |text, mark: &&str| str::split_once(text, *mark).unwrap().1;
+        let rows = table(ahead.iter().fold(document, behind), header);
+        let listed: Vec<String> = rows.iter().map(|row| row[0].replace('`', "")).collect();
+        assert_eq!(listed.join(" "), members, "{ahead:?}");
+        let stated = rows.iter().find(|row| row[0] == "`sources`");
+        assert_eq!(
+            stated.map(|row| row[2]),
+            sources.map(String::as_str),
+            "{ahead:?}"
+        );
+    }
+}
+
 /// Bind's refusal table holds the seven words in the order Bind checks them, `daemon_busy` last, each a word the
 /// crate decodes, and the callers' table calls a word's action retryable in the rows of `daemon_unreachable` and
-/// `daemon_busy` and in no other row of the table, as `retryable` has it. A table that loses a word's row, and a row
+/// `daemon_busy` and in no other row of the table, as `retryable` has it. A word's row there names `reach` exactly where
+/// the crate reads the word on the answer to one. A table that loses a word's row, and a row
 /// that loses or gains the mark, fail here; the words, their order and the two marked rows are written out from
 /// the document's own rule, not read from the crate.
 #[test]
 fn the_documents_refusal_tables_hold_the_crates_words_and_their_retry() {
-    use portable_contract::Refusal;
+    use portable_contract::{ReachAnswer, ReachBody, Refusal, decode_answer};
     let document = include_str!("../../../docs/portable-contract.md");
     let words = [
         "`malformed_request`",
@@ -238,9 +275,19 @@ fn the_documents_refusal_tables_hold_the_crates_words_and_their_retry() {
     for word in words {
         let refusal: Refusal = serde_json::from_str(&word.replace('`', "\"")).unwrap();
         assert_ne!(refusal, Refusal::Unrecognized, "{word}");
-        let rows = actions.iter().filter(|row| row[0] == word).count();
-        assert_eq!(rows, 1, "the callers' table's rows for {word}");
+        let rows: Vec<_> = actions.iter().filter(|row| row[0] == word).collect();
+        assert_eq!(rows.len(), 1, "the callers' table's rows for {word}");
         assert_eq!(refusal.retryable(), marked.contains(&word), "{word}");
+        let line = format!(
+            r#"{{"request_id":"h-1","refusal":{}}}"#,
+            word.replace('`', "\"")
+        );
+        let answer: ReachAnswer = decode_answer(line.as_bytes()).unwrap();
+        assert_eq!(
+            rows[0][1].split(", ").any(|place| place == "`reach`"),
+            answer.body == ReachBody::Refused { refusal },
+            "{word} on the answer to a `reach`"
+        );
     }
 }
 

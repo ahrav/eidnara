@@ -3,7 +3,7 @@
 
 use serde::de::value::StrDeserializer;
 use serde::de::{DeserializeOwned, Error as _};
-use serde::{Deserialize, Deserializer, Serialize};
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use serde_json::{Map, Value};
 
 use crate::json::{self, Reader, Text};
@@ -419,15 +419,12 @@ impl Sealed for ReachAnswer {
         let request_id = request_id?;
         line.ended().then_some(())?;
         // An outcome that is no string reads as a word this crate does not know.
-        let mut spelled = [0; WORD_BYTES.1];
-        let outcome = match outcome?.map(|outcome| outcome.word(&mut spelled)) {
-            Some("reached") => ReachOutcome::Reached,
-            Some("denied") => ReachOutcome::Denied,
-            _ => ReachOutcome::Unrecognized,
-        };
+        let outcome = outcome?.and_then(named);
         Some(Self {
             request_id: Some(request_id.into_string()),
-            body: ReachBody::Answered(outcome),
+            body: ReachBody::Answered {
+                outcome: outcome.unwrap_or(ReachOutcome::Unrecognized),
+            },
         })
     }
 
@@ -725,17 +722,23 @@ pub struct ReachAnswer {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum ReachBody {
-    /// The `reach` maps nothing and does not spend the binding's one `reach`.
+    /// The `reach` maps nothing and does not spend the binding's one `reach`. A word that a `reach` never answers does
+    /// not encode.
     Refused {
-        #[serde(deserialize_with = "reach_refusal")]
+        #[serde(
+            deserialize_with = "reach_refusal",
+            serialize_with = "known_reach_refusal"
+        )]
         refusal: Refusal,
     },
-    Answered(ReachOutcome),
+    Answered {
+        outcome: ReachOutcome,
+    },
 }
 
-/// The outcome word of a `reach`, carried in `outcome`.
+/// The outcome word of a `reach`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "outcome", rename_all = "snake_case")]
+#[serde(rename_all = "snake_case")]
 #[non_exhaustive]
 pub enum ReachOutcome {
     /// Every entry is mapped, and each alias it named is a source of memory from this answer on.
@@ -813,12 +816,23 @@ fn reach_refusal<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Refusal, 
 }
 
 /// A refusal word as `reach` reads it: the two words of Bind that a `reach` never answers read as one this crate does
-/// not know.
+/// not know. A word added to [`Refusal`] does not build here until it is placed.
 fn of_reach(refusal: Refusal) -> Refusal {
     match refusal {
-        Refusal::AlreadyBound | Refusal::UnsupportedVersion => Refusal::Unrecognized,
-        _ => refusal,
+        Refusal::MalformedRequest
+        | Refusal::DirectoryUnresolved
+        | Refusal::ReservedPathPresent
+        | Refusal::DaemonUnreachable
+        | Refusal::DaemonBusy => refusal,
+        Refusal::AlreadyBound | Refusal::UnsupportedVersion | Refusal::Unrecognized => {
+            Refusal::Unrecognized
+        }
     }
+}
+
+/// Encodes a refusal word that a `reach` answers, and fails for every other as for [`Refusal::Unrecognized`].
+fn known_reach_refusal<S: Serializer>(refusal: &Refusal, serializer: S) -> Result<S::Ok, S::Error> {
+    of_reach(*refusal).serialize(serializer)
 }
 
 /// A refusal word as Find and Read read it: every word but `malformed_request` reads as one this crate does not
@@ -843,8 +857,8 @@ fn known_words<'de, D: Deserializer<'de>, T: DeserializeOwned>(
 }
 
 /// Decodes an object tagged by `outcome` after reading an `outcome` that is not a string as `unavailable`: serde
-/// would read a number as the index of a variant. [`ReachOutcome`] defines no such word, so there it reads as
-/// [`ReachOutcome::Unrecognized`].
+/// would read a number as the index of a variant of [`Coverage`] or [`ReadOutcome`], and refuse it for
+/// [`ReachOutcome`]. That one defines no `unavailable`, so there it reads as [`ReachOutcome::Unrecognized`].
 fn outcome_word<'de, D: Deserializer<'de>, T: DeserializeOwned>(
     deserializer: D,
 ) -> Result<T, D::Error> {
@@ -861,8 +875,8 @@ fn outcome_word<'de, D: Deserializer<'de>, T: DeserializeOwned>(
 mod tests {
     use super::*;
 
-    /// The body readers spell the outcome words of `Coverage`, `ReadOutcome` and `ReachOutcome` a second time, beside
-    /// the derives that encode them. A variant added to one of these enums does not build here until a match below names it; the
+    /// The body readers spell the outcome words of `Coverage` and `ReadOutcome` a second time, beside the derives
+    /// that encode them. A variant added to either enum does not build here until a match below names it; the
     /// match builds with no sample, so its sample is added to the list beside it by hand, and that sample fails
     /// until the reader spells its word as the derive does.
     #[test]
@@ -933,18 +947,6 @@ mod tests {
             let answer = ReadAnswer {
                 request_id: Some("r-1".to_owned()),
                 body: ReadBody::Answered(outcome),
-            };
-            let line = serde_json::to_string(&answer).unwrap();
-            assert_eq!(decode_answer(line.as_bytes()), Some(answer), "{line}");
-        }
-        for outcome in [ReachOutcome::Reached, ReachOutcome::Denied] {
-            match outcome {
-                // The third is never encoded.
-                ReachOutcome::Reached | ReachOutcome::Denied | ReachOutcome::Unrecognized => {}
-            }
-            let answer = ReachAnswer {
-                request_id: Some("r-1".to_owned()),
-                body: ReachBody::Answered(outcome),
             };
             let line = serde_json::to_string(&answer).unwrap();
             assert_eq!(decode_answer(line.as_bytes()), Some(answer), "{line}");
