@@ -5779,7 +5779,7 @@ fn apply_once(
         }
     }
     // From here to the end of the answer the units hold what the commit will store, or the pair of this
-    // answer alone: the hygiene walk measures what is served, and the next pass finds the same text.
+    // answer alone: the hygiene walk measures what is served, and the next pass finds what the commit stored.
     let composed = swap_in_stored_payloads(&mut core);
     let hygiene_tag_rows =
         tag_rows_for_hygiene(&projection, &tag_rows, &tag_overlay, !tagging_active);
