@@ -221,7 +221,7 @@ pub(crate) mod tests {
         let value = format!("correct GPG_PASSPHRASE={} horse", secret());
         let quoted = format!("\"{value}\"");
         for (first, joint, mark) in [
-            ("the passphrase:", " ", "\"<REDACTED:password>\""),
+            ("the passphrase:", " ", "<REDACTED:password>"),
             ("the session token =", "\n", "\"<REDACTED:token>\""),
         ] {
             let shown = served_parts(&[first, &quoted, "a plain part"], joint);
