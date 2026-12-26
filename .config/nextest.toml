@@ -74,3 +74,10 @@ threads-required = 'num-test-threads'
 [[profile.default.overrides]]
 filter = 'binary(portable_gateway_ended) & test(/^a_gateway_that_stalled_in_its_connect_/)'
 threads-required = 'num-test-threads'
+
+# Each of these tests starts its store behind each of some hundreds or thousands of states that a power cut may leave,
+# on every CPU at once, so each runs with no other test beside it. A run past its bound ends as a failure.
+[[profile.default.overrides]]
+filter = 'binary(kernel_power_cut_states) | binary(host_power_cut_states)'
+threads-required = 'num-test-threads'
+slow-timeout = { period = "60s", terminate-after = 3 }

@@ -16,6 +16,7 @@ use super::schema::{
     kernel_schema_object_inventory,
 };
 use crate::commit_record::{COMMIT_RECORD_NAME, CommitRecord};
+use crate::durable_fs::sync_directory;
 use crate::pooled::{PooledConnection, SlotState};
 use crate::sqlite_runtime::{
     SqliteEngineIdentity, compute_marker_digest, evaluate_sqlite_runtime_gate,
@@ -298,6 +299,11 @@ impl KernelStore {
     /// the copy counts as many pages and its source's schema takes one change
     /// fewer. A restore cut inside its own switch to WAL is resumed by its
     /// marker ahead of any such rollback.
+    ///
+    /// The open answers [`KernelError::Io`] where the directory that holds
+    /// `root`, or an ancestor of it that this open makes, cannot be opened for
+    /// reading and synced: a commit answered there could go with that name
+    /// behind a power cut.
     pub fn open(root: impl AsRef<Path>) -> Result<Self, KernelError> {
         let identity =
             probe_sqlite_engine_identity_off_path().map_err(|_| KernelError::EngineUnsupported)?;
@@ -1686,16 +1692,49 @@ pub(super) fn suffix_path(path: &Path, suffix: &str) -> PathBuf {
 /// `read_valid_restore_marker` compares the marker's `database_path` against
 /// the live path by value. The returned descriptor is the directory whose mode
 /// was set, so the caller can hold that directory rather than reopen the name.
+///
+/// Each directory made here and the root have a durable name before anything is
+/// made below them: see [`make_named`].
 fn prepare_root(root: &Path) -> Result<(PathBuf, File), KernelError> {
-    // Only the ancestors are created here. `create_dir_all` would create the
+    let root = &std::path::absolute(root).map_err(|_| KernelError::Io)?;
+    // Only the ancestors are created with `create_dir_all`. It would create the
     // root itself under the process umask, and the owner-only creation in
     // `prepare_private_dir` would then find it already present.
-    if let Some(parent) = root.parent() {
-        fs::create_dir_all(parent).map_err(|_| KernelError::Io)?;
+    let missing: Vec<&Path> = (root.ancestors().skip(1))
+        .take_while(|path| !path.exists())
+        .collect();
+    for path in missing.into_iter().rev() {
+        make_named(path, || {
+            fs::create_dir_all(path).map_err(|_| KernelError::Io)
+        })?;
     }
-    let directory = prepare_private_dir(root)?;
+    // A root that stands goes the same way: its maker may have ended before the
+    // sync.
+    let directory = make_named(root, || prepare_private_dir(root))?;
     let canonical = fs::canonicalize(root).map_err(|_| KernelError::Io)?;
     Ok((canonical, directory))
+}
+
+/// Makes the directory `path` with `make` and syncs the directory that holds its
+/// name. A power cut keeps a name only once the directory that holds it is synced,
+/// and takes every synced file below a name it loses.
+///
+/// The holder is opened ahead of `make`, so where it cannot be read nothing is made
+/// that the next open would take for a synced directory.
+fn make_named<T>(
+    path: &Path,
+    make: impl FnOnce() -> Result<T, KernelError>,
+) -> Result<T, KernelError> {
+    // The dot refuses a holder that is no directory; the open of a FIFO would wait.
+    let holder = (path.parent())
+        .map(|holder| File::open(holder.join(".")))
+        .transpose()
+        .map_err(|_| KernelError::Io)?;
+    let made = make()?;
+    if let Some(holder) = holder {
+        sync_directory(&holder).map_err(|_| KernelError::Io)?;
+    }
+    Ok(made)
 }
 
 /// A point during `KernelStore::open` at which a test hook runs. The open path

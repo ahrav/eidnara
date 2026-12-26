@@ -1,6 +1,6 @@
 // Usage: `bun scripts/forbid-test-support-dependencies.ts` (exit 1 on a hit).
 
-export const DEV_ONLY_PACKAGES: ReadonlySet<string> = new Set(["eval-core"]);
+export const DEV_ONLY_PACKAGES: ReadonlySet<string> = new Set(["eval-core", "power-cut"]);
 
 /** The evaluator core's closed normal dependency set (`docs/evaluator.md`). */
 export const EVAL_CORE_DEPENDENCIES: ReadonlySet<string> = new Set([

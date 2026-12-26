@@ -900,6 +900,7 @@ dependencies = [
  "portable-conformance",
  "portable-contract",
  "portable-gateway",
+ "power-cut",
  "proptest",
  "rayon",
  "rcgen",
@@ -2697,6 +2698,7 @@ dependencies = [
  "kernel",
  "lease",
  "memchr",
+ "power-cut",
  "proptest",
  "rusqlite",
  "rustix",
@@ -3263,6 +3265,10 @@ checksum = "d83eb9bc6d8e5cf568e7a1101d60ee05e81ed50ea106026f3d18deeb046d7661"
 dependencies = [
  "zerovec",
 ]
+
+[[package]]
+name = "power-cut"
+version = "0.1.0"
 
 [[package]]
 name = "powerfmt"
@@ -3950,6 +3956,7 @@ version = "0.3.2"
 dependencies = [
  "lease",
  "libc",
+ "power-cut",
  "rusqlite",
  "serde_json",
  "sha2 0.10.9",

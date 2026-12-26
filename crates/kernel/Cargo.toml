@@ -30,6 +30,7 @@ thiserror = { workspace = true }
 test-support = []
 
 [dev-dependencies]
+power-cut = { workspace = true }
 # Self dev-dependency so integration tests see the `test-support` helpers.
 kernel = { path = ".", features = ["test-support"] }
 # The kernel's own code takes one function from the storage crate,

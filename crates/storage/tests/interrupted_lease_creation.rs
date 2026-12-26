@@ -10,7 +10,7 @@
 
 use std::os::unix::process::ExitStatusExt as _;
 use std::path::{Path, PathBuf};
-use std::process::{Command, ExitStatus, Stdio};
+use std::process::{Command, Output};
 
 use storage::{
     Isolation, StorageBackend, StorageDescriptor, delete_sqlite_family, open_sqlite,
@@ -46,22 +46,22 @@ fn a_process_removes_a_family() {
     delete_sqlite_family(&descriptor(&database)).expect("the removal");
 }
 
-/// The child role `role` over `database` under `strace` with `options`, and the record of its calls.
-fn traced(role: &str, database: &Path, options: &[&str]) -> (ExitStatus, String) {
+/// The child role `role` over `database` under `strace` with `options`: how it ended and what it said, and the record of
+/// its calls.
+fn traced(role: &str, database: &Path, options: &[&str]) -> (Output, String) {
     let calls = tempfile::NamedTempFile::new().expect("a file for the record");
-    let status = Command::new("strace")
+    let output = Command::new("strace")
         .args(["-f", "-qq", "-e", "signal=none", "-o"])
         .arg(calls.path())
         .args(options)
         .arg(std::env::current_exe().expect("this binary"))
         .args(["--ignored", "--exact", role])
         .env(DATABASE_ENV, database)
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status()
+        .env_remove("RUST_TEST_NOCAPTURE")
+        .output()
         .expect("the test needs `strace` on the PATH");
     (
-        status,
+        output,
         std::fs::read_to_string(calls.path()).unwrap_or_default(),
     )
 }
@@ -76,7 +76,7 @@ fn interrupt_the_first_open(database: &Path) -> PathBuf {
     };
     let before = entries();
     let kill = ["-e", "trace=/^rename", "-e", "inject=/^rename:signal=KILL"];
-    let (status, _) = traced(OPENS, database, &kill);
+    let (Output { status, .. }, _) = traced(OPENS, database, &kill);
     assert_eq!(
         status.signal(),
         Some(9),
@@ -92,6 +92,30 @@ fn interrupt_the_first_open(database: &Path) -> PathBuf {
     );
     assert!(left.extension().is_none_or(|end| end != "lease"));
     left
+}
+
+/// A first open whose sync of a holder fails is refused with nothing made below the name that sync is to keep, and its
+/// error names the holder: a sync behind the first entry there, and an error of it that is dropped, each fail here. The
+/// holders are those of the store's directory and of the one above it, which the open makes too.
+#[test]
+fn a_first_open_whose_sync_of_a_holder_fails_makes_nothing_below_the_name() {
+    for (holder, name) in [("", "made"), ("made", "made/module")] {
+        let scratch = tempfile::tempdir().expect("a scratch directory");
+        // `strace` matches a directory that does not stand yet by its path alone, which must hold no link.
+        let base = scratch.path().canonicalize().expect("its path");
+        let at = |path: &str| base.join(path);
+        let holder = at(holder).components().as_path().to_owned();
+        let holder = holder.to_str().expect("UTF-8");
+        let fault = ["-P", holder, "-e", "inject=fsync:error=EIO"];
+        let (output, calls) = traced(OPENS, &at("made/module/store.db"), &fault);
+        assert_eq!(calls.matches("(INJECTED)").count(), 1, "{name}: {calls}");
+        let said = String::from_utf8_lossy(&output.stdout);
+        for refused in ["the first open: Io(", &format!("sync of {holder}, ")] {
+            assert!(said.contains(refused), "{name}: {said}");
+        }
+        let below = std::fs::read_dir(at(name)).expect("the directory").count();
+        assert_eq!(below, 0, "entries below {name}, whose name is not synced");
+    }
 }
 
 /// A lease file that a cut left empty is recovered in place. An open that ends at any of its writes to that file must
@@ -112,7 +136,7 @@ fn an_open_killed_while_it_recovers_an_empty_lease_file_leaves_it_to_the_next() 
     for write in 1..=2 {
         std::fs::write(&lease, b"").expect("an empty lease file");
         let kill = format!("inject=write:signal=KILL:when={write}");
-        let (status, _) = traced(OPENS, &database, &["-P", file, "-e", &kill]);
+        let (Output { status, .. }, _) = traced(OPENS, &database, &["-P", file, "-e", &kill]);
         // The recovery is one write, so the open that is to end at a second one ends by itself.
         let ended = if write == 1 {
             status.signal() == Some(9)
@@ -149,7 +173,7 @@ fn a_removal_whose_cleanup_fails_leaves_the_family_whole() {
         (left.to_str().expect("UTF-8"), "inject=/^unlink:error=EIO"),
         (name, "inject=statx:error=EIO"),
     ] {
-        let (status, calls) = traced(REMOVES, &database, &["-P", path, "-e", fault]);
+        let (Output { status, .. }, calls) = traced(REMOVES, &database, &["-P", path, "-e", fault]);
         assert!(calls.contains("EIO"), "{fault} reached nothing: {calls}");
         assert_eq!(status.code(), Some(101), "the removal went on: {fault}");
         assert!(left.exists(), "the fault reached another file: {fault}");
