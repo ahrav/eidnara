@@ -95,8 +95,9 @@ The embedding's share of the request's budget ends while the native call runs.
   dispatcher reads `DenseUnavailable::Inference(Artifact)` as a permanent
   stop, not a retry.
 - Conclusion: resolved - the query embedder uses
-  `preflight_embedding_for_lane` and `embed_admitted`, whose
-  `DenseUnavailable` separates these cases.
+  `preflight_embedding_for_lane` and `embed_query`, whose
+  `DenseUnavailable` separates these cases, except that a lane which fails or is
+  disabled behind the query's admission still reads as `Inference(Artifact)`.
 
 ### Q: Does the dense lane run for a request the lexical lane treats as prose-free?
 

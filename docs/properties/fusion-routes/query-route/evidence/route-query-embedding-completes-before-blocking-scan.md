@@ -20,10 +20,14 @@ Repository: `eidnara`; base `rp27/u3b-query-route` at
   `slow`, and so is an answer first seen behind the share, which an embedder that
   does not yield can give; the scan closure receives `Embedded`. A request
   without prose skips the step and the scan runs with the dense lane undeclared.
-- `QueryEmbedder for LocalEmbeddingsComponent` embeds in process through
-  `preflight_embedding_for_lane` and `embed_admitted`, both synchronous under
-  the lane's single inference permit; `HandlerCore::query_embedder` returns the
-  lifecycle owner's lane, or a test override.
+- `QueryEmbedder for LocalEmbeddingsComponent` embeds in process:
+  `preflight_embedding_for_lane` counts the tokens on the handler's task, outside
+  the inference slot, and
+  `crates/host-runtime/src/local_embeddings/mod.rs#embed_query` waits for the
+  native call, which the lane's tracked worker runs
+  (`crates/host-runtime/src/local_embeddings/mod.rs#spawn_query_worker`);
+  `HandlerCore::query_embedder` returns the lifecycle owner's lane, or a test
+  override.
 - `crates/daemon/tests/query_route_handler.rs`
   `the_query_is_embedded_by_the_lane_before_the_scan_and_the_lane_degrades_typed`;
   `crates/daemon/tests/query_route_dense.rs`
