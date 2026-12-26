@@ -275,7 +275,7 @@ line 1393 in that tree (the row said 1262, inside the source-capture parity bloc
 | `the_scope_decision_page_seeks_the_commit_sequence_index` | `crates/kernel/src/slice/read.rs:928` | page plan only: the read seeks the commit-sequence index and sorts within one sequence | unaudited |
 | `an_interrupted_tip_query_is_a_deadline` | `crates/kernel/src/slice/read.rs:1029` | cursor (a tip query the budget's progress handler interrupts is `Deadline`, the page read's documented refusal) | unaudited |
 | `every_fixture_row_matches_through_the_configuration_cache` | `crates/daemon/src/config.rs:4965` | flag off (project tier, Rust) | unaudited |
-| `verifier parity fixture` | `packages/opencode-plugin/src/config/index.test.ts:1723`, `packages/pi-plugin/src/config/index.test.ts:1242` | flag off (project tier, both plugins) | unaudited |
+| `verifier parity fixture` | `packages/opencode-plugin/src/config/index.test.ts:1723`, `packages/pi-plugin/src/config/index.test.ts:1243` | flag off (project tier, both plugins) | unaudited |
 | `a_republished_document_marks_its_attestation_stale_once_and_leaves_the_model_decision_unchanged` | `crates/daemon/tests/attestation_verifier_bounded_pass.rs:1633` | stale on byte change (AC18); `MarkStale` under the attestation's classes | unaudited |
 | `an_equal_republish_a_retired_descriptor_and_an_undecodable_witness_write_nothing` | `crates/daemon/tests/attestation_verifier_bounded_pass.rs:1706` | stale on byte change (silent cases) | unaudited |
 | `an_attestation_retired_before_its_stale_mark_commits_writes_nothing` | `crates/daemon/tests/attestation_verifier_bounded_pass.rs:1799` | stale on byte change (F2) | unaudited |

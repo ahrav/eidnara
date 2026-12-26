@@ -15,6 +15,7 @@ import { memoryAutoCaptureEnabled } from "@eidnara/opencode/shared/memory-captur
 import { promptSurfaceWireFields } from "@eidnara/opencode/shared/prompt-surface-runtime";
 import { createCountingPi, fakeContext } from "../__tests__/test-utils";
 import eidnaraPiExtension, { __test } from "../index";
+import { EIDNARA_PI_SUBAGENT_ENV } from "../subagent-runner";
 import { piPassFields } from "../transform/pi-pass-inputs";
 import { loadPiConfig, loadPiConfigDetailed } from "./index";
 
@@ -1400,9 +1401,17 @@ describe("project-docs parity fixture", () => {
 describe("a substituted key or value in a loader's diagnostics", () => {
     const TOKEN = "{env:EIDNARA_TEST_PI_SUBSTITUTED}";
     const UNSET = "{env:EIDNARA_TEST_PI_UNSET_TEMPLATE}";
+    const UNSET_TOO = "{env:EIDNARA_TEST_PI_UNSET_VARIANT}";
+    const VARIABLES = [
+        "EIDNARA_TEST_PI_SUBSTITUTED",
+        "EIDNARA_TEST_PI_UNSET_TEMPLATE",
+        "EIDNARA_TEST_PI_UNSET_VARIANT",
+        EIDNARA_PI_SUBAGENT_ENV,
+    ];
     const word = ["substituted", "marker", "text"].join("-");
     const digits = ["31", "337"].join("");
 
+    /** `load` runs in `cwd` with `EIDNARA_TEST_PI_SUBSTITUTED` set to `file.value` and every other key of `VARIABLES` unset. */
     async function withUserFile<T>(
         file: { text: string; value: string; project?: string },
         load: (cwd: string, path: string) => T | Promise<T>,
@@ -1414,12 +1423,19 @@ describe("a substituted key or value in a loader's diagnostics", () => {
         writeConfig(join(home, ".config", "eidnara", "value.txt"), file.value);
         writeConfig(join(home, ".ssh", "note.txt"), file.value);
         if (file.project !== undefined) writeProjectConfig(cwd, file.project);
-        expect(process.env.EIDNARA_TEST_PI_UNSET_TEMPLATE).toBeUndefined();
-        process.env.EIDNARA_TEST_PI_SUBSTITUTED = file.value;
+        const previousCwd = process.cwd();
+        const saved = VARIABLES.map((key) => [key, process.env[key]] as const);
         try {
+            for (const key of VARIABLES) delete process.env[key];
+            process.env.EIDNARA_TEST_PI_SUBSTITUTED = file.value;
+            process.chdir(cwd);
             return await load(cwd, path);
         } finally {
-            delete process.env.EIDNARA_TEST_PI_SUBSTITUTED;
+            process.chdir(previousCwd);
+            for (const [key, value] of saved) {
+                if (value === undefined) delete process.env[key];
+                else process.env[key] = value;
+            }
         }
     }
 
@@ -1465,13 +1481,18 @@ describe("a substituted key or value in a loader's diagnostics", () => {
     }
 
     it("withholds a substituted key, also one that holds a dot, from substitutionFailures[].keyPath", async () => {
-        for (const key of [TOKEN, `v1.${TOKEN}`]) {
-            const result = await withUserFile(
+        for (const [key, resolved] of [
+            [TOKEN, word],
+            [`v1.${TOKEN}`, `v1.${word}`],
+            ["{file:./value.txt}", word],
+        ]) {
+            const { config, substitutionFailures } = await withUserFile(
                 { text: `{"command": {"${key}": {"template": "${UNSET}"}}}`, value: word },
                 loadPi,
             );
 
-            expect(result.substitutionFailures.map(({ keyPath }) => keyPath)).toEqual([
+            expect(Object.keys(config.command ?? {})).toEqual([resolved]);
+            expect(substitutionFailures.map(({ keyPath }) => keyPath)).toEqual([
                 "command.<key>.template",
             ]);
         }
@@ -1481,7 +1502,10 @@ describe("a substituted key or value in a loader's diagnostics", () => {
         await withUserFile(
             { text: `{"command": {"${TOKEN}": {"template": "t", "__proto__": {}}}}`, value: word },
             (cwd, path) => {
-                expect(loadPi(cwd).warnings).toEqual([
+                const { config, warnings } = loadPi(cwd);
+
+                expect(Object.keys(config.command ?? {})).toEqual([word]);
+                expect(warnings).toEqual([
                     `[user config] ${path}: Ignored unsafe config key "__proto__" at depth 3 (security: prototype-pollution keys are not allowed).`,
                 ]);
             },
@@ -1489,67 +1513,117 @@ describe("a substituted key or value in a loader's diagnostics", () => {
     });
 
     it("reports only the length of a number that is the whole file", async () => {
-        const { warnings } = await withUserFile({ text: TOKEN, value: digits }, loadPi);
-
-        expect(warnings.join("\n")).toContain(
-            "config root must be a JSON object, got number, 5 chars;",
+        const { warnings, loadOutcome, admission } = await withUserFile(
+            { text: TOKEN, value: digits },
+            loadPi,
         );
+        const message = "config root must be a JSON object, got number, 5 chars;";
+
+        expect(warnings.join("\n")).toContain(message);
+        expect({ loadOutcome, admission }).toEqual({
+            loadOutcome: "project-file-parse-error",
+            admission: { status: "unresolved", reason: expect.stringContaining(message) },
+        });
     });
 
-    it("binds each failure to its own path, and an advisory counts for the outcome alone", async () => {
+    it("binds each failure to its own path, file and message, and an advisory counts for the outcome alone", async () => {
         const advisory = '"prompt": "{file:~/.ssh/note.txt}"';
+        const project = `{"language": "${UNSET}"}`;
         const read = async (text: string, project?: string) => {
-            const result = await withUserFile({ text, value: word, project }, loadPi);
-            return [
-                result.loadOutcome,
-                ...result.substitutionFailures.map(({ keyPath }) => keyPath),
-            ];
+            const { loadOutcome, substitutionFailures } = await withUserFile(
+                { text, value: word, project },
+                loadPi,
+            );
+            return { loadOutcome, substitutionFailures };
         };
+        const ofTheProject = {
+            keyPath: "<unknown>",
+            source: "project",
+            message: expect.stringContaining("/.eidnara/eidnara.jsonc: Project-level config "),
+        };
+        const ofTheUser = (keyPath: string, path: string, variable: string) => ({
+            keyPath,
+            source: "user",
+            message: expect.stringContaining(`${path}: Environment variable ${variable} `),
+        });
 
-        expect(await read(`{"context_researcher": {${advisory}}}`)).toEqual([
-            "substitution-failure",
-        ]);
-        expect(
-            await read(
-                `{"context_researcher": {${advisory}, "variant": "${UNSET}"}, "history_summarizer": {"variant": "${UNSET}"}}`,
-            ),
-        ).toEqual([
-            "substitution-failure",
-            "context_researcher.variant",
-            "history_summarizer.variant",
-        ]);
-        expect(await read("{}", `{"language": "${UNSET}"}`)).toEqual([
-            "substitution-failure",
-            "<unknown>",
-        ]);
+        expect(await read(`{"context_researcher": {${advisory}}}`)).toEqual({
+            loadOutcome: "substitution-failure",
+            substitutionFailures: [],
+        });
+        expect(await read("{}", project)).toEqual({
+            loadOutcome: "substitution-failure",
+            substitutionFailures: [ofTheProject],
+        });
+        await withUserFile(
+            {
+                text: `{"context_researcher": {${advisory}, "variant": "${UNSET}"}, "history_summarizer": {"variant": "${UNSET_TOO}"}}`,
+                value: word,
+                project,
+            },
+            (cwd, path) => {
+                for (const { substitutionFailures } of [
+                    loadPi(cwd),
+                    loadPluginConfigDetailed(cwd),
+                ]) {
+                    expect(substitutionFailures).toHaveLength(3);
+                    expect(substitutionFailures).toEqual(
+                        expect.arrayContaining([
+                            ofTheProject,
+                            ofTheUser(
+                                "context_researcher.variant",
+                                path,
+                                "EIDNARA_TEST_PI_UNSET_TEMPLATE",
+                            ),
+                            ofTheUser(
+                                "history_summarizer.variant",
+                                path,
+                                "EIDNARA_TEST_PI_UNSET_VARIANT",
+                            ),
+                        ]),
+                    );
+                }
+            },
+        );
     });
 
     // Both loaders print `shown` for the row, so a row that reaches no diagnostic fails.
     const rows: Array<
-        [name: string, text: string, value: string, shown: string, project?: string]
+        [
+            name: string,
+            text: string,
+            value: string,
+            status: "admitted" | "unresolved",
+            shown: string,
+            project?: string,
+        ]
     > = [
         [
             "an object's key",
             `{"history_summarizer_timeout_ms": {"${TOKEN}": 1}}`,
             word,
+            "admitted",
             "invalid value (object with 1 key)",
         ],
         [
             "an object's key from a file",
             '{"history_summarizer_timeout_ms": {"{file:./value.txt}": 1}}',
             word,
+            "admitted",
             "invalid value (object with 1 key)",
         ],
         [
             "a nested key",
             `{"prompt_surface": {"tool_descriptions": {"${TOKEN}": 1}}}`,
             word,
+            "admitted",
             '"tool_descriptions.<key>"',
         ],
         [
             "a key of a block that the project's file makes invalid",
             `{"command": {"${TOKEN}": {"template": "t"}}}`,
             word,
+            "admitted",
             '"command": invalid',
             '{"command": {"review": {"template": 7}}}',
         ],
@@ -1557,68 +1631,91 @@ describe("a substituted key or value in a loader's diagnostics", () => {
             "a quoted value",
             `{"history_summarizer_timeout_ms": "${TOKEN}"}`,
             word,
+            "admitted",
             `invalid value (string, ${word.length} chars)`,
         ],
         [
             "an unquoted number",
             `{"history_summarizer_timeout_ms": ${TOKEN}}`,
             digits,
+            "unresolved",
             "invalid value (number, 5 chars)",
         ],
         [
             "a negative number",
             `{"history_summarizer_timeout_ms": ${TOKEN}}`,
             `-${digits}`,
+            "unresolved",
             "invalid value (number, 6 chars)",
         ],
-        ["the whole file, a number", TOKEN, digits, "must be a JSON object, got number"],
-        ["the whole file, a string", `"${TOKEN}"`, word, "must be a JSON object, got string"],
-        ["the whole file, no JSON", TOKEN, word, "Invalid JSONC"],
+        [
+            "the whole file, a number",
+            TOKEN,
+            digits,
+            "unresolved",
+            "must be a JSON object, got number",
+        ],
+        [
+            "the whole file, a string",
+            `"${TOKEN}"`,
+            word,
+            "unresolved",
+            "must be a JSON object, got string",
+        ],
+        ["the whole file, no JSON", TOKEN, word, "unresolved", "Invalid JSONC"],
         [
             "an ancestor of a rejected key",
             `{"command": {"${TOKEN}": {"template": "${UNSET}", "__proto__": {}}}}`,
             word,
+            "admitted",
             'Ignored unsafe config key "__proto__" at depth 3',
         ],
         [
             "a key above a failed substitution",
             `{"command": {"${TOKEN}": {"template": "${UNSET}"}}}`,
             word,
+            "admitted",
             "command.<key>.template",
         ],
     ];
 
-    async function noticesOfAStart(cwd: string): Promise<string[]> {
+    async function noticesOfAStart(cwd: string): Promise<string> {
         const { pi, allHandlers } = createCountingPi();
-        await eidnaraPiExtension(pi);
-        __test.clearPiEidnaraActive();
         const notices: string[] = [];
         const ctx = {
             ...fakeContext("ses-substituted", cwd),
             ui: { notify: (text: string) => notices.push(text), setStatus: () => undefined },
         };
-        for (const handler of allHandlers.get("session_start") ?? []) {
-            await handler(...([{ reason: "startup" }, ctx] as never[]));
+        const emit = async (event: string, reason: string, context: unknown) => {
+            for (const handler of allHandlers.get(event) ?? []) {
+                await handler(...([{ reason }, context] as never[]));
+            }
+        };
+        __test.clearPiEidnaraActive();
+        await eidnaraPiExtension(pi);
+        try {
+            expect(allHandlers.get("session_start")?.length).toBeGreaterThan(1);
+            await emit("session_start", "startup", ctx);
+            return notices.join("\n");
+        } finally {
+            // `session_shutdown` cancels the opening timers. Returning `undefined` from `getSessionId` makes `captureScope` return early.
+            const sessionManager = { getSessionId: () => undefined };
+            await emit("session_shutdown", "quit", { ...ctx, sessionManager });
         }
-        return notices;
     }
 
-    it("reaches no warning, admission reason, reported key path or start notice of either plugin", async () => {
-        const loaders = {
-            pi: loadPi,
-            opencode: (cwd: string) => {
-                const { config, ...result } = loadPluginConfigDetailed(cwd);
-                return { ...result, warnings: config.configWarnings ?? [] };
-            },
-        };
-        for (const [name, text, value, shown, project] of rows) {
+    it("reaches no warning, admission reason or reported key path of either loader and no start notice of Pi", async () => {
+        for (const [name, text, value, status, shown, project] of rows) {
             const marker = value.replace(/^-/, "");
             await withUserFile({ text, value, project }, async (cwd) => {
-                expect(loaders.pi(cwd).substitutionFailures).toEqual(
-                    loaders.opencode(cwd).substitutionFailures,
-                );
-                for (const [loader, load] of Object.entries(loaders)) {
-                    const { warnings, admission, substitutionFailures } = load(cwd);
+                const { config, ...opencode } = loadPluginConfigDetailed(cwd);
+                const loaded = {
+                    opencode: { ...opencode, warnings: config.configWarnings ?? [] },
+                    pi: loadPi(cwd),
+                };
+                expect(loaded.pi.substitutionFailures).toEqual(opencode.substitutionFailures);
+                for (const [loader, result] of Object.entries(loaded)) {
+                    const { warnings, admission, substitutionFailures } = result;
                     const reason = admission.status === "unresolved" ? admission.reason : "";
                     const printed = [
                         ...warnings,
@@ -1632,13 +1729,14 @@ describe("a substituted key or value in a loader's diagnostics", () => {
                     expect({
                         name,
                         loader,
+                        status: admission.status,
                         shown: printed.includes(shown),
                         holdsTheMarker: printed.includes(marker),
-                    }).toEqual({ name, loader, shown: true, holdsTheMarker: false });
+                    }).toEqual({ name, loader, status, shown: true, holdsTheMarker: false });
                 }
-                const refused = loadPi(cwd).admission.status === "unresolved";
+                const refused = status === "unresolved";
                 for (const start of ["first", "second"]) {
-                    const notices = (await noticesOfAStart(cwd)).join("\n");
+                    const notices = await noticesOfAStart(cwd);
 
                     expect({
                         name,
