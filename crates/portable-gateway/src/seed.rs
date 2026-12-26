@@ -125,8 +125,8 @@ pub enum SeedError {
     /// (`host.server_busy`, `host.unknown_channel`), where a later call can pass, and a commit the daemon received and
     /// refused ahead of the write (`host.invalid_params`): the call wrote nothing. The words name the daemon's answer,
     /// the host's or the internal client's code, or the gateway's own reason, such as `seeding_marker_absent` or
-    /// [`ANOTHER_BUILD`]. An `unavailable` answer is [`SeedError::Unknown`], since a commit the daemon could not finish may still be
-    /// served after its next start.
+    /// [`ANOTHER_BUILD`]. An `unavailable` answer is [`SeedError::Unknown`], since a commit the daemon could not finish
+    /// may still be served after its next start.
     Rejected(String),
     /// The commit may have taken effect; sending the same statement again, under the same writer, can settle it, as
     /// [`seed`] says.
