@@ -16,7 +16,7 @@
 //! fails there, and it reports itself as `same`, where that answer is the one isolation requires or the contract
 //! leaves the matter to the host, or as registered. A registered probe has a row in
 //! `portable_isolation/findings.tsv` with its verdict, its class, the unit that removes the row and today's answer.
-//! On a real build's daemon alone a probe can report instead that it did not run there, with the reason.
+//! On a real build's daemon alone, probes 1.8 and 1.9 report instead that they did not run there, with the reason.
 //! The last step of each test holds the names that reported against the case's pinned list and against the case's
 //! rows, and a test that drops its table without that step fails. A pull request that fixes an answer changes the
 //! probe's assertion, reports the probe `same` and removes its row; a new probe takes its case's next free number,

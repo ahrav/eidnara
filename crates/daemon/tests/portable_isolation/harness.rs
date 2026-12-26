@@ -501,9 +501,13 @@ fn findings() -> Vec<Finding> {
 enum Report {
     Same,
     Registered,
-    /// The probe did not run on this daemon and says why, which a real build's daemon alone allows.
+    /// The probe did not run on this daemon and says why, which [`NOT_RUN_ON_A_BUILD`] allows on a real build's.
     NotRun,
 }
+
+/// The probes that a real build's daemon, as the target starts it, does not run, each with whether it has a row. The
+/// pull request that removes the row of 1.8 changes its entry.
+const NOT_RUN_ON_A_BUILD: [(&str, bool); 2] = [("1.8", true), ("1.9", false)];
 
 /// Where the probes of a case and its rows of the registry disagree: `pinned` holds the names the case has,
 /// `reported` the probes that reported, `rows` the names of the case's rows, and `real_build` whether the daemon is a
@@ -527,8 +531,11 @@ fn faults(
         if *report == Report::Registered && !rows.contains(name) {
             faults.push(format!("{name} reports itself registered and has no row"));
         }
-        if *report == Report::NotRun && !real_build {
-            faults.push(format!("{name} did not run on the fixture daemon"));
+        let allowed = real_build && NOT_RUN_ON_A_BUILD.contains(&(*name, rows.contains(name)));
+        if *report == Report::NotRun && !allowed {
+            faults.push(format!(
+                "{name} did not run, which NOT_RUN_ON_A_BUILD does not allow here"
+            ));
         }
     }
     for name in rows {
@@ -589,8 +596,8 @@ impl Table {
         self.report(name, Report::Registered, cells);
     }
 
-    /// A probe that a real build's daemon, as the target starts it, cannot serve, and why. On the fixture daemon it
-    /// fails at the finish.
+    /// A probe that a real build's daemon, as the target starts it, cannot serve, and why. It fails at the finish
+    /// unless [`NOT_RUN_ON_A_BUILD`] allows it on this daemon.
     pub fn not_run(&mut self, name: &'static str, reason: &str) {
         let cells = format!("- | not run on this daemon: {reason} | - | - | - | -");
         self.report(name, Report::NotRun, cells);
@@ -635,8 +642,8 @@ fn failure(step: impl FnOnce() + std::panic::UnwindSafe) -> String {
 
 /// The check is a part of a case's last step: under a case that holds no row, a table with no name passes, and
 /// one whose pinned name did not report fails with that fault. While the registry has a row, the step holds one: a
-/// table of the first row's case that no probe reported to fails and names that row. A probe that did not run fails the
-/// step on the fixture daemon alone.
+/// table of the first row's case that no probe reported to fails and names that row. A probe that a real build's daemon
+/// leaves out fails the step on the fixture daemon alone.
 #[test]
 fn the_last_step_of_a_case_fails_on_a_fault() {
     let case = || Table::new("0", "a case that holds no row");
@@ -653,14 +660,14 @@ fn the_last_step_of_a_case_fails_on_a_fault() {
     }
     let not_run = || {
         let mut table = case();
-        table.not_run("0.1", "a reason");
-        table.finish(&["0.1"]);
+        table.not_run("1.9", "a reason");
+        table.finish(&["1.9"]);
     };
     if real_build() {
         not_run();
     } else {
         let fault = failure(not_run);
-        assert!(fault.contains("0.1 did not run"), "{fault}");
+        assert!(fault.contains("1.9 did not run"), "{fault}");
     }
 }
 
@@ -729,20 +736,30 @@ fn a_pinned_name_that_did_not_report_is_a_fault() {
     );
 }
 
-/// A probe that did not run counts as reported and holds its row on a real build's daemon; on the fixture daemon it is a
-/// fault, with a row or without one.
+/// A probe that did not run is a fault on the fixture daemon, with a row or without one. On a real build's daemon 1.8
+/// may report so while it has its row and 1.9 while it has none, and no other probe may. The registry has these rows.
 #[test]
-fn a_probe_that_did_not_run_is_a_fault_on_the_fixture_daemon() {
-    let reported = [("1.1", Report::NotRun), ("1.2", Report::NotRun)];
-    let faults = |real_build| faults(&["1.1", "1.2"], &reported, &["1.1"], real_build);
-    assert_eq!(faults(true), Vec::<String>::new());
-    assert_eq!(
-        faults(false),
-        [
-            "1.1 did not run on the fixture daemon",
-            "1.2 did not run on the fixture daemon"
-        ]
-    );
+fn a_probe_that_did_not_run_is_a_fault_but_for_two_on_a_real_build() {
+    let faults = |names: [&str; 2], rows: &[&str], real_build| {
+        let reported = names.map(|name| (name, Report::NotRun));
+        faults(&names, &reported, rows, real_build)
+    };
+    let not_run =
+        |name| format!("{name} did not run, which NOT_RUN_ON_A_BUILD does not allow here");
+    let two = ["1.8", "1.9"];
+    assert_eq!(faults(two, &["1.8"], true), Vec::<String>::new());
+    assert_eq!(faults(two, &["1.8"], false), two.map(not_run));
+    assert_eq!(faults(two, &[], true), [not_run("1.8")]);
+    assert_eq!(faults(two, &["1.9"], true), two.map(not_run));
+    let others = ["1.6", "1.7"];
+    assert_eq!(faults(others, &["1.7"], true), others.map(not_run));
+    for (name, row) in NOT_RUN_ON_A_BUILD {
+        assert_eq!(
+            findings().iter().any(|held| held.name == name),
+            row,
+            "{name}"
+        );
+    }
 }
 
 /// Prints the counts line: one for each row of the registry, in the row's class.
