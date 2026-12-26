@@ -1036,7 +1036,7 @@ fn inspect_header(path: &Path) -> Result<HeaderState, KernelError> {
     classify_header(&read_header(path).map_err(|_| KernelError::Inconclusive)?)
 }
 
-/// The main file at `path`, opened to read through no link and without waiting on a FIFO.
+/// The main file at `path`, opened to read: a link in the file's own place is refused, and a FIFO is not waited on.
 fn open_main_file(path: &Path) -> std::io::Result<File> {
     let flags = OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::CLOEXEC;
     Ok(rustix::fs::open(path, flags, rustix::fs::Mode::empty())?.into())
@@ -1052,9 +1052,13 @@ fn read_header(path: &Path) -> std::io::Result<[u8; 100]> {
 /// Reads the main file once from its start to the length it had at its open, in pieces of 1 MiB, and returns
 /// what took them, a [`Sink`] for the open: where memory holds the file, the check that follows finds its pages in the
 /// page cache. An entry that is no regular file is refused behind its open and not read: it may have taken the file's
-/// place since the check of its kind, and a stream need not end. `quick_check` reads the pages of the database's trees
-/// in the trees' order, one page to a read at scattered offsets: with the file out of the cache each read waits for the
-/// device, where a read from start to end reaches it in order and in large requests.
+/// place since the check of its kind, and a stream need not end.
+///
+/// `quick_check` reads the pages of the database's trees in the trees' order, one page to a read at scattered
+/// offsets. With the file out of the cache such reads mostly wait for the device one by one, where reads in the file's
+/// order let the system read ahead of them. A `posix_fadvise` with `WILLNEED` does not stand in for the reads: one
+/// call brings a bounded window of the file. The `-wal` is left out, since SQLite reads it in order itself where it
+/// rebuilds the log's index.
 fn read_through<W: std::io::Write + Default>(path: &Path) -> std::io::Result<W> {
     let file = open_main_file(path)?;
     let opened = file.metadata()?;
@@ -1288,7 +1292,7 @@ fn classify_existing_family(path: &Path) -> Result<OpenIdentity, KernelError> {
         return Err(KernelError::Inconclusive);
     }
     // Ahead of the connection, since closing a descriptor of the file drops this process's SQLite locks on it. A read
-    // that fails changes no answer: the check reads the same file and answers for it.
+    // that fails changes no answer: the check opens the path for itself and answers for the file it finds there.
     let _ = read_through::<Sink>(path);
     let mut conn = open_for_classification(path, OpenFlags::empty())?;
     classify_open_kernel(&mut conn, expected_identity()?)
