@@ -50785,10 +50785,12 @@ mod tests {
     async fn a_run_that_was_taken_up_is_stored_behind_a_later_pass_while_its_messages_stand() {
         let edited =
             "publish rejected: selected history_summarizer message m2 changed after firing";
+        let replaced = "publish rejected: selected history_summarizer message m2 left its place in the window after firing";
         for (case, refusal) in [
             ("no pass comes behind", None),
             ("a message comes behind", None),
             ("a message of its own is edited", Some(edited)),
+            ("a message of its own is replaced", Some(replaced)),
         ] {
             let producer = Arc::new(ProducerState::default());
             producer.block_output.store(true, Ordering::SeqCst);
@@ -50811,6 +50813,7 @@ mod tests {
             match case {
                 "a message comes behind" => messages.push(ck("m81", 81, "go on")),
                 "a message of its own is edited" => messages[1] = ck("m2", 2, "another text"),
+                "a message of its own is replaced" => messages[1] = ck("n2", 2, "another text"),
                 _ => {}
             }
             if case != "no pass comes behind" {
@@ -50832,11 +50835,10 @@ mod tests {
         }
     }
 
-    /// The run is stored while a pass is under way that has a message of it edited and has not said so yet. The pass
-    /// begins anew behind the publication, and takes the fold away ahead of its first use.
-    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-    async fn a_run_that_is_stored_inside_a_pass_with_an_edited_message_goes_ahead_of_its_first_use()
-    {
+    /// A run that was taken up tells of three messages, and it is stored while a pass is under way that has `second`
+    /// in the place of the second one and has not said so yet. The pass begins anew behind the publication, takes the
+    /// fold away ahead of its first use, and sends `second` itself.
+    async fn a_run_is_stored_inside_a_pass_with(second: IngressMessage) -> ModuleMeta {
         let producer = Arc::new(ProducerState::default());
         producer.block_output.store(true, Ordering::SeqCst);
         producer
@@ -50867,7 +50869,7 @@ mod tests {
             // The pass begins a run of its own behind the fold that it takes away, and that one is not to be stored.
             inside.block_output.store(true, Ordering::SeqCst);
         });
-        messages[1] = ck("m2", 2, "another text");
+        messages[1] = second;
         let later = call_transform(&handler, messages).await;
 
         assert_eq!(later["status"], "ok", "{later}");
@@ -50876,8 +50878,22 @@ mod tests {
         assert!(served.contains("another text"));
         assert!(!served.contains("what the run told"));
         assert!(store.load_history_segments("ses").unwrap().is_empty());
-        let summarizer = store.load("ses").unwrap().meta.history_summarizer;
-        assert_eq!(summarizer.counters.superseded_before_activation, 1);
+        store.load("ses").unwrap().meta
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_run_that_is_stored_inside_a_pass_with_an_edited_message_goes_ahead_of_its_first_use()
+    {
+        let meta = a_run_is_stored_inside_a_pass_with(ck("m2", 2, "another text")).await;
+        let counters = meta.history_summarizer.counters;
+        assert_eq!(counters.superseded_before_activation, 1);
+    }
+
+    /// The message was not edited, another one took its place. Both ends of the fold stand under their numbers, and
+    /// the new message has no stored identity that would tell of an edit.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_run_that_is_stored_inside_a_pass_with_a_replaced_message_hides_it_from_no_request() {
+        a_run_is_stored_inside_a_pass_with(ck("n2", 2, "another text")).await;
     }
 
     /// A wrapup over 80 messages whose run waits in `held_call`, for a model that does not answer.
