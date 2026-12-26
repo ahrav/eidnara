@@ -13616,6 +13616,19 @@ mod tests {
         text: &str,
         proposals: &[Value],
     ) -> CapturedMessage {
+        captured_beside_readings(role, text, "The staging port is 5000.", proposals, &[])
+    }
+
+    /// The same for a `mem_later` of other words, beside the user's statements that
+    /// the readings named: each by its words, and by whether a change reading named
+    /// them as the replacement of `mem_later`.
+    fn captured_beside_readings(
+        role: CaptureRole,
+        text: &str,
+        later: &str,
+        proposals: &[Value],
+        read: &[(&str, bool)],
+    ) -> CapturedMessage {
         let row = |id: &str, content: &str, ahead: &[&str]| ExistingCaptureMemory {
             id: id.into(),
             category: "CONFIG_VALUES".into(),
@@ -13633,7 +13646,7 @@ mod tests {
             }),
         };
         let existing = [
-            row("mem_later", "The staging port is 5000.", &["m1"]),
+            row("mem_later", later, &["m1"]),
             row("mem_old", "The staging port is 1234.", &[]),
         ];
         let message = |id: &str, role: CaptureRole, text: &str| CaptureMessage {
@@ -13660,20 +13673,44 @@ mod tests {
             .collect();
         let output = json!({"version": 1, "decisions": [
             {"message_id": "m1", "memories": memories}, {"message_id": "m2", "memories": []}]});
-        let prose = Prose::of(text);
-        let parsed =
-            parse_extraction_batch(&output.to_string(), &messages, &existing, &|_, memory| {
-                states_whole_statements(true, &prose, memory)
+        let read: Vec<CapturedMemory> = read
+            .iter()
+            .flat_map(|&(quote, change)| {
+                let answer = if change {
+                    json!({"changes": [{"quote": quote, "changes": "s1", "how": "replaces",
+                        "speaker": "user", "sure": true}]})
+                } else {
+                    json!({"statements": [{"quote": quote, "holds": "lasting", "speaker": "user",
+                        "category": "CONFIG_VALUES"}]})
+                };
+                if change {
+                    reading::parse_changes(&answer.to_string(), text, &existing[..1])
+                } else {
+                    reading::parse_reading(&answer.to_string(), text)
+                }
+                .unwrap()
             })
-            .unwrap();
+            .collect();
+        let prose = Prose::of(text);
+        let parsed = parse_capture_batch(
+            &output.to_string(),
+            &messages,
+            &existing,
+            &|_, memory| states_whole_statements(true, &prose, memory),
+            &|index| {
+                if index == 0 { read.clone() } else { Vec::new() }
+            },
+            &|_| false,
+        )
+        .unwrap();
         let first = parsed.into_iter().next().unwrap();
         first.expect("the source is settled")
     }
 
-    /// No proposal of a source is stored with the words of a proposal of that
-    /// source that is dropped for a later statement, unless it quotes them itself.
-    /// Capture makes a quotation longer where it joins a run and where it widens a
-    /// clause to its sentence. The control of each case takes the link away: one of
+    /// In the four places here no proposal of a source is stored with the words of a
+    /// proposal of that source that is dropped for a later statement. The test below
+    /// holds the joins that still store them. Capture makes a quotation longer where
+    /// it joins a run and where it widens a clause to its sentence. The control of each case takes the link away: one of
     /// the longer texts then holds the words.
     #[test]
     fn no_proposal_is_stored_with_the_words_of_one_dropped_for_a_later_statement() {
@@ -13725,6 +13762,70 @@ mod tests {
                 unlinked[1..].iter().any(|stored| stored.contains(dropped)),
                 "{unlinked:?}"
             );
+        }
+    }
+
+    /// What happens today: two sentences join over dropped words in each case,
+    /// since a join asks for the whole of a dropped quotation, judges it on the
+    /// joined text, and sees no change that a change reading named. A ticket of its
+    /// own is to refuse all three by one check behind the last place where capture
+    /// makes a quotation longer.
+    #[test]
+    fn three_joins_still_store_the_words_of_a_proposal_dropped_for_a_later_statement() {
+        let port = "The staging port is 5000.";
+        let run = "Note: the staging port is 4321 and nginx restarts nightly. The proxy reads it.";
+        for (text, later, dropped, by_change, others) in [
+            // A part of the dropped words: their quotation ends past the run.
+            (
+                &*format!("{run} The cache is warm."),
+                port,
+                "the staging port is 4321 and nginx restarts nightly. The proxy reads it. The cache",
+                false,
+                ["nginx restarts nightly", "The proxy reads it."],
+            ),
+            // A change enters behind the join.
+            (
+                run,
+                port,
+                "the staging port is 4321",
+                true,
+                ["nginx restarts nightly", "The proxy reads it."],
+            ),
+            // The cut quotation shares `port` with the later statement, and the
+            // joined text, which reads `airport`, shares nothing.
+            (
+                "Note: the airport 4321 is open. The proxy reads it.",
+                "Use port 5000.",
+                "port 4321",
+                false,
+                ["Note: the airport 4321 is open.", "The proxy reads it."],
+            ),
+        ] {
+            let mut proposals: Vec<Value> =
+                others.iter().map(|quote| json!({"quote": quote})).collect();
+            if !by_change {
+                proposals.push(json!({"quote": dropped, "replaces": "mem_later"}));
+            }
+            let source = captured_beside_readings(
+                CaptureRole::User,
+                text,
+                later,
+                &proposals,
+                &Vec::from_iter(by_change.then_some((dropped, true))),
+            );
+            let evidence: Vec<_> = source
+                .evidence
+                .iter()
+                .map(|memory| &*memory.quote)
+                .collect();
+            assert_eq!(evidence, [dropped], "the proposal is dropped");
+            let stored: Vec<_> = source
+                .memories
+                .iter()
+                .map(|memory| &*memory.quote)
+                .collect();
+            let joined = if text.starts_with(run) { run } else { text };
+            assert_eq!(stored, [joined, joined], "{text}");
         }
     }
 
@@ -13811,6 +13912,18 @@ mod tests {
             parse(user, text, &[json!({"replaces": "mem_later"}), sibling]),
             [(text.to_owned(), None, (None, vec![], vec![old()]))],
             "another proposal of the same words is stored as its own links allow"
+        );
+        let read = captured_beside_readings(
+            user,
+            text,
+            "The staging port is 5000.",
+            &[json!({"replaces": "mem_later"})],
+            &[(text, false)],
+        );
+        assert!(
+            matches!(&*read.memories, [statement]
+                if statement.quote == text && statement.stands_alone && statement.replaces.is_none()),
+            "a read statement of the same words is stored"
         );
         // The link stands on the sentence that shares no word with the later
         // statement by itself, and would share the first one's as joined. The
