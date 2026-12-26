@@ -321,6 +321,17 @@ describe("OpenCode native memory capture executor", () => {
             "provider_unavailable",
         ],
         [{ name: "ContextOverflowError", data: QUOTA_REFUSAL }, "provider_unavailable"],
+        // The throttle's words stand behind what is read of the body.
+        [
+            {
+                name: "ContextOverflowError",
+                data: {
+                    message: "Too many tokens",
+                    responseBody: `${" ".repeat(5_000)}Please wait before trying again.`,
+                },
+            },
+            "provider_unavailable",
+        ],
         [
             {
                 name: "ContextOverflowError",

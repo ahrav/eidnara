@@ -29,7 +29,7 @@ import { withTimeout } from "@eidnara/opencode/shared/with-timeout";
  * These name a network or server error, DeepSeek's `insufficient_system_resource` among them.
  */
 const FAULT_STOP =
-    /^(?:error|(?:network|connection|server|internal|internal_server|upstream|provider|api|engine)_error|upstream_timeout|failed|insufficient_system_resource)(?:\.|$)/i;
+    /^(?:error|(?:network|connection|timeout|server|internal|internal_server|overloaded|rate_limit|upstream|provider|api|engine)_error|upstream_timeout|failed|insufficient_system_resource)(?:\.|$)/i;
 /**
  * These are the reasons of a whole or cut answer, whose stream broke behind it, of one that the provider
  * cancelled or left unfinished, and of one it calls incomplete for no reason or for its length.
@@ -42,21 +42,27 @@ const ENDPOINT_CODE = /^(?:server_error|rate_limit_exceeded|insufficient_quota):
 
 /**
  * Whether an `error` event is the model's failure: the provider stopped a completed answer, or the prompt was
- * over the model's window, for which the daemon then sends a smaller extraction. pi-ai's test of the second
- * takes some throttles that count tokens for one as well. Those are the provider's, told by the throttle's
- * words where the text names no window. The text has no bound of its own, so every test reads the same head
- * of it.
+ * over the model's window, for which the daemon then sends a smaller extraction. A text that names the window
+ * tells it, whatever it says of throttles as well. pi-ai's own test knows more providers' texts, and takes
+ * some throttles that count tokens for one. So it is asked only of a text that has no throttle's words and
+ * that `isThrottle` reads whole. Both of the package's tests read the head of a text alone.
  */
 function isModelFailure(message: AssistantMessage): boolean {
     const reason = message.rawStopReason;
-    if (reason && !FAULT_STOP.test(reason) && !ANSWER_STOP.test(reason)) return true;
-    const errorMessage = (message.errorMessage ?? "").slice(0, MAX_SCAN_CHARS);
+    if (
+        typeof reason === "string" &&
+        reason &&
+        !FAULT_STOP.test(reason) &&
+        !ANSWER_STOP.test(reason)
+    )
+        return true;
+    const text = message.errorMessage ?? "";
     // The one failed response that is no fault of the endpoint's: a prompt that the model cannot take.
-    if (reason === "failed" && errorMessage.startsWith("invalid_prompt: ")) return true;
+    if (reason === "failed" && text.startsWith("invalid_prompt: ")) return true;
+    if (ENDPOINT_CODE.test(text)) return false;
     return (
-        !ENDPOINT_CODE.test(errorMessage) &&
-        isContextOverflow({ ...message, errorMessage }) &&
-        (!isThrottle(errorMessage) || detectOverflow(errorMessage).isOverflow)
+        detectOverflow(text).isOverflow ||
+        (text.length <= MAX_SCAN_CHARS && !isThrottle(text) && isContextOverflow(message))
     );
 }
 
@@ -234,7 +240,10 @@ export function piMemoryCaptureExecutor(ctx: ExtensionContext): NativeCaptureExe
                                 : "provider_unavailable",
                         );
                     // The Pi Messages adapter passes its peer's record on as it is, also one with no reason.
-                    if (event.type === "done" && !event.reason)
+                    if (
+                        event.type === "done" &&
+                        (typeof event.reason !== "string" || !event.reason)
+                    )
                         throw new NativeCaptureError("provider_unavailable");
                     if (event.type === "done" && event.reason !== "stop")
                         throw new NativeCaptureError(

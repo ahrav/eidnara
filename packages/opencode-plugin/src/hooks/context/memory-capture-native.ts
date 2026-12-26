@@ -11,7 +11,7 @@ import {
 import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import type { Hooks } from "@opencode-ai/plugin";
-import { detectOverflow } from "../../features/context/overflow-detection";
+import { detectOverflow, MAX_SCAN_CHARS } from "../../features/context/overflow-detection";
 import { log } from "../../shared/logger";
 import { NativeCaptureError, type NativeCaptureExecutor } from "../../shared/memory-capture";
 import { resolvedSdkError } from "../../shared/model-suggestion-retry";
@@ -218,11 +218,12 @@ const PROVIDER_FAULTS: ReadonlySet<unknown> = new Set([
  * status is the model's unless OpenCode marks it retryable or its body names one of
  * `PROVIDER_FAULTS`. A `ContextOverflowError` is a request that was too long and stays the
  * model's, for which the daemon sends a smaller extraction. OpenCode gives that name to some
- * throttles as well, and those are the provider's where the text names no window. */
+ * throttles as well, and those are the provider's where the text names no window. A text that
+ * is longer than what is read of it can hold a throttle's words behind that. */
 function isProviderUnavailable(error: unknown): boolean {
     const failure = error as {
         name?: unknown;
-        data?: { statusCode?: unknown; isRetryable?: unknown; responseBody?: unknown };
+        data?: Record<string, unknown>;
     } | null;
     if (!failure || typeof failure !== "object") return false;
     if (failure.name === "ProviderAuthError") return true;
@@ -230,7 +231,9 @@ function isProviderUnavailable(error: unknown): boolean {
     if (failure.name === "ContextOverflowError")
         return (
             !detectOverflow(failure.data).isOverflow &&
-            (!isLengthRefusal(error) || namesProviderFault(body))
+            (!isLengthRefusal(error) ||
+                namesProviderFault(body) ||
+                [failure.data?.message, body].some((text) => String(text).length > MAX_SCAN_CHARS))
         );
     if (failure.name !== "APIError") return false;
     return (

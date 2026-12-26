@@ -351,6 +351,9 @@ it("takes a failed stream for the model's failure by its stop reason, whatever i
                 "network_error",
                 "server_error",
                 "upstream_error",
+                "overloaded_error",
+                "timeout_error",
+                "rate_limit_error",
                 "upstream_timeout",
                 "error",
                 "error.server",
@@ -363,14 +366,20 @@ it("takes a failed stream for the model's failure by its stop reason, whatever i
             ended = { errorMessage, rawStopReason };
             expect([rawStopReason, await codeOf()]).toEqual([rawStopReason, code]);
         }
+    // An adapter keeps what its peer sent, and a value that is no text is no reason.
+    ended = { errorMessage, rawStopReason: 3 as never };
+    expect(await codeOf()).toBe("provider_unavailable");
     const overflow = "prompt is too long: 213462 tokens > 200000 maximum";
     const throttle = "Too many tokens, please wait before trying again.";
     const long = "x".repeat(5_000);
     for (const [text, code] of [
         [`${overflow}. Requests can be throttled.`, "model_failed"],
+        [`${overflow}. See the page on rate limits.`, "model_failed"],
         [`${overflow} ${long}`, "model_failed"],
-        // Only the head of a text is read, by the test for a throttle and by the one for the window alike.
+        // A throttle's words can stand behind what is read of a text.
         [`${long} ${throttle}`, "provider_unavailable"],
+        [`Too many tokens ${long} ${throttle}`, "provider_unavailable"],
+        [`Too many tokens ${long} rate limit`, "provider_unavailable"],
     ] as const) {
         ended = { errorMessage: text };
         expect([text, await codeOf()]).toEqual([text, code]);
@@ -412,8 +421,10 @@ it("judges a stream by its last event, and one without a last event by its messa
         ),
     ).toBe("model_failed");
     // A peer's record that gives no reason reports no end of the model's.
-    const bare = { type: "done", message: whole } as never;
-    expect(await codeOf((s) => s.push(bare))).toBe("provider_unavailable");
+    for (const reason of [undefined, "", 3, {}]) {
+        const bare = { type: "done", reason, message: whole } as never;
+        expect(await codeOf((s) => s.push(bare))).toBe("provider_unavailable");
+    }
     const elsewhere = { ...whole, provider: "other" };
     expect(await codeOf((s) => s.push({ type: "done", reason: "stop", message: elsewhere }))).toBe(
         "model_failed",
