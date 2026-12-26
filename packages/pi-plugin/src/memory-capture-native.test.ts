@@ -381,6 +381,7 @@ it("takes a failed stream for the model's failure by its stop reason, whatever i
         ["Prompt exceeds max length", "model_failed"],
         ["Error Code rate_limit_exceeded: Too many tokens", "provider_unavailable"],
         ['{"type":"rate_limit_error","message":"Too many tokens"}', "provider_unavailable"],
+        ['{"code":"usage_not_included","message":"Too many tokens"}', "provider_unavailable"],
         [
             '403: {"code":"insufficient_quota","message":"Token limit exceeded"}',
             "provider_unavailable",

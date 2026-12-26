@@ -61,8 +61,8 @@ function isModelFailure(message: AssistantMessage): boolean {
     )
         return true;
     const text = message.errorMessage ?? "";
-    // The one failed response that is no fault of the endpoint's: a prompt that the model cannot take. The Codex
-    // adapter keeps neither the reason nor the code, so there it is not told.
+    // A failed response whose code alone tells that the model cannot take the prompt. The Codex adapter keeps
+    // neither the reason nor the code, and a stream's `error` event has no reason, so there it is not told.
     if (reason === "failed" && text.startsWith("invalid_prompt: ")) return true;
     return (
         detectOverflow(text).isOverflow ||
