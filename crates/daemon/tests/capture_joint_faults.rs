@@ -1462,3 +1462,61 @@ async fn a_statement_typed_under_a_clock_eight_days_behind_outlives_the_clock_se
         lost.join("\n")
     );
 }
+
+/// Names the offered memory that holds [`CORRECTION`] as the one replaced.
+fn replaces_the_correction(_: &str, offered: &Value) -> Value {
+    let correction = offered
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|row| row["content"].as_str().unwrap().contains(CORRECTION))
+        .unwrap_or_else(|| panic!("the correction is offered: {offered}"));
+    json!({"replaces": correction["id"]})
+}
+
+/// Pair 4 in the order of #1678, which left the default branch again on 26 December: the call for a statement
+/// reaches no provider, and while the statement waits in its backoff the user types its correction, which is
+/// extracted and stored first. The late answer for the first statement names the correction as the statement it
+/// replaces, as a model does for a message that contradicts a stored statement. The clock set back a minute keeps
+/// the first statement in its backoff of one second however slow the host is.
+#[tokio::test]
+async fn a_correction_outlives_the_late_extraction_of_the_statement_it_corrects() {
+    if ran_in_a_child("a_correction_outlives_the_late_extraction_of_the_statement_it_corrects") {
+        return;
+    }
+    let daemon = start(None).await;
+    offer(&daemon, "typed-1", FIRST).await;
+    let work = next(&daemon).await;
+    assert_eq!(work["state"], "work", "{work}");
+    report(&daemon, &work, "provider_unavailable").await;
+
+    offer(&daemon, "typed-2", CORRECTION).await;
+    kernel::test_clock::step(-MINUTE_MS);
+    let work = next(&daemon).await;
+    assert_eq!(
+        shown(&work).len(),
+        1,
+        "the correction alone is ripe: {work}"
+    );
+    answer(&daemon, &work, whole_answer(&work)).await;
+    assert_eq!(stored_of(&daemon, CORRECTION).await, 1);
+
+    kernel::test_clock::step(MINUTE_MS + PAST_THE_BACKOFF_MS);
+    let work = next(&daemon).await;
+    assert_eq!(work["state"], "work", "{work}");
+    let settled = answer(&daemon, &work, answer_with(&work, replaces_the_correction)).await;
+    let stored = [
+        stored_of(&daemon, FIRST).await,
+        stored_of(&daemon, CORRECTION).await,
+    ];
+    println!(
+        "the late answer is {}; stored memories of the first statement and of its correction: {stored:?}\n{}",
+        settled["state"],
+        table(&daemon)
+    );
+    daemon.shutdown().await;
+    assert_eq!(
+        stored[1], 1,
+        "the correction is served behind the late extraction of the statement it corrects; stored {stored:?}"
+    );
+}
