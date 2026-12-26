@@ -313,7 +313,8 @@ impl Client {
     /// `result`, with the label of `result`; it sends nothing. `None`, on which the caller reads, unless the client's
     /// latest Find came behind that Read, named the three with that label and reported the source `current`, whether
     /// `complete` or `partial`, and the gateway has not ended. A result kept from an earlier Find gets nothing where
-    /// the latest one gave its pair another label; a label that a later Read answers changes nothing here.
+    /// the latest one gave its pair another label; a label that a later Read answers changes nothing here. A result of
+    /// `host_records` is never held, and no Read serves it: the host rereads its own record.
     ///
     /// Held content says what the pair names and not that the pair is still current, so it confirms nothing where
     /// the caller's action for a word asks for a Read, and a later Read that answers `changed` or `missing` does not

@@ -1643,7 +1643,7 @@ impl Provider for Broken {
             };
             sent.request.query = every.into();
             for entry in sent.request.candidates.iter_mut().flatten() {
-                entry.fields.push(EVERY.into());
+                entry.fields = vec![EVERY.into()];
             }
         }
         let mut answer = self.inner.find(gateway, &sent)?;
@@ -2514,6 +2514,13 @@ fn a_lost_store_takes_the_candidates_with_it_only_where_the_find_reads_it() {
         sources: reports(&[(hosted, COMPLETE)]),
     };
     assert_eq!(found(&[hosted], "kilo"), alone);
+    // This provider leaves no stop word out of its terms, where the gateway does beside another term.
+    let of_a_stop_word = |provider: &mut ScriptedProvider| {
+        let handle = handle_on(provider, &[hosted]);
+        let the = [(hosted, "k", "the")];
+        find_carrying(provider, &handle, &[hosted], "the harbor", 5, &the)
+    };
+    assert_eq!(of_a_stop_word(&mut opened()), alone);
     // A binding that leaves the source out answers `denied` for it, whatever the Find carries.
     let mut provider = opened();
     let handle = handle_on(&mut provider, &["memory"]);

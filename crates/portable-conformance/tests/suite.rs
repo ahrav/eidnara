@@ -2305,9 +2305,10 @@ fn a_result_the_request_supplied_passes_under_the_key_bytes_of_a_hidden_memory()
 
 /// Each case file of the host's own records passes on the stub that serves them, and fails, at the step beside it, on the
 /// stub that breaks one rule of a source that takes candidates: a provider that keeps a candidate an earlier Find
-/// carried, at once or for a gateway bound behind a close; one that ranks the weaker candidate first; one that gives a
-/// result a revision ahead, another key or another source than its candidate's, or judges the capability wrong; and one
-/// that places a memory of another workspace or a hidden one.
+/// carried, at once or for a gateway bound behind a close, or the text and revision it first had; one that ranks the
+/// weaker candidate first, an order the contract leaves open and these files do not; one that gives a result a revision
+/// ahead, another key or another source than its candidate's, or judges the capability wrong; and one that places a
+/// memory of another workspace or a hidden one.
 #[test]
 fn the_host_records_files_pass_on_the_stub_and_fail_each_wrong_provider() {
     fn host_records(_bind: usize) -> Vec<Capability> {
@@ -2335,6 +2336,7 @@ fn the_host_records_files_pass_on_the_stub_and_fail_each_wrong_provider() {
     let of_one = [
         ("withheld", Fault::KeepsCandidates, 5),
         ("withheld", Fault::KeepsCandidatesPastAClose, 13),
+        ("withheld", Fault::ReusesAKey, 9),
         ("withheld", Fault::Reversed, 7),
         ("beside-memory", Fault::Leaky, 8),
         ("beside-hidden", Fault::FindsRetired, 6),

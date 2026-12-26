@@ -1176,6 +1176,11 @@ says so.
   `candidates` plays no part.
 - No index of candidates: `stale` is never reached for `host_records`, and nothing is reconciled after a restart.
 - A Find of `host_records` alone sends the daemon nothing.
+- A Find that searches both `memory` and `host_records` and whose deadline ends the work after `memory` has read at least
+  one page returns only the candidates in the single ranked cut at the request's `limit`, ranking no memories where the
+  deadline ends during the scan and omitting memories without filling their places where it ends after the scan, with
+  `complete` for `host_records` and `partial` for `memory` (with the gap `deadline` unless an earlier cause set it); for
+  such a Find this replaces the section above's statement that it returns no results.
 
 ## Deployment
 

@@ -35,7 +35,8 @@
       "sources": [{"source": "host_records", "outcome": "complete", "freshness": "current"}]
     }}},
     {"find": {"gateway": "g", "query": "harbor", "sources": ["host_records"], "limit": 5, "deadline_ms": 1000, "candidates": [
-      {"source": "host_records", "key": "split", "revision": 1, "fields": ["har", "bor"]}
+      {"source": "host_records", "key": "a", "revision": 4, "fields": ["har", "bor"]},
+      {"source": "host_records", "key": "last", "revision": 1, "fields": ["a lantern"]}
     ], "expect": {
       "count": 0,
       "sources": [{"source": "host_records", "outcome": "complete", "freshness": "current"}]
@@ -44,7 +45,10 @@
     {"close": {"gateway": "g"}},
     {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [1], "sources": ["memory", "host_records"], "operations": ["find", "read"], "expect": {"bound": {}}}},
     {"find": {"gateway": "g", "query": "harbor lantern", "sources": ["host_records"], "limit": 5, "deadline_ms": 1000, "candidates": [
-      {"source": "host_records", "key": "a", "revision": 3, "fields": ["the harbor stays open"]}
-    ], "expect": {"count": 1, "equal_to": "two"}}}
+      {"source": "host_records", "key": "a", "revision": 5, "fields": ["the harbor stays open"]}
+    ], "expect": {
+      "count": 1,
+      "sources": [{"source": "host_records", "outcome": "complete", "freshness": "current"}]
+    }}}
   ]
 }

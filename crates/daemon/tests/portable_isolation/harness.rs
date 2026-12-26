@@ -304,37 +304,7 @@ impl Site {
     /// For each of `needles`, the regular files under the data root that hold its bytes, by their paths below the root.
     /// The daemon runs meanwhile, so a file that is gone by its read is passed over; any other failure to read fails.
     pub fn holding(&self, needles: &[&str]) -> Vec<Vec<String>> {
-        fn walk(directory: &Path, files: &mut Vec<PathBuf>) {
-            for entry in std::fs::read_dir(directory).expect("a directory of the data root") {
-                let entry = entry.expect("a directory entry");
-                let kind = entry.file_type().expect("the entry's kind");
-                if kind.is_dir() {
-                    walk(&entry.path(), files);
-                } else if kind.is_file() {
-                    files.push(entry.path());
-                } else {
-                    assert!(!kind.is_symlink(), "{:?} is a link", entry.path());
-                }
-            }
-        }
-        let mut files = Vec::new();
-        walk(&self.root, &mut files);
-        files.sort();
-        let mut holding = vec![Vec::new(); needles.len()];
-        for file in files {
-            let bytes = match std::fs::read(&file) {
-                Ok(bytes) => bytes,
-                Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
-                Err(error) => panic!("{} was not read: {error}", file.display()),
-            };
-            let below = file.strip_prefix(&self.root).expect("below the root");
-            for (holding, needle) in holding.iter_mut().zip(needles) {
-                if (bytes.windows(needle.len())).any(|window| window == needle.as_bytes()) {
-                    holding.push(below.to_string_lossy().into_owned());
-                }
-            }
-        }
-        holding
+        super::support::data_root::holding(&self.root, needles)
     }
 
     /// A gateway process under the site's data root, started once the daemon holds at most `held` connections.

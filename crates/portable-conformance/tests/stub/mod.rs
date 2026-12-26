@@ -164,8 +164,10 @@ pub enum Fault {
     CandidateRekeyed,
     /// The candidates of earlier Finds, ranked beside each later one's.
     KeepsCandidates,
-    /// The candidates of earlier Finds, ranked beside those of a Find behind a close.
+    /// The candidates of the last Find ahead of a close, ranked beside those of a Find behind it.
     KeepsCandidatesPastAClose,
+    /// Each candidate as the first Find that carried its key gave it.
+    ReusesAKey,
     /// Each result of a bounded or unbounded scan at the revision its row's put returned.
     ResultsAtPut,
     /// `ResultsAtPut` for the row of the first put alone.
@@ -207,7 +209,8 @@ pub struct Stub {
     unavailable: bool,
     behind: Option<String>,
     unresolved: Vec<String>,
-    /// Each candidate the case's Finds carried, once, and whether a gateway of the case was closed.
+    /// Each candidate the case's Finds carried, once, or under `KeepsCandidatesPastAClose` those of the last Find ahead of
+    /// a close, and whether a gateway of the case was closed.
     carried: Vec<Candidate>,
     closed: bool,
 }
@@ -612,6 +615,9 @@ impl Provider for Stub {
             let body = FindBody::Refused { refusal };
             return Ok(FindAnswer { request_id, body });
         }
+        if self.is(Fault::KeepsCandidatesPastAClose) && !self.closed {
+            self.carried.clear();
+        }
         for entry in request.candidates.iter().flatten() {
             if !self.carried.contains(entry) {
                 self.carried.push(entry.clone());
@@ -621,6 +627,13 @@ impl Provider for Stub {
             || self.closed && self.is(Fault::KeepsCandidatesPastAClose);
         let candidates = match &request.candidates {
             Some(_) if keeps => Some(self.carried.clone()),
+            Some(sent) if self.is(Fault::ReusesAKey) => {
+                let first = |entry: &Candidate| {
+                    let mut carried = self.carried.iter();
+                    (carried.find(|held| held.key == entry.key).cloned()).expect("carried")
+                };
+                Some(sent.iter().map(first).collect())
+            }
             sent => sent.clone(),
         };
         let binding = self.binding(gateway, &request.handle, Operation::Find);

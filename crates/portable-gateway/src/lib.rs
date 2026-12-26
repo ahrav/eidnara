@@ -579,9 +579,9 @@ impl<D: Daemon> Gateway<D> {
     /// their source reports `complete`, or `unavailable` where the budget ends before they are ranked. Their results
     /// and the memory's are one list, cut once at the limit: more distinct terms first, then a memory ahead of a
     /// candidate. A memory within the cut that the search leaves out leaves its place empty; where the deadline ends the
-    /// scan no memory is ranked, and the candidates' results stand alone. A daemon lost during the search, or one that
-    /// refuses the binding's root, answers no result, the candidates' among them, and `unavailable` for each of the two
-    /// sources that was searched.
+    /// scan no memory is ranked, and the candidates' results stand alone, as they do beside `unavailable` where a first
+    /// page fails or the daemon refuses the binding's root in the scan. A daemon lost during the search answers no
+    /// result, the candidates' among them, and `unavailable` for each of the two sources that was searched.
     ///
     /// The search takes its terms from the query, without the stop words that the contract's document lists for this
     /// build where another term stands and the other terms, joined by spaces, take at most 4,096 bytes. It counts the

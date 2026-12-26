@@ -16,6 +16,8 @@
 
 #[path = "support/cargo_build.rs"]
 mod cargo_build;
+#[path = "support/data_root.rs"]
+mod data_root;
 #[allow(dead_code)]
 #[path = "support/gateway_process.rs"]
 mod gateway_process;
@@ -29,7 +31,7 @@ use std::os::unix::ffi::OsStrExt as _;
 use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _};
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use portable_conformance::{
     BuildProvider, CAUTIONED_SOURCE, CaseResult, Caution, Launch, Memory, Needed, Provider,
@@ -1167,7 +1169,9 @@ fn a_data_root_the_product_refuses_or_one_in_use_is_refused_before_any_start() {
 /// it binds and then answers one Find as cut short at its deadline and ends with status 1 at the next line
 /// (`partial`) or at once behind one cut short by an interrupted read (`cut`), answers one Find `unavailable` and
 /// ends with status 1 or 3 at the next line (`lost1`, `lost3`) or at once (`gone1`, `gone0`, status 0; `gone3`,
-/// status 3; `spill`,
+/// status 3; `hosted`, status 1 behind that word for `host_records` alone, where `stays` answers so each line it reads; `mixed`, status 1
+/// behind it for `memory` beside a `complete` of `host_records`; `both`, status 1 behind it for
+/// the two; `spill`,
 /// status 1 behind a second answer; `alien`, status 1 behind an answer to another request id; `linger`, status 1
 /// past 5 s with its input open; `shut`, status 1 past 6.5 s with its input closed at once), or stays, with a second
 /// answer behind it (`hold`) or answering the next line
@@ -1223,6 +1227,10 @@ case "$1" in
         cut) echo "$bound"; read -r line; found '"outcome":"partial","gap":"read_interrupted","freshness":"current"'; exit 1 ;;
         lost1|lost3) echo "$bound"; read -r line; found '"outcome":"unavailable"'; read -r line; exit "${GATEWAY#lost}" ;;
         gone1|gone0|gone3) echo "$bound"; read -r line; found '"outcome":"unavailable"'; exit "${GATEWAY#gone}" ;;
+        hosted) echo "$bound"; read -r line; echo '{"request_id":"f","results":[],"sources":[{"source":"host_records","outcome":"unavailable"}]}'; exit 1 ;;
+        stays) echo "$bound"; while read -r line; do echo '{"request_id":"f","results":[],"sources":[{"source":"host_records","outcome":"unavailable"}]}'; done ;;
+        mixed) echo "$bound"; read -r line; found '"outcome":"unavailable"},{"source":"host_records","outcome":"complete","freshness":"current"'; exit 1 ;;
+        both) echo "$bound"; read -r line; found '"outcome":"unavailable"},{"source":"host_records","outcome":"unavailable"'; exit 1 ;;
         linger) echo "$bound"; read -r line; found '"outcome":"unavailable"'; sleep 5; exit 1 ;;
         shut) echo "$bound"; read -r line; found '"outcome":"unavailable"'; exec 0<&-; sleep 6.5; exit 1 ;;
         spill|hold) echo "$bound"; read -r line; found '"outcome":"unavailable"'; found '"outcome":"unavailable"'; [ "$GATEWAY" = spill ] && exit 1; read -r line ;;
@@ -1974,6 +1982,44 @@ fn a_gateway_that_ends_unasked_or_writes_out_of_turn_fails_the_call() {
             .is_err_and(|error| error.0.contains("ended before it answered")),
         "{next:?}"
     );
+    // Nor does a Find of `host_records` alone whose budget ended, which reads no daemon, or one of both whose
+    // `host_records` is complete, which a loss leaves in no answer. One that answers `unavailable` for both does.
+    for (gateway, sources, ends) in [
+        ("hosted", &["host_records"][..], false),
+        ("mixed", &["memory", "host_records"], false),
+        ("both", &["memory", "host_records"], true),
+    ] {
+        let (_recorded, mut provider) = bound(gateway);
+        provider
+            .set_store(&StoreState::Unavailable)
+            .expect("the store goes down");
+        let mut find = find();
+        find.request.sources = sources.iter().map(|&source| source.to_owned()).collect();
+        provider.find("g", &find).expect("the gateway answers");
+        let next = provider.find("g", &find);
+        let refused =
+            (next.as_ref()).is_err_and(|error| error.0.contains("ended before it answered"));
+        assert_eq!(
+            (next.is_ok(), refused),
+            (ends, !ends),
+            "{gateway}: {next:?}"
+        );
+    }
+    // A gateway that stays serving behind a Find of `host_records` alone whose budget ended gets the next line with no
+    // wait for its exit, which would last the probe's whole 6 s.
+    let (_recorded, mut provider) = bound("stays");
+    provider
+        .set_store(&StoreState::Unavailable)
+        .expect("the store goes down");
+    let mut hosted = find();
+    hosted.request.sources = vec!["host_records".to_owned()];
+    provider.find("g", &hosted).expect("the gateway answers");
+    let sent_at = Instant::now();
+    provider
+        .find("g", &hosted)
+        .expect("the gateway answers again");
+    let took = sent_at.elapsed();
+    assert!(took < Duration::from_secs(5), "{took:?}");
     // A Read answered `unavailable` for another request id answers no line sent, so it gives no leave to end either.
     let (_recorded, mut provider) = bound("stray");
     provider

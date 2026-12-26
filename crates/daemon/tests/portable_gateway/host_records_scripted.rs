@@ -129,7 +129,7 @@ async fn a_candidate_is_counted_against_the_terms_of_the_scan() {
         candidates: Some(vec![
             fields("a", &["the harbor", "harbor"]),
             fields("b", &["HARBOR", "lantern"]),
-            fields("c", &["the"]),
+            fields("c", &["the", "tide"]),
         ]),
         ..carrying(
             &handle,
@@ -147,6 +147,11 @@ async fn a_candidate_is_counted_against_the_terms_of_the_scan() {
             &[complete(), of_host(complete())]
         )
     );
+    // The page is asked for the query's terms and no word of a candidate.
+    let Call::Read(None, ask, _) = &fixture.calls()[0] else {
+        panic!("the first call is no page");
+    };
+    assert_eq!(*ask, asks("harbor lantern", 512));
     let alone = FindRequest {
         query: "the".to_owned(),
         sources: vec!["host_records".to_owned()],
@@ -194,12 +199,16 @@ async fn candidates_pass_the_ranges_step_only_where_each_source_named_takes_them
 /// so of two candidates the first is weighed at 2 ms, the second at 3 ms and the ranking ends at 4 ms: a budget of 3 ms
 /// ends between the two, and only one of 5 ms or more outlasts the ranking. A gateway that reads the clock around the
 /// candidates alone answers `complete` at 3 ms and 4 ms. A query with no term reads no candidate: it is decided at 2 ms,
-/// with no result.
+/// with no result, as a Find that carries no candidate is. A Find of both sources has one budget: at 5 ms the candidates
+/// have spent it, so they keep their results and the memory is searched by no call.
 #[tokio::test]
 async fn a_budget_that_ends_between_two_candidates_answers_unavailable() {
-    let (fixture, handle) = bound_to(&["host_records"]).await;
+    let (fixture, handle) = bound_to(&["memory", "host_records"]).await;
     let carried = [("a", "alpha"), ("b", "alpha")];
     let request = carrying(&handle, &["host_records"], "alpha", 5, &carried);
+    let both = carrying(&handle, &["memory", "host_records"], "alpha", 5, &carried);
+    let lost = [outcome("unavailable"), of_host(outcome("unavailable"))];
+    let spent = [outcome("unavailable"), of_host(complete())];
     fixture
         .double
         .clock
@@ -216,6 +225,10 @@ async fn a_budget_that_ends_between_two_candidates_answers_unavailable() {
             answers(vec![hosted("a"), hosted("b")], &[of_host(complete())])
         };
         assert_eq!(fixture.find(&request).await, expected, "{deadline_ms} ms");
+        let bare = FindRequest {
+            candidates: None,
+            ..request.clone()
+        };
         let termless = FindRequest {
             query: "?".to_owned(),
             ..request
@@ -227,6 +240,17 @@ async fn a_budget_that_ends_between_two_candidates_answers_unavailable() {
         };
         let nothing = answers(vec![], &[of_host(report)]);
         assert_eq!(fixture.find(&termless).await, nothing, "{deadline_ms} ms");
+        assert_eq!(fixture.find(&bare).await, nothing, "{deadline_ms} ms");
+        let both = FindRequest {
+            deadline_ms,
+            ..both.clone()
+        };
+        let expected = if deadline_ms < 5 {
+            answers(vec![], &lost)
+        } else {
+            answers(vec![hosted("a"), hosted("b")], &spent)
+        };
+        assert_eq!(fixture.find(&both).await, expected, "{deadline_ms} ms");
     }
     assert_eq!(fixture.calls(), []);
 }
@@ -336,63 +360,71 @@ async fn a_memory_left_out_leaves_its_place_empty() {
     assert_eq!(found, answers(vec![hosted("a")], &whole));
 }
 
-/// The deadline ends the memory's work behind a page it read: the memory reports the gap and has no result, and the
-/// candidates, decided before it, keep theirs beside `complete`. In the scan no memory is ranked yet, so both candidates
-/// stand within the limit of two; behind it the stronger memory is, and its place stays empty, also where its head moved
-/// ahead of the deadline. A gateway that answers one report for both sources, that ranks the candidates behind the scan
-/// or that gives a ranked memory's place away fails.
-#[tokio::test]
-async fn a_deadline_behind_a_page_leaves_the_candidates_results() {
-    let (fixture, handle) = bound_to(&["memory", "host_records"]).await;
-    let carried = [("a", "alpha"), ("b", "alpha")];
-    let request = carrying(
-        &handle,
+/// A Find of both sources at the limit of two, with a candidate `a` of two terms and `b` of one; the strongest memory of
+/// each script that answers it holds three.
+fn of_two(handle: &str) -> FindRequest {
+    carrying(
+        handle,
         &["memory", "host_records"],
-        "alpha beta",
+        "alpha beta gamma",
         2,
-        &carried,
+        &[("a", "alpha beta"), ("b", "alpha")],
+    )
+}
+
+/// The deadline ends the scan behind a page it read: the memory reports the gap and has no result, and no memory is
+/// ranked yet, so both candidates, decided before it, stand within the limit beside `complete`. A gateway that answers
+/// one report for both sources, that ranks the candidates behind the scan or that keeps a place for a memory of the page
+/// fails.
+#[tokio::test]
+async fn a_deadline_inside_the_scan_leaves_the_candidates_results_alone() {
+    let (fixture, handle) = bound_to(&["memory", "host_records"]).await;
+    let row = memory(9, "m-9", "alpha beta gamma");
+    fixture.script(vec![read(0, page(vec![row], true)), read(5000, None)]);
+    let both = vec![hosted("a"), hosted("b")];
+    let reports = [partial("deadline"), of_host(complete())];
+    assert_eq!(
+        fixture.find(&of_two(&handle)).await,
+        answers(both, &reports)
     );
-    let row = || vec![memory(9, "m-9", "alpha beta")];
+}
+
+/// The deadline ends the lookup of keys behind the scan: the stronger memory is ranked, and its place stays empty, also
+/// where its head moved ahead of the deadline, which then sets the gap. A gateway that gives a ranked memory's place away
+/// answers the weaker candidate there.
+#[tokio::test]
+async fn a_deadline_behind_the_scan_leaves_a_ranked_memorys_place_empty() {
+    let (fixture, handle) = bound_to(&["memory", "host_records"]).await;
     let moved = vec![
-        memory(9, "moved", "alpha beta"),
+        memory(9, "moved", "alpha beta gamma"),
         memory(8, "m-8", "alpha beta"),
     ];
-    let late = || Step {
-        body: None,
-        took: limit_ms(5000),
-        ..heads_page(&[], false)
-    };
-    for (script, results, gap) in [
-        (
-            vec![read(0, page(row(), true)), read(5000, None)],
-            vec![hosted("a"), hosted("b")],
-            "deadline",
-        ),
-        (
-            vec![read(0, page(row(), false)), chain(5000, None)],
-            vec![hosted("a")],
-            "deadline",
-        ),
-        (
-            vec![
-                read(0, page(moved, false)),
-                lookup(0, &["moved", "m-8"]),
-                late(),
-            ],
-            vec![],
-            "read_interrupted",
-        ),
-    ] {
-        fixture.script(script);
-        let expected = answers(results, &[partial(gap), of_host(complete())]);
-        assert_eq!(fixture.find(&request).await, expected);
-    }
+    fixture.script(vec![
+        read(0, page(vec![memory(9, "m-9", "alpha beta gamma")], false)),
+        chain(5000, None),
+    ]);
+    let reports = [partial("deadline"), of_host(complete())];
+    assert_eq!(
+        fixture.find(&of_two(&handle)).await,
+        answers(vec![hosted("a")], &reports)
+    );
+    fixture.script(vec![
+        read(0, page(moved, false)),
+        lookup(0, &["moved", "m-8"]),
+        heads(5000, &["m-8"]),
+    ]);
+    let reports = [partial("read_interrupted"), of_host(complete())];
+    assert_eq!(
+        fixture.find(&of_two(&handle)).await,
+        answers(vec![], &reports)
+    );
 }
 
 /// A daemon lost at any call of the scan takes the candidates' results with it, and each source that was searched
 /// reports `unavailable`, where a first page that fails with the daemon standing, one of a store that is still opening
-/// among them, leaves them. The two answer apart, so a gateway that reads either as the other fails. A daemon that
-/// refuses the binding's root answers the whole Find as a lost one does.
+/// among them, or that refuses the binding's root, leaves them. The two answer
+/// apart, so a gateway that reads either as the other fails. A Find of the candidates alone reads no store, so it answers
+/// them behind the loss as well.
 #[tokio::test]
 async fn a_lost_daemon_takes_the_candidates_results_and_a_failed_first_page_leaves_them() {
     let row = || vec![memory(9, "m-9", "alpha")];
@@ -401,7 +433,14 @@ async fn a_lost_daemon_takes_the_candidates_results_and_a_failed_first_page_leav
     for (script, stands) in [
         (vec![lost(Kind::Read)], false),
         (vec![read(0, page(row(), false)), lost(Kind::Chain)], false),
-        (vec![read(0, state("invalid", "project_mismatch"))], false),
+        (vec![read(0, state("invalid", "project_mismatch"))], true),
+        (
+            vec![
+                read(0, page(row(), false)),
+                chain(0, state("invalid", "project_mismatch")),
+            ],
+            true,
+        ),
         (vec![read(0, state("unavailable", "store_starting"))], true),
         (vec![read(0, None)], true),
         (vec![read(5000, None)], true),
@@ -416,7 +455,32 @@ async fn a_lost_daemon_takes_the_candidates_results_and_a_failed_first_page_leav
         };
         let reports = [denied("other"), outcome("unavailable"), report];
         assert_eq!(fixture.find(&request).await, answers(results, &reports));
+        let alone = carrying(&handle, &["host_records"], "alpha", 5, &[("a", "alpha")]);
+        let found = answers(vec![hosted("a")], &[of_host(complete())]);
+        assert_eq!(fixture.find(&alone).await, found);
     }
+    // On a later page no memory is ranked yet, and behind the scan the stronger one is, so a refusal leaves its place
+    // empty.
+    let (fixture, handle) = bound_to(&["memory", "host_records"]).await;
+    let first = memory(9, "m-9", "alpha beta gamma");
+    fixture.script(vec![
+        read(0, page(vec![first], true)),
+        read(0, state("invalid", "project_mismatch")),
+    ]);
+    let reports = [outcome("unavailable"), of_host(complete())];
+    assert_eq!(
+        fixture.find(&of_two(&handle)).await,
+        answers(vec![hosted("a"), hosted("b")], &reports)
+    );
+    fixture.script(vec![
+        read(0, page(vec![memory(9, "m-9", "alpha beta gamma")], false)),
+        chain(0, state("invalid", "project_mismatch")),
+    ]);
+    let reports = [outcome("unavailable"), of_host(complete())];
+    assert_eq!(
+        fixture.find(&of_two(&handle)).await,
+        answers(vec![hosted("a")], &reports)
+    );
     // A source refused at the binding check stays `denied` behind the loss.
     let (fixture, handle) = bound_to(&["memory"]).await;
     fixture.script(vec![lost(Kind::Read)]);

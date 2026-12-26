@@ -8,7 +8,7 @@ use portable_gateway::Gateway;
 use serde_json::{Value, json};
 
 use super::find::find_request;
-use super::memory_off::{KEPT, checkout, end, project_tier, switch_memory, user_tier};
+use super::memory_off::{KEPT, OFF, checkout, end, project_tier, switch_memory, user_tier};
 use super::{
     BETA_ROOT, Daemon, bind_request, decoded, find, handle_of, insert_decision, mapped, put,
     seeded, start,
@@ -104,17 +104,25 @@ async fn found(daemon: &Daemon, checkout: &Path) -> Value {
         "none of the words",
     );
     let found = decoded(&find(&gateway, &request).await);
+    // A Find of the candidates alone answers them whatever the binding reaches.
+    let alone = FindRequest {
+        sources: vec!["host_records".to_owned()],
+        ..request
+    };
+    let alone = decoded(&find(&gateway, &alone).await);
+    assert_eq!(alone["results"], json!([hosted("strong")]), "{alone}");
+    assert_eq!(alone["sources"][0]["outcome"], "complete", "{alone}");
     end(daemon, gateway).await;
     found
 }
 
 /// A binding that reaches no memory, because the user or the project turned it off or because the user's file cannot be
-/// read whole, answers a Find of both sources with the candidates and `complete` for each. The first Bind is the control
+/// read whole, answers a Find of both sources with the candidates and `complete` for each, and so one of the candidates
+/// alone. The first Bind is the control
 /// that the memory is there to find. A gateway that refuses the source where memory is off, or reports the memory as
 /// missing, fails.
 #[tokio::test]
 async fn a_binding_that_reaches_no_memory_still_ranks_the_candidates() {
-    const OFF: &str = r#"{"memory": {"enabled": false}}"#;
     for (name, tier, unread) in [
         (
             "the user's switch",
