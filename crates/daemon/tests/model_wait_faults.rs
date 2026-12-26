@@ -1846,7 +1846,11 @@ async fn session_review_behind(behind: Behind) -> (u64, Vec<String>) {
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
     let mut slow = Vec::new();
-    if behind == Behind::FullQueue {
+    let stand_ins: u64 = match behind {
+        Behind::HeldModel => 0,
+        Behind::FullQueue => 8,
+    };
+    if stand_ins > 0 {
         let host = std::sync::Arc::new(
             HostExecution::new(
                 std::sync::Arc::new(HostFactory {
@@ -1859,11 +1863,13 @@ async fn session_review_behind(behind: Behind) -> (u64, Vec<String>) {
             )
             .expect("a host route"),
         );
-        for index in 0..8_u64 {
-            assert_eq!(
-                fixture.control(8_000 + index, "block-next-call")["ok"],
-                true
-            );
+        for index in 0..stand_ins {
+            if index < 8 {
+                assert_eq!(
+                    fixture.control(8_000 + index, "block-next-call")["ok"],
+                    true
+                );
+            }
             let host = std::sync::Arc::clone(&host);
             slow.push(tokio::spawn(async move {
                 let mut accounting = ResponseAccounting::default();
@@ -1879,13 +1885,17 @@ async fn session_review_behind(behind: Behind) -> (u64, Vec<String>) {
                     .await;
             }));
             let began = Instant::now();
-            while fixture.counters(8_100 + index)["blocked"] != index + 1 {
+            while index < 8 && fixture.counters(8_100 + index)["blocked"] != index + 1 {
                 assert!(
                     began.elapsed() < Duration::from_secs(20),
                     "slow call {index} did not start"
                 );
                 tokio::time::sleep(Duration::from_millis(10)).await;
             }
+        }
+        if stand_ins > 8 {
+            // The calls beyond the eighth are admitted and wait for a backend process.
+            tokio::time::sleep(Duration::from_secs(2)).await;
         }
     }
     let before = fixture.counters(8_200);
@@ -2135,5 +2145,187 @@ async fn an_answer_under_another_model_id_closes_the_review_for_the_process() {
         ),
         (1, 0),
         "one refused answer, and no request behind it for the session it left uncovered"
+    );
+}
+
+/// A `session.send` that the host answers with a refusal. The host refuses a send, and admits no
+/// run, where the harness is unavailable (its closure unverified, its probe past five seconds, a
+/// credential fingerprint that no longer matches: `host-runtime/src/model_execution/mod.rs` 338
+/// to 367), where a capacity is exhausted (`supervisor.rs` 523 to 526), and for the id of a
+/// session it deleted (`supervisor.rs` 468). The fixture's host has no harness to lose, so the
+/// test provokes the last of these: one request is answered and its session deleted, as every
+/// request's is, and the same session id is sent once more. The test prints what the review is
+/// told for the refused send and what the backend began. "A failure counts when a request
+/// reached the model", and "one the host proves unsent" waits without counting
+/// (`docs/memory-reviewer-operations.md`, line 104).
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_send_that_the_host_refuses_is_told_to_the_review_as_sent() {
+    use daemon::memory_reviewer::host_execution::HostExecution;
+    use daemon::memory_reviewer::model_request::ResponseAccounting;
+    use memory_store::memory_reviewer_ledger::ResponseAllowance;
+
+    let root = tempfile::tempdir().expect("fixture state root");
+    let fixture = FixtureProcess::start_folding_at(root.path().to_path_buf());
+    let host = HostExecution::new(
+        std::sync::Arc::new(HostFactory {
+            connection_file: fixture.connection_file(),
+        }),
+        root.path().join("project"),
+        "opencode".to_owned(),
+        Default::default(),
+        "test/model".to_owned(),
+    )
+    .expect("a host route");
+    let session = HostExecution::child_session("h135-refused-send", 1, 0);
+    let mut sent = Vec::new();
+    for (try_, pause) in [(1, 0_u64), (2, 3), (3, 10)] {
+        tokio::time::sleep(Duration::from_secs(pause)).await;
+        let before = fixture.counters(97_000 + try_);
+        let mut accounting = ResponseAccounting::default();
+        let answered = host
+            .complete(
+                &session,
+                ("You answer one question.", "a prompt"),
+                256,
+                tokio::time::Instant::now() + Duration::from_secs(10),
+                ResponseAllowance::FULL,
+                &mut accounting,
+            )
+            .await;
+        let after = fixture.counters(97_100 + try_);
+        let began =
+            after["started"].as_u64().unwrap_or(0) - before["started"].as_u64().unwrap_or(0);
+        println!(
+            "REFUSED try {try_} under one session id, {pause} s behind the one before: the review is told {}; model calls the backend began for it: {began}",
+            match &answered {
+                Ok(text) => format!("an answer of {} bytes", text.text.len()),
+                Err(failure) => format!("{:?} sent={}", failure.error, failure.sent),
+            }
+        );
+        if let Err(failure) = answered {
+            assert_eq!(began, 0, "the host refused the send");
+            sent.push(failure.sent);
+        }
+    }
+    fixture.shutdown();
+    assert_eq!(
+        sent.len(),
+        2,
+        "the host refuses the id of the session it deleted"
+    );
+    assert_eq!(
+        sent,
+        [false, false],
+        "a send that the host refused, and for which the backend began nothing, is told to the review as sent"
+    );
+}
+
+/// Thirty-two calls of the daemon to its own host at once. Each call of the review's host route
+/// connects a producer of its own, and the host takes sixteen connections (`HostLimits::default()`),
+/// which the harness sessions and the gateways share. The test starts thirty-two calls (eight held
+/// at the backend) and one more with a wait of five seconds, and prints how each ended: a call
+/// beyond the sixteenth is refused at its connect and told to the review as unsent.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn calls_beyond_the_hosts_connections_end_at_their_connect_unsent() {
+    use daemon::memory_reviewer::host_execution::HostExecution;
+    use daemon::memory_reviewer::model_request::ResponseAccounting;
+    use memory_store::memory_reviewer_ledger::ResponseAllowance;
+
+    let root = tempfile::tempdir().expect("fixture state root");
+    let fixture = std::sync::Arc::new(FixtureProcess::start_folding_at(root.path().to_path_buf()));
+    let host = std::sync::Arc::new(
+        HostExecution::new(
+            std::sync::Arc::new(HostFactory {
+                connection_file: fixture.connection_file(),
+            }),
+            root.path().join("project"),
+            "pi".to_owned(),
+            Default::default(),
+            "test/model".to_owned(),
+        )
+        .expect("a host route"),
+    );
+    let mut flight = Vec::new();
+    for index in 0..32_u64 {
+        if index < 8 {
+            assert_eq!(
+                fixture.control(98_000 + index, "block-next-call")["ok"],
+                true
+            );
+        }
+        let host = std::sync::Arc::clone(&host);
+        flight.push(tokio::spawn(async move {
+            let mut accounting = ResponseAccounting::default();
+            host.complete(
+                &HostExecution::child_session(&format!("h135-flight-{index}"), 1, 0),
+                ("You answer one question.", "a prompt whose answer is slow"),
+                256,
+                tokio::time::Instant::now() + Duration::from_secs(60),
+                ResponseAllowance::FULL,
+                &mut accounting,
+            )
+            .await
+            .map(|text| text.text.len())
+            .map_err(|failure| format!("{:?} sent={}", failure.error, failure.sent))
+        }));
+        let began = Instant::now();
+        while index < 8 && fixture.counters(98_100 + index)["blocked"] != index + 1 {
+            assert!(
+                began.elapsed() < Duration::from_secs(20),
+                "call {index} did not start"
+            );
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    }
+    tokio::time::sleep(Duration::from_secs(2)).await;
+    let before = fixture.counters(98_200);
+    let mut accounting = ResponseAccounting::default();
+    let began = Instant::now();
+    let refused = host
+        .complete(
+            &HostExecution::child_session("h135-thirty-third", 1, 0),
+            (
+                "You answer one question.",
+                "a prompt that the model would answer at once",
+            ),
+            256,
+            tokio::time::Instant::now() + Duration::from_secs(5),
+            ResponseAllowance::FULL,
+            &mut accounting,
+        )
+        .await;
+    let sent = refused.as_ref().err().map(|failure| failure.sent);
+    println!(
+        "CONNECTIONS the thirty-third call: took {:?}; the review is told {}; backend counters {before} -> {}",
+        began.elapsed(),
+        match &refused {
+            Ok(text) => format!("an answer of {} bytes", text.text.len()),
+            Err(failure) => format!("{:?} sent={}", failure.error, failure.sent),
+        },
+        fixture.counters(98_201)
+    );
+    for index in 0..8_u64 {
+        fixture.control(98_300 + index, "release-blocked-call");
+    }
+    let mut ends: std::collections::BTreeMap<String, usize> = Default::default();
+    for call in flight {
+        let end = match call.await.expect("a call ends") {
+            Ok(_) => "answered".to_owned(),
+            Err(word) => word,
+        };
+        *ends.entry(end).or_default() += 1;
+    }
+    println!("CONNECTIONS the thirty-two calls in flight ended: {ends:?}");
+    let fixture = std::sync::Arc::into_inner(fixture).expect("the fixture's last owner");
+    fixture.shutdown();
+    assert_eq!(
+        sent,
+        Some(false),
+        "a call refused at its connect is told to the review as unsent"
+    );
+    assert_eq!(
+        ends.get("Connect sent=false").copied(),
+        Some(16),
+        "sixteen of the thirty-two calls found no connection: {ends:?}"
     );
 }
