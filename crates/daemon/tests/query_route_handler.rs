@@ -337,11 +337,11 @@ impl QueryEmbedder for ScriptedEmbedder {
     }
 }
 
-/// Holds its thread for `held` within one poll and answers `outcome` afterwards, so no timer of the route ends the wait in between.
+/// Holds its thread for `held` within one poll and answers `outcome` afterwards, so no timer of the route ends the wait in between. `handed` keeps the deadline it was given and the instant of the call.
 struct UnyieldingEmbedder {
     outcome: EmbedResult,
     calls: AtomicUsize,
-    deadline: std::sync::OnceLock<tokio::time::Instant>,
+    handed: std::sync::OnceLock<(tokio::time::Instant, tokio::time::Instant)>,
     held: Duration,
 }
 
@@ -353,7 +353,9 @@ impl QueryEmbedder for UnyieldingEmbedder {
     ) -> std::pin::Pin<Box<dyn std::future::Future<Output = EmbedResult> + Send + 'a>> {
         Box::pin(async move {
             self.calls.fetch_add(1, Ordering::SeqCst);
-            self.deadline.set(deadline).unwrap();
+            self.handed
+                .set((deadline, tokio::time::Instant::now()))
+                .unwrap();
             std::thread::sleep(self.held);
             self.outcome.clone()
         })
@@ -468,7 +470,7 @@ async fn the_query_is_embedded_by_the_lane_before_the_scan_and_the_lane_degrades
         let unyielding = Arc::new(UnyieldingEmbedder {
             outcome,
             calls: AtomicUsize::new(0),
-            deadline: Default::default(),
+            handed: Default::default(),
             held: Duration::from_millis(2_100),
         });
         daemon
@@ -476,10 +478,14 @@ async fn the_query_is_embedded_by_the_lane_before_the_scan_and_the_lane_degrades
             .set_query_embedder_for_test(Some(Arc::clone(&unyielding) as Arc<dyn QueryEmbedder>));
         let asked = tokio::time::Instant::now();
         let (outcome, units) = daemon.outcome_observed(late.clone(), false).await;
-        let handed = *unyielding.deadline.get().unwrap() - asked;
+        // The request's deadline lies 4 s behind the point at which the handler derives its budget, which is behind `asked` and ahead of the embedder's call.
+        let (deadline, called) = *unyielding.handed.get().unwrap();
         assert!(
-            (Duration::from_secs(4)..Duration::from_secs(10)).contains(&handed),
-            "the embedder is handed the request's deadline: {handed:?}"
+            deadline - asked >= Duration::from_secs(4)
+                && deadline - called <= Duration::from_secs(4),
+            "the embedder is handed the request's deadline: {:?} behind the request and {:?} behind the call",
+            deadline - asked,
+            deadline - called
         );
         let answer = body(outcome);
         assert_eq!(answer["kind"], "fused", "{answer}");
@@ -499,7 +505,7 @@ async fn the_query_is_embedded_by_the_lane_before_the_scan_and_the_lane_degrades
         let unyielding = Arc::new(UnyieldingEmbedder {
             outcome,
             calls: AtomicUsize::new(0),
-            deadline: Default::default(),
+            handed: Default::default(),
             held: Duration::from_millis(400),
         });
         daemon
@@ -586,7 +592,7 @@ async fn the_query_is_embedded_by_the_lane_before_the_scan_and_the_lane_degrades
     let faulting = Arc::new(UnyieldingEmbedder {
         outcome: Err(EmbedFailure::Faulted),
         calls: AtomicUsize::new(0),
-        deadline: Default::default(),
+        handed: Default::default(),
         held: Duration::from_millis(1_500),
     });
     daemon
