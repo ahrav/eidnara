@@ -171,7 +171,6 @@ export function piMemoryCaptureExecutor(ctx: ExtensionContext): NativeCaptureExe
         const controller = new AbortController();
         const abort = () => controller.abort();
         signal.addEventListener("abort", abort, { once: true });
-        if (signal.aborted) abort();
         try {
             const model = await leasedModel(ctx, work.model, signal);
             // A capture that has ended by now asks for no credential, which Pi could refresh for it.
