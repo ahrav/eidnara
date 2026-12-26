@@ -304,6 +304,18 @@ describe("OpenCode native memory capture executor", () => {
             { name: "APIError", data: { message: "404", statusCode: 404, isRetryable: false } },
             "provider_unavailable",
         ],
+        // The number 413 in a server's text is no size. OpenCode keeps the status of such an answer.
+        [
+            {
+                name: "APIError",
+                data: {
+                    message: "Internal error after 413 ms: context deadline exceeded",
+                    statusCode: 500,
+                    isRetryable: true,
+                },
+            },
+            "provider_unavailable",
+        ],
         [{ name: "APIError", data: { message: "refused", isRetryable: false } }, "model_failed"],
         [streamError("insufficient_quota"), "provider_unavailable"],
         [streamError("usage_not_included"), "provider_unavailable"],
@@ -369,7 +381,21 @@ describe("OpenCode native memory capture executor", () => {
             inBody({ detail: LONG, code: "context_length_exceeded" }),
             "model_failed",
         ],
+        ["a 413's words", "request entity too large", undefined, "model_failed"],
+        [
+            "Copilot's window",
+            "prompt token count of 70000 exceeds the limit of 64000",
+            inBody({ help: RATES }),
+            "model_failed",
+        ],
         ["a count of tokens", "Too many tokens", undefined, "provider_unavailable"],
+        ["a used-up count", "Token limit exceeded", undefined, "provider_unavailable"],
+        [
+            "a numeric limit",
+            "Monthly account usage exceeds the limit of 1000 credits",
+            undefined,
+            "provider_unavailable",
+        ],
         [
             "a quota for a time",
             "Too many tokens in the last 60 seconds; retry in 5 seconds",

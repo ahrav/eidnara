@@ -429,7 +429,10 @@ it.each([
     // pi-ai's test alone knows these two.
     ["DashScope's window", "Range of input length should be [1, 98304]", "model_failed"],
     ["a 413 at the head", "413: Request too large", "model_failed"],
+    ["a 413's words", "request entity too large", "model_failed"],
     ["a count of tokens", "Too many tokens", "provider_unavailable"],
+    ["a used-up count", "Token limit exceeded", "provider_unavailable"],
+    ["a numeric limit", "Usage exceeds the limit of 6000", "provider_unavailable"],
     ["a 429 at the head", "429 Too many tokens", "provider_unavailable"],
     [
         "a code at the head",
@@ -480,9 +483,20 @@ it("judges a failed stream by its stop reason, then by its answer's status, then
         // A size and a throttle that the text does not tell.
         [{ errorMessage: "See the page on rate limits." }, 413, "model_failed"],
         [{ errorMessage: LONG }, 413, "model_failed"],
+        // Groq's refusal of one request that is larger than a quota.
+        [
+            {
+                errorMessage:
+                    "Request too large for model `m` on tokens per minute (TPM): Limit 7000, Requested 7362, please reduce your message size and try again.",
+            },
+            413,
+            "model_failed",
+        ],
         [{ errorMessage: OVERFLOW }, 429, "provider_unavailable"],
         // A count of tokens is the request's fault with a 400 alone.
         [{ errorMessage: counted }, 400, "model_failed"],
+        [{ errorMessage: "Token limit exceeded" }, 400, "model_failed"],
+        [{ errorMessage: "Input exceeds the limit of 6000" }, 400, "model_failed"],
         [{ errorMessage: counted }, 200, "provider_unavailable"],
         [{ errorMessage: counted }, 403, "provider_unavailable"],
         [{ errorMessage: counted }, 503, "provider_unavailable"],
