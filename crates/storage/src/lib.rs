@@ -4474,8 +4474,9 @@ mod tests {
     /// replaced, and counts the rest, so the refusal stays under 1,000 bytes and its path whatever objects a store
     /// holds.
     ///
-    /// Fails a fifth name printed, four names said to have more behind them, a cut inside a character or ahead of
-    /// the replacement, and a line that grows with the store.
+    /// Fails a fifth name printed, four names said to have more behind them, five names with no word of the fifth,
+    /// names in the order of their making, a cut inside a character or ahead of the replacement, and a line that grows
+    /// with the store.
     #[test]
     fn a_refusals_length_is_bounded_by_its_path() {
         let tables = |names: &[String], column: &str| -> String {
@@ -4492,14 +4493,18 @@ mod tests {
             "d".to_owned(),
         ];
         drop(open_sqlite(&d, &tables(&own, "k")).expect("the earlier build's store"));
+        let four = format!(
+            "database does not match the baseline: {path}: in the store alone: 4 (a{}, b{}\u{e9}, c?{}, d)",
+            "x".repeat(62),
+            "x".repeat(61),
+            "x".repeat(62)
+        );
+        assert_eq!(refusal(&d, ""), four);
+        // One name more than a group prints, and the inventory's last name made first.
+        let five = ["z", "v", "w", "x", "y"].map(str::to_owned);
         assert_eq!(
-            refusal(&d, ""),
-            format!(
-                "database does not match the baseline: {path}: in the store alone: 4 (a{}, b{}\u{e9}, c?{}, d)",
-                "x".repeat(62),
-                "x".repeat(61),
-                "x".repeat(62)
-            )
+            refusal(&d, &tables(&five, "k")),
+            format!("{four}; in this build's baseline alone: 5 (v, w, x, y and 1 more)")
         );
         let _ = std::fs::remove_dir_all(&root);
 
