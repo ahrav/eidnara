@@ -1158,10 +1158,10 @@ Release 1 pins one build of this product. That build's gateway serves:
   and seeding run, and the host's own commands that reach it. A gateway holds one connection while it is bound, so
   a host that runs gateways beside the integrations ends each gateway it no longer needs, keeps one connection
   free where it stops the daemon by command, and two where it restarts it by command.
-- A start of the daemon reads the whole kernel database once for each try of its open, to check its structure, before
-  the store is ready. Until then a Bind is bound, and each Find and Read that reads the store answers `unavailable`.
-  The time grows with the size of the database, and where its file is not in the machine's memory, as after a reboot,
-  it can be minutes.
+- A start of the daemon reads the whole kernel database at most once for each try of its open, to check its structure,
+  before the store is ready. Until then a Bind is bound, and each Find and Read that reads the store answers
+  `unavailable`. The time grows with the size of the database, and where its file is not in the machine's memory, as
+  after a reboot, it can be minutes.
 - A daemon whose store is not open answers `unavailable` to each Find and Read that reads the store. While it waits
   on a lease of the store that another process holds, or tries again an open that failed for a cause that may pass,
   it may still open the store; once it no longer tries, it answers so until it is started again. It tries each of its
