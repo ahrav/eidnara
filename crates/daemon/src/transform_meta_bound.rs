@@ -673,6 +673,17 @@ fn recorded_metadata_bounds() -> Vec<(&'static str, usize)> {
         memory_store::MAX_NOTE_NUDGE_ANCHORS * (memory_store::MAX_NOTE_NUDGE_ANCHOR_BYTES + 1) + 2;
     let legacy_seqs = memory_store::MAX_LEGACY_HISTORY_SEGMENTS * 21 + 2;
     let directive = text(memory_store::MAX_STATE_SYNC_DIRECTIVE_BYTES) + 16;
+    let edge_id = text(crate::transform::MAX_DEFERRED_COVERAGE_EDGE_ID_BYTES);
+    let deferred_coverage_cut = object(&inventory!(memory_store::DeferredCoverageCut {
+        revert_epoch => int;
+        survivor => object(&inventory!(memory_store::HistorySegmentEdge {
+            sequence => int;
+            start_message => int;
+            end_message => int;
+            start_message_id => edge_id;
+            end_message_id => edge_id;
+        }));
+    }));
     let synthetic_todo = {
         let built = serde_json::to_vec(&worst_case_synthetic_todo())
             .unwrap()
@@ -724,6 +735,8 @@ fn recorded_metadata_bounds() -> Vec<(&'static str, usize)> {
         archive_fold_seq => int;
         legacy_history_segment_seqs => legacy_seqs;
         history_segments_ordered => boolean;
+        history_identity_runs => 2 + memory_store::MAX_HISTORY_IDENTITY_RUNS * (2 * int + 4);
+        deferred_coverage_cut => deferred_coverage_cut;
         coverage_start_ordinal => int;
         coverage_history_segment_seq => int;
         additive_served_history_segment_seq => int;
@@ -927,6 +940,22 @@ fn worst_case_module_meta() -> memory_store::ModuleMeta {
             memory_store::MAX_LEGACY_HISTORY_SEGMENTS
         ]),
         history_segments_ordered: true,
+        history_identity_runs: (0..memory_store::MAX_HISTORY_IDENTITY_RUNS)
+            .map(|n| {
+                let seq = i64::MIN + 2 * n as i64;
+                (seq, seq)
+            })
+            .collect(),
+        deferred_coverage_cut: Some(memory_store::DeferredCoverageCut {
+            revert_epoch: u64::MAX,
+            survivor: Some(memory_store::HistorySegmentEdge {
+                sequence: i64::MIN,
+                start_message: i64::MIN,
+                end_message: i64::MIN,
+                start_message_id: escaped(crate::transform::MAX_DEFERRED_COVERAGE_EDGE_ID_BYTES),
+                end_message_id: escaped(crate::transform::MAX_DEFERRED_COVERAGE_EDGE_ID_BYTES),
+            }),
+        }),
         coverage_start_ordinal: Some(u64::MAX),
         coverage_history_segment_seq: Some(i64::MIN),
         additive_served_history_segment_seq: Some(i64::MIN),

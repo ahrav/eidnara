@@ -2433,8 +2433,8 @@ pub struct ModuleMeta {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub history_segments_ordered: bool,
     /// Disjoint inclusive runs of segment sequences published with all their member identities
-    /// fenced. Imports, archives, and old metadata do not establish that proof. Adjacent
-    /// publications share a run in the bounded session metadata.
+    /// fenced. Adjacent publications share a run. At most [`MAX_HISTORY_IDENTITY_RUNS`] of the
+    /// newest runs stay here; imports, archives and evicted runs are unproven.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub history_identity_runs: Vec<(i64, i64)>,
     /// Bounds the next declaration while a disproved rendered fold cannot yet be cut. This is
@@ -2652,6 +2652,9 @@ pub struct ModuleMeta {
     pub eidnara_folds: Option<bool>,
 }
 
+/// Maximum disjoint runs of certified history identities kept in one session's metadata.
+pub const MAX_HISTORY_IDENTITY_RUNS: usize = 128;
+
 impl ModuleMeta {
     fn record_history_identity_run(&mut self, first: i64, last: i64) {
         if let Some(tail) = self.history_identity_runs.last_mut()
@@ -2661,6 +2664,7 @@ impl ModuleMeta {
         } else {
             self.history_identity_runs.push((first, last));
         }
+        self.bound_history_identity_runs();
     }
 
     /// Trim the proof alongside a suffix cut, including in a caller's copy of pre-cut metadata.
@@ -2682,6 +2686,15 @@ impl ModuleMeta {
         let before = (left.0 < first).then(|| (left.0, first - 1));
         let after = (right.1 > last).then(|| (last + 1, right.1));
         drop(runs.splice(start..stop, before.into_iter().chain(after)));
+        self.bound_history_identity_runs();
+    }
+
+    fn bound_history_identity_runs(&mut self) {
+        let runs = &mut self.history_identity_runs;
+        let excess = runs.len().saturating_sub(MAX_HISTORY_IDENTITY_RUNS);
+        if excess != 0 {
+            drop(runs.drain(..excess));
+        }
     }
 
     /// The highest history_segment sequence the m0 and m1 watermarks record.
@@ -27929,6 +27942,102 @@ mod tests {
         );
         assert_eq!(snapshot(), before, "a refused publication writes nothing");
         publish(published(0)).expect("a non-legacy row leaves the legacy count at its cap");
+    }
+
+    #[test]
+    fn a_session_at_the_identity_run_cap_commits_and_forgets_only_its_oldest_proof() {
+        let dir = tempfile::tempdir().unwrap();
+        let last = 2 * MAX_HISTORY_IDENTITY_RUNS as i64 + 2;
+        let store = bounded_read_store(dir.path(), last, &[]);
+        let mut row = bounded_read_segment(last + 1, 0);
+        row.end_message = row.start_message;
+        row.end_message_id.clone_from(&row.start_message_id);
+        let mut predicate = publish_predicate();
+        predicate.history_segment_set_generation.max_sequence = last;
+        predicate.selected_range_identities[0].mid = format!("m{}", row.start_message);
+        let mut meta = publishing_meta();
+        meta.history_identity_runs = [(1, 1), (3, 5)]
+            .into_iter()
+            .chain((7..last).step_by(2).map(|seq| (seq, seq)))
+            .collect();
+        meta.history_summarizer.history_segment_set_generation =
+            predicate.history_segment_set_generation;
+        meta.history_summarizer.chunk_range = Some(HistorySummarizerChunkRange {
+            from_ordinal: row.start_message as u64,
+            to_ordinal: row.end_message as u64,
+        });
+        meta.history_summarizer
+            .selected_range_identities
+            .clone_from(&predicate.selected_range_identities);
+        let selected = &predicate.selected_range_identities[0];
+        let identities = BlockIdentityDelta {
+            upserts: BTreeMap::from([(selected.mid.clone(), selected.block_identities.clone())]),
+            ..BlockIdentityDelta::default()
+        };
+        let version = store
+            .commit_with_block_identities_for_test(
+                "ses",
+                None,
+                &CoreState::empty(),
+                &meta,
+                &identities,
+            )
+            .unwrap();
+        assert_eq!(meta.history_identity_runs.len(), MAX_HISTORY_IDENTITY_RUNS);
+        let unknown = || {
+            let window = [
+                (1, "at-oldest"),
+                (5, "before-import"),
+                (7, "at-import"),
+                (9, "after-import"),
+                (row.start_message, "at-publication"),
+            ]
+            .map(|(ordinal, mid)| {
+                (
+                    ordinal,
+                    WindowMid {
+                        mid,
+                        has_block: true,
+                    },
+                )
+            });
+            store.unknown_messages("ses", &window).unwrap()
+        };
+        assert_eq!(unknown(), [0, 1, 2, 3]);
+        store
+            .publish_history_summarizer_chunk(HistorySummarizerPublishRequest {
+                session_id: "ses",
+                expected_row_version: Some(version),
+                expected_revert_epoch: 0,
+                predicate: &predicate,
+                project_path: "git:proj",
+                history_segments: std::slice::from_ref(&row),
+                events: &[],
+                primer_candidates: &[],
+                user_memory_candidates: &[],
+                publication_floor_ordinal: row.end_message as u64,
+                chunk_transcript: None,
+                memory_reviewer_nonadmission: None,
+                memory_reviewer_activation: None,
+                published_at_ms: 0,
+            })
+            .expect("publishing past the run cap still commits");
+        assert_eq!(unknown(), [1, 2, 3, 4]);
+        assert_eq!(
+            store.load("ses").unwrap().meta.history_identity_runs.len(),
+            MAX_HISTORY_IDENTITY_RUNS
+        );
+        // A sync replacing the middle of a run splits it; this cannot grow the list either.
+        sync_history_segments(&store, 0, &[bounded_read_segment(4, 0)]).unwrap();
+        assert_eq!(unknown(), [3, 4]);
+        assert_eq!(
+            store.load("ses").unwrap().meta.history_identity_runs.len(),
+            MAX_HISTORY_IDENTITY_RUNS
+        );
+        assert_eq!(
+            store.load_history_segments("ses").unwrap().len() as i64,
+            last + 1
+        );
     }
 
     #[test]

@@ -2538,10 +2538,18 @@ const NO_SURVIVOR: crate::window_coverage::Resolution =
         keep_through_seq: None,
     };
 
+/// A transform block id has a bounded mid, a separator, and at most 20 index digits.
+pub(crate) const MAX_DEFERRED_COVERAGE_EDGE_ID_BYTES: usize = crate::wire::MAX_MID_BYTES + 21;
+
 fn remember_deferred_cut(
     meta: &mut ModuleMeta,
     survivor: Option<&memory_store::HistorySegmentEdge>,
 ) {
+    // A stored edge can come from an import. If its proof does not fit, discover from null.
+    let survivor = survivor.filter(|edge| {
+        edge.start_message_id.len() <= MAX_DEFERRED_COVERAGE_EDGE_ID_BYTES
+            && edge.end_message_id.len() <= MAX_DEFERRED_COVERAGE_EDGE_ID_BYTES
+    });
     let proposed = survivor.map(|edge| edge.sequence);
     // A further deferred read can tighten the cap, not widen it without a valid recheck.
     let already_as_strict = meta.deferred_coverage_cut.as_ref().is_some_and(|prior| {
