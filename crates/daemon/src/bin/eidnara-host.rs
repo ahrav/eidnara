@@ -18,7 +18,8 @@
 static GLOBAL_ALLOCATOR: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
 /// Writes one line to standard error and drops it where the write is refused, so the command keeps its result line
-/// and its exit. `eprintln!` panics there.
+/// and its exit. `eprintln!` panics there. The write still waits on a full pipe that nobody reads, also in the calls
+/// under the lifecycle lock; `instance_failure` bounds its line with a [`QueuedLog`].
 macro_rules! errln {
     ($($line:tt)*) => {{
         let _ = writeln!(std::io::stderr(), $($line)*);

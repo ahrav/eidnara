@@ -2334,9 +2334,9 @@ fn a_refused_data_root_is_named_on_stderr_beside_its_closed_words() {
     );
 }
 
-/// A standard error that is full and that nobody reads costs a command neither its result nor its exit. `stop` maps
-/// this error with the lifecycle lock held, so a command that waited for the reader would keep every other one out, and
-/// one that gave the line the 2 s of a gateway's exit would hold the lock as long.
+/// A standard error that is full and that nobody reads costs a command that answers an instance error neither its
+/// result nor its exit. `stop` maps this error with the lifecycle lock held, so a command that waited for the reader
+/// would keep every other one out, and one that gave the line the 2 s of a gateway's exit would hold the lock as long.
 #[cfg(target_os = "linux")]
 #[test]
 fn a_full_standard_error_that_nobody_reads_withholds_no_result() {
