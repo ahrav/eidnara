@@ -2434,6 +2434,13 @@ mod tests {
             (start, Some(false), "a clock set back"),
             (start + HOUR_MS, Some(true), "one interval after that"),
             (start, Some(false), "a clock set back by one interval"),
+            (start - HOUR_MS / 2, None, "a clock set back by half of one"),
+            (
+                start + HOUR_MS / 2,
+                None,
+                "one from there, half from `start`",
+            ),
+            (start + HOUR_MS, Some(true), "one from `start`"),
         ] {
             let prune = store.claim_capture_prune(now_ms);
             assert_eq!(prune.map(CapturePrune::expires), expires, "{why}");
