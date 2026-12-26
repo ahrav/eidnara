@@ -73,7 +73,8 @@ fn each_cited_sentence_stands_in_the_contract() {
     );
 }
 
-/// Each of these edits at a cited sentence takes that sentence from the document and leaves the others.
+/// Each of these edits at a cited sentence takes that sentence from the document and leaves the others. Each
+/// sentence of the list has an edit, so one that is left out of the list fails here.
 #[test]
 fn an_edit_at_a_cited_sentence_is_seen() {
     let document = contract();
@@ -99,6 +100,22 @@ fn an_edit_at_a_cited_sentence_is_seen() {
             "each acts for; and every process",
             "each acts for, unless a host says otherwise; and every process",
             ONE_MEMORY,
+        ),
+        // A changed word in each of the other sentences.
+        (
+            "had taken and exits",
+            "had taken and may exit",
+            HOST_CLOSES_THE_INPUT,
+        ),
+        (
+            "The host alone sends Bind.",
+            "The host or a tool caller sends Bind.",
+            HOST_SENDS_BIND,
+        ),
+        (
+            "belongs to one organization",
+            "belongs to one tenant",
+            ONE_ORGANIZATION,
         ),
     ] {
         let gone = missing(&document.replace(held, edited));
