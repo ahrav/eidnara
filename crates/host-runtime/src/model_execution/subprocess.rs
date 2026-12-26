@@ -384,6 +384,10 @@ pub async fn run(
         state_root,
         rlimits,
     } = spec;
+    // Each limit is added to a clock below, and an instant that the clock cannot hold is a panic.
+    if limits.run_timeout.max(limits.termination_grace) > crate::config::MAX_CONFIG_DURATION {
+        return Err(io::ErrorKind::InvalidInput.into());
+    }
     // The budget is anchored before spawn and registration: a slow crash-record publication
     // consumes this run's budget rather than granting the child a stale full remainder measured
     // by the caller before `run` was called.
@@ -3989,6 +3993,24 @@ mod tests {
                     assert_eq!(core_limit(&harness), Some(own), "{harness}");
                 },
             );
+        }
+
+        /// Rejects a limit that panics when it is added to a clock: the run is refused with an error, and nothing is forked.
+        #[test]
+        fn a_limit_that_no_clock_holds() {
+            let data = tempfile::tempdir().expect("a data root");
+            let (runtime, cancel) = (one_thread_runtime(), CancellationToken::new());
+            for (run_timeout, termination_grace) in [(LONG, Duration::MAX), (Duration::MAX, LONG)] {
+                let limits = SubprocessLimits {
+                    run_timeout,
+                    termination_grace,
+                    ..Default::default()
+                };
+                let run = run_marking_in(data.path(), data.path(), limits, &cancel);
+                let refused = runtime.block_on(run).err().expect("no such clock");
+                assert_eq!(refused.kind(), io::ErrorKind::InvalidInput);
+            }
+            assert_eq!(executions(data.path()), 0, "the refused run executed");
         }
 
         /// Rejects a refusal that waits for the registrar, until a slot is free or until the handshake's deadline.
