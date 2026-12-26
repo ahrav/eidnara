@@ -42,8 +42,9 @@ connections, not by the pending permit pool.
   which retires the writer and drops a still-queued hook. This is what stops
   `ResponseInFlight` from pinning the latch forever behind a slow reader while
   the host serves. The watchdog ends once a shutdown from another source begins;
-  the drain's stall rule, where an earlier frame holds egress bytes, the writer's
-  own frame deadline and the shutdown deadline bound the write then.
+  the drain's stall rule, where an earlier frame holds egress bytes, and the
+  writer's own frame deadline bound the write then, and the shutdown deadline
+  bounds the drain.
 - `crates/host-runtime/src/lifecycle.rs#commit` is unconditional while
   `crates/host-runtime/src/lifecycle.rs#reopen` is guarded on
   `ResponseInFlight`, so a late reopen after a commit is a no-op.
