@@ -191,7 +191,8 @@ pub struct ScanReport {
     pub limits_hit: Option<LimitExhausted>,
     /// The candidates skipped over [`MAX_MATCH_BYTES`], in no order: each to its end or, where that
     /// was not read, to the end of its line. A private key ends at the last line that the grammar of
-    /// one accepts. A report whose limit is [`LimitExhausted::Match`] is complete outside them.
+    /// one accepts, and a field's match where its value ends. A report whose limit is
+    /// [`LimitExhausted::Match`] is complete outside them.
     pub skipped: Vec<TextSpan>,
 }
 

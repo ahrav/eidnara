@@ -1795,6 +1795,30 @@ fn a_value_that_words_follow_is_replaced_and_its_record_stays_whole() {
     );
 }
 
+/// The word fits the match limit, and the match with the field's name ahead of it does not.
+#[test]
+fn a_value_over_the_match_limit_withholds_no_fragment_behind_it() {
+    let value = generated(1, 12, &[UPPER, LOWER, DIGITS]);
+    let (lead, behind) = (
+        format!("token: {value}"),
+        format!("\"{}", "x".repeat(32_750)),
+    );
+    let word = value.len() + behind.len();
+    assert!(word <= secret_scanner::MAX_MATCH_BYTES);
+    assert!(lead.len() + behind.len() > secret_scanner::MAX_MATCH_BYTES);
+    let (cut, tail) = (&behind[..1024], &behind[1024..]);
+    let tail = format!("{tail} and more");
+    assert_eq!(
+        redact_durable_fragment(&format!("{lead}{cut}"), &tail, "").text,
+        tail
+    );
+    let (ahead, part) = lead.split_at(lead.len() - 1);
+    assert_eq!(
+        redact_durable_fragment(ahead, &format!("{part}{behind} and more"), "").text,
+        "<REDACTED:secret>"
+    );
+}
+
 #[test]
 fn a_value_without_a_mixed_run_of_twelve_is_left_mid_line_and_redacted_at_its_lines_end() {
     let hex = generated(3, 32, &[HEX]);

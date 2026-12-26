@@ -18,7 +18,7 @@ use crate::{
 #[derive(Debug)]
 enum Abort {
     Work,
-    /// The candidate is over [`MAX_MATCH_BYTES`]. It ends at this offset or ahead of it.
+    /// The candidate is over [`MAX_MATCH_BYTES`]. What it withholds ends at this offset or ahead of it.
     Match(usize),
     Invalid(ScanError),
 }
@@ -660,7 +660,13 @@ fn evaluate_candidate_spans(
         key: key_span,
     } = spans;
     if full_span.len() > MAX_MATCH_BYTES {
-        return Err(Abort::Match(full_span.end()));
+        // The field form reads the word to its end and may report a part of it: the text behind
+        // that part is not withheld.
+        let end = match rule.declaration.credential_form {
+            Some(CredentialForm::FieldValue) => value_span.end(),
+            _ => full_span.end(),
+        };
+        return Err(Abort::Match(end));
     }
     let value = input
         .as_bytes()
