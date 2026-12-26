@@ -1408,8 +1408,14 @@ describe("a substituted key or value in a loader's diagnostics", () => {
         "EIDNARA_TEST_PI_UNSET_VARIANT",
         EIDNARA_PI_SUBAGENT_ENV,
     ];
-    const word = ["substituted", "marker", "text"].join("-");
+    // No message of a loader and no path of the fixture holds six characters in a row of `word`.
+    const word = ["quokka", "zephyr", "obelisk"].join("-");
     const digits = ["31", "337"].join("");
+    /** A cut preview of `marker` holds six of its characters in a row; a marker that short is looked for whole. */
+    const holdsAPartOf = (text: string, marker: string): boolean =>
+        Array.from({ length: Math.max(1, marker.length - 5) }, (_, at) =>
+            marker.slice(at, at + 6),
+        ).some((part) => text.includes(part));
 
     /** `load` runs in `cwd` with `EIDNARA_TEST_PI_SUBSTITUTED` set to `file.value` and every other key of `VARIABLES` unset. */
     async function withUserFile<T>(
@@ -1526,6 +1532,73 @@ describe("a substituted key or value in a loader's diagnostics", () => {
         });
     });
 
+    it("ends the message for a top level that is no object in its shape for Pi and in its type for OpenCode", async () => {
+        for (const [text, value, shape, type] of [
+            [TOKEN, digits, "number, 5 chars", "number"],
+            [`"${TOKEN}"`, word, `string, ${word.length} chars`, "string"],
+            [`["${TOKEN}"]`, word, "array, 1 item", "array"],
+            ["true", word, "boolean true", "boolean"],
+        ]) {
+            await withUserFile({ text, value }, (cwd, path) => {
+                const failed = `[user config] ${path}: failed to load config: config`;
+
+                expect(loadPi(cwd).warnings).toContain(
+                    `${failed} root must be a JSON object, got ${shape}; using defaults for this file.`,
+                );
+                expect(loadPluginConfigDetailed(cwd).config.configWarnings).toContain(
+                    `${failed} top level must be a JSON object, got ${type}`,
+                );
+            });
+        }
+    });
+
+    it("renders each shape of a rejected value as OpenCode's loader does", async () => {
+        for (const [literal, shape] of [
+            ["true", "boolean true"],
+            ["null", "null"],
+            ['""', "string, 0 chars"],
+            ["[]", "array, 0 items"],
+            ['["a"]', "array, 1 item"],
+            ["{}", "object with 0 keys"],
+            ["-1", "number, 2 chars"],
+        ]) {
+            await withUserFile(
+                { text: `{"history_summarizer_timeout_ms": ${literal}}`, value: word },
+                (cwd) => {
+                    const warning = `"history_summarizer_timeout_ms": invalid value (${shape}), using default 300000.`;
+
+                    expect(loadPi(cwd).warnings).toEqual([`[merged config] ${warning}`]);
+                    expect(loadPluginConfigDetailed(cwd).config.configWarnings).toEqual([
+                        `[user config] ${warning}`,
+                    ]);
+                },
+            );
+        }
+    });
+
+    it("names a rejected key by its own name and depth, behind the file's substitution warnings, in both loaders", async () => {
+        const unset = `Environment variable EIDNARA_TEST_PI_UNSET_TEMPLATE is not set (referenced via ${UNSET}); using empty string`;
+        for (const [text, named, ...ahead] of [
+            ['{"__proto__": {}}', '"__proto__"'],
+            ['{"command": {"constructor": {}}}', '"constructor" at depth 2'],
+            [
+                `{"command": {"review": {"template": "${UNSET}", "prototype": {}}}}`,
+                '"prototype" at depth 3',
+                unset,
+            ],
+        ]) {
+            await withUserFile({ text, value: word }, (cwd, path) => {
+                const warnings = [
+                    ...ahead,
+                    `Ignored unsafe config key ${named} (security: prototype-pollution keys are not allowed).`,
+                ].map((warning) => `[user config] ${path}: ${warning}`);
+
+                expect(loadPi(cwd).warnings).toEqual(warnings);
+                expect(loadPluginConfigDetailed(cwd).config.configWarnings).toEqual(warnings);
+            });
+        }
+    });
+
     it("binds each failure to its own path, file and message, and an advisory counts for the outcome alone", async () => {
         const advisory = '"prompt": "{file:~/.ssh/note.txt}"';
         const project = `{"language": "${UNSET}"}`;
@@ -1599,6 +1672,7 @@ describe("a substituted key or value in a loader's diagnostics", () => {
             text: string,
             value: string,
             status: "admitted" | "unresolved",
+            outcome: "schema-recovery" | "substitution-failure" | "project-file-parse-error",
             shown: string,
             project?: string,
         ]
@@ -1608,6 +1682,7 @@ describe("a substituted key or value in a loader's diagnostics", () => {
             `{"history_summarizer_timeout_ms": {"${TOKEN}": 1}}`,
             word,
             "admitted",
+            "schema-recovery",
             "invalid value (object with 1 key)",
         ],
         [
@@ -1615,6 +1690,7 @@ describe("a substituted key or value in a loader's diagnostics", () => {
             '{"history_summarizer_timeout_ms": {"{file:./value.txt}": 1}}',
             word,
             "admitted",
+            "schema-recovery",
             "invalid value (object with 1 key)",
         ],
         [
@@ -1622,13 +1698,23 @@ describe("a substituted key or value in a loader's diagnostics", () => {
             `{"prompt_surface": {"tool_descriptions": {"${TOKEN}": 1}}}`,
             word,
             "admitted",
+            "schema-recovery",
             '"tool_descriptions.<key>"',
+        ],
+        [
+            "a key that a catchall admits",
+            `{"execute_threshold_tokens": {"${TOKEN}": "x"}}`,
+            word,
+            "admitted",
+            "schema-recovery",
+            '"execute_threshold_tokens": invalid nested field(s) "<key>"',
         ],
         [
             "a key of a block that the project's file makes invalid",
             `{"command": {"${TOKEN}": {"template": "t"}}}`,
             word,
             "admitted",
+            "schema-recovery",
             '"command": invalid',
             '{"command": {"review": {"template": 7}}}',
         ],
@@ -1637,6 +1723,7 @@ describe("a substituted key or value in a loader's diagnostics", () => {
             `{"history_summarizer_timeout_ms": "${TOKEN}"}`,
             word,
             "admitted",
+            "schema-recovery",
             `invalid value (string, ${word.length} chars)`,
         ],
         [
@@ -1644,6 +1731,7 @@ describe("a substituted key or value in a loader's diagnostics", () => {
             `{"history_summarizer_timeout_ms": ${TOKEN}}`,
             digits,
             "unresolved",
+            "schema-recovery",
             "invalid value (number, 5 chars)",
         ],
         [
@@ -1651,6 +1739,7 @@ describe("a substituted key or value in a loader's diagnostics", () => {
             `{"history_summarizer_timeout_ms": ${TOKEN}}`,
             `-${digits}`,
             "unresolved",
+            "schema-recovery",
             "invalid value (number, 6 chars)",
         ],
         [
@@ -1658,6 +1747,7 @@ describe("a substituted key or value in a loader's diagnostics", () => {
             TOKEN,
             digits,
             "unresolved",
+            "project-file-parse-error",
             "must be a JSON object, got number",
         ],
         [
@@ -1665,14 +1755,23 @@ describe("a substituted key or value in a loader's diagnostics", () => {
             `"${TOKEN}"`,
             word,
             "unresolved",
+            "project-file-parse-error",
             "must be a JSON object, got string",
         ],
-        ["the whole file, no JSON", TOKEN, word, "unresolved", "Invalid JSONC"],
+        [
+            "the whole file, no JSON",
+            TOKEN,
+            word,
+            "unresolved",
+            "project-file-parse-error",
+            "Invalid JSONC",
+        ],
         [
             "an ancestor of a rejected key",
             `{"command": {"${TOKEN}": {"template": "${UNSET}", "__proto__": {}}}}`,
             word,
             "admitted",
+            "schema-recovery",
             'Ignored unsafe config key "__proto__" at depth 3',
         ],
         [
@@ -1680,7 +1779,16 @@ describe("a substituted key or value in a loader's diagnostics", () => {
             `{"command": {"${TOKEN}": {"template": "${UNSET}"}}}`,
             word,
             "admitted",
+            "substitution-failure",
             "command.<key>.template",
+        ],
+        [
+            "a key above one failed substitution and an array around a later one",
+            `{"command": {"${TOKEN}": {"template": "${UNSET_TOO}"}}, "context_researcher": {"fallback_models": ["a/b", "${UNSET}"]}}`,
+            word,
+            "admitted",
+            "substitution-failure",
+            "context_researcher.fallback_models.[1]",
         ],
     ];
 
@@ -1713,7 +1821,7 @@ describe("a substituted key or value in a loader's diagnostics", () => {
     }
 
     it("reaches no warning, admission reason or reported key path of either loader and no start notice of Pi", async () => {
-        for (const [name, text, value, status, shown, project] of rows) {
+        for (const [name, text, value, status, outcome, shown, project] of rows) {
             const marker = value.replace(/^-/, "");
             await withUserFile({ text, value, project }, async (cwd) => {
                 const { config, ...opencode } = loadPluginConfigDetailed(cwd);
@@ -1726,7 +1834,7 @@ describe("a substituted key or value in a loader's diagnostics", () => {
                     failures: opencode.substitutionFailures,
                 });
                 for (const [loader, result] of Object.entries(loaded)) {
-                    const { warnings, admission, substitutionFailures } = result;
+                    const { warnings, admission, substitutionFailures, loadOutcome } = result;
                     const reason = admission.status === "unresolved" ? admission.reason : "";
                     const printed = [
                         ...warnings,
@@ -1741,9 +1849,17 @@ describe("a substituted key or value in a loader's diagnostics", () => {
                         name,
                         loader,
                         status: admission.status,
+                        outcome: loadOutcome,
                         shown: printed.includes(shown),
-                        holdsTheMarker: printed.includes(marker),
-                    }).toEqual({ name, loader, status, shown: true, holdsTheMarker: false });
+                        holdsTheMarker: holdsAPartOf(printed, marker),
+                    }).toEqual({
+                        name,
+                        loader,
+                        status,
+                        outcome,
+                        shown: true,
+                        holdsTheMarker: false,
+                    });
                 }
                 const refused = status === "unresolved";
                 for (const start of ["first", "second"]) {
@@ -1753,7 +1869,7 @@ describe("a substituted key or value in a loader's diagnostics", () => {
                         name,
                         start,
                         refused: notices.includes("configuration unresolved"),
-                        holdsTheMarker: notices.includes(marker),
+                        holdsTheMarker: holdsAPartOf(notices, marker),
                     }).toEqual({ name, start, refused, holdsTheMarker: false });
                 }
             });
