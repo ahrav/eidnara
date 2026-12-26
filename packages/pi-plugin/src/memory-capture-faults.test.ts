@@ -201,7 +201,8 @@ describe("the capture executor at an endpoint that answers", () => {
         expect(await reported(url)).toBe("output_limit");
     });
 
-    // The status is the provider's, and the fault is the request's: the daemon has to send a smaller one.
+    // The provider reports it, by a status or a stop reason, and the fault is the request's: the daemon has to
+    // send a smaller one.
     it("reports a prompt over the model's window as model_failed, and a throttle that counts tokens as provider_unavailable", async () => {
         const over = await peer(
             anthropicError(
