@@ -26,6 +26,8 @@ const PAST_THE_BACKOFF_MS: i64 = 129_000;
 const HOUR_MS: i64 = 60 * 60 * 1000;
 const FIRST: &str = "Use port 4321 for the staging server.";
 const CORRECTION: &str = "Use port 5000 for the staging server, not 4321.";
+/// A statement that shares no content word with the two.
+const OTHER: &str = "Always run the linter before a commit.";
 /// The route [`start`] binds, a Pi session's.
 const PI: RouteHandle = RouteHandle {
     channel: 7,
@@ -509,7 +511,6 @@ async fn a_message_queued_twice_counts_at_its_last_place() {
     if ran_in_a_child("a_message_queued_twice_counts_at_its_last_place") {
         return;
     }
-    const OTHER: &str = "Always run the linter before a commit.";
     const BEFORE_THE_EDIT: &str = "Name each branch after its ticket.";
     let daemon = start().await;
     let opencode = (bind_opencode(&daemon).await, SECOND);
@@ -522,6 +523,47 @@ async fn a_message_queued_twice_counts_at_its_last_place() {
     let offered = &prompt["existing_memories"][0];
     assert!(
         offered["content"].as_str().unwrap().contains(CORRECTION),
+        "{prompt}"
+    );
+    assert_eq!(
+        (
+            prompt["messages"].as_array().map(Vec::len),
+            &offered["can_replace"]
+        ),
+        (Some(2), &json!(false)),
+        "both messages of the batch arrived ahead of it: {prompt}"
+    );
+    assert_eq!(
+        (
+            stored_of(&daemon, OTHER).await,
+            stored_of(&daemon, FIRST).await,
+            stored_of(&daemon, CORRECTION).await
+        ),
+        (1, 0, 1)
+    );
+    daemon.shutdown().await;
+}
+
+/// The statement stored from a message's first words is replaced by its edited words, which hold the message's last
+/// place in the queue. The batch opens with an earlier message, so the queue is read from ahead of that place. A rule
+/// that counts a message as typed behind itself keeps the first words.
+#[tokio::test]
+async fn an_edited_message_replaces_the_statement_of_its_first_words() {
+    if ran_in_a_child("an_edited_message_replaces_the_statement_of_its_first_words") {
+        return;
+    }
+    let daemon = start().await;
+    offer_on(&daemon, PI_SESSION, ("edited", "user", FIRST)).await;
+    extract_on(&daemon, PI_SESSION, no_links).await;
+    offer_on(&daemon, PI_SESSION, ("typed-2", "user", OTHER)).await;
+    offer_on(&daemon, PI_SESSION, ("edited", "user", CORRECTION)).await;
+    let prompt = extract_on(&daemon, PI_SESSION, replaces).await;
+    assert_eq!(
+        (
+            prompt["messages"].as_array().map(Vec::len),
+            &prompt["existing_memories"][0]["can_replace"]
+        ),
+        (Some(2), &json!(true)),
         "{prompt}"
     );
     assert_eq!(
@@ -609,7 +651,9 @@ async fn a_later_statement_takes_no_contest_from_an_earlier_message() {
 }
 
 /// The control: a statement and then its correction, extracted in the order they are typed. The correction
-/// replaces the statement.
+/// replaces the statement. Two messages stand behind the correction, one under the statement's message id in another
+/// session and one in the statement's session under another id. A rule that finds a statement's place by one of the
+/// two alone refuses the replacement.
 #[tokio::test]
 async fn a_correction_extracted_in_typed_order_replaces_its_statement() {
     if ran_in_a_child("a_correction_extracted_in_typed_order_replaces_its_statement") {
@@ -619,6 +663,9 @@ async fn a_correction_extracted_in_typed_order_replaces_its_statement() {
     offer_on(&daemon, PI_SESSION, ("typed-1", "user", FIRST)).await;
     extract_on(&daemon, PI_SESSION, no_links).await;
     offer_on(&daemon, PI_SESSION, ("typed-2", "user", CORRECTION)).await;
+    let opencode = (bind_opencode(&daemon).await, SECOND);
+    offer_on(&daemon, opencode, ("typed-1", "user", OTHER)).await;
+    offer_on(&daemon, PI_SESSION, ("typed-3", "user", OTHER)).await;
     let prompt = extract_on(&daemon, PI_SESSION, replaces).await;
     assert_eq!(
         prompt["existing_memories"][0]["can_replace"], true,
@@ -630,7 +677,7 @@ async fn a_correction_extracted_in_typed_order_replaces_its_statement() {
             stored_of(&daemon, CORRECTION).await
         ),
         (0, 1),
-        "the correction alone is served"
+        "the correction replaced its statement"
     );
     daemon.shutdown().await;
 }
