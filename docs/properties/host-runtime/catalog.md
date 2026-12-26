@@ -601,7 +601,7 @@ Status: active
 Exercised: not yet - practically unreachable by exhaustion.
 Guarantee: A correlation is never reused or wrapped; at exhaustion the sender
 retires the generation instead.
-Check: `always` - ingress holds by the strict watermark. Egress: seed `next_ping_corr` (`connection.rs:75`, allocated by `fetch_add` at `:780`) at `u64::MAX`, let the next tick allocate and complete the `u64::MAX` Ping, which the protocol permits as one final request (`docs/host-wire-protocol.md:4061`), then trigger one more tick and assert that the second attempt retires the generation without writing a Ping carrying correlation `0` or any reused value; an allocator that stops incrementing, returns an error, or saturates without retiring fails the check, because the guarantee requires both halves, no reuse and retirement at exhaustion. Predicted to fail at HEAD: `fetch_add` wraps and no retirement path exists.
+Check: `always` - ingress holds by the strict watermark. Egress: seed `next_ping_corr` (`connection.rs:75`, allocated by `fetch_add` at `:780`) at `u64::MAX`, let the next tick allocate and complete the `u64::MAX` Ping, which the protocol permits as one final request (`docs/host-wire-protocol.md:4327`), then trigger one more tick and assert that the second attempt retires the generation without writing a Ping carrying correlation `0` or any reused value; an allocator that stops incrementing, returns an error, or saturates without retiring fails the check, because the guarantee requires both halves, no reuse and retirement at exhaustion. Predicted to fail at HEAD: `fetch_add` wraps and no retirement path exists.
 Fault/timing angle: none. The ping counter uses an unbounded `fetch_add`, so the
 2^64-th ping wraps to correlation 0, and a ping with correlation 0 violates the
 frame-shape rule the host's own client-side matching enforces.
@@ -5967,8 +5967,8 @@ their line references at that commit. Scope and CI findings come from
 line numbers win wherever the two differ.** All three are in the normative
 document and none changes a finding.
 
-- The client `Recovering` state is at `docs/host-wire-protocol.md:4186-4188`,
-  and the quoted string "bounded backoff, reread file" is at `:4187`. Lens A's
+- The client `Recovering` state is at `docs/host-wire-protocol.md:4454-4456`,
+  and the quoted string "bounded backoff, reread file" is at `:4455`. Lens A's
   earlier section cited `:12`, which is "This document is the direct-only wire
   authority". Lens A's own lead L4 cites section 12 correctly.
 - The shared queued-byte sentence is at `:745`, not `:746`. `:746` is blank.
@@ -6065,7 +6065,7 @@ enqueue are atomic under the correlations guard: `admit` takes it at `:1176` and
 holds it through allocation (`:1177`), frame encoding (`:1186`), and
 `data_tx.try_send` (`:1207`), with the `admission` and `pending` mutexes held too
 (`:1140-1141`). Enqueue order therefore equals allocation order, which is exactly
-what `docs/host-wire-protocol.md:4063` obliges of a sender. The rewind path
+what `docs/host-wire-protocol.md:4329` obliges of a sender. The rewind path
 cannot break it either: `Correlations::restore` (`crates/host-runtime/src/client.rs#restore`) only rewinds when
 `self.next == correlation.checked_add(1)`, or for the `u64::MAX` exhaustion case,
 and both call sites (`:1196`, `:1209`) precede any delivery to the writer.
@@ -6167,7 +6167,7 @@ were printed and confirmed.
    deleted `read_active_frame` and `read_exact_until` were what made the sentence
    true. `CLIENT_FRAME_TIMEOUT` (`:45`) survives as a real bound, but it bounds
    the *writer's* per-frame publication (`:1353`, `:1960`).
-2. `docs/host-wire-protocol.md:4156` - "frame completion after first header
+2. `docs/host-wire-protocol.md:4422` - "frame completion after first header
    byte | one 30 s absolute deadline; idle first-header wait is unbounded". The
    same mechanism, stated normatively for both managed clients, neither of which
    reads a byte stream any more.
@@ -6586,7 +6586,7 @@ Check: `always` - for every pair of `Request` frames the writer completes in
 order, the second correlation is strictly greater than the first, across control
 (`0/0`) and routed identities alike, since both draw from one `Correlations`
 (`client.rs:368`). `always` because the host evaluates it on every ingress frame
-(`docs/host-wire-protocol.md:4063`).
+(`docs/host-wire-protocol.md:4329`).
 Fault/timing angle: Two windows. First, `admit` must not release the
 `correlations` guard between allocation and enqueue; it does not (`:1176-1217`).
 Second, `restore` must never rewind past a frame already handed to the writer;
@@ -6604,7 +6604,7 @@ enforcement this satisfies.
 Existing check: `max_correlation_is_used_once_then_exhausted` (`:2328`); status
 `unaudited`.
 Impact: A violation is a host-side generation close before dispatch
-(`docs/host-wire-protocol.md:4314`, vector V44), taking every unrelated route
+(`docs/host-wire-protocol.md:4329`, vector V44), taking every unrelated route
 down. I found no path that produces one.
 Open questions: None.
 
@@ -6748,7 +6748,7 @@ cap.
 Confidence: high - [evidence](evidence/client-a-live-route-handles-are-bounded-only-by-the-host.md).
 Verified only two `CLIENT_MAX_*` constants exist (`:53`, `:55`) and that neither
 is consulted at `:507`. Contract side at
-`docs/host-wire-protocol.md:4065`, which names routes in its finite-limits
+`docs/host-wire-protocol.md:4331`, which names routes in its finite-limits
 list.
 Existing check: none.
 Impact: Unbounded caller-driven growth with no local reaper is the recurring
@@ -6758,7 +6758,7 @@ exhausts host resources rather than its own.
 Open questions:
 
 - Does the host cap concurrent routes per generation, and does it answer
-  `target_unavailable` on exhaustion as `docs/host-wire-protocol.md:4065`
+  `target_unavailable` on exhaustion as `docs/host-wire-protocol.md:4331`
   implies? If so the transitive bound is real, though undeclared on this side.
   (unresolved, needs the 2e or 2f route-admission figure)
 
@@ -6934,7 +6934,7 @@ Open questions:
   host's emitted code set? They are independent literals today, and one of the
   four has no producer. (needs human input)
 - Is `module_timeout` reserved for a host version not in this tree, or is it
-  vestigial? `docs/host-wire-protocol.md:4065` gives each code "exactly one
+  vestigial? `docs/host-wire-protocol.md:4331` gives each code "exactly one
   recovery rule in Section 10.2" but does not say which codes a host must be able
   to emit. (unresolved, needs the 2e or 2f control-vocabulary pass)
 
@@ -10270,11 +10270,11 @@ Open questions: None.
 ### credential-fingerprint-derives-from-the-product-domain
 
 Type: safety
-Reachability: test-only - the fingerprint comparison runs only when a verifier is installed, and only `ModelExecutionComponent::new_with_credentials` (`crates/host-runtime/src/model_execution/mod.rs:186`) installs one. The daemon's host binary calls it when its startup envelope carries credentials or an AWS source (`crates/daemon/src/bin/eidnara_host/serve.rs:1105-1107`, `:1325-1334`), and its first test caller is `tests/model_execution_protocol.rs:477`. `ModelExecutionComponent::new` (`crates/host-runtime/src/model_execution/mod.rs:163-175`) sets no verifier, so a host started with neither skips the check (`crates/host-runtime/src/model_execution/mod.rs:424-436`). The label is retained under this catalog's definition of `default-production` (Provenance and scope) until the ModelExecution records are reclassified together. The vector the code pins for this record's documented row is `c399334c...f651` (`crates/host-runtime/src/model_execution/subprocess.rs:3355-3375`), under the claim domain and canonicalization the #989 note above names; the `ecac831b...7e80` literal in the Guarantee is invalidated with the version-named clauses that note covers.
+Reachability: test-only - the fingerprint comparison runs only when a verifier is installed, and only `ModelExecutionComponent::new_with_credentials` (`crates/host-runtime/src/model_execution/mod.rs:186`) installs one. The daemon's host binary calls it when its startup envelope carries credentials or an AWS source (`crates/daemon/src/bin/eidnara_host/serve.rs:1105-1107`, `:1325-1334`), and its first test caller is `tests/model_execution_protocol.rs:477`. `ModelExecutionComponent::new` (`crates/host-runtime/src/model_execution/mod.rs:163-175`) sets no verifier, so a host started with neither skips the check (`crates/host-runtime/src/model_execution/mod.rs:424-436`). The label is retained under this catalog's definition of `default-production` (Provenance and scope) until the ModelExecution records are reclassified together. The vector the code pins for this record's documented row is `c399334c...f651` (`crates/host-runtime/src/model_execution/subprocess.rs:4851-4871`), under the claim domain and canonicalization the #989 note above names; the `ecac831b...7e80` literal in the Guarantee is invalidated with the version-named clauses that note covers.
 Status: active
 Exercised: yes - the committed vector is asserted, an independent HMAC oracle reproduced it, and a campaign over generated keys, every harness-and-provider pair including both Pi aliases, and value shapes including a multibyte value and two non-UTF-8 byte values agrees with an in-test implementation of the documented derivation and yields distinct fingerprints for distinct rows; field-boundary pairs, including an empty name and an empty harness, are encoded apart by the pure encoder.
 Guarantee: The credential fingerprint is `HMAC(derive(connection_key, "eidnara-model-execution-credential-v3"), canonical_row)` where the canonical row is length-prefixed fields under canonicalization `harness-provider-name-length-value/1`; the committed vector for the documented inputs is `ecac831b...7e80`.
-Check: `always` - for the documented row, `credential_fingerprint(key, harness, provider) == committed literal`; for every generated `(key, harness, provider name, value)` row in a campaign that `provider_row` admits (a supported harness and provider under the closed `canonical_provider` mapping and a nonempty value; an empty value returns `CredentialMissing` at `subprocess.rs:151-174` before any fingerprint exists), `credential_fingerprint` equals an independent implementation of the documented derivation (`HMAC(derive(key, "eidnara-model-execution-credential-v3"), canonical_row)` with length-prefixed fields), including admissible rows that differ only by moving one byte across a field boundary, which must yield distinct fingerprints; boundary cases that leave a field empty or name an unsupported harness or provider are asserted against a pure canonical encoder of the documented row, not against `credential_fingerprint`, which rejects them before canonicalization; and the per-value size cap rejects before fingerprinting. `always` because the derivation is a pure function evaluated on every row.
+Check: `always` - for the documented row, `credential_fingerprint(key, harness, provider) == committed literal`; for every generated `(key, harness, provider name, value)` row in a campaign that `provider_row` admits (a supported harness and provider under the closed `canonical_provider` mapping and a nonempty value; an empty value returns `CredentialMissing` at `subprocess.rs:203-235` before any fingerprint exists), `credential_fingerprint` equals an independent implementation of the documented derivation (`HMAC(derive(key, "eidnara-model-execution-credential-v3"), canonical_row)` with length-prefixed fields), including admissible rows that differ only by moving one byte across a field boundary, which must yield distinct fingerprints; boundary cases that leave a field empty or name an unsupported harness or provider are asserted against a pure canonical encoder of the documented row, not against `credential_fingerprint`, which rejects them before canonicalization; and the per-value size cap rejects before fingerprinting. `always` because the derivation is a pure function evaluated on every row.
 Fault/timing angle: A fingerprint that leaked the raw credential or that matched across products would let a captured fingerprint be replayed.
 Required faults and enabling state: The documented inputs and an oracle outside the crate.
 Confidence: high - [evidence](evidence/credential-fingerprint-derives-from-the-product-domain.md). The domain separator is a renamed identity; the vector was regenerated once from a Python implementation of the documented derivation, which also reproduced the predecessor value from the predecessor domain.
@@ -10335,7 +10335,7 @@ Reachability: test-only - every harness child a composed `ModelExecutionComponen
 Status: active
 Exercised: partial - SIGTERM-then-SIGKILL reaping on cancel, delete, and shutdown is covered with real processes; the orphan sweep is covered for dead owners, for a published record of no bytes, which it removes with no signal, and for a damaged one, which it keeps and fails on.
 Guarantee: On cancellation, deletion, or shutdown, every harness child's process group is terminated within four applications of `termination_grace`, or `terminate_group` reports the group unresolved and the operation that triggered the teardown surfaces `teardown_unconfirmed` (cancel and delete return it; shutdown reports the unresolved count); the orphan sweep never signals a group whose owner is alive.
-Check: `always` - measured from the cancellation, deletion, or shutdown instant, `terminate_group` (`crates/host-runtime/src/model_execution/subprocess.rs:670`) completes within four applications of `termination_grace` (the TERM wait, the KILL wait, the member sweep, and the bounded leader reap at `:679-693`), and the backend task finishes within that bound plus the fixed one-second stdin-task wait at `:554-564`; at completion either no process of the reaped group survives, or `terminate_group` has reported the group unresolved and the classification is surfaced on the operation result, `teardown_unconfirmed` from cancel or delete (`supervisor.rs:560`, after the `Cancelled` terminal has already been committed at `:456-465` and `:486-496` and cannot be replaced, `:767-781`) or the unresolved count from `shutdown`; the terminal itself is not required to carry the classification. The sweep never signals a group whose owner is alive. A teardown that exceeds the bound, or that never surfaces the result, fails the check rather than deferring it.
+Check: `always` - measured from the cancellation, deletion, or shutdown instant, `terminate_group` (`crates/host-runtime/src/model_execution/subprocess.rs:1389`) completes within four applications of `termination_grace` (the TERM wait, the KILL wait, the member sweep, and the bounded leader reap at `:1398-1415`), and the backend task finishes within that bound plus the fixed one-second stdin-task wait at `:995-1002`; at completion either no process of the reaped group survives, or `terminate_group` has reported the group unresolved and the classification is surfaced on the operation result, `teardown_unconfirmed` from cancel or delete (`supervisor.rs:560`, after the `Cancelled` terminal has already been committed at `:456-465` and `:486-496` and cannot be replaced, `:767-781`) or the unresolved count from `shutdown`; the terminal itself is not required to carry the classification. The sweep never signals a group whose owner is alive. A teardown that exceeds the bound, or that never surfaces the result, fails the check rather than deferring it.
 Fault/timing angle: A grandchild that survives its parent keeps a credential in its environment.
 Required faults and enabling state: A child that ignores SIGTERM; a forked grandchild; a dead owner with a live group; a record of no bytes; a damaged record; a record whose sync fails.
 Confidence: medium - [evidence](evidence/model_execution-children-are-reaped-as-a-process-group.md). `cancel_reaps_group_with_sigterm_first`, `sigkill_escalation_when_term_ignored`, `supervisor_shutdown_reaps_group`, `group_registry_sweep_kills_only_dead_owner_groups` (`crates/host-runtime/tests/model_execution_subprocess.rs`, `harness = false` runner).
@@ -10348,10 +10348,10 @@ Open questions:
 ### model_execution-child-environment-carries-only-the-provider-row
 
 Type: safety
-Reachability: test-only - `EnvSnapshot::capture_from` (`crates/host-runtime/src/model_execution/subprocess.rs:97`) and `ModelExecutionComponent::new_with_credentials` (`model_execution/mod.rs:84`) have no caller outside tests in this tree, and `OpenCodeBackend::new` and `PiBackend::new` have none at all; the spawn path is exercised by fixtures only. Reclassify when the daemon (U4) wires a real backend.
+Reachability: test-only - `EnvSnapshot::capture_from` (`crates/host-runtime/src/model_execution/subprocess.rs:160`) and `ModelExecutionComponent::new_with_credentials` (`model_execution/mod.rs:84`) have no caller outside tests in this tree, and `OpenCodeBackend::new` and `PiBackend::new` have none at all; the spawn path is exercised by fixtures only. Reclassify when the daemon (U4) wires a real backend.
 Status: active
 Exercised: partial - launch-identity stripping, per-entry overhead, ambient-credential exclusion, and the size caps are covered; the OpenCode and Pi argv contracts are covered by fixture executables.
-Guarantee: A snapshot admitted through `EnvSnapshot::capture_from` (`crates/host-runtime/src/model_execution/subprocess.rs:97`) has the launch identity stripped and is charged per entry and in aggregate, and the harness child spawned from it receives only the selected provider credential row plus adapter-owned variables.
+Guarantee: A snapshot admitted through `EnvSnapshot::capture_from` (`crates/host-runtime/src/model_execution/subprocess.rs:160`) has the launch identity stripped and is charged per entry and in aggregate, and the harness child spawned from it receives only the selected provider credential row plus adapter-owned variables.
 Check: `always` - for a snapshot built by `capture_from`, the spawned environment contains no `EIDNARA_MODULE_ID` or `EIDNARA_LAUNCH_NONCE`, exactly the selected provider variable with its value under the 16 KiB per-value credential cap, and each adapter-owned variable within its own adapter bound (`OPENCODE_CONFIG_CONTENT` up to `MAX_OPENCODE_CONFIG_BYTES`, 96 KiB at `crates/host-runtime/src/model_execution/config.rs:19`, added at `opencode.rs:122-170`), so the credential cap is not applied to adapter-owned entries; and the aggregate and per-entry charges are applied; the property is scoped to `capture_from` because the public `from_vars` (`:122`) bypasses that accounting.
 Fault/timing angle: A leaked launch identity lets the child impersonate the module; a leaked ambient credential reaches a harness the user did not choose.
 Required faults and enabling state: An environment with several provider credentials and the launch identity set.
@@ -10360,8 +10360,8 @@ Existing check: The checks named above; unaudited.
 Impact: Credential exfiltration through a harness child.
 Open questions:
 
-- `EnvSnapshot::from_vars` (`subprocess.rs:122`) is public and skips the aggregate-byte and per-entry-overhead accounting that `capture_from` applies before calling it (`:98`); an embedder that passes a `from_vars` snapshot to `new_with_credentials` retains an unbounded ambient snapshot. The selected provider value is still capped at spawn. Gap: either make `from_vars` private or account in it. (needs human input)
-- `CREDENTIAL_ROW_CAP_BYTES` (`subprocess.rs:51`) has no reader: should it be enforced on the selected row or removed? (needs human input)
+- `EnvSnapshot::from_vars` (`subprocess.rs:185`) is public and skips the aggregate-byte and per-entry-overhead accounting that `capture_from` applies before calling it (`:161`); an embedder that passes a `from_vars` snapshot to `new_with_credentials` retains an unbounded ambient snapshot. The selected provider value is still capped at spawn. Gap: either make `from_vars` private or account in it. (needs human input)
+- `CREDENTIAL_ROW_CAP_BYTES` (`subprocess.rs:52`) has no reader: should it be enforced on the selected row or removed? (needs human input)
 
 ### model_execution-protocol-shapes-are-closed
 

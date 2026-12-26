@@ -282,6 +282,15 @@ Environment:
   thirtieth. It is meant for a nightly run and the one ahead of a release.
   Every run of the file prints a table behind its tests: in which states of its
   history a conversation stood, which move followed, and where none ever did.
+- `EIDNARA_E2E_LOST_DAEMON=1` makes `whole-history` make each move once more while the
+  daemon stands still for four seconds, while it is gone, and behind a new start of it.
+  It prints a line for each: what went out, how much of the model's window it takes, how many
+  messages stood in it themselves, what the user was told of a wait, and when a pass applied again.
+  A request over the estimated window, no applied pass within eight probes, or a stopped Pi prompt
+  reaching the scripted provider while the daemon is slow or gone fails the drill. Pi's own compaction
+  calls are not user requests. OpenCode drives the messages adapter directly, including its stop
+  entry point, not the event hook or a real OpenCode Escape. CI makes a prompt, an edit and the way
+  back alone, while the daemon is gone.
 - `EIDNARA_E2E_DIRECT_HOST_FIXTURE_BIN` and `EIDNARA_E2E_EVAL_RUNNER_BIN`
   override the daemon example binaries (defaults
   `target/debug/examples/direct_host_fixture` and
@@ -388,8 +397,11 @@ The route in use is observable four ways:
 - each result the route ranks renders `match=fused lanes=<lanes>`. A search
   the route cannot serve, before admission or while the lane starts, carries
   `Memory: the fused search route is unavailable (<reason>); results come
-  from the legacy snapshot scan.`, as every search on the default fixture
-  does with the reason `disabled`.
+  from the legacy snapshot scan.`. On the default fixture a search that asks the
+  route has the reason `disabled`, and its note opens with `Memory: the
+  daemon's ranking is off for this session (disabled)`. Prose of more than 16
+  words goes to the snapshot scan without asking the route and carries no note,
+  so a missing note does not show that the route served; `match=fused` does.
 
 ## Incident pool
 

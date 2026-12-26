@@ -17,6 +17,7 @@ import type {
     SubagentRunOptions,
     SubagentRunResult,
 } from "@eidnara/opencode/shared/subagent-runner";
+import { STARTED_SETTINGS_ENV, settingsForSubagent } from "./network-environment";
 
 /**
  * `pi` may be unavailable on PATH outside interactive Pi sessions.
@@ -513,6 +514,8 @@ export class PiSubagentRunner implements SubagentRunner {
                         env: {
                             ...process.env,
                             [EIDNARA_PI_SUBAGENT_ENV]: "1",
+                            // The subagent can be what starts the daemon, which serves every project.
+                            [STARTED_SETTINGS_ENV]: settingsForSubagent(),
                         },
                         // Pi writes JSON events to stdout and diagnostics to stderr; `deliverViaStdin` controls whether stdin is piped.
                         // When the message rides in argv, stdin stays closed because Pi print-mode blocks on open idle stdin.

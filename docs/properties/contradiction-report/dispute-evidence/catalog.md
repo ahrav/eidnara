@@ -27,11 +27,11 @@ The evidence a `mark_disputed` or `contradict` disposition carries on
 - the shared command runner
   `packages/opencode-plugin/src/shared/memory-mark-command.ts`, the client
   type `DispositionOperation`
-  (`packages/opencode-plugin/src/shared/kernel-client/client.ts:101-111`),
+  (`packages/opencode-plugin/src/shared/kernel-client/client.ts:104-115`),
   and both command callers.
 
 The normative text for the route is the `commit.rs` module header section
-"Disputes" (`commit.rs:12-63`). It is a claim under test like every other
+"Disputes" (`commit.rs:14-63`). It is a claim under test like every other
 document.
 
 Ten records carry `Status: active`. Nine are implemented and checked by
@@ -50,11 +50,11 @@ tests of each.
 Every implemented record is `default-production`. The shared evidence is one
 fact: the daemon's method match dispatches `"kernel.commit"` to
 `handle_kernel_commit` with no `#[cfg]` attribute
-(`crates/daemon/src/lib.rs:14683`), and the route parses the evidence
+(`crates/daemon/src/lib.rs:15416`), and the route parses the evidence
 fields on every disposition operation (`commit.rs:155-172`). The command
 that sends them is registered in both harnesses
 (`packages/opencode-plugin/src/features/builtin-commands/commands.ts:50-53`,
-`packages/pi-plugin/src/index.ts:777`). Each record restates its own
+`packages/pi-plugin/src/index.ts:785`). Each record restates its own
 evidence.
 
 ## Index
@@ -82,7 +82,7 @@ keep these from passing vacuously are listed in
 ### dispute-requires-evidence-from-plugin
 
 Type: safety
-Reachability: default-production - `lib.rs:14664` dispatches
+Reachability: default-production - `lib.rs:15416` dispatches
 `kernel.commit`; `compose_reason` runs for every operation of every
 request after class resolution and before the preview or commit
 transaction (`commit.rs:1145-1151`).
@@ -103,7 +103,7 @@ usage` (`memory-mark-command.test.ts:151`) covers the TypeScript side.
 counts unchanged; it asserts the error variant, not the refusal name. Tool
 arm (#1161): `refuses missing evidence and unsupported events before
 sending; renders denials and refusals`
-(`packages/opencode-plugin/src/tools/eidnara-memory/tools.test.ts:1534`)
+(`packages/opencode-plugin/src/tools/eidnara-memory/tools.test.ts:1532`)
 calls `dispute` with neither evidence input, with an empty `evidenceId`,
 with empty `path` and `gitObjectId`, with `path` and no `gitObjectId`, and
 with no `objectId`, and asserts the usage error with no daemon call; the
@@ -409,7 +409,7 @@ Open questions:
   splits its arguments on `/\s+/` (`memory-mark-command.ts:126-129`), while
   the route accepts such paths (`kernel_routes.rs:5882`). At `511cd6d73`
   the usage text names the limit ("a relative repository path without
-  spaces", `memory-mark-command.ts:51-57`). Whether the command should accept
+  spaces", `packages/opencode-plugin/src/shared/memory-mark-command.ts#MEMORY_MARK_USAGE`). Whether the command should accept
   quoted or escaped paths is open. (needs human input)
 - `evidence_ref.path` accepts C0 and bidi control characters:
   `confined_path::check` refuses NUL only among control bytes
@@ -436,7 +436,7 @@ and `assistant_inference` for `assistant`, and asserts the row's
 TypeScript test at `memory-mark-command.test.ts:199` asserts the command
 sends `source_kind: "user"` on both calls. Tool arm (#1161): `sends the
 evidence under the tool identity, actor, cause, and assistant source kind`
-(`packages/opencode-plugin/src/tools/eidnara-memory/tools.test.ts:1376`)
+(`packages/opencode-plugin/src/tools/eidnara-memory/tools.test.ts:1380`)
 asserts the tool's preview and commit both send `source_kind:
 "assistant"` with `asserted_source_class` and `asserted_taint_class` both
 absent, and the Pi test `files a dispute under
@@ -471,8 +471,8 @@ whose prior classes differ from the caller's derived pair.
 Confidence: high - [evidence](evidence/reporter-class-derived-never-asserted-up.md).
 Read `derive_classes`, `resolve_classes` (`commit.rs:413-446`), the
 handler (`commit.rs:1137-1151`), and the tests.
-Existing check: `kernel_routes.rs:6027`, `:5725`; `commit.rs:1258`
-(`a_plugin_write_is_capped_at_inference_classes`), `:1295`; Status
+Existing check: `kernel_routes.rs:6027`, `:5725`;
+`crates/daemon/src/kernel_routes/commit.rs#a_plugin_write_is_capped_at_inference_classes`. Status
 unaudited.
 Impact: a reporter class above the derived one would give model output
 the standing of a user statement.
@@ -516,7 +516,7 @@ refuses the mark ahead of that. The runner test
 `an assistant-sourced dispute is refused on a memory that rests on an
 approval` (`memory-mark-command.test.ts:1042`) and the tool test `is
 refused on a memory that rests on a stored approval`
-(`packages/opencode-plugin/src/tools/eidnara-memory/tools.test.ts:1491`)
+(`packages/opencode-plugin/src/tools/eidnara-memory/tools.test.ts:1495`)
 seed a quarantined memory whose stored decision names a live approval and
 assert the refusal, the disposition kept, and no commit call; the runner
 test also asserts exactly one preview call. `a user command relaxes
@@ -602,7 +602,9 @@ evidence flags in a fixed order); the same request sent again under it, by the
 client's reissue or a redelivered call of the model's tool, replays the stored
 receipt with no second write; other evidence in the same session
 is a second dispute that lands; the same identity with other bytes is
-refused `operation_key_reused`. A user who gives the command again has it judged
+refused `operation_key_reused`. Both answers are of the receipt lookup, which a
+route whose memory is off refuses ahead of, as `admission_policy`, unless it was
+opened with the harness `cli`. A user who gives the command again has it judged
 anew under a fresh identity: `denied`, `unchanged`, a confirmation, or a second
 receipt where it changes the object. A line whose first commit has an unknown
 outcome settles that commit under its own identity first.

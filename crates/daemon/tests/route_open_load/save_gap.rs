@@ -144,9 +144,10 @@ impl Fixture {
         (rows == 1, self.lookups())
     }
 
-    /// Commits the memory of `index` in the project at `root`, through a route of its own.
+    /// Commits the memory of `index` in the project at `root`, through a route of its own. The route is a `cli` one,
+    /// which commits also where memory is off.
     async fn commit_at(&self, channel: u16, root: &Path, index: i64) {
-        let route = self.daemon.bind_root(channel, root).await;
+        let route = self.daemon.bind_root_as(channel, root, GATEWAY).await;
         let commit = commit_request(root, "kept", "kept", vec![insert_decision(index)]);
         let committed = self.daemon.call_on(route, commit).await;
         assert_eq!(committed["state"]["kind"], "available", "{committed}");

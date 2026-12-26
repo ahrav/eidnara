@@ -88,15 +88,15 @@ fn closed_reason(closed: &Closed, live: Option<&LiveIdentity>) -> String {
 pub struct ProjectRoute {
     pub project: String,
     pub authority_generation: u64,
-    /// Newest binding first.
+    /// The roots that are reviewed ahead of those where every session has other keys than the daemon's, and the newest binding first in each of the two.
     pub roots: Vec<RootScope>,
-    /// The review switch of the project, when the user tier sets one: the user tier's models and mode as they read at this listing, with the harness and credential fingerprints of the project's newest listed root.
+    /// The review switch of the project, when the user tier sets one: the user tier's models and mode as they read at this listing, with the harness and credential fingerprints of the project's first listed root. `None` too where every session of the project has other keys than the daemon's.
     pub review: Option<ReviewSwitch>,
     /// Whether the owner's activation record runs this project: its memories authority is one the owner recorded and a route of it is bound. The authority the review switch gives a root covers reviews of its stored memories alone, and a root listed after its routes closed is listed for those reviews.
     pub recorded: bool,
 }
 
-/// One project's `memory_reviewer` settings as the user tier reads at the worker's pass, with the route facts a host-routed request connects under, which the newest listed root's binding froze.
+/// One project's `memory_reviewer` settings as the user tier reads at the worker's pass, with the route facts a host-routed request connects under, which the first listed root's binding froze.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ReviewSwitch {
     /// The `provider/model` every review request of the project names: session review requests under `review: session`, proposal requests otherwise.
@@ -244,32 +244,34 @@ impl RejectionLatch {
     }
 }
 
-/// The worker's roots with MODULE authority, grouped by authority project, newest binding first within each project's roots: every bound root, and each root under the review switch whose routes have closed.
+/// The worker's roots with MODULE authority, grouped by authority project, newest binding first within each project's roots: every bound root, and each root under the review switch whose routes have closed. A root where every session has other keys than the daemon's stands behind the others and is listed for no review, which would run under its session's claims; the runs of the owner's record use none.
 pub(crate) fn module_projects(
     store: &MemoryStore,
     bindings: &Mutex<RouteBindings>,
     user_tier: Option<&crate::config::DaemonConfig>,
 ) -> Vec<ProjectRoute> {
-    let (mut roots, bound): (Vec<(u64, SessionBinding)>, BTreeSet<PathBuf>) = {
+    let (mut roots, bound): (Vec<(bool, u64, SessionBinding)>, BTreeSet<PathBuf>) = {
         let bindings = bindings
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let reviewed = bindings.review_roots();
+        let latest = bindings.latest_per_root();
+        let unreviewed = latest
+            .iter()
+            .filter(|(root, _)| !reviewed.contains_key(*root));
         (
-            bindings
-                .review_roots()
-                .into_values()
-                .map(|(seq, binding)| (seq, binding.clone()))
+            reviewed
+                .values()
+                .map(|found| (true, found))
+                .chain(unreviewed.map(|(_, found)| (false, found)))
+                .map(|(reviews, (seq, binding))| (reviews, *seq, (*binding).clone()))
                 .collect(),
-            bindings
-                .latest_per_root()
-                .into_keys()
-                .map(Path::to_path_buf)
-                .collect(),
+            latest.keys().copied().map(Path::to_path_buf).collect(),
         )
     };
-    roots.sort_by_key(|(seq, _)| std::cmp::Reverse(*seq));
+    roots.sort_by_key(|(reviews, seq, _)| std::cmp::Reverse((*reviews, *seq)));
     let mut projects: BTreeMap<String, ProjectRoute> = BTreeMap::new();
-    for (_, binding) in roots {
+    for (reviews, _, binding) in roots {
         let root = binding.project_root.to_string_lossy().to_string();
         // The six `memory_reviewer` keys are the user tier's alone. The tier as it reads now decides them, so a switch turned off stops the reviews of a root whose routes have closed; without it the binding's own load stands.
         let config = user_tier.unwrap_or(&binding.config);
@@ -277,7 +279,7 @@ pub(crate) fn module_projects(
         let admitted = binding.config.admission == crate::config::ConfigAdmission::Admitted;
         let review = config
             .memory_reviewer_model()
-            .filter(|_| admitted)
+            .filter(|_| admitted && reviews)
             .zip(config.memory_reviewer_stage1_model())
             .map(|(model, stage1_model)| ReviewSwitch {
                 model_ref: model.to_string(),
