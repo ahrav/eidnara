@@ -20,7 +20,7 @@ re-verified against the #1157 branch tip, the commit that carries this
 revision of the directory. A specification reference that moved or
 pointed at a test rather than production code is corrected in the record's
 evidence file. `Exercised` cites tests that run in the #1157 PR's recorded
-gate run. The `canonical_memory.rs` line numbers this catalog cites, in
+gate run, and the passages on a route whose memory is off are of #1810. The `canonical_memory.rs` line numbers this catalog cites, in
 `uo-composition-revision-digests-exactly-the-rendered-rows`,
 `uo-p-served-ids-equal-frozen-composition`, and
 `uo-known-as-of-is-the-tip-bound-read-sequence`, are the exception: they
@@ -352,7 +352,7 @@ Required faults and enabling state: A route bound with `/memory/enabled: false`.
 Confidence: high -
 [evidence](evidence/uo-memory-disabled-route-takes-no-canonical-read.md).
 `project_memory_read` wraps the read in `cfg.memory_enabled.then(...)`
-(`project_memory_read` (`crates/daemon/src/lib.rs:5682`)).
+(`project_memory_read` (`crates/daemon/src/lib.rs#project_memory_read`)).
 Existing check: `a_memory_disabled_pass_takes_no_canonical_read`
 (`crates/daemon/tests/transform_canonical_memory.rs:351`). Status: unaudited.
 Impact: A disabled route that still read and recorded would breach the consent
@@ -376,13 +376,14 @@ Required faults and enabling state: A route bound with memory on, then a reload
 that turns it off (and the reverse), then a pass and a wrapup.
 Confidence: medium -
 [evidence](evidence/uo-consent-gate-source-is-the-route-frozen-config.md). bind
-freezes `effective_config` into the binding (`crates/daemon/src/lib.rs:13874-13884`);
+freezes `effective_config` into the binding
+(`crates/daemon/src/lib.rs#bind_session`);
 wrapup reads the live config (`prepare_wrapup_fire`
-(`crates/daemon/src/lib.rs:6191`)). R14 applied: the config seam is
+(`crates/daemon/src/lib.rs#prepare_wrapup_fire`)). R14 applied: the config seam is
 `SessionBinding.config` versus `effective_config` at the two call sites.
 Existing check:
 `history_summarizer_diagnostics_omit_project_memory_when_memory_is_disabled_or_not_fired`
-(`crates/daemon/src/lib.rs:41805`); `only_an_available_composition_is_recorded`
+(`crates/daemon/src/lib.rs#history_summarizer_diagnostics_omit_project_memory_when_memory_is_disabled_or_not_fired`); `only_an_available_composition_is_recorded`
 (`crates/daemon/src/use_outcome_writer_tests.rs:181`);
 `a_wrapup_under_a_config_that_differs_from_the_binding_records_no_serve`
 (`crates/daemon/src/use_outcome_writer_tests.rs:600`). Status: unaudited.
@@ -391,10 +392,10 @@ Open questions:
 - Lead L5: the pass and the wrapup read consent from different sources. Owner:
   daemon owner (needs human input).
 - Gap G4: the summarizer reattach path reads `memory_enabled` from the live
-  effective config (`crates/daemon/src/lib.rs:5389`, used at
-  `crates/daemon/src/lib.rs:5541`), a third consent source beside the frozen
+  effective config
+  (`crates/daemon/src/lib.rs#maybe_spawn_reattach`), a third consent source beside the frozen
   binding and the live wrapup config; the fire path states the frozen-config
-  rule in its own comment (`crates/daemon/src/lib.rs:6073`). Recorded, not
+  rule in its own comment (`crates/daemon/src/lib.rs#prepare_history_summarizer_fire`). Recorded, not
   fixed; whether the reattach should follow the frozen config is an owner
   decision (needs human input).
 
@@ -567,10 +568,10 @@ Required faults and enabling state: A session with captured sources; the
 `stop_after_retirement` hook.
 Confidence: high -
 [evidence](evidence/uo-session-delete-retires-kernel-sources-before-memory-rows-under-the-capture-gate.md).
-handler `handle_session_delete_value` (`crates/daemon/src/lib.rs:7137`); gate
-`crates/daemon/src/lib.rs:2831`; Kernel step `retire_captured_sources`
-(`crates/daemon/src/lib.rs:7100-7104`); memory delete
-`crates/daemon/src/lib.rs:7190`.
+handler `handle_session_delete_value` (`crates/daemon/src/lib.rs#handle_session_delete_value`); gate
+`capture_commit_gate`, taken there; Kernel step `retire_captured_sources`
+(`crates/daemon/src/lib.rs#retire_captured_sources`); the memory
+delete follows it in the same handler.
 Existing check:
 `session_delete_retires_captured_sources_and_a_retry_recovers_a_stop_between_stores`
 (`crates/daemon/src/source_capture_tests.rs:1678`);
@@ -579,7 +580,7 @@ Existing check:
 `session_delete_retires_only_its_own_captures_and_recovers_a_stop_between_pages`
 (`crates/daemon/src/source_capture_tests.rs:1820`);
 `session_delete_waits_for_the_capture_gate_off_the_runtime_worker`
-(`crates/daemon/src/lib.rs:28034`);
+(`crates/daemon/src/lib.rs#session_delete_waits_for_the_capture_gate_off_the_runtime_worker`);
 `a_delete_marks_the_records_before_the_memory_rows_go_and_a_retry_keeps_the_first_time`
 (`crates/daemon/src/use_outcome_lifecycle_tests.rs:41`). Status: unaudited.
 Impact: #1156 places the `deleted_at` write in this Kernel step; a reordering
@@ -604,10 +605,10 @@ Required faults and enabling state: A route closed without `session.delete`
 after a HARD fold.
 Confidence: high -
 [evidence](evidence/uo-route-teardown-purges-process-state-but-deletes-no-durable-row.md).
-`unbind_route` (`crates/daemon/src/lib.rs:4825`) calls `purge_session_state`
-(`crates/daemon/src/lib.rs:4875`), which clears in-memory maps only.
+`unbind_route` (`crates/daemon/src/lib.rs#unbind_route`) calls `purge_session_state`
+(`crates/daemon/src/lib.rs#purge_session_state`), which clears in-memory maps only.
 Existing check: `route_teardown_keeps_an_admitted_checkpoint_alive`
-(`crates/daemon/src/lib.rs:26872`);
+(`crates/daemon/src/lib.rs#route_teardown_keeps_an_admitted_checkpoint_alive`);
 `route_teardown_releases_the_staged_upload_while_the_session_stays_bound`
 (`crates/daemon/tests/kernel_routes.rs:3867`);
 `a_route_torn_down_after_a_hard_fold_leaves_its_records_live`
@@ -776,8 +777,8 @@ same counts
 Guarantee: `review.*` reads authorize by the connection bearer key and the
 route's project binding; the wire has no owner principal, and an observational
 `cli` route reads the same answers.
-Check: `always` - two routes bound to one project answer the same bytes for the
-same read, whatever their harness.
+Check: `always` - two routes bound to one project under one memory switch answer
+the same bytes for the same read, whatever their harness.
 Fault/timing angle: none
 Required faults and enabling state: An observational route and an ordinary route
 bound to one project.
@@ -1172,7 +1173,7 @@ Required faults and enabling state: A route bound with `/memory/enabled: false`,
 then HARD folds on both engines.
 Confidence: high - [evidence](evidence/uo-p-no-row-when-memory-disabled.md). a
 disabled route takes no read, so `env.project_memory` is `None` and
-`record_use_outcome` (`crates/daemon/src/lib.rs:9968`) returns before any write.
+`record_use_outcome` (`crates/daemon/src/lib.rs#record_use_outcome`) returns before any write.
 Existing check: `only_an_available_composition_is_recorded`
 (`crates/daemon/src/use_outcome_writer_tests.rs:181`). Status: unaudited.
 Impact: Consent violation (R5).
@@ -1209,7 +1210,7 @@ Required faults and enabling state: A Kernel starting or a refused tip or
 visible-row read at read time, then a HARD fold.
 Confidence: high - [evidence](evidence/uo-p-no-row-for-withheld-composition.md).
 the writer acts only on `CanonicalMemoryRead::Available` (`record_use_outcome`
-(`crates/daemon/src/lib.rs:9968`)).
+(`crates/daemon/src/lib.rs#record_use_outcome`)).
 Existing check: `only_an_available_composition_is_recorded`
 (`crates/daemon/src/use_outcome_writer_tests.rs:181`);
 `a_withheld_read_then_an_available_read_of_the_same_rows_records_once`
@@ -1285,7 +1286,7 @@ it starting; a route close without delete.
 Confidence: high -
 [evidence](evidence/uo-p-deleted-at-iff-session-delete-kernel-step.md). the step
 runs inside the capture gate after the descriptor retirement and before the
-memory delete (`delete_kernel_step` (`crates/daemon/src/lib.rs:7045`)); the
+memory delete (`delete_kernel_step` (`crates/daemon/src/lib.rs#delete_kernel_step`)); the
 envelope selects the session's live records under the writer
 (`mark_use_outcomes_deleted` (`crates/kernel/src/use_outcome.rs:426`)), and the
 set-once trigger refuses a changed value (`crates/kernel/src/schema.rs:194`).
@@ -1443,14 +1444,18 @@ Exercised: partial - the routed read answers (2, 1) for two serves with a
 contradiction between them, skips a retired serve, answers (0, 0) for a decision
 never served, and answers an unready Kernel with its state and no count; the
 Kernel read answers `Deadline` under a held reader pool; the CLI accepts 2^53,
-refuses 2^53 + 1, and renders every other answer unavailable. The route's answer
+refuses 2^53 + 1, and renders every other answer unavailable; a route whose
+memory is off answers (0, 0) for a served decision, with and without an open
+Kernel. The route's answer
 for a read that fails while the Kernel is Ready has no daemon test.
-Guarantee: Served and disputed-after-serve counts per decision are exact
-unsigned integers at one Kernel snapshot; a Kernel that is not Ready answers
-its `unavailable` kernel state with no integer on the wire, which the CLI
-renders as `unavailable`.
+Guarantee: On a route whose memory is on, served and disputed-after-serve
+counts per decision are exact unsigned integers at one Kernel snapshot; a
+Kernel that is not Ready answers its `unavailable` kernel state with no integer
+on the wire, which the CLI renders as `unavailable`. On a route whose memory is
+off the counts are 0, whatever the Kernel's state.
 Check: `always` - k unretired records of which j have a later dispute answer (k,
-j); an unready Kernel answers no integer; the client accepts 2^53 and refuses
+j); an unready Kernel answers no integer; a route whose memory is off answers
+(0, 0) for a decision with a record; the client accepts 2^53 and refuses
 2^53 + 1.
 Fault/timing angle: none
 Required faults and enabling state: A Kernel starting; one decision served to
@@ -1459,7 +1464,7 @@ Confidence: high -
 [evidence](evidence/uo-p-counts-exact-and-unavailable-not-zero.md). one
 statement counts the by-decision rows at one snapshot (`served_counts_for`
 (`crates/kernel/src/use_outcome.rs:661`)); the handler answers counts or the
-kernel state (`crates/daemon/src/memory_reviewer/wire.rs:308`); the client
+kernel state (`crates/daemon/src/memory_reviewer/wire.rs#handle_review_use_outcome`); the client
 decodes each count with `exactCount` and renders any other answer unavailable
 (`packages/cli/src/commands/review-wire.ts:344`).
 Existing check:
@@ -1480,7 +1485,10 @@ Existing check:
 `a_held_reader_pool_bounds_the_count_read`
 (`crates/kernel/tests/kernel_use_outcome.rs:1802`) and
 `review_use_outcome_reads_the_kernel_under_a_bounded_budget`
-(`crates/daemon/tests/memory_reviewer_wire.rs:795`). Status: unaudited.
+(`crates/daemon/tests/memory_reviewer_wire.rs:795`); the route whose memory is
+off:
+`crates/daemon/src/memory_off_tests.rs#a_route_whose_memory_is_off_hands_out_and_stores_nothing`.
+Status: unaudited.
 Impact: A zero misread as "no harm observed".
 Open questions:
 - OQ3-2 and OQ3-15 resolved at #1157 ticketing: a `review.use_outcome` method

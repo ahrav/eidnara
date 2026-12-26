@@ -28,13 +28,16 @@ C13; D6.
   read answers `store_unavailable`; a closed activation gate does not disable
   them; "Bodies are parsed strictly after the envelope keys are removed; any
   other unknown field is `invalid_params`."
-- `crates/daemon/src/memory_reviewer/wire.rs:1` header; `:23-26` literals
+- `crates/daemon/src/memory_reviewer/wire.rs`, the header; `:23-26` literals
   (`USE_OUTCOME` at `:26`); `:33-60` `ListRequest`, `ReadRequest`,
   `AcceptRequest`, `UseOutcomeRequest` with `#[serde(deny_unknown_fields)]`.
 - `wire.rs:131-139` `authority_project`: `Module -> Ok(project)`, `NotModule
   -> Err("disabled")`, `Err(_) -> Err("store_unavailable")`.
-- `wire.rs:203-220` `bind_review`: `self.kernel_request::<T>(channel,
-  request, operation)?` then `self.store()` or `terminal("disabled")`.
+- `crates/daemon/src/memory_reviewer/wire.rs#bind_review`, for list and read:
+  `kernel_request_behind_switch`, which answers `disabled` on a route whose memory
+  is off ahead of the body, then `with_ledger`: `self.store()` or
+  `terminal("disabled")`. `review.accept` calls `kernel_request`, then
+  `with_ledger`.
 - `wire.rs:222-258` `handle_review_list`: after binding, `after` validated as
   lower-hex sha256 (`:77-90`), `limit` default `MAX_RECEIPT_PAGE`; the store
   read in `blocking`; `Err(_) => terminal("store_unavailable")` (`:255`).

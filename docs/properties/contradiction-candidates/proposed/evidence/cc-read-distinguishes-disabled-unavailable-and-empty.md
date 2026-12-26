@@ -10,14 +10,14 @@ differ from an empty page.
 
 ## Evidence trail
 
-- `crates/daemon/src/contradiction_candidates/read.rs:225` answers
-  `disabled` for a false frozen flag before the store is reached; `:229`
+- `crates/daemon/src/contradiction_candidates/read.rs:227` answers
+  `disabled` for a false frozen flag, or a route whose memory is off (#1810), before the store is reached; `:231`
   answers `store_unavailable` for a daemon with no Memory Store.
-- `crates/daemon/src/contradiction_candidates/read.rs:247` answers
+- `crates/daemon/src/contradiction_candidates/read.rs:249` answers
   `disabled` for a root whose memories authority is not MODULE through
   `module_authority` (`:182-190`), which answers `store_unavailable` for a
-  failed lookup (`:188`; the same helper judges the not-live path at `:264`),
-  and a failed page read answers it too (`:283-286`).
+  failed lookup (`:188`; the same helper judges the not-live path at `:266`),
+  and a failed page read answers it too (`:285-288`).
 - Kernel states come from `kernel_request` and `state_only` and carry no
   `items` key.
 - The authority lookup and the page read wait for the store connection

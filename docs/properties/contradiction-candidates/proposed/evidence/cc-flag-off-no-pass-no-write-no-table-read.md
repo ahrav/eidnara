@@ -21,7 +21,7 @@ creates the table whatever the flag.
   the sweep (`:493-496`).
 - The pass is offered only when the route's frozen value consents; the
   capture job's offer carries it.
-- `crates/daemon/src/contradiction_candidates/read.rs:225` the read answers
+- `crates/daemon/src/contradiction_candidates/read.rs:227` the read answers
   `disabled` before reaching the store.
 
 ## Failure scenario

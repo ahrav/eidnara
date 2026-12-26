@@ -240,7 +240,7 @@ Open questions:
 Type: safety
 Reachability: default-production - `domain_decisions_in_serving_order`
 (`canonical_memory.rs:777`) and `read_visible_within` with `RowSelection::DomainDecisions("memory")`
-(`crates/daemon/src/memory_capture.rs:4775-4782`) reach the domain read, both on default paths.
+(`crates/daemon/src/memory_capture.rs#select_existing_memories`) reach the domain read, both on default paths.
 Status: active
 Exercised: yes - `crates/kernel/tests/kernel_canonical_read.rs:228`, `:502`
 compare the domain selection to the filtered full read and show another
@@ -325,7 +325,7 @@ its reads (`ranked_rows`), under a cap of the ids it names and the whole byte bu
 through `newest_page` (`read.rs:489`); `read_visible`
 (`read.rs:1172`) and `read_visible_within` (`read.rs:1224`) put the capture
 read of the `memory` domain and the classifier's named-id read
-(`crates/daemon/src/lib.rs:15890`) on `read_visible_page`.
+(`crates/daemon/src/lib.rs#render_pool`) on `read_visible_page`.
 Status: active
 Exercised: yes - on the `newest_page` path,
 `crates/daemon/tests/kernel_routes.rs:2210`, `:8238`, and `:8430` construct
@@ -334,7 +334,7 @@ over-cap row counts, and `:2364` and `:8187` over-budget payloads. On the
 constructs over-cap inputs for `NewestRows` alone,
 `crates/daemon/src/kernel_routes/read.rs:2786` puts one row more than
 `MAX_READ_ROWS` through `read_visible`, and
-`crates/daemon/src/lib.rs:42049` puts over-budget payloads through
+`crates/daemon/src/lib.rs#memory_classifier_run_task_refuses_a_pool_over_the_kernel_read_budget_as_too_large` puts over-budget payloads through
 `read_visible`.
 Guarantee: after the Kernel read, the optional `before` cursor of
 `kernel.read`, and the daemon `ScopeFilter` (`read.rs:506`, `:1257`),
@@ -898,9 +898,13 @@ envelope keys `method`, `kind`, `session_id`, `project_root` are removed and
 the remaining body is parsed with `deny_unknown_fields`, so any other field
 is `invalid_params`; an uninstalled Memory Store or a root whose authority is
 not MODULE answers `{"kind":"terminal","terminal":"disabled"}`; a store that
-cannot be read answers `store_unavailable`.
+cannot be read answers `store_unavailable`. On a route whose memory is off
+`review.list` and `review.read` answer `disabled` once the `project_root` has
+passed, ahead of the body and of the Kernel's state (#1810;
+`crates/daemon/src/memory_off_tests.rs#a_route_whose_memory_is_off_hands_out_and_stores_nothing`).
 Check: `always` - `project mismatch ⇒ outcome == project_mismatch && body not
-parsed`; `body has a field outside the struct ⇒ invalid_params`; `authority
+parsed`; `memory on or accept or kernel.read, and body has a field outside the
+struct ⇒ invalid_params`; `authority
 == NotModule ⇒ terminal disabled`; `authority read Err ⇒ terminal
 store_unavailable` (no seam at HEAD (F18); untestable until one exists).
 `always` because every request must be judged this way.
@@ -909,7 +913,8 @@ Required faults and enabling state: a route bound to another root; a body
 with an unknown field; a root without MODULE authority; an injected store
 read failure.
 Confidence: high - [evidence](evidence/p5dep-review-reads-parse-strict-bodies-after-the-envelope.md).
-Read `wire.rs:33-62`, `:133-141`, `:204-222`, `:224-237`; `kernel_routes/mod.rs:496-560`.
+Read `wire.rs:33-62`, `:133-141`, `:204-222`, `:224-237`;
+`crates/daemon/src/kernel_routes/mod.rs#kernel_route_scope` and its `kernel_request`.
 Existing check: the wire tests above; the literal-set test at
 `wire.rs:464-507`. Status unaudited.
 Re-exercised by #1168: `review.candidates` joins the family through
@@ -924,7 +929,7 @@ Impact: P5 U4's owner read "in the same family" inherits this contract; a
 P5 route that parsed its body before the project check, or accepted unknown
 fields, would break the family's stated order. `review.use_outcome` (#1157)
 joined the family after `3a3b916b7`: it reads the Kernel alone and has no
-`disabled` terminal (`host-wire-protocol.md:946`); this record does not
+`disabled` terminal (Section 7 of `docs/host-wire-protocol.md`); this record does not
 cover it.
 Open questions:
 - D6: `kind` is stripped as an envelope key (`crates/daemon/src/kernel_routes/mod.rs:586`, `:593-595`) but the doc at
@@ -938,7 +943,7 @@ Reachability: default-production - any route opened with harness `cli`.
 Status: active
 Exercised: yes - `memory_reviewer_wire.rs:260`
 `an_observational_route_reads_the_same_outcomes_as_an_ordinary_route`;
-`crates/daemon/src/lib.rs:39853` `an_observational_binding_reads_its_project_and_takes_no_part_in_background_work`.
+`crates/daemon/src/lib.rs#an_observational_binding_reads_its_project_and_takes_no_part_in_background_work`.
 Guarantee: a binding whose harness is `OBSERVATIONAL_HARNESS` (`"cli"`)
 authorizes and resolves its project like any route and can call the routed
 read family with the same answers, and is excluded from
@@ -946,7 +951,8 @@ read family with the same answers, and is excluded from
 worker, scheduler, or search maintenance roster and never displaces a
 participating binding for the same root.
 Check: `always` - `review.list`/`review.read` answers on a `cli` route equal
-the answers on an ordinary route for the same project and receipt; and
+the answers on an ordinary route for the same project, receipt and memory
+switch; and
 `participating()` never contains a binding with `is_observational()`.
 `always` because both halves must hold for every observational route.
 Fault/timing angle: an observer binding newest on a root with an older
@@ -954,7 +960,8 @@ participating binding; the observer closing first.
 Required faults and enabling state: two routes on one root, one `cli`; a
 recorded receipt to read.
 Confidence: high - [evidence](evidence/p5dep-observational-routes-read-and-take-no-background-part.md).
-Read `crates/daemon/src/lib.rs:284-287`, `:297-298`, `:410-417`, `:444-450`.
+Read `crates/daemon/src/lib.rs#is_observational`, `crates/daemon/src/lib.rs#OBSERVATIONAL_HARNESS`,
+`crates/daemon/src/lib.rs#participating`.
 Existing check: the two tests above. Status unaudited.
 Re-exercised by #1168: a route bound with `OBSERVATIONAL_HARNESS` reads a
 `review.candidates` page (`crates/daemon/src/candidate_pass_tests.rs:2171`).

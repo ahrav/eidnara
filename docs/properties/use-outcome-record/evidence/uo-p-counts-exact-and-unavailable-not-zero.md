@@ -10,19 +10,23 @@ Record kind: new obligation activated by #1157.
 
 References were first verified at the #1157 branch tip (the commit that adds
 this file; its parent is `d85de937b`) and are re-verified at the #1162 branch
-tip.
+tip. The passages on a route whose memory is off are of #1810.
 
 - Count read: `crates/kernel/src/use_outcome.rs:222-232` counts the object's
   decision rows in one statement and compares each serve with the newest
   qualifying dispute, the rule the by-decision read applies per serve.
-- Route: `crates/daemon/src/memory_reviewer/wire.rs:314` binds through
-  `kernel_request`, so no Memory Store or MODULE authority is consulted.
+- Route: `crates/daemon/src/memory_reviewer/wire.rs#handle_review_use_outcome`
+  binds through `kernel_memory_request`, so no Memory Store or MODULE authority is
+  consulted, and a route whose memory is off answers 0 for both counts with no
+  read.
 - Client: `packages/cli/src/commands/review.ts:471` requests exact integers.
 
-- Guarantee under test: Served and disputed-after-serve counts per decision are
+- Guarantee under test: On a route whose memory is on, served and
+  disputed-after-serve counts per decision are
   exact unsigned integers at one Kernel snapshot; a Kernel that is not Ready
   answers its `unavailable` kernel state with no integer on the wire, which the
-  CLI renders as `unavailable`.
+  CLI renders as `unavailable`. On a route whose memory is off the counts are 0,
+  whatever the Kernel's state.
 - Existing check:
   `review_use_outcome_counts_serves_and_later_disputes_of_one_decision`
   (`crates/daemon/tests/memory_reviewer_wire.rs:686`);
@@ -41,11 +45,14 @@ tip.
   `a_held_reader_pool_bounds_the_count_read`
   (`crates/kernel/tests/kernel_use_outcome.rs:1801`) and
   `review_use_outcome_reads_the_kernel_under_a_bounded_budget`
-  (`crates/daemon/tests/memory_reviewer_wire.rs:787`). Status: unaudited.
+  (`crates/daemon/tests/memory_reviewer_wire.rs:787`); the route whose memory is
+  off:
+  `crates/daemon/src/memory_off_tests.rs#a_route_whose_memory_is_off_hands_out_and_stores_nothing`.
+  Status: unaudited.
 
 ## Failure scenario
 
-A zero emitted for an unready Kernel.
+A zero emitted for an unready Kernel on a route whose memory is on.
 
 ## Timing windows and dependencies
 
