@@ -39,10 +39,15 @@ const PI: RouteHandle = RouteHandle {
 /// Whether this process is the parent of the test `name`: it then runs the test in a child whose user tier names
 /// the summarizer chain, prints what the child printed, and fails where the child fails.
 fn ran_in_a_child(name: &str) -> bool {
+    ran_in_a_child_under(name, USER_TIER)
+}
+
+/// [`ran_in_a_child`] with `tier` as the user's configuration file.
+fn ran_in_a_child_under(name: &str, tier: &str) -> bool {
     if std::env::var_os(CHILD).is_some() {
         return false;
     }
-    let output = support::user_tier_child::run_with_user_tier(name, CHILD, USER_TIER);
+    let output = support::user_tier_child::run_with_user_tier(name, CHILD, tier);
     print!("{}", String::from_utf8_lossy(&output.stdout));
     true
 }
@@ -254,6 +259,8 @@ struct Cost {
     completed_by: [Option<u32>; 3],
     /// How many stored memories hold each of [`TYPED`].
     stored: [usize; 3],
+    /// The first sixteen requests, each by its number, its model and the messages it showed.
+    first_requests: String,
     table: String,
 }
 
@@ -268,6 +275,9 @@ struct Run {
     drains: u32,
     /// How long the drains go on by the daemon's clock, at least.
     until_ms: i64,
+    /// A model of the chain that this harness cannot reach: each request that names it ends as
+    /// `provider_unavailable`, the plugins' word for a model with no credential.
+    unreachable: Option<&'static str>,
 }
 
 /// Types [`TYPED`] in one session and drains the queue against a provider that answers each request by `end`, which
@@ -283,6 +293,7 @@ async fn drained_against(
     let started = now();
     let (mut calls, mut shown_each, mut drained, mut offered) = (0, [0; 3], 0, started);
     let mut completed_by = [None; 3];
+    let mut first_requests = String::new();
     while drained < run.drains || now() - started < run.until_ms {
         for (place, (id, text)) in TYPED.iter().enumerate() {
             if run.typed_at[place] == drained {
@@ -294,10 +305,21 @@ async fn drained_against(
         if work["state"] == "work" {
             calls += 1;
             let shown = shown(&work);
+            if calls <= 16 {
+                let held: Vec<&str> = (TYPED.iter())
+                    .filter(|(_, text)| shown.iter().any(|(_, held)| held == text))
+                    .map(|(id, _)| *id)
+                    .collect();
+                first_requests.push_str(&format!("    {calls}: {} {held:?}\n", work["model"]));
+            }
             for (place, (_, text)) in TYPED.iter().enumerate() {
                 shown_each[place] += u32::from(shown.iter().any(|(_, held)| held == text));
             }
-            match end(calls, &shown) {
+            let unreachable = run.unreachable.filter(|model| work["model"] == *model);
+            match unreachable
+                .map(|_| "provider_unavailable")
+                .or_else(|| end(calls, &shown))
+            {
                 Some(word) => report(&daemon, &work, word).await,
                 None => answer(&daemon, &work, whole_answer(&work)).await,
             };
@@ -331,6 +353,7 @@ async fn drained_against(
         shown: shown_each,
         completed_by,
         stored,
+        first_requests,
         table,
     }
 }
@@ -347,8 +370,8 @@ fn refuses_the_second(_: u32, shown: &[(String, String)]) -> Option<&'static str
 fn print_cost(title: &str, cost: &Cost) {
     println!(
         "{title}\n  model calls: {}; calls that showed each text: {:?}; the call that completed each text: {:?}; \
-         stored memories of each text: {:?}\n{}",
-        cost.calls, cost.shown, cost.completed_by, cost.stored, cost.table
+         stored memories of each text: {:?}\n  the first requests:\n{}  the queue:\n{}",
+        cost.calls, cost.shown, cost.completed_by, cost.stored, cost.first_requests, cost.table
     );
 }
 
@@ -524,6 +547,42 @@ async fn a_text_that_waited_through_four_days_of_outage_is_stored_when_the_provi
         cost.stored[0], 1,
         "the text that waited is stored once the provider answers; it was shown {} times in {} calls:\n{}",
         cost.shown[0], cost.calls, cost.table
+    );
+}
+
+const SECOND_MODEL: &str = "test/second";
+/// A user's file that names a second model for the summarizer chain.
+const TWO_MODELS: &str =
+    r#"{"history_summarizer": {"model": "test/model", "fallback_models": ["test/second"]}}"#;
+
+/// The three texts of pair 1 under a chain of two models, the second of which this harness cannot reach: it has
+/// no credential for it, which the plugins report as `provider_unavailable`. The first model refuses the second
+/// text by a status and answers every other request whole. The first and the third text are ones the first model
+/// takes.
+#[tokio::test]
+async fn a_model_of_the_chain_that_cannot_be_reached_holds_back_no_text_the_first_model_takes() {
+    if ran_in_a_child_under(
+        "a_model_of_the_chain_that_cannot_be_reached_holds_back_no_text_the_first_model_takes",
+        TWO_MODELS,
+    ) {
+        return;
+    }
+    let run = Run {
+        drains: 48,
+        unreachable: Some(SECOND_MODEL),
+        ..Run::default()
+    };
+    let cost = drained_against(refuses_the_second, run).await;
+    print_cost(
+        "a chain of two models, the second out of reach, 48 drains:",
+        &cost,
+    );
+    assert_eq!(
+        [cost.stored[0], cost.stored[2]],
+        [1, 1],
+        "the first and the third text are stored behind {} calls:\n{}",
+        cost.calls,
+        cost.table
     );
 }
 
