@@ -73,7 +73,7 @@ export const QUALIFIED_OPENCODE_VERSION: string = productionInputs.harnesses.ope
 
 /** Doctor's failure and setup's warning for an OpenCode `version` other than the pinned release. */
 export function unpinnedOpenCodeMessage(version: string): string {
-    return `OpenCode ${version} is not OpenCode ${QUALIFIED_OPENCODE_VERSION}, the release the daemon's harness closure pins; the daemon runs OpenCode model calls only with that release's binary. Install opencode-ai@${QUALIFIED_OPENCODE_VERSION} with npm, then run \`eidnara daemon stop\` if a daemon is running so the plugin starts one with it.`;
+    return `OpenCode ${version} is not OpenCode ${QUALIFIED_OPENCODE_VERSION}, the release the daemon's harness closure pins; the daemon runs OpenCode model calls only with that release's binary. Install opencode-ai@${QUALIFIED_OPENCODE_VERSION} with npm, and open OpenCode again.`;
 }
 
 function resolveWriterModes(

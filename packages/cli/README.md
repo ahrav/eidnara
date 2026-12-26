@@ -225,17 +225,25 @@ damaged package, and `status` with the daemon's state.
 The gateway of the [portable contract](../../docs/portable-contract.md),
 `eidnara-host gateway`, connects to a daemon that runs and never starts one. On
 a machine where a harness runs the product, let the harness make the first
-start. A running daemon keeps the harness closures it started with, and a
-daemon started by hand, as `eidnara daemon start` starts one, holds none. A
-`start` from a later session of a harness the daemon does not hold, with the
-same API keys and AWS profile, answers `already_running` and copies nothing;
-the session runs with the product on, and that harness's daemon-side model
-calls stay off until the daemon is stopped and a session of that harness
-starts it. A `start` with other API keys or another AWS profile answers
-`harness_unavailable`, and that session runs with the product off until the
-daemon is stopped. A `start` from a Pi session behind an upgrade of Pi answers
-`already_running` too, and the daemon goes on with the release that it started
-with, also through `restart`, until it is stopped and a Pi session starts it.
+start. A daemon started by hand, as `eidnara daemon start` starts one, holds no
+harness and makes no model calls. After admission, a `start` from a session of a
+harness the running daemon does not hold copies and verifies its runner, or takes
+a copy from before, and answers `already_running`. The daemon takes the added
+runner in at its next model call for that harness. If the runner cannot be copied,
+the join still succeeds, and the harness runs Eidnara without those calls.
+
+A managed plugin names its Eidnara payload. A different payload from the running
+daemon's is refused with `native_payload_invalid` before any runner can be added.
+That session runs with Eidnara off. Install the same Eidnara release for both
+harnesses, run `eidnara daemon stop`, and open the harness again. For an otherwise
+admissible native `start` that names no payload digest, a different production
+inputs lock prevents a runner from being added but does not refuse the join.
+
+A `start` with other API keys or another AWS profile answers `harness_unavailable`,
+and that session runs with the product off until the daemon is stopped. A `start`
+from a Pi session behind an upgrade of Pi alone, with the same Eidnara payload, answers
+`already_running` too, and the daemon goes on with the release that it holds,
+also through `restart`, until it is stopped and a Pi session starts it.
 The root README's section
 [The contract release's pinned build](../../README.md#the-contract-releases-pinned-build)
 says how a gateway is started and what its log tells a host to do.

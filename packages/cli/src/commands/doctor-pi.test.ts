@@ -1800,7 +1800,7 @@ describe("Pi doctor", () => {
             });
         };
         const need = productionInputs.harness_runtimes.node;
-        const lost = "A daemon that this Pi starts folds no history of Pi sessions.";
+        const lost = "Without a copy from before the daemon folds no history of Pi sessions.";
 
         const same = await run(need);
         expect(same.output).toContain(
@@ -1812,9 +1812,7 @@ describe("Pi doctor", () => {
         const warning =
             `WARN Pi runs on Node.js 22.19.0, and the daemon's own Pi calls need Node.js ${need} from nodejs.org. ${lost} ` +
             `Let Pi's launcher run Node.js ${need} (where it finds node on PATH, put that one first)`;
-        expect(other.output).toContain(
-            `${warning}, close every harness, run \`eidnara daemon stop\`, and start Pi first.\n`,
-        );
+        expect(other.output).toContain(`${warning}, and open Pi again.\n`);
         expect(other.code).toBe(same.code);
 
         writeFileSync(

@@ -26,6 +26,7 @@ export const DAEMON_STATES = [
 export const CHECK_IDS = [
     "artifact.bootstrap",
     "artifact.current_generation",
+    "artifact.harness_copy",
     "artifact.input_qualification",
     "artifact.native_payload",
     "compatibility.control",

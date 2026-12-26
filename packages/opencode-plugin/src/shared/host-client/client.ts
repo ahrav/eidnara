@@ -41,6 +41,7 @@ import {
     SocketTimeoutError,
 } from "./errors";
 import { bytesFrameBody, type DirectFrameBody, ReceiveLease, utf8FrameBody } from "./frame-channel";
+import { readRouteAnswer } from "./route-answer";
 import {
     belongsToConnection,
     createRouteHandle,
@@ -1253,7 +1254,7 @@ export class HostClient {
             if (typeof channel !== "number" || typeof epoch !== "number") {
                 throw new RangeError("route.open response carried no numeric route handle");
             }
-            handle = createRouteHandle(channel, epoch, active.token);
+            handle = createRouteHandle(channel, epoch, active.token, readRouteAnswer(parsed));
         } catch (error) {
             // The host may have bound a route the client cannot name, so it cannot send route Goodbye for it. Retiring
             // the generation obliges the host to settle every route on it instead of stranding the binding.

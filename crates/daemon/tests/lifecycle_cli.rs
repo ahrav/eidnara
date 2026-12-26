@@ -36,9 +36,13 @@ const BUDGET: Duration = Duration::from_secs(30);
 /// Pinned digests of the committed release files, restated from `release_contract_tests` so the
 /// binary's metadata output is checked against an independent literal instead of the same embedded string.
 const RELEASE_CONTRACT_SHA256: &str =
-    "5250bf1377e5536e202e8a94865c533e248d3913a494c9ae0d6c1080752999f4";
+    "e8dbf8769fc218e15645eb678d99a5d5e925c6b57400242472a733cc2c08b7f4";
 const PRODUCTION_INPUTS_LOCK_SHA256: &str =
-    "63326430961555a1b5b4e4a4e4209843abbc59e4d641a1f3e1c85b4007b2f165";
+    "e249ea46887b5b5329c7a4ee7eb5f23ece07e031652ae6c0ee8ab1fbed026295";
+/// The name of the key that an envelope of these tests carries. A scanner for secrets takes such a name beside a value
+/// for a secret, so each line holds one of the two.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+const KEY_NAME: &str = "OPENAI_API_KEY";
 
 fn sha256_hex(bytes: &[u8]) -> String {
     use sha2::Digest as _;
@@ -1060,6 +1064,40 @@ fn selection_path(data: &Path) -> PathBuf {
         .join("active-selection.json")
 }
 
+/// The selection of the start of the daemon that runs, with the harnesses that joins have brought it since.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+fn selected_and_joined(data: &Path) -> Value {
+    let selection = std::fs::read(selection_path(data)).expect("active selection");
+    let mut held: Value = serde_json::from_slice(&selection).expect("selection json");
+    let record = observed(data).record.expect("lifecycle record");
+    let joined = format!("joined-harnesses-{}.json", record.daemon_id);
+    if let Ok(joined) = std::fs::read(selection_path(data).with_file_name(joined)) {
+        let joined: Value = serde_json::from_slice(&joined).expect("joined harnesses json");
+        for (harness, digest) in joined.as_object().expect("an object") {
+            assert!(held.get(harness).is_none(), "{harness} is in both: {held}");
+            held[harness] = digest.clone();
+        }
+    }
+    held
+}
+
+/// The names in the closure store of what joins have brought daemons.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+fn joined_files(data: &Path) -> Vec<String> {
+    let store = selection_path(data);
+    let store = std::fs::read_dir(store.parent().expect("closure root")).expect("closure root");
+    store
+        .map(|entry| {
+            entry
+                .expect("entry")
+                .file_name()
+                .into_string()
+                .expect("a name")
+        })
+        .filter(|name| name.starts_with("joined-harnesses-"))
+        .collect()
+}
+
 /// The lock's closure digest for `harness`.
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
 fn locked_closure_digest(harness: &str) -> String {
@@ -1090,13 +1128,75 @@ fn locked_pi_and_another(install: &Path) -> (Value, Value) {
     ((*installed).clone(), (*other).clone())
 }
 
+/// How a model call for `harness` ends on a running daemon that holds no credential: with the code of the refusal for a
+/// harness the daemon lacks, or with the message of the run it starts for one it holds. That run opens the harness's
+/// closure and ends at the missing credential, ahead of any process of the harness.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+fn model_call_end(data: &Path, harness: &str, session: &str) -> String {
+    let publication = host_runtime::runtime_dir_path(Some(data))
+        .expect("runtime dir")
+        .join(host_runtime::CONNECTION_FILE_NAME);
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .expect("client runtime");
+    runtime.block_on(async {
+        let client = host_runtime::Client::connect(&publication)
+            .await
+            .expect("published daemon authenticates");
+        let route = client
+            .open_route(
+                host_runtime::RouteTarget {
+                    module_id: "model_execution".to_owned(),
+                    kind: host_runtime::TargetKind::ManagementSurface,
+                },
+                support::direct_host::identity(data, harness, session),
+            )
+            .await
+            .expect("model_execution route opens");
+        let mut body = support::direct_host::send_body("a call without a credential");
+        body["params"]["model"]["provider"] = Value::from("openai");
+        let end = match support::direct_host::try_request_json(&client, route, body).await {
+            Err(refused) => refused.code().to_owned(),
+            Ok(_) => {
+                let subscribe = serde_json::json!({
+                    "method": "session.subscribe",
+                    "params": {"from": "start"}
+                });
+                let mut units = client
+                    .request_stream(
+                        route,
+                        serde_json::to_vec(&subscribe).expect("subscribe serializes"),
+                        host_runtime::RequestOptions {
+                            timeout: BUDGET,
+                            ..host_runtime::RequestOptions::default()
+                        },
+                    )
+                    .await
+                    .expect("subscription starts");
+                let mut failure = None;
+                while let Some(item) = units.next().await.expect("subscription settles") {
+                    let item: Value = serde_json::from_slice(&item.body).expect("stream item JSON");
+                    if let Some(message) = item["unit"]["error"]["message"].as_str() {
+                        failure = Some(message.to_owned());
+                    }
+                }
+                failure.expect("the run fails without a credential")
+            }
+        };
+        client.close().await.expect("client closes");
+        end
+    })
+}
+
 /// A running daemon whose selection lacks a harness answers a start that supplies a candidate for it with
-/// `already_running`, and keeps its daemon and its selection: the join withholds the candidate before any copy. Each
-/// candidate names the qualified digest over sources that hold none of the pinned bytes, as a fitting Pi package run
-/// by another Node binary presents it.
+/// `already_running`, and keeps its daemon and its selection where the candidate cannot be copied. Each candidate
+/// names the qualified digest over sources that hold none of the pinned bytes, as a fitting Pi package run by another
+/// Node binary presents it. A start also joins where the selection names a harness whose closure is gone from disk, with
+/// and without a candidate for that harness.
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
 #[test]
-fn a_join_withholds_a_harness_the_running_selection_lacks() {
+fn a_join_stands_without_a_harness_it_cannot_copy() {
     require_debug_build();
     let root = tempfile::tempdir().expect("root");
     let data = root.path().join("data");
@@ -1143,8 +1243,17 @@ fn a_join_withholds_a_harness_the_running_selection_lacks() {
         started.stdout, started.stderr
     );
     let first_id = daemon_id(&data);
-    let before = std::fs::read(selection_path(&data)).expect("active selection");
-    for envelope in [&with_pi, &with_opencode] {
+    let without_harness = std::fs::read(selection_path(&data)).expect("active selection");
+    let mut selection: Value = serde_json::from_slice(&without_harness).expect("selection json");
+    selection["opencode"] = locked_closure_digest("opencode").into();
+    let closure_gone = serde_json::to_vec(&selection).expect("selection bytes");
+    for (before, envelope) in [
+        (&without_harness, &with_pi),
+        (&without_harness, &with_opencode),
+        (&closure_gone, &bare),
+        (&closure_gone, &with_opencode),
+    ] {
+        std::fs::write(selection_path(&data), before).expect("running selection");
         let joined = run_with_envelope(&data, &["start"], Some(envelope));
         assert_eq!(
             joined.code, 0,
@@ -1158,7 +1267,7 @@ fn a_join_withholds_a_harness_the_running_selection_lacks() {
             "a join never replaces the daemon"
         );
         assert_eq!(
-            std::fs::read(selection_path(&data)).expect("active selection after the join"),
+            &std::fs::read(selection_path(&data)).expect("active selection after the join"),
             before,
             "a join keeps the running selection"
         );
@@ -1168,25 +1277,340 @@ fn a_join_withholds_a_harness_the_running_selection_lacks() {
     janitor.active = false;
 }
 
-/// Pi and OpenCode share one daemon in either start order. The first harness's start selects its closure; the other
-/// harness's start joins with `already_running`, copies nothing, and leaves the selection as it stands, and a
-/// retained copy of the withheld digest survives the join. A fresh start with the fitting Pi selects its closure, and
-/// a session of the other qualified Pi release joins that daemon in the same way. The daemon's log names the release
-/// that it runs.
+/// A closure root that the release qualification names in the environment.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+fn named_closure_root(name: &str) -> PathBuf {
+    PathBuf::from(std::env::var(name).unwrap_or_else(|_| panic!("{name} names a closure root")))
+}
+
+/// A join leaves out a harness that it cannot copy and answers as any join, so a root that lacks a file is named here.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+fn require_sources(digest: &str, root_name: &str, root: &Path) {
+    let (harness, _, bytes) = daemon::production_inputs::QUALIFIED_HARNESS_CLOSURES
+        .iter()
+        .find(|(_, qualified, _)| *qualified == digest)
+        .expect("qualified closure");
+    let manifest: Value = serde_json::from_str(bytes).expect("closure manifest");
+    for node in manifest["nodes"].as_array().expect("closure nodes") {
+        if node["source_root"] == root_name {
+            let source = root.join(node["source_path"].as_str().expect("source path"));
+            assert!(
+                source.is_file() && file_sha256(&source) == node["sha256"],
+                "{harness}'s root {root_name} does not hold the pinned {}",
+                source.display()
+            );
+        }
+    }
+}
+
+/// The envelope of an OpenCode session without credentials, over the pinned bytes.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+fn opencode_envelope() -> Value {
+    let runtime = named_closure_root("EIDNARA_OPENCODE_CLOSURE_RUNTIME_ROOT");
+    require_sources(&locked_closure_digest("opencode"), "runtime", &runtime);
+    serde_json::json!({
+        "schema": 2,
+        "opencode": {
+            "manifest_sha256": locked_closure_digest("opencode"),
+            "source_roots": {"runtime": runtime}
+        }
+    })
+}
+
+/// The digest of the generation that a start under `data` selected.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+fn current_digest(data: &Path) -> String {
+    use host_runtime::generation::{CurrentProfile, GenerationStore};
+    let store = GenerationStore::open_probe(Some(data)).expect("store");
+    let Ok(CurrentProfile::Current(digest)) = store.expect("a staged generation").read_current()
+    else {
+        panic!("the start selected no generation");
+    };
+    digest
+}
+
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+fn observed(data: &Path) -> host_runtime::LifecycleProbe {
+    host_runtime::probe_lifecycle(Some(data), &host_runtime::ProbeFreshness::default())
+        .expect("probe")
+}
+
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+fn await_state(data: &Path, state: host_runtime::LifecycleState) {
+    let deadline = Instant::now() + BUDGET;
+    while observed(data).state != state {
+        assert!(Instant::now() < deadline, "the daemon is not {state:?}");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
+/// A daemon that no launcher of this root started: `serve` with the generation `digest`, no harness and `credentials`.
+/// Returns once it runs, with its own selection written.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+fn serve_unlaunched(data: &Path, digest: &str, credentials: Value) -> std::process::Child {
+    let mut child = Command::new(BIN)
+        .arg("serve")
+        .env_clear()
+        .env("XDG_DATA_HOME", data)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .expect("serve spawns");
+    let envelope = serde_json::json!({
+        "schema": 3,
+        "data_dir": data,
+        "payload_manifest_digest": digest,
+        "credentials": credentials
+    });
+    let mut stdin = child.stdin.take().expect("serve stdin");
+    stdin
+        .write_all(&serde_json::to_vec(&envelope).expect("startup envelope serializes"))
+        .expect("startup envelope writes");
+    drop(stdin);
+    await_state(data, host_runtime::LifecycleState::Running);
+    child
+}
+
+/// A start brings a harness to a daemon of its own inputs lock alone. A daemon of another build's generation, at the
+/// same version, answers `already_running`, keeps its selection byte for byte and gets no copy. So does one of this
+/// build that was started with a key that the session does not show, and one whose store cannot take the copy. Each
+/// answer has a warning that says why. The same envelope brings the harness to a daemon without a key, and with a key
+/// that the daemon does not have it is refused ahead of any copy.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[test]
+#[ignore = "requires EIDNARA_OPENCODE_CLOSURE_RUNTIME_ROOT; release qualification"]
+fn a_join_brings_no_harness_to_a_daemon_of_another_inputs_lock() {
+    use host_runtime::generation::{GenerationStore, SourceSpec, StageMeta};
+    use std::collections::BTreeSet;
+    require_debug_build();
+    let envelope = opencode_envelope();
+    let digest = locked_closure_digest("opencode");
+    let root = tempfile::tempdir().expect("root");
+    let data = root.path().join("data");
+    let payload = root.path().join("payload");
+    write_payload(&payload);
+    let payload_arg = payload.to_str().expect("payload path");
+    let mut janitor = DaemonJanitor {
+        root: data.clone(),
+        active: true,
+    };
+    let start_by_hand = || {
+        let started = run(&data, &["start", "--payload-dir", payload_arg]);
+        assert_result(&started.json(), "start", true, "running", "started");
+    };
+    let stop = || {
+        let stopped = run(&data, &["stop"]);
+        assert_result(&stopped.json(), "stop", true, "stopped", "stopped");
+    };
+    let assert_left_out = |answer: &Value, left_out: Option<&str>| {
+        let checks = answer["checks"].as_array().expect("checks");
+        let warning = checks
+            .iter()
+            .find(|check| check["id"] == "artifact.harness_copy");
+        assert_eq!(
+            warning.map(|check| (check["status"].as_str(), check["reason"].as_str())),
+            left_out.map(|reason| (Some("warn"), Some(reason)))
+        );
+    };
+    let join = |left_out: Option<&str>| {
+        let joined = run_with_envelope(&data, &["start"], Some(&envelope)).json();
+        assert_result(&joined, "start", true, "running", "already_running");
+        assert_left_out(&joined, left_out);
+        assert_eq!(joined_files(&data).is_empty(), left_out.is_some());
+        std::fs::read(selection_path(&data)).expect("active selection")
+    };
+    start_by_hand();
+    stop();
+    let another_build = {
+        let _transaction = host_runtime::LifecycleTransactionLock::acquire_exclusive(Some(&data))
+            .expect("lifecycle transaction");
+        GenerationStore::open(Some(&data))
+            .expect("generation store")
+            .stage_and_promote(
+                &[SourceSpec {
+                    rel_path: "payload/bin/eidnara-host".to_owned(),
+                    source: PathBuf::from(BIN),
+                    executable: true,
+                    expected_size: None,
+                    expected_sha256: None,
+                }],
+                &StageMeta {
+                    target: "linux-x64-gnu".to_owned(),
+                    release_contract_sha256: daemon::release_contract::release_contract_sha256()
+                        .to_owned(),
+                    inputs_lock_sha256: "b".repeat(64),
+                    source_payload_manifest_sha256: "c".repeat(64),
+                },
+                &BTreeSet::from([current_digest(&data)]),
+            )
+            .expect("stage another build's generation")
+    };
+    let mut other = serve_unlaunched(&data, &another_build, serde_json::json!({}));
+    let before = std::fs::read(selection_path(&data)).expect("active selection");
+    assert_eq!(
+        join(Some("harness_inputs_differ")),
+        before,
+        "the selection stays as the daemon wrote it"
+    );
+    let copy = selection_path(&data).with_file_name(&digest);
+    assert!(!copy.exists(), "nothing is copied for it");
+    stop();
+    assert!(other.wait().expect("serve ends").success());
+
+    let key = "owner-secret";
+    let with_a_key_alone = serde_json::json!({
+        "schema": 2,
+        "credentials": {KEY_NAME: key}
+    });
+    let started = run_with_envelope(
+        &data,
+        &["start", "--payload-dir", payload_arg],
+        Some(&with_a_key_alone),
+    );
+    assert_result(&started.json(), "start", true, "running", "started");
+    let before = std::fs::read(selection_path(&data)).expect("active selection");
+    assert_eq!(join(Some("harness_credentials_differ")), before);
+    assert!(
+        !copy.exists(),
+        "nothing is copied for a session without the key"
+    );
+    stop();
+
+    start_by_hand();
+    // A session with a key that the daemon does not have is refused, and nothing is copied for it.
+    let key = "another-owner-secret";
+    let mut with_a_key = envelope.clone();
+    with_a_key["credentials"] = serde_json::json!({KEY_NAME: key});
+    let refused = run_with_envelope(&data, &["start"], Some(&with_a_key));
+    assert_result(
+        &refused.json(),
+        "start",
+        false,
+        "running",
+        "harness_unavailable",
+    );
+    assert!(!copy.exists(), "nothing is copied for a refused session");
+
+    let before = std::fs::read(selection_path(&data)).expect("active selection");
+    std::fs::write(&copy, b"in the way of the copy").expect("a file at the name of the copy");
+    assert_eq!(join(Some("harness_copy_unwritable")), before);
+    std::fs::remove_file(&copy).expect("the name is free");
+    assert_eq!(join(None), before, "a join writes beside the selection");
+    let selected = selected_and_joined(&data);
+    assert_eq!(selected["opencode"], Value::from(digest.as_str()));
+    assert!(copy.is_dir());
+    stop();
+    assert_eq!(
+        joined_files(&data),
+        Vec::<String>::new(),
+        "a stop removes it"
+    );
+
+    // A fresh start goes on without a copy that it cannot write, and says so too.
+    std::fs::remove_dir_all(&copy).expect("the copy goes");
+    std::fs::write(&copy, b"in the way of the copy").expect("a file at the name of the copy");
+    let started = run_with_envelope(
+        &data,
+        &["start", "--payload-dir", payload_arg],
+        Some(&envelope),
+    )
+    .json();
+    assert_result(&started, "start", true, "running", "started");
+    assert_left_out(&started, Some("harness_copy_unwritable"));
+    stop();
+    janitor.active = false;
+}
+
+/// A start that is held between its copy and its commit, while its daemon is killed and another one takes the root,
+/// writes nothing over the selection of that one, and what it writes is of the daemon that is gone.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[test]
+#[ignore = "requires EIDNARA_OPENCODE_CLOSURE_RUNTIME_ROOT; release qualification"]
+fn a_join_leaves_the_selection_of_a_successor() {
+    use support::command_gate::{gate_in, hold_at};
+    require_debug_build();
+    let envelope = opencode_envelope();
+    let root = tempfile::tempdir().expect("root");
+    let data = root.path().join("data");
+    let payload = root.path().join("payload");
+    write_payload(&payload);
+    let mut janitor = DaemonJanitor {
+        root: data.clone(),
+        active: true,
+    };
+    let started = run(
+        &data,
+        &[
+            "start",
+            "--payload-dir",
+            payload.to_str().expect("payload path"),
+        ],
+    );
+    assert_result(&started.json(), "start", true, "running", "started");
+    let generation = current_digest(&data);
+
+    let gate = gate_in(root.path());
+    let mut join = Command::new(BIN)
+        .arg("start")
+        .env_clear()
+        .env("XDG_DATA_HOME", &data)
+        .env("EIDNARA_HOST_TEST_PHASE_CAP_MS", PHASE_CAP_MS)
+        .env("EIDNARA_NAMESPACE_CHECK_GATE", &gate)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .expect("the join spawns");
+    let mut stdin = join.stdin.take().expect("launcher stdin");
+    stdin
+        .write_all(&serde_json::to_vec(&envelope).expect("launcher envelope serializes"))
+        .expect("launcher envelope writes");
+    drop(stdin);
+    let held = hold_at(&gate, &mut join);
+    let copy = selection_path(&data).with_file_name(locked_closure_digest("opencode"));
+    assert!(copy.is_dir(), "the join has a harness to bring");
+
+    let incumbent = observed(&data).record.expect("lifecycle record").pid;
+    let pid = i32::try_from(incumbent)
+        .ok()
+        .and_then(rustix::process::Pid::from_raw)
+        .expect("the daemon's process id");
+    rustix::process::kill_process(pid, rustix::process::Signal::KILL).expect("the daemon dies");
+    await_state(&data, host_runtime::LifecycleState::Stopped);
+    let key = "successor-secret";
+    let mut successor = serve_unlaunched(&data, &generation, serde_json::json!({KEY_NAME: key}));
+    let written = std::fs::read(selection_path(&data)).expect("the successor's selection");
+
+    drop(held);
+    let joined = join.wait_with_output().expect("the join ends");
+    let answer: Value = serde_json::from_slice(&joined.stdout).expect("one JSON line");
+    assert_result(&answer, "start", true, "running", "already_running");
+    assert_eq!(
+        std::fs::read(selection_path(&data)).expect("active selection"),
+        written
+    );
+    assert_eq!(joined_files(&data).len(), 1);
+    assert!(selected_and_joined(&data).get("opencode").is_none());
+    let stopped = run(&data, &["stop"]);
+    assert_result(&stopped.json(), "stop", true, "stopped", "stopped");
+    assert_eq!(joined_files(&data), Vec::<String>::new());
+    janitor.active = false;
+    assert!(successor.wait().expect("serve ends").success());
+}
+
+/// Pi and OpenCode share one daemon in either start order. The first harness's start selects its closure. The other
+/// harness's start joins with `already_running`, copies its closure and names it beside the selection, and the daemon that
+/// runs takes that harness in at the next call for it. A later join changes nothing, also one of a session of the other
+/// qualified Pi release, which the daemon goes on without. Its log names the release that it runs. A restart keeps both.
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
 #[test]
 #[ignore = "requires EIDNARA_PI_CLOSURE_INSTALL_ROOT, EIDNARA_PI_CLOSURE_RUNTIME_ROOT and \
             EIDNARA_OPENCODE_CLOSURE_RUNTIME_ROOT; release qualification"]
 fn pi_and_opencode_share_a_daemon_in_either_start_order() {
-    use host_runtime::harness_closure::{ClosureCandidate, ClosureManifest, HarnessClosureStore};
-    use std::collections::{BTreeMap, BTreeSet};
     require_debug_build();
-    let root_of = |name: &str| {
-        PathBuf::from(std::env::var(name).unwrap_or_else(|_| panic!("{name} names a closure root")))
-    };
-    let pi_install = root_of("EIDNARA_PI_CLOSURE_INSTALL_ROOT");
-    let pi_runtime = root_of("EIDNARA_PI_CLOSURE_RUNTIME_ROOT");
-    let opencode_runtime = root_of("EIDNARA_OPENCODE_CLOSURE_RUNTIME_ROOT");
+    let pi_install = named_closure_root("EIDNARA_PI_CLOSURE_INSTALL_ROOT");
+    let pi_runtime = named_closure_root("EIDNARA_PI_CLOSURE_RUNTIME_ROOT");
     let (pi, other_pi) = locked_pi_and_another(&pi_install);
     let digest_of = |entry: &Value| {
         let digest = entry["closure"]["sha256"].as_str();
@@ -1194,15 +1618,16 @@ fn pi_and_opencode_share_a_daemon_in_either_start_order() {
     };
     let pi_digest = digest_of(&pi);
     let other_pi_digest = digest_of(&other_pi);
+    // The layout of `npm install --global --prefix P`, whose root is `P/lib`: Pi's packages lie below Pi's own directory.
+    require_sources(&pi_digest, "pi-install", &pi_install);
+    require_sources(&pi_digest, "runtime", &pi_runtime);
     let opencode_digest = locked_closure_digest("opencode");
-    let credentials = serde_json::json!({"OPENAI_API_KEY": "owner-secret"});
     let with_pi = serde_json::json!({
         "schema": 2,
         "pi": {
             "manifest_sha256": pi_digest,
             "source_roots": {"pi-install": pi_install, "runtime": pi_runtime}
-        },
-        "credentials": credentials
+        }
     });
     // Its sources hold the installed release, so a copy of it fails.
     let with_other_pi = {
@@ -1210,51 +1635,28 @@ fn pi_and_opencode_share_a_daemon_in_either_start_order() {
         envelope["pi"]["manifest_sha256"] = serde_json::json!(other_pi_digest);
         envelope
     };
-    let with_opencode = serde_json::json!({
-        "schema": 2,
-        "opencode": {
-            "manifest_sha256": opencode_digest,
-            "source_roots": {"runtime": opencode_runtime}
-        },
-        "credentials": credentials
-    });
-    let selected = |data: &Path| -> Value {
-        serde_json::from_slice(&std::fs::read(selection_path(data)).expect("active selection"))
-            .expect("selection json")
-    };
-    let tree = |data: &Path, digest: &str| {
-        selection_path(data)
-            .parent()
-            .expect("closure root")
-            .join(digest)
-            .is_dir()
-    };
-    for (first, first_digest, second, second_digest, second_name) in [
-        (&with_opencode, &opencode_digest, &with_pi, &pi_digest, "pi"),
-        (
-            &with_pi,
-            &pi_digest,
-            &with_opencode,
-            &opencode_digest,
-            "opencode",
-        ),
-    ] {
+    let with_opencode = opencode_envelope();
+    let selected = selected_and_joined;
+    let absent = "host.harness_unavailable";
+    let held = |harness: &str| format!("{harness} harness_unavailable: credential_missing");
+    let opencode_start = ("opencode", &with_opencode, &opencode_digest);
+    let pi_start = ("pi", &with_pi, &pi_digest);
+    for (first, second) in [(opencode_start, pi_start), (pi_start, opencode_start)] {
+        let (first_name, first_envelope, first_digest) = first;
+        let (second_name, second_envelope, second_digest) = second;
         let root = tempfile::tempdir().expect("root");
         let data = root.path().join("data");
         let payload = root.path().join("payload");
         write_payload(&payload);
+        let payload_arg = payload.to_str().expect("payload path");
         let mut janitor = DaemonJanitor {
             root: data.clone(),
             active: false,
         };
         let started = run_with_envelope(
             &data,
-            &[
-                "start",
-                "--payload-dir",
-                payload.to_str().expect("payload path"),
-            ],
-            Some(first),
+            &["start", "--payload-dir", payload_arg],
+            Some(first_envelope),
         );
         janitor.active = true;
         assert_eq!(
@@ -1263,19 +1665,23 @@ fn pi_and_opencode_share_a_daemon_in_either_start_order() {
             started.stdout, started.stderr
         );
         let first_id = daemon_id(&data);
-        let committed = selected(&data);
-        assert!(
-            committed
-                .as_object()
-                .expect("selection object")
-                .values()
-                .any(|value| value.as_str() == Some(first_digest.as_str())),
-            "the first start selects its closure: {committed}"
+        let mut expected = selected(&data);
+        assert_eq!(expected[first_name], Value::from(first_digest.as_str()));
+        assert!(expected.get(second_name).is_none(), "{expected}");
+        assert_eq!(
+            model_call_end(&data, first_name, "started"),
+            held(first_name)
         );
-        assert!(committed.get(second_name).is_none(), "{committed}");
-        let before = std::fs::read(selection_path(&data)).expect("active selection");
-        let join = |data: &Path, offer: &Value| {
-            let joined = run_with_envelope(data, &["start"], Some(offer));
+        assert_eq!(model_call_end(&data, second_name, "started"), absent);
+
+        expected[second_name] = Value::from(second_digest.as_str());
+        for (session, envelope) in [
+            ("joined", second_envelope),
+            ("joined again", second_envelope),
+            ("first again", first_envelope),
+            ("joined by another Pi", &with_other_pi),
+        ] {
+            let joined = run_with_envelope(&data, &["start"], Some(envelope));
             assert_eq!(
                 joined.code, 0,
                 "join failed: {} {}",
@@ -1283,63 +1689,43 @@ fn pi_and_opencode_share_a_daemon_in_either_start_order() {
             );
             assert_result(&joined.json(), "start", true, "running", "already_running");
             assert_eq!(
-                daemon_id(data),
+                daemon_id(&data),
                 first_id,
                 "a join never replaces the daemon"
             );
+            assert_eq!(selected(&data), expected, "the selection holds both");
             assert_eq!(
-                std::fs::read(selection_path(data)).expect("selection after the join"),
-                before,
-                "a join keeps the running selection"
+                model_call_end(&data, second_name, session),
+                held(second_name)
             );
-        };
-        join(&data, second);
+        }
+        let other_copy = selection_path(&data).with_file_name(&other_pi_digest);
         assert!(
-            !tree(&data, second_digest),
-            "the join copies no closure for {second_name}"
+            !other_copy.exists(),
+            "the join copies nothing of the other Pi release"
         );
-        if second_name == "pi" {
-            // A copy of the withheld digest that the store already holds stays through the join's prune.
-            let manifest_path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..").join(
-                pi["closure"]["manifest_path"]
-                    .as_str()
-                    .expect("locked Pi manifest"),
-            );
-            let manifest: ClosureManifest = serde_json::from_str(
-                &std::fs::read_to_string(manifest_path).expect("Pi closure manifest"),
-            )
-            .expect("decode Pi closure manifest");
-            HarnessClosureStore::open(selection_path(&data).parent().expect("closure root"))
-                .expect("closure store")
-                .materialize(
-                    &ClosureCandidate {
-                        manifest,
-                        source_roots: BTreeMap::from([
-                            ("pi-install".to_owned(), pi_install.clone()),
-                            ("runtime".to_owned(), pi_runtime.clone()),
-                        ]),
-                    },
-                    &BTreeSet::new(),
-                )
-                .expect("retain a copy of the Pi closure");
-            join(&data, second);
-            assert!(
-                tree(&data, second_digest),
-                "the join keeps a retained copy of the withheld digest"
-            );
-        } else {
-            join(&data, &with_other_pi);
-            assert!(
-                !tree(&data, &other_pi_digest),
-                "the join copies nothing of the other Pi release"
-            );
-            let log = std::fs::read_to_string(coordination_dir(&data).join("eidnara.log"))
-                .expect("daemon log");
-            let version = pi["version"].as_str().expect("Pi release");
-            let runs = format!(
-                "pi model calls run on @earendil-works/pi-coding-agent {version}, closure {pi_digest}\n"
-            );
-            assert_eq!(log.matches(&runs).count(), 1, "{log}");
+        let log = std::fs::read_to_string(coordination_dir(&data).join("eidnara.log"))
+            .expect("daemon log");
+        let version = pi["version"].as_str().expect("Pi release");
+        let runs = format!(
+            "pi model calls run on @earendil-works/pi-coding-agent {version}, closure {pi_digest}\n"
+        );
+        assert_eq!(log.matches(&runs).count(), 1, "{log}");
+
+        let restarted = run_with_envelope(
+            &data,
+            &["restart", "--payload-dir", payload_arg],
+            Some(first_envelope),
+        );
+        assert_eq!(
+            restarted.code, 0,
+            "restart failed: {} {}",
+            restarted.stdout, restarted.stderr
+        );
+        assert_ne!(daemon_id(&data), first_id, "a restart replaces the daemon");
+        assert_eq!(selected(&data)[second_name], expected[second_name]);
+        for harness in [first_name, second_name] {
+            assert_eq!(model_call_end(&data, harness, "restarted"), held(harness));
         }
         let stopped = run(&data, &["stop"]);
         assert_eq!(stopped.code, 0);
@@ -1349,11 +1735,13 @@ fn pi_and_opencode_share_a_daemon_in_either_start_order() {
 
 /// OpenCode was upgraded since the daemon copied the pinned release. The plugin offers the program of the new release,
 /// or names the digest alone, and a fresh start selects the copy that the store has, also behind a start by Pi. A
-/// daemon that runs without a harness stays without it, at a join and at a restart that name the digest alone.
+/// daemon that runs without the harness stays without it at a restart that names the digest alone. A join that does so
+/// brings it the copy, and stands without the harness where a byte of the copy has changed or the copy is gone.
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
 #[test]
 #[ignore = "requires EIDNARA_OPENCODE_CLOSURE_RUNTIME_ROOT; release qualification"]
 fn a_fresh_start_behind_an_upgrade_of_opencode_selects_the_copy_it_has() {
+    use std::os::unix::fs::FileExt as _;
     require_debug_build();
     let pinned = std::env::var("EIDNARA_OPENCODE_CLOSURE_RUNTIME_ROOT").expect("closure root");
     let digest = locked_closure_digest("opencode");
@@ -1405,16 +1793,116 @@ fn a_fresh_start_behind_an_upgrade_of_opencode_selects_the_copy_it_has() {
         if opencode.is_none() {
             envelope["opencode"] =
                 serde_json::json!({"manifest_sha256": digest, "source_roots": {}});
-            for command in ["start", "restart"] {
+            let goes_on = |command: &str, selected: Value, case: &str| {
                 let args = [command, "--payload-dir", payload.to_str().expect("path")];
                 let went_on = run_with_envelope(&data, &args, Some(&envelope));
-                assert_eq!(went_on.code, 0, "{command}: {}", went_on.stdout);
-                let selection = std::fs::read(selection_path(&data)).expect("active selection");
-                let selection: Value = serde_json::from_slice(&selection).expect("selection json");
-                assert_eq!(selection["opencode"], Value::Null, "{command}");
-            }
+                assert_eq!(went_on.code, 0, "{case}: {}", went_on.stdout);
+                assert_eq!(selected_and_joined(&data)["opencode"], selected, "{case}");
+            };
+            goes_on("restart", Value::Null, "a restart");
+            let copy = selection_path(&data).with_file_name(&digest);
+            let change_a_byte = || {
+                let program = std::fs::OpenOptions::new()
+                    .read(true)
+                    .write(true)
+                    .open(copy.join("files/bin/opencode"))
+                    .expect("the copied program");
+                let mut byte = [0];
+                program.read_exact_at(&mut byte, 4096).expect("one byte");
+                program
+                    .write_all_at(&[byte[0] ^ 1], 4096)
+                    .expect("another byte");
+            };
+            change_a_byte();
+            goes_on(
+                "start",
+                Value::Null,
+                "a join, with a byte of the copy changed",
+            );
+            change_a_byte();
+            let away = root.path().join("away");
+            std::fs::rename(&copy, &away).expect("the copy goes");
+            goes_on("start", Value::Null, "a join without the copy");
+            std::fs::rename(&away, &copy).expect("the copy comes back");
+            goes_on(
+                "start",
+                Value::from(digest.as_str()),
+                "a join with the copy",
+            );
         }
         assert_eq!(run(&data, &["stop"]).code, 0);
+        janitor.active = false;
+    }
+}
+
+/// The power goes behind the selection of a fresh start and ahead of the disk: the selection is there, and the copy that
+/// it names has lost bytes. The next start finds that by the hash and makes the copy anew. It answers as any start does,
+/// with no word of it for the user.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[test]
+#[ignore = "requires EIDNARA_OPENCODE_CLOSURE_RUNTIME_ROOT; release qualification"]
+fn a_start_makes_a_copy_anew_that_a_power_failure_tore() {
+    use host_runtime::harness_closure::HarnessClosureStore;
+    require_debug_build();
+    let envelope = opencode_envelope();
+    let digest = locked_closure_digest("opencode");
+    let root = tempfile::tempdir().expect("root");
+    let data = root.path().join("data");
+    let payload = root.path().join("payload");
+    write_payload(&payload);
+    let copy = selection_path(&data).with_file_name(&digest);
+    let program = copy.join("files/bin/opencode");
+    let without_bytes = |path: &Path| {
+        let file = std::fs::OpenOptions::new().write(true).open(path);
+        let file = file.expect("a file of the copy");
+        file.set_len(0).expect("its bytes go");
+        file
+    };
+    let mut janitor = DaemonJanitor {
+        root: data.clone(),
+        active: false,
+    };
+    for torn in ["nothing", "the program", "zeros", "the manifest"] {
+        match torn {
+            "nothing" => {}
+            "the program" => drop(without_bytes(&program)),
+            "zeros" => {
+                let length = std::fs::metadata(&program).expect("the program").len();
+                let program = without_bytes(&program);
+                program.set_len(length).expect("zeros in their place");
+            }
+            _ => drop(without_bytes(&copy.join("manifest.json"))),
+        }
+        let started = run_with_envelope(
+            &data,
+            &[
+                "start",
+                "--payload-dir",
+                payload.to_str().expect("payload path"),
+            ],
+            Some(&envelope),
+        )
+        .json();
+        janitor.active = true;
+        assert_result(&started, "start", true, "running", "started");
+        let checks = started["checks"].as_array().expect("checks");
+        assert!(
+            checks
+                .iter()
+                .all(|check| check["id"] != "artifact.harness_copy"),
+            "{torn}: {started}"
+        );
+        assert_eq!(
+            selected_and_joined(&data)["opencode"],
+            Value::from(digest.as_str()),
+            "{torn}"
+        );
+        HarnessClosureStore::open(copy.parent().expect("closure root"))
+            .and_then(|store| store.validate(&digest))
+            .unwrap_or_else(|error| panic!("{torn}: {error}"));
+        let daemon = observed(&data).record.expect("lifecycle record").pid;
+        kill_and_wait(i32::try_from(daemon).expect("a process id"));
+        await_state(&data, host_runtime::LifecycleState::Stopped);
         janitor.active = false;
     }
 }

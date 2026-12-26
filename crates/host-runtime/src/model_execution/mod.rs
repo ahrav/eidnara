@@ -22,8 +22,9 @@ use std::time::Duration;
 
 use crate::composite::{CompositeComponent, SecondaryComponent, ShutdownError};
 use crate::handler::{
-    BindOutcome, HealthReport, HealthStatus, InitError, ManifestSnapshot, RequestCtx,
-    RequestOutcome, ResourceDeclaration, RouteClass, RouteHandle, RouteIdentity,
+    BindOutcome, CredentialDifference, CredentialDifferences, HealthReport, HealthStatus,
+    InitError, ManifestSnapshot, RequestCtx, RequestOutcome, ResourceDeclaration, RouteClass,
+    RouteHandle, RouteIdentity, RunnerQuestion,
 };
 
 use aws_refresh::SourceOwner;
@@ -48,6 +49,8 @@ pub struct ModelExecutionComponent {
     source_health: SourceHealthCell,
     /// The selected profile source's owner, closed and joined with the runs at shutdown.
     aws_owner: Option<SourceOwner>,
+    /// Whether the host was started without a credential for a model.
+    is_keyless: bool,
     /// The same root the backends write crash-ownership records to; `initialize` sweeps it.
     state_root: StateRoot,
 }
@@ -101,6 +104,35 @@ impl CredentialVerifier {
         });
     }
 
+    /// `None` before the connection key is installed, and so before any route binds.
+    fn differences(
+        &self,
+        harness: Harness,
+        presented: &BTreeMap<String, String>,
+    ) -> Option<CredentialDifferences> {
+        let held = self.claims.get()?.row(harness);
+        let difference = |(provider, held): (&'static str, &Result<String, &'static str>)| {
+            let difference = match (held, presented.contains_key(provider)) {
+                (Ok(_), false) => CredentialDifference::AbsentOnRoute,
+                (Err(_), true) => CredentialDifference::AbsentOnHost,
+                (Ok(held), true)
+                    if !source_claim::presented_claim_matches(held, presented, provider) =>
+                {
+                    CredentialDifference::Differs
+                }
+                _ => return None,
+            };
+            Some((provider, difference))
+        };
+        Some(
+            EnvSnapshot::SUPPORTED_PROVIDERS
+                .into_iter()
+                .zip(held)
+                .filter_map(difference)
+                .collect(),
+        )
+    }
+
     fn verify(
         &self,
         harness: Harness,
@@ -134,8 +166,17 @@ impl ModelExecutionComponent {
             credential_verifier: None,
             source_health: SourceHealthCell::new(SourceObservation::unknown(SourceKind::None)),
             aws_owner: None,
+            is_keyless: false,
             state_root,
         }
+    }
+
+    /// Says that the host was started without a credential, so each model call ends as `credential_missing` and the
+    /// health reports no harness as ready.
+    #[must_use]
+    pub fn without_credentials(mut self) -> Self {
+        self.is_keyless = true;
+        self
     }
 
     /// A profile source installs the verifier when `env` is empty.
@@ -157,6 +198,7 @@ impl ModelExecutionComponent {
                 claims: OnceLock::new(),
             })),
             aws_owner: None,
+            is_keyless: false,
             state_root,
         }
     }
@@ -230,7 +272,7 @@ async fn respond(ctx: &RequestCtx, body: Vec<u8>) -> RequestOutcome {
 }
 
 impl CompositeComponent for ModelExecutionComponent {
-    fn install_connection_key(&self, key: [u8; 32]) {
+    fn install_connection_key(&self, key: [u8; 32], _daemon_id: [u8; 16]) {
         if let Some(verifier) = &self.credential_verifier {
             verifier.install(&key);
         }
@@ -254,6 +296,28 @@ impl CompositeComponent for ModelExecutionComponent {
             general_task_hold_bound: 0,
             route_class: RouteClass::Reserved,
         }
+    }
+
+    /// A component without a verifier was started without credentials, so the host lacks every credential that the
+    /// route claims.
+    fn credential_differences(&self, identity: &RouteIdentity) -> Option<CredentialDifferences> {
+        let harness = Harness::parse(&identity.harness)?;
+        let presented = &identity.credential_fingerprints;
+        match &self.credential_verifier {
+            Some(verifier) => verifier.differences(harness, presented),
+            None => Some(
+                EnvSnapshot::SUPPORTED_PROVIDERS
+                    .into_iter()
+                    .filter(|provider| presented.contains_key(*provider))
+                    .map(|provider| (provider, CredentialDifference::AbsentOnHost))
+                    .collect(),
+            ),
+        }
+    }
+
+    fn harness_unavailable(&self, identity: &RouteIdentity) -> Option<RunnerQuestion> {
+        self.supervisor
+            .missing_runner(Harness::parse(&identity.harness)?)
     }
 
     async fn bind(&self, route: RouteHandle, identity: RouteIdentity) -> BindOutcome {
@@ -332,7 +396,8 @@ impl CompositeComponent for ModelExecutionComponent {
                 }
                 // The handler checks harness availability before credentials because descriptor failures take precedence over credential failures.
                 // The probe opens, hashes, and stats closure nodes, so it runs on the blocking pool like the execution-path resolution; a stalled closure store must not occupy runtime workers.
-                let supervisor = Arc::clone(&self.supervisor);
+                // It keeps the backend alone: one that outlasts its budget is waited for by nobody, and the supervisor ends ahead of the instance lock.
+                let backend = self.supervisor.backend();
                 let harness = key.harness;
                 // The probe also races request cancellation and a fixed budget so stalled sends cannot pin the reserved handler slots.
                 let probe = tokio::select! {
@@ -342,9 +407,7 @@ impl CompositeComponent for ModelExecutionComponent {
                     }
                     probe = tokio::time::timeout(
                         config::AVAILABILITY_PROBE_BUDGET,
-                        subprocess::off_runtime(move || {
-                            supervisor.harness_unavailable_reason(harness)
-                        }),
+                        subprocess::off_runtime(move || backend.unavailable_reason(harness)),
                     ) => probe,
                 };
                 match probe {
@@ -437,18 +500,18 @@ impl CompositeComponent for ModelExecutionComponent {
         // A harness whose descriptor resolves but whose snapshot holds no usable credential rejects every send at `CredentialVerifier::verify`, so it cannot run either.
         // The descriptor probes open, hash, and stat closure nodes, so they run on the blocking pool; a probe that cannot complete reads as unavailable.
         // The probe is bounded well under the host's lifecycle callback deadline so a stalled closure store degrades ModelExecution instead of making the health callback host-fatal.
-        let supervisor = Arc::clone(&self.supervisor);
-        let descriptor_unavailable = tokio::time::timeout(
-            config::AVAILABILITY_PROBE_BUDGET,
-            subprocess::off_runtime(move || {
-                [Harness::OpenCode, Harness::Pi]
-                    .map(|harness| supervisor.harness_unavailable_reason(harness).is_some())
-            }),
-        )
-        .await
-        .ok()
-        .and_then(Result::ok)
-        .unwrap_or([true, true]);
+        // Each harness has a job and a budget of its own: while the pool has a slot, one whose closure is still opening does
+        // not hide one that runs.
+        let probe = |harness| {
+            let backend = self.supervisor.backend();
+            tokio::time::timeout(
+                config::AVAILABILITY_PROBE_BUDGET,
+                subprocess::off_runtime(move || backend.unavailable_reason(harness).is_some()),
+            )
+        };
+        let (opencode, pi) = tokio::join!(probe(Harness::OpenCode), probe(Harness::Pi));
+        let descriptor_unavailable =
+            [opencode, pi].map(|answer| answer.ok().and_then(Result::ok).unwrap_or(true));
         let source = self.source_health.get();
         let owner_runnable = self.aws_owner.is_some() && source.state != SourceState::Invalid;
         let unavailable = [Harness::OpenCode, Harness::Pi]
@@ -457,9 +520,10 @@ impl CompositeComponent for ModelExecutionComponent {
             .all(|(harness, descriptor_unavailable)| {
                 descriptor_unavailable
                     || (!owner_runnable
-                        && self.credential_verifier.as_ref().is_some_and(|verifier| {
-                            !verifier.env.any_credential_available(harness.as_str())
-                        }))
+                        && (self.is_keyless
+                            || self.credential_verifier.as_ref().is_some_and(|verifier| {
+                                !verifier.env.any_credential_available(harness.as_str())
+                            })))
             });
         let aws_credentials = source.to_json();
         if unavailable {

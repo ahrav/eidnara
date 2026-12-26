@@ -1,6 +1,8 @@
 #![allow(dead_code)]
 
 pub mod applied;
+#[cfg(target_os = "linux")]
+pub mod command_gate;
 pub mod dense_projection;
 #[cfg(unix)]
 pub mod direct_host;

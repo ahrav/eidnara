@@ -2098,7 +2098,7 @@ mod tests {
         bytes: &[u8],
         mode: u32,
     ) -> Result<(), GenerationError> {
-        crate::store_fs::write_new_file(dir, name, bytes, mode)
+        crate::store_fs::write_new_file_unsynced(dir, name, bytes, mode)
             .map(drop)
             .map_err(|e| storage_or(e, "file write failed"))
     }

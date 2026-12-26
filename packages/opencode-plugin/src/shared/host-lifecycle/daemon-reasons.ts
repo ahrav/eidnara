@@ -48,6 +48,9 @@ export const FAILING_REASONS = [
 export const NON_FAILING_REASONS = [
     "already_running",
     "already_stopped",
+    "harness_copy_unwritable",
+    "harness_credentials_differ",
+    "harness_inputs_differ",
     "healthy",
     "host_status_unobserved",
     "kernel_capacity_warn",

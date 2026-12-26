@@ -928,9 +928,8 @@ describe("reason vocabulary pins", () => {
         expect(harnessRemediationFor("provider_unsupported")).toBeNull();
         expect(harnessRemediationFor("auth_mechanism_unsupported")).toBeNull();
         expect(harnessRemediationFor("descriptor_absent")).toBe("restart_with_supported_harness");
-        expect(harnessRemediationFor("credential_snapshot_mismatch")).toBe(
-            "restart_with_supported_harness",
-        );
+        // No harness is at fault here, and the notice of a route's differences has the steps.
+        expect(harnessRemediationFor("credential_snapshot_mismatch")).toBeNull();
         expect(() => harnessRemediationFor("novel_reason")).toThrow(ContractViolation);
     });
 });
