@@ -4323,18 +4323,18 @@ mod tests {
             accounting.active == ResourceCharges::ZERO
         })
         .await;
-        // The charge moves two seconds behind the retirement (`docs/payload-pool-protocol.md`, Section 9). A
-        // host that stalls for a second fails the upper bound, as it fails the endpoint's exit above.
         let held = retired.elapsed();
-        assert!(
-            (Duration::from_secs(2)..Duration::from_secs(3)).contains(&held),
-            "the peer kept the charge active for {held:?}"
-        );
         assert_eq!(accounting.active, ResourceCharges::ZERO);
         assert_ne!(
             accounting.quarantined,
             ResourceCharges::ZERO,
             "the peer still maps both pools, so nothing is proved released"
+        );
+        // The charge moves two seconds behind the retirement (`docs/payload-pool-protocol.md`, Section 9). A
+        // host that stalls for a second fails the upper bound, as it fails the endpoint's exit above.
+        assert!(
+            (Duration::from_secs(2)..Duration::from_secs(3)).contains(&held),
+            "the peer kept the charge active for {held:?}"
         );
         drop(peer);
     }
@@ -4603,7 +4603,7 @@ mod tests {
         count.trim().parse().unwrap()
     }
 
-    /// Runs the wait once on a spare pair of doorbells, to its deadline and then to a release, and reads the
+    /// Runs the wait on a spare pair of doorbells, to its deadline and then to a release, and reads the
     /// status file, on the calling thread. A first run through that code can wait for the disk to bring its
     /// pages in, and each such wait counts as a voluntary switch; a counted wait comes behind this one.
     fn warm_the_wait() {
@@ -4617,7 +4617,7 @@ mod tests {
     }
 
     /// The answer of a wait for a peer's release, and how often its thread parked. `peer` takes the peer's ends
-    /// of the two doorbells once that thread has parked or ended, or after 5,000 looks for that, so that a wait
+    /// of the two doorbells once that thread has given the processor up or ended, or after 5,000 looks for that, so that a wait
     /// that spins ends too.
     fn wait_beside(grace: Duration, peer: impl FnOnce([UnixStream; 2])) -> (bool, u64) {
         let rings = DuplexRing::create(&ring_profile()).unwrap();
@@ -4693,7 +4693,7 @@ mod tests {
             );
             assert!(
                 (1..=3).contains(&parked),
-                "the waiting thread parked {parked} times"
+                "the waiting thread parked {parked} times for rings let go {first_gone} ms and {second_gone} ms in"
             );
         }
     }
@@ -4736,7 +4736,10 @@ mod tests {
         assert!(await_peer_release(&doorbells, Duration::from_secs(30)));
         let parked = voluntary_switches(rustix::thread::gettid()) - before;
         assert!(parked <= 1, "the waiting thread parked {parked} times");
-        assert!(await_peer_release(&doorbells, Duration::ZERO));
+        assert!(
+            await_peer_release(&doorbells, Duration::ZERO),
+            "a wait with no time left takes one look"
+        );
     }
 
     #[tokio::test]
