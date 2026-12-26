@@ -2161,3 +2161,101 @@ async fn a_classify_task_on_a_connection_that_stands_still_is_answered_at_its_bu
         "a classify task with a budget of {budget:?} is answered after {took:?}: the deletion of its session waited on the connection outside the budget"
     );
 }
+
+/// The daemon's process stopped for `H139_SHORT_STOP_MS` (3,000) milliseconds again and again
+/// while classify tasks run one behind the other, so that a stop falls into a task's dial, its
+/// route's open, its send, its wait or its close. The stop is longer than the two seconds a run
+/// waits for its connection and than the host's stall bound. The test prints, for each task that
+/// did not reach its model, what its caller was told and how long it took, and the count of the
+/// others.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn stops_of_the_daemon_under_runs_one_behind_the_other() {
+    let tasks = env_count("H139_STOP_TASKS", 150);
+    let stop = Duration::from_millis(env_count("H139_SHORT_STOP_MS", 3_000) as u64);
+    let root = tempfile::tempdir().expect("fixture state root");
+    let fixture = Arc::new(FixtureProcess::start_folding_at(root.path().to_path_buf()));
+    let client = fixture.client().await;
+    let session = "stops-under-runs";
+    let route = fixture
+        .open_route(&client, "context", TargetKind::ToolProvider, session)
+        .await;
+    wait_for_store(&client, route, session).await;
+    seed_memories(&fixture, &client, route, session, 1).await;
+    let generation = module_authority(&client, route, session).await;
+    let running = Arc::new(std::sync::atomic::AtomicBool::new(true));
+    let stops = {
+        let (running, fixture) = (Arc::clone(&running), Arc::clone(&fixture));
+        std::thread::spawn(move || {
+            let mut stops = 0_u64;
+            while running.load(std::sync::atomic::Ordering::SeqCst) {
+                // The gap grows by seven milliseconds a stop, so the stops fall at other moments of a task.
+                std::thread::sleep(Duration::from_millis(350 + 7 * stops));
+                if !running.load(std::sync::atomic::Ordering::SeqCst) {
+                    break;
+                }
+                signal(&fixture, "-STOP");
+                std::thread::sleep(stop);
+                signal(&fixture, "-CONT");
+                stops += 1;
+            }
+            stops
+        })
+    };
+    let complete = |root: &Path| {
+        store_rows(
+            root,
+            "SELECT COUNT(*) FROM memory_classifier_attempts WHERE terminal_kind = 'complete'",
+        )
+        .join("")
+        .parse::<usize>()
+        .unwrap_or(0)
+    };
+    let mut reached = 0;
+    let mut others = Vec::new();
+    for index in 0..tasks {
+        let before = complete(root.path());
+        let began = Instant::now();
+        let command = format!("stopped-{index}");
+        let told = run_task(
+            &client,
+            route,
+            session,
+            generation,
+            command,
+            &["test/first"],
+            20_000,
+        )
+        .await;
+        let took = began.elapsed();
+        if complete(root.path()) > before {
+            reached += 1;
+        } else {
+            let line = format!(
+                "task {index}: caller told {} after {took:?}; receipt {}",
+                short(&told),
+                last_receipt(root.path())
+            );
+            println!("STOPS {line}");
+            others.push(line);
+        }
+    }
+    running.store(false, std::sync::atomic::Ordering::SeqCst);
+    let stops = stops.join().expect("the thread that stops the daemon");
+    println!(
+        "STOPS {stops} stops of {stop:?} under {tasks} tasks: {reached} reached their model, {} did not; attempts by terminal {:?}",
+        others.len(),
+        store_rows(
+            root.path(),
+            "SELECT terminal_kind, COUNT(*) FROM memory_classifier_attempts GROUP BY terminal_kind"
+        )
+    );
+    drop(client);
+    if let Some(fixture) = Arc::into_inner(fixture) {
+        fixture.shutdown();
+    }
+    assert!(
+        others.is_empty(),
+        "{} of {tasks} classify tasks did not reach their model across {stops} stops of {stop:?}: {others:#?}",
+        others.len()
+    );
+}

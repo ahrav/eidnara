@@ -2583,3 +2583,60 @@ async fn the_daemons_connection_is_cut_while_the_model_child_works() {
         "the firing failed behind the cut and its cancel did not reach the host: the model child of the failed run still worked five seconds later"
     );
 }
+
+/// The daemon's process is stopped for three seconds around the moment at which a firing dials
+/// the daemon's own connection: a stop begins 150 to 260 milliseconds (`FOLD_FAULTS_STOP_FROM_MS`,
+/// `FOLD_FAULTS_STOP_TO_MS`, every `FOLD_FAULTS_STOP_STEP_MS`) after a pass that fires is
+/// sent, on a daemon of its own for each delay. A run waits two seconds for its connection
+/// (`docs/DECISIONS.md`, D52), and the stop is longer. The record tells, for each delay, how
+/// the firing stands once the daemon runs again and how many calls of the model it made.
+#[cfg(target_os = "linux")]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_stop_of_the_daemon_that_falls_into_a_firings_dial() {
+    let (test, started) = ("stop-in-dial", Instant::now());
+    let rows = session_rows(40);
+    let mut ended_at_the_dial = Vec::new();
+    let from = env_count("FOLD_FAULTS_STOP_FROM_MS", 150) as u64;
+    let to = env_count("FOLD_FAULTS_STOP_TO_MS", 260) as u64;
+    let step = env_count("FOLD_FAULTS_STOP_STEP_MS", 10);
+    // A stop of `FOLD_FAULTS_STOP_MS` (3,000) milliseconds; one of 1,000 is the control.
+    let stop = Duration::from_millis(env_count("FOLD_FAULTS_STOP_MS", 3_000) as u64);
+    for delay in (from..=to).step_by(step) {
+        let root = Root::new();
+        let fixture = root.start();
+        let mut seat = Seat::open(&fixture).await;
+        let pid = fixture.pid().to_string();
+        let stopper = std::thread::spawn(move || {
+            let signal = |name: &str| {
+                let _ = std::process::Command::new("kill")
+                    .args([name, &pid])
+                    .status();
+            };
+            std::thread::sleep(Duration::from_millis(delay));
+            signal("-STOP");
+            std::thread::sleep(stop);
+            signal("-CONT");
+        });
+        held_pass(test, started, &root, &mut seat, &rows, 70).await;
+        stopper.join().expect("the thread that stops the daemon");
+        let ended = seat.run_ended(Duration::from_secs(20)).await;
+        let state = summarizer(&seat.status().await);
+        record(
+            test,
+            started,
+            &format!(
+                "a stop of {stop:?} {delay} ms behind the pass: run ended={ended} model_calls={} state={state}",
+                root.calls().len()
+            ),
+        );
+        if state.contains("connect_timeout") {
+            ended_at_the_dial.push(delay);
+        }
+        seat.close().await;
+        fixture.shutdown();
+    }
+    assert!(
+        ended_at_the_dial.is_empty(),
+        "a stop of {stop:?} that began {ended_at_the_dial:?} ms behind the pass ended the firing at its dial, and the session rests a minute with nothing sent"
+    );
+}
