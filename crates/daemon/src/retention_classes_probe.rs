@@ -1234,3 +1234,46 @@ async fn retention_session_delete_probe() {
     print_state("session-deleted-collected", &handler, dir.path(), &made);
     snapshot(dir.path(), "session-deleted-collected");
 }
+
+/// The row cost of a source on the repository's own frozen Pi session (`testdata/corpus`), a population
+/// whose sizes the probe did not choose: the session's message entries published as the corpus is.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore = "measurement"]
+async fn retention_frozen_corpus_probe() {
+    let fixture: Value = serde_json::from_slice(
+        &std::fs::read(
+            Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("testdata/corpus/sessions/pi-0.80.2/mix.json"),
+        )
+        .unwrap(),
+    )
+    .unwrap();
+    let rows: Vec<Value> = fixture["entries"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|entry| entry["type"] == "message")
+        .cloned()
+        .collect();
+    let (handler, dir, project) = capture_handler(capture_config(true), true).await;
+    bind_pi(&handler, &project, capture_config(true));
+    snapshot(dir.path(), "frozen-empty");
+    let passes = publish_corpus(&handler, &rows).await;
+    let store = kernel_store(&handler);
+    steady(&store);
+    let evidence = source_evidence(&store);
+    let report = report(&handler);
+    println!(
+        "H148 [frozen] {} message entries published in {passes} passes: {} live descriptors, {} bytes of evidence; units_published {} units_unit_too_large {} units_refused_terminal {}",
+        rows.len(),
+        evidence.len(),
+        evidence.iter().map(|(_, _, bytes)| bytes).sum::<u64>(),
+        report["units_published"],
+        report["units_unit_too_large"],
+        report["units_refused_terminal"]
+    );
+    for (place, (bytes, files)) in disk(dir.path()) {
+        println!("H148 [frozen]   {place:<34} {bytes:>10} {files:>6}");
+    }
+    snapshot(dir.path(), "frozen");
+}
