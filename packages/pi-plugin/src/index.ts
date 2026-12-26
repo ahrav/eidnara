@@ -1440,9 +1440,11 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             const switched =
                 stored !== undefined && branchOf(sessionId).indexOf(stored) === undefined;
             const end = switched ? 0 : entries.findIndex(({ id }) => id === lastRead) + 1;
-            // The offer's texts are read now, while this process holds the pairing.
+            // The offer's texts are read now, while this process holds the pairing. The mark bounds
+            // the messages, and not the records that say what the user typed in them.
             const typed = typedFor(sessionId);
-            const earlier = [...piCaptureMessages(entries.slice(0, end), { notBefore, typed })];
+            const waiting = entries.filter(({ type }, index) => index < end || type === "custom");
+            const earlier = [...piCaptureMessages(waiting, { notBefore, typed })];
             const added = [...piCaptureMessages(paired, { typed })];
             const send = (messages: typeof added) => captureCheckpoint({ ...scope, messages });
             return () => {

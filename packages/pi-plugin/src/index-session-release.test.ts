@@ -3507,6 +3507,47 @@ describe("Pi daemon transport across runtime teardown", () => {
         }
     });
 
+    it("offers each waiting message of a resumed session as its typed record says, also a record behind the pairing's mark", async () => {
+        const record = (entry: string, text?: string) => ({
+            type: "custom",
+            id: `record-${entry}`,
+            timestamp: new Date().toISOString(),
+            customType: "eidnara-typed",
+            data: { entry, ...(text === undefined ? {} : { text }) },
+        });
+        const body = "Cut the release branch from main on Tuesday.";
+        const branch: unknown[] = [
+            userEntry("expanded", body),
+            record("expanded", "/release v1"),
+            userEntry("sent", "A text another extension sent."),
+            record("sent"),
+            userEntry("late", body),
+            userEntry("late-sent", "A text another extension sent later."),
+        ];
+        const { offered, call } = captureCalls();
+        try {
+            const { registrations } = await typingExtension(branch);
+            const ctx = captureContext({ model: { provider: "openai", id: "test" }, branch });
+            await handlerOf(registrations, "session_start")({ reason: "resume" }, ctx);
+            await handlerOf(registrations, "input")(
+                { type: "input", text: "Typed.", source: "interactive" },
+                ctx,
+            );
+            branch.push(record("late", "/release v2"), record("late-sent"));
+            branch.push(userEntry("typed", "Typed."));
+            await handlerOf(registrations, "context")({ type: "context", messages: [] }, ctx);
+            // The switch waits for the early offer and runs no checkpoint.
+            await handlerOf(registrations, "session_before_switch")({}, ctx);
+            expect(offered).toEqual([
+                { id: "expanded", role: "user", text: "/release v1" },
+                { id: "late", role: "user", text: "/release v2" },
+                { id: "typed", role: "user", text: "Typed." },
+            ]);
+        } finally {
+            call.mockRestore();
+        }
+    });
+
     it("sends no message older than 48 hours behind a longer outage", async () => {
         const branch: ReturnType<typeof userEntry>[] = [];
         const { daemon, call, turn } = await queueingSession(branch);
