@@ -486,6 +486,48 @@ it("reports a lookup of the model that throws as provider_unavailable, and as ca
     await expect(executor(work, caller.signal)).rejects.toMatchObject({ code: "cancelled" });
 });
 
+it("ends an answer at the byte limit, and its request with it, and reports the caller's abort ahead of any end", async () => {
+    let request: AbortSignal | undefined;
+    let send: (events: ReturnType<typeof createAssistantMessageEventStream>) => void = () => {};
+    const executor = piMemoryCaptureExecutor({
+        modelRegistry: {
+            find: () => captureModel,
+            getApiKeyAndHeaders: async () => ({ ok: true, apiKey: "k", headers: {} }),
+            streamSimple: (_model: unknown, _context: unknown, options: { signal: AbortSignal }) => {
+                request = options.signal;
+                const events = createAssistantMessageEventStream();
+                send(events);
+                return events;
+            },
+        },
+    } as never);
+    const work = { ...CAPTURE_WORK, model: "custom-native/m", maxOutputBytes: 4 };
+    const text = (delta: string) => ({
+        type: "text_delta" as const,
+        contentIndex: 0,
+        delta,
+        partial: captureResult(""),
+    });
+    // The stream stays open: the executor ends it.
+    send = (events) => {
+        for (const delta of ["abc", "de"]) events.push(text(delta));
+    };
+    await expect(executor(work, new AbortController().signal)).rejects.toMatchObject({
+        code: "output_limit",
+    });
+    expect(request?.aborted).toBe(true);
+
+    for (const reason of ["length", "toolUse"] as const) {
+        const caller = new AbortController();
+        send = (events) => {
+            caller.abort();
+            const message = { ...captureResult(""), stopReason: reason };
+            events.push({ type: "done", reason, message });
+        };
+        await expect(executor(work, caller.signal)).rejects.toMatchObject({ code: "cancelled" });
+    }
+});
+
 const captureModel: Model<Api> = {
     id: "m",
     name: "custom",
