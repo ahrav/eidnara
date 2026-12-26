@@ -31929,6 +31929,127 @@ mod tests {
         );
     }
 
+    /// A consumer that evicts writes the summaries of a pass's m0 and m1 beside the pass's `boundary`, and keeps
+    /// from that boundary's end message on (Pi: `eviction` in `packages/pi-plugin/src/transform/pi-transform.ts`).
+    /// So no answer tells a summary that ends behind the boundary it names.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_deferred_answer_with_memory_off_tells_no_summary_behind_the_boundary_it_names() {
+        const PROFILE: &str = "Prefers short commit subjects.";
+        let stated: Vec<IngressMessage> = (1..=7)
+            .map(|ordinal| {
+                ck(
+                    &format!("m{ordinal}"),
+                    ordinal,
+                    &format!("prompt {ordinal}"),
+                )
+            })
+            .collect();
+        type Native = fn(&[IngressMessage]) -> Vec<Value>;
+        for (profile, native) in [
+            ("pi", pi_native_window as Native),
+            ("opencode-aisdk", opencode_native_window as Native),
+        ] {
+            let (handler, store, _dir, project) =
+                handler_with_store(Arc::new(ProducerState::default()), default_test_config());
+            store
+                .with_fenced_conn_for_test(|tx| {
+                    tx.execute(
+                        "INSERT INTO user_memories (id, content, status, promoted_at)
+                         VALUES (1, ?1, 'active', 1)",
+                        [PROFILE],
+                    )?;
+                    Ok(())
+                })
+                .unwrap();
+            let (memory_on, memory_off) = (test_route(7), test_route(8));
+            let mut off = binding(project.to_str().unwrap(), "ses");
+            off.config.memory_enabled = false;
+            handler.bind_route(memory_off, off);
+            // What a pass tells and names: the first and last message of each summary in the messages it puts
+            // ahead of the window, and its boundary.
+            let pass = |route: RouteHandle, from: usize, boundary: Value| {
+                let request = json!({
+                    "method": "transform",
+                    "kind": "transform",
+                    "boundary": boundary,
+                    "base_revision": "test-base",
+                    "serializer_profile": profile,
+                    "session_id": "ses",
+                    "render_config": "cfg0",
+                    "native_messages": native(&stated[from - 1..]),
+                });
+                let sent = handler.dispatch_value_for_test(route, request);
+                async move {
+                    let PreparedOutcome::Response(bytes) = sent.await else {
+                        panic!("{profile}: the pass was refused");
+                    };
+                    let answer: Value = serde_json::from_slice(&bytes).unwrap();
+                    assert_eq!(answer["status"], "ok", "{profile}: {answer}");
+                    let inserted = answer["operations"][0]["values"].to_string();
+                    let told: Vec<(u64, u64)> = inserted
+                        .split("## ")
+                        .skip(1)
+                        .filter_map(|heading| heading.split_once(" \u{b7} "))
+                        .filter_map(|(range, _)| range.split_once('-'))
+                        .filter_map(|(start, end)| Some((start.parse().ok()?, end.parse().ok()?)))
+                        .collect();
+                    (answer, inserted, told)
+                }
+            };
+            store
+                .replace_history_segments(
+                    "ses",
+                    &[
+                        stored_comp(1, 1, 2, "m2", "Laid the base."),
+                        stored_comp(2, 3, 4, "m4", "Built the walls."),
+                    ],
+                )
+                .unwrap();
+            let (folded, inserted, told) = pass(memory_on, 1, Value::Null).await;
+            let rendered = json!({ "mid": "m4", "sequence": 2 });
+            assert_eq!(
+                (&folded["action"], &folded["boundary"]),
+                (&json!("HARD"), &rendered)
+            );
+            assert_eq!(told, [(1, 2), (3, 4)], "{profile}");
+            assert!(inserted.contains(PROFILE), "{profile}");
+
+            // A summary is published and no pass has rendered it; the anchor's check fails from here on.
+            store
+                .append_history_segments("ses", &[stored_comp(3, 5, 6, "m6", "Hung the door.")])
+                .unwrap();
+            let mark_descended = |descended: bool| {
+                let loaded = store.load("ses").unwrap();
+                let mut meta = loaded.meta.clone();
+                meta.descent_completed = descended;
+                let version = loaded.row_version;
+                store.commit("ses", version, &loaded.core, &meta).unwrap();
+            };
+            mark_descended(true);
+            for _ in 0..2 {
+                let (deferred, inserted, told) = pass(memory_off, 4, rendered.clone()).await;
+                assert_eq!(deferred["action"], "SOFT+", "{profile}: {deferred}");
+                let reason = &deferred["materialize_reason"];
+                assert_eq!(reason, "lineage_anchor_mismatch", "{profile}");
+                assert_eq!(deferred["boundary"], rendered, "{profile}");
+                assert_eq!(told, [(1, 2), (3, 4)], "{profile}");
+                assert!(!inserted.contains(PROFILE), "{profile}");
+                assert!(!inserted.contains("Hung the door."), "{profile}");
+            }
+
+            // The control: the pass that rebuilds tells the third summary, and names its end as the boundary.
+            mark_descended(false);
+            let (rebuilt, inserted, told) = pass(memory_off, 4, rendered.clone()).await;
+            let moved = json!({ "mid": "m6", "sequence": 3 });
+            assert_eq!(
+                (&rebuilt["action"], &rebuilt["boundary"]),
+                (&json!("HARD"), &moved)
+            );
+            assert_eq!(told, [(1, 2), (3, 4), (5, 6)], "{profile}");
+            assert!(!inserted.contains(PROFILE), "{profile}");
+        }
+    }
+
     /// A native pass reports its derivation as `derive_ck`, a stage apart from
     /// `lane_gate_and_decode`, and the daemon stages still sum to the carried total.
     #[tokio::test(flavor = "current_thread")]
