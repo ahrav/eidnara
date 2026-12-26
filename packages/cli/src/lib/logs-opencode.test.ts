@@ -486,12 +486,16 @@ describe("bundleIssueReport title and description", () => {
         const digits = ["4815", "1623"].join("");
         const root = mkdtempSync(join(tmpdir(), "eidnara-issue-typed-"));
         tempDirs.push(root);
+        const redwing = join(root, "acme", "redwing");
+        // Each has a `.git` of its own, so no checkout that this machine has around them is their project.
+        for (const project of [root, redwing])
+            mkdirSync(join(project, ".git"), { recursive: true });
         const report = makeReport(root, {
             recentSessions: [
                 {
                     sessionId: "ses_1",
                     title: "Problem",
-                    directory: "/srv/acme/redwing",
+                    directory: redwing,
                     lastActiveAt: "2026-05-11T12:00:00.000Z",
                 },
             ],
@@ -500,24 +504,21 @@ describe("bundleIssueReport title and description", () => {
         const bundled = await bundleIssueReport(
             report,
             plain(
-                `In /Users/alice/private it says "login failed: password¦=${digits}" for password¦:hunter2`,
+                `In /Users/alice/private it says "login failed: password¦=${digits}" for bob\nIt ran mysql -p¦'left part'right db\n\nmax_tokens¦: 4096\nIt went on in ${redwing}\n\nServer=db;Pwd¦=/left part;Database=app`,
             ),
-            plain(` unlock --pin ${digits} fails in /srv/acme/redwing with token¦=abc123 `),
+            plain(` unlock fails in ${redwing} with --pin ${digits} token¦=abc123 `),
             { daemon: { chain: [] }, directory: root },
         );
 
         expect(bundled.bodyMarkdown).toStartWith(
-            plain(
-                "## Title\nunlock --pin <REDACTED:number> fails in [project 2] with token¦=<REDACTED:token>\n",
-            ),
+            "## Title\nunlock fails in [project 2] with --pin <REDACTED>\n",
         );
         expect(bundled.bodyMarkdown).toContain(
             plain(
-                '\n## Description\nIn /Users/<USER>/private it says "login failed: password¦=<REDACTED:password>',
+                '\n## Description\nIn /Users/<USER>/private it says "login failed: password¦=<REDACTED>\n\nmax_tokens¦: 4096\nIt went on in [project 2]\n\nServer=db;Pwd¦=<REDACTED>\n\nCut out of the title and the description, each from the sign of a secret on: 3.\n',
             ),
         );
-        expect(bundled.bodyMarkdown).toContain(plain("for password¦:<REDACTED:password>"));
-        for (const secret of [digits, "alice", "hunter2", "abc123", "acme"])
+        for (const secret of [digits, "alice", "left", "right", "abc123", "acme"])
             expect(bundled.bodyMarkdown).not.toContain(secret);
     });
 });

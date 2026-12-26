@@ -5,6 +5,7 @@ import {
     FAILING_REASONS,
     NON_FAILING_REASONS,
 } from "@eidnara/opencode/shared/host-lifecycle/contract-vocabulary";
+import { PUBLIC_MARK } from "@eidnara/opencode/shared/public-text";
 import { FAILURE_CAUSES, type LastFailedRun } from "@eidnara/opencode/shared/summarizer-failure";
 
 import type { TierRefusal } from "./configuration-tier";
@@ -289,7 +290,15 @@ export function writePublicReport(
         readonly now: Date;
     },
 ): BundledIssueReport {
+    // So that the user looks at them: a sentence behind a secret goes with it.
+    const cuts = `${typed.title}\n${typed.description}`.split(PUBLIC_MARK).length - 1;
     const facts = [
+        ...(cuts === 0
+            ? []
+            : [
+                  "",
+                  line`Cut out of the title and the description, each from the sign of a secret on: ${cuts}.`,
+              ]),
         ...sections.flatMap(({ heading, lines }) => ["", `## ${heading}`, ...lines]),
         "",
         CLOSING_NOTE,

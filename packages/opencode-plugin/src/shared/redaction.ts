@@ -62,7 +62,7 @@ function separateWords(key: string): string {
     return key.replace(/([a-z0-9])([A-Z])/g, "$1_$2").replace(/([A-Z])([A-Z][a-z])/g, "$1_$2");
 }
 
-function keySegments(key: string): string[] {
+export function keySegments(key: string): string[] {
     return separateWords(key)
         .toLowerCase()
         .split(/[^a-z0-9]+/)
@@ -258,7 +258,7 @@ export function isSecretKey(key: string): boolean {
 }
 
 /** `isSecretKey` without the bare-`key` carve-out: `key=` in a log line has no map to be an entry of, while `author` and `monkey` hold no label segment and stay visible. */
-function textKeyNamesASecret(key: string): boolean {
+export function textKeyNamesASecret(key: string): boolean {
     const segments = keySegments(key);
     if (segments.some((segment) => NON_SECRET_KEY_MARKERS.has(segment))) return false;
     return segments.some(isLabelWord) || undelimitedNamesACredential(segments.join(""));

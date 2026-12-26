@@ -1,7 +1,8 @@
 import { tmpdir } from "node:os";
 import { dirname } from "node:path";
 
-import { type PiDiagnosticReport, sanitizeString } from "./diagnostics-pi";
+import { sanitizePublicText } from "@eidnara/opencode/shared/public-text";
+import type { PiDiagnosticReport } from "./diagnostics-pi";
 import { hideProjectDirectories } from "./issue-projects";
 import { filterLogRecords } from "./log-records";
 import { readLogTailLines } from "./log-tail";
@@ -114,8 +115,8 @@ export async function bundleIssueReport(
         ...(options.startedIn === undefined ? [] : [options.startedIn]),
         ...projectDirectories(report, lines ?? []),
     ];
-    const typed = (text: string) =>
-        hideProjectDirectories(sanitizeString(text), directories, sanitizeString);
+    const typed = (text: string, beside: string) =>
+        hideProjectDirectories(sanitizePublicText(text, beside), directories, sanitizePublicText);
     const content =
         lines &&
         logContent(
@@ -124,7 +125,7 @@ export async function bundleIssueReport(
             sessionFilter === null ? null : (session) => session === sessionFilter,
         );
     return writePublicReport(
-        { title: `[pi] ${typed(title)}`, description: typed(description) },
+        { title: `[pi] ${typed(title, description)}`, description: typed(description, title) },
         [
             environmentSection(report, harnessLine(report)),
             ...configurationSections(report.userConfig, report.projectConfig),

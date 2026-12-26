@@ -91,32 +91,39 @@ describe("bundleIssueReport title and description", () => {
     it("masks a secret and the directory of each project that the report or the log knows", async () => {
         const root = makeTempRoot();
         const logPath = join(root, "eidnara.log");
+        // Each has a `.git` of its own, so no checkout that this machine has around them is their project.
+        const [bluebird, redwing, longAgo] = ["bluebird", "redwing", "long-ago"].map((name) => {
+            const project = join(root, "acme", name);
+            mkdirSync(join(project, ".git"), { recursive: true });
+            return project;
+        }) as [string, string, string];
         writeFileSync(
             logPath,
-            "[2026-07-07T12:00:00.000Z] [eidnara][global] loaded | harness=pi | project=git:abc | dir=/srv/acme/long-ago\n",
+            `[2026-07-07T12:00:00.000Z] [eidnara][global] loaded | harness=pi | project=git:abc | dir=${longAgo}\n`,
         );
         const base = reportWithLog(logPath);
         const report: PiDiagnosticReport = {
             ...base,
             configPaths: {
                 ...base.configPaths,
-                projectConfig: "/srv/acme/bluebird/.eidnara/eidnara.jsonc",
+                projectConfig: `${bluebird}/.eidnara/eidnara.jsonc`,
             },
-            recentSessions: [
-                { sessionId: "s", directory: "/srv/acme/redwing", lastActiveAt: base.timestamp },
-            ],
+            recentSessions: [{ sessionId: "s", directory: redwing, lastActiveAt: base.timestamp }],
         };
 
         const bundled = await bundleIssueReport(
             report,
-            plain("It fails in /srv/acme/bluebird and /srv/acme/long-ago with token¦=abc123"),
-            "In /srv/acme/redwing",
+            plain(
+                `It fails in ${bluebird} and ${longAgo} with max_tokens¦: 4096\nIt had token¦=abc123x for bob\n\nThe end`,
+            ),
+            // Only the description names it.
+            `In ${redwing} with abc123x`,
             { daemon: { chain: [] }, directory: root },
         );
 
         expect(bundled.bodyMarkdown).toStartWith(
             plain(
-                "## Title\n[pi] In [project 2]\n\n## Description\nIt fails in [project] and [project 3] with token¦=<REDACTED>\n",
+                "## Title\n[pi] In [project 2] with <REDACTED>\n\n## Description\nIt fails in [project] and [project 3] with max_tokens¦: 4096\nIt had token¦=<REDACTED>\n\nThe end\n\nCut out of the title and the description, each from the sign of a secret on: 2.\n",
             ),
         );
         expect(bundled.bodyMarkdown).not.toContain("acme");

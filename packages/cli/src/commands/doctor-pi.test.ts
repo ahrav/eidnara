@@ -837,7 +837,7 @@ describe("Pi doctor", () => {
             logged.push(...args);
         };
         const prompts = new MockPrompts({
-            texts: ["Bug title", `Failure in ${root}`],
+            texts: ["Bug title", `Failure in ${os.homedir()}/notes`],
             // A report on all sessions, which can tell of the summarizer.
             confirms: [true],
         });
@@ -932,7 +932,7 @@ describe("Pi doctor", () => {
         expect(existsSync(reportPath)).toBe(true);
         const report = readFileSync(reportPath, "utf-8");
         expect(report).toContain("[pi] Bug title");
-        expect(report).toContain("Failure in ~");
+        expect(report).toContain("Failure in ~/notes");
         for (const text of [root, "abc123", ["sk-", "12345678901234567890"].join("")])
             expect(report).not.toContain(text);
         expect(report).toContain("- storage: fail (storage_unavailable)\n");

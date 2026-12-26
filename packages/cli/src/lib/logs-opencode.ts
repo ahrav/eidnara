@@ -1,4 +1,5 @@
 import { tmpdir } from "node:os";
+import { sanitizePublicText } from "@eidnara/opencode/shared/public-text";
 import { sanitizeDiagnosticText } from "@eidnara/opencode/shared/redaction";
 import { CONFLICT_NAMES, type DiagnosticReport } from "./diagnostics-opencode";
 import { hideProjectDirectories } from "./issue-projects";
@@ -109,19 +110,19 @@ export async function bundleIssueReport(
     },
 ): Promise<BundledIssueReport> {
     const sessionFilter = options.sessionFilter ?? null;
-    const typed = (text: string) =>
+    const typed = (text: string, beside: string) =>
         hideProjectDirectories(
-            sanitizeDiagnosticText(text),
+            sanitizePublicText(text, beside),
             [
                 ...(options.startedIn === undefined ? [] : [options.startedIn]),
                 report.projectDirectory,
                 ...report.recentSessions.map((session) => session.directory),
                 ...report.history_summarizerDumps.byProject.map((bucket) => bucket.directory),
             ],
-            sanitizeDiagnosticText,
+            sanitizePublicText,
         );
     return writePublicReport(
-        { title: typed(title).trim(), description: typed(description) },
+        { title: typed(title, description).trim(), description: typed(description, title) },
         [
             environmentSection(report, harnessLine(report)),
             ...configurationSections(report.eidnaraConfig, report.projectConfig),

@@ -167,13 +167,21 @@ log. Every other line in these is counted, and so is each line there that an
 earlier version wrote. The report holds no path, no name of a session, no error
 text and no other line of the log.
 
-In the title and the description, secrets and personal paths are redacted. A
-secret is told by its form, and one in a form that the report does not know
-stays, in whole or in part: two words behind `Pwd=`, a passphrase in several
-pieces, or a list of PINs. `[project]`, `[project 2]` stand for the project that
-you run it in and those of your last sessions. The directory of another project
-can stay, and so can one inside a `file://` address with encoded signs, such as
-`%20` for a blank.
+In the title and the description, secrets and personal paths are redacted. From
+the first sign of a secret on everything goes, up to the next blank line: a name
+such as `password:`, `Pwd=` or `--token`, the user of a URL, a word behind
+`Bearer`, a key of a known provider, or an option of `curl`, `mysql` and
+programs like them. In a block of code it goes to the end of the block, and
+where the part leaves a quote or a bracket open, to the end of the text. The
+report says how often that was, so look there: you can write in the file what
+was lost. A secret that is said once more without its name goes as well, but a
+password of several words is not found there. A value that stands ahead of its
+name, as in a list of `value` and `name`, is found only where it is short. The
+report cannot know a secret that no word beside it names, such as in "I set it
+to ...", so read the report before you send it. `[project]`, `[project 2]` stand
+for the project that you run it in and those of your last sessions. The
+directory of another project can stay, and so can one inside a `file://` address
+with encoded signs, such as `%20` for a blank.
 
 It then offers to post the report as a GitHub issue through `gh` when it is
 installed and authenticated. The issue is public, and you may not be able to
