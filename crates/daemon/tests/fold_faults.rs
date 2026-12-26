@@ -84,6 +84,9 @@ case "$mode" in
   preamble) printf 'Here is the summary of the messages:\n\n%s' "$document" ;;
   trailing) printf '%s\n\nLet me know if you need anything else.' "$document" ;;
   thinking) printf '<thinking>The messages cover handler updates.</thinking>\n%s' "$document" ;;
+  huge) printf '<output><history_segments><history_segment start="%s" end="%s" title="t" episode_type="feature" importance="50"><p1>' "$first" "$last"; head -c "${argument:-8000000}" /dev/zero | tr '\0' 'a'; printf '</p1><p2>s</p2><p3>s</p3><p4 /></history_segment></history_segments>%s' "$(meta $((last + 1)))" ;;
+  each) printf '<output><history_segments>'; for line in $presented; do segment "${line%%-*}" "${line##*-}"; done; printf '</history_segments>%s' "$(meta $((last + 1)))" ;;
+  control) printf '%s' "$(segments "$first:$last" | tr 'M' '\001')$(meta $((last + 1)))" ;;
   *) printf '%s' "$document" ;;
 esac
 "#;
@@ -1759,4 +1762,250 @@ async fn an_edit_of_an_early_prompt_and_a_return_lose_no_prompt() {
         broken == "[]",
         "behind the return to the first branch the session's requests leave prompts out and hold summaries of the branch that the user left: {broken}"
     );
+}
+
+impl Walk {
+    /// The cut of `cut_inside_summaries`: 30 of the first 40 turns stay and 20 turns of the branch
+    /// `branch` follow them.
+    fn cut_to_branch(&mut self, kept: usize, branch: usize, turns: u64) {
+        self.turns.truncate(kept);
+        self.branch = branch;
+        self.next_turn = 0;
+        self.grow(turns);
+        self.note(&format!(
+            "cut: {kept} turns kept, {turns} turns of branch {branch} behind them"
+        ));
+    }
+
+    /// The lines of violations behind the first `skipped`, without the summaries of what is gone
+    /// that a deferring pass may serve once.
+    fn broken_behind(&self, skipped: usize) -> String {
+        let later: Vec<&String> = self.violations[skipped..]
+            .iter()
+            .skip_while(|line| line.contains("VIOLATION gone"))
+            .collect();
+        format!("{later:#?}")
+    }
+}
+
+/// Between the pass that answers a cut as a revert and the pass that removes the summaries of what
+/// is gone, the daemon is ended and started again, the store refuses a pass, or the user cuts once
+/// more. Each pass is below the summarizer's threshold, so no run begins behind the cut.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_fault_between_the_two_passes_behind_a_cut_loses_no_prompt() {
+    // The daemon is ended behind the deferring pass.
+    let mut walk = begun_walk("cut-then-daemon-ended", 40).await;
+    walk.fold_to_the_end(70).await;
+    walk.cut_to_branch(30, 1, 20);
+    walk.pass(50).await.expect("an answer");
+    walk.restart().await;
+    for _ in 0..3 {
+        walk.pass(50).await.expect("an answer");
+    }
+    let broken = walk.broken_behind(0);
+    walk.end().await;
+    assert_eq!(broken, "[]", "the daemon ended between the two passes");
+
+    // The store refuses the pass that is to remove the summaries.
+    let mut walk = begun_walk("cut-then-store-locked", 40).await;
+    walk.fold_to_the_end(70).await;
+    walk.cut_to_branch(30, 1, 20);
+    walk.pass(50).await.expect("an answer");
+    let lock = rusqlite::Connection::open(walk.root.store_path()).expect("store opens");
+    lock.execute_batch("BEGIN IMMEDIATE")
+        .expect("the write lock");
+    let refused = walk.pass(50).await;
+    lock.execute_batch("ROLLBACK")
+        .expect("the lock is given up");
+    drop(lock);
+    walk.note(&format!(
+        "the pass under the lock was answered: {}",
+        refused.is_some()
+    ));
+    for _ in 0..3 {
+        walk.pass(50).await.expect("an answer");
+    }
+    let broken = walk.broken_behind(0);
+    walk.end().await;
+    assert_eq!(broken, "[]", "the store refused the pass between the two");
+
+    // The user cuts once more, further back, behind the deferring pass.
+    let mut walk = begun_walk("cut-then-cut", 40).await;
+    walk.fold_to_the_end(70).await;
+    walk.cut_to_branch(30, 1, 20);
+    walk.pass(50).await.expect("an answer");
+    let before = walk.violations.len();
+    walk.cut_to_branch(10, 2, 25);
+    for _ in 0..4 {
+        walk.pass(50).await.expect("an answer");
+    }
+    let broken = walk.broken_behind(before);
+    walk.end().await;
+    assert_eq!(broken, "[]", "a second cut between the two passes");
+}
+
+/// The cut comes behind a summary that is stored and that no pass has served yet: the run that
+/// wrote it ended, and the user went back before the next request.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_cut_inside_a_summary_that_no_pass_has_served_loses_no_prompt() {
+    let mut walk = begun_walk("cut-inside-unserved-summary", 40).await;
+    // Two passes: the first begins the run for the messages 1-69, the second serves its summary
+    // and begins the run for 70-133, whose summary is stored and served by no pass.
+    for _ in 0..2 {
+        let response = walk.pass(70).await.expect("an answer");
+        assert_eq!(
+            response["history_summarizer"]["fired"],
+            true,
+            "{}",
+            brief(&response)
+        );
+        let seat = walk.seat.as_ref().expect("a client");
+        assert!(seat.run_ended(Duration::from_secs(30)).await);
+    }
+    walk.cut_to_branch(30, 1, 20);
+    for _ in 0..4 {
+        walk.pass(70).await.expect("an answer");
+        let seat = walk.seat.as_ref().expect("a client");
+        seat.run_ended(Duration::from_secs(30)).await;
+    }
+    let broken = walk.broken_behind(0);
+    walk.end().await;
+    assert_eq!(
+        broken, "[]",
+        "behind a cut inside a summary that no pass had served, the session's requests leave prompts out or hold summaries of messages that are gone"
+    );
+}
+
+/// A document of eight million bytes, one with a segment for each presented line, and one with
+/// control characters in its text: the first ends its run as the host's failure and is not
+/// stored, the others are stored over the messages that the child was shown.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_document_of_an_odd_size_or_text() {
+    let (stored, _, _) = wrong_ranges("huge 8000000").await;
+    assert!(!stored, "a document of eight million bytes");
+    for mode in ["huge 200000", "each", "control"] {
+        let (stored, segments, calls) = wrong_ranges(mode).await;
+        let (first, last) = shown(&calls);
+        let behind: Vec<(u64, u64)> = segments
+            .iter()
+            .copied()
+            .filter(|(start, _)| *start >= first)
+            .collect();
+        assert!(stored, "{mode}: the document is stored");
+        assert_eq!(behind.first().map(|range| range.0), Some(first), "{mode}");
+        assert!(
+            behind.windows(2).all(|pair| pair[0].1 + 1 == pair[1].0),
+            "{mode}: {behind:?}"
+        );
+        assert!(
+            behind.last().is_some_and(|range| range.1 <= last),
+            "{mode}: {behind:?}"
+        );
+    }
+}
+
+/// How often the pass behind a cut begins a run. A session of 40 turns is folded (its summaries
+/// stand for the messages 1-133), the user goes back to turn 30, and `more` turns of another
+/// branch stand behind the cut when the first pass comes, at `percent` of the model's window. The
+/// record holds a line for each cell: whether that pass began a run, and how many turns' prompts
+/// the fourth pass behind the cut has lost.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore = "a measurement of 56 sessions: it asserts nothing"]
+async fn measure_when_the_pass_behind_a_cut_begins_a_run() {
+    let started = Instant::now();
+    for more in [1_u64, 4, 8, 10, 11, 12, 14, 20] {
+        for percent in [50_u64, 60, 64, 66, 70, 85, 96] {
+            let mut walk = begun_walk(&format!("grid-{more}-{percent}"), 40).await;
+            walk.fold_to_the_end(70).await;
+            walk.cut_to_branch(30, 1, more);
+            let first = walk.pass(percent).await.expect("an answer");
+            let fired = first["history_summarizer"]["fired"] == true;
+            let no_fire = first["history_summarizer"]["no_fire"].clone();
+            let seat = walk.seat.as_ref().expect("a client");
+            seat.run_ended(Duration::from_secs(30)).await;
+            for _ in 0..3 {
+                walk.pass(percent).await.expect("an answer");
+                let seat = walk.seat.as_ref().expect("a client");
+                seat.run_ended(Duration::from_secs(30)).await;
+            }
+            let lost = walk
+                .violations
+                .iter()
+                .rev()
+                .find(|line| line.contains("VIOLATION lost"))
+                .cloned();
+            record(
+                "grid",
+                started,
+                &format!(
+                    "more={more} percent={percent} messages_behind_133={} fired={fired} no_fire={no_fire} lost={lost:?}",
+                    120 + 4 * more as i64 - 133
+                ),
+            );
+            walk.end().await;
+        }
+    }
+}
+
+/// The same question for the flow of an edit and a return: a first branch of 60 turns is folded,
+/// the user edits the prompt of turn 20 and works on for `edited` turns, each with its pass, and
+/// returns. The record holds a line for each length of the edited branch: how many messages of
+/// the first branch stand behind the newest summary's number at the return, whether the pass
+/// behind the return began a run, and how many turns' prompts the fourth pass behind it has lost.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore = "a measurement of 8 sessions: it asserts nothing"]
+async fn measure_when_the_pass_behind_a_return_begins_a_run() {
+    let started = Instant::now();
+    for edited in [2_u64, 10, 20, 26, 30, 34, 38, 44] {
+        let mut walk = begun_walk(&format!("return-{edited}"), 60).await;
+        walk.fold_to_the_end(70).await;
+        let first_branch = walk.turns.clone();
+        walk.turns.truncate(20);
+        walk.branch = 1;
+        walk.next_turn = 0;
+        for _ in 0..edited {
+            walk.grow(1);
+            walk.pass(70).await.expect("an answer");
+            let seat = walk.seat.as_ref().expect("a client");
+            seat.run_ended(Duration::from_secs(30)).await;
+        }
+        walk.fold_to_the_end(70).await;
+        let newest = stored_end(&walk).await;
+        let before = walk.violations.len();
+        walk.turns = first_branch;
+        let first = walk.pass(70).await.expect("an answer");
+        let fired = first["history_summarizer"]["fired"] == true;
+        let seat = walk.seat.as_ref().expect("a client");
+        seat.run_ended(Duration::from_secs(30)).await;
+        for _ in 0..3 {
+            walk.pass(70).await.expect("an answer");
+            let seat = walk.seat.as_ref().expect("a client");
+            seat.run_ended(Duration::from_secs(30)).await;
+        }
+        let lost = walk.violations[before..]
+            .iter()
+            .rev()
+            .find(|line| line.contains("VIOLATION lost"))
+            .map(|line| line.matches(',').count() + 1);
+        record(
+            "return",
+            started,
+            &format!(
+                "edited_turns={edited} newest_summary_ends_at={newest} messages_behind_it={} fired={fired} no_fire={} turns_lost={lost:?}",
+                240 - newest as i64,
+                first["history_summarizer"]["no_fire"]
+            ),
+        );
+        walk.end().await;
+    }
+}
+
+/// The number that the newest summary the daemon names ends on, by `transform.boundary` and the
+/// place of its message in the session.
+async fn stored_end(walk: &Walk) -> usize {
+    let rows = walk.rows();
+    match walk.discover(&rows).await {
+        Some((anchor, index)) if !anchor.is_null() => index + 1,
+        _ => 0,
+    }
 }
