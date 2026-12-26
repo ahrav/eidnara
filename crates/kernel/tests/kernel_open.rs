@@ -669,6 +669,36 @@ fn a_clean_close_behind_a_read_leaves_every_commit_in_the_store_file_and_no_log(
     assert_eq!(highest_commit(alone.path()), committed);
 }
 
+/// The open of an existing store reads its file through ahead of the page check: when the check's connection stands,
+/// with no statement run on it, the opening thread has read at least as many bytes as the file holds. The system
+/// counts the bytes a thread takes by its reads, whatever serves them, so the count holds on a shared runner.
+///
+/// Fails an open that hands the classification no read, and one that reads the file behind the check.
+#[test]
+fn an_open_reads_the_store_through_ahead_of_its_page_check() {
+    fn read_by_this_thread() -> u64 {
+        let io = fs::read_to_string("/proc/thread-self/io").unwrap();
+        let count = io.lines().find_map(|line| line.strip_prefix("rchar: "));
+        count.expect("a count of the bytes read").parse().unwrap()
+    }
+    let dir = tempfile::tempdir().unwrap();
+    drop(KernelStore::open(dir.path()).unwrap());
+    let length = fs::metadata(core_path(dir.path())).unwrap().len();
+
+    let at_the_check = std::rc::Rc::new(std::cell::Cell::new(None));
+    let seen = std::rc::Rc::clone(&at_the_check);
+    KernelStore::before_next_classification_for_test(move |_| {
+        seen.set(Some(read_by_this_thread()));
+    });
+    let before = read_by_this_thread();
+    drop(KernelStore::open(dir.path()).unwrap());
+    let read = at_the_check.get().expect("the open classified no store") - before;
+    assert!(
+        read >= length,
+        "{read} bytes read ahead of the check of a file of {length}"
+    );
+}
+
 /// The record's form: two slots written in turn, so that the bytes behind each of three commits are these; a slot cut
 /// inside its write leaves the other, which still refuses a store further behind; no whole slot refuses the store; a
 /// record of no bytes and none at all are made whole at the store's highest commit, and one below it is raised to it.
