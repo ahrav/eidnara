@@ -734,6 +734,8 @@ async fn a_query_the_dense_lane_alone_can_serve_is_no_lane_where_that_lane_is_bu
         .unwrap();
     let mut asked = request(daemon.project(), &query);
     asked["remaining_ms"] = json!(4_000);
+    let mut short = request(daemon.project(), "word0 word1");
+    short["remaining_ms"] = json!(4_000);
 
     let answer = body(daemon.outcome(asked.clone()).await);
     assert_eq!(answer["kind"], "fused", "{answer}");
@@ -749,8 +751,6 @@ async fn a_query_the_dense_lane_alone_can_serve_is_no_lane_where_that_lane_is_bu
     );
 
     // The second embedder would answer, 2,500 ms in, the vector that the fixture's engine gives this query and the ready lane served above: behind the share's end at 2,000 ms and ahead of the deadline, so a handler that takes it answers `fused`. The row does not show when the wait ended. The scan has the 2 s behind the share.
-    let mut short = request(daemon.project(), "word0 word1");
-    short["remaining_ms"] = json!(4_000);
     for (outcome, delay, reason) in [
         (
             Err(EmbedFailure::Unavailable("busy")),
