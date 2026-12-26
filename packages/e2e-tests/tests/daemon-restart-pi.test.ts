@@ -43,9 +43,11 @@ const WHILE_AWAY = "Use port 4321 for the staging server, not 4000.";
 const BEHIND = "Use port 5000 for the staging server, not 4321.";
 
 /**
- * Outlasts the extension's first connection backoff (`CONNECT_BACKOFF_INITIAL_MS`, 1,000 ms, in
- * `packages/opencode-plugin/src/hooks/context/module-transport.ts`), which the turn typed while no
- * daemon runs arms. Without the wait, on a host whose fixture returns inside the backoff, both of
+ * Added to the time the daemon was away, outlasts the connection backoff that the turn typed
+ * meanwhile armed in the extension: 1,000 ms at the first failed dial (`CONNECT_BACKOFF_INITIAL_MS`
+ * in `packages/opencode-plugin/src/hooks/context/module-transport.ts`) and doubled at each later
+ * one, which waits for the pause before it, so the last is at most 1,000 ms longer than the dials
+ * took. Without the wait, on a host whose fixture returns inside the backoff, both of
  * the third turn's offers fall inside it too, and the test types no fourth turn that would send them.
  */
 const PAST_CONNECT_BACKOFF_MS = 1_500;
@@ -227,12 +229,13 @@ async function typeThree(run: Run, away: boolean, extracts: boolean): Promise<st
         60_000,
         () => JSON.stringify(typedRows(run.dataDir, sessionId)),
     );
+    const left = Date.now();
     if (away) await run.stack.crashHost();
     await run.h.sendPrompt(WHILE_AWAY, { timeoutMs: 120_000 });
     if (away) {
         await run.stack.restartHost();
         await awaitStore(run.stack, run.env.workdir);
-        await Bun.sleep(PAST_CONNECT_BACKOFF_MS);
+        await Bun.sleep(Date.now() - left + PAST_CONNECT_BACKOFF_MS);
     }
     await run.h.sendPrompt(BEHIND, { timeoutMs: 120_000 });
     return sessionId;
