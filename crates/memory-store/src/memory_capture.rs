@@ -80,6 +80,10 @@ const PENDING_COUNTS_SQL: &str = "SELECT COALESCE(SUM(project=?1),0),COUNT(*) FR
 /// The oldest pending sources that hold no frozen plan and were first queued
 /// before `?1`.
 const EXPIRED_SOURCES_SQL: &str = "SELECT project,job_id FROM memory_capture_jobs INDEXED BY idx_memory_capture_pending WHERE commit_seq IS NULL AND abandoned_at_ms IS NULL AND prepared_json IS NULL AND created_at_ms<?1 ORDER BY created_at_ms,rowid LIMIT ?2";
+/// The rows of one project behind row `?2`. `NOT INDEXED` leaves the range of the
+/// row numbers as the one way in, so the read visits the rows behind that row alone:
+/// the project's index would lead it over each finished row of thirty days.
+const QUEUED_BEHIND_SQL: &str = "SELECT session_id,message_id,rowid FROM memory_capture_jobs NOT INDEXED WHERE project=?1 AND rowid>?2 ORDER BY rowid";
 const HIGHEST_ROWID_SQL: &str = "SELECT COALESCE(MAX(rowid),0) FROM memory_capture_jobs";
 
 fn pending_capture_counts(
@@ -217,6 +221,16 @@ impl CaptureJob {
 pub struct CaptureRow<'a> {
     pub project: &'a str,
     pub job_id: &'a str,
+    pub rowid: i64,
+}
+
+/// One message's row by its place in the queue. The table holds every harness's rows,
+/// and an enqueue gives a row a number above every row it holds, so of two rows the
+/// higher number arrived later, whatever the clock read.
+#[derive(Debug, PartialEq, Eq)]
+pub struct QueuedMessage {
+    pub session_id: String,
+    pub message_id: String,
     pub rowid: i64,
 }
 
@@ -551,6 +565,29 @@ impl MemoryStore {
             .with_conn(|conn| {
                 conn.prepare_cached(QUEUED_ROWIDS_SQL)?
                     .query_map(params![project, harness], |row| row.get(0))?
+                    .collect()
+            })
+            .map_err(Into::into)
+    }
+
+    /// The project's rows that entered the queue behind `rowid`, from every session and
+    /// harness and in every state, a completed or an abandoned one included, first arrived
+    /// first.
+    pub fn memory_captures_queued_behind(
+        &self,
+        project: &str,
+        rowid: i64,
+    ) -> Result<Vec<QueuedMessage>, MemoryStoreError> {
+        self.inner
+            .with_conn(|conn| {
+                conn.prepare_cached(QUEUED_BEHIND_SQL)?
+                    .query_map(params![project, rowid], |row| {
+                        Ok(QueuedMessage {
+                            session_id: row.get(0)?,
+                            message_id: row.get(1)?,
+                            rowid: row.get(2)?,
+                        })
+                    })?
                     .collect()
             })
             .map_err(Into::into)
@@ -1847,6 +1884,60 @@ mod tests {
         );
     }
 
+    /// Three rows behind one source, each queued at an earlier reading of the clock than
+    /// the row before it: one completed in the other harness, one of another project, and
+    /// one abandoned.
+    #[test]
+    fn the_rows_behind_a_source_are_the_projects_in_order_of_arrival() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = MemoryStore::open_for_test(dir.path(), "capture");
+        let queue = |project, harness, session_id, message_id, now_ms| {
+            let text = "Keep this project fact.";
+            let queued = CaptureSource {
+                project,
+                harness,
+                session_id,
+                message_id,
+                role: "user",
+                text,
+            };
+            accepted(store.enqueue_memory_capture(queued, now_ms).unwrap())
+        };
+        queue("/project", "pi", "session", "ahead", 90);
+        let source = queue("/project", "pi", "session", "source", 80);
+        let completed = queue("/project", "opencode", "other", "completed", 70);
+        queue("/elsewhere", "pi", "elsewhere", "elsewhere", 60);
+        let abandoned = queue("/project", "pi", "session", "abandoned", 50);
+        let row = |id| store.capture_row_for_test("/project", id);
+        store.prepare_memory_capture(row(&completed), "[]").unwrap();
+        assert!(store.complete_memory_capture(row(&completed), 7).unwrap());
+        for _ in 0..MAX_CAPTURE_ATTEMPTS {
+            store
+                .begin_memory_capture_attempt(row(&abandoned), 0)
+                .unwrap();
+            store
+                .fail_memory_capture(row(&abandoned), "model_failed", 0, true, 0)
+                .unwrap();
+        }
+        assert_eq!(store.memory_capture_status("/project").unwrap().failed, 1);
+
+        let behind = |id| {
+            let rows = store
+                .memory_captures_queued_behind("/project", row(id).rowid)
+                .unwrap();
+            assert!(rows.is_sorted_by_key(|behind| behind.rowid));
+            rows.into_iter()
+                .map(|behind| (behind.session_id, behind.message_id))
+                .collect::<Vec<_>>()
+        };
+        let named = |session: &str, message: &str| (session.to_owned(), message.to_owned());
+        assert_eq!(
+            behind(&source),
+            [named("other", "completed"), named("session", "abandoned")]
+        );
+        assert_eq!(behind(&abandoned), []);
+    }
+
     #[test]
     fn non_model_failures_never_abandon_a_source() {
         let dir = tempfile::tempdir().unwrap();
@@ -1907,6 +1998,11 @@ mod tests {
                 "the partial index must supply the ORDER BY without a sorter"
             );
         }
+        assert_eq!(
+            plan(QUEUED_BEHIND_SQL, &["", "0"]),
+            ["SEARCH memory_capture_jobs USING INTEGER PRIMARY KEY (rowid>?)"],
+            "the read must visit the rows behind the given one alone"
+        );
         let counts = plan(PENDING_COUNTS_SQL, &[""]);
         assert_eq!(
             counts,
