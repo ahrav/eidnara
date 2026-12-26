@@ -212,6 +212,16 @@ impl Drop for GatewayProcess {
     }
 }
 
+/// The row of a process's status with the kernel's flag for transparent huge pages, which a serving gateway sets for
+/// itself and which passes from a process to each program it starts. A kernel ahead of 5.0 has no such row.
+#[cfg(target_os = "linux")]
+pub fn huge_page_flag(process: &str) -> Option<String> {
+    let status = std::fs::read_to_string(format!("/proc/{process}/status"));
+    let status = status.expect("the process's status");
+    let row = status.lines().find(|row| row.starts_with("THP_enabled:"));
+    row.map(str::to_owned)
+}
+
 /// `eidnara-host gateway` with `args` under `data_root`, in an environment that holds nothing else.
 pub fn gateway_command(data_root: &Path, args: &[&str]) -> Command {
     let mut command = Command::new(BIN);
