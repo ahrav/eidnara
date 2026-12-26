@@ -11,19 +11,21 @@ slice or shared LocalEmbeddings EvalBudget bridge exists at the pinned revision.
 
 ## Evidence trail
 
-- `crates/daemon/src/lib.rs:3649-3663` starts the existing MemoryClassifierScheduler
+- `crates/daemon/src/lib.rs:4326-4329` starts the existing MemoryClassifierScheduler
   after store open with the daemon cancellation token and task admission owner.
-- `crates/daemon/src/memory_classifier_scheduler.rs:163-220` races cancellation with the
+- `crates/daemon/src/memory_classifier_scheduler.rs:248-315` races cancellation with the
   whole tick and sleeps after deferred/retained work rather than busy retrying.
-- `memory_classifier_scheduler.rs:334-371` uses one review-user-memories task identity.
-- `crates/kernel/src/applicability/checkout.rs:146-203` defines cloneable
+- `crates/daemon/src/memory_classifier_scheduler.rs#REVIEW_USER_MEMORIES_TASK`
+  names the review-user-memories task, one of the scheduler's three identities.
+- `crates/kernel/src/applicability/checkout.rs#EvalBudget` defines cloneable
   EvalBudget, sticky cancellation, absolute deadline, and BudgetExhausted.
-- `crates/kernel/src/open.rs:1805-1818` installs SQLite progress privately;
+- `crates/kernel/src/open.rs#install_progress_handler` installs SQLite progress privately;
   retrieval cannot simply call that installer from another crate.
-- `crates/host-runtime/src/handler.rs:450-455` exposes request cancellation.
-- `crates/host-runtime/src/local_embeddings/mod.rs:685-738` retains a query permit and
-  text charge in the tracked worker through its joined native call.
-- `mod.rs:1164-1177` joins tracked work and the synchronous CPU holder at stop.
+- `crates/host-runtime/src/handler.rs:526-544` exposes request cancellation.
+- `crates/host-runtime/src/local_embeddings/mod.rs#spawn_query_worker` retains a
+  query permit and text charge in the tracked worker through its joined native call.
+- `crates/host-runtime/src/local_embeddings/mod.rs:1764-1778` joins tracked work
+  and the synchronous CPU holder at stop.
 
 ## Failure scenario
 
@@ -76,7 +78,8 @@ instead of interpreting an arbitrary harness timeout as a successful join.
 
 ### Q: What bounds physical shutdown of an uncooperative native call?
 
-- Sources examined: `mod.rs:694-738`, `:1164-1177`; P1 bounds; P7 line 81.
+- Sources examined: `crates/host-runtime/src/local_embeddings/mod.rs#spawn_query_worker`
+  and `:1764-1778`; P1 bounds; P7 line 81.
 - Findings: Started calls are joined, not preempted. Deadline expiry only
   stops later work and reporting; a finite native-drain bound is not established.
 - Missing evidence: Approved native service/drain contract, public budget
@@ -89,10 +92,16 @@ The fused route awaits the in-process embedding for at most half of what is left
 of its request budget and submits no scan unit before that wait ends
 (`crates/daemon/src/query_route.rs:2490-2542`).
 `LocalEmbeddingsComponent::embed_query` ends its wait at the request deadline and
-leaves the queue (`crates/host-runtime/src/local_embeddings/mod.rs:527-559`); a
+leaves the queue (`crates/host-runtime/src/local_embeddings/mod.rs#embed_query`); a
 started native call keeps its grant, admission permit, and input charge in the
-tracked worker until it returns (`mod.rs:1133-1189`). Shutdown closes the
-scheduler, drains the tracker, then waits for the slot to go idle before it
-writes the terminal lane state (`mod.rs:1655-1669`). Tests:
-`mod.rs:1869-1905` and `scheduler.rs:318-375` and `scheduler.rs:427-458`. The maintenance supervisor slice
-remains unexercised.
+tracked worker until it returns
+(`crates/host-runtime/src/local_embeddings/mod.rs#spawn_query_worker`). Shutdown
+closes the scheduler, drains the tracker, then waits for the slot to go idle
+before it writes the terminal lane state
+(`crates/host-runtime/src/local_embeddings/mod.rs:1770-1776`). Tests:
+`a_timed_out_query_keeps_its_grant_and_permit_until_the_native_call_returns` in that
+file, and in `crates/host-runtime/src/local_embeddings/scheduler.rs`
+`a_cancelled_waiter_leaves_and_a_handed_but_untaken_grant_returns`,
+`close_refuses_queued_and_new_waiters_and_idle_waits_for_the_holder` and
+`a_waiter_whose_receiver_is_gone_is_never_marked_granted`. The maintenance
+supervisor slice remains unexercised.
