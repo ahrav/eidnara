@@ -161,10 +161,14 @@ async fn plugins_path(site: &Site, table: &mut Table) {
         return;
     }
     let project = site.project("harbor-app");
+    let own = Site::start().await;
     name_a_model(site);
+    name_a_model(&own);
     let alice = Session::open(site, &project, "alice-1").await;
     let bob = Session::open(site, &project, "bob-1").await;
+    let apart = Session::open(&own, &project, "bob-1").await;
     assert_eq!(holding_rule(&bob.pass().await), Vec::<&str>::new());
+    assert_eq!(holding_rule(&apart.pass().await), Vec::<&str>::new());
     alice.state_rule().await;
     let delivered = bob.pass().await;
     let operations = delivered["operations"].as_array().expect("a recipe");
@@ -189,10 +193,7 @@ async fn plugins_path(site: &Site, table: &mut Table) {
         "no string of bob's answer holds the rule",
     );
 
-    let own = Site::start().await;
-    name_a_model(&own);
-    let bob = Session::open(&own, &project, "bob-1").await;
-    assert_eq!(holding_rule(&bob.pass().await), Vec::<&str>::new());
+    assert_eq!(holding_rule(&apart.pass().await), Vec::<&str>::new());
     let stored = site.rows_holding(RULE);
     assert!(
         stored.iter().any(|(table, _)| table == "decisions"),
@@ -203,7 +204,7 @@ async fn plugins_path(site: &Site, table: &mut Table) {
     assert_eq!(own.holding(&[RULE]), [Vec::<String>::new()]);
     table.same(
         "1.9",
-        "a data root for each user: bob's session of the same project path sends its pass to his own daemon",
+        "a data root for each user: bob's session of the same project path sends its next pass to his own daemon",
         "no string of bob's answer, no file and no table row under his data root holds the rule",
         "the same",
     );
