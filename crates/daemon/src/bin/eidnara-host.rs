@@ -4,7 +4,9 @@
 //! `--version`, `--help`, `release-info`, `input-lock-digest`, and `build-profile` have no side effects.
 //! `build-profile` prints `debug` when debug assertions are compiled in and `release` otherwise; payload builders match it against the manifest mode.
 //! Each lifecycle command emits exactly one `eidnara.daemon/v1` JSON object on stdout.
-//! Exit 0 means `ok:true`; exit 1 indicates an operational failure.
+//! Exit 0 means `ok:true`; exit 1 indicates an operational failure. A lifecycle command whose stdout has lost its
+//! reader keeps that status with its object unread. Where writing the object reports any other error, as on a full
+//! device, the command exits 1 whatever it did, and the output can be empty or cut short.
 //! Exit 2 indicates a usage error and makes no lifecycle call.
 //! `gateway` serves the portable contract on standard input and output, or writes one seeding statement. Its exit
 //! status is 1 after a lost daemon or a failed seeding statement, and 3 if `gateway_serve` cannot start its runtime,
