@@ -8375,3 +8375,112 @@ mod interleaved_loads {
         );
     }
 }
+
+/// Prototype of the outside seat h131: the daemon's side of one table of configuration files that every reader's
+/// tests read. The table states no reading. This loader owns the rule, so the record of what it reads of each row
+/// is written here and held to the loader here, as `assets/eidnara.schema.json` is held to the plugin's schema.
+#[cfg(test)]
+mod memory_switch_cases {
+    use super::*;
+    use std::os::unix::fs::PermissionsExt;
+
+    const FIXTURES: &str = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../packages/opencode-plugin/src/config/__fixtures__"
+    );
+
+    /// What the load of a route's open reads of one row.
+    #[derive(serde::Serialize)]
+    struct Reading {
+        name: String,
+        memory: &'static str,
+        auto_promote: &'static str,
+        admission: &'static str,
+        user_keys: bool,
+        project_keys: bool,
+    }
+
+    fn write_tier(dir: &Path, files: &Value) {
+        let files = files.as_object().expect("tier files");
+        if !files.is_empty() {
+            fs::create_dir_all(dir).unwrap();
+        }
+        for (name, spec) in files {
+            let path = dir.join(name);
+            if let Some(link) = spec["link"].as_str() {
+                std::os::unix::fs::symlink(link, &path).unwrap();
+            } else if spec["dir"] == true {
+                fs::create_dir(&path).unwrap();
+            } else if let Some(hex) = spec["hex"].as_str() {
+                let byte = |at| u8::from_str_radix(&hex[at..at + 2], 16).unwrap();
+                fs::write(
+                    &path,
+                    (0..hex.len()).step_by(2).map(byte).collect::<Vec<_>>(),
+                )
+                .unwrap();
+            } else {
+                fs::write(&path, spec["text"].as_str().expect("file text")).unwrap();
+            }
+            if let Some(mode) = spec["mode"].as_str() {
+                let mode = u32::from_str_radix(mode, 8).unwrap();
+                fs::set_permissions(&path, fs::Permissions::from_mode(mode)).unwrap();
+            }
+        }
+    }
+
+    fn read_row(row: &Value) -> Reading {
+        let home = tempfile::tempdir().unwrap();
+        let project = tempfile::tempdir().unwrap();
+        write_tier(&home.path().join("eidnara"), &row["user"]);
+        write_tier(&project.path().join(".eidnara"), &row["project"]);
+        let user_base = home.path().join("eidnara/eidnara");
+        let reader = move |root: Option<&Path>, held: &Arc<TierConfig>| match root {
+            Some(root) => read_tier(Some(root), held),
+            None => Some(read_discovered(
+                None,
+                discover_user_tier(user_base.clone()),
+                held,
+            )),
+        };
+        let cache = Mutex::new(ConfigCache::default());
+        let config = ConfigCache::effective_for_project(&cache, &reader, project.path());
+        let switch = |on| if on { "on" } else { "off" };
+        Reading {
+            name: row["name"].as_str().expect("row name").to_string(),
+            memory: switch(config.memory_enabled),
+            auto_promote: switch(config.auto_promote),
+            admission: match config.admission {
+                ConfigAdmission::Admitted => "admitted",
+                ConfigAdmission::Unresolved { .. } => "unresolved",
+            },
+            user_keys: config.smart_drops,
+            project_keys: !config.temporal_awareness,
+        }
+    }
+
+    /// `EIDNARA_RECORD_MEMORY_SWITCH=1` writes the record anew; without it a loader that reads a row otherwise fails here.
+    #[test]
+    fn the_record_is_what_the_loader_reads_of_every_row() {
+        if rustix::process::geteuid().is_root() {
+            return; // Root reads the file that the table gives mode 000.
+        }
+        let table = fs::read_to_string(format!("{FIXTURES}/memory-switch-cases.json")).unwrap();
+        let table: Value = serde_json::from_str(&table).unwrap();
+        let readings: Vec<Reading> = table["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(read_row)
+            .collect();
+        let lines: Vec<String> = readings
+            .iter()
+            .map(|reading| format!("    {}", serde_json::to_string(reading).unwrap()))
+            .collect();
+        let read = format!("[\n{}\n]\n", lines.join(",\n"));
+        let record = format!("{FIXTURES}/memory-switch-daemon.json");
+        if std::env::var_os("EIDNARA_RECORD_MEMORY_SWITCH").is_some() {
+            fs::write(&record, &read).unwrap();
+        }
+        assert_eq!(fs::read_to_string(&record).unwrap_or_default(), read);
+    }
+}
