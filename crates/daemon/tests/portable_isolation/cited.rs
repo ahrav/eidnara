@@ -57,8 +57,8 @@ fn contract() -> String {
     document.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-/// The sentences of [`RULINGS`] that do not stand in `document` as whole words, each once. The two that are clauses of one
-/// sentence are held, and named, as that sentence.
+/// The sentences of [`RULINGS`] that do not stand in `document` as whole words, each once. The two that are clauses of
+/// one sentence are held, and named, as that sentence.
 fn missing(document: &str) -> Vec<String> {
     let cited: BTreeSet<String> = (RULINGS.iter())
         .map(|(_, sentence)| match *sentence {

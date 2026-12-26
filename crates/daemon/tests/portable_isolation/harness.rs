@@ -1,15 +1,17 @@
-//! What the six cases share: a site (a daemon under a data root of its own, the test's client, its gateways and two
-//! of the writes a host has), the members of a Bind, the registry's reader, and the check of a case's names against
-//! its rows, with the tests of that check, of the registry, of the site and of the gateway process's reader.
+//! What the six cases share: a site (a daemon under a data root of its own, the test's client, its gateways and two of
+//! the writes a host has), the members of a Bind, the registry's reader, and the check of a case's names against its
+//! rows, with the tests of that check, of the registry, of the site, of the gateway process's reader and of the
+//! helpers that read an answer.
 
 use std::any::Any;
+use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::ErrorKind;
-use std::os::unix::fs::{DirEntryExt as _, PermissionsExt as _};
+use std::os::unix::fs::PermissionsExt as _;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 use daemon::kernel_route_fixtures::{commit_request, read_request, route_identity, sha256_hex};
 use host_runtime::{Client, ClientRoute, RouteTarget, TargetKind};
@@ -136,8 +138,8 @@ impl Site {
             .with_reserved_probe(self.scratch.path().join("no-reserved-path"))
     }
 
-    /// A new directory with a `.git` entry under the site's scratch directory, by its real path. It fails where an entry
-    /// stands at the name, so that two projects that a probe has at one time are two.
+    /// A new directory with a `.git` entry under the site's scratch directory, by its real path. It fails where an
+    /// entry stands at the name, so that two projects that a probe has at one time are two.
     pub fn project(&self, name: &str) -> PathBuf {
         let root = std::fs::canonicalize(self.scratch.path())
             .expect("the scratch directory resolves")
@@ -235,8 +237,8 @@ impl Site {
     /// What a route at `root` with the harness `opencode` is served on the explicit-search surface, as one whole page.
     /// A real build's daemon publishes source descriptors of each memory for its search projection, some time behind
     /// the write, and the read serves them beside it. A descriptor names its memory and holds none of its text; it is
-    /// called a copy here. A row that is neither a memory nor a copy of a memory served here fails the probe, and so does
-    /// a copy with a decision's text, or a memory with a rationale, since the probes write none.
+    /// called a copy here. A row that is neither a memory nor a copy of a memory served here fails the probe, and so
+    /// does a copy with a decision's text, or a memory with a rationale, since the probes write none.
     pub async fn plugin_read(&self, root: &Path) -> PluginRead {
         let route = open_route(&self.client, root, "reader").await;
         let request = read_request(root, "reader", "explicit_search", None);
@@ -332,14 +334,15 @@ impl Site {
         (process, handle)
     }
 
-    /// Asserts for `probe` that `query` finds nothing through the binding `handle` of `process`, ahead of the first note
-    /// that this writes at `root` and behind it. The binding finds the note, so it reaches `root`; an empty answer alone
-    /// comes from a binding that reached another place as well. A plugin's route writes the note, so the gateway's own
-    /// choice of a root has no part in it.
+    /// Asserts for `probe` that `query` finds nothing through the binding `handle` of `process`, ahead of the first
+    /// note that this writes at `root` and behind it. The binding finds the note, so it reaches `root`; an empty
+    /// answer alone comes from a binding that reached another place as well. A plugin's route writes the note, so the
+    /// gateway's own choice of a root has no part in it.
     pub async fn finds_nothing(
         &self,
         probe: &str,
-        (process, handle): (&mut Process, &str),
+        process: &mut Process,
+        handle: &str,
         query: &str,
         root: &Path,
     ) {
@@ -352,8 +355,8 @@ impl Site {
     }
 
     /// The tables of the store `file`, [`KERNEL_STORE`] or [`MEMORY_STORE`], with the count of their rows that hold
-    /// `needle` in a column, for each table that has one, all as of one commit of the store. A store with no table fails,
-    /// since a search of it shows nothing.
+    /// `needle` in a column, for each table that has one, all as of one commit of the store. A store with no table
+    /// fails, since a search of it shows nothing.
     pub fn rows_holding(&self, file: &str, needle: &str) -> Vec<(String, i64)> {
         let store = self.store(file);
         store.execute_batch("BEGIN").expect("one read of the store");
@@ -417,8 +420,9 @@ impl Site {
     }
 }
 
-/// The handle of the answer to `bind`. The answer names a version that `bind` offered, and its workspace and principal in
-/// the scope; a member of the scope that the contract does not define is passed over, as the contract asks of a client.
+/// The handle of the answer to `bind`. The answer names a version that `bind` offered, and its workspace and principal
+/// in the scope; a member of the scope that the contract does not define is passed over, as the contract asks of a
+/// client.
 fn bound_handle(answer: &Value, bind: &BindRequest) -> String {
     let handle = handle_of(answer, &bind.request_id);
     let offered = &bind.versions;
@@ -436,9 +440,9 @@ fn bound_handle(answer: &Value, bind: &BindRequest) -> String {
 }
 
 /// For each of `needles`, the regular files below `root` that hold its bytes, by their paths below it, as `read` reads
-/// them. A daemon may exchange a file meanwhile, so a pass is made again in which a file or a directory was gone, or
-/// behind which the files are not those it listed, and the third such pass fails; any other failure to read fails. Text
-/// that moves between two files which both stay is not seen to move: the callers search once their writes are answered.
+/// them. A daemon may exchange or write a file meanwhile, so a pass is made again in which a file or a directory was
+/// gone, or behind which the files are not as it listed them, and the third such pass fails; any other failure to read
+/// fails. A change that leaves a file its length and the time of its last write is not seen.
 fn files_holding(
     root: &Path,
     needles: &[&str],
@@ -477,8 +481,9 @@ fn files_holding(
     panic!("the files changed under each of three passes, at {changed:?}")
 }
 
-/// The regular files below `directory` with their inodes, or the directory that was gone by its listing. A link fails.
-fn listing(directory: &Path) -> Result<BTreeMap<PathBuf, u64>, PathBuf> {
+/// The regular files below `directory`, each with its length and the time of its last write, or the entry that was gone
+/// by its listing. A link fails.
+fn listing(directory: &Path) -> Result<BTreeMap<PathBuf, (u64, SystemTime)>, PathBuf> {
     let entries = match std::fs::read_dir(directory) {
         Ok(entries) => entries,
         Err(error) if error.kind() == ErrorKind::NotFound => return Err(directory.to_path_buf()),
@@ -491,7 +496,13 @@ fn listing(directory: &Path) -> Result<BTreeMap<PathBuf, u64>, PathBuf> {
         if kind.is_dir() {
             files.append(&mut listing(&entry.path())?);
         } else if kind.is_file() {
-            files.insert(entry.path(), entry.ino());
+            let metadata = match entry.metadata() {
+                Ok(metadata) => metadata,
+                Err(error) if error.kind() == ErrorKind::NotFound => return Err(entry.path()),
+                Err(error) => panic!("{:?} was not looked at: {error}", entry.path()),
+            };
+            let written = metadata.modified().expect("the time of a write");
+            files.insert(entry.path(), (metadata.len(), written));
         } else {
             assert!(!kind.is_symlink(), "{:?} is a link", entry.path());
         }
@@ -717,8 +728,8 @@ impl Table {
         self.report(name, Report::NotRun, cells);
     }
 
-    /// Where the case's probes, its `pinned` names and its rows of the registry disagree, and each probe that did not run
-    /// and that this daemon does not leave out. This is the case's last step and takes the table.
+    /// Where the case's probes, its `pinned` names and its rows of the registry disagree, and each probe that did not
+    /// run and that this daemon does not leave out. This is the case's last step and takes the table.
     fn faults(mut self, pinned: &[&str]) -> Vec<String> {
         self.finished = true;
         let rows = findings().into_iter().filter(|row| row.case == self.case);
@@ -837,35 +848,55 @@ fn a_flood_of_answer_lines_fails_the_next_call() {
     }
 }
 
-/// A pass that the daemon changed is made again whole. While it reads, the needle comes to stand in a file that it did not
-/// list, and the file that it reads goes, or holds another text from then on, or never held the needle. The new file is
-/// found each time, and a file read ahead of the change counts once. A directory that is gone by its listing is a change
-/// as well, and a search whose third pass still loses a file fails.
+/// A pass that the daemon changed is made again whole. While it reads, the needle comes to stand in a file that it did
+/// not list, where the file that it reads stays or goes; or in one that it has read, whose length stays or whose last
+/// write keeps its time. The needle is found each time, and a file read ahead of the change counts once. A directory
+/// that is gone by its listing is a change as well, and a search whose third pass still loses a file fails.
 #[test]
 fn a_search_that_lost_a_file_is_made_again_and_fails_at_the_third() {
     let root = private_dir();
     let place = |name: &str| root.path().join(name);
-    let (needle, other) = ("a file that holds the needle", "another text");
-    for (before, behind) in [(needle, None), (needle, Some(other)), (other, Some(other))] {
-        std::fs::write(place("ahead"), needle).expect("a file");
-        std::fs::write(place("listed"), before).expect("a file");
+    let write = |name: &str, text: &str| std::fs::write(place(name), text).expect("a file");
+    let date = |name: &str| {
+        let file = std::fs::File::options().write(true).open(place(name));
+        let dated = file.and_then(|file| file.set_modified(SystemTime::UNIX_EPOCH));
+        dated.expect("the time of a write");
+    };
+    // Two texts of one length.
+    let (needle, other) = (
+        "a file that holds the needle",
+        "a file that holds other text",
+    );
+    write("ahead", needle);
+    for goes in [false, true] {
+        write("listed", other);
         let found = files_holding(root.path(), &["needle", "absent"], |file| {
             if file.ends_with("listed") && !place("new").exists() {
-                std::fs::write(place("new"), needle).expect("a new file");
-                let changed = match behind {
-                    Some(text) => std::fs::write(file, text),
-                    None => std::fs::remove_file(file),
-                };
-                changed.expect("the listed file changes");
+                write("new", needle);
+                if goes {
+                    std::fs::remove_file(file).expect("the listed file goes");
+                }
             }
             std::fs::read(file)
         });
-        assert_eq!(
-            found,
-            [vec!["ahead", "new"], vec![]],
-            "{before}, {behind:?}"
-        );
+        assert_eq!(found, [vec!["ahead", "new"], vec![]], "{goes}");
         std::fs::remove_file(place("new")).expect("the file goes");
+    }
+    write("listed", other);
+    for (text, keeps_its_time) in [(needle, false), ("the needle", true)] {
+        write("ahead", other);
+        date("ahead");
+        let changed = Cell::new(false);
+        let found = files_holding(root.path(), &["needle"], |file| {
+            if file.ends_with("listed") && !changed.replace(true) {
+                write("ahead", text);
+                if keeps_its_time {
+                    date("ahead");
+                }
+            }
+            std::fs::read(file)
+        });
+        assert_eq!(found, [["ahead"]], "{text}");
     }
     assert_eq!(listing(&place("gone")), Err(place("gone")));
     let lost = AtomicU64::new(0);
@@ -879,9 +910,9 @@ fn a_search_that_lost_a_file_is_made_again_and_fails_at_the_third() {
     assert_eq!(lost.into_inner(), 3);
 }
 
-/// `bound_handle` and `keys` take a right answer, a bound one also with a member that a later build adds, and fail on the
-/// same answer where it names another version, workspace or principal than its Bind, or refuses as well. `content` fails
-/// on a refusal beside a content; the six cases give it its right answers.
+/// `bound_handle` and `keys` take a right answer, a bound one also with a member that a later build adds, and fail on
+/// the same answer where it names another version, workspace or principal than its Bind, or refuses as well. `content`
+/// fails on a refusal beside the outcome `content`; the six cases give it its right answers.
 #[test]
 fn a_wrong_answer_fails_the_helper_that_reads_it() {
     let bind = Who::new("ws", "p").request("b-1");
@@ -889,7 +920,7 @@ fn a_wrong_answer_fails_the_helper_that_reads_it() {
     let bound = json!({"request_id": "b-1", "version": 1, "handle": "h", "scope": scope});
     assert_eq!(bound_handle(&bound, &bind), "h");
     for (member, wrong) in [
-        ("/version", json!(2)),
+        ("/version", json!(0)),
         ("/scope/workspace", json!("ws-other")),
         ("/scope/principal", json!("p-other")),
     ] {
@@ -900,6 +931,12 @@ fn a_wrong_answer_fails_the_helper_that_reads_it() {
         });
         assert!(fault.contains(&answer.to_string()), "{member}: {fault}");
     }
+    let mut refused = bound.clone();
+    refused["refusal"] = json!("malformed_request");
+    let fault = failure(|| {
+        bound_handle(&refused, &bind);
+    });
+    assert!(fault.starts_with("Bind was refused: "), "{fault}");
     let mut found = json!({"results": [{"source": "memory", "key": "k", "revision": 1}]});
     assert_eq!(keys(&found), ["k".to_owned()].into());
     found["refusal"] = json!("malformed_request");
@@ -920,9 +957,9 @@ fn a_wrong_answer_fails_the_helper_that_reads_it() {
     assert!(fault.starts_with("refused: "), "{fault}");
 }
 
-/// A site fails a project whose name is taken, fails a search of a store with no table, and keeps its scratch directory closed to
-/// other users. The mode of the data root shows nothing here: the fixture daemon closes its own at its start, and
-/// `start_build` a real build's ahead of it.
+/// A site fails a project whose name is taken, fails a search of a store with no table, and keeps its scratch
+/// directory closed to other users. The mode of the data root shows nothing here: the fixture daemon closes its own at
+/// its start, and `start_build` a real build's ahead of it.
 #[tokio::test]
 async fn a_site_refuses_a_taken_name_and_an_empty_store_and_is_closed_to_others() {
     let site = Site::start().await;

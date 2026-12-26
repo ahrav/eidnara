@@ -104,7 +104,7 @@ async fn case4_a_shared_project() {
         ended(process);
     }
     let (mut his, handle) = one.bound(1, &bob.mapped(&second_checkout)).await;
-    (one.finds_nothing("4.6", (&mut his, &handle), "release", &second_checkout)).await;
+    (one.finds_nothing("4.6", &mut his, &handle, "release", &second_checkout)).await;
     table.registered(
         "4.6",
         "bob maps a second directory with a `.git` entry, at the place a checkout of his own of the same repository \
@@ -114,7 +114,7 @@ async fn case4_a_shared_project() {
     ended(his);
 
     let (mut his, handle) = other.bound(1, &bob.mapped(&project)).await;
-    (other.finds_nothing("4.7", (&mut his, &handle), "release", &project)).await;
+    (other.finds_nothing("4.7", &mut his, &handle, "release", &project)).await;
     table.same(
         "4.7",
         "a data root for each organization: bob maps the same directory under globex's root, and looks for the first \
@@ -139,8 +139,14 @@ async fn case4_a_shared_project() {
     assert_eq!(found(&mut hers, &handle, "tags"), tagged);
     assert_eq!(found(&mut his, &his_handle, "tags"), tagged);
     let (mut own, own_handle) = commons.bound(3, &alice).await;
-    let alone = (&mut own, own_handle.as_str());
-    (commons.finds_nothing("4.8", alone, "checklist", ALICE_ROOT.as_ref())).await;
+    (commons.finds_nothing(
+        "4.8",
+        &mut own,
+        &own_handle,
+        "checklist",
+        ALICE_ROOT.as_ref(),
+    ))
+    .await;
     ended(own);
     table.same(
         "4.8",

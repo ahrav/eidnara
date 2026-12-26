@@ -107,8 +107,8 @@ impl GatewayProcess {
         }
     }
 
-    /// The answer line `line` as a call takes it. It panics, with the standard-error tail, on a read error and where more
-    /// than [`UNTAKEN_CAP`] lines waited.
+    /// The answer line `line` as a call takes it. It panics, with the standard-error tail, on a read error and where
+    /// more than [`UNTAKEN_CAP`] lines waited.
     fn taken(&self, line: std::io::Result<String>) -> String {
         let untaken = self.untaken.fetch_sub(1, Ordering::Relaxed);
         assert!(

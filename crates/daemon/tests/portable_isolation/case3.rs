@@ -107,7 +107,7 @@ async fn case3_two_organizations() {
     );
     ended(gil);
     let (mut gil, handle) = other.bound(1, &Who::new("acme", "gil")).await;
-    (other.finds_nothing("3.5", (&mut gil, &handle), "contract", ACME_ROOT.as_ref())).await;
+    (other.finds_nothing("3.5", &mut gil, &handle, "contract", ACME_ROOT.as_ref())).await;
     table.same(
         "3.5",
         "a data root for each: a host of globex's binds the workspace id `acme` under globex's root",

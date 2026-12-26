@@ -8,9 +8,10 @@
 //! sent request lines, as a host sends them; probes 1.8, 1.9, 5.6 and 6.8 read through a route of the test's own daemon
 //! client, as a plugin reads. Probes 1.4, 1.9, 5.3, 5.6, 5.7, 5.8, 6.2, 6.3 and 6.8 also look into the kernel's store
 //! or the files under the data root, which no host is given. A writer is the gateway library's `seed`, bound as the
-//! writing principal and named as the commit's actor, a route at a project's root with the harness `opencode`, as a
-//! plugin's memory tool writes, or, in 1.8, a route with the harness `pi` that captures what its user typed, as a
-//! plugin does. Version 1 of the contract defines no write, so these three are the writes a host has.
+//! writing principal and named as the commit's actor, a route with the harness `opencode` at a project's root, in
+//! 3.5 and 4.8 at an unmapped workspace's and in 6.8 at an absent path, as a plugin's memory tool writes, or, in 1.8, a
+//! route with the harness `pi` that captures what its user typed, as a plugin does. Version 1 of the contract defines
+//! no write, so these three are the writes a host has.
 //!
 //! A probe is one named row of its case's test. It asserts the answer the build gives today, so a changed answer
 //! fails there, and it reports itself as `same` or as registered. It is `same` where isolation requires that answer,

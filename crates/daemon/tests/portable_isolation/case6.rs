@@ -146,7 +146,7 @@ async fn case6_identical_names() {
     let (mut acme, handle) = one
         .bound(1, &Who::new("acme", "admin").mapped(&moved))
         .await;
-    (one.finds_nothing("6.7", (&mut acme, &handle), "vault", &moved)).await;
+    (one.finds_nothing("6.7", &mut acme, &handle, "vault", &moved)).await;
     table.registered(
         "6.7",
         "one data root: acme maps its checkout at the path it was moved to",
@@ -205,7 +205,7 @@ async fn case6_identical_names() {
     );
     ended(globex);
     let (mut globex, handle) = other.bound(1, &admin.mapped(&project)).await;
-    (other.finds_nothing("6.10", (&mut globex, &handle), "vault", &project)).await;
+    (other.finds_nothing("6.10", &mut globex, &handle, "vault", &project)).await;
     table.same(
         "6.10",
         "a data root for each: globex maps the path of acme's checkout under its own root",
