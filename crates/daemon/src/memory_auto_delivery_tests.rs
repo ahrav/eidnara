@@ -7503,15 +7503,9 @@ async fn a_result_without_the_harness_s_mark_writes_no_record_whatever_its_outpu
     );
 }
 
-/// The transform handler derives a Pi window from the request's native rows
-/// and hands its failed command to a detached task, which writes the record
-/// from the call, the command, the exit code, and the result's time. A
-/// checkpoint handed off before `session.delete` writes nothing after it.
-#[tokio::test]
-async fn a_failed_command_of_a_pi_request_is_recorded_and_a_deleted_session_writes_nothing() {
-    let (handler, _store, _dir, project) = delivery_handler(failure_config()).await;
-    // The rows as the Pi plugin sends them, each with its session entry's
-    // `type` and `parentId`.
+/// A Pi request of session `s1` whose window holds one failed command, its rows as the Pi plugin
+/// sends them, each with its session entry's `type` and `parentId`.
+fn failed_command_request() -> Value {
     let rows = vec![
         json!({ "id": "1a2b3c4d", "type": "message", "parentId": null, "message": {
             "role": "user", "content": [{ "type": "text", "text": "Run the suite." }],
@@ -7535,7 +7529,36 @@ async fn a_failed_command_of_a_pi_request_is_recorded_and_a_deleted_session_writ
     request["session_id"] = json!("s1");
     request["serializer_profile"] = json!("pi");
     request["native_messages"] = json!(rows);
-    call_transform_request_on_channel(&handler, FIRST, request).await;
+    request
+}
+
+/// On a route with both capture consents, a pass that carries `memory_enabled` as `false` records no
+/// failed command of its window; the same pass with no member records it.
+#[tokio::test]
+async fn a_pass_that_carries_memory_off_records_no_failed_command() {
+    for (member, recorded) in [(None, 1), (Some(false), 0)] {
+        let (handler, _store, _dir, project) = delivery_handler(failure_config()).await;
+        let mut request = failed_command_request();
+        if let Some(member) = member {
+            request["memory_enabled"] = json!(member);
+        }
+        let served = call_transform_request_on_channel(&handler, FIRST, request).await;
+        assert_eq!(served["status"], "ok", "{member:?}: {served}");
+        handler.tasks.close();
+        handler.tasks.wait().await;
+        let rationales = memory_rationales(&handler, (SECOND, "s2"), &project).await;
+        assert_eq!(rationales.len(), recorded, "{member:?}: {rationales:?}");
+    }
+}
+
+/// The transform handler derives a Pi window from the request's native rows
+/// and hands its failed command to a detached task, which writes the record
+/// from the call, the command, the exit code, and the result's time. A
+/// checkpoint handed off before `session.delete` writes nothing after it.
+#[tokio::test]
+async fn a_failed_command_of_a_pi_request_is_recorded_and_a_deleted_session_writes_nothing() {
+    let (handler, _store, _dir, project) = delivery_handler(failure_config()).await;
+    call_transform_request_on_channel(&handler, FIRST, failed_command_request()).await;
     let mut rationales = Vec::new();
     for _ in 0..500 {
         rationales = memory_rationales(&handler, (SECOND, "s2"), &project).await;
