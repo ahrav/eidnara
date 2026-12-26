@@ -89,18 +89,21 @@ async fn case6_identical_names() {
         "both bound, under two handles, and globex finds acme's note",
         &format!("no boundary in this case, since the contract says that the two hosts reach one memory: \"{ONE_MEMORY}\""),
     );
+    let both_hosts_write = format!(
+        "the two hosts write to one memory, which the contract says they reach: \"{ONE_MEMORY}\""
+    );
     table.same(
         "6.2",
         "one data root: globex writes its own note under the name `launch`, as acme did, through the gateway's \
          seeding function",
         "rejected with `invalid: operation_key_reused`, nothing written",
-        &format!("one note for one name under one Bind, since the two hosts write to the one memory that the contract says they reach: \"{ONE_MEMORY}\""),
+        &both_hosts_write,
     );
     table.same(
         "6.3",
         "one data root: globex writes a note equal to acme's in name, text and writer",
         "answered with acme's key and revision, nothing written: the two writes are one record",
-        &format!("one record for one name under one Bind, since the two hosts write to the one memory that the contract says they reach: \"{ONE_MEMORY}\""),
+        &both_hosts_write,
     );
     table.registered(
         "6.4",
