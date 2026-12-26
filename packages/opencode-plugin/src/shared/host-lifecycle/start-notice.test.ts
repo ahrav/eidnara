@@ -4,8 +4,9 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { createLazyManagedDemandStart } from "../../hooks/context/module-transport";
+import { createLazyManagedDemandStart, runnerLeftOut } from "../../hooks/context/module-transport";
 import { _resetProcessAwsSourceForTesting } from "../host-client/aws-source";
+import * as logger from "../logger";
 import connections from "./__fixtures__/connections.json";
 import { remediationForReason } from "./contract";
 import * as hostLifecycle from "./index";
@@ -267,6 +268,20 @@ describe("managed start notice", () => {
         announcer.listen((notice) => seen.push(notice));
         announcer.refused("native_probe_unavailable", "run_daemon_restart");
         expect(seen).toEqual([]);
+    });
+
+    it("writes a fact for each reason that it announces", () => {
+        const facts = spyOn(logger, "logFact");
+        try {
+            const announcer = createStartRefusalAnnouncer(() => ({}));
+            announcer.refused("startup_timeout", null);
+            for (const _ of [1, 2]) announcer.refused("harness_unavailable", null);
+            expect(facts.mock.calls).toEqual([
+                ["start_refused", { reason: "harness_unavailable" }],
+            ]);
+        } finally {
+            facts.mockRestore();
+        }
     });
 
     it("announces a timeout reason once it repeats", () => {
@@ -611,7 +626,7 @@ describe("managed start notice", () => {
 
     it("reports only a daemon-reported unavailable store through onStorageUnavailable", async () => {
         const dir = root();
-        const started = { ok: true, reason: "started", remediation: null };
+        const started = { ok: true, reason: "started", remediation: null, checks: [] };
         const outcomes = [
             { result: started, storage: "ready", storageReported: true },
             { result: started, storage: "starting", storageReported: true },
@@ -627,6 +642,14 @@ describe("managed start notice", () => {
                 storage: null,
             },
             { result: started, storage: "unavailable", storageReported: true },
+            {
+                result: {
+                    ...started,
+                    checks: [{ id: "artifact.harness_copy", reason: "harness_copy_unwritable" }],
+                },
+                storage: "ready",
+            },
+            { result: started, storage: "ready" },
         ];
         const demands = outcomes.length;
         const policy = spyOn(hostLifecycle, "createManagedLifecyclePolicy").mockReturnValue({
@@ -634,6 +657,7 @@ describe("managed start notice", () => {
             obstacle: ({ reason }: { reason: string }) => `what ${reason} knew`,
         } as never);
         const events: string[] = [];
+        const leftOut: (string | undefined)[] = [];
         try {
             await withProcessEnv({ HOME: dir, XDG_DATA_HOME: join(dir, "data") }, async () => {
                 const start = createLazyManagedDemandStart({
@@ -645,6 +669,7 @@ describe("managed start notice", () => {
                 });
                 for (let demand = 0; demand < demands; demand += 1) {
                     await start({ origin: "managed-default", capability: "context" });
+                    leftOut.push(runnerLeftOut());
                 }
             });
         } finally {
@@ -656,6 +681,7 @@ describe("managed start notice", () => {
             "what harness_unavailable knew",
             "storage_unavailable",
         ]);
+        expect(leftOut.slice(-2)).toEqual(["harness_copy_unwritable", undefined]);
     });
 
     it("reports a refused managed start through onRefusal", async () => {

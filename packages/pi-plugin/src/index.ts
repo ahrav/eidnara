@@ -24,6 +24,7 @@ import {
     type ConfigAdmission,
     unresolvedConfigurationWarning,
 } from "@eidnara/opencode/config/fold-authority";
+import { logConfiguration } from "@eidnara/opencode/config/log-configuration";
 import {
     type ContextResearcherConfig,
     type EidnaraConfig,
@@ -44,6 +45,8 @@ import {
     createHostModuleClient,
     createLazyManagedDemandStart,
     type HostModuleClient,
+    runnerLeftOut,
+    withheldRunner,
 } from "@eidnara/opencode/hooks/context/module-transport";
 import { SUMMARY_WAIT_NOTICES } from "@eidnara/opencode/hooks/context/request-ahead";
 import { normalizeTodoStateJson } from "@eidnara/opencode/hooks/context/todo-view";
@@ -51,6 +54,7 @@ import { readOwnDataProperty } from "@eidnara/opencode/hooks/context/transform-c
 import { OVER_LIMIT_NOTICE } from "@eidnara/opencode/hooks/context/transform-session-client";
 import { BoundedSessionMap } from "@eidnara/opencode/shared/bounded-session-map";
 import { createCommandLifetimes } from "@eidnara/opencode/shared/command-lifetimes";
+import { createRouteNotices } from "@eidnara/opencode/shared/credential-notice";
 import { setHarness } from "@eidnara/opencode/shared/harness";
 import { piModelRefToCanonical } from "@eidnara/opencode/shared/harness-provider-map";
 import { closeProcessHostClients } from "@eidnara/opencode/shared/host-client/owner";
@@ -58,7 +62,8 @@ import {
     createStartRefusalAnnouncer,
     START_NOTICE_REMEDY,
 } from "@eidnara/opencode/shared/host-lifecycle/start-notice";
-import { log } from "@eidnara/opencode/shared/logger";
+import { errorFields } from "@eidnara/opencode/shared/log-facts";
+import { log, logFact, sessionLog } from "@eidnara/opencode/shared/logger";
 import {
     CAPTURE_MAX_AGE_MS,
     createMemoryCaptureCheckpoint,
@@ -125,7 +130,13 @@ const PREFIX = "[eidnara][pi]";
  */
 export const PI_TRANSFORM_AVAILABLE: boolean = true;
 const startRefusals = createStartRefusalAnnouncer(() => process.env);
+const routeNotices = createRouteNotices(withheldRunner, runnerLeftOut);
 const pendingStartNotices: string[] = [];
+let startNoticeContext: ExtensionContext | undefined;
+function showCurrentStartNotices(): void {
+    if (startNoticeContext) showPendingStartNotices(startNoticeContext);
+}
+
 startRefusals.listen((notice, logged) => {
     log(`[eidnara] ${logged}`);
     pendingStartNotices.push(notice);
@@ -133,22 +144,32 @@ startRefusals.listen((notice, logged) => {
 const managedDemandStart = createLazyManagedDemandStart({
     declaringModuleUrl: import.meta.url,
     parentPackageName: "@eidnara/pi",
-    onRefusal: startRefusals.refused,
-    onStorageUnavailable: () => startRefusals.storageUnavailable(),
+    onRefusal: (...args) => {
+        startRefusals.refused(...args);
+        showCurrentStartNotices();
+    },
+    onStorageUnavailable: () => {
+        startRefusals.storageUnavailable();
+        showCurrentStartNotices();
+    },
 });
 
-/** Daemon start refusals stay queued through hooks without a UI and show at the first hook that has one. */
+/** Notices stay queued until a live UI accepts them. */
 export function showPendingStartNotices(ctx: Pick<ExtensionContext, "ui" | "hasUI">): void {
-    if (!ctx.hasUI || pendingStartNotices.length === 0) return;
     try {
+        if (!ctx.hasUI) return;
         while (pendingStartNotices.length > 0) {
             ctx.ui.notify(pendingStartNotices[0] as string, "warning");
             pendingStartNotices.shift();
         }
+        routeNotices.deliver((notice) => {
+            ctx.ui.notify(notice, "warning");
+            return true;
+        });
     } catch (error) {
         // Pi throws on a context it has replaced. The notice waits for the next one, and the hook goes on.
         // Its message can hold the notice, and the notice a path.
-        warn("notice not shown:", error instanceof Error ? error.name : typeof error);
+        warn(`notice not shown: ${error instanceof Error ? error.name : typeof error}`);
     }
 }
 
@@ -251,6 +272,7 @@ function markPiEidnaraActive(): void {
 }
 
 function clearPiEidnaraActive(): void {
+    startNoticeContext = undefined;
     try {
         delete (globalThis as Record<symbol, unknown>)[PI_ACTIVE_LATCH];
     } catch {
@@ -298,12 +320,15 @@ const COMPACT_INSTRUCTIONS_UNUSED_NOTICE =
  * a cancel reads them. A failure is logged and never thrown, since Pi drops the answer of a hook
  * that throws and compacts by itself.
  */
-function notifyUnusedCompactInstructions(ctx: Pick<ExtensionContext, "ui" | "hasUI">): void {
+function notifyUnusedCompactInstructions(
+    sessionId: string | undefined,
+    ctx: Pick<ExtensionContext, "ui" | "hasUI">,
+): void {
     info("the instructions given to /compact were not used");
     try {
         if (ctx.hasUI) ctx.ui.notify(COMPACT_INSTRUCTIONS_UNUSED_NOTICE, "warning");
     } catch (error) {
-        warn("unused /compact instructions notice not shown:", error);
+        warnFailed(sessionId, "unused /compact instructions notice not shown:", error);
     }
 }
 
@@ -396,12 +421,21 @@ export function capturePiTodowriteMessageIfCompatible(args: {
     return false;
 }
 
-function info(message: string, data?: unknown): void {
-    log(`${PREFIX} ${message}`, data);
+function info(message: string): void {
+    log(`${PREFIX} ${message}`);
 }
 
-function warn(message: string, data?: unknown): void {
-    log(`${PREFIX} WARN ${message}`, data);
+function warn(message: string): void {
+    log(`${PREFIX} WARN ${message}`);
+}
+
+/**
+ * Logs what failed for `sessionId`, which is `undefined` where it could not be read. A public report on one session
+ * takes the class of an error by that name, and leaves an error without one out.
+ */
+function warnFailed(sessionId: string | undefined, message: string, error: unknown): void {
+    if (sessionId === undefined) log(`${PREFIX} WARN ${message}`, error);
+    else sessionLog.info(sessionId, `WARN ${message}`, error);
 }
 
 // Deduplicate config summaries and warnings by resolved directory when `args.dedupe` is true.
@@ -547,6 +581,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         warnings,
         dedupe: true,
     });
+    logConfiguration(loaded, warnings.length);
 
     if (!config.enabled) {
         info("plugin DISABLED via config (enabled: false) — skipping registration");
@@ -554,7 +589,14 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     }
 
     // The connection file is user-tier configuration, so one daemon client serves every project in this process.
-    const moduleClient: HostModuleClient = createHostModuleClient(config.host?.connection_file);
+    const moduleClient: HostModuleClient = createHostModuleClient(
+        config.host?.connection_file,
+        (answer, daemonId) => {
+            const notice = routeNotices.answered(config, answer, daemonId);
+            if (notice !== undefined) log(`[eidnara] ${notice}`);
+            showCurrentStartNotices();
+        },
+    );
     const rustToolBackends = createPiRustToolBackends(moduleClient);
     // Each command routes on its own `ctx.cwd`, so the deps carry no project root.
     const daemonSessionDeps: DaemonSessionDeps = {
@@ -609,6 +651,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             warnings: switchedLoad.warnings,
             dedupe: true,
         });
+        logConfiguration(switchedLoad, switchedLoad.warnings.length);
         const switchedConfig = switchedLoad.config;
         const switchedIdentity =
             resolveProjectIdentityForSession(dir, switchedConfig.allow_home_project) ?? "";
@@ -824,7 +867,10 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         projectIdentity,
         memoryNotice: (ctx) => memoryExtractionNotice(resolveCurrentProjectDeps(ctx).config),
     });
-    pi.on("session_start", (_event, ctx) => showPendingStartNotices(ctx));
+    pi.on("session_start", (_event, ctx) => {
+        startNoticeContext = ctx;
+        showCurrentStartNotices();
+    });
     info("registered eidnara status line");
     pi.on("session_start", (_event, ctx) => {
         if (!ctx.hasUI || (globalThis as Record<symbol, unknown>)[PI_HOME_NOTICE_SHOWN] === true)
@@ -832,7 +878,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         try {
             notifyHomeDirectorySession(ctx, resolveCurrentProjectDeps(ctx));
         } catch (error) {
-            warn("home directory notice not shown:", error);
+            warnFailed(readableSessionId(ctx), "home directory notice not shown:", error);
         }
     });
 
@@ -850,7 +896,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             );
             refusalsShown.add(admission.reason);
         } catch (error) {
-            warn("configuration notice not shown:", error);
+            warnFailed(readableSessionId(ctx), "configuration notice not shown:", error);
         }
     });
 
@@ -959,7 +1005,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                                 wait === "begins" ? "info" : "warning",
                             );
                     } catch (error) {
-                        warn("notice not shown:", error);
+                        warnFailed(sessionId, "notice not shown:", error);
                     }
                 },
                 fields: (messages, completedAtMs) =>
@@ -997,7 +1043,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                         overLimitNoticed.add(sessionId);
                     }
                 } catch (error) {
-                    warn("notice not shown:", error);
+                    warnFailed(sessionId, "notice not shown:", error);
                 }
             }
             if (!result.messages) return undefined;
@@ -1008,7 +1054,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 taggedSessions.add(sessionId);
             return { messages: result.messages as unknown as typeof event.messages };
         } catch (error) {
-            warn("context transform declined:", error);
+            warnFailed(sessionId, "context transform declined:", error);
             return undefined;
         } finally {
             offerTyped?.();
@@ -1034,7 +1080,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 typing.runStartSeq ??= typing.nextSeq;
             }
         } catch (error) {
-            warn("typed input run start not recorded:", error);
+            warnFailed(sessionId, "typed input run start not recorded:", error);
         }
     });
     pi.on("agent_settled", (_event, ctx) => {
@@ -1132,7 +1178,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             for (const { entry, text } of lost)
                 pi.appendEntry(TYPED_RECORD, piTypedRecordData(entry, text));
         } catch (error) {
-            warn("typed record carry to the fork stopped:", error);
+            warnFailed(sessionId, "typed record carry to the fork stopped:", error);
         }
     }
     /**
@@ -1206,20 +1252,24 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 };
             }
         } catch (error) {
-            warn("typed input not remembered:", error);
+            warnFailed(readableSessionId(ctx), "typed input not remembered:", error);
         }
     });
     /**
      * Writes a record; one whose write throws, and every later one while the session has records
      * waiting, is kept to be written at the next pairing.
      */
-    function writeTypedRecord(typing: SessionTyping, record: PiTypedRecordData): void {
+    function writeTypedRecord(
+        sessionId: string,
+        typing: SessionTyping,
+        record: PiTypedRecordData,
+    ): void {
         if (typing.unwritten.length === 0) {
             try {
                 pi.appendEntry(TYPED_RECORD, record);
                 return;
             } catch (error) {
-                warn("typed input record not written:", error);
+                warnFailed(sessionId, "typed input record not written:", error);
             }
         }
         typing.unwritten.push(record);
@@ -1263,7 +1313,8 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     function pairTyped(sessionId: string, reader: PiBranchReader): SessionEntry[] {
         const typing = typingBySession.get(sessionId);
         if (!typing) return [];
-        for (const record of typing.unwritten.splice(0)) writeTypedRecord(typing, record);
+        for (const record of typing.unwritten.splice(0))
+            writeTypedRecord(sessionId, typing, record);
         // A kept event may be that of an entry still to come, so the read goes on while one is held.
         const held = [...typing.waiting, ...typing.spent];
         const lost = typing.lost;
@@ -1393,7 +1444,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             if (offer === undefined) continue;
             typing.paired.set(entry.id, offer);
             if (offer !== storedText(entry))
-                writeTypedRecord(typing, piTypedRecordData(entry.id, offer));
+                writeTypedRecord(sessionId, typing, piTypedRecordData(entry.id, offer));
         }
         typing.readLeaf = leaf ?? typing.readLeaf;
         return users.filter((entry) => typing.paired.has(entry.id));
@@ -1406,7 +1457,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         try {
             return sessionId ? pairTyped(sessionId, reader) : [];
         } catch (error) {
-            warn("typed input not paired:", error);
+            warnFailed(sessionId, "typed input not paired:", error);
             return [];
         }
     }
@@ -1462,11 +1513,16 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                         await send([...earlier, ...added]).catch((error) => {
                             if (error?.code !== "invalid_params" || earlier.length === 0)
                                 throw error;
-                            warn("memory capture refused; offering the new input alone:", error);
+                            warnFailed(
+                                sessionId,
+                                "memory capture refused; offering the new input alone:",
+                                error,
+                            );
                             return send(added);
                         });
                     } catch (error) {
-                        warn("memory capture of typed input pending:", error);
+                        warnFailed(sessionId, "memory capture of typed input pending:", error);
+                        logFact("capture", { event: "pending", ...errorFields(error) }, sessionId);
                     }
                 })();
                 typedOffers.set(sessionId, offer);
@@ -1475,7 +1531,8 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 });
             };
         } catch (error) {
-            warn("memory capture of typed input not offered:", error);
+            warnFailed(sessionId, "memory capture of typed input not offered:", error);
+            logFact("capture", { event: "lost", ...errorFields(error) }, sessionId);
             return undefined;
         }
     }
@@ -1515,8 +1572,8 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                               ? "Memory capture: unconfirmed"
                               : undefined,
                     ),
-                onFailed: (_scope, error) => {
-                    warn("memory capture remains pending:", error);
+                onFailed: ({ sessionId }, error) => {
+                    warnFailed(sessionId, "memory capture remains pending:", error);
                     setCaptureStatus(latest.ctx, "Memory capture: unconfirmed");
                 },
             },
@@ -1539,7 +1596,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             const scope = captureScope(ctx);
             if (scope) scheduleMemoryDrain(ctx, scope);
         } catch (error) {
-            warn("memory capture drain not scheduled:", error);
+            warnFailed(readableSessionId(ctx), "memory capture drain not scheduled:", error);
         }
         answerReviewClassifierFor(ctx);
     }
@@ -1568,7 +1625,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 const scope = captureScope(ctx);
                 if (scope) scheduleMemoryDrain(ctx, scope);
             } catch (error) {
-                warn("memory capture drain not scheduled:", error);
+                warnFailed(readableSessionId(ctx), "memory capture drain not scheduled:", error);
             }
         };
         for (const delay of DRAINS_AFTER_OPENING_MS) {
@@ -1600,7 +1657,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             );
             reviewClassifier.pump.start({ sessionId, projectRoot: deps.projectDir, classifier });
         } catch (error) {
-            warn("memory review classifier not started:", error);
+            warnFailed(readableSessionId(ctx), "memory review classifier not started:", error);
         }
     }
     /** Resolves after bounded daemon calls. Returns the scope whenever capture applies, even when
@@ -1609,9 +1666,9 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         ctx: ExtensionContext,
     ): Promise<MemoryCaptureScope | undefined> {
         let scope: MemoryCaptureScope | undefined;
+        const sessionId = readableSessionId(ctx);
         try {
             // Every read of the branch offers what was typed: new user entries pair first.
-            const sessionId = sessionIdFromContext(ctx);
             pairTypedSafely(sessionId, ctx.sessionManager);
             if (sessionId) await typedOffers.get(sessionId);
             // A host can append a user entry while this checkpoint awaits the early offer.
@@ -1639,7 +1696,8 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 unconfirmedCheckpoints.delete(scope.projectRoot);
             }
         } catch (error) {
-            warn("memory capture checkpoint pending:", error);
+            warnFailed(sessionId, "memory capture checkpoint pending:", error);
+            logFact("capture", { event: "pending", ...errorFields(error) }, sessionId);
             if (scope) unconfirmedCheckpoints.add(scope.projectRoot);
             setCaptureStatus(ctx, "Memory capture: unconfirmed");
         }
@@ -1705,7 +1763,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 // The session was replaced.
                 return;
             }
-            if (idle) notifyUnusedCompactInstructions(ctx);
+            if (idle) notifyUnusedCompactInstructions(sessionId, ctx);
             else notifyAfterCompaction(sessionId, ctx, COMPACT_NOTICE_POLL_MS);
         }, waitMs);
         compactNotices.set(sessionId, timer);
@@ -1778,7 +1836,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             } catch (error) {
                 // A session replaced or shut down since `agent_end` keeps its eviction due.
                 evicting.delete(sessionId);
-                info("eviction deferred:", error);
+                warnFailed(sessionId, "eviction deferred:", error);
             }
         }, 0);
     }
@@ -1822,6 +1880,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             readOwnDataProperty(event, "preparation"),
             "tokensBefore",
         );
+        if (reason === "overflow") logFact("overflow", {}, sessionId);
         const answer = await handlePiSessionBeforeCompact({
             compactionOff:
                 compactionOff ||
@@ -1855,12 +1914,12 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             const given: unknown = event.customInstructions;
             const interrupted = event.signal?.aborted === true;
             if (answer && !interrupted && typeof given === "string" && given.trim() !== "") {
-                if ("cancel" in answer) notifyUnusedCompactInstructions(ctx);
+                if ("cancel" in answer) notifyUnusedCompactInstructions(sessionId, ctx);
                 else if (sessionId) unusedInstructions.set(sessionId, answer.compaction.summary);
             }
         } catch (error) {
             // Pi drops the answer of a hook that throws and compacts by itself.
-            warn("the instructions given to /compact could not be read:", error);
+            warnFailed(sessionId, "the instructions given to /compact could not be read:", error);
         }
         return answer;
     });
@@ -1878,7 +1937,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         try {
             if (servesTags(ctx)) stripStreamedTags(event);
         } catch (err) {
-            warn(`${type}: stripStreamedTags threw:`, err);
+            warnFailed(readableSessionId(ctx), `${type}: stripStreamedTags threw:`, err);
         }
     };
     pi.on("message_start", (event, ctx) => stripStream("message_start", event, ctx));
@@ -1893,7 +1952,11 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 stripTagPrefixFromAssistantMessage(msg as { role: string; content: unknown });
             }
         } catch (err) {
-            warn("message_end: stripTagPrefixFromAssistantMessage threw:", err);
+            warnFailed(
+                readableSessionId(ctx),
+                "message_end: stripTagPrefixFromAssistantMessage threw:",
+                err,
+            );
         }
 
         // `tool_execution_start` fires only for tools registered with Pi.
@@ -1913,7 +1976,11 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 todoOverlay,
             });
         } catch (err) {
-            warn("message_end: synthetic todowrite capture failed:", err);
+            warnFailed(
+                readableSessionId(ctx),
+                "message_end: synthetic todowrite capture failed:",
+                err,
+            );
         }
     });
 
@@ -1925,6 +1992,15 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         ).sessionManager;
         const sessionId = typeof sm?.getSessionId === "function" ? sm.getSessionId() : undefined;
         return typeof sessionId === "string" && sessionId.length > 0 ? sessionId : undefined;
+    }
+
+    /** Pi throws on a context it has replaced, and what logs a failure must not fail itself. */
+    function readableSessionId(ctx: unknown): string | undefined {
+        try {
+            return sessionIdFromContext(ctx);
+        } catch {
+            return undefined;
+        }
     }
 
     // Clears one session's prompt state and closes its routes on both daemon transports; a closed route reopens on the session's next call, so no durable state is lost.
@@ -1947,6 +2023,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
 
     // `/reload` tears down extensions and re-runs the default export.
     pi.on("session_shutdown", async (event, ctx) => {
+        startNoticeContext = undefined;
         isEnding = true;
         dropOpeningDrains();
         // Closing cancels the model work in flight and hands its lease back. It comes ahead of the

@@ -12,8 +12,8 @@ use std::fmt::Write as _;
 use std::io::{Read, Write};
 use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, OnceLock};
-use std::time::Duration;
+use std::sync::{Arc, Condvar, Mutex, OnceLock, PoisonError};
+use std::time::{Duration, Instant};
 
 use daemon::memory_reviewer::activation::bedrock_credential_identity;
 use daemon::memory_reviewer::model_request::{BEDROCK_CREDENTIAL_NAME, valid_region};
@@ -36,9 +36,10 @@ use host_runtime::model_execution::aws_transaction::{
     HelperLimits, OwnerSource, admit_owner_source,
 };
 use host_runtime::model_execution::backend::{
-    BackendError, BackendFuture, BackendRequest, BackendTerminal, ErrorClass, EventSink, Harness,
-    HarnessDispatchBackend, LlmExecutionBackend,
+    BackendError, BackendFuture, BackendRequest, BackendTerminal, ContextCapabilities, ErrorClass,
+    EventSink, Harness, HarnessDispatchBackend, LlmExecutionBackend,
 };
+use host_runtime::model_execution::config::AVAILABILITY_PROBE_BUDGET;
 use host_runtime::model_execution::opencode::{OpenCodeBackend, OpenCodeRuntime};
 use host_runtime::model_execution::pi::{PiBackend, PiRuntimeDescriptor};
 use host_runtime::model_execution::source_health::{
@@ -49,12 +50,23 @@ use host_runtime::model_execution::subprocess::{
     CREDENTIAL_VALUE_CAP_BYTES, CREDENTIAL_VARIABLES, CredentialMechanism, EnvSnapshot,
     credential_variable_mechanism,
 };
-use host_runtime::{CancellationToken, HostConfig, HostHandler, HostInit, StaticComposite};
+use host_runtime::{
+    CancellationToken, HostConfig, HostHandler, HostInit, RunnerQuestion, StaticComposite,
+};
 use sha2::Sha256;
 
 use crate::spawn::MAX_ENVELOPE_BYTES;
 
 const ACTIVE_HARNESS_SELECTION: &str = "active-selection.json";
+/// Around the id of the daemon in the name of a [`JoinedHarnesses`] file.
+const JOINED_HARNESSES: (&str, &str) = ("joined-harnesses-", ".json");
+/// Why a start left out the harness that the session offers and the daemon lacks. The copy, or the file that names it,
+/// could not be written.
+const HARNESS_COPY_UNWRITABLE: &str = "harness_copy_unwritable";
+/// The session does not show the credentials that the daemon was started with.
+const HARNESS_CREDENTIALS_DIFFER: &str = "harness_credentials_differ";
+/// The daemon runs a generation of other production inputs than this launcher's.
+const HARNESS_INPUTS_DIFFER: &str = "harness_inputs_differ";
 const MEMORY_REVIEWER_IDENTITIES: &str = "memory-reviewer-credential-identities.json";
 const ACTIVE_SELECTION_CREDENTIAL_DOMAIN: &[u8] = b"eidnara-active-selection-credential-v1";
 const MAX_DESCRIPTOR_ITEMS: usize = 32;
@@ -113,7 +125,8 @@ pub struct HarnessCandidate {
     pub manifest_sha256: String,
     /// Empty where the session's install does not hold the pinned files. A start with no daemon running then takes the
     /// copy of the digest that the store has, or of another release that is pinned for the harness, and without one
-    /// goes on as if the session had named none. A daemon that runs is not changed by it.
+    /// goes on as if the session had named none. So does a join that brings the daemon a harness it lacks. No harness that
+    /// a running daemon has is changed by it.
     pub source_roots: BTreeMap<String, PathBuf>,
 }
 
@@ -163,6 +176,57 @@ struct HarnessSelection {
     aws_source: Option<AwsProfileSource>,
 }
 
+/// What the starts that joined a running daemon have brought it: the closures of the harnesses that its own start selected
+/// none for. It has a file of its own, whose name holds the id of that daemon. So a start that comes late writes nothing
+/// that another daemon reads, and a launcher of a release without such files finds the selection in its one shape.
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+struct JoinedHarnesses {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    opencode: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pi: Option<String>,
+}
+
+impl JoinedHarnesses {
+    fn file_name(daemon: u128) -> String {
+        let (before, behind) = JOINED_HARNESSES;
+        format!("{before}{daemon:032x}{behind}")
+    }
+
+    /// What `daemon` has got. A file that is missing, or that no start can have written, says nothing.
+    fn of(daemon: u128, closure_root: &Path) -> Self {
+        let read = || {
+            let file = open_private_file(&closure_root.join(Self::file_name(daemon))).ok()?;
+            let object = read_private_object(&file, closure_root).ok()??;
+            serde_json::from_value(object).ok()
+        };
+        read().unwrap_or_default()
+    }
+
+    /// Removes the files of every daemon but `running`. Only a start that holds the lifecycle lock writes one, and for the
+    /// daemon that runs, so under that lock the others are of daemons that are gone. A removal that fails is the next one's.
+    fn forget_all_but(running: Option<u128>, closure_root: &Path) {
+        let kept = running.map(Self::file_name);
+        let (before, behind) = JOINED_HARNESSES;
+        for entry in std::fs::read_dir(closure_root)
+            .into_iter()
+            .flatten()
+            .flatten()
+        {
+            let name = entry.file_name();
+            let is_one = name.to_str().is_some_and(|name| {
+                let id = name
+                    .strip_prefix(before)
+                    .and_then(|id| id.strip_suffix(behind));
+                id.is_some_and(|id| id.len() == 32 && Some(name) != kept.as_deref())
+            });
+            if is_one {
+                let _ = std::fs::remove_file(entry.path());
+            }
+        }
+    }
+}
+
 /// Validated launcher state ready to become a daemon startup envelope.
 pub struct PreparedLauncherEnvelope {
     data_dir: PathBuf,
@@ -172,14 +236,23 @@ pub struct PreparedLauncherEnvelope {
     pi: Option<HarnessSnapshot>,
     credentials: BTreeMap<String, String>,
     pub changed: bool,
+    /// What the running daemon has got from joins with this one, where this one brings a harness and changes nothing else.
+    joined: Option<JoinedHarnesses>,
+    /// Why a start leaves the offered harness out, where the user can do something about it.
+    pub left_out: Option<&'static str>,
 }
 
 /// Rules for merging supplied harnesses with the committed selection.
 pub enum SelectionMode<'a> {
     Fresh,
     Running {
+        /// The daemon that this start authenticated.
+        daemon: u128,
         credential_identity_key: &'a [u8; 32],
         require_previous_credentials: bool,
+        /// Whether a join may bring the daemon a harness it lacks: the daemon runs a generation of this launcher's own
+        /// production inputs lock.
+        takes_harnesses: bool,
     },
 }
 
@@ -197,12 +270,20 @@ impl PreparedLauncherEnvelope {
         }
     }
 
-    /// Persists selected closure digests and keyed credential identities.
+    /// Persists selected closure digests and keyed credential identities for the daemon `started`.
     ///
+    /// Writes nothing where `publication` is of another daemon by now: that one has written its own selection.
     /// Returns an error when the connection key cannot be read or the selection
     /// cannot be written and synchronized.
-    pub fn commit_selection(&self, publication: &Path) -> Result<(), &'static str> {
-        let key = credential_identity_key(publication)?;
+    pub fn commit_selection(
+        &self,
+        publication: &Path,
+        started: Option<u128>,
+    ) -> Result<(), &'static str> {
+        let (key, published) = credential_identity_key(publication)?;
+        if started != Some(published) {
+            return Ok(());
+        }
         commit_start_identities(
             &self.closure_root,
             self.selection.clone(),
@@ -210,6 +291,22 @@ impl PreparedLauncherEnvelope {
             &key,
         )
         .map(drop)
+    }
+
+    /// Writes down the harness that a join brings to `daemon`, the one that the start authenticated. That daemon takes it
+    /// in at its next question for the harness. No other one reads the file, so it does no harm where `daemon` is gone by
+    /// now. The file is not synchronized, since the session waits for the start: it is read while this daemon runs, and
+    /// later starts remove it. Where the write fails, the join stands without the harness. The answer is why it goes
+    /// without one, also where the harness was left out before.
+    pub fn commit_joined_harness(&self, daemon: u128) -> Option<&'static str> {
+        let Some(joined) = &self.joined else {
+            return self.left_out;
+        };
+        let bytes = serde_json::to_vec(joined).ok()?;
+        let name = JoinedHarnesses::file_name(daemon);
+        promote_private_file(&self.closure_root, &name, &bytes, false)
+            .err()
+            .map(|_| HARNESS_COPY_UNWRITABLE)
     }
 }
 
@@ -256,9 +353,10 @@ impl LauncherEnvelope {
     ///
     /// Running mode rejects stale selections, unavailable supplied descriptors,
     /// forbidden selection changes, and loss of existing credential identities.
-    /// A start that joins a running daemon withholds each supplied candidate whose
-    /// digest its committed selection does not hold, so the join copies nothing
-    /// for that harness and leaves the selection as it stands.
+    /// A start that joins with the running daemon's credentials brings a harness that the committed selection does not
+    /// hold where the daemon runs a generation of this launcher's inputs lock. One it cannot copy, or that the daemon
+    /// might not know, is left out, and so is another digest of a harness that the selection holds. The join stands
+    /// without it.
     /// Closure validation is memoized by digest during this call.
     pub fn prepare(
         self,
@@ -266,28 +364,54 @@ impl LauncherEnvelope {
         mode: SelectionMode<'_>,
     ) -> Result<PreparedLauncherEnvelope, &'static str> {
         let closure_root = closure_root(&data_dir);
+        let joins = matches!(
+            mode,
+            SelectionMode::Running {
+                require_previous_credentials: false,
+                ..
+            }
+        );
         let store = HarnessClosureStore::open(&closure_root)
             .map_err(|_| "harness closure root is insecure")?;
         // The validator memoizes results because recorded, supplied, and merged selections can cite the same digest; each `validate` re-hashes the closure tree.
         // The recorded, supplied, and merged selections can cite the same digest.
         // Each `validate` re-hashes the entire closure tree.
         let mut validator = ClosureValidator::new(Some(&store));
+        validator.trusts_committed = joins;
         let running = matches!(mode, SelectionMode::Running { .. });
+        let takes_harnesses = matches!(
+            mode,
+            SelectionMode::Running {
+                takes_harnesses: true,
+                ..
+            }
+        );
         // `committed` is true when the running daemon's selection file was read and validated.
         let mut committed = false;
+        // What the running daemon has got since its start, and its own start's selection. `previous` holds both.
+        let mut joined = JoinedHarnesses::default();
+        let mut started = HarnessSelection::default();
+        let running_daemon = match mode {
+            SelectionMode::Running { daemon, .. } => Some(daemon),
+            SelectionMode::Fresh => None,
+        };
         let (previous, mut credential_identities, require_previous_credentials) = match mode {
             SelectionMode::Fresh => {
                 read_selection_file(&closure_root)?;
                 (HarnessSelection::default(), BTreeMap::new(), false)
             }
             SelectionMode::Running {
+                daemon,
                 credential_identity_key,
                 require_previous_credentials,
+                ..
             } => (
                 match read_selection(&closure_root, &mut validator)? {
-                    SelectionState::Active(previous) => {
+                    SelectionState::Active(selection) => {
                         committed = true;
-                        previous
+                        joined = JoinedHarnesses::of(daemon, &closure_root);
+                        started = selection;
+                        with_joined(&started, &joined, &closure_root, &mut validator)
                     }
                     SelectionState::Absent => HarnessSelection::default(),
                     // The validator rejects a committed selection whose closure this binary cannot qualify or validate.
@@ -301,23 +425,42 @@ impl LauncherEnvelope {
             ),
         };
         if let Some(source) = &self.aws_source
-            && !(running && !require_previous_credentials)
+            && !joins
         {
             admit_owner_source(&OwnerSource::from_selector(source))
                 .map_err(|_| "aws profile source is not admissible")?;
         }
+        let shows_the_same = credential_identities == previous.credential_identities
+            && self.aws_source == previous.aws_source;
         let mut aws_source = self.aws_source;
-        if running
-            && !require_previous_credentials
-            && self.credentials.is_empty()
-            && aws_source.is_none()
-        {
+        if joins && self.credentials.is_empty() && aws_source.is_none() {
             credential_identities = previous.credential_identities.clone();
             aws_source = previous.aws_source.clone();
         }
-        let joining = running && !require_previous_credentials && committed;
-        let (opencode_source, pi_source, candidate_digests) =
-            join_candidates(self.opencode, self.pi, &previous, running, joining);
+        let joining = joins && committed;
+        let offers_more = joining
+            && (self.opencode.is_some() && previous.opencode.is_none()
+                || self.pi.is_some() && previous.pi.is_none());
+        let mut left_out = match (takes_harnesses, shows_the_same) {
+            _ if !offers_more => None,
+            (false, _) => Some(HARNESS_INPUTS_DIFFER),
+            (_, false) => Some(HARNESS_CREDENTIALS_DIFFER),
+            _ => None,
+        };
+        // A session with other credentials than the daemon's is refused at the merge below, and one that shows none joins
+        // without its harness, so nothing is copied for either. What the session shows is compared, and not what was filled
+        // in for it above. Static AWS keys rotate and are not among what is compared.
+        let takes_harnesses = takes_harnesses && shows_the_same;
+        let (opencode_source, pi_source, candidate_digests) = join_candidates(
+            self.opencode,
+            self.pi,
+            &previous,
+            running,
+            joining,
+            takes_harnesses,
+        );
+        // A join brings a harness that the committed selection does not hold.
+        let brings = |held: &Option<String>| joining && held.is_none();
         let supplied_opencode = opencode_source.is_some();
         let supplied_pi = pi_source.is_some();
         // Trees the committed selection still cites may back a running backend, so the
@@ -330,6 +473,16 @@ impl LauncherEnvelope {
         let opencode_candidate =
             materialize_snapshot("opencode", opencode_source, &mut validator, &protected);
         let pi_candidate = materialize_snapshot("pi", pi_source, &mut validator, &protected);
+        if (offers_more || !running) && validator.is_unwritable {
+            left_out = Some(HARNESS_COPY_UNWRITABLE);
+        }
+        let kept = |candidate: Option<HarnessSnapshot>, held: &Option<String>| {
+            candidate.filter(|snapshot| {
+                !brings(held) || matches!(snapshot, HarnessSnapshot::Ready { .. })
+            })
+        };
+        let opencode_candidate = kept(opencode_candidate, &previous.opencode);
+        let pi_candidate = kept(pi_candidate, &previous.pi);
         if running
             && ((supplied_opencode
                 && matches!(
@@ -357,6 +510,14 @@ impl LauncherEnvelope {
             aws_source,
             require_previous_credentials,
         )?;
+        let adds_harness = joining && adds_only_harnesses(&previous, &selection);
+        let brought = adds_harness.then(|| JoinedHarnesses {
+            opencode: selection
+                .opencode
+                .clone()
+                .filter(|_| started.opencode.is_none()),
+            pi: selection.pi.clone().filter(|_| started.pi.is_none()),
+        });
         let opencode = selected_snapshot(
             "opencode",
             selection.opencode.as_deref(),
@@ -372,6 +533,8 @@ impl LauncherEnvelope {
         protected.extend(previous.pi.iter().cloned());
         protected.extend(selection.opencode.iter().cloned());
         protected.extend(selection.pi.iter().cloned());
+        // Also one that this build does not qualify: the daemon that runs can be of another.
+        protected.extend(joined.opencode.into_iter().chain(joined.pi));
         // The copies that this release pins stay, whichever harness starts: the install that one was made from can
         // have been upgraded since.
         let pinned = daemon::production_inputs::QUALIFIED_HARNESS_CLOSURES.iter();
@@ -379,6 +542,7 @@ impl LauncherEnvelope {
         store
             .prune(&protected)
             .map_err(|_| "harness closure prune failed")?;
+        JoinedHarnesses::forget_all_but(running_daemon, &closure_root);
         Ok(PreparedLauncherEnvelope {
             data_dir,
             closure_root,
@@ -386,24 +550,28 @@ impl LauncherEnvelope {
             opencode,
             pi,
             credentials: self.credentials,
-            changed,
+            changed: changed && !adds_harness,
+            joined: brought,
+            left_out,
         })
     }
 }
 
-/// A start that joins a running daemon keeps the harnesses of its committed selection: a candidate whose digest that
-/// selection does not hold is withheld here, before any copy. A harness that the selection lacks has no daemon-side
-/// model calls, which read `descriptor_absent`, until a fresh start; one that it holds with another qualified digest,
-/// as behind an upgrade of Pi, goes on from the copy that the daemon was started with. A candidate without files is
-/// withheld from every daemon that runs, at a restart too: it brings nothing, and a copy that the store has would
-/// change the selection. The returned digests are those of every supplied candidate, withheld or not, so the prune
-/// keeps a retained copy of a withheld digest.
+/// A start that joins a running daemon goes on with the harnesses of its committed selection. One that the selection
+/// holds with another qualified digest, as behind an upgrade of Pi, runs on from the copy that the daemon was started
+/// with, so the candidate is withheld here, before any copy. One that the selection lacks is taken where the join
+/// `brings` harnesses. The join of a daemon that runs a generation of another inputs lock stands without the harness, and
+/// one with other credentials than the daemon's, which is refused, copies nothing. A candidate without files is
+/// withheld from every other start on a daemon that runs, a restart too: it has nothing to put in the place of what is
+/// in use, and a copy that the store has would change the selection. The returned digests are those of every supplied
+/// candidate, withheld or not, so the prune keeps a retained copy of a withheld digest.
 fn join_candidates(
     opencode: Option<HarnessCandidate>,
     pi: Option<HarnessCandidate>,
     previous: &HarnessSelection,
     running: bool,
     joining: bool,
+    brings: bool,
 ) -> (
     Option<HarnessCandidate>,
     Option<HarnessCandidate>,
@@ -414,13 +582,49 @@ fn join_candidates(
         .flatten()
         .map(|candidate| candidate.manifest_sha256.clone())
         .collect();
-    let kept = |candidate: &HarnessCandidate, selected: &Option<String>| {
-        !(running && candidate.source_roots.is_empty())
-            && (!joining || selected.as_ref() == Some(&candidate.manifest_sha256))
+    let kept = |candidate: &HarnessCandidate, selected: &Option<String>| match selected {
+        None if joining => brings,
+        _ if running && candidate.source_roots.is_empty() => false,
+        _ => !joining || selected.as_ref() == Some(&candidate.manifest_sha256),
     };
     let opencode = opencode.filter(|candidate| kept(candidate, &previous.opencode));
     let pi = pi.filter(|candidate| kept(candidate, &previous.pi));
     (opencode, pi, digests)
+}
+
+/// The selection of the daemon's start with what joins have brought it since. A closure that this build does not qualify,
+/// or whose copy does not validate, is left out: a restart goes on without that harness, and its next start brings it. A
+/// join reads no copy, but one that is gone is left out there too, so that a start with its files copies it again. A
+/// launcher that does not know this file can have removed it.
+fn with_joined(
+    started: &HarnessSelection,
+    joined: &JoinedHarnesses,
+    closure_root: &Path,
+    validator: &mut ClosureValidator<'_>,
+) -> HarnessSelection {
+    let mut usable = |harness: &str, digest: &Option<String>| {
+        let digest = digest.clone()?;
+        let is_there = closure_root.join(&digest).is_dir();
+        (is_there && validator.is_usable(harness, &digest)).then_some(digest)
+    };
+    HarnessSelection {
+        opencode: started
+            .opencode
+            .clone()
+            .or_else(|| usable("opencode", &joined.opencode)),
+        pi: started.pi.clone().or_else(|| usable("pi", &joined.pi)),
+        ..started.clone()
+    }
+}
+
+/// Whether `selection` is `previous` with a harness more and nothing else changed.
+fn adds_only_harnesses(previous: &HarnessSelection, selection: &HarnessSelection) -> bool {
+    let base = HarnessSelection {
+        opencode: previous.opencode.clone().or(selection.opencode.clone()),
+        pi: previous.pi.clone().or(selection.pi.clone()),
+        ..previous.clone()
+    };
+    selection != previous && *selection == base
 }
 
 fn merge_selection(
@@ -547,30 +751,35 @@ fn hmac_sha256(key: &[u8], segments: &[&[u8]]) -> [u8; 32] {
 }
 
 /// The activation record names a credential by the identity the selection file shows for it, so the MemoryReviewer host receives the map from the same derivation that the selection commits.
+/// `committed` gets the id of this daemon once the selection is written; until then a harness that joins later is not looked for.
 fn selection_commit_hook(
     selection: HarnessSelection,
     credentials: BTreeMap<String, String>,
     selection_root: PathBuf,
     memory_reviewer_host: Arc<daemon::memory_reviewer::worker::MemoryReviewerHost>,
+    committed: Arc<OnceLock<u128>>,
 ) -> daemon::ConnectionKeyHook {
-    Box::new(move |key| {
+    Box::new(move |key, daemon| {
         let identities = commit_start_identities(&selection_root, selection, &credentials, &key)?;
+        let _ = committed.set(daemon);
         let _ = memory_reviewer_host.credential_identities.set(identities);
         Ok(())
     })
 }
 
-/// Reads the 32-byte connection key used to derive credential identities.
+/// Reads the 32-byte connection key used to derive credential identities, with the id of the daemon whose key it is.
 ///
 /// Returns an error when the connection file is unavailable or carries a key of
 /// another length.
-pub fn credential_identity_key(publication: &Path) -> Result<[u8; 32], &'static str> {
+pub fn credential_identity_key(publication: &Path) -> Result<([u8; 32], u128), &'static str> {
     let info = host_runtime::read_connection_file(publication)
         .map_err(|_| "connection key is unavailable")?;
-    info.key
+    let key = info
+        .key
         .as_slice()
         .try_into()
-        .map_err(|_| "connection key is invalid")
+        .map_err(|_| "connection key is invalid")?;
+    Ok((key, u128::from_be_bytes(info.daemon_id)))
 }
 
 fn validate_credentials(credentials: &BTreeMap<String, String>) -> Result<(), &'static str> {
@@ -663,6 +872,12 @@ fn qualified_manifest(
 /// Memoizes closure validation results by manifest digest for one preparation pass.
 struct ClosureValidator<'a> {
     store: Option<&'a HarnessClosureStore>,
+    /// Set for a start that joins a running daemon: the closures of the committed selection count as valid unread. The
+    /// daemon verifies a closure before each launch, so a damaged closure fails the daemon's model calls, and the
+    /// session that joins still has its memory.
+    trusts_committed: bool,
+    /// Set once a copy failed where the files to copy were not at fault.
+    is_unwritable: bool,
     validated: BTreeMap<String, bool>,
 }
 
@@ -670,6 +885,8 @@ impl<'a> ClosureValidator<'a> {
     fn new(store: Option<&'a HarnessClosureStore>) -> Self {
         Self {
             store,
+            trusts_committed: false,
+            is_unwritable: false,
             validated: BTreeMap::new(),
         }
     }
@@ -690,7 +907,15 @@ impl<'a> ClosureValidator<'a> {
         valid
     }
 
-    /// The validator records digests validated by `materialize`.
+    /// Whether this build qualifies the closure that a running daemon's files name for `harness`, and its copy is whole.
+    fn is_usable(&mut self, harness: &str, digest: &str) -> bool {
+        if self.trusts_committed {
+            self.note_valid(digest);
+        }
+        qualified_manifest(harness, digest).is_ok() && self.is_valid(digest)
+    }
+
+    /// Records a digest that `materialize` has just validated, or that a join takes unread.
     fn note_valid(&mut self, digest: &str) {
         self.validated.insert(digest.to_owned(), true);
     }
@@ -763,9 +988,12 @@ fn materialize_snapshot(
                 manifest_sha256: validated.digest().to_owned(),
             })
         }
-        Err(_) => Some(HarnessSnapshot::Unavailable {
-            reason: HarnessUnavailableReason::ClosureIncomplete,
-        }),
+        Err(error) => {
+            validator.is_unwritable |= !error.is_of_source();
+            Some(HarnessSnapshot::Unavailable {
+                reason: HarnessUnavailableReason::ClosureIncomplete,
+            })
+        }
     }
 }
 
@@ -803,54 +1031,39 @@ enum SelectionFile {
     Invalid,
 }
 
-fn read_selection_file(closure_root: &Path) -> Result<SelectionFile, &'static str> {
-    let path = closure_root.join(ACTIVE_HARNESS_SELECTION);
-    let file = match std::fs::OpenOptions::new()
+/// Opens a file that a start or the daemon wrote with [`promote_private_file`]. A link at its name is not followed.
+fn open_private_file(path: &Path) -> std::io::Result<std::fs::File> {
+    std::fs::OpenOptions::new()
         .read(true)
         .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
-        .open(&path)
-    {
+        .open(path)
+}
+
+fn read_selection_file(closure_root: &Path) -> Result<SelectionFile, &'static str> {
+    let file = match open_private_file(&closure_root.join(ACTIVE_HARNESS_SELECTION)) {
         Ok(file) => file,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
             return Ok(SelectionFile::Absent);
         }
+        // A link at this name is not followed. `stop` removes the link itself, and a fresh start renames over it.
+        Err(error) if error.raw_os_error() == Some(libc::ELOOP) => {
+            return Ok(SelectionFile::Invalid);
+        }
         Err(_) => return Err("active harness selection is unreadable"),
     };
-    let metadata = file
-        .metadata()
-        .map_err(|_| "active harness selection is unreadable")?;
-    // `write_selection` promotes by `rename`, which cannot replace a directory, so a directory at this name blocks every later commit and must fail before a spawn rather than read as replaceable stale state.
-    if metadata.is_dir() {
-        return Err("active harness selection is a directory");
-    }
-    let root_metadata =
-        std::fs::metadata(closure_root).map_err(|_| "active harness selection is unreadable")?;
-    if !metadata.is_file()
-        || metadata.len() == 0
-        || metadata.len() > MAX_ENVELOPE_BYTES as u64
-        || metadata.permissions().mode() & 0o077 != 0
-        || metadata.nlink() != 1
-        || metadata.uid() != root_metadata.uid()
-    {
-        return Ok(SelectionFile::Invalid);
-    }
-    // The size check above read the metadata, not the bytes; a file appended after it is bounded here too.
-    let mut bytes = Vec::with_capacity(metadata.len() as usize);
-    (&file)
-        .take(MAX_ENVELOPE_BYTES as u64 + 1)
-        .read_to_end(&mut bytes)
-        .map_err(|_| "active harness selection is unreadable")?;
-    if bytes.len() > MAX_ENVELOPE_BYTES {
-        return Ok(SelectionFile::Invalid);
-    }
-    // Serde decodes a struct from a JSON array as well as an object; the selection is only an object.
-    let Ok(value) = serde_json::from_slice::<serde_json::Value>(&bytes) else {
+    read_open_selection(&file, closure_root)
+}
+
+/// Reads the selection from a file that is open. One without a link was replaced or removed behind its open: a promoted
+/// file never changes in place, so it is whole and says what the selection was then. One with a second link is refused.
+fn read_open_selection(
+    file: &std::fs::File,
+    closure_root: &Path,
+) -> Result<SelectionFile, &'static str> {
+    let Some(object) = read_private_object(file, closure_root)? else {
         return Ok(SelectionFile::Invalid);
     };
-    if !value.is_object() {
-        return Ok(SelectionFile::Invalid);
-    }
-    let Ok(selection) = serde_json::from_value::<HarnessSelection>(value) else {
+    let Ok(selection) = serde_json::from_value::<HarnessSelection>(object) else {
         return Ok(SelectionFile::Invalid);
     };
     if selection
@@ -864,6 +1077,44 @@ fn read_selection_file(closure_root: &Path) -> Result<SelectionFile, &'static st
         return Ok(SelectionFile::Invalid);
     }
     Ok(SelectionFile::Valid(selection))
+}
+
+/// The JSON object in a file that [`promote_private_file`] can have written, `None` for any other content.
+fn read_private_object(
+    file: &std::fs::File,
+    closure_root: &Path,
+) -> Result<Option<serde_json::Value>, &'static str> {
+    let metadata = file
+        .metadata()
+        .map_err(|_| "active harness selection is unreadable")?;
+    // `write_selection` promotes by `rename`, which cannot replace a directory, so a directory at this name blocks every later commit and must fail before a spawn rather than read as replaceable stale state.
+    if metadata.is_dir() {
+        return Err("active harness selection is a directory");
+    }
+    let root_metadata =
+        std::fs::metadata(closure_root).map_err(|_| "active harness selection is unreadable")?;
+    if !metadata.is_file()
+        || metadata.len() == 0
+        || metadata.len() > MAX_ENVELOPE_BYTES as u64
+        || metadata.permissions().mode() & 0o077 != 0
+        || metadata.nlink() > 1
+        || metadata.uid() != root_metadata.uid()
+    {
+        return Ok(None);
+    }
+    // The size check above read the metadata, not the bytes; a file appended after it is bounded here too.
+    let mut bytes = Vec::with_capacity(metadata.len() as usize);
+    file.take(MAX_ENVELOPE_BYTES as u64 + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|_| "active harness selection is unreadable")?;
+    if bytes.len() > MAX_ENVELOPE_BYTES {
+        return Ok(None);
+    }
+    // Serde decodes a struct from a JSON array as well as an object; the selection is only an object.
+    let Ok(value) = serde_json::from_slice::<serde_json::Value>(&bytes) else {
+        return Ok(None);
+    };
+    Ok(Some(value).filter(serde_json::Value::is_object))
 }
 
 /// Returns `Stale` when a selected harness no longer has a qualified, valid closure.
@@ -880,9 +1131,8 @@ fn read_selection(
         ("opencode", selection.opencode.as_deref()),
         ("pi", selection.pi.as_deref()),
     ] {
-        if let Some(digest) = digest
-            && (qualified_manifest(harness, digest).is_err() || !validator.is_valid(digest))
-        {
+        let Some(digest) = digest else { continue };
+        if !validator.is_usable(harness, digest) {
             return Ok(SelectionState::Stale);
         }
     }
@@ -894,12 +1144,31 @@ fn write_selection(closure_root: &Path, selection: &HarnessSelection) -> Result<
     write_private_file(closure_root, ACTIVE_HARNESS_SELECTION, &bytes)
 }
 
-fn write_private_file(closure_root: &Path, name: &str, bytes: &[u8]) -> Result<(), &'static str> {
-    let nonce = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_err(|_| "active harness selection clock failed")?
-        .as_nanos();
-    let temp = closure_root.join(format!(".{name}.{}.{nonce}.tmp", std::process::id()));
+/// Writes `bytes` to a file of its own and renames it to `name`. Where this fails, the file at `name` is as it was.
+/// `syncs` waits for the disk ahead of the rename, for a file that is read once the daemon is gone.
+fn promote_private_file(
+    closure_root: &Path,
+    name: &str,
+    bytes: &[u8],
+    syncs: bool,
+) -> Result<(), &'static str> {
+    let temp = stage_private_file(closure_root, bytes, syncs)?;
+    std::fs::rename(&temp, closure_root.join(name)).map_err(|_| {
+        let _ = std::fs::remove_file(&temp);
+        "active harness selection promotion failed"
+    })
+}
+
+/// Writes `bytes` to a new file in `closure_root`, whole. It has the name of a temporary of the closure store, whose sweep
+/// removes it where the process ends ahead of the rename.
+fn stage_private_file(
+    closure_root: &Path,
+    bytes: &[u8],
+    syncs: bool,
+) -> Result<PathBuf, &'static str> {
+    let temp = HarnessClosureStore::temp_name()
+        .map_err(|_| "active harness selection temp creation failed")?;
+    let temp = closure_root.join(temp);
     let mut file = std::fs::OpenOptions::new()
         .write(true)
         .create_new(true)
@@ -908,17 +1177,20 @@ fn write_private_file(closure_root: &Path, name: &str, bytes: &[u8]) -> Result<(
         .open(&temp)
         .map_err(|_| "active harness selection temp creation failed")?;
     // `open` applies the umask to `mode`, and a launcher inherited umask that masks owner bits would leave a selector no later invocation can open; `fchmod` through the descriptor restores the exact mode before promotion.
-    file.set_permissions(std::fs::Permissions::from_mode(0o600))
-        .map_err(|_| "active harness selection temp creation failed")?;
-    let final_path = closure_root.join(name);
-    let mut promoted = false;
+    let written = file
+        .set_permissions(std::fs::Permissions::from_mode(0o600))
+        .and_then(|()| file.write_all(bytes))
+        .and_then(|()| if syncs { file.sync_all() } else { Ok(()) });
+    if written.is_err() {
+        let _ = std::fs::remove_file(temp);
+        return Err("active harness selection write failed");
+    }
+    Ok(temp)
+}
+
+fn write_private_file(closure_root: &Path, name: &str, bytes: &[u8]) -> Result<(), &'static str> {
+    promote_private_file(closure_root, name, bytes, true)?;
     let result = (|| {
-        file.write_all(bytes)
-            .and_then(|()| file.sync_all())
-            .map_err(|_| "active harness selection write failed")?;
-        std::fs::rename(&temp, &final_path)
-            .map_err(|_| "active harness selection promotion failed")?;
-        promoted = true;
         #[cfg(debug_assertions)]
         if std::env::var_os("EIDNARA_HOST_TEST_FAIL_SELECTION_FSYNC").is_some() {
             return Err("injected active selection fsync failure");
@@ -927,15 +1199,14 @@ fn write_private_file(closure_root: &Path, name: &str, bytes: &[u8]) -> Result<(
             .and_then(|dir| dir.sync_all())
             .map_err(|_| "active harness selection fsync failed")
     })();
-    if !promoted {
-        let _ = std::fs::remove_file(temp);
-    } else if result.is_err() {
-        let _ = std::fs::remove_file(&final_path);
+    if result.is_err() {
+        let _ = std::fs::remove_file(closure_root.join(name));
         let _ = std::fs::File::open(closure_root).and_then(|dir| dir.sync_all());
     }
     result
 }
 
+/// Removes the selection of a stopped daemon, and what joins had brought it.
 pub fn clear_active_selection() -> Result<(), &'static str> {
     let data_dir = host_runtime::data_dir_path(None)
         .ok()
@@ -952,6 +1223,7 @@ fn clear_selection_at(closure_root: &Path) -> Result<(), &'static str> {
     }
     HarnessClosureStore::open(closure_root)
         .map_err(|_| "active harness selection root is unavailable")?;
+    JoinedHarnesses::forget_all_but(None, closure_root);
     read_selection_file(closure_root)?;
     #[cfg(debug_assertions)]
     if std::env::var_os("EIDNARA_HOST_TEST_FAIL_SELECTION_REMOVAL").is_some() {
@@ -966,30 +1238,162 @@ fn clear_selection_at(closure_root: &Path) -> Result<(), &'static str> {
     }
 }
 
-struct UnavailableBackend {
-    subreason: &'static str,
+fn unavailable_terminal(subreason: &str) -> BackendTerminal {
+    BackendTerminal::Failed(BackendError {
+        class: ErrorClass::Permanent,
+        message: format!("harness_unavailable: {subreason}"),
+        retry_after_secs: None,
+        provider_code: None,
+    })
 }
 
-impl LlmExecutionBackend for UnavailableBackend {
+type BuildBackend = dyn Fn(Option<&HarnessSnapshot>) -> Result<Arc<dyn LlmExecutionBackend>, &'static str>
+    + Send
+    + Sync;
+
+/// Where the closure of a harness that a start brings later is named: this daemon's [`JoinedHarnesses`]. The daemon only
+/// reads them; the start writes them under the lifecycle lock.
+#[derive(Clone)]
+struct SelectedHarness {
+    harness: Harness,
+    closure_root: PathBuf,
+    /// The id of this daemon, once it has written its own selection.
+    committed: Arc<OnceLock<u128>>,
+}
+
+impl SelectedHarness {
+    /// The closure of the harness that a join has brought this daemon.
+    fn digest(&self) -> Option<String> {
+        let joined = JoinedHarnesses::of(*self.committed.get()?, &self.closure_root);
+        match self.harness {
+            Harness::OpenCode => joined.opencode,
+            Harness::Pi => joined.pi,
+        }
+    }
+}
+
+/// A harness that the daemon started without. A start that joins later can bring it
+/// ([`PreparedLauncherEnvelope::commit_joined_harness`]), so each question looks there until a closure of the
+/// harness is named and opens. The backend built from it is kept, and a failure is not.
+struct JoinedHarness {
+    selected: SelectedHarness,
+    /// Why the daemon started without the harness; the answer until a join brings it.
+    absent: &'static str,
+    build: Box<BuildBackend>,
+    /// Whether a closure opens now. An opening that outlasts its question goes on, and the next question waits for it.
+    opening: Mutex<bool>,
+    opened: Condvar,
+    /// How long a question waits for the opening of another one: the time that its caller gives it.
+    patience: Duration,
+    taken_in: OnceLock<Arc<dyn LlmExecutionBackend>>,
+}
+
+/// Ends an opening, however it ends, and wakes who waits for it.
+struct Opening<'a>(&'a JoinedHarness);
+
+impl Drop for Opening<'_> {
+    fn drop(&mut self) {
+        *self
+            .0
+            .opening
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = false;
+        self.0.opened.notify_all();
+    }
+}
+
+impl JoinedHarness {
+    /// Reads and hashes files, so it runs off the runtime's workers. A question that has waited its time for another
+    /// one's opening opens nothing, since nobody hears it.
+    fn backend(&self) -> Result<Arc<dyn LlmExecutionBackend>, &'static str> {
+        let asked = Instant::now();
+        let opening = self.opening.lock().unwrap_or_else(PoisonError::into_inner);
+        let (mut opening, _) = self
+            .opened
+            .wait_timeout_while(opening, self.patience, |opening| *opening)
+            .unwrap_or_else(PoisonError::into_inner);
+        if let Some(backend) = self.taken_in.get() {
+            return Ok(Arc::clone(backend));
+        }
+        if asked.elapsed() >= self.patience {
+            return Err("closure_unverified");
+        }
+        *opening = true;
+        drop(opening);
+        let _opening = Opening(self);
+        let manifest_sha256 = self.selected.digest().ok_or(self.absent)?;
+        let backend = (self.build)(Some(&HarnessSnapshot::Ready { manifest_sha256 }))?;
+        Ok(Arc::clone(self.taken_in.get_or_init(|| backend)))
+    }
+}
+
+struct JoinedBackend(Arc<JoinedHarness>);
+
+impl LlmExecutionBackend for JoinedBackend {
     fn execute(
         &self,
-        _request: BackendRequest,
-        _events: EventSink,
-        _cancel: CancellationToken,
+        request: BackendRequest,
+        events: EventSink,
+        cancel: CancellationToken,
     ) -> BackendFuture {
-        let message = format!("harness_unavailable: {}", self.subreason);
+        if let Some(backend) = self.0.taken_in.get() {
+            return backend.execute(request, events, cancel);
+        }
+        let joined = Arc::clone(&self.0);
         Box::pin(async move {
-            BackendTerminal::Failed(BackendError {
-                class: ErrorClass::Permanent,
-                message,
-                retry_after_secs: None,
-                provider_code: None,
-            })
+            // The bound of the availability question, with its answer where the opening outlasts it.
+            let opening = tokio::time::timeout(
+                AVAILABILITY_PROBE_BUDGET,
+                tokio::task::spawn_blocking(move || joined.backend()),
+            );
+            let opened = tokio::select! {
+                biased;
+                () = cancel.cancelled() => Err("closure_unverified"),
+                opened = opening => match opened {
+                    Ok(Ok(opened)) => opened,
+                    Ok(Err(_)) | Err(_) => Err("closure_unverified"),
+                },
+            };
+            match opened {
+                Ok(backend) => backend.execute(request, events, cancel).await,
+                Err(subreason) => unavailable_terminal(subreason),
+            }
         })
     }
 
-    fn unavailable_reason(&self, _harness: Harness) -> Option<&'static str> {
-        Some(self.subreason)
+    /// The question that takes the harness in answers from that opening, which hashed the closure.
+    fn unavailable_reason(&self, harness: Harness) -> Option<&'static str> {
+        match self.0.taken_in.get() {
+            Some(backend) => backend.unavailable_reason(harness),
+            None => self.0.backend().err(),
+        }
+    }
+
+    /// No edit class before the harness is taken in.
+    fn context_capabilities(&self, harness: Harness) -> ContextCapabilities {
+        self.0
+            .taken_in
+            .get()
+            .map_or(ContextCapabilities::NONE, |backend| {
+                backend.context_capabilities(harness)
+            })
+    }
+
+    fn taken_in_capabilities(&self, harness: Harness) -> Option<ContextCapabilities> {
+        let backend = self.0.taken_in.get()?;
+        Some(backend.context_capabilities(harness))
+    }
+
+    /// A harness that a join has brought is there for the next question to take in. The question reads that one small
+    /// file, opens no closure, and keeps nothing of this backend.
+    fn missing_runner(&self, _harness: Harness) -> Option<RunnerQuestion> {
+        if self.0.taken_in.get().is_some() {
+            return None;
+        }
+        let (selected, absent) = (self.0.selected.clone(), self.0.absent);
+        Some(Box::new(move || {
+            selected.digest().is_none().then_some(absent)
+        }))
     }
 }
 
@@ -1041,73 +1445,106 @@ fn harness_backend(
     env: &EnvSnapshot,
     aws: Option<&AwsDispatch>,
     state_root: &StateRoot,
+    committed: &Arc<OnceLock<u128>>,
 ) -> Result<HarnessDispatchBackend, &'static str> {
     let closure_root = closure_root(&envelope.data_dir);
-    let store = HarnessClosureStore::open(&closure_root).ok();
-
-    // A snapshot the launcher marked `Ready` that no longer validates here is a startup failure: publishing would advertise a harness the daemon cannot execute while the committed selection records it as ready. Only an explicitly `Unavailable` or absent snapshot installs the unavailable backend.
-    let ready = |snapshot: Option<&HarnessSnapshot>| {
-        matches!(snapshot, Some(HarnessSnapshot::Ready { .. }))
-    };
-    let degraded = |harness: &str, snapshot: Option<&HarnessSnapshot>, reason: &'static str| {
-        if ready(snapshot) {
-            log_cause(&format_args!(
-                "ready {harness} harness closure refused: {reason}"
-            ));
-            Err("ready harness closure failed revalidation")
-        } else {
-            Ok(unavailable(reason))
+    let backend = |harness: Harness, snapshot: Option<&HarnessSnapshot>| {
+        let build = {
+            let (root, env, aws, state_root) = (
+                closure_root.clone(),
+                env.clone(),
+                aws.cloned(),
+                state_root.clone(),
+            );
+            move |snapshot: Option<&HarnessSnapshot>| {
+                open_backend(harness, snapshot, &root, &env, aws.as_ref(), &state_root)
+            }
+        };
+        match build(snapshot) {
+            Ok(backend) => Ok(backend),
+            // A snapshot the launcher marked `Ready` that no longer validates here is a startup failure: publishing would advertise a harness the daemon cannot execute while the committed selection records it as ready. Only an explicitly `Unavailable` or absent snapshot leaves the harness to a later join.
+            Err(reason) if matches!(snapshot, Some(HarnessSnapshot::Ready { .. })) => {
+                log_cause(&format_args!(
+                    "ready {} harness closure refused: {reason}",
+                    harness.as_str()
+                ));
+                Err("ready harness closure failed revalidation")
+            }
+            Err(reason) => {
+                let joined: Arc<dyn LlmExecutionBackend> =
+                    Arc::new(JoinedBackend(Arc::new(JoinedHarness {
+                        selected: SelectedHarness {
+                            harness,
+                            closure_root: closure_root.clone(),
+                            committed: Arc::clone(committed),
+                        },
+                        absent: reason,
+                        build: Box::new(build),
+                        opening: Mutex::new(false),
+                        opened: Condvar::new(),
+                        patience: AVAILABILITY_PROBE_BUDGET,
+                        taken_in: OnceLock::new(),
+                    })));
+                Ok(joined)
+            }
         }
     };
-    let opencode: Arc<dyn LlmExecutionBackend> =
-        match open_snapshot(envelope.opencode.as_ref(), "opencode", store.as_ref()) {
-            Ok(closure) => match closure.manifest().executable.clone() {
-                Some(executable_node) => Arc::new(
-                    OpenCodeBackend::new(
-                        OpenCodeRuntime {
-                            closure,
-                            executable_node,
-                        },
-                        env.clone(),
-                        state_root.clone(),
-                    )
-                    .with_aws_source(aws.cloned()),
-                ),
-                None => degraded("opencode", envelope.opencode.as_ref(), "closure_incomplete")?,
-            },
-            Err(reason) => degraded("opencode", envelope.opencode.as_ref(), reason)?,
-        };
-    let pi: Arc<dyn LlmExecutionBackend> =
-        match open_snapshot(envelope.pi.as_ref(), "pi", store.as_ref()) {
-            Ok(closure) => {
-                let manifest = closure.manifest();
-                match (manifest.interpreter.clone(), manifest.entrypoint.clone()) {
-                    (Some(interpreter_node), Some(entrypoint_node)) => {
-                        let provider_extension_nodes = manifest.extensions.clone();
-                        Arc::new(
-                            PiBackend::new(
-                                PiRuntimeDescriptor {
-                                    closure,
-                                    interpreter_node,
-                                    entrypoint_node,
-                                    provider_extension_nodes,
-                                },
-                                env.clone(),
-                                state_root.clone(),
-                            )
-                            .with_aws_source(aws.cloned()),
-                        )
-                    }
-                    _ => degraded("pi", envelope.pi.as_ref(), "closure_incomplete")?,
-                }
-            }
-            Err(reason) => degraded("pi", envelope.pi.as_ref(), reason)?,
-        };
-    Ok(HarnessDispatchBackend::new(opencode, pi))
+    Ok(HarnessDispatchBackend::new(
+        backend(Harness::OpenCode, envelope.opencode.as_ref())?,
+        backend(Harness::Pi, envelope.pi.as_ref())?,
+    ))
 }
 
-fn unavailable(reason: &'static str) -> Arc<dyn LlmExecutionBackend> {
-    Arc::new(UnavailableBackend { subreason: reason })
+/// Opens the closure `snapshot` names and builds the backend that runs `harness` from it.
+fn open_backend(
+    harness: Harness,
+    snapshot: Option<&HarnessSnapshot>,
+    closure_root: &Path,
+    env: &EnvSnapshot,
+    aws: Option<&AwsDispatch>,
+    state_root: &StateRoot,
+) -> Result<Arc<dyn LlmExecutionBackend>, &'static str> {
+    let store = HarnessClosureStore::open(closure_root).ok();
+    let closure = open_snapshot(snapshot, harness.as_str(), store.as_ref())?;
+    let manifest = closure.manifest();
+    let backend: Arc<dyn LlmExecutionBackend> = match harness {
+        Harness::OpenCode => {
+            let executable_node = manifest.executable.clone().ok_or("closure_incomplete")?;
+            Arc::new(
+                OpenCodeBackend::new(
+                    OpenCodeRuntime {
+                        closure,
+                        executable_node,
+                    },
+                    env.clone(),
+                    state_root.clone(),
+                )
+                .with_aws_source(aws.cloned()),
+            )
+        }
+        Harness::Pi => {
+            let (Some(interpreter_node), Some(entrypoint_node)) =
+                (manifest.interpreter.clone(), manifest.entrypoint.clone())
+            else {
+                return Err("closure_incomplete");
+            };
+            let provider_extension_nodes = manifest.extensions.clone();
+            Arc::new(
+                PiBackend::new(
+                    PiRuntimeDescriptor {
+                        closure,
+                        interpreter_node,
+                        entrypoint_node,
+                        provider_extension_nodes,
+                    },
+                    env.clone(),
+                    state_root.clone(),
+                )
+                .with_aws_source(aws.cloned()),
+            )
+        }
+    };
+    Ok(backend)
 }
 
 fn open_snapshot(
@@ -1150,6 +1587,23 @@ fn open_snapshot(
 
 fn verifies_claims(envelope: &StartupEnvelope) -> bool {
     !envelope.credentials.is_empty() || envelope.aws_source.is_some()
+}
+
+fn model_execution_component(
+    envelope: &StartupEnvelope,
+    backend: Arc<dyn LlmExecutionBackend>,
+    env: EnvSnapshot,
+    state_root: StateRoot,
+) -> ModelExecutionComponent {
+    if !verifies_claims(envelope) {
+        return ModelExecutionComponent::new(backend, state_root).without_credentials();
+    }
+    ModelExecutionComponent::new_with_credentials(
+        backend,
+        env,
+        envelope.aws_source.clone(),
+        state_root,
+    )
 }
 
 fn read_envelope() -> Result<StartupEnvelope, &'static str> {
@@ -1363,26 +1817,20 @@ pub fn run() -> Result<(), &'static str> {
         .as_ref()
         .map(|selector| aws_dispatch(selector, &model_execution_state))
         .transpose()?;
+    let committed = Arc::new(OnceLock::new());
     let backend: Arc<dyn LlmExecutionBackend> = Arc::new(harness_backend(
         &envelope,
         &env,
         aws.as_ref(),
         &model_execution_state,
+        &committed,
     )?);
     let capability_source = Arc::new(daemon::context_capabilities::BackendDeclarations::new(
         &backend,
     ));
-    let model_execution = if !verifies_claims(&envelope) {
-        ModelExecutionComponent::new(backend, model_execution_state)
-    } else {
-        ModelExecutionComponent::new_with_credentials(
-            backend,
-            env.clone(),
-            envelope.aws_source.clone(),
-            model_execution_state,
-        )
-        .with_source_owner(aws.as_ref().map(|aws| aws.owner().clone()))
-    };
+    let model_execution =
+        model_execution_component(&envelope, backend, env.clone(), model_execution_state)
+            .with_source_owner(aws.as_ref().map(|aws| aws.owner().clone()));
     // The daemon commits its own harness selection when the host hands it the bearer key, before publication, so a launcher killed after publication cannot leave a daemon serving harnesses that no selection on disk records. The launcher's later commit rewrites the same content.
     let selection_root = closure_root(&root);
     let selection = HarnessSelection {
@@ -1410,6 +1858,7 @@ pub fn run() -> Result<(), &'static str> {
         selection_credentials,
         selection_root,
         Arc::clone(&memory_reviewer_host),
+        committed,
     );
     let handler = daemon::Handler::new_with_connection_file(Some(publication))
         .with_connection_key_hook(commit_selection)
@@ -1492,8 +1941,12 @@ fn run_to_end<T>(runtime: tokio::runtime::Runtime, work: impl Future<Output = T>
 #[cfg(test)]
 mod tests {
     use super::*;
+    use host_runtime::harness_closure::STALE_TEMP_AFTER;
     #[cfg(not(target_os = "macos"))]
     use host_runtime::local_embeddings::LocalEmbeddingsLimits;
+    use host_runtime::model_execution::backend::{
+        FinishReason, OPENCODE_CONTEXT_CAPABILITIES, SinkStatus,
+    };
 
     /// A thread that does not return, as one that waits in a call on a file system that does not answer, does not hold the end of the serving mode.
     #[test]
@@ -1704,7 +2157,7 @@ mod tests {
         let hook_root = closure_root.clone();
         let hook_credentials = credentials.clone();
         let handler = daemon::Handler::new_with_connection_file(None).with_connection_key_hook(
-            Box::new(move |key| {
+            Box::new(move |key, _daemon| {
                 let mut selection = selection;
                 selection.credential_identities = credential_identities(&hook_credentials, &key);
                 write_selection(&hook_root, &selection)
@@ -1716,7 +2169,7 @@ mod tests {
         ));
 
         let key = [7u8; 32];
-        handler.install_connection_key(key);
+        handler.install_connection_key(key, [1; 16]);
         let committed = match read_selection_file(&closure_root) {
             Ok(SelectionFile::Valid(selection)) => selection,
             other => panic!("the hook must commit a valid selection: {other:?}"),
@@ -1728,7 +2181,7 @@ mod tests {
         );
         // The hook runs once; a second install cannot rewrite the selection.
         std::fs::remove_file(closure_root.join(ACTIVE_HARNESS_SELECTION)).expect("remove");
-        handler.install_connection_key([8u8; 32]);
+        handler.install_connection_key([8u8; 32], [2; 16]);
         assert!(matches!(
             read_selection_file(&closure_root),
             Ok(SelectionFile::Absent)
@@ -1919,6 +2372,22 @@ mod tests {
         );
     }
 
+    fn reviewer_host(
+        credentials: &BTreeMap<String, String>,
+    ) -> Arc<daemon::memory_reviewer::worker::MemoryReviewerHost> {
+        Arc::new(daemon::memory_reviewer::worker::MemoryReviewerHost {
+            supervisor: Arc::new(host_runtime::model_execution::supervisor::Supervisor::new(
+                Arc::new(joined_backend(Path::new("/nonexistent"), |_| Err("test"))),
+            )),
+            credentials: credentials
+                .iter()
+                .map(|(name, value)| (name.clone(), zeroize::Zeroizing::new(value.clone())))
+                .collect(),
+            credential_identities: OnceLock::new(),
+            worker_instance: "memory_reviewer-worker:test".to_owned(),
+        })
+    }
+
     /// The committed selection retains direct API-key identities for rollback compatibility with older binaries that compare the full map on restart; the Bedrock identity goes to the MemoryReviewer host and an owner-only sibling file.
     #[test]
     fn a_bedrock_start_commits_a_selection_an_older_binary_restarts_over() {
@@ -1932,21 +2401,8 @@ mod tests {
             owned("AWS_SECRET_ACCESS_KEY", "secret"),
             owned("AWS_REGION", "us-east-1"),
         ]);
-        let host_for = |credentials: &BTreeMap<String, String>| {
-            Arc::new(daemon::memory_reviewer::worker::MemoryReviewerHost {
-                supervisor: Arc::new(host_runtime::model_execution::supervisor::Supervisor::new(
-                    Arc::new(UnavailableBackend { subreason: "test" }),
-                )),
-                credentials: credentials
-                    .iter()
-                    .map(|(name, value)| (name.clone(), zeroize::Zeroizing::new(value.clone())))
-                    .collect(),
-                credential_identities: OnceLock::new(),
-                worker_instance: "memory_reviewer-worker:test".to_owned(),
-            })
-        };
         let commit = |credentials: &BTreeMap<String, String>| {
-            let host = host_for(credentials);
+            let host = reviewer_host(credentials);
             selection_commit_hook(
                 HarnessSelection {
                     opencode: None,
@@ -1957,7 +2413,8 @@ mod tests {
                 credentials.clone(),
                 root.path().to_path_buf(),
                 Arc::clone(&host),
-            )([19; 32])
+                Arc::default(),
+            )([19; 32], OWN_DAEMON)
             .expect("commit");
             host
         };
@@ -2070,17 +2527,7 @@ mod tests {
             "ANTHROPIC_API_KEY".to_owned(),
             "credential-value".to_owned(),
         )]);
-        let memory_reviewer_host = Arc::new(daemon::memory_reviewer::worker::MemoryReviewerHost {
-            supervisor: Arc::new(host_runtime::model_execution::supervisor::Supervisor::new(
-                Arc::new(UnavailableBackend { subreason: "test" }),
-            )),
-            credentials: credentials
-                .iter()
-                .map(|(name, value)| (name.clone(), zeroize::Zeroizing::new(value.clone())))
-                .collect(),
-            credential_identities: OnceLock::new(),
-            worker_instance: "memory_reviewer-worker:test".to_owned(),
-        });
+        let memory_reviewer_host = reviewer_host(&credentials);
         assert!(memory_reviewer_host.credential_identities.get().is_none());
         let hook = selection_commit_hook(
             HarnessSelection {
@@ -2092,8 +2539,9 @@ mod tests {
             credentials.clone(),
             root.path().to_path_buf(),
             Arc::clone(&memory_reviewer_host),
+            Arc::default(),
         );
-        hook([11; 32]).expect("commit");
+        hook([11; 32], OWN_DAEMON).expect("commit");
 
         let loaded = match read_selection(root.path(), &mut ClosureValidator::new(Some(&store)))
             .expect("read selection")
@@ -2196,6 +2644,48 @@ mod tests {
             [std::ffi::OsString::from(ACTIVE_HARNESS_SELECTION)],
             "a commit replaces the selection and keeps no other copy"
         );
+
+        // A link is not followed: a stop removes it, a fresh start puts its own file in its place, and a start that joins
+        // a running daemon refuses it. What it names stays as it is, also where that is not there.
+        let target = root.path().join("target");
+        std::fs::write(&target, b"{}").expect("the link's target");
+        for target in [&target, &root.path().join("missing")] {
+            let link = || {
+                let _ = std::fs::remove_file(&path);
+                std::os::unix::fs::symlink(target, &path).expect("a link at the name");
+            };
+            let before = std::fs::read(target).ok();
+            link();
+            assert!(matches!(
+                read_selection_file(&closure_root),
+                Ok(SelectionFile::Invalid)
+            ));
+            clear_selection_at(&closure_root).expect("a stop removes the link");
+            assert!(std::fs::symlink_metadata(&path).is_err());
+            link();
+            let join = LauncherEnvelope::empty().prepare(
+                data_dir.clone(),
+                SelectionMode::Running {
+                    daemon: OWN_DAEMON,
+                    credential_identity_key: &[23; 32],
+                    require_previous_credentials: false,
+                    takes_harnesses: true,
+                },
+            );
+            assert_eq!(join.err(), Some("active harness selection is invalid"));
+            LauncherEnvelope::empty()
+                .prepare(data_dir.clone(), SelectionMode::Fresh)
+                .expect("a fresh start goes on");
+            write_selection(&closure_root, &HarnessSelection::default()).expect("fresh commit");
+            let metadata = std::fs::symlink_metadata(&path).expect("the selection");
+            assert!(metadata.is_file());
+            assert_eq!(metadata.permissions().mode() & 0o777, 0o600);
+            assert_eq!(
+                std::fs::read(target).ok(),
+                before,
+                "the target is untouched"
+            );
+        }
 
         // A directory cannot be replaced by the selector's `rename` commit, so it is an error rather than replaceable state.
         std::fs::remove_file(&path).expect("remove fixture");
@@ -2406,8 +2896,10 @@ mod tests {
                 .prepare(
                     data_dir,
                     SelectionMode::Running {
+                        daemon: OWN_DAEMON,
                         credential_identity_key: &[3; 32],
                         require_previous_credentials: true,
+                        takes_harnesses: false,
                     },
                 )
                 .err(),
@@ -2439,8 +2931,10 @@ mod tests {
             aws_source: Some(source.clone()),
         };
         let mode = |require_previous_credentials| SelectionMode::Running {
+            daemon: OWN_DAEMON,
             credential_identity_key: &[3; 32],
             require_previous_credentials,
+            takes_harnesses: true,
         };
         let joined = envelope()
             .prepare(data_dir.clone(), mode(false))
@@ -2452,11 +2946,768 @@ mod tests {
         );
     }
 
-    /// A join withholds each candidate for a harness the committed selection lacks, before any copy, and keeps that
-    /// selection; it still refuses a changed credential set. A restart, and a join that finds no committed
-    /// selection, refuse the same candidates when they cannot be copied.
+    /// A backend that a taken-in closure stands for. `damaged` is the reason its own availability check answers.
+    #[derive(Default)]
+    struct TakenIn {
+        damaged: Option<&'static str>,
+    }
+
+    impl LlmExecutionBackend for TakenIn {
+        fn execute(
+            &self,
+            _request: BackendRequest,
+            _events: EventSink,
+            _cancel: CancellationToken,
+        ) -> BackendFuture {
+            Box::pin(async {
+                BackendTerminal::Completed {
+                    finish_reason: FinishReason::Completed,
+                }
+            })
+        }
+
+        fn unavailable_reason(&self, _harness: Harness) -> Option<&'static str> {
+            self.damaged
+        }
+
+        fn context_capabilities(&self, _harness: Harness) -> ContextCapabilities {
+            OPENCODE_CONTEXT_CAPABILITIES
+        }
+    }
+
+    /// Where the daemon with the id in `committed` looks for the OpenCode that it lacks.
+    fn selected_by(
+        closure_root: &Path,
+        committed: impl Into<Arc<OnceLock<u128>>>,
+    ) -> SelectedHarness {
+        SelectedHarness {
+            harness: Harness::OpenCode,
+            closure_root: closure_root.to_path_buf(),
+            committed: committed.into(),
+        }
+    }
+
+    /// OpenCode as a running daemon holds it that started without one.
+    fn joined_harness(
+        closure_root: &Path,
+        build: impl Fn(Option<&HarnessSnapshot>) -> Result<Arc<dyn LlmExecutionBackend>, &'static str>
+        + Send
+        + Sync
+        + 'static,
+    ) -> JoinedHarness {
+        JoinedHarness {
+            selected: selected_by(closure_root, OnceLock::from(OWN_DAEMON)),
+            absent: "descriptor_absent",
+            build: Box::new(build),
+            opening: Mutex::new(false),
+            opened: Condvar::new(),
+            patience: AVAILABILITY_PROBE_BUDGET,
+            taken_in: OnceLock::new(),
+        }
+    }
+
+    fn joined_backend(
+        closure_root: &Path,
+        build: impl Fn(Option<&HarnessSnapshot>) -> Result<Arc<dyn LlmExecutionBackend>, &'static str>
+        + Send
+        + Sync
+        + 'static,
+    ) -> JoinedBackend {
+        JoinedBackend(Arc::new(joined_harness(closure_root, build)))
+    }
+
+    fn private_root() -> tempfile::TempDir {
+        let root = tempfile::tempdir().expect("closure root");
+        std::fs::set_permissions(root.path(), std::fs::Permissions::from_mode(0o700))
+            .expect("closure root mode");
+        root
+    }
+
+    /// The daemon of these tests.
+    const OWN_DAEMON: u128 = 0x5e1f;
+
+    /// Writes down what joins have brought `daemon`.
+    fn bring(closure_root: &Path, daemon: u128, opencode: Option<&str>, pi: Option<&str>) {
+        let joined = JoinedHarnesses {
+            opencode: opencode.map(str::to_owned),
+            pi: pi.map(str::to_owned),
+        };
+        let bytes = serde_json::to_vec(&joined).expect("JSON");
+        let name = JoinedHarnesses::file_name(daemon);
+        promote_private_file(closure_root, &name, &bytes, false).expect("a join");
+    }
+
+    fn selection_of(opencode: Option<&str>, pi: Option<&str>) -> HarnessSelection {
+        HarnessSelection {
+            opencode: opencode.map(str::to_owned),
+            pi: pi.map(str::to_owned),
+            ..HarnessSelection::default()
+        }
+    }
+
+    fn run_on(backend: &JoinedBackend, cancel: &CancellationToken) -> BackendFuture {
+        backend.execute(
+            BackendRequest {
+                prompt: "fold".to_owned(),
+                system: None,
+                provider: "anthropic".to_owned(),
+                model: "claude".to_owned(),
+                max_output_tokens: 64,
+                temperature: None,
+                harness: Harness::OpenCode,
+                session: "session".to_owned(),
+                run_id: "run".to_owned(),
+            },
+            EventSink::new(Arc::new(|_| SinkStatus::Accepted)),
+            cancel.clone(),
+        )
+    }
+
+    /// The message a run failed with, or `None` for one that completed.
+    fn failure(terminal: BackendTerminal) -> Option<String> {
+        match terminal {
+            BackendTerminal::Completed { .. } => None,
+            BackendTerminal::Failed(error) => Some(error.message),
+            other => panic!("neither completed nor failed: {other:?}"),
+        }
+    }
+
+    /// The daemon looks at each question for a harness it lacks whether a join has brought it. No file, a damaged file, and
+    /// one with the other harness alone all read as absent and open nothing. A closure that does not open is
+    /// asked for again. One that opens is kept, and later questions are its backend's.
     #[test]
-    fn a_join_withholds_candidates_for_harnesses_the_committed_selection_lacks() {
+    fn a_harness_the_daemon_lacks_is_taken_in_once_a_join_selects_it() {
+        let root = private_root();
+        let builds = Arc::new(Mutex::new(Vec::new()));
+        let backend = joined_backend(root.path(), {
+            let builds = Arc::clone(&builds);
+            move |snapshot| {
+                let mut builds = builds.lock().expect("builds");
+                builds.push(ready_digest(snapshot));
+                if builds.len() == 1 {
+                    return Err("closure_incomplete");
+                }
+                Ok(Arc::new(TakenIn {
+                    damaged: Some("argument_variant_invalid"),
+                }))
+            }
+        });
+        let ask = || backend.unavailable_reason(Harness::OpenCode);
+        let classes = || backend.context_capabilities(Harness::OpenCode);
+        let missing = || {
+            let ask = backend.missing_runner(Harness::OpenCode)?;
+            ask()
+        };
+
+        assert_eq!(ask(), Some("descriptor_absent"), "no join");
+        assert_eq!(missing(), Some("descriptor_absent"));
+        let path = root.path().join(JoinedHarnesses::file_name(OWN_DAEMON));
+        std::fs::write(&path, b"{\"opencode\":").expect("a damaged file");
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600)).expect("its mode");
+        assert_eq!(ask(), Some("descriptor_absent"), "a damaged file");
+        assert_eq!(missing(), Some("descriptor_absent"));
+        std::fs::remove_file(&path).expect("remove the damaged file");
+        std::fs::create_dir(&path).expect("a directory in its place");
+        assert_eq!(ask(), Some("descriptor_absent"), "an unreadable file");
+        assert_eq!(missing(), Some("descriptor_absent"));
+        std::fs::remove_dir(&path).expect("remove the directory");
+        let (own, other) = ("a".repeat(64), "b".repeat(64));
+        bring(root.path(), OWN_DAEMON, None, Some(&other));
+        assert_eq!(ask(), Some("descriptor_absent"), "the other harness alone");
+        assert_eq!(missing(), Some("descriptor_absent"));
+        assert!(builds.lock().expect("builds").is_empty());
+        assert_eq!(classes(), ContextCapabilities::NONE);
+
+        bring(root.path(), OWN_DAEMON, Some(&own), Some(&other));
+        assert_eq!(
+            missing(),
+            None,
+            "the answer to a route that opens behind the join"
+        );
+        assert!(
+            builds.lock().expect("builds").is_empty(),
+            "it opened nothing"
+        );
+        assert_eq!(ask(), Some("closure_incomplete"), "it does not open");
+        assert_eq!(classes(), ContextCapabilities::NONE);
+        assert_eq!(ask(), None, "it opens at the next question");
+        assert_eq!(classes(), OPENCODE_CONTEXT_CAPABILITIES);
+        // The host asks through its dispatch, which keeps one harness's answer from the other's.
+        let dispatch = HarnessDispatchBackend::new(
+            Arc::new(JoinedBackend(Arc::clone(&backend.0))),
+            Arc::new(TakenIn::default()),
+        );
+        assert_eq!(
+            [Harness::OpenCode, Harness::Pi].map(|harness| dispatch.taken_in_capabilities(harness)),
+            [Some(OPENCODE_CONTEXT_CAPABILITIES), None],
+            "Pi was there from the start"
+        );
+        assert_eq!(
+            *builds.lock().expect("builds"),
+            [Some(own.clone()), Some(own)]
+        );
+
+        std::fs::remove_file(&path).expect("remove the file");
+        assert_eq!(missing(), None, "the kept backend is a runner");
+        assert_eq!(
+            ask(),
+            Some("argument_variant_invalid"),
+            "the kept backend answers"
+        );
+        assert_eq!(builds.lock().expect("builds").len(), 2);
+    }
+
+    /// A harness that an earlier daemon's selection names, or that a join brought that daemon, is not looked for, by a
+    /// question or by a run, and each harness keeps the reason of the start. Behind the commit of its own selection a
+    /// join of this daemon is seen.
+    #[tokio::test]
+    async fn the_selection_of_an_earlier_daemon_brings_no_harness() {
+        let root = private_root();
+        let state_root = StateRoot::resolve(Some(root.path())).expect("state root");
+        let qualified = |harness: &str| {
+            let (_, digest, _) = daemon::production_inputs::QUALIFIED_HARNESS_CLOSURES
+                .iter()
+                .find(|(name, _, _)| *name == harness)
+                .expect("qualified closure");
+            *digest
+        };
+        // Neither digest has a tree, so a question that reads the file answers `closure_incomplete`.
+        let named = [Some(qualified("opencode")), Some(qualified("pi"))];
+        let selection_root = closure_root(root.path());
+        std::fs::DirBuilder::new()
+            .recursive(true)
+            .mode(0o700)
+            .create(&selection_root)
+            .expect("closure root");
+        write_selection(&selection_root, &selection_of(named[0], named[1]))
+            .expect("the earlier daemon's selection");
+        bring(&selection_root, OWN_DAEMON + 1, named[0], named[1]);
+        let envelope = StartupEnvelope {
+            schema: STARTUP_ENVELOPE_SCHEMA,
+            data_dir: root.path().to_path_buf(),
+            payload_manifest_digest: "a".repeat(64),
+            opencode: None,
+            pi: Some(HarnessSnapshot::Unavailable {
+                reason: HarnessUnavailableReason::ArgumentVariantInvalid,
+            }),
+            credentials: BTreeMap::new(),
+            aws_source: None,
+        };
+        let env = EnvSnapshot::capture_from(Vec::new()).expect("empty snapshot");
+        let written = Arc::new(OnceLock::new());
+        let backend: Arc<dyn LlmExecutionBackend> = Arc::new(
+            harness_backend(&envelope, &env, None, &state_root, &written).expect("backends"),
+        );
+        let ask =
+            || [Harness::OpenCode, Harness::Pi].map(|harness| backend.unavailable_reason(harness));
+        let of_the_start = [Some("descriptor_absent"), Some("argument_variant_invalid")];
+        assert_eq!(ask(), of_the_start);
+
+        // The same of a closure that would open.
+        let harness = JoinedHarness {
+            selected: selected_by(&selection_root, Arc::clone(&written)),
+            ..joined_harness(&selection_root, |_| Ok(Arc::new(TakenIn::default())))
+        };
+        let openable = JoinedBackend(Arc::new(harness));
+        let cancel = CancellationToken::new();
+        assert_eq!(
+            openable.unavailable_reason(Harness::OpenCode),
+            Some("descriptor_absent")
+        );
+        assert_eq!(
+            openable
+                .missing_runner(Harness::OpenCode)
+                .and_then(|ask| ask()),
+            Some("descriptor_absent")
+        );
+        assert_eq!(
+            failure(run_on(&openable, &cancel).await).as_deref(),
+            Some("harness_unavailable: descriptor_absent")
+        );
+
+        let commit = |selection_root: &Path| {
+            let none = BTreeMap::new();
+            selection_commit_hook(
+                HarnessSelection::default(),
+                none.clone(),
+                selection_root.to_path_buf(),
+                reviewer_host(&none),
+                Arc::clone(&written),
+            )([19; 32], OWN_DAEMON)
+        };
+        commit(&selection_root).expect("the daemon's own selection");
+        assert_eq!(ask(), of_the_start, "its own selection names neither");
+        bring(&selection_root, OWN_DAEMON, named[0], named[1]);
+        assert_eq!(ask(), [Some("closure_incomplete"); 2]);
+        let ask = openable
+            .missing_runner(Harness::OpenCode)
+            .expect("a harness that is not taken in yet");
+        assert_eq!(ask(), None);
+        assert_eq!(openable.unavailable_reason(Harness::OpenCode), None);
+    }
+
+    /// A start that ends between the write and the rename leaves its file behind. The sweep of the closure store, which each
+    /// start runs, removes it once it is old, and leaves a young one and the selection.
+    #[test]
+    fn the_sweep_of_the_store_removes_an_old_file_that_an_interrupted_write_left() {
+        let root = private_root();
+        write_selection(root.path(), &HarnessSelection::default()).expect("the selection");
+        let entries = || -> BTreeSet<OsString> {
+            std::fs::read_dir(root.path())
+                .expect("closure root")
+                .map(|entry| entry.expect("entry").file_name())
+                .collect()
+        };
+        let before = entries();
+        std::fs::create_dir(root.path().join("taken")).expect("a directory at a name");
+        promote_private_file(root.path(), "taken", b"{}", true)
+            .expect_err("no file takes its place");
+        std::fs::remove_dir(root.path().join("taken")).expect("the directory goes");
+        assert_eq!(entries(), before, "a write that fails leaves nothing");
+
+        let [old, young] = [(); 2].map(|()| {
+            stage_private_file(root.path(), b"{}", true)
+                .expect("a write that ends ahead of its rename")
+        });
+        let long_ago = std::time::SystemTime::now() - 2 * STALE_TEMP_AFTER;
+        std::fs::File::options()
+            .write(true)
+            .open(&old)
+            .and_then(|file| file.set_modified(long_ago))
+            .expect("an old file");
+        let store = HarnessClosureStore::open(root.path()).expect("closure store");
+        store.prune(&BTreeSet::new()).expect("the sweep");
+        assert!(!old.exists());
+        assert!(young.exists());
+        assert!(root.path().join(ACTIVE_HARNESS_SELECTION).exists());
+    }
+
+    /// A start writes the selection for the daemon that it began. Where another one has published by then, it writes
+    /// none, and the other's own stays.
+    #[test]
+    fn a_start_writes_no_selection_for_a_daemon_that_it_did_not_begin() {
+        let root = private_root();
+        let publication = root.path().join("connection.json");
+        let info = host_runtime::ConnectionInfo {
+            setup_socket: "/run/setup.sock".to_owned(),
+            key: vec![7; host_runtime::KEY_LEN],
+            daemon_id: OWN_DAEMON.to_be_bytes(),
+            pid: std::process::id(),
+            daemon_ver: daemon::release_contract::DAEMON_VERSION.to_owned(),
+        };
+        std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .mode(0o600)
+            .open(&publication)
+            .and_then(|mut file| file.write_all(&serde_json::to_vec(&info).expect("JSON")))
+            .expect("the publication");
+        let closure_root = root.path().join("harness-closures");
+        std::fs::DirBuilder::new()
+            .mode(0o700)
+            .create(&closure_root)
+            .expect("closure root");
+        let start = PreparedLauncherEnvelope {
+            data_dir: root.path().to_path_buf(),
+            closure_root: closure_root.clone(),
+            selection: HarnessSelection::default(),
+            opencode: None,
+            pi: None,
+            credentials: BTreeMap::new(),
+            changed: false,
+            joined: None,
+            left_out: None,
+        };
+        for started in [None, Some(OWN_DAEMON + 1)] {
+            start
+                .commit_selection(&publication, started)
+                .expect("nothing to write");
+            assert!(matches!(
+                read_selection_file(&closure_root),
+                Ok(SelectionFile::Absent)
+            ));
+        }
+        start
+            .commit_selection(&publication, Some(OWN_DAEMON))
+            .expect("the daemon that it began");
+        assert!(matches!(
+            read_selection_file(&closure_root),
+            Ok(SelectionFile::Valid(_))
+        ));
+    }
+
+    /// A start can replace the selection, and a join the file of the joined harnesses, between its open and its read. The
+    /// file that is open is whole and says what the other one was, so a harness that both name is found. A file with a
+    /// second name is still none.
+    #[test]
+    fn a_selection_replaced_behind_its_open_is_read() {
+        let root = private_root();
+        let path = root.path().join(ACTIVE_HARNESS_SELECTION);
+        let (own, other) = ("a".repeat(64), "b".repeat(64));
+        let before = selection_of(Some(&own), None);
+        write_selection(root.path(), &before).expect("the running selection");
+        let file = std::fs::File::open(&path).expect("the open");
+        write_selection(root.path(), &selection_of(Some(&own), Some(&other)))
+            .expect("the next one");
+        match read_open_selection(&file, root.path()) {
+            Ok(SelectionFile::Valid(selection)) => assert_eq!(selection, before),
+            other => panic!("not read as a selection: {other:?}"),
+        }
+        std::fs::hard_link(&path, root.path().join("second")).expect("a second name");
+        assert!(matches!(
+            read_selection_file(root.path()),
+            Ok(SelectionFile::Invalid)
+        ));
+    }
+
+    /// A run that no question went ahead of takes the harness in itself, or fails with the reason of the question.
+    #[tokio::test]
+    async fn a_run_takes_the_joined_harness_in_or_names_why_not() {
+        let root = private_root();
+        let cancel = CancellationToken::new();
+        let backend = joined_backend(root.path(), |_| Ok(Arc::new(TakenIn::default())));
+        assert_eq!(
+            failure(run_on(&backend, &cancel).await).as_deref(),
+            Some("harness_unavailable: descriptor_absent")
+        );
+        bring(root.path(), OWN_DAEMON, Some(&"a".repeat(64)), None);
+        assert_eq!(failure(run_on(&backend, &cancel).await), None);
+    }
+
+    /// An opening that outlasts its run goes on and serves the next question, which starts no second one. A cancelled
+    /// run does not wait for it.
+    #[tokio::test(start_paused = true)]
+    async fn an_opening_that_outlasts_its_question_serves_the_next_one() {
+        let root = private_root();
+        bring(root.path(), OWN_DAEMON, Some(&"a".repeat(64)), None);
+        let (opens, mut opened) = tokio::sync::mpsc::unbounded_channel();
+        let (release, held) = std::sync::mpsc::channel::<()>();
+        let held = Mutex::new(held);
+        let backend = joined_backend(root.path(), move |_| {
+            opens.send(()).expect("the test counts openings");
+            held.lock().expect("held").recv().expect("the release");
+            Ok(Arc::new(TakenIn::default()))
+        });
+        let unverified = Some("harness_unavailable: closure_unverified".to_owned());
+
+        let cancel = CancellationToken::new();
+        let (cancelled, ()) = tokio::join!(run_on(&backend, &cancel), async {
+            opened.recv().await.expect("the closure opens");
+            cancel.cancel();
+        });
+        assert_eq!(failure(cancelled), unverified);
+
+        let cancel = CancellationToken::new();
+        let (outlasted, ()) = tokio::join!(run_on(&backend, &cancel), async {
+            tokio::time::advance(AVAILABILITY_PROBE_BUDGET + std::time::Duration::from_millis(1))
+                .await;
+        });
+        assert_eq!(failure(outlasted), unverified);
+
+        release.send(()).expect("the opening still runs");
+        // A second opening would find no release and fail the test.
+        drop(release);
+        assert_eq!(backend.unavailable_reason(Harness::OpenCode), None);
+        assert!(opened.try_recv().is_err(), "one opening served all three");
+    }
+
+    /// Questions that wait for one stalled opening leave the pool's slots when their time is over. With more of them than
+    /// the pool has slots, the other harness still answers and the health stays ready. When the opening fails behind
+    /// them, none of them opens the closure again; a new question does.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn questions_that_outwait_an_opening_hold_no_slot_and_open_nothing() {
+        use host_runtime::CompositeComponent;
+        let root = private_root();
+        bring(root.path(), OWN_DAEMON, Some(&"a".repeat(64)), None);
+        let (opens, mut opened) = tokio::sync::mpsc::unbounded_channel();
+        let (release, held) = std::sync::mpsc::channel::<Result<(), &'static str>>();
+        let held = Mutex::new(held);
+        let harness = JoinedHarness {
+            patience: Duration::from_millis(500),
+            ..joined_harness(root.path(), move |_| {
+                opens.send(()).expect("the test counts openings");
+                held.lock().expect("held").recv().expect("the release")?;
+                Ok(Arc::new(TakenIn::default()))
+            })
+        };
+        let harness = Arc::new(harness);
+        let ask = || {
+            let backend = JoinedBackend(Arc::clone(&harness));
+            tokio::task::spawn_blocking(move || backend.unavailable_reason(Harness::OpenCode))
+        };
+        let stalled = ask();
+        opened.recv().await.expect("the closure opens");
+
+        let component = Arc::new(ModelExecutionComponent::new(
+            Arc::new(HarnessDispatchBackend::new(
+                Arc::new(JoinedBackend(Arc::clone(&harness))),
+                Arc::new(TakenIn::default()),
+            )),
+            StateRoot::resolve(Some(root.path())).expect("state root"),
+        ));
+        let mut asked = tokio::task::JoinSet::new();
+        for _ in 0..40 {
+            let component = Arc::clone(&component);
+            asked.spawn(async move { component.health().await });
+        }
+        while let Some(report) = asked.join_next().await {
+            assert_eq!(
+                report.expect("a report").metrics.expect("metrics")["model_execution_state"],
+                "ready",
+                "Pi runs"
+            );
+        }
+
+        release
+            .send(Err("closure_incomplete"))
+            .expect("the opening still runs");
+        assert_eq!(
+            stalled.await.expect("an answer"),
+            Some("closure_incomplete")
+        );
+        assert!(opened.try_recv().is_err(), "nobody opened it again");
+        release.send(Ok(())).expect("the harness is not taken in");
+        assert_eq!(ask().await.expect("an answer"), None);
+        assert!(opened.try_recv().is_ok(), "a new question opens it");
+    }
+
+    /// A daemon that was started without a credential can hold a runner, and still serves no model call.
+    #[tokio::test]
+    async fn a_daemon_without_a_credential_reports_no_harness_as_ready() {
+        use host_runtime::CompositeComponent;
+        let root = private_root();
+        for (key, state) in [(None, "unavailable"), (Some("owner-secret"), "ready")] {
+            let credentials: BTreeMap<String, String> = key
+                .map(|key| ("OPENAI_API_KEY".to_owned(), key.to_owned()))
+                .into_iter()
+                .collect();
+            let row = |(name, value): (&String, &String)| (name.into(), value.into());
+            let component = model_execution_component(
+                &StartupEnvelope {
+                    schema: STARTUP_ENVELOPE_SCHEMA,
+                    data_dir: root.path().to_path_buf(),
+                    payload_manifest_digest: "cd".repeat(32),
+                    opencode: None,
+                    pi: None,
+                    credentials: credentials.clone(),
+                    aws_source: None,
+                },
+                Arc::new(TakenIn::default()),
+                EnvSnapshot::capture_from(credentials.iter().map(row)).expect("snapshot"),
+                StateRoot::resolve(Some(root.path())).expect("state root"),
+            );
+            let metrics = component.health().await.metrics.expect("metrics");
+            assert_eq!(metrics["model_execution_state"], state, "{key:?}");
+        }
+    }
+
+    /// A waiter can wake at the end of its time to an opening that has just failed. It opens nothing then either.
+    #[test]
+    fn a_question_whose_time_is_over_opens_nothing() {
+        let root = private_root();
+        bring(root.path(), OWN_DAEMON, Some(&"a".repeat(64)), None);
+        let harness = JoinedHarness {
+            patience: Duration::ZERO,
+            ..joined_harness(root.path(), |_| panic!("nobody hears the answer"))
+        };
+        assert_eq!(harness.backend().err(), Some("closure_unverified"));
+    }
+
+    /// A join writes down what it brings where a harness more is the whole difference to what the daemon has.
+    #[test]
+    fn a_join_adds_a_harness_and_changes_nothing_else() {
+        let identity =
+            |digit: &str| BTreeMap::from([("OPENAI_API_KEY".to_owned(), digit.repeat(64))]);
+        let previous = HarnessSelection {
+            credential_identities: identity("1"),
+            ..selection_of(None, Some("pi"))
+        };
+        let both = HarnessSelection {
+            opencode: Some("opencode".to_owned()),
+            ..previous.clone()
+        };
+        assert!(adds_only_harnesses(&previous, &both));
+        for (what, next) in [
+            ("nothing new", previous.clone()),
+            (
+                "another release of the held harness",
+                HarnessSelection {
+                    pi: Some("another pi".to_owned()),
+                    ..both.clone()
+                },
+            ),
+            (
+                "other credentials",
+                HarnessSelection {
+                    credential_identities: identity("2"),
+                    ..both.clone()
+                },
+            ),
+            (
+                "another AWS source",
+                HarnessSelection {
+                    aws_source: Some(profile("corp", "/home/user/.aws/config")),
+                    ..both.clone()
+                },
+            ),
+            (
+                "the held harness gone",
+                HarnessSelection {
+                    pi: None,
+                    ..both.clone()
+                },
+            ),
+        ] {
+            assert!(!adds_only_harnesses(&previous, &next), "{what}");
+        }
+    }
+
+    /// What joins have brought a daemon stands in a file of that daemon, beside the selection of its start and not in it.
+    /// Another daemon reads none of it, also where the join comes late and that one has the root by then. The next start
+    /// removes the files of daemons that are gone, a stop removes all, and nothing else of the store goes.
+    #[test]
+    fn what_a_join_brings_one_daemon_is_seen_by_no_other() {
+        const SUCCESSOR: u128 = OWN_DAEMON + 1;
+        let root = private_root();
+        let selection = root.path().join(ACTIVE_HARNESS_SELECTION);
+        write_selection(root.path(), &selection_of(None, Some("pi"))).expect("the selection");
+        let before = std::fs::read(&selection).expect("the selection");
+        let brought = JoinedHarnesses {
+            opencode: Some("a".repeat(64)),
+            pi: None,
+        };
+        let join = |joined, closure_root: &Path| {
+            PreparedLauncherEnvelope {
+                data_dir: root.path().to_path_buf(),
+                closure_root: closure_root.to_path_buf(),
+                selection: selection_of(None, Some("pi")),
+                opencode: None,
+                pi: None,
+                credentials: BTreeMap::new(),
+                changed: false,
+                joined,
+                left_out: Some(HARNESS_INPUTS_DIFFER),
+            }
+            .commit_joined_harness(OWN_DAEMON)
+        };
+        let names = || -> BTreeSet<String> {
+            std::fs::read_dir(root.path())
+                .expect("closure root")
+                .map(|entry| {
+                    entry
+                        .expect("entry")
+                        .file_name()
+                        .into_string()
+                        .expect("a name")
+                })
+                .collect()
+        };
+        let alone = names();
+        assert_eq!(join(None, root.path()), Some(HARNESS_INPUTS_DIFFER));
+        assert_eq!(names(), alone, "a start that brings none writes nothing");
+        assert_eq!(
+            join(Some(brought.clone()), &root.path().join("gone")),
+            Some(HARNESS_COPY_UNWRITABLE)
+        );
+        assert_eq!(join(Some(brought.clone()), root.path()), None);
+        assert_eq!(names().len(), 2, "one file more");
+        assert_eq!(std::fs::read(&selection).expect("the selection"), before);
+        assert_eq!(JoinedHarnesses::of(OWN_DAEMON, root.path()), brought);
+        let none = JoinedHarnesses::default();
+        let asked_by = |daemon: u128| selected_by(root.path(), OnceLock::from(daemon)).digest();
+        assert_eq!(asked_by(OWN_DAEMON), brought.opencode);
+        assert_eq!(asked_by(SUCCESSOR), None, "the harness of another daemon");
+
+        let lookalike = root.path().join("joined-harnesses-notes.json");
+        std::fs::write(&lookalike, b"{}").expect("a file of the user's");
+        bring(root.path(), SUCCESSOR, None, Some("pi"));
+        JoinedHarnesses::forget_all_but(Some(SUCCESSOR), root.path());
+        assert_eq!(JoinedHarnesses::of(OWN_DAEMON, root.path()), none);
+        assert_ne!(JoinedHarnesses::of(SUCCESSOR, root.path()), none);
+        clear_selection_at(root.path()).expect("a stop");
+        assert_eq!(
+            names(),
+            BTreeSet::from(["joined-harnesses-notes.json".to_owned()])
+        );
+    }
+
+    /// The next join and a restart go by the selection of the start and what joins have brought since. A closure that this
+    /// build does not qualify is not theirs to use, and its copy stays while its daemon runs, since that can be of
+    /// another build. A restart leaves one out whose copy is damaged, and a join one whose copy is gone.
+    #[test]
+    fn a_later_start_reads_what_joins_have_brought() {
+        let digest_of = |harness: &str| {
+            let mut closures = daemon::production_inputs::QUALIFIED_HARNESS_CLOSURES.iter();
+            let (_, digest, _) = closures
+                .find(|(name, _, _)| *name == harness)
+                .expect("closure");
+            (*digest).to_owned()
+        };
+        let (opencode, pi) = (digest_of("opencode"), digest_of("pi"));
+        let started = selection_of(None, Some(&pi));
+        let copies = private_root();
+        let joined = |opencode: &str| JoinedHarnesses {
+            opencode: Some(opencode.to_owned()),
+            pi: Some("b".repeat(64)),
+        };
+        let held = |joined: &JoinedHarnesses, is_join| {
+            let mut validator = ClosureValidator::new(None);
+            validator.trusts_committed = is_join;
+            with_joined(&started, joined, copies.path(), &mut validator)
+        };
+        assert_eq!(held(&joined(&opencode), true), started, "the copy is gone");
+        for digest in [opencode.clone(), "a".repeat(64)] {
+            std::fs::create_dir(copies.path().join(digest)).expect("a copy");
+        }
+        let both = selection_of(Some(&opencode), Some(&pi));
+        assert_eq!(held(&joined(&opencode), true), both);
+        assert_eq!(
+            held(&joined(&"a".repeat(64)), true),
+            started,
+            "not qualified"
+        );
+        assert_eq!(
+            held(&joined(&opencode), false),
+            started,
+            "no copy that is whole"
+        );
+
+        let data = tempfile::tempdir().expect("data root");
+        let closure_root = closure_root(data.path());
+        HarnessClosureStore::open(&closure_root).expect("closure store");
+        write_selection(&closure_root, &HarnessSelection::default()).expect("the selection");
+        let copy = closure_root.join("c".repeat(64));
+        std::fs::DirBuilder::new()
+            .mode(0o700)
+            .create(&copy)
+            .expect("another build's copy");
+        bring(&closure_root, OWN_DAEMON, Some(&"c".repeat(64)), None);
+        let start = |mode| {
+            let prepared = LauncherEnvelope::empty().prepare(data.path().to_path_buf(), mode);
+            assert!(!prepared.expect("the start goes on").changed);
+        };
+        for is_restart in [false, true] {
+            start(SelectionMode::Running {
+                daemon: OWN_DAEMON,
+                credential_identity_key: &[23; 32],
+                require_previous_credentials: is_restart,
+                takes_harnesses: true,
+            });
+            assert!(copy.is_dir(), "its daemon runs, restart: {is_restart}");
+        }
+        start(SelectionMode::Fresh);
+        assert!(!copy.exists());
+        assert_eq!(
+            JoinedHarnesses::of(OWN_DAEMON, &closure_root),
+            JoinedHarnesses::default()
+        );
+    }
+
+    /// A join that brings a harness it cannot copy stands without it and keeps the committed selection, also for a
+    /// session that names a digest alone. It still refuses a changed credential set. A restart, and a join that finds no
+    /// committed selection, refuse the same candidates.
+    #[test]
+    fn a_join_stands_without_a_harness_it_cannot_copy() {
         let root = tempfile::tempdir().expect("data root");
         let data_dir = root.path().to_path_buf();
         let closure_root = closure_root(&data_dir);
@@ -2498,8 +3749,10 @@ mod tests {
             aws_source: None,
         };
         let mode = |require_previous_credentials| SelectionMode::Running {
+            daemon: OWN_DAEMON,
             credential_identity_key: &key,
             require_previous_credentials,
+            takes_harnesses: true,
         };
         let closure_trees = || -> Vec<String> {
             std::fs::read_dir(&closure_root)
@@ -2517,14 +3770,68 @@ mod tests {
 
         let joined = envelope(&credentials)
             .prepare(data_dir.clone(), mode(false))
-            .expect("a join withholds both harnesses");
+            .expect("a join stands without both harnesses");
         assert!(!joined.changed);
         assert_eq!(joined.selection, running);
+        assert!(joined.joined.is_none(), "nothing to commit");
         assert!(joined.opencode.is_none() && joined.pi.is_none());
         assert!(
             closure_trees().is_empty(),
-            "a withheld candidate is copied nowhere"
+            "a copy that fails leaves no tree"
         );
+        assert_eq!(joined.left_out, None, "the install is at fault");
+
+        // A session that shows none of the daemon's credentials joins and tries no copy, and neither does one of another
+        // build. A copy that is tried leaves its trace in the time of the store's directory.
+        let corp = Some(profile("corp", "/home/user/.aws/config"));
+        let by_profile = HarnessSelection {
+            aws_source: corp.clone(),
+            ..HarnessSelection::default()
+        };
+        let none = BTreeMap::new();
+        let differ = Some(HARNESS_CREDENTIALS_DIFFER);
+        for (selection, shown, aws_source, takes_harnesses, left_out) in [
+            (&running, &none, None, true, differ),
+            (&by_profile, &none, None, true, differ),
+            (&by_profile, &none, corp.clone(), true, None),
+            (&HarnessSelection::default(), &none, None, true, None),
+            (&running, &credentials, None, true, None),
+            (
+                &running,
+                &credentials,
+                None,
+                false,
+                Some(HARNESS_INPUTS_DIFFER),
+            ),
+        ] {
+            write_selection(&closure_root, selection).expect("running selection");
+            let directory = std::fs::File::open(&closure_root).expect("closure root");
+            let long_ago = std::time::UNIX_EPOCH + Duration::from_secs(1);
+            directory.set_modified(long_ago).expect("an early time");
+            let joined = LauncherEnvelope {
+                aws_source,
+                ..envelope(shown)
+            }
+            .prepare(
+                data_dir.clone(),
+                SelectionMode::Running {
+                    daemon: OWN_DAEMON,
+                    credential_identity_key: &key,
+                    require_previous_credentials: false,
+                    takes_harnesses,
+                },
+            )
+            .expect("the session joins");
+            assert_eq!(joined.left_out, left_out);
+            assert!(!joined.changed && joined.joined.is_none());
+            assert_eq!(&joined.selection, selection);
+            let modified = directory
+                .metadata()
+                .and_then(|metadata| metadata.modified());
+            let tried = modified.expect("the store's time") != long_ago;
+            assert_eq!(tried, left_out.is_none(), "{left_out:?}");
+        }
+        write_selection(&closure_root, &running).expect("running selection");
         let other = BTreeMap::from([("OPENAI_API_KEY".to_owned(), "other-secret".to_owned())]);
         assert!(
             envelope(&other)
@@ -2532,6 +3839,16 @@ mod tests {
                 .is_err(),
             "a join still refuses a changed credential set"
         );
+        // An install without the pinned files asks for a copy from before, and the store has none.
+        let mut alone = envelope(&credentials);
+        for candidate in [&mut alone.opencode, &mut alone.pi].into_iter().flatten() {
+            candidate.source_roots.clear();
+        }
+        let joined = alone
+            .prepare(data_dir.clone(), mode(false))
+            .expect("a session that names a digest alone joins");
+        assert!(!joined.changed && joined.joined.is_none());
+        assert_eq!(joined.selection, running);
         assert_eq!(
             envelope(&credentials)
                 .prepare(data_dir.clone(), mode(true))
@@ -2546,6 +3863,67 @@ mod tests {
             Some("new owner supplied an unavailable harness descriptor"),
             "a join that finds no committed selection does not read it as one that lacks the harness"
         );
+    }
+
+    /// The committed selection names qualified closures that are gone from disk. A join keeps the selection, with and
+    /// without candidates for the same closures, and copies nothing. A restart refuses the selection, and so does a
+    /// join where this build does not qualify the closure.
+    #[test]
+    fn a_join_does_not_read_the_selected_closures_and_a_restart_does() {
+        let root = tempfile::tempdir().expect("data root");
+        let data_dir = root.path().to_path_buf();
+        let closure_root = closure_root(&data_dir);
+        // Creates the closure root, and is overwritten below.
+        plant_stale_selection(&closure_root);
+        let qualified = |harness: &str| {
+            let (_, digest, _) = daemon::production_inputs::QUALIFIED_HARNESS_CLOSURES
+                .iter()
+                .find(|(name, _, _)| *name == harness)
+                .expect("qualified closure");
+            (*digest).to_owned()
+        };
+        let candidate = |harness: &str| HarnessCandidate {
+            manifest_sha256: qualified(harness),
+            source_roots: BTreeMap::from([("runtime".to_owned(), data_dir.clone())]),
+        };
+        let envelope = |supplied: bool| LauncherEnvelope {
+            opencode: supplied.then(|| candidate("opencode")),
+            pi: supplied.then(|| candidate("pi")),
+            ..LauncherEnvelope::empty()
+        };
+        let mode = |require_previous_credentials| SelectionMode::Running {
+            daemon: OWN_DAEMON,
+            credential_identity_key: &[7; 32],
+            require_previous_credentials,
+            takes_harnesses: false,
+        };
+        assert_eq!(
+            envelope(false).prepare(data_dir.clone(), mode(false)).err(),
+            Some("active harness selection is stale"),
+            "a join refuses a closure that this build does not qualify"
+        );
+
+        let running = HarnessSelection {
+            opencode: Some(qualified("opencode")),
+            pi: Some(qualified("pi")),
+            ..HarnessSelection::default()
+        };
+        write_selection(&closure_root, &running).expect("running selection");
+        for supplied in [false, true] {
+            let joined = envelope(supplied)
+                .prepare(data_dir.clone(), mode(false))
+                .expect("a join does not read the selected closures");
+            assert!(!joined.changed);
+            assert_eq!(joined.selection, running);
+            assert!(!closure_root.join(qualified("opencode")).exists());
+            assert_eq!(
+                envelope(supplied)
+                    .prepare(data_dir.clone(), mode(true))
+                    .err(),
+                Some("active harness selection is stale"),
+                "a restart reads the closures that the next daemon would run"
+            );
+        }
     }
 
     #[test]
@@ -2569,8 +3947,10 @@ mod tests {
         match envelope().prepare(
             data_dir,
             SelectionMode::Running {
+                daemon: OWN_DAEMON,
                 credential_identity_key: &[12; 32],
                 require_previous_credentials: true,
+                takes_harnesses: false,
             },
         ) {
             Err(reason) => assert_eq!(reason, "active harness selection is stale"),
@@ -2601,8 +3981,10 @@ mod tests {
         for mode in [
             SelectionMode::Fresh,
             SelectionMode::Running {
+                daemon: OWN_DAEMON,
                 credential_identity_key: &[12; 32],
                 require_previous_credentials: false,
+                takes_harnesses: false,
             },
         ] {
             match envelope().prepare(data_dir.clone(), mode) {
@@ -2654,9 +4036,9 @@ mod tests {
         }
     }
 
-    /// A join against a selection that holds one harness keeps the candidate for that harness and withholds the
-    /// other's, in both directions. The prune, protecting what `prepare` protects, keeps the retained copy of the
-    /// withheld digest and removes an unrelated tree.
+    /// A join that may bring no harness, against a selection that holds one, keeps the candidate for that harness
+    /// and withholds the other's, in both directions. The prune, protecting what `prepare` protects, keeps the retained
+    /// copy of the withheld digest and removes an unrelated tree.
     #[test]
     fn join_candidates_withhold_the_unselected_harness_and_protect_its_digest() {
         let root = tempfile::tempdir().expect("closure root");
@@ -2700,6 +4082,7 @@ mod tests {
                 &previous,
                 true,
                 true,
+                false,
             );
             let (expect_opencode, expect_pi) = if selected == "opencode" {
                 (Some(kept.clone()), None)
@@ -2724,7 +4107,20 @@ mod tests {
                 Some(offer(pi_offer)),
                 &previous,
                 true,
+                true,
+                true,
+            );
+            assert!(
+                opencode.is_some() && pi.is_some(),
+                "a join that may bring a harness takes the one that the selection lacks"
+            );
+            let (opencode, pi, _) = join_candidates(
+                Some(offer(opencode_offer)),
+                Some(offer(pi_offer)),
+                &previous,
+                true,
                 false,
+                true,
             );
             assert!(
                 opencode.is_some() && pi.is_some(),
@@ -2732,28 +4128,32 @@ mod tests {
             );
 
             // A session of another qualified release of the selected harness joins the daemon as it is.
-            let other = Some(offer(&unrelated));
-            let (opencode, pi) = if selected == "opencode" {
-                (other, None)
-            } else {
-                (None, other)
-            };
-            let (opencode, pi, protected) = join_candidates(opencode, pi, &previous, true, true);
-            assert!(
-                opencode.is_none() && pi.is_none(),
-                "a join withholds another digest of {selected}"
-            );
-            assert!(
-                protected.contains(&unrelated),
-                "a retained copy of that digest outlives the prune"
-            );
+            for brings in [false, true] {
+                let other = Some(offer(&unrelated));
+                let (opencode, pi) = if selected == "opencode" {
+                    (other, None)
+                } else {
+                    (None, other)
+                };
+                let (opencode, pi, protected) =
+                    join_candidates(opencode, pi, &previous, true, true, brings);
+                assert!(
+                    opencode.is_none() && pi.is_none(),
+                    "a join withholds another digest of {selected}"
+                );
+                assert!(
+                    protected.contains(&unrelated),
+                    "a retained copy of that digest outlives the prune"
+                );
+            }
         }
     }
 
-    /// A session whose install does not hold the pinned files names a digest alone. It counts where no daemon runs. A
-    /// join and a restart go on with what the selection has, whether that is the same copy, another one or none.
+    /// A session whose install does not hold the pinned files names a digest alone. It counts where no daemon runs, and
+    /// where a join may bring the daemon a harness that it lacks. Every other join and a restart go on with what the
+    /// selection has, whether that is the same copy, another one or none.
     #[test]
-    fn a_digest_without_files_is_withheld_from_every_daemon_that_runs() {
+    fn a_digest_without_files_changes_no_harness_of_a_daemon_that_runs() {
         let digest = "a".repeat(64);
         let alone = || HarnessCandidate {
             manifest_sha256: digest.clone(),
@@ -2765,15 +4165,109 @@ mod tests {
                 pi: held.clone(),
                 ..HarnessSelection::default()
             };
-            for (running, joining) in [(true, true), (true, false), (false, false)] {
-                let (opencode, pi, named) =
-                    join_candidates(Some(alone()), Some(alone()), &previous, running, joining);
-                let case = format!("{held:?}, running {running}, joining {joining}");
-                assert_eq!(opencode.is_some(), !running, "{case}");
-                assert_eq!(pi.is_some(), !running, "{case}");
+            for (running, joining, brings) in [
+                (true, true, false),
+                (true, true, true),
+                (true, false, false),
+                (true, false, true),
+                (false, false, false),
+            ] {
+                let (opencode, pi, named) = join_candidates(
+                    Some(alone()),
+                    Some(alone()),
+                    &previous,
+                    running,
+                    joining,
+                    brings,
+                );
+                let case =
+                    format!("{held:?}, running {running}, joining {joining}, brings {brings}");
+                let counts = !running || (joining && brings && held.is_none());
+                assert_eq!(opencode.is_some(), counts, "{case}");
+                assert_eq!(pi.is_some(), counts, "{case}");
                 assert!(named.contains(&digest), "the prune keeps its copy: {case}");
             }
         }
+    }
+
+    /// A session names a digest alone, and its join may fill the empty slot. The store holds a whole tree under a digest
+    /// that this build does not pin, then one under the pinned digest whose program is not the pinned one, then none.
+    /// Each join is admitted, and the slot stays empty, which is what the answer to the session's route goes by.
+    #[test]
+    fn a_join_fills_no_slot_by_a_digest_that_is_not_pinned_or_whose_copy_does_not_check() {
+        let root = tempfile::tempdir().expect("data root");
+        let data_dir = root.path().to_path_buf();
+        let closure_root = closure_root(&data_dir);
+        let store = HarnessClosureStore::open(&closure_root).expect("closure store");
+        let running = selection_of(None, None);
+        write_selection(&closure_root, &running).expect("running selection");
+        let join = |digest: &str, case: &str| {
+            let envelope = LauncherEnvelope {
+                schema: LAUNCHER_ENVELOPE_SCHEMA,
+                opencode: Some(HarnessCandidate {
+                    manifest_sha256: digest.to_owned(),
+                    source_roots: BTreeMap::new(),
+                }),
+                pi: None,
+                credentials: BTreeMap::new(),
+                aws_source: None,
+            };
+            let mode = SelectionMode::Running {
+                daemon: OWN_DAEMON,
+                credential_identity_key: &[23; 32],
+                require_previous_credentials: false,
+                takes_harnesses: true,
+            };
+            let joined = envelope
+                .prepare(data_dir.clone(), mode)
+                .unwrap_or_else(|reason| panic!("{case}: the join is refused: {reason}"));
+            assert!(!joined.changed && joined.joined.is_none(), "{case}");
+            assert_eq!(joined.selection, running, "{case}");
+        };
+
+        let mut other = executable_closure_candidate(&root.path().join("source"));
+        other.manifest.argument_variant = "run_prompt".to_owned();
+        let other = store
+            .materialize(&other, &BTreeSet::new())
+            .expect("closure materializes");
+        join(other.digest(), "a digest that is not pinned");
+        assert!(store.validate(other.digest()).is_ok(), "its tree is whole");
+
+        let &(_, pinned, manifest) = daemon::production_inputs::QUALIFIED_HARNESS_CLOSURES
+            .iter()
+            .find(|(harness, _, _)| *harness == "opencode")
+            .expect("a qualified OpenCode closure");
+        let manifest: ClosureManifest = serde_json::from_str(manifest).expect("manifest");
+        let canonical = serde_json::to_value(&manifest).expect("manifest value");
+        let tree = closure_root.join(pinned);
+        let program = tree.join("files").join(&manifest.nodes[0].path);
+        let programs = program.parent().expect("the directory of the program");
+        std::fs::create_dir_all(programs).expect("the tree of the pinned digest");
+        std::fs::write(
+            tree.join("manifest.json"),
+            serde_json::to_vec_pretty(&canonical).expect("manifest bytes"),
+        )
+        .expect("the pinned manifest");
+        std::fs::write(&program, b"another program").expect("another program");
+        for (path, mode) in [
+            (tree.clone(), 0o700),
+            (tree.join("files"), 0o700),
+            (programs.to_path_buf(), 0o700),
+            (tree.join("manifest.json"), 0o600),
+            (program.clone(), 0o700),
+        ] {
+            std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).expect("mode");
+        }
+        assert_eq!(
+            store
+                .validate(pinned)
+                .expect_err("another program")
+                .detail(),
+            "closure node size diverges from manifest"
+        );
+        join(pinned, "a copy that does not check");
+        std::fs::remove_dir_all(&tree).expect("remove the copy");
+        join(pinned, "no copy");
     }
 
     /// A Ready snapshot opens only when this build qualifies its digest. A closure the store validates, for the

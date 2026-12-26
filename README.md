@@ -153,21 +153,19 @@ neither may exist yet. Then set the variable in your shell's profile and open th
 
 ### What to look at before the first session
 
-One daemon serves all your OpenCode and Pi sessions. The session that starts it gives it one harness, its release and
-its keys, and it keeps these until `eidnara daemon stop`. In the cases below this release does less than the rest of
-this page says, or nothing. "No summaries" means that history is not folded and new statements are not sorted; stored
-memory and the tools still work. No notice comes then. Once a summary was tried and failed, `/eidnara-status` names
-the failure. Setup turns OpenCode's own compaction off, so a long OpenCode session without summaries can fill the
-model's window.
+One daemon can serve your OpenCode and Pi sessions. The session that starts it gives it its keys, and it keeps these
+until `eidnara daemon stop`. Check these two conditions before you join it from another session:
 
-- **You use OpenCode and Pi.** The harness whose session started the daemon gets summaries, the other gets none. Open
-  the one with your long sessions first. To change over, close both, run `eidnara daemon stop`, and open the other one.
 - **Your terminals have different keys.** Eidnara is off in a session whose `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`,
   `OPENAI_API_KEY` or AWS profile is not the daemon's; one key more or one fewer counts too. With other AWS keys in the
-  environment it is on, but a Bedrock model makes no summaries, and a renewed `AWS_SESSION_TOKEN` counts as other keys.
-  Set the same ones for every terminal, in your shell's profile. In place of AWS keys that expire set `AWS_PROFILE` to
-  an SSO or a role profile, which the daemon renews, and leave `AWS_REGION` set. It takes none with
-  `credential_process`.
+  environment it is on, but a Bedrock model folds no history and sorts no new statements, which a notice says once. A
+  renewed `AWS_SESSION_TOKEN` counts as other keys. Setup turns OpenCode's own compaction off, so a long OpenCode
+  session without summaries can fill the model's window. Set the same keys for every terminal, in your shell's profile.
+  In place of AWS keys that expire set `AWS_PROFILE` to an SSO or a role profile, which the daemon renews, and leave
+  `AWS_REGION` set. It takes none with `credential_process`.
+- **Your harnesses have different Eidnara payloads.** A managed start with a different payload is refused with
+  `native_payload_invalid`. Eidnara is off in that session. Install the same Eidnara release for both harnesses, run
+  `eidnara daemon stop`, and open the harness again. Upgrading just Pi or OpenCode is not an Eidnara payload change.
 
 A daemon from before 26 December 2026 can lose turns when you go back to an earlier prompt in Pi and return. If you
 work on behind `/tree` until Eidnara has made a summary there, and then return, the agent can miss turns of the branch
@@ -290,12 +288,14 @@ harness that it has run model calls with, until a release of Eidnara pins others
 
 The gateway of the [portable contract](docs/portable-contract.md), `eidnara-host gateway`, connects to a daemon that
 runs and never starts one. On a machine where a harness runs the product, let the harness make the first start. A
-running daemon keeps the harness closures it started with, and a daemon started by hand, as `eidnara daemon start`
-starts one, holds none. A later session of a harness the daemon does not hold, with the same API keys and AWS
-profile, joins it with the product on, and that harness's daemon-side model calls stay off until the daemon is
-stopped and a session of that harness starts it. A session with other API keys or another AWS profile is refused
-with `harness_unavailable` and runs with the product off until the daemon is stopped.
-Behind an upgrade of Pi the daemon goes on with the release that it started with, also through
+daemon started by hand, as `eidnara daemon start` starts one, holds no harness and makes no model calls. A later
+session of a harness the running daemon does not hold, with the same API keys and AWS profile, joins it and brings the
+harness if the start passes admission: it copies and verifies the runner, or takes a copy from before. If it cannot
+copy the runner, the join still succeeds and the session runs without that harness's daemon-side model calls.
+A managed start names its Eidnara payload digest: a different payload is refused with `native_payload_invalid` before
+checking whether a runner can be added. Install the same Eidnara release for both harnesses and run `eidnara daemon stop`.
+A session with other API keys or another AWS profile is refused with `harness_unavailable`. In either refusal the
+session runs with Eidnara off. Behind an upgrade of Pi alone the daemon goes on with the release that it holds, also through
 `eidnara daemon restart`, until it is stopped and a Pi session starts it.
 The daemon reads `memory.enabled` when a gateway binds, from the user configuration of the environment the daemon was
 started with and from the project's own, so a gateway bound before the key was set to `false` serves the project's
@@ -332,11 +332,14 @@ What a fresh install does:
 - Context management starts once a summarizer model is configured (`history_summarizer.model`, which
   `eidnara setup` asks for). Until then the harness keeps its own compaction.
 - The daemon takes model credentials from the environment of the harness that starts it and keeps them until it stops.
-  After you change a key, close every harness, run `eidnara daemon stop`, and start the harness with the new key.
-  Until then the daemon's model calls are refused: history is not folded and statements are not sorted. A login of the
-  harness does not serve for these calls, so a model for them is written `openai/...` and not `openai-codex/...`. With
-  `AWS_PROFILE` set, the daemon renews the credentials by itself, and the profile must resolve from the same `HOME`.
-  When it does not, the daemon stays off and `eidnara daemon start` reports `harness_unavailable`.
+  After you change a key, close every harness, run `eidnara daemon stop`, and start the harness with the new key. A
+  daemon that `host.connection_file` names is restarted where it was started. Until then the daemon refuses the calls
+  of the models that need the key: they fold no history and sort no statements. A session that joins such a daemon says
+  so once, with the steps, where the key is one that your summarizer models need: the OpenCode TUI and Pi show it, and a
+  headless run writes it to the plugin log alone. A login of the harness does not serve for these calls, so a model for
+  them is written `openai/...` and not `openai-codex/...`. With `AWS_PROFILE` set, the daemon renews the credentials by
+  itself, and the profile must resolve from the same `HOME`. When it does not, the daemon stays off and
+  `eidnara daemon start` reports `harness_unavailable`.
 - When the last try to summarize a session failed, because of a key, the name of the model, or anything else,
   `/eidnara-status` names each model, the reason and what to do; Pi's status dialog does so for the first model and
   names the others with the reason, and the OpenCode sidebar names the first model and the reason. The line goes when a
@@ -347,6 +350,9 @@ What a fresh install does:
 - The daemon's model calls take no proxy and no company certificate from your environment (`HTTPS_PROXY`, `NO_PROXY`,
   `NODE_EXTRA_CA_CERTS`). Where the provider can be reached only through one, they fail with the same effect, while the
   harness itself goes on answering.
+- When the daemon has no copy of the pinned release of your harness and gets none from your installation, it makes no
+  model calls for that harness: it folds no history and sorts no memories. The OpenCode TUI and Pi say so once, with the
+  steps; a headless run writes it to the plugin log alone.
 - When the memory store does not open, the daemon still runs and Eidnara is off. The OpenCode TUI and Pi show one
   notice naming `storage_unavailable`; a headless run writes it only to the plugin log, whose path `eidnara doctor`
   prints. `eidnara doctor` fails on the managed daemon's `readiness.storage` check when that daemon answers. For the

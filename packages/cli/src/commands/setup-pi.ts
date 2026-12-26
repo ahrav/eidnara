@@ -25,6 +25,7 @@ import { keepResearcher, pickResearcher, standingResearcher } from "../lib/stand
 import {
     assertUserConfigUnchanged,
     editedText,
+    oversizeOf,
     takeUserConfig,
     type UserConfig,
     writeUserConfig,
@@ -89,8 +90,8 @@ function sharedModelRef(ref: string): string {
     return resolveModelRefForPi(canonical) === resolveModelRefForPi(ref) ? canonical : ref;
 }
 
-/** Says whether it wrote: where no value differs from the file, nothing is written. */
-export function writeEidnaraConfig(
+/** Returns the exact text setup would write to `configPath`. */
+export function proposeEidnaraConfig(
     configPath: string,
     options: {
         /** `undefined` leaves the summarizer block as found. */
@@ -105,10 +106,8 @@ export function writeEidnaraConfig(
         onInvalidAgentFields?: (kind: AgentBlockKind, fields: string[]) => void;
         /** The file as it was taken, to edit in place; without it the file is read. */
         user?: UserConfig;
-        /** The user configuration that counts at the write; without it `configPath`. */
-        currentPath?: () => string | undefined;
     },
-): boolean {
+): string {
     const user = options.user ?? takeUserConfig(configPath);
     const config = user.document;
     const reportInvalid = (kind: AgentBlockKind, block: Record<string, unknown>) => {
@@ -158,8 +157,7 @@ export function writeEidnaraConfig(
         reportInvalid("context-researcher", compactObject(context_researcher));
         config.context_researcher = context_researcher;
     }
-    const currentPath = options.currentPath ?? (() => configPath);
-    return writeUserConfig(user, editedText(user), currentPath());
+    return editedText(user);
 }
 
 /**
@@ -350,6 +348,21 @@ export async function runSetup(options: RunSetupOptions = {}): Promise<number> {
 
     let registration: PluginEntryResult | undefined;
     try {
+        const proposal = proposeEidnaraConfig(configPath, {
+            history_summarizerModel,
+            pastedText,
+            context_researcherKept: researcher.kind === "keep",
+            context_researcherEnabled: researcher.kind === "model",
+            context_researcherModel,
+            context_researcherThinkingLevel,
+            onInvalidAgentFields: (kind, fields) =>
+                prompts.log.warn(
+                    `Dropped invalid ${kind} field${fields.length > 1 ? "s" : ""} ${fields.join(", ")} from ${configPath}; the plugin would otherwise ignore the whole ${kind} block.`,
+                ),
+            user,
+        });
+        const oversize = oversizeOf(configPath, proposal);
+        if (oversize !== undefined) throw new Error(`${oversize}. Shorten it, then rerun setup.`);
         if (dryRun) {
             prompts.log.message(`[dry-run] would write Eidnara config to ${configPath}`);
         } else {
@@ -359,20 +372,7 @@ export async function runSetup(options: RunSetupOptions = {}): Promise<number> {
                 if (!registration.ok) throw new Error(registration.message);
                 prompts.log.success(registration.message);
             }
-            const written = writeEidnaraConfig(configPath, {
-                history_summarizerModel,
-                pastedText,
-                context_researcherKept: researcher.kind === "keep",
-                context_researcherEnabled: researcher.kind === "model",
-                context_researcherModel,
-                context_researcherThinkingLevel,
-                onInvalidAgentFields: (kind, fields) =>
-                    prompts.log.warn(
-                        `Dropped invalid ${kind} field${fields.length > 1 ? "s" : ""} ${fields.join(", ")} from ${configPath}; the plugin would otherwise ignore the whole ${kind} block.`,
-                    ),
-                user,
-                currentPath: env.paths.getPiUserConfigPath,
-            });
+            const written = writeUserConfig(user, proposal, env.paths.getPiUserConfigPath());
             if (written) prompts.log.success(`Config written to ${configPath}`);
             else prompts.log.info(`${configPath} holds your answers already and stays as it is.`);
         }

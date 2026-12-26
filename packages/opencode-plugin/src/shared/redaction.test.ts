@@ -2,13 +2,16 @@
 
 import { afterAll, afterEach, describe, expect, mock, test } from "bun:test";
 import * as os from "node:os";
+import { plain } from "../testing/plain";
 
 import vocabulary from "./fixtures/redaction-vocabulary-v1.json";
+import { sanitizePublicText } from "./public-text";
 import {
     describeProseLength,
     hasShareabilitySensitiveText,
     isSecretKey,
     keepsScalarValue,
+    markUnderKey,
     redactSecretText,
     SECRET_QUALIFIERS,
     SECRET_WORDS,
@@ -457,9 +460,21 @@ describe("redactSecretText — quoted values", () => {
         expect(redactSecretText("_key=private-value")).toBe("_key=<REDACTED:key>");
     });
 
-    test("does not read a quoted value across a line break", () => {
-        const input = `"api_key":"\nplain text\n"`;
-        expect(redactSecretText(input)).toBe(input);
+    test("a quote that nothing closes takes all that stands behind it", () => {
+        for (const value of [
+            '"Zq1 Zq2',
+            "'Zq1 Zq2",
+            "`Zq1 Zq2",
+            '"Zq1\nZq2" and',
+            '"""Zq1\nZq2',
+            "$'Zq1 Zq2",
+            "'Zq1''Zq2 Zq3",
+            '"Zq1\\" Zq2',
+        ])
+            for (const named of plain(["DB_PASSWORD¦=", '"password¦": ', "api_key¦: "]))
+                expect(redactSecretText(`it says ${named}${value}`)).toMatch(
+                    new RegExp(`^it says ${named}<REDACTED:\\w+>$`),
+                );
     });
 });
 
@@ -501,6 +516,14 @@ describe("redactSecretText — credential shapes", () => {
         expect(redactSecretText("Authorization: Foo+Bar AFTER_SECRET")).toBe(
             "Authorization: <REDACTED:authorization>",
         );
+    });
+
+    test("a credential can begin with the name of a scheme", () => {
+        const header = plain("Authorization¦: ");
+        expect(redactSecretText(`${header}token-x1, then`)).toBe(
+            `${header}<REDACTED:authorization>, then`,
+        );
+        expect(redactSecretText(`${header}Bearer`)).toBe(`${header}Bearer`);
     });
 
     test("a scheme-less header value ends at the next field", () => {
@@ -614,6 +637,28 @@ function pemPrivateKey(kind: string): string {
     const bodyLine = "MIIEpAIBAAKCAQEA7bq2k0v9xR3sY1nQ4dJ6fH8zL2mW5cP0uT9eG7iK3oB1aV"; // gitleaks:allow redaction-test fixture
     return `-----BEGIN ${kind}PRIVATE KEY-----\n${bodyLine}\n${bodyLine}\n-----END ${kind}PRIVATE KEY-----`;
 }
+
+describe("redactSecretText on a value of two million characters", () => {
+    const long = "Ab3".repeat(700_000);
+
+    test.each([
+        ["in double quotes", `"${long}"`],
+        ["in single quotes", `'${long}'`],
+        ["in backticks", `\`${long}\``],
+        ["bare", long],
+    ])("masks it %s, and what stands behind it", (_, value) => {
+        const behind = plain([
+            `{"api_key¦": "hunter2x"}`,
+            "'password¦': 'hunter2x y'",
+            "token¦: hunter2x",
+        ]);
+        for (const line of plain([`password¦=${value}`, `sent ${value} ok`])) {
+            const shown = redactSecretText([line, ...behind].join("\n"));
+            expect(shown.includes("hunter2x")).toBe(false);
+            expect(shown.includes(long)).toBe(line.startsWith("sent"));
+        }
+    });
+});
 
 describe("redactSecretText — bounded backtracking", () => {
     // Each input takes seconds under an unbounded quantifier around the vocabulary alternation.
@@ -848,6 +893,16 @@ describe("sanitizeDiagnosticText — host identity", () => {
         expect(sanitizeDiagnosticText("HOME=/home/zed")).toBe("HOME=~");
     });
 
+    test("a home outside of `/home` ends at each sign that continues no name", () => {
+        for (const home of ["/srv/zed", "/srv/zed/"]) {
+            mockHost({ homedir: () => home, userInfo: () => withUsername("another") });
+            for (const end of ["", "/x", ".", "...", "!", "?", ">", "|", ","])
+                expect(sanitizeDiagnosticText(`in /srv/zed${end}`)).toBe(`in ~${end}`);
+            for (const other of ["/srv/zedd", "/srv/zed-old", "/srv/zed.old", "/srv/zed_x"])
+                expect(sanitizeDiagnosticText(`in ${other}`)).toBe(`in ${other}`);
+        }
+    });
+
     test("the username is replaced only as a whole word", () => {
         mockHost({ homedir: () => "/home/zed", userInfo: () => withUsername("zed") });
         expect(sanitizeDiagnosticText("zed ran it; zedd did not; zed's log")).toBe(
@@ -912,6 +967,43 @@ describe("sanitizeDiagnosticText — host identity", () => {
     });
 });
 
+describe("the key of a connection to the daemon", () => {
+    // Each of these numbers is a byte of the key, and stands nowhere else in the file.
+    const bytes = Array.from({ length: 32 }, (_, index) => 200 + index);
+    const file = {
+        setup_socket: "/run/eidnara/setup.sock",
+        key: bytes,
+        daemon_id: Array.from({ length: 16 }, (_, index) => 96 + index),
+        pid: 4242,
+        daemon_ver: "eidnara-host/0.1.0",
+    };
+    const yaml = `setup_socket: x\n${["key", JSON.stringify(bytes)].join(": ")}\nother: 1`;
+
+    test.each([
+        ["one line", JSON.stringify(file)],
+        ["a line for each byte", JSON.stringify(file, null, 2)],
+        ["text in a string", JSON.stringify({ text: JSON.stringify(file) })],
+        ["lines in a string", JSON.stringify({ text: JSON.stringify(file, null, 2) })],
+        ["no quotes", yaml],
+        ["a part of it", JSON.stringify(file).slice(0, 120)],
+    ])("is masked in %s", (_name, text) => {
+        for (const hide of [redactSecretText, sanitizePublicText]) {
+            const shown = hide(`It says ${text} here`);
+            expect(shown).not.toMatch(/2[0-3]\d/);
+            expect(shown).toContain("It says");
+        }
+        expect(redactSecretText(text)).toContain("setup_socket");
+    });
+
+    test("is no list of a few numbers, and none under another name", () => {
+        const rows = JSON.stringify([{ key: [1, 2, 3] }, { counts: bytes }]);
+        expect(redactSecretText(rows)).toBe(rows);
+        expect(markUnderKey("key", bytes)).toBe("<REDACTED:key>");
+        expect(markUnderKey("key", [1, 2, 3])).toBeUndefined();
+        expect(markUnderKey("counts", bytes)).toBeUndefined();
+    });
+});
+
 describe("redactSecretText — CLI flag arguments", () => {
     test("redacts the value of secret-bearing flags and leaves other flags alone", () => {
         expect(redactSecretText("tool --api-key abc123secret --verbose")).toBe(
@@ -932,6 +1024,101 @@ describe("redactSecretText — CLI flag arguments", () => {
         // A following flag is not a value, and non-secret flags are untouched.
         expect(redactSecretText("cmd --password --verbose")).toBe("cmd --password --verbose");
         expect(redactSecretText("cmd --author alice")).toBe("cmd --author alice");
+    });
+});
+
+describe("redactSecretText on a password behind an option", () => {
+    test.each(
+        plain([
+            ["x --api_key¦ {} y", "Zq1"],
+            ["mysql -uroot -p¦{} app", "Zq1"],
+            ["mysqldump.exe -h db -p¦{} app", '"Zq1 Zq2"'],
+            ["mariadb-dump -p¦{} app", "'Zq1 Zq2'"],
+            ["curl -u¦ {} https://x.test/", "demo:Zq1"],
+            ["curl 'https://x.test/a&b' -sSLu¦{} -v", "demo:Zq1"],
+            ["curl x --user¦ {} y", "'demo:Zq1 Zq2'"],
+            ["curl x --proxy-user¦={} y", '"demo:Zq1"'],
+            // A blank behind a backslash is a part of the value, and so is all that a sign of the shell joins to it.
+            ["x --api_key¦ {} y", "\\ Zq1\\ Zq2"],
+            ["mysql -p¦{} app", "Zq1\\ Zq2"],
+            ["curl -u¦ {} x", "demo:Zq1\\ Zq2"],
+            ["x --db_password¦ {} y", 'Zq1;DB_PASSWORD¦="Zq2 Zq3"'],
+            ["mysql -p¦{} app", 'Zq1;DB_PASSWORD¦="Zq2 Zq3"'],
+            ["curl -u¦ {} x", 'demo:Zq1;DB_PASSWORD¦="Zq2 Zq3"'],
+        ]),
+    )("%s", (text, value) => {
+        const shown = redactSecretText(text.replace("{}", () => value));
+        expect(shown).not.toContain("Zq");
+        expect(shown).toMatch(new RegExp(`^${text.replace("{}", "<REDACTED:[a-z_]+>")}$`));
+    });
+
+    test("takes the next member of JSON along, and leaves no end of its value", () => {
+        for (const run of plain(["mysql -p¦Zq1", "x --api_key¦ Zq1", "curl -u¦ demo:Zq1"]))
+            for (const text of [
+                JSON.stringify({ run, [plain("password¦")]: "Zq2 Zq3" }),
+                JSON.stringify({ run: `${run} app`, [plain("password¦")]: "Zq2 Zq3" }),
+            ])
+                expect(redactSecretText(text)).not.toContain("Zq");
+    });
+
+    test("leaves a prompt for the password, a port and another option alone", () => {
+        for (const text of plain([
+            "x --max_tokens¦ 4096 y",
+            "mysql -u root -p -h db",
+            "mysql -h db -P 3306 -p¦$DB_PWD",
+            "docker run -p 8080:80 mysql",
+            "mysql app; ssh -p¦2222 host",
+            "curl -u demo https://x.test/",
+            "curl --user-agent a:b x",
+            "curl -XPUT x -H 'A: b'",
+            "docker run --user 1000:1000 image",
+        ]))
+            expect(redactSecretText(text)).toBe(text);
+    });
+
+    test("reads a long line of commands once", () => {
+        for (const text of [
+            `mysql${" ".repeat(50_000)}x -p`,
+            "mysql a ".repeat(15_000),
+            "curl -v ".repeat(15_000),
+            `{${plain('"auth¦":false,').repeat(100_000)}"x":null}`,
+        ]) {
+            const started = performance.now();
+            redactSecretText(text);
+            expect(performance.now() - started).toBeLessThan(2_000);
+        }
+    });
+});
+
+describe("redactSecretText on a quoted key with an escape in it", () => {
+    // Each has the letters of an escape in it, not the letter that the escape stands for.
+    test.each([
+        "\\u0070assword",
+        "\\x70assword",
+        "\\u{70}assword",
+        "api_\\u006bey",
+        "db_p\\u0061ss\\u0077ord",
+    ])("%s is judged by its name and shown as it was written", (name) => {
+        for (const [text, shown] of [
+            [`{"${name}":"Zq1","x":1}`, `{"${name}":"<`],
+            [`{'${name}': 'Zq1'}`, `{'${name}': '<`],
+        ] as const) {
+            expect(redactSecretText(text)).toStartWith(shown);
+            expect(redactSecretText(text)).not.toContain("Zq");
+        }
+        // In JSON inside a string each quote and each escape has more backslashes, a level at a time.
+        for (const width of [1, 3]) {
+            const [quote, slashes] = [`${"\\".repeat(width)}"`, "\\".repeat(width + 1)];
+            const block = name.replaceAll("\\", slashes);
+            const text = `{${quote}${block}${quote}:${quote}Zq1${quote},${quote}x${quote}:${quote}y${quote}}`;
+            expect(redactSecretText(text)).toContain(`${block}${quote}:${quote}<REDACTED:`);
+            expect(redactSecretText(text)).toEndWith(`${quote}x${quote}:${quote}y${quote}}`);
+        }
+    });
+
+    test("takes a backslash that belongs to the name for no escape", () => {
+        for (const text of ['{"\\\\u0070assword":"x"}', '{\\"\\\\\\\\u0070assword\\":\\"x\\"}'])
+            expect(redactSecretText(text)).toBe(text);
     });
 });
 

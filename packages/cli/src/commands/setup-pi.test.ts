@@ -15,6 +15,7 @@ import {
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 
+import { MAX_CONFIG_TIER_BYTES } from "@eidnara/opencode/config/config-paths";
 import { parseConfigJsonc } from "@eidnara/opencode/shared/jsonc-parser";
 import { piMemoryCaptureExecutor } from "@eidnara/pi/memory-capture-native";
 import { parse as parseJsonc } from "comment-json";
@@ -23,7 +24,7 @@ import { getSharedUserConfigPath } from "../lib/paths";
 import * as piHelpers from "../lib/pi-helpers";
 import { installedPiPackage, PI_MINIMUM_VERSION } from "../lib/pi-helpers";
 import type { PromptIO, PromptSpinner, SelectOption } from "../lib/prompts";
-import { runSetup, type SetupEnvironment, writeEidnaraConfig } from "./setup-pi";
+import { proposeEidnaraConfig, runSetup, type SetupEnvironment } from "./setup-pi";
 
 const COPILOT = "github-copilot/gpt-5.4";
 const NO_ANTIGRAVITY = "OpenCode has no google-antigravity provider";
@@ -418,7 +419,7 @@ describe("the Pi package that setup registers", () => {
     });
 });
 
-describe("writeEidnaraConfig", () => {
+describe("proposeEidnaraConfig", () => {
     it("makes the picked summarizer supersede the previous module chain", () => {
         const path = join(makeTempRoot(), "eidnara.jsonc");
         writeFileSync(
@@ -433,12 +434,12 @@ describe("writeEidnaraConfig", () => {
             }),
         );
 
-        writeEidnaraConfig(path, {
+        const proposal = proposeEidnaraConfig(path, {
             history_summarizerModel: "anthropic/claude-haiku-4-5",
             context_researcherEnabled: false,
         });
 
-        expect(parseJsonc(readFileSync(path, "utf-8"))).toHaveProperty("history_summarizer", {
+        expect(parseJsonc(proposal)).toHaveProperty("history_summarizer", {
             model: "anthropic/claude-haiku-4-5",
             fallback_models: ["anthropic/claude-sonnet-4-6"],
         });
@@ -453,12 +454,12 @@ describe("writeEidnaraConfig", () => {
         };
         writeFileSync(path, JSON.stringify({ context_researcher: { ...saved, enabled: true } }));
 
-        writeEidnaraConfig(path, {
+        const proposal = proposeEidnaraConfig(path, {
             history_summarizerModel: "anthropic/claude-haiku-4-5",
             context_researcherEnabled: false,
         });
 
-        expect(parseJsonc(readFileSync(path, "utf-8"))).toHaveProperty("context_researcher", {
+        expect(parseJsonc(proposal)).toHaveProperty("context_researcher", {
             ...saved,
             disable: true,
         });
@@ -746,6 +747,59 @@ describe("runSetup", () => {
             expect(prompts.messages.join("\n")).toContain('a duplicate "language" property');
             expect(readFileSync(configPath, "utf-8")).toBe(twice);
             expect(existsSync(join(agentDir, "settings.json"))).toBe(false);
+        }
+    });
+
+    it("stops ahead of any write where the answer puts the file above what is read, and not at that size", async () => {
+        const root = makeTempRoot();
+        const agentDir = join(root, ".pi", "agent");
+        setConfigEnv(root, agentDir);
+        mkdirSync(agentDir, { recursive: true });
+        const configPath = join(root, ".config", "eidnara", "eidnara.jsonc");
+        const settingsPath = join(agentDir, "settings.json");
+        mkdirSync(join(root, ".config", "eidnara"), { recursive: true });
+        const env: SetupEnvironment = {
+            detectPiBinary: () => ({ path: join(root, "bin", "pi") }),
+            getPiVersion: () => "1.10.0",
+            getAvailableModels: () => ["anthropic/claude-haiku-4-5"],
+            paths: {
+                getPiAgentConfigDir: () => agentDir,
+                getPiUserConfigPath: getSharedUserConfigPath,
+                getPiUserExtensionsPath: () => settingsPath,
+            },
+        };
+        const chain = { history_summarizer: { model: "anthropic/claude-haiku-4-5" } };
+        const save = (padding: number): string => {
+            const text = `// ${"x".repeat(padding)}\n${JSON.stringify(chain, null, 2)}\n`;
+            writeFileSync(configPath, text);
+            rmSync(settingsPath, { force: true });
+            return text;
+        };
+        const run = async (dryRun: boolean) => {
+            const prompts = new MockPrompts({ confirms: [true, false] });
+            prompts.keepPasted = true;
+            const code = await runSetup({ prompts, env, dryRun });
+            expect(prompts.asked).toContain("Keep pasted blocks for later search?");
+            return { code, said: prompts.messages.join("\n") };
+        };
+
+        save(0);
+        expect((await run(false)).code).toBe(0);
+        const fits = MAX_CONFIG_TIER_BYTES - statSync(configPath).size;
+        save(fits);
+        expect((await run(true)).code).toBe(0);
+        expect((await run(false)).code).toBe(0);
+        expect(statSync(configPath).size).toBe(MAX_CONFIG_TIER_BYTES);
+        expect(existsSync(settingsPath)).toBe(true);
+
+        const text = save(fits + 1);
+        for (const dryRun of [true, false]) {
+            const { code, said } = await run(dryRun);
+            expect(code).toBe(1);
+            expect(said).toContain(`${configPath} would hold ${MAX_CONFIG_TIER_BYTES + 1} bytes`);
+            expect(said).toContain("Setup stopped: nothing was changed.");
+            expect(readFileSync(configPath, "utf-8") === text).toBe(true);
+            expect(existsSync(settingsPath)).toBe(false);
         }
     });
 

@@ -16,9 +16,11 @@ import { BoundedSessionMap } from "../../shared/bounded-session-map";
 import { createCommandLifetimes } from "../../shared/command-lifetimes";
 import { projectConfigDisabled } from "../../shared/conflict-detector";
 import type { PluginFoldAuthority } from "../../shared/fold-authority-status";
+import { caughtField } from "../../shared/guarded-read";
 import { isHostCallError } from "../../shared/host-client/errors";
 import type { KernelStoreRefusal } from "../../shared/host-lifecycle/start-notice";
-import { flushLogger, log, sessionLog } from "../../shared/logger";
+import { errorFields } from "../../shared/log-facts";
+import { flushLogger, log, logFact, sessionLog } from "../../shared/logger";
 import {
     CAPTURE_MAX_AGE_MS,
     type CaptureMessage,
@@ -471,10 +473,20 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     /** Names a failure for the log by its kind, code, or class. Its message can quote the text that
      * was sent, and so can a code that the daemon's error carries. */
     const failureName = (error: unknown): string => {
-        if (isHostCallError(error)) return `daemon call ${error.kind}`;
-        const code = (error as { code?: unknown } | null)?.code;
-        if (typeof code === "string") return code;
-        return error instanceof Error ? error.name : "unknown error";
+        if (isHostCallError(error)) {
+            const kind = caughtField(error, "kind");
+            return `daemon call ${typeof kind === "string" ? kind : "failed, and does not say how"}`;
+        }
+        for (const member of ["code", "name"]) {
+            const name = caughtField(error, member);
+            if (typeof name === "string") return name;
+        }
+        return "unknown error";
+    };
+    /** The message of what a checkpoint threw. The handlers that ask have no caller that would catch a second error. */
+    const failureMessage = (error: unknown): string => {
+        const message = caughtField(error, "message");
+        return typeof message === "string" ? message : "unknown error";
     };
     /** What each command's line that nothing was sent of yet says at a close. */
     const waitingLines = new Set<() => void>();
@@ -488,13 +500,18 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         if (captureDisabled() || untypedRun || excludedFromCapture(sessionId)) return;
         const offer: CaptureOffer = { handed: false, maybeStored: false };
         let told = false;
-        const tell = (reason: string): void => {
+        const tell = (reason: string, cause?: unknown): void => {
             if (told) return;
             told = true;
             log(
                 offer.maybeStored
                     ? `memory capture did not confirm a command's line, and the daemon may hold all or part of it: ${reason}`
                     : `memory capture lost a command's line: ${reason}`,
+            );
+            logFact(
+                "capture",
+                { event: offer.maybeStored ? "unconfirmed" : "lost", ...errorFields(cause) },
+                sessionId,
             );
         };
         const stopped = (reason: string): void =>
@@ -518,7 +535,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
                 },
                 (error) => {
                     if (captureClosed && !offer.handed) return closed();
-                    tell(failureName(error));
+                    tell(failureName(error), error);
                     if (captureClosed) return;
                     warnCaptureIncomplete(
                         sessionDirectoryBySession.get(sessionId) ?? deps.directory,
@@ -542,15 +559,13 @@ export function createEidnaraHook(deps: EidnaraDeps) {
                 ),
             ];
             if (messages.length === 0) return;
-            void offerUserMessages(sessionId, messages).catch((error) =>
-                log(
-                    `memory capture user checkpoint pending: ${error instanceof Error ? error.message : "unknown error"}`,
-                ),
-            );
+            void offerUserMessages(sessionId, messages).catch((error) => {
+                log(`memory capture user checkpoint pending: ${failureMessage(error)}`);
+                logFact("capture", { event: "pending", ...errorFields(error) }, sessionId);
+            });
         } catch (error) {
-            log(
-                `memory capture user snapshot failed: ${error instanceof Error ? error.message : "unknown error"}`,
-            );
+            log(`memory capture user snapshot failed: ${failureMessage(error)}`);
+            logFact("capture", { event: "lost", ...errorFields(error) }, sessionId);
         }
     };
     const checkpointMemory = async (sessionId: string): Promise<void> => {
@@ -671,9 +686,8 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             const held = captureWatermark.peek(sessionId);
             if (held && held.waits > 0 && held.waits < CAPTURE_WAITS)
                 captureWatermark.set(sessionId, { ...held, waits: held.waits + 1 });
-            log(
-                `memory capture checkpoint pending: ${error instanceof Error ? error.message : "unknown error"}`,
-            );
+            log(`memory capture checkpoint pending: ${failureMessage(error)}`);
+            logFact("capture", { event: "pending", ...errorFields(error) }, sessionId);
             if (!captureClosed) warnCaptureIncomplete(scope?.projectRoot ?? deps.directory);
         } finally {
             guard.release();

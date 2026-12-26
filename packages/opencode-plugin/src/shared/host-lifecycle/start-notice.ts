@@ -5,6 +5,7 @@ import {
     type AwsSourceSelection,
     selectAwsSource,
 } from "../host-client/aws-source";
+import { logFact } from "../logger";
 import { readRegularFileSync } from "../regular-file";
 import { isDaemonReason, remediationForReason } from "./contract";
 
@@ -270,6 +271,7 @@ export function createStartRefusalAnnouncer(
                 return;
             }
             announced.add(reason);
+            logFact("start_refused", { reason });
             const advice = adviceBeside(reason, remediation, obstacle);
             const notice = (known?: string): string =>
                 managedStartNotice(reason, advice, env(), attempts, state, known);

@@ -1,8 +1,9 @@
 /// <reference types="bun-types" />
 
-import { afterAll, afterEach, describe, expect, it, mock } from "bun:test";
+import { afterAll, afterEach, describe, expect, it, mock, spyOn } from "bun:test";
 import type { ContextResearcherConfig } from "../../../config/schema/eidnara";
 import type { PluginContext } from "../../../plugin/types";
+import * as logger from "../../../shared/logger";
 import { runContextResearcher } from "./agent";
 
 const baseConfig: ContextResearcherConfig = {
@@ -168,6 +169,25 @@ describe("runContextResearcher", () => {
 
         expect(result).toBeNull();
         expect(client.session.delete).toHaveBeenCalledTimes(1);
+    });
+
+    it("logs a child session that stays with the session that asked for it", async () => {
+        const client = createContextResearcherClient();
+        const failure = new Error("gone");
+        (client.session.delete as ReturnType<typeof mock>).mockRejectedValue(failure);
+        const ofSession = spyOn(logger, "sessionLog").mockImplementation(() => {});
+
+        await runContextResearcher({
+            client,
+            sessionId: "ses_one",
+            projectPath: "/repo/project",
+            userMessage: "Implement context_researcher.",
+            config: baseConfig,
+        });
+
+        expect(ofSession.mock.calls).toEqual([
+            ["ses_one", "failed to delete context_researcher child session:", failure],
+        ]);
     });
 
     it("uses config system_prompt when provided", async () => {
