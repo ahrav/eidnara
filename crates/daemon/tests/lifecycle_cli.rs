@@ -2033,6 +2033,10 @@ fn spawn_failures_name_their_cause_on_stderr() {
     let data = root.path().join("data");
     let payload = root.path().join("payload");
     write_payload(&payload);
+    let _janitor = DaemonJanitor {
+        root: data.clone(),
+        active: true,
+    };
     let payload_arg = payload.to_str().expect("payload path");
     let coordination = data.join(".eidnara-coordination");
     std::fs::create_dir_all(coordination.join("eidnara.log")).expect("log path as a directory");
@@ -4369,6 +4373,10 @@ fn a_start_whose_spawn_fails_answers_its_result_where_standard_error_refuses_the
     let data = root.path().join("data");
     let payload = root.path().join("payload");
     write_payload(&payload);
+    let _janitor = DaemonJanitor {
+        root: data.clone(),
+        active: true,
+    };
     let coordination = data.join(".eidnara-coordination");
     std::fs::create_dir_all(coordination.join("eidnara.log")).expect("log path as a directory");
     std::fs::set_permissions(&coordination, std::fs::Permissions::from_mode(0o700))
@@ -4404,9 +4412,9 @@ fn a_restart_whose_successor_does_not_spawn_answers_its_committed_stop_where_sta
     let data = root.path().join("data");
     let payload = root.path().join("payload");
     write_payload(&payload);
-    let mut janitor = DaemonJanitor {
+    let _janitor = DaemonJanitor {
         root: data.clone(),
-        active: false,
+        active: true,
     };
     let out = run(
         &data,
@@ -4416,7 +4424,6 @@ fn a_restart_whose_successor_does_not_spawn_answers_its_committed_stop_where_sta
             payload.to_str().expect("payload path"),
         ],
     );
-    janitor.active = true;
     assert_eq!(out.code, 0, "start failed: {} {}", out.stdout, out.stderr);
     let running = recorded_daemon(&data).expect("the running daemon's record");
 
@@ -4447,7 +4454,6 @@ fn a_restart_whose_successor_does_not_spawn_answers_its_committed_stop_where_sta
         assert!(Instant::now() < deadline, "{process} still runs: {stat}");
         std::thread::sleep(Duration::from_millis(20));
     }
-    janitor.active = false;
     assert_result(
         &run(&data, &["status"]).json(),
         "status",
