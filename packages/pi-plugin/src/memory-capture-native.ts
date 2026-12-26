@@ -55,8 +55,10 @@ function isModelFailure(message: AssistantMessage, reported: number | undefined)
     if (isReason(reason) && !FAULT_STOP.test(reason) && !ANSWER_STOP.test(reason)) return true;
     // The Pi Messages adapter passes its peer's text on as it is.
     const text = typeof message.errorMessage === "string" ? message.errorMessage : "";
-    // An extension's adapter can give no status. The SDKs and pi-ai write it ahead of the text.
-    const status = reported ?? Number(/^(?:[\w -]+ API error \()?(\d{3})\b/.exec(text)?.[1]);
+    // The SDKs and pi-ai write a refusal's status ahead of its text, which tells it where the adapter gave none or gave
+    // that of a stream that relays its peer's error. A count such as 429,512 is no status.
+    const written = /^(?:[\w -]+ API error \()?(\d{3})\b(?![,.]\d)/.exec(text)?.[1];
+    const status = reported && reported >= 400 ? reported : Number(written);
     if (status === 413 || status === 429) return status === 413;
     return (
         namesWindow(text) ||

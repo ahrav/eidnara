@@ -459,6 +459,11 @@ it.each([
     ["a 400 at the head", "400: Too many tokens", "model_failed"],
     ["a 429 beside a window", `429: ${OVERFLOW}`, "provider_unavailable"],
     ["a 429 inside a window's text", `${OVERFLOW} (429)`, "model_failed"],
+    [
+        "a count of tokens ahead of a window",
+        "429,512 tokens exceed the maximum context length of 200,000",
+        "model_failed",
+    ],
     ["a 413's words", "request entity too large", "model_failed"],
     ["a count of tokens", "Too many tokens", "provider_unavailable"],
     ["a used-up count", "Token limit exceeded", "provider_unavailable"],
@@ -528,6 +533,9 @@ it("judges a failed stream by its stop reason, then by its answer's status, then
         [{ errorMessage: "Token limit exceeded" }, 400, "model_failed"],
         [{ errorMessage: "Input exceeds the limit of 6000" }, 400, "model_failed"],
         [{ errorMessage: counted }, 200, "provider_unavailable"],
+        // The stream was a 200, and it relays an answer with a status of its own.
+        [{ errorMessage: `400: ${counted}` }, 200, "model_failed"],
+        [{ errorMessage: `429: ${OVERFLOW}` }, 200, "provider_unavailable"],
         [{ errorMessage: counted }, 403, "provider_unavailable"],
         [{ errorMessage: counted }, 503, "provider_unavailable"],
         // A server can refuse a prompt over the window with a 500.
