@@ -6885,7 +6885,7 @@ async fn a_change_named_on_two_rows_of_one_text_changes_both() {
     assert_eq!(searched(&rig, THURSDAY).await.len(), 2);
 }
 
-/// The record of a captured sentence holds a value ahead of a tab masked, with the word behind the tab, and the message and the row's text hold both as typed. The change names the row of its own sentence: the one that capture wrote, and for the sentence that differs in that word alone, which capture left out, a row of the pass. A build that looks for the typed sentence in the quotation alone records the first one again, and one that compares masked texts names the first row for the second sentence.
+/// The record of a captured sentence holds a value ahead of a tab masked, and the message holds it as typed. The change names the row of its own sentence: the one that capture wrote, and for the sentence that differs in that word alone, which capture left out, a row of the pass. A build that looks for the typed sentence alone records the first one again, and one whose mask takes the word behind the tab names the first row for the second sentence.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_change_stated_with_a_masked_value_names_the_row_of_its_sentence() {
     let start = "Cut release branches from main every Tuesday with the api_key: ";
@@ -6906,7 +6906,10 @@ async fn a_change_stated_with_a_masked_value_names_the_row_of_its_sentence() {
         .await;
         let held = searched(&rig, start).await;
         assert_eq!(held.len(), 1, "{held:?}");
-        assert_eq!(held[0].2["quote"], format!("{start}<REDACTED:api_key>"));
+        assert_eq!(
+            held[0].2["quote"],
+            format!("{start}<REDACTED:api_key>\tprod.")
+        );
 
         // The older statement is listed last. The blank behind each comma of the answer keeps the value from ending
         // its line, or the answer is refused as one that holds a secret.

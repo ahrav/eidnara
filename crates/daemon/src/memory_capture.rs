@@ -31,7 +31,9 @@ use std::ops::Range;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
-use context_core::redaction::{FRAGMENT_CONTEXT_BYTES, SECRET_PLACEHOLDER, redact_durable_text};
+use context_core::redaction::{
+    FRAGMENT_CONTEXT_BYTES, SECRET_PLACEHOLDER, find_windowed_durable_text, redact_durable_text,
+};
 use host_runtime::RouteHandle;
 use host_runtime::wire::ByteCharge;
 use memory_store::memory_capture::{BesideFragment, CaptureEnqueue, CaptureJob, CaptureSource};
@@ -42,7 +44,7 @@ use tokio_util::sync::CancellationToken;
 use crate::dispatch::PreparedOutcome;
 use crate::kernel_routes::{self, KernelOpenCoordinator, ProjectBinding};
 use crate::metered_decode::ResidentReserve;
-use crate::served_text::{masked_text, served};
+use crate::served_text::served;
 use crate::source_capture::SettlementOutcome;
 use crate::{
     HandlerCore, SessionBinding, invalid_params_error, now_ms, respond, store_unavailable_error,
@@ -1368,10 +1370,8 @@ fn keeps_quotation(memory: &CapturedMemory) -> bool {
 /// words under another lead are another statement, so a statement with a
 /// lead is the same as `previous` only when `previous` records that lead;
 /// a statement with none repeats the words, whatever lead `previous`
-/// records. A record holds a lead as [`masked_member`] leaves it, or as typed
-/// where an earlier build wrote it, so two leads that the mask makes equal are
-/// one. The mask of a masked text can differ from it, so what is stored is not
-/// masked again. A record whose lead is withheld repeats none.
+/// records. Two leads that differ only in a value that the mask hides are one
+/// ([`is_same_member`]).
 fn is_another_approved_text(
     previous: &ExistingCaptureMemory,
     content: &str,
@@ -1387,7 +1387,7 @@ fn is_same_statement(
     lead: Option<&str>,
 ) -> bool {
     statement_text(stored) == statement_text(content)
-        && lead.is_none_or(|it| stored_lead == Some(it) || stored_lead == Some(&masked_member(it)))
+        && lead.is_none_or(|lead| stored_lead.is_some_and(|stored| is_same_member(stored, lead)))
 }
 
 /// The approved memory that holds `content` word for word: the one
@@ -5752,12 +5752,26 @@ pub(crate) fn end_reviewed_work(
     )
 }
 
-/// `text` of a message, masked as typed and once more as a JSON string spells it, where a tab is `\t` and ends no
-/// value.
-fn masked_member(text: &str) -> String {
-    let spelled = json!(masked_text(text)).to_string();
-    let masked = masked_text(&spelled[1..spelled.len() - 1]);
-    serde_json::from_str(&format!("\"{masked}\"")).unwrap_or_else(|_| SECRET_PLACEHOLDER.to_owned())
+/// `text` of a message as a record holds it, with what the scanner finds in it masked. A record spells a tab as `\t`,
+/// so the Kernel's redaction of the record reads the value ahead of one where a scan of the typed text finds none. The
+/// text is scanned once more with each tab as the end of a line: the value is found, and the word behind the tab stays.
+/// Both scans read the typed text, since a mark that one sets can hide a value from the other. Where a scan fails, the
+/// placeholder stands for all of the text. The page's `masked_token` scans a member behind its name instead.
+pub(crate) fn masked_member(text: &str) -> String {
+    let lines = text.replace('\t', "\n");
+    let found = find_windowed_durable_text(text)
+        .and_then(|found| Ok(found.join(find_windowed_durable_text(&lines)?)));
+    found
+        .and_then(|found| found.mark(text))
+        .map_or_else(|_| SECRET_PLACEHOLDER.to_owned(), |marked| marked.text)
+}
+
+/// Whether `stored`, a member of a record, is `said` but for the values that the mask hides. A record holds a member as
+/// [`masked_member`] leaves it, and one of an earlier build can hold it as typed. The store can have masked what is said
+/// again before it is read. A member that is withheld equals no text.
+fn is_same_member(stored: &str, said: &str) -> bool {
+    let said = masked_member(said);
+    stored == said || masked_member(stored) == said
 }
 
 /// The rationale of a capture row, which the Kernel's redaction leaves as it is: that pass reads the serialized record
@@ -6074,22 +6088,10 @@ pub(crate) fn is_approved(row: &kernel::ServedRow) -> bool {
 
 /// The rationale's `quote` field identifies the quotation even when capture
 /// appends lines to the summary. A quotation stored under `Relayed text: `
-/// counts as one stored under `User stated: ` ([`quotes_a_user_message`]). The
-/// record holds a quotation as [`masked_member`] leaves it, and one of an
-/// earlier build can hold it as typed. The mask can take a word behind a value
-/// along, so the summary, which keeps that word, holds the quotation up to the
-/// end of a line as well.
+/// counts as one stored under `User stated: ` ([`quotes_a_user_message`]).
 fn holds_user_quotation(held: &kernel::DecisionRow, quote: &str) -> bool {
-    #[derive(Deserialize)]
-    struct Quoted<'a> {
-        #[serde(borrow)]
-        quote: std::borrow::Cow<'a, str>,
-    }
-    let summarized =
-        format!("{}\n", held.payload.summary).contains(&format!("{}\n", masked_text(quote.trim())));
     quotes_a_user_message(&held.payload.summary)
-        && serde_json::from_str::<Quoted<'_>>(&held.payload.rationale)
-            .is_ok_and(|row| row.quote == quote || row.quote == masked_member(quote) && summarized)
+        && (capture_source(held).quote).is_some_and(|stored| is_same_member(&stored, quote))
 }
 
 fn is_checked_statement(memory: &CapturedMemory) -> bool {
@@ -20067,71 +20069,96 @@ mod tests {
         holds_no_value(&stored);
     }
 
-    /// The record holds the value as a placeholder, and the turn that says the same again holds it as typed. The rule
-    /// under a lead is found by its text, and the request by the row that the extractor names. Behind a tab the mask
-    /// takes a word along that is no part of the value, so a request that differs in it is another. Where the lead
-    /// itself is withheld, the record tells no repeat. A rule that holds the value in its own quotation is none of
-    /// these: its summary is compared, and a repeat of it is written again.
+    /// Whether a plan of `said`, labeled as the user's, writes a row.
+    fn writes_a_row(records: &Records, said: CapturedMemory) -> Option<String> {
+        let id = records.commit(CapturedMemory {
+            content: format!("{USER_STATED}: {}", said.quote),
+            ..said
+        });
+        object_state(&records.kernel, &id).map(|_| id)
+    }
+
+    /// The record holds a value as a placeholder, and the turn that says the rule again holds it as typed. A rule that
+    /// holds the value in its own quotation is no case of these: its summary is compared, and it is written again.
     #[test]
-    fn a_repeat_is_known_by_the_masked_lead_or_quotation_of_its_record() {
+    fn a_rule_said_again_under_a_lead_that_holds_a_value_is_written_once() {
         let records = Records::open();
-        let lead = |value: &str| format!("The staging api_key: {value}");
-        let rule = |value: &str| CapturedMemory {
-            content: format!("{USER_STATED}: Rotate it every Friday."),
-            lead: Some(lead(value)),
-            stands_alone: true,
-            ..memory("Rotate it every Friday.")
-        };
-        let request = |rest: &str| {
-            let quote = format!("Use for staging the api_key: {}{rest}", made_value());
-            CapturedMemory {
-                content: format!("{USER_STATED}: {quote}"),
-                lifetime: Some(Lifetime::Request),
-                ..memory(&quote)
-            }
-        };
-        let written = |said: CapturedMemory| {
-            let id = records.commit(said);
-            object_state(&records.kernel, &id).map(|_| id)
+        let text = "Rotate it every Friday.";
+        let says = |lead: &str| {
+            let said = CapturedMemory {
+                lead: Some(lead.to_owned()),
+                stands_alone: true,
+                ..memory(text)
+            };
+            writes_a_row(&records, said).is_some()
         };
         let value = made_value();
-        written(rule(&value)).unwrap();
-        assert_eq!(written(rule(&value)), None);
-        assert_eq!(written(rule(&format!("{value}7"))), None);
-        // The scanner masks the masked form of this lead once more, to another text.
+        let lead = format!("The staging api_key: {value}");
+        assert!(says(&lead));
+        assert!(!says(&lead));
+        assert!(!says(&format!("{lead}7")), "another value");
+        // The word behind the tab is no part of the value.
+        assert!(says(&format!("{lead}\tprod")));
+        assert!(!says(&format!("{lead}\tprod")));
+        assert!(says(&format!("{lead}\tdev")));
+        // The scanner masks the masked form of this one once more, to another text.
         let masks_anew = format!("Run it with --token \t password={value}");
-        let said = || CapturedMemory {
-            lead: Some(masks_anew.clone()),
-            ..rule(&value)
-        };
-        written(said()).unwrap();
-        assert_eq!(written(said()), None);
-        for _ in 0..2 {
-            let withheld = Some("Set API_KEY=".to_owned());
-            let said = CapturedMemory {
-                lead: withheld,
-                ..rule(&value)
-            };
-            assert!(written(said).is_some());
+        assert!(says(&masks_anew));
+        assert!(!says(&masks_anew));
+        // A withheld lead tells no repeat.
+        assert!(says("Set API_KEY="));
+        assert!(says("Set API_KEY="));
+
+        // An earlier build stored a lead as typed, and the store can have masked the one that is said again.
+        let masked = "The staging api_key: <REDACTED:api_key>";
+        for said in [lead.as_str(), masked] {
+            assert!(is_same_statement((text, Some(&lead)), text, Some(said)));
         }
-        for (rest, others) in [(".", &[][..]), ("\tprod-eu", &["\tdev", "\tprod"])] {
-            let first = written(request(rest)).unwrap();
-            let naming_it = |said| CapturedMemory {
-                duplicate_of: Some(first.clone()),
-                ..said
-            };
-            assert_eq!(written(naming_it(request(rest))), None, "{rest:?}");
-            for rest in others {
-                assert!(written(naming_it(request(rest))).is_some(), "{rest:?}");
+        assert!(!is_same_statement((text, None), text, Some(&lead)));
+    }
+
+    #[test]
+    fn a_request_said_again_with_a_value_is_known_by_the_row_it_names() {
+        let records = Records::open();
+        let masked = "Use for staging the api_key: <REDACTED:api_key>";
+        let start = masked.replace("<REDACTED:api_key>", &made_value());
+        let request = |quote: &str, names: Option<&String>| CapturedMemory {
+            lifetime: Some(Lifetime::Request),
+            duplicate_of: names.cloned(),
+            ..memory(quote)
+        };
+        for (said, others) in [
+            (format!("{start}."), vec![]),
+            (
+                format!("{start}\tprod-eu"),
+                vec![
+                    format!("{start}\tdev"),
+                    format!("{start}\tprod"),
+                    masked.to_owned(),
+                ],
+            ),
+            (
+                format!("{start}\tprod.\nStop."),
+                vec![format!("{start}\tprod.")],
+            ),
+            (format!("{start}\tnext. "), vec![]),
+        ] {
+            let first = writes_a_row(&records, request(&said, None)).unwrap();
+            let again = writes_a_row(&records, request(&said, Some(&first)));
+            assert_eq!(again, None, "{said:?}");
+            for other in others {
+                let written = writes_a_row(&records, request(&other, Some(&first)));
+                assert!(written.is_some(), "{other:?} beside {said:?}");
             }
         }
-        // A row of an earlier build can hold a lead and a typed pair as typed.
-        let (text, lead) = ("Rotate it every Friday.", lead(&value));
-        assert!(is_same_statement((text, Some(&lead)), text, Some(&lead)));
-        let pair = format!(r#"Send {{"api_key": "{value}"}} to staging."#);
+
+        // An earlier build stored a typed pair in clear, and a rationale that is no object quotes nothing.
+        let pair = format!(r#"Send {{"api_key": "{}"}} to staging."#, made_value());
         let mut earlier = records.reviewed("Send the pair to staging.");
         earlier.payload.rationale = json!({ "quote": pair }).to_string();
         assert!(holds_user_quotation(&earlier, &pair));
+        earlier.payload.rationale = json!([pair]).to_string();
+        assert!(!holds_user_quotation(&earlier, &pair));
     }
 
     /// The bytes are those that the build before the members were redacted stored for these texts.
@@ -20149,62 +20176,107 @@ mod tests {
         assert_eq!(records.reviewed(quote).payload.rationale, reviewed);
     }
 
-    /// The record holds a tab as `\t`, which ends no value, so the scanner takes the word behind it along. In the typed
-    /// text the value does not end its line and is found in no member.
+    /// The record spells a tab as `\t`, so the scanner reads the value and the word behind it as one there, and finds no
+    /// value in the typed text. The word is the user's own and stays.
     #[test]
-    fn a_value_that_a_tab_follows_is_redacted_in_the_record_that_holds_it() {
+    fn a_value_that_a_tab_follows_is_redacted_and_the_word_behind_it_stays() {
         let records = Records::open();
         let quote = format!("The staging api_key: {}\tprod", made_value());
         for (stored, names) in records.of_both_writers(&quote) {
             let record = records.whole(&stored, names);
-            assert_eq!(record["quote"], "The staging api_key: <REDACTED:api_key>");
+            assert_eq!(
+                record["quote"],
+                "The staging api_key: <REDACTED:api_key>\tprod"
+            );
             assert!(!stored.payload.rationale.contains(&made_value()));
         }
     }
 
-    /// A value that ends its line or its text is redacted. Ahead of a comma, and ahead of a blank and a word, the
-    /// scanner finds none.
+    /// The typed text shows the second value alone and the record's spelling the first, with the second inside it. A mask
+    /// that is set ahead of the other scan hides the first one from it.
+    #[test]
+    fn two_values_with_a_tab_between_them_are_both_redacted() {
+        let records = Records::open();
+        let quote = format!("The staging api_key: {0}\ttoken:\t{0}9", made_value());
+        for (stored, names) in records.of_both_writers(&quote) {
+            let record = records.whole(&stored, names);
+            assert_eq!(
+                record["quote"],
+                "The staging api_key: <REDACTED:api_key>\ttoken:\t<REDACTED:token>"
+            );
+        }
+    }
+
     #[test]
     fn a_record_is_whole_whatever_follows_a_value_in_its_quotation() {
         let records = Records::open();
-        let value = made_value();
-        for (follower, breaks_the_line) in [
-            ("\t", false),
-            ("\u{c}", true),
-            ("\u{b}", true),
-            ("\r", true),
-            ("\n", true),
-            ("\u{a0}", false),
-            ("\u{2028}", true),
-            ("\"", false),
-            ("\\", false),
-            ("\\t", false),
-            (",", false),
-        ] {
-            for rest in ["", "prod is next."] {
-                let typed = format!("The staging api_key: {value}{follower}{rest}");
-                for (stored, names) in records.of_both_writers(&typed) {
-                    let record = records.whole(&stored, names);
-                    let quote = record["quote"].as_str().unwrap();
-                    assert!(quote.starts_with("The staging api_key: "), "{quote:?}");
-                    if breaks_the_line {
-                        let masked = "The staging api_key: <REDACTED:api_key>";
-                        assert_eq!(quote, format!("{masked}{follower}{rest}"));
-                    } else if follower == "," || !rest.is_empty() {
-                        assert_eq!(quote, typed);
-                    }
-                    if breaks_the_line || rest.is_empty() && follower != "," {
-                        holds_no_value(&stored);
-                    }
-                }
+        let typed = |behind: &str| format!("The staging api_key: {}{behind}", made_value());
+        let line_ends = ["\t", "\u{c}", "\u{b}", "\r", "\n", "\u{2028}"];
+        for behind in line_ends
+            .map(|end| [end.to_owned(), format!("{end}prod is next.")])
+            .concat()
+        {
+            for (stored, names) in records.of_both_writers(&typed(&behind)) {
+                let record = records.whole(&stored, names);
+                let masked = format!("The staging api_key: <REDACTED:api_key>{behind}");
+                assert_eq!(record["quote"], masked);
+            }
+        }
+        for behind in ["\u{a0}", "\"", "\\", "\\t"] {
+            for (stored, names) in records.of_both_writers(&typed(behind)) {
+                records.whole(&stored, names);
+                holds_no_value(&stored);
+            }
+        }
+        // What the scanner finds here is its own matter; the record is whole either way.
+        for behind in [",", ",prod", "\u{a0}prod", "\"prod", "\\prod", "\\tprod"] {
+            for (stored, names) in records.of_both_writers(&typed(behind)) {
+                let record = records.whole(&stored, names);
+                let quote = record["quote"].as_str().unwrap();
+                assert!(quote.starts_with("The staging api_key: "), "{quote:?}");
             }
         }
         let pair = |value: &str| format!(r#"{{"api_key": "{value}"}}"#);
-        for (stored, names) in records.of_both_writers(&pair(&value)) {
+        for (stored, names) in records.of_both_writers(&pair(&made_value())) {
             let record = records.whole(&stored, names);
             assert_eq!(record["quote"], pair("<REDACTED:api_key>"));
             holds_no_value(&stored);
         }
+    }
+
+    /// The session's review shows its model no redacted text, so it leaves such a rule out. The rule is delivered.
+    #[test]
+    fn a_rule_under_a_masked_lead_is_delivered_and_not_read_by_the_session_review() {
+        let records = Records::open();
+        for (lead, text) in [
+            (
+                "The staging key is old.".to_owned(),
+                "Rotate it every Monday.",
+            ),
+            (
+                format!("The staging api_key: {}\tprod", made_value()),
+                "Rotate it every Friday.",
+            ),
+        ] {
+            let said = CapturedMemory {
+                lead: Some(lead),
+                stands_alone: true,
+                ..memory(text)
+            };
+            writes_a_row(&records, said).unwrap();
+        }
+        let delivered = delivered_rows(&records.kernel, &records.project);
+        assert_eq!(delivered.len(), 2, "{delivered:?}");
+        let read = crate::memory_reviewer::change_detection::read_statements(
+            &records.kernel,
+            &records.project,
+            4_000.0,
+            crate::memory_render::RowHandle::ObjectId,
+        )
+        .unwrap();
+        let read: Vec<&str> = read.iter().map(|read| read.row.content.as_str()).collect();
+        assert_eq!(read.len(), 1, "{read:?}");
+        assert!(read[0].ends_with("Rotate it every Monday."), "{read:?}");
     }
 
     /// The scanner reads the member's closing quote, the comma and the next opening quote as the field's value.
