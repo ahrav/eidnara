@@ -234,7 +234,7 @@ pub struct DaemonConfig {
     /// Compaction resolution determines the component that controls request context-window compaction.
     pub compaction_enabled: bool,
     pub memory_enabled: bool,
-    /// A route's load alone sets this: it found no file where a held document that turns memory off was read, whether that document stood in for the file or the absence was admitted, or it read a document that turns memory off, and read again and found none. The route's open then loads once more.
+    /// A route's load alone sets this, and the route's open then loads once more. Set where a lookup of the load found no file where a held document that turns memory off was read, whether that document stood in for the file or the absence was admitted; and where the load gave up a document that turns memory off to read its tier again, its last read of the tier found no file there, and what it read instead leaves memory on. An `eidnara.json` read for a missing `eidnara.jsonc` counts as no file there.
     pub opt_out_missing: bool,
     /// User-only switch for the automatic `<project-memory>` and user-profile
     /// blocks.
@@ -491,6 +491,13 @@ impl TierConfig {
         self.value.as_ref().and_then(memory_enabled_at) == Some(false)
     }
 
+    /// Whether this read of a tier found no file at `path`, where that is one of the tier's own. Discovery takes the `.json` only where it finds no `.jsonc`.
+    fn misses(&self, path: &Path) -> bool {
+        let fell_through = self.path != path && self.path == path.with_extension("json");
+        let one_tier = self.path.with_extension("") == path.with_extension("");
+        fell_through || (self.is_absent() && one_tier)
+    }
+
     /// A file that is there and gives no JSON object: it replaces no admission, and may hold an opt-out that nobody can read.
     fn gives_no_object(&self) -> bool {
         self.warning.is_some() || self.value.as_ref().is_some_and(|value| !value.is_object())
@@ -560,11 +567,7 @@ impl Admitted {
         if !self.tier.turns_memory_off() {
             return false;
         }
-        let path = &self.tier.path;
-        let absent = read.is_absent();
-        // Discovery takes the `.json` only where it finds no `.jsonc`.
-        let fell_through = read.path != *path && read.path == path.with_extension("json");
-        if !absent && !fell_through {
+        if !read.misses(&self.tier.path) {
             if let Some((miss_began, _)) = self.tier.missed {
                 if ended < miss_began {
                     // It found the file ahead of the miss, so it leaves the miss and the document in place.
@@ -858,7 +861,7 @@ impl MergedConfig {
 
 impl ConfigCache {
     /// Loads user config from the platform path and project config below `project_root`.
-    /// Warnings go to stderr. `read` runs with `cache` unlocked, and the user document is admitted ahead of the project read, so a project file that does not answer hides it from no other root; the merge reads the user's guidance override under the lock. A tier that cannot be ordered against the one admitted beside the load is read again ([`Admitted::takes_in`]), and the load answers its last read, with memory off where it had read an opt-out. That ends once the tier's files stand still, and has no bound of its own. For a root that holds no entry it is one reread ([`ConfigCache::unheld_absence`]). Only these loads let a held document stand in for its missing file ([`Admitted::misses_file`]).
+    /// Warnings go to stderr. `read` runs with `cache` unlocked, and the user document is admitted ahead of the project read, so a project file that does not answer hides it from no other root; the merge reads the user's guidance override under the lock. A tier that cannot be ordered against the one admitted beside the load is read again ([`Admitted::takes_in`]), and the load answers its last read, with memory off where the file of an opt-out it had read is gone by then. That ends once the tier's files stand still, and has no bound of its own. For a root that holds no entry it is one reread ([`ConfigCache::unheld_absence`]). Only these loads let a held document stand in for its missing file ([`Admitted::misses_file`]).
     pub fn effective_for_project(
         cache: &Mutex<Self>,
         read: &TierReader,
@@ -866,8 +869,8 @@ impl ConfigCache {
     ) -> Arc<DaemonConfig> {
         let (mut load, mut held_user, mut held_project) =
             cache.lock().expect("config mutex").begin_load();
-        // Whether any read of the load missed the file of a held opt-out, and whether one that it gave up held an opt-out.
-        let (mut missing, mut read_opt_out) = (false, false);
+        // Whether any read of the load missed the file of a held opt-out, whether its last read of a tier missed that of one it had read and given up, and the files of those.
+        let (mut missing, mut opt_out_gone, mut given_up) = (false, false, Vec::new());
         let user = loop {
             let began = Instant::now();
             let mut user = read(None, &held_user);
@@ -877,10 +880,11 @@ impl ConfigCache {
             if let (Some(held), Some((_, user))) = (&mut admitting.admitted_user, &mut user) {
                 missing |= held.misses_file(user, looked);
                 if !held.takes_in(load, begun, user) {
-                    read_opt_out |= user.turns_memory_off();
+                    given_up.extend(user.turns_memory_off().then(|| user.path.clone()));
                     (load, held_user, held_project) = admitting.begin_load();
                     continue;
                 }
+                opt_out_gone |= given_up.iter().any(|path| user.misses(path));
             }
             admitting.admit_user(load, user.as_ref());
             break user;
@@ -914,10 +918,12 @@ impl ConfigCache {
                 }
             };
             if !ordered {
-                read_opt_out |= project.1.turns_memory_off();
+                let opt_out = project.1.turns_memory_off();
+                given_up.extend(opt_out.then(|| project.1.path.clone()));
                 (load, _, held_project) = cache.begin_load();
                 continue;
             }
+            opt_out_gone |= given_up.iter().any(|path| project.1.misses(path));
             let absent = project.1.is_absent();
             let merged = cache.merge_load(load, user, project, project_root);
             // An absence that the cache holds orders the loads of its root by its own entry.
@@ -927,8 +933,8 @@ impl ConfigCache {
             }
             break merged;
         };
-        // The file of an opt-out that the load gave up may be aside for an instant, so the opt-out holds for this load.
-        if read_opt_out && effective.memory_enabled {
+        // The file of an opt-out that the load gave up may be aside for an instant, so the opt-out holds for this load. A whole file in its place or over it is the tier's own, and the load answers that.
+        if opt_out_gone && effective.memory_enabled {
             Arc::make_mut(&mut effective).memory_enabled = false;
             missing = true;
         }
@@ -9091,6 +9097,46 @@ mod interleaved_loads {
             assert_eq!(last.opt_out_missing, !off_below, "{row}");
             let next = fixture.load_discovered();
             assert_eq!(next.memory_enabled, !off_below, "{row}: the next load");
+        }
+    }
+
+    /// The load reads an opt-out and reads again, and the reread finds a whole file that leaves memory on: an `eidnara.jsonc` that came to stand over the `eidnara.json` with the opt-out, or the opt-out's own file, back with other text behind an absence that a load beside admitted. No file of an opt-out is missing, so the load answers its last read, and the open looks no second time.
+    #[test]
+    fn an_opt_out_given_up_for_a_whole_file_does_not_hold() {
+        for (user_tier, own_file) in [(true, true), (true, false), (false, true), (false, false)] {
+            let row = format!("user tier: {user_tier}, its own file: {own_file}");
+            let fixture = Fixture::new();
+            let jsonc = fixture.tier_file(user_tier);
+            let file = if own_file {
+                jsonc.clone()
+            } else {
+                std::fs::remove_file(&jsonc).unwrap();
+                jsonc.with_extension("json")
+            };
+            std::fs::write(&file, MEMORY_OFF).unwrap();
+            let nested = fixture.clone();
+            let reads = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+            let counted = Arc::clone(&reads);
+            let reader = move |project_root: Option<&Path>, held: &Arc<TierConfig>| {
+                let read = nested.read(project_root, held);
+                if project_root.is_none() == user_tier
+                    && counted.fetch_add(1, std::sync::atomic::Ordering::SeqCst) == 0
+                {
+                    if own_file {
+                        std::fs::remove_file(&jsonc).unwrap();
+                        assert!(nested.load_discovered().memory_enabled);
+                        std::fs::write(&jsonc, "{}").unwrap();
+                    } else {
+                        std::fs::write(&jsonc, "{}").unwrap();
+                        assert!(nested.load_discovered().memory_enabled);
+                    }
+                }
+                read
+            };
+            let last = ConfigCache::effective_for_project(&fixture.cache, &reader, &fixture.root);
+            assert_eq!(reads.load(std::sync::atomic::Ordering::SeqCst), 2, "{row}");
+            assert!(last.memory_enabled, "{row}");
+            assert!(!last.opt_out_missing, "{row}");
         }
     }
 
