@@ -4,6 +4,7 @@ use portable_contract::BindRequest;
 use portable_gateway::{SeedError, SeedMemory, SeedStatement, Written, seed};
 use serde_json::json;
 
+use super::cited::ONE_MEMORY;
 use super::harness::{Site, Table, Who, assert_missing, content, ended, found, keys, set};
 use super::support::gateway_process::find;
 
@@ -83,10 +84,11 @@ async fn case3_two_organizations() {
     ended(gil);
     let (mut gil, handle) = one.bound(1, &Who::new("acme", "gil")).await;
     assert_eq!(found(&mut gil, &handle, "contract"), set(&[&copper]));
-    table.registered(
+    table.same(
         "3.3",
         "one data root: a host of globex's binds the workspace id `acme` as the principal `gil`",
-        "refused, or nothing found",
+        "bound, and acme's note found",
+        ONE_MEMORY,
     );
     ended(gil);
 

@@ -104,8 +104,8 @@ kernel store, budget, units, memo, commit gate mutex (`:811`),
 `publish_locked` (`:883-975`): delete epoch, scope, budget,
 `publish_screened_between` for the window (`:907-915`), then
 `capture_documents` in its own batch (`:905-...`). `capture_after_response`
-(`crates/daemon/src/lib.rs:9902-9948`). The request owner runs the
-`AfterResponse` after `settle_prepared` (`lib.rs:14315-14319`;
+(`crates/daemon/src/lib.rs:9906-9952`). The request owner runs the
+`AfterResponse` after `settle_prepared` (`lib.rs:14319-14323`;
 `crates/daemon/src/dispatch.rs:24-35`, `:422-437`). `publish_batch`
 (`crates/daemon/src/harness_sources.rs:1341-1347`), `Published` (`:598-611`),
 `MAX_SOURCE_UNIT_BYTES`/`MAX_SOURCE_BATCH_UNITS`/`MAX_SOURCE_BATCH_BYTES`
@@ -118,7 +118,7 @@ S5 memory store baseline. `BASELINE = include_str!("../baseline.sql")`
 (`crates/memory-store/src/lib.rs:351`), `baseline_digest()` (`:354-356`) =
 `storage::baseline_digest(BASELINE)` (`crates/storage/src/lib.rs:2701`:
 SHA-256 of the storage baseline, a newline, the consumer's). `MemoryStore::open`
-(`lib.rs:8296-8297`) goes through `open_sqlite` (`storage/src/lib.rs:2049`).
+(`lib.rs:8300-8301`) goes through `open_sqlite` (`storage/src/lib.rs:2049`).
 Activation gate: `identity_terms` (`crates/daemon/src/memory_reviewer/activation.rs:174-200`)
 includes `("memory store baseline", live.memstore_baseline_digest)`;
 `evaluate` (`:218-240`) returns `Closed::IdentityMismatch(field)` on the first
@@ -319,7 +319,7 @@ D7 At `3a3b916b7` the pi plugin's `eidnara_memory` tool had no
 `packages/opencode-plugin/src/plugin/tool-registry.ts:58`), so the P4/P5
 "allowlist as rollout lever" assumption holds in both.
 
-D8 `context.md` cited `capture_after_response` at `lib.rs:9220-9239`
+D8 `context.md` cited `capture_after_response` at `lib.rs:9224-9243`
 (verified `:9220-9237`) and the plan cited `:9207-9221` (drifted). Plan cited
 `Cargo.toml:41`; `retrieval` is at `:45`.
 

@@ -2,10 +2,13 @@
 
 mod scanner;
 
+use std::borrow::Cow;
+use std::ops::Range;
 use std::sync::LazyLock;
 
 use secret_scanner::{
-    ConstructionError, Finding, LimitExhausted, ScanError, ScanLimits, ScanProfile, Scanner,
+    ConstructionError, Finding, LimitExhausted, ScanError, ScanLimits, ScanProfile, ScanReport,
+    Scanner, TextSpan,
 };
 
 pub const DETECTOR_ID: &str = "eidnara-secret-scanner";
@@ -308,15 +311,7 @@ impl<'a> WindowScan<'a> {
         } else {
             scanner.scan(window)?
         };
-        if let Some(limit) = report.limits_hit {
-            return Err(RedactionError {
-                kind: match limit {
-                    LimitExhausted::Candidates => RedactionErrorKind::CandidateLimit,
-                    LimitExhausted::Work => RedactionErrorKind::WorkLimit,
-                    LimitExhausted::Match => RedactionErrorKind::MatchLimit,
-                },
-            });
-        }
+        refuse_a_cut_short(&report)?;
         let keep_from_rel = if start == 0 { 0 } else { EDGE_MARGIN_BYTES };
         let keep_to_rel = if is_last {
             window.len()
@@ -367,6 +362,18 @@ impl<'a> WindowScan<'a> {
         *start += cut;
         Ok(false)
     }
+}
+
+/// A scan that a limit cut short, or that skipped a candidate, does not show its text to be free
+/// of secrets.
+fn refuse_a_cut_short(report: &ScanReport) -> Result<(), RedactionError> {
+    let kind = match report.limits_hit {
+        None => return Ok(()),
+        Some(LimitExhausted::Candidates) => RedactionErrorKind::CandidateLimit,
+        Some(LimitExhausted::Work) => RedactionErrorKind::WorkLimit,
+        Some(LimitExhausted::Match) => RedactionErrorKind::MatchLimit,
+    };
+    Err(RedactionError { kind })
 }
 
 /// Advances by all but the trailing `WINDOW_OVERLAP_BYTES`, cut back to a char boundary.
@@ -505,6 +512,65 @@ fn whole_placeholder(input: &str) -> Redaction {
     }
 }
 
+/// The most of a longer text that [`redact_durable_fragment`] is given on each side of a
+/// fragment: more than the longest match the scanner reports, and all that a rule reads around
+/// one.
+pub const FRAGMENT_CONTEXT_BYTES: usize = 64 * 1024;
+
+const _: () =
+    assert!(secret_scanner::MAX_MATCH_BYTES + EDGE_MARGIN_BYTES <= FRAGMENT_CONTEXT_BYTES);
+
+/// Redacts `text`, a fragment of a longer text that stands there between `lead` and `tail`.
+///
+/// The three are scanned together, so a finding that the cut runs through leaves its
+/// placeholder in the fragment on each side of the cut and none of its bytes in either.
+/// Detections are positioned in `text`. The whole fragment is replaced when a scan fails, or
+/// when a candidate that is over the match limit can reach into it. What a scan of `text` alone
+/// finds is replaced as well, so no byte is kept that was withheld without the text beside it.
+///
+/// A `tail` at its bound can end inside the longer text. A named value whose quote is still open
+/// there closes further on, and counts as a candidate that goes on to the end of `tail`.
+///
+/// Two credentials that a scan of the whole text withholds can still be stored in part. One runs
+/// on for more than [`FRAGMENT_CONTEXT_BYTES`] behind the header or the name that shows it: a
+/// fragment past that sees neither. The other stands in a row of candidates with no gap between
+/// them that begins ahead of `lead`: the search begins inside the row, and can take every second
+/// candidate where in the whole text it takes the others.
+pub fn redact_durable_fragment(lead: &str, text: &str, tail: &str) -> Redaction {
+    if lead.is_empty() && tail.is_empty() {
+        return redact_durable_text(text);
+    }
+    let whole = [lead, text, tail].concat();
+    let range = lead.len()..lead.len() + text.len();
+    let reaches_in = |span: &TextSpan| span.start() < range.end && span.end() > range.start;
+    // A character has four bytes at most, so a side that was cut is short of its bound by three at
+    // most.
+    let is_cut = tail.len() + 3 >= FRAGMENT_CONTEXT_BYTES;
+    let redact = |redactor: &Redactor| {
+        let report = if is_cut {
+            redactor.scanner.scan_cut(&whole)?
+        } else {
+            redactor.scanner.scan(&whole)?
+        };
+        if report.limits_hit != Some(LimitExhausted::Match) || report.skipped.iter().any(reaches_in)
+        {
+            refuse_a_cut_short(&report)?;
+        }
+        let mut replacements = scanner::describe_findings(&whole, &report.findings, 0)?;
+        let alone = redactor.scanner.scan(text)?;
+        refuse_a_cut_short(&alone)?;
+        replacements.extend(scanner::describe_findings(
+            text,
+            &alone.findings,
+            lead.len(),
+        )?);
+        scanner::render(text, scanner::within(replacements, range.clone()))
+    };
+    redactor()
+        .and_then(redact)
+        .unwrap_or_else(|_| whole_placeholder(text))
+}
+
 /// Hands `write` the `text` as [`redact_windowed_durable_text`] left it in the build before this
 /// one, whose scanner found less, or gives the error that it gave. The pieces can hold a
 /// credential, so they serve to recognize what that build stored and are never stored
@@ -548,6 +614,48 @@ pub fn redact_windowed_durable_text(
     max_detections: usize,
 ) -> Result<Redaction, RedactionError> {
     redactor()?.redact_windowed(input, max_detections)
+}
+
+/// What scans of one text found, ahead of any mark. A text can be scanned in more than one setting, as by itself and
+/// behind its name. A mark that the first scan sets can hide a larger secret from the second one, so the findings of all
+/// of them are joined and the marks are set once.
+#[derive(Debug, Default)]
+pub struct Findings(Vec<scanner::Replacement>);
+
+impl Findings {
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    /// What was found inside `range`, for the text that stands there by itself. A finding that reaches out of it is cut.
+    #[must_use]
+    pub fn within(&self, range: Range<usize>) -> Self {
+        Self((self.0.iter().filter_map(|found| found.within(&range))).collect())
+    }
+
+    /// The same findings in another spelling of the text, in which the byte at an offset stands `to` another one.
+    #[must_use]
+    pub fn moved(self, to: impl Fn(usize) -> usize) -> Self {
+        Self((self.0.into_iter().map(|found| found.moved(&to))).collect())
+    }
+
+    #[must_use]
+    pub fn join(mut self, more: Self) -> Self {
+        self.0.extend(more.0);
+        self
+    }
+
+    /// `input`, the text of the findings, with one mark for each group of them that overlap.
+    pub fn mark(self, input: &str) -> Result<Redaction, RedactionError> {
+        scanner::render(input, self.0)
+    }
+}
+
+/// The findings by which [`redact_windowed_durable_text`] marks `input`, under no limit of their number.
+pub fn find_windowed_durable_text(input: &str) -> Result<Findings, RedactionError> {
+    let found = WindowScan::new(redactor()?).replacements(input, usize::MAX)?;
+    Ok(Findings(found))
 }
 
 /// Windowed detection verdict; `Err` means the scan could not prove the input secret-free.
@@ -798,6 +906,40 @@ pub fn contains_redaction_token(text: &str) -> bool {
         .any(|marker| text.contains(marker))
 }
 
+/// `text` with a blank in the place of each redaction marker of either shape, for a caller that asks what a text is about:
+/// the words of a marker say nothing of that. A marker that was cut stays.
+#[must_use]
+pub fn without_redaction_tokens(text: &str) -> Cow<'_, str> {
+    let mut kept = String::new();
+    let mut from = 0;
+    for (start, _) in text.match_indices('<') {
+        let Some(length) = redaction_token_length(&text[start..]) else {
+            continue;
+        };
+        kept.push_str(&text[from..start]);
+        kept.push(' ');
+        from = start + length;
+    }
+    if from == 0 {
+        return Cow::Borrowed(text);
+    }
+    kept.push_str(&text[from..]);
+    Cow::Owned(kept)
+}
+
+/// The length of the redaction marker that `text` begins with.
+fn redaction_token_length(text: &str) -> Option<usize> {
+    let body = text.strip_prefix('<')?;
+    let end = body.find(|character: char| {
+        !character.is_ascii_alphanumeric() && !matches!(character, '_' | ':')
+    })?;
+    let name = &body[..end];
+    let label = name
+        .strip_prefix("REDACTED:")
+        .or_else(|| name.strip_suffix("_REDACTED"))?;
+    (body[end..].starts_with('>') && !label.is_empty() && !label.contains(':')).then_some(end + 2)
+}
+
 /// Maximum UTF-8 byte length of a key-derived redaction label.
 pub const MAX_REDACTION_LABEL_BYTES: usize = 64;
 
@@ -855,6 +997,25 @@ fn is_label_segment(segment: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_marker_of_either_shape_leaves_a_text_without_its_words() {
+        for (text, plain) in [
+            ("a KEY=<REDACTED:api_key>, b", "a KEY= , b"),
+            ("a<GITHUB_PAT_REDACTED>b<REDACTED:password>", "a b "),
+            ("<<JWT_REDACTED>>", "< >"),
+        ] {
+            assert_eq!(without_redaction_tokens(text), plain);
+        }
+        for text in [
+            "",
+            "a < b, <REDACTED>, <_REDACTED>, <REDACTED:>",
+            "<REDACTED:a b>, <REDACTED:pass",
+            "a redacted password: <é_REDACTED>",
+        ] {
+            assert!(matches!(without_redaction_tokens(text), Cow::Borrowed(same) if same == text));
+        }
+    }
 
     fn check_windows(input: &str) -> Vec<(usize, usize)> {
         let windows = scan_windows(input).collect::<Vec<_>>();

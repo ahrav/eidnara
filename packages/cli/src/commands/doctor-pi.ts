@@ -145,7 +145,7 @@ function describeVersionOutput(output: string): string {
     );
 }
 
-/** The plugin log is append-only and never rotated, so reads of it are bounded. */
+/** The plugin log can be large, and one at a path that the user chose has no bound, so reads of it are bounded. */
 const LOG_TAIL_BYTES = 64 * 1024;
 /** Upper bound for one picker row: a project path plus a session id. */
 const SESSION_LABEL_MAX_LENGTH = 120;

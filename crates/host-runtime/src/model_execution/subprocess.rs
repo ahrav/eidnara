@@ -3163,7 +3163,7 @@ pub mod group_registry {
     ///
     /// A run reports a cleanup or record failure when the bounded wait on its removal ends first. The removal keeps running on the blocking pool or the cleanup thread and usually completes, so the run's verdict can outlive the files it describes. The registry is the record of what such a removal left: once it has returned without an error, the host holds that run's prompt material or coordination state exactly when an entry here still names it. A removal that returned an error or was never attempted is counted apart (`StateRoot::removal_errors`), because its directory may have left its name.
     ///
-    /// The read removes nothing and signals no process. A published record this host cannot interpret fails the read, so the caller keeps the verdicts it counted.
+    /// The read removes nothing and signals no process. A published record this host cannot interpret fails the read, so the caller keeps the answer it had.
     ///
     /// The read also fails when the registry directory or its run root is missing.
     pub fn own_residue(root: &StateRoot) -> io::Result<OwnResidue> {

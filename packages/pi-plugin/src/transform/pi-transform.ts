@@ -253,19 +253,82 @@ interface Acknowledged {
 }
 
 /**
- * What an eviction writes of an m0 text: all but the `<project-memory>` block that ends it. Pi
- * keeps the text in its session file, shares and exports it with the session, and hands it to its
- * own model when it compacts by itself; the block holds what the user said in other sessions. Where
- * the latest compaction is one that this wrote, a declined pass therefore sends no project memory.
- * The wire document gives the block its place: it ends the text. The daemon escapes its rows, so the
- * last opening tag is the block's own. A text that is the block alone leaves nothing to write.
+ * An m0 text without the `<project-memory>` block that ends it, or `undefined` where the block does
+ * not begin. The wire document gives the block that place. The daemon escapes its rows, so the last
+ * opening tag is the block's own. A mask that begins ahead of the block can take that tag along and
+ * leave rows behind it.
  */
-function withoutMemoryBlock(m0: string): string {
+function withoutMemoryBlock(m0: string): string | undefined {
     if (!m0.endsWith("\n</project-memory>")) return m0;
     const opening = m0.lastIndexOf("\n\n<project-memory>\n");
     if (opening >= 0) return m0.slice(0, opening);
-    return m0.startsWith("<project-memory>\n") ? "" : m0;
+    return m0.startsWith("<project-memory>\n") ? "" : undefined;
 }
+
+/**
+ * An m0 text without the `<user-profile>` block, or `undefined` where the block or the documents
+ * ahead of it do not end. The wire document gives the block its place: at the start, or right behind
+ * the project documents. A system message further on can quote the same tags. The daemon escapes the
+ * rest, so each first closing tag is the block's own, and a text with neither tag has no profile. The
+ * daemon masks a secret in m0 as a whole, and the mask can take the end of a block along.
+ */
+function withoutProfile(m0: string): string | undefined {
+    if (!m0.includes("user-profile>\n")) return m0;
+    /** The place behind the block `tag` at `from`: `from` where there is none, -1 where it does not end. */
+    const behind = (tag: string, from: number): number => {
+        if (!m0.startsWith(`<${tag}>\n`, from)) return from;
+        const close = `\n</${tag}>\n\n`;
+        const end = m0.indexOf(close, from);
+        return end < 0 ? -1 : end + close.length;
+    };
+    const from = behind("project-docs", 0);
+    const end = from < 0 ? -1 : behind("user-profile", from);
+    return end < 0 ? undefined : m0.slice(0, from) + m0.slice(end);
+}
+
+/**
+ * What an eviction writes of an m0 text: all but the user's profile and the project memory. Pi keeps
+ * the text in its session file, shares and exports it with the session, and hands it to its own model
+ * when it compacts by itself; the two hold what the user said in other sessions. Where the latest
+ * compaction is one that this wrote, a declined pass therefore sends neither. A text that is the
+ * memory block alone leaves nothing to write, and `undefined` says that a profile or a memory cannot
+ * be told from the rest.
+ */
+function historyOf(m0: string): string | undefined {
+    const withoutMemory = withoutMemoryBlock(m0);
+    return withoutMemory === undefined ? undefined : withoutProfile(withoutMemory);
+}
+
+/**
+ * What an eviction writes of an m1 text, the message behind m0: the summaries that came since m0 was rendered, which the
+ * boundary covers as well, and ahead of them what they correct in m0. A changed user profile and the notes, which can
+ * follow, are no summary of this session and stay out. The wire document gives each block its place, and one is read at
+ * its own alone: a note can hold any text, these tags among it, while the daemon escapes what stands in the two blocks.
+ */
+function summariesSince(m1: string): string {
+    const wrapper = "<session-history-since>\n";
+    if (!m1.startsWith(wrapper)) return "";
+    /** The place behind the block `tag` that begins at `from`, or `from` where none does. */
+    const behind = (tag: string, from: number): number => {
+        const close = `\n</${tag}>\n`;
+        const end = m1.startsWith(`<${tag}>\n`, from) ? m1.indexOf(close, from) : -1;
+        return end < 0 ? from : end + close.length;
+    };
+    const from = behind("memory-updates", wrapper.length);
+    const end = behind("new-history_segments", from);
+    return end > from ? `${m1.slice(0, end)}</session-history-since>` : "";
+}
+
+/**
+ * The ranges of the summaries that `text` tells, by the line that each begins with. The daemon
+ * indents such a line inside a summary.
+ */
+function toldRanges(text: string): Set<string> {
+    return new Set(Array.from(text.matchAll(/^## (\d+-\d+) ·/gm), ([, range]) => range as string));
+}
+
+/** The text behind the first kept entry that Pi wants before it compacts again, where no setting says otherwise: 20,000 tokens of four characters. */
+const PI_KEPT_CHARS = 80_000;
 
 function sha256Hex(text: string): string {
     return createHash("sha256").update(text).digest("hex");
@@ -380,7 +443,7 @@ export function createPiTransform(options: PiTransformOptions) {
             return window.reverse();
         };
         let replacement: Json[] | undefined;
-        // What an eviction would write of the first message.
+        // What an eviction would write of the messages that the daemon puts ahead of Pi's.
         let summary = "";
         const outcome = await client.run(inputs.sessionId, admitted.lease, {
             serializerProfile: "pi",
@@ -452,13 +515,23 @@ export function createPiTransform(options: PiTransformOptions) {
                 ];
                 // Read here and not behind the publication: a first message that does not read
                 // fails the pass before anything of it is promoted, and Pi keeps its own array.
-                summary = withoutMemoryBlock(textOf(messages[0]) ?? "");
+                const history = historyOf(textOf(messages[0]) ?? "");
+                summary = history ?? "";
+                const second = values[1] as PiRow | undefined;
+                if (
+                    history !== undefined &&
+                    second?.id.startsWith(`${PI_RESERVED_ID_PREFIX}synthetic:`)
+                ) {
+                    const since = summariesSince(textOf(second.message) ?? "");
+                    if (since) summary = summary ? `${summary}\n\n${since}` : since;
+                }
                 replacement = messages;
                 return undefined;
             },
             applied({ boundary, grew }) {
-                // An applied pass at a rendered boundary leads with m0, which an eviction writes;
-                // one with no boundary, as after a store reset, leaves nothing to evict.
+                // An applied pass at a rendered boundary leads with m0 and m1, which hold what the
+                // boundary covers; one with no boundary, as after a store reset, leaves nothing to
+                // evict.
                 if (boundary && summary) acknowledged.set(inputs.sessionId, { boundary, summary });
                 else acknowledged.delete(inputs.sessionId);
                 // A declined pass returns nothing, so Pi keeps its own array. A pass let grow past
@@ -481,11 +554,17 @@ export function createPiTransform(options: PiTransformOptions) {
      * latest context edit naming its end entry omits it (a later edit with content restores it),
      * or the branch's latest compaction already evicted through it, whichever path committed that
      * one.
+     *
+     * An eviction of an earlier build can lack summaries, and is then written again at its own cut.
+     * Pi refuses a compaction there, and shows that as a failed one, until enough stands behind the
+     * cut. So one that Pi has not asked for (`"unasked"`) waits until then. It makes nothing shorter,
+     * so an overflow, which Pi tries to mend once, gets none (`"overflow"`).
      */
     function eviction(
         sessionId: string,
         reader: PiBranchReader,
         tokensBefore: number,
+        cause: "asked" | "unasked" | "overflow" = "asked",
     ): PiEviction | undefined {
         const ack = acknowledged.get(sessionId);
         if (!ack) return undefined;
@@ -515,16 +594,34 @@ export function createPiTransform(options: PiTransformOptions) {
         const committed = latestCompaction(branch, reader);
         if (committed) {
             const committedAt = branch.indexOf(committed.firstKeptEntryId) ?? -1;
-            const written = readOwnDataProperty(committed, "summary");
+            const text = readOwnDataProperty(committed, "summary");
+            // An earlier build wrote the profile and the memory as well.
+            const written = typeof text === "string" ? (historyOf(text) ?? text) : undefined;
             const details = readOwnDataProperty(committed, "details");
+            const lacksSummaries = (): boolean => {
+                const told = toldRanges(written ?? "");
+                return [...toldRanges(ack.summary)].some((range) => !told.has(range));
+            };
+            const isRefused = (): boolean => {
+                let chars = 0;
+                for (let at = branch.length - 1; at > keptAt && chars < PI_KEPT_CHARS; at -= 1) {
+                    const entry = reader.getEntry(branch.idAt(at) ?? "");
+                    if (entry?.type === "message")
+                        chars += piMessageText(entry.message as { content?: unknown }).length;
+                }
+                return chars < PI_KEPT_CHARS;
+            };
             // At the same cut, a compaction with this very text leaves nothing to evict, whoever
-            // wrote it and with a memory block or without, and neither does an eviction of this
-            // boundary, whose m0 can have changed since. A sequence without a digest beside it can be
-            // another extension's number.
+            // wrote it and with profile and memory or without, and neither does an eviction of this
+            // boundary that tells every summary, whose m0 can have changed since. A sequence without
+            // a digest beside it can be another extension's number.
             const repeated =
-                (typeof written === "string" && withoutMemoryBlock(written) === ack.summary) ||
+                written === ack.summary ||
                 (readOwnDataProperty(details, "sequence") === ack.boundary.sequence &&
-                    readOwnDataProperty(details, "eidnaraSummarySha256") !== undefined);
+                    readOwnDataProperty(details, "eidnaraSummarySha256") !== undefined &&
+                    (cause === "overflow" ||
+                        !lacksSummaries() ||
+                        (cause === "unasked" && isRefused())));
             // A compaction that keeps less leaves nothing to evict either.
             if (committedAt > keptAt || (committedAt === keptAt && repeated)) return undefined;
         }
