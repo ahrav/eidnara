@@ -211,10 +211,10 @@ const ACCOUNT_FAULTS: ReadonlySet<unknown> = new Set(["insufficient_quota", "usa
  * window is the model's all the same: OpenCode's own list of such texts lacks some.
  *
  * A `ContextOverflowError` keeps no status. It is the model's, since `model_failed` is the word by which the daemon
- * can make a later extraction smaller. OpenCode gives the name for a window's text or code, for a 413, for a 400 with
- * no body and for words that count tokens, by which a throttle and a used-up quota are told as well. Such words are the
- * provider's, unless the text or the body names the window. No code of a fault is read there: `rate_limit_exceeded`
- * also stands on one request that is larger than a quota.
+ * can make a later extraction smaller. OpenCode gives the name for a window's text or code, for a 413 and for
+ * words that count tokens, by which a throttle and a used-up quota are told as well. Such words are the provider's,
+ * unless the text or the body names the window. No code of a fault is read there: `rate_limit_exceeded` also stands on
+ * one request that is larger than a quota.
  *
  * An error of any other name is the model's.
  */
@@ -447,7 +447,7 @@ export async function disposeNativeCaptureProjects(client: EidnaraDeps["client"]
  * model's where the answer names another provider or model than the lease, however it ended, and where OpenCode
  * finished it with a reason of `FAILED_FINISH_REASONS`, recorded an error that `isProviderUnavailable` does not
  * take, or answered without a usable result. An answer cut at an output limit is `output_limit`, and one that
- * the caller ended is `cancelled`. A status, also one of OpenCode's own server, a thrown error with no word of
+ * the caller ended is `cancelled`. Any other status, also one of OpenCode's own server, a thrown error with no word of
  * its own and this executor's own time limit are `provider_unavailable`.
  */
 export function openCodeMemoryCaptureExecutor(
