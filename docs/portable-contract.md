@@ -195,7 +195,7 @@ operations `find` and `read`.
   project's memory until it ends, also where the file never turned memory off, and it answers as a binding made
   while memory was off. Where the daemon reads a file whole and refuses it for another of its settings, the last
   version that it accepted and still holds stands in its place, and a `false` in either version turns memory
-  off; where it holds none, the refused file's own `memory.enabled` decides. A file whose absence the daemon
+  off; where it holds none, a `false` in the refused file does. A file whose absence the daemon
   cannot establish, because its path or its link's target cannot be looked up, counts as one that the daemon
   cannot read whole; a `false` that the `eidnara.json` beside it sets still holds. Where the user's file or the
   project's own is a symbolic link whose target is absent, that file counts as absent. Where a file is absent
