@@ -17,7 +17,7 @@
 #![forbid(unsafe_code)]
 
 use std::io::{BufRead as _, BufReader, PipeReader, PipeWriter, Write as _};
-use std::process::{Child, ChildStdout, Command, Stdio};
+use std::process::{Child, ChildStdout, Command, ExitStatus, Stdio};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
@@ -34,6 +34,23 @@ const WAIT: Duration = Duration::from_secs(10);
 
 /// A gateway process that is killed and reaped when the test ends, also by a failed assertion.
 struct Gateway(Child);
+
+impl Gateway {
+    /// The process's exit status. A process that stays for `WAIT` fails the test and is killed.
+    fn exit(&mut self) -> ExitStatus {
+        let deadline = Instant::now() + WAIT;
+        loop {
+            if let Some(status) = self.0.try_wait().expect("the process's status") {
+                return status;
+            }
+            assert!(
+                Instant::now() < deadline,
+                "the process had not exited {WAIT:?} after the last answer of its input"
+            );
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
+}
 
 impl Drop for Gateway {
     fn drop(&mut self) {
@@ -128,18 +145,7 @@ fn every_line_is_answered_and_the_process_exits_while_nobody_reads_its_log() {
         );
     }
 
-    let deadline = Instant::now() + WAIT;
-    let status = loop {
-        if let Some(status) = gateway.0.try_wait().expect("the process's status") {
-            break status;
-        }
-        assert!(
-            Instant::now() < deadline,
-            "the process had not exited {WAIT:?} after the last answer of its input"
-        );
-        std::thread::sleep(Duration::from_millis(10));
-    };
-    assert_eq!(status.code(), Some(0));
+    assert_eq!(gateway.exit().code(), Some(0));
 }
 
 /// A reader of standard error that keeps up sees what it saw before the log had a queue: one `answered` line behind
@@ -180,8 +186,7 @@ fn a_reader_that_keeps_up_sees_every_log_line_in_order() {
         assert_eq!(answer["request_id"], request_id(number));
     }
     drop(input);
-    let status = gateway.0.wait().expect("the process exits");
-    assert_eq!(status.code(), Some(0));
+    assert_eq!(gateway.exit().code(), Some(0));
 
     let lines = reader.join().expect("the log's reader");
     assert_eq!(lines.len(), SENT + 1, "{:?}", lines.last());
@@ -238,8 +243,7 @@ fn a_reader_that_comes_back_reads_the_count_of_the_lines_it_lost() {
     });
     (unread..unread + read).for_each(&mut exchange);
     drop(input);
-    let status = gateway.0.wait().expect("the process exits");
-    assert_eq!(status.code(), Some(0));
+    assert_eq!(gateway.exit().code(), Some(0));
 
     let lines = reader.join().expect("the log's reader");
     let (last, notes) = lines.split_last().expect("a log");
@@ -302,14 +306,16 @@ fn a_reader_that_comes_300_ms_behind_the_end_of_the_input_reads_every_queued_lin
     }
     drop(input);
     std::thread::sleep(Duration::from_millis(300));
-    let lines: Vec<String> = BufReader::new(log)
-        .lines()
-        .map(|line| line.expect("a log line"))
-        .filter(|line| !line.is_empty())
-        .collect();
-    let status = gateway.0.wait().expect("the process exits");
-    assert_eq!(status.code(), Some(0));
+    let reader = std::thread::spawn(move || {
+        BufReader::new(log)
+            .lines()
+            .map(|line| line.expect("a log line"))
+            .filter(|line| !line.is_empty())
+            .collect::<Vec<String>>()
+    });
+    assert_eq!(gateway.exit().code(), Some(0));
 
+    let lines = reader.join().expect("the log's reader");
     assert_eq!(lines.len(), SENT + 1, "{lines:?}");
     for (number, line) in lines[..SENT].iter().enumerate() {
         let note: Value = serde_json::from_str(line).expect("a log line is JSON");
