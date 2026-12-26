@@ -1414,11 +1414,13 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     }
     /**
      * Ahead of a model call, pairs the new user entries and returns the start of their offer, so
-     * that a run that never ends still has its typed text captured. The daemon extracts in the
-     * order of its queue, so the offer first holds what the daemon may not have taken: the entries
-     * behind the stored leaf, or from the branch's start where this process holds none, up to the
-     * one the pairing last read. Where the branch no longer holds that leaf or that last entry,
-     * the offer is the new entries alone. Those carry no age bound: the run's end skips one that a
+     * that a run that never ends still has its typed text captured. The offer first holds what the
+     * daemon may not have taken of the last 48 hours, so that its queue takes the messages in the
+     * branch's order: the entries behind the stored leaf, or from the branch's start where this
+     * process holds none, up to the one the pairing last read. The daemon can still extract out of
+     * that order: a source that waits for a retry lets later ones pass, and its clock can step
+     * back between two calls. Where the branch no longer holds that leaf or that last entry, the
+     * offer is the new entries alone. Those carry no age bound: the run's end skips one that a
      * clock's step put past 48 hours. Where the daemon refuses an offer for what it holds, the new
      * entries go alone, so that an entry it never takes holds back no newly typed statement; a full
      * queue, a failed store or a lost call keeps the order for a later offer. The offer does not
