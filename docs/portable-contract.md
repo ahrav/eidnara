@@ -194,11 +194,12 @@ operations `find` and `read`.
   configuration's other filename, `eidnara.json` beside `eidnara.jsonc`, the binding reaches none of the
   project's memory until it ends, also where the file never turned memory off, and it answers as a binding made
   while memory was off. Where the daemon reads a file whole and refuses it for another of its settings, the last
-  version that it accepted stands in its place, and a `false` in either version turns memory off. A file whose
-  absence the daemon cannot establish, because its path or its link's target
-  cannot be looked up, counts as one that the daemon cannot read whole; a `false` that the `eidnara.json` beside
-  it sets still holds. Where the user's file or the project's own is a symbolic link whose target is absent, that
-  file counts as absent. Where a file is absent whose last whole version, as the daemon holds it, turned memory
+  version that it accepted and still holds stands in its place, and a `false` in either version turns memory
+  off; where it holds none, the refused file's own `memory.enabled` decides. A file whose absence the daemon
+  cannot establish, because its path or its link's target cannot be looked up, counts as one that the daemon
+  cannot read whole; a `false` that the `eidnara.json` beside it sets still holds. Where the user's file or the
+  project's own is a symbolic link whose target is absent, that file counts as absent. Where a file is absent
+  whose last whole version, as the daemon holds it, turned memory
   off, the daemon looks for it once more after a short wait, so that a save that replaces the file is not taken
   for its removal; a file that is still absent then counts as removed and sets nothing, unless the daemon cannot
   yet tell its removal from such a save, in which case that version still withholds the project's memory from

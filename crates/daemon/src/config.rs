@@ -5497,6 +5497,7 @@ mod memory_switch {
     const OFF_REJECTED: &str =
         r#"{ "memory": { "enabled": false }, "compaction": { "modle": 1 } }"#;
     const ON_REJECTED: &str = r#"{ "memory": { "enabled": true }, "compaction": { "modle": 1 } }"#;
+    const REJECTED: &str = r#"{ "compaction": { "modle": 1 } }"#;
 
     #[test]
     fn memory_reads_off_wherever_a_parsed_tier_does_not_leave_it_on() {
@@ -5509,7 +5510,14 @@ mod memory_switch {
         };
         let user = |text, on, admitted, warned| load(Some(text), None, on, admitted, warned);
         let project = |text, on, admitted, warned| load(None, Some(text), on, admitted, warned);
-        let rows: [(&str, &[Load]); 18] = [
+        let rows: [(&str, &[Load]); 19] = [
+            (
+                "a first load, as behind a restart, of a rejected file that names no switch, in the user's tier and then in the project's",
+                &[
+                    user(REJECTED, true, false, &[]),
+                    project(REJECTED, true, false, &[]),
+                ],
+            ),
             (
                 "a string in the user's tier, then a true in the project's",
                 &[
