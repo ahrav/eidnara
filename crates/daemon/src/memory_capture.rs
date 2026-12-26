@@ -5776,7 +5776,8 @@ fn is_same_member(stored: &str, said: &str) -> bool {
 
 /// The rationale of a capture row, which the Kernel's redaction leaves as it is: that pass reads the serialized record
 /// as one text, and a value at the end of a member can take the rest of the record along. Where it would still change
-/// the record, the members that hold text of the message are stored as the placeholder.
+/// the record, the members that hold text of the message are stored as the placeholder. Where that cures nothing, an id
+/// is at fault, which each writer takes as the harness gives it: the record keeps its words, and is redacted as before.
 fn capture_record(mut record: Value) -> String {
     let mut with_members = |stored: fn(&str) -> String| {
         for member in ["quote", "lead"] {
@@ -5787,10 +5788,12 @@ fn capture_record(mut record: Value) -> String {
         record.to_string()
     };
     let masked = with_members(masked_member);
-    if redact_durable_text(&masked).text == masked {
+    let withheld = with_members(|_| SECRET_PLACEHOLDER.to_owned());
+    let stands = |record: &String| redact_durable_text(record).text == *record;
+    if stands(&masked) || !stands(&withheld) {
         return masked;
     }
-    with_members(|_| SECRET_PLACEHOLDER.to_owned())
+    withheld
 }
 
 /// A sentence of a user's message that a change detection pass records as a
@@ -20304,6 +20307,26 @@ mod tests {
             assert_eq!(record["lead"], "<REDACTED:secret>", "{text}");
             assert_eq!(record["quote"], "<REDACTED:secret>", "{text}");
             assert_eq!(stored.payload.summary, quote);
+        }
+        // The quotation is at fault, and its clean lead is withheld with it.
+        let stored = records.planned(Some("House rules:"), "Never commit API_KEY=");
+        let record = records.whole(&stored, &LED_MEMBERS);
+        assert_eq!(record["lead"], "<REDACTED:secret>");
+        assert_eq!(record["quote"], "<REDACTED:secret>");
+    }
+
+    #[test]
+    fn an_id_that_the_redaction_would_change_costs_the_record_none_of_its_words() {
+        let quote = format!("The staging api_key: {}", made_value());
+        let record = |message: &str| {
+            let record = json!({"lead": "House rules:", "message": message, "quote": quote});
+            capture_record(record)
+        };
+        let kept = r#""quote":"The staging api_key: <REDACTED:api_key>"}"#;
+        for message in ["m1", "Set API_KEY="] {
+            let record = record(message);
+            assert!(record.starts_with(r#"{"lead":"House rules:","#), "{record}");
+            assert!(record.ends_with(kept), "{record}");
         }
     }
 
