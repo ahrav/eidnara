@@ -17,8 +17,9 @@ const NAMES: [&str; 9] = [
 
 /// Case 1. Through Bind a host can say "two users" in two ways: two principals of one workspace, or a workspace for
 /// each. The first separates nothing a Find or a Read serves, as the contract's section on the principal's limit says;
-/// the second separates everything, so the two users then share no memory at all. A plugin's route names no user, so
-/// there, at one project, a data root for each is what separates them.
+/// the second, where no statement maps both workspaces to one project, separates everything, so the two users then
+/// share no memory at all. A plugin's route names no user, so there, at one project, a data root for each is what
+/// separates them.
 #[tokio::test]
 async fn case1_two_users() {
     let site = Site::start().await;
