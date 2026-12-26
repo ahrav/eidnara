@@ -4796,6 +4796,35 @@ mod tests {
         assert_eq!(transport.exhaustions.load(Ordering::Relaxed), 1);
     }
 
+    /// Rejects a wait that starts again in full, and one that gives up, on a wake that brings no room: the look is an
+    /// hour away here, the host's own connection ends while another client waits, and that client is refused at its
+    /// deadline.
+    #[test]
+    fn a_connection_woken_by_the_other_class_is_still_refused_at_its_deadline() {
+        let mut transport = RingTransport::for_host(1, 1).expect("two fit");
+        transport.room_look = Duration::from_secs(3600);
+        let prepare = move |room_by: StdInstant, is_own: bool| {
+            let budget = ByteBudget::new(1 << 20);
+            transport.prepare_held(budget, 8, Duration::from_secs(1), None, room_by, is_own)
+        };
+        let _client = prepare(StdInstant::now(), false).expect("the room of a client");
+        let own = prepare(StdInstant::now(), true).expect("its own room");
+        let room_by = StdInstant::now() + Duration::from_millis(300);
+        let (done, refused) = std::sync::mpsc::channel();
+        // A thread of its own: one that parks for the hour stays in its wait.
+        std::thread::spawn(move || {
+            let refused = prepare(room_by, false);
+            let _ = done.send(matches!(refused, Err(PrepareError::NoRoom)));
+        });
+        // The wake comes once the other client waits, and well ahead of its deadline.
+        std::thread::sleep(Duration::from_millis(100));
+        own.root.cancel();
+        drop(own);
+        let refused = refused.recv_timeout(Duration::from_secs(10));
+        assert_eq!(refused.ok(), Some(true), "the wait ended at its deadline");
+        assert!(StdInstant::now() >= room_by, "and not ahead of it");
+    }
+
     /// Rejects one room for both: other clients would take that of the host's own process, behind connections that have
     /// ended and whose peers still hold their rings.
     #[tokio::test]
