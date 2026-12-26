@@ -490,6 +490,11 @@ impl TierConfig {
     fn turns_memory_off(&self) -> bool {
         self.value.as_ref().and_then(memory_enabled_at) == Some(false)
     }
+
+    /// A file that is there and gives no JSON object: it replaces no admission, and may hold an opt-out that nobody can read.
+    fn gives_no_object(&self) -> bool {
+        self.warning.is_some() || self.value.as_ref().is_some_and(|value| !value.is_object())
+    }
 }
 
 /// One tier as a load read it, with the file's identity from before the read.
@@ -526,11 +531,11 @@ struct Admitted {
 }
 
 impl Admitted {
-    /// Takes in what `load` read, ahead of its merge. `false` where nothing orders the two, and the load has to read the tier again under a new number, by which it replaces this admission: the loads were in flight together, and they read files at two paths, or one of them found no file. A change time orders two writes of one file, and not its removal. A tier with a warning, or with [`TierConfig::missed`] set, replaces no admission in any order and is not read again.
+    /// Takes in what `load` read, ahead of its merge. `false` where nothing orders the two, and the load has to read the tier again under a new number, by which it replaces this admission: the loads were in flight together, and they read files at two paths, or one of them found no file. A change time orders two writes of one file, and not its removal. A tier that gives no object, or with [`TierConfig::missed`] set, replaces no admission in any order and is not read again.
     ///
     /// A load that read the very file this admission holds shows it in force once more. So the admission takes on that load's number, and `begun`, the highest number begun by now: a load beside it may have read ahead of it, and no longer counts as one that began behind the admission.
     fn takes_in(&mut self, load: u64, begun: u64, tier: &TierConfig) -> bool {
-        if tier.warning.is_some() || tier.missed.is_some() {
+        if tier.gives_no_object() || tier.missed.is_some() {
             return true;
         }
         let absent = tier.is_absent();
@@ -899,7 +904,7 @@ impl ConfigCache {
                     cache.unheld_absence = begun;
                     true
                 }
-                None if project.1.warning.is_some() || load > absence => true,
+                None if project.1.gives_no_object() || load > absence => true,
                 None => {
                     if sent_back {
                         // The fence admits nothing under the number 0. The root's next load admits what stands then, and one in flight by now may have read ahead of this one.
@@ -7414,6 +7419,41 @@ mod interleaved_loads {
             self.load_around(root, |_| {}, |_| {})
         }
 
+        /// Loads eight roots below `other_root` that hold `text` each, as many documents as the cache keeps.
+        fn fill(&self, text: &str) {
+            for index in 0..ADMITTED_PROJECT_CAPACITY {
+                let other = self.other_root.join(index.to_string());
+                write_project(&other, text);
+                self.load(&other);
+            }
+        }
+
+        /// The `eidnara.jsonc` of `root`, or of the user as [`Self::read`] finds it.
+        fn tier_file(&self, user_tier: bool) -> PathBuf {
+            if user_tier {
+                self.user.clone()
+            } else {
+                self.root.join(".eidnara/eidnara.jsonc")
+            }
+        }
+
+        /// Reads a tier as the daemon does, with discovery in the user's tier as well.
+        fn read(&self, project_root: Option<&Path>, held: &Arc<TierConfig>) -> Option<TierRead> {
+            if project_root.is_some() {
+                return read_tier(project_root, held);
+            }
+            let user = discover_user_tier(self.user.with_extension(""));
+            Some(read_discovered(None, user, held))
+        }
+
+        /// Loads `root` through [`Self::read`].
+        fn load_discovered(&self) -> Arc<DaemonConfig> {
+            let fixture = self.clone();
+            let reader =
+                move |root: Option<&Path>, held: &Arc<TierConfig>| fixture.read(root, held);
+            ConfigCache::effective_for_project(&self.cache, &reader, &self.root)
+        }
+
         fn clear_memo(&self) -> (Arc<TierConfig>, Arc<TierConfig>) {
             let mut cache = self.cache.lock().unwrap();
             cache.merged = None;
@@ -8426,21 +8466,53 @@ mod interleaved_loads {
         assert!(!fixture.load(&fixture.root).memory_enabled);
     }
 
-    /// The root holds no entry. A load reads its file half written, a root without a file is loaded beside it, and the save then moves the file aside. A file that does not parse replaces no admission, so the load is not sent back, and memory is off for it. A reread finds no file, and memory is on.
+    /// The root holds no entry, since eight others hold a document each. A load reads its file half written or with no object in it, a root without a file is loaded beside it, and the save then moves the file aside. Such a file replaces no admission, so the load is not sent back, and memory is off for it. A reread finds no file, and memory is on.
     #[test]
     fn a_broken_file_of_a_root_that_holds_no_entry_is_not_read_again() {
-        let fixture = Fixture::new();
-        write_project(&fixture.root, BROKEN);
-        let config = fixture.load_around(
-            &fixture.root,
-            |_| {},
-            |fixture| {
-                fixture.load(&fixture.other_root);
-                std::fs::remove_file(fixture.root.join(".eidnara/eidnara.jsonc")).unwrap();
-            },
-        );
-        assert_unresolved(&config);
-        assert!(!config.memory_enabled);
+        for text in [BROKEN, "[]", "null"] {
+            let fixture = Fixture::new();
+            fixture.fill("{}");
+            write_project(&fixture.root, text);
+            let config = fixture.load_around(
+                &fixture.root,
+                |_| {},
+                |fixture| {
+                    fixture.load(&fixture.other_root);
+                    std::fs::remove_file(fixture.root.join(".eidnara/eidnara.jsonc")).unwrap();
+                },
+            );
+            assert_unresolved(&config);
+            assert!(!config.memory_enabled && !config.auto_promote, "{text}");
+        }
+    }
+
+    /// The same where the tier's absence is held, and a load beside the first sees it once more behind the save. The user's tier takes the rule as a project's does.
+    #[test]
+    fn a_broken_file_beside_a_held_absence_is_not_read_again() {
+        for (user_tier, text) in [true, false]
+            .into_iter()
+            .flat_map(|user_tier| [BROKEN, "[]", "null"].map(|text| (user_tier, text)))
+        {
+            let row = format!("user tier: {user_tier}, {text}");
+            let fixture = Fixture::new();
+            let file = fixture.tier_file(user_tier);
+            std::fs::remove_file(&file).unwrap();
+            assert!(fixture.load_discovered().memory_enabled, "{row}");
+            std::fs::write(&file, text).unwrap();
+            let nested = fixture.clone();
+            let reader = move |project_root: Option<&Path>, held: &Arc<TierConfig>| {
+                let read = nested.read(project_root, held);
+                if project_root.is_none() == user_tier && file.exists() {
+                    std::fs::remove_file(&file).unwrap();
+                    assert!(nested.load_discovered().memory_enabled);
+                }
+                read
+            };
+            let config = ConfigCache::effective_for_project(&fixture.cache, &reader, &fixture.root);
+            assert_unresolved(&config);
+            assert!(!config.memory_enabled && !config.auto_promote, "{row}");
+            assert!(!config.opt_out_missing, "{row}");
+        }
     }
 
     /// Eight roots hold a document each, and the first of them is evicted beside a ninth root's first load. It was admitted ahead of that load, so it keeps the load's document from no admission. A fence set to the loads begun by the eviction does.
@@ -8564,7 +8636,7 @@ mod interleaved_loads {
                 mtime: (0, 0),
                 ctime: (seconds, 0),
             }),
-            value: ctime.map(|_| Value::Null),
+            value: ctime.map(|_| serde_json::json!({})),
             ..TierConfig::default()
         };
         for (held, load, read, taken_in, gives_way) in [
