@@ -5871,7 +5871,7 @@ mod memory_switch {
     }
 
     /// The daemon's reader, with the user's tier at `user`.
-    fn reader_of(
+    pub(super) fn reader_of(
         user: PathBuf,
     ) -> impl Fn(Option<&Path>, &Arc<TierConfig>) -> Option<TierRead> + Send + Sync {
         move |project_root, held| match project_root {
@@ -8388,6 +8388,124 @@ mod interleaved_loads {
         assert_eq!(
             config.execute_threshold_percentage, 65.0,
             "the broken file recovered to the document that was removed"
+        );
+    }
+}
+
+/// The daemon's side of `memory-switch-cases.json`, the table of configuration file states that each reader's tests read. The table states no reading. This loader owns the rule, so what it reads of each state is recorded from here, in `memory-switch-daemon.json`, and held to it here.
+#[cfg(test)]
+mod memory_switch_cases {
+    use super::memory_switch::reader_of;
+    use super::*;
+    use std::collections::BTreeSet;
+    use std::os::unix::fs::{PermissionsExt, symlink};
+
+    const FIXTURES: &str = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../packages/opencode-plugin/src/config/__fixtures__"
+    );
+
+    /// Leaves `files`, as the table's contract words them, as all that stands in `dir`.
+    fn place(dir: &Path, files: &Value) {
+        if dir.exists() {
+            fs::remove_dir_all(dir).unwrap();
+        }
+        for (name, spec) in files.as_object().expect("a tier's files") {
+            fs::create_dir_all(dir).unwrap();
+            let path = dir.join(name);
+            if let Some(target) = spec["link"].as_str() {
+                symlink(target, &path).unwrap();
+            } else if spec["dir"] == true {
+                fs::create_dir(&path).unwrap();
+            } else if let Some(hex) = spec["hex"].as_str() {
+                let byte = |at| u8::from_str_radix(&hex[at..at + 2], 16).unwrap();
+                let bytes: Vec<u8> = (0..hex.len()).step_by(2).map(byte).collect();
+                fs::write(&path, bytes).unwrap();
+            } else {
+                fs::write(&path, spec["text"].as_str().expect("a file's text")).unwrap();
+            }
+            if let Some(mode) = spec["mode"].as_str() {
+                let mode = u32::from_str_radix(mode, 8).unwrap();
+                fs::set_permissions(&path, fs::Permissions::from_mode(mode)).unwrap();
+            }
+        }
+    }
+
+    /// The record's line for what the load of a route's open reads of `row` where the cache holds nothing, and behind it the line for the row's `then` state, read through the same cache.
+    fn read_row(row: &Value) -> Vec<String> {
+        let home = tempfile::tempdir().unwrap();
+        let project = tempfile::tempdir().unwrap();
+        let read = reader_of(home.path().join("eidnara/eidnara"));
+        let cache = Mutex::new(ConfigCache::default());
+        let load = |state: &Value, suffix: &str| {
+            place(&home.path().join("eidnara"), &state["user"]);
+            place(&project.path().join(".eidnara"), &state["project"]);
+            let name = row["name"].as_str().expect("a row's name");
+            let config = ConfigCache::effective_for_project(&cache, &read, project.path());
+            line(&format!("{name}{suffix}"), &config)
+        };
+        let mut lines = vec![load(row, "")];
+        lines.extend(row.get("then").map(|then| load(then, ", second load")));
+        lines
+    }
+
+    fn line(name: &str, config: &DaemonConfig) -> String {
+        let switch = |on| if on { "on" } else { "off" };
+        let admission = match config.admission {
+            ConfigAdmission::Admitted => "admitted",
+            ConfigAdmission::Unresolved { .. } => "unresolved",
+        };
+        format!(
+            r#"{{"name":{},"memory":"{}","auto_promote":"{}","admission":"{admission}","user_keys":{},"project_keys":{}}}"#,
+            Value::from(name),
+            switch(config.memory_enabled),
+            switch(config.auto_promote),
+            config.smart_drops,
+            !config.temporal_awareness,
+        )
+    }
+
+    fn rows_of(text: &str) -> BTreeSet<&str> {
+        text.lines()
+            .map(|line| line.trim_end_matches(','))
+            .collect()
+    }
+
+    /// `EIDNARA_RECORD_MEMORY_SWITCH=1` writes the record anew from the loader. Without it, a loader that reads a state otherwise fails here, and so does a record edited by hand.
+    #[test]
+    fn the_record_is_what_the_loader_reads_of_every_state() {
+        if rustix::process::geteuid().is_root() {
+            return; // Root reads the files to which the table gives mode 000.
+        }
+        let table = fs::read(format!("{FIXTURES}/memory-switch-cases.json")).unwrap();
+        let table: Value = serde_json::from_slice(&table).unwrap();
+        let rows = table["rows"].as_array().expect("the table's rows");
+        let lines: Vec<String> = rows.iter().flat_map(read_row).collect();
+        let reading = format!("[\n    {}\n]\n", lines.join(",\n    "));
+
+        let path = format!("{FIXTURES}/memory-switch-daemon.json");
+        if std::env::var_os("EIDNARA_RECORD_MEMORY_SWITCH").is_some_and(|value| value == "1") {
+            fs::write(&path, &reading).unwrap();
+        }
+        let record = fs::read_to_string(&path).unwrap_or_default();
+
+        // A line begins with the row's name, so the set's order puts what is recorded of a row beside what is read of it.
+        let recorded = rows_of(&record);
+        let side = |line| {
+            if recorded.contains(line) {
+                "recorded"
+            } else {
+                "read"
+            }
+        };
+        let differ: Vec<String> = recorded
+            .symmetric_difference(&rows_of(&reading))
+            .map(|line| format!("{line} {}", side(line)))
+            .collect();
+        assert!(
+            record == reading,
+            "{path} is not what the loader reads; EIDNARA_RECORD_MEMORY_SWITCH=1 writes it anew. Rows that differ (none where the order, a repeated line or the line ends alone do):\n{}",
+            differ.join("\n")
         );
     }
 }
