@@ -1020,12 +1020,20 @@ repository, on the evaluation host.
   where the provider refuses the request, and so does one whose text the provider rejects for another reason than its
   length; before, the front of its window was left out and nothing said so. While the window ends early there is no
   search hint, no reminder to drop tool output and no `/eidnara-wrapup`. The bound says nothing of what the harness
-  itself leaves out, or of the oldest summaries, which the history budget still drops. The daemon still leaves the
-  summary of OpenCode's own compaction out of each window (#1739 is to keep it).
+  itself leaves out, or of the oldest summaries, which the history budget still drops. Since #1739 the daemon keeps the
+  summary of OpenCode's own compaction where it is the first or second message of the window. That of an older one
+  stands further back and is still left out. Where a user edited an early prompt, worked on and went back, the request
+  behind the return could begin a run before the summaries of the other branch were removed. They then stayed, and the
+  prompts that stood under their numbers were lost. No request begins such a run any more, and the next one removes its
+  summary where an earlier build has stored it. A session that has sent that next request already stays as it is until
+  the user goes back ahead of that summary, since the daemon cannot tell it from a sound one: its newest summary ends on
+  a message that the harness holds.
 - Evidence: owner-queue rows 388, 396 and 397, the tests "meets a long OpenCode session for the first time and tells
-  every message of it" and those beside it in `packages/e2e-tests/tests/pi-rust-folding.test.ts`, and
-  `a_window_that_a_suffix_follows_is_not_taken_for_the_whole_array` in
-  `crates/daemon/src/transform/window_admission.rs`.
+  every message of it" and those beside it in `packages/e2e-tests/tests/pi-rust-folding.test.ts`,
+  `a_window_that_a_suffix_follows_is_not_taken_for_the_whole_array` and
+  `a_revert_removes_a_summary_that_was_published_behind_the_undone_segments` in
+  `crates/daemon/src/transform/window_admission.rs`, and
+  `an_edit_of_an_early_prompt_and_a_return_lose_no_prompt` in `crates/daemon/tests/fold_faults.rs`.
 
 ### D79. A request that would pass the model's limit waits for a running summary
 

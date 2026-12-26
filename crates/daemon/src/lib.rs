@@ -6122,6 +6122,16 @@ impl HandlerCore {
                 ..not_fired
             });
         }
+        // The next pass removes the folds of the messages that are gone. A run or an archive of this pass would stand
+        // behind those folds and count from their end, over messages that are in no fold then. The pass that removes
+        // them has cleared the mark by now, so it can begin the run itself.
+        if loaded.core.reconcile_pending {
+            blocked("reconcile_pending");
+            return PreparedHistorySummarizerAction::Complete(HistorySummarizerDiagnostics {
+                no_fire: Some("reconcile_pending".to_string()),
+                ..not_fired
+            });
+        }
         // A consumer of native messages ends its window at the cap by itself and keeps what stands
         // behind it, so an archive would bound nothing there and only take messages away.
         let is_bounded = parsed.suffix_follows
@@ -8452,7 +8462,9 @@ impl HandlerCore {
                     };
                 }
             };
-            if current_state.meta.revert_epoch != ready.revert_epoch {
+            if current_state.meta.revert_epoch != ready.revert_epoch
+                || current_state.core.reconcile_pending
+            {
                 failure = Some((
                     RetryableWrapupReason::SnapshotStale,
                     "wrapup unavailable until a full session transform has been observed"
@@ -10952,9 +10964,10 @@ impl HandlerCore {
         // The ready snapshot keeps the CK input and scalar fields wrapup reads, never the native
         // payload; the ready LRU and active-lease budget charge what its `Arc` keeps alive. A
         // wrapup counts the messages that it keeps from the newest one, so a window that a suffix
-        // follows gives it none.
+        // follows gives it none. Neither does a pass that leaves summaries to be removed: a wrapup
+        // would count from their end, and the next pass would remove its own summary with them.
         let retained_size_started_at = Instant::now();
-        let ready = (!parsed.suffix_follows).then(|| {
+        let ready = (!parsed.suffix_follows && !response.reconcile_pending).then(|| {
             let snapshot = Arc::new(parsed.ready_snapshot());
             let retained_bytes = snapshot.snapshot_retained_bytes();
             (snapshot, retained_bytes)
