@@ -4477,6 +4477,8 @@ fn a_restart_whose_successor_does_not_spawn_answers_its_committed_stop_where_sta
 /// pipeline whose reader has ended, has closed the command's standard output. The answer is lost either way, and what
 /// the caller still reads is the exit, which is the answer's own: 1 for `status` and `probe` under a data root with no
 /// daemon and 0 for `stop`. An answer printed with `println!` ends each with 101 and a panic text on standard error.
+/// On a full device each exits 1 and says so on standard error: a `stop` that exits 0 there passes an empty file off as
+/// its answer, and one that says nothing leaves its caller to guess.
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
 #[test]
 fn a_command_whose_output_has_no_reader_exits_as_one_whose_output_is_read() {
@@ -4488,16 +4490,25 @@ fn a_command_whose_output_has_no_reader_exits_as_one_whose_output_is_read() {
         assert_eq!(read.code, code, "`{name}` with its output read");
         let (reader, writer) = std::io::pipe().expect("a pipe");
         drop(reader);
-        let unread = host_command(&root, &[name])
-            .stdin(Stdio::null())
-            .stdout(writer)
-            .output()
-            .expect("eidnara-host runs");
-        assert_eq!(
-            unread.status.code(),
-            Some(code),
-            "`{name}` with no reader of its output; its standard error: {}",
-            String::from_utf8_lossy(&unread.stderr)
-        );
+        let full = std::fs::OpenOptions::new()
+            .write(true)
+            .open("/dev/full")
+            .expect("/dev/full opens for writing");
+        let refused = "eidnara-host: the result was not printed: no storage space\n";
+        for (output, code, said, place) in [
+            (Stdio::from(writer), code, "", "with no reader"),
+            (Stdio::from(full), 1, refused, "on a full device"),
+        ] {
+            let out = host_command(&root, &[name])
+                .stdin(Stdio::null())
+                .stdout(output)
+                .output()
+                .expect("eidnara-host runs");
+            assert_eq!(
+                (out.status.code(), &*String::from_utf8_lossy(&out.stderr)),
+                (Some(code), said),
+                "`{name}` {place}"
+            );
+        }
     }
 }

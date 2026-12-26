@@ -2767,11 +2767,15 @@ fn envelope_failure_result(
 fn emit(result: DaemonResult) -> i32 {
     let result = result.finish();
     match serde_json::to_string(&result) {
-        Ok(json) => {
-            // The exit is the answer's own, also where nobody can read the line.
-            let _ = writeln!(std::io::stdout().lock(), "{json}");
-            if result.ok { 0 } else { 1 }
-        }
+        Ok(json) => match writeln!(std::io::stdout(), "{json}") {
+            // A reader that has gone leaves the answer's own exit. Any other refusal is no success: the caller may still
+            // read the output and find it empty or cut short.
+            Err(error) if error.kind() != std::io::ErrorKind::BrokenPipe => {
+                errln!("eidnara-host: the result was not printed: {}", error.kind());
+                1
+            }
+            _ => i32::from(!result.ok),
+        },
         Err(_) => {
             errln!("eidnara-host: result serialization failed");
             1
