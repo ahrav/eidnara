@@ -3104,8 +3104,8 @@ pub trait HistorySummarizerProducerFactory: Send + Sync {
 }
 
 struct RealHistorySummarizerProducerFactory {
-    connection_file: PathBuf,
     cancellation: CancellationToken,
+    own: history_summarizer_producer::OwnConnection,
 }
 
 #[async_trait]
@@ -3118,15 +3118,14 @@ impl HistorySummarizerProducerFactory for RealHistorySummarizerProducerFactory {
     ) -> Result<Box<dyn HistorySummarizerProducerDriver + Send>, HistorySummarizerProducerError>
     {
         Ok(Box::new(
-            HistorySummarizerProducer::connect(HistorySummarizerProducerConfig {
-                cancellation: Some(self.cancellation.clone()),
-                credential_fingerprints: credential_fingerprints.clone(),
-                ..HistorySummarizerProducerConfig::new(
-                    self.connection_file.clone(),
-                    project_root,
-                    harness,
-                )
-            })
+            HistorySummarizerProducer::connect_over(
+                HistorySummarizerProducerConfig {
+                    cancellation: Some(self.cancellation.clone()),
+                    credential_fingerprints: credential_fingerprints.clone(),
+                    ..HistorySummarizerProducerConfig::new(project_root, harness)
+                },
+                self.own.clone(),
+            )
             .await?,
         ))
     }
@@ -4045,8 +4044,8 @@ impl Handler {
         let cancel = CancellationToken::new();
         let producer_factory: Arc<dyn HistorySummarizerProducerFactory> = match connection_file {
             Some(path) => Arc::new(RealHistorySummarizerProducerFactory {
-                connection_file: path,
                 cancellation: cancel.clone(),
+                own: history_summarizer_producer::OwnConnection::new(path),
             }),
             None => Arc::new(MissingProducerFactory),
         };

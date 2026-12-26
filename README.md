@@ -122,9 +122,8 @@ sessions, and a long session keeps working inside its context window.
 The native payload targets Linux x64 with glibc 2.28 or newer and kernel 4.18 or newer. Node.js 24.15 or newer is
 required.
 
-The daemon serves sixteen terminals at once, and several sessions in one OpenCode count as one. A summary needs a place
-too, so keep fifteen open at most: with sixteen open no session gets a new summary. A seventeenth runs without Eidnara
-and says so.
+The daemon serves sixteen terminals at once, and several sessions in one OpenCode count as one. A seventeenth runs
+without Eidnara and says so.
 
 In a container the daemon and its store are inside it, under `$XDG_DATA_HOME`, which is `~/.local/share` where it is not
 set. A container that is removed or built anew takes the memory with it, so keep that directory on a volume that the

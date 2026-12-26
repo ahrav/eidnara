@@ -1,4 +1,12 @@
-use std::{error::Error, fmt, future::Future, io, time::Duration};
+use std::{
+    collections::BTreeSet,
+    error::Error,
+    fmt,
+    future::Future,
+    io,
+    sync::{Mutex, MutexGuard, PoisonError},
+    time::Duration,
+};
 
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use subtle::ConstantTimeEq;
@@ -76,7 +84,41 @@ impl fmt::Debug for ClientAuth {
 /// `ClientHello.role` must not decide admission, capacity, or privilege.
 /// `Authenticated` attests only connection-key possession.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Authenticated;
+pub struct Authenticated {
+    client_nonce: [u8; NONCE_LEN],
+}
+
+impl Authenticated {
+    /// Whether the peer is a client of this very process that dials as one ([`OwnHello`]).
+    pub(crate) fn is_own(&self) -> bool {
+        OwnHello::waiting().contains(&self.client_nonce)
+    }
+}
+
+/// The nonce of a client that runs in the process of its host. It is put down in this process for as long as the
+/// client connects, so the host finds it there behind the proof. It separates clients that the key trusts already, so
+/// that none takes the place of another kind by mistake, and is no guard against one of them: whoever holds the key can
+/// end the daemon.
+pub(crate) struct OwnHello([u8; NONCE_LEN]);
+
+impl OwnHello {
+    fn waiting() -> MutexGuard<'static, BTreeSet<[u8; NONCE_LEN]>> {
+        static WAITING: Mutex<BTreeSet<[u8; NONCE_LEN]>> = Mutex::new(BTreeSet::new());
+        WAITING.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub(crate) fn new() -> Result<Self, AuthError> {
+        let nonce = random_nonce()?;
+        Self::waiting().insert(nonce);
+        Ok(Self(nonce))
+    }
+}
+
+impl Drop for OwnHello {
+    fn drop(&mut self) {
+        Self::waiting().remove(&self.0);
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AuthStage {
@@ -261,7 +303,9 @@ where
         return Err(AuthError::InvalidClientAuth);
     }
 
-    Ok(Authenticated)
+    Ok(Authenticated {
+        client_nonce: hello.client_nonce,
+    })
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -277,8 +321,21 @@ pub async fn authenticate_client<S>(
 where
     S: AsyncRead + AsyncWrite + Unpin,
 {
+    authenticate_client_as(stream, conn, deadline, None).await
+}
+
+/// [`authenticate_client`], with the nonce of `own` in the hello where there is one.
+pub(crate) async fn authenticate_client_as<S>(
+    stream: &mut S,
+    conn: &ConnectionInfo,
+    deadline: Duration,
+    own: Option<&OwnHello>,
+) -> Result<ClientAuthenticated, AuthError>
+where
+    S: AsyncRead + AsyncWrite + Unpin,
+{
     let deadline = Deadline::starting_now(deadline)?;
-    let result = authenticate_client_inner(stream, conn, deadline).await;
+    let result = authenticate_client_inner(stream, conn, deadline, own).await;
     if result.is_err() {
         teardown_failed_handshake(stream, deadline).await;
     }
@@ -289,13 +346,17 @@ async fn authenticate_client_inner<S>(
     stream: &mut S,
     conn: &ConnectionInfo,
     deadline: Deadline,
+    own: Option<&OwnHello>,
 ) -> Result<ClientAuthenticated, AuthError>
 where
     S: AsyncRead + AsyncWrite + Unpin,
 {
     validate_key(&conn.key)?;
 
-    let client_nonce = random_nonce()?;
+    let client_nonce = match own {
+        Some(OwnHello(nonce)) => *nonce,
+        None => random_nonce()?,
+    };
     write_message(
         stream,
         AuthStage::ClientHello,

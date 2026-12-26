@@ -78,8 +78,12 @@ pub const UNSTAGED_PAYLOAD_MANIFEST_DIGEST: &str =
 pub struct HostLimits {
     /// The host closes excess unauthenticated sockets without reading client bytes.
     pub max_handshakes: usize,
-    /// `max_connections` cannot exceed [`crate::ring_transport::affordable_connections`], the default.
+    /// Connections of all clients together, beside those of `own_connections`. The two cannot exceed
+    /// [`crate::ring_transport::affordable_connections`], and the default is what that leaves.
     pub max_connections: usize,
+    /// Connections that clients in the process of the host have for themselves ([`crate::Client::connect_own`]). No other
+    /// client gets one, and with one or more of them such a client takes none of `max_connections`.
+    pub own_connections: usize,
     /// `max_routes` limits live routes across all connections and cannot exceed the `u16` channel namespace.
     /// namespace).
     pub max_routes: usize,
@@ -102,9 +106,11 @@ impl Default for HostLimits {
     fn default() -> Self {
         let connections =
             usize::try_from(crate::ring_transport::affordable_connections()).unwrap_or(usize::MAX);
+        let own_connections = 1;
         Self {
             max_handshakes: 32,
-            max_connections: connections,
+            max_connections: connections.saturating_sub(own_connections).max(1),
+            own_connections,
             max_routes: 1024,
             max_pending_requests: 1024,
             max_handler_tasks: 256,
@@ -121,6 +127,11 @@ impl Default for HostLimits {
 }
 
 impl HostLimits {
+    /// The connections that can stand at once, those of the host's own process among them.
+    pub fn all_connections(&self) -> usize {
+        self.max_connections.saturating_add(self.own_connections)
+    }
+
     pub fn validate(&self) -> Result<(), ConfigError> {
         let zeros = [
             ("max_handshakes", self.max_handshakes),
@@ -152,11 +163,11 @@ impl HostLimits {
         // Ring admission refuses more connections than the ceiling on committed ring bytes affords, so the connection gate and ring admission share one bound.
         let affordable =
             usize::try_from(crate::ring_transport::affordable_connections()).unwrap_or(usize::MAX);
-        if self.max_connections > affordable {
+        if self.all_connections() > affordable {
             return Err(ConfigError::LimitTooLarge {
                 name: "max_connections",
                 configured: self.max_connections,
-                maximum: affordable,
+                maximum: affordable.saturating_sub(self.own_connections),
             });
         }
         if self.max_resident_bytes < MIN_RESIDENT_BYTES {
@@ -186,21 +197,21 @@ impl HostLimits {
 /// sparse and private copies are bounded by the resident pools.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ResidentAggregate {
-    /// Mapped bytes plus private ledgers for `max_connections` pools, from the transport's
+    /// Mapped bytes plus private ledgers for the pools of all connections, from the transport's
     /// checked layout charges.
     pub transport_bytes: u64,
     /// `max_resident_bytes`: ingress admission, egress, and scratch slices.
     pub host_bytes: u64,
-    /// Dedicated terminal encoding bytes for `max_connections`, outside `host_bytes`.
+    /// Dedicated terminal encoding bytes for all connections, outside `host_bytes`.
     pub terminal_bytes: u64,
     /// `transport_bytes + host_bytes + terminal_bytes`.
     pub total: u64,
 }
 
 impl HostLimits {
-    /// Terminal encoding bytes reserved for `max_connections` connections.
+    /// Terminal encoding bytes reserved for all connections.
     pub fn terminal_reserved_bytes(&self) -> Result<u64, ConfigError> {
-        u64::try_from(self.max_connections)
+        u64::try_from(self.all_connections())
             .ok()
             .and_then(|connections| connections.checked_mul(TERMINAL_RESERVED_BYTES_PER_CONNECTION))
             .ok_or(ConfigError::AggregateOverflow)
@@ -213,7 +224,7 @@ impl HostLimits {
             .charges()
             .committed_bytes()
             .ok_or(ConfigError::AggregateOverflow)?;
-        let transport_bytes = u64::try_from(self.max_connections)
+        let transport_bytes = u64::try_from(self.all_connections())
             .ok()
             .and_then(|connections| connections.checked_mul(per_connection))
             .ok_or(ConfigError::AggregateOverflow)?;
@@ -272,15 +283,15 @@ pub struct HostTiming {
 
 impl HostTiming {
     /// How long a frame, on its way in or out, waits for bytes of a budget that all connections
-    /// share before its own connection is retired (protocol §7.6). Each of `connections` can hold
+    /// share before its own connection is retired (protocol §7.6). Each of the `others` can hold
     /// those bytes for the stall bound, one behind the other, and is then retired; where the frame
     /// deadline is the shorter of the two, it ends a holder first. What the stall bound does not
     /// end, such as a handler that has not sent yet, has the frame deadline on top.
-    pub fn budget_wait(&self, connections: usize) -> Duration {
-        let connections = u32::try_from(connections).unwrap_or(u32::MAX);
+    pub fn budget_wait(&self, others: usize) -> Duration {
+        let others = u32::try_from(others).unwrap_or(u32::MAX);
         self.stall_bound
             .min(self.frame_deadline)
-            .saturating_mul(connections)
+            .saturating_mul(others)
             .saturating_add(self.frame_deadline)
     }
 }
@@ -645,7 +656,7 @@ mod tests {
         assert_eq!(aggregate.host_bytes, MIN_RESIDENT_BYTES);
         assert_eq!(
             aggregate.terminal_bytes,
-            limits.max_connections as u64 * TERMINAL_RESERVED_BYTES_PER_CONNECTION
+            limits.all_connections() as u64 * TERMINAL_RESERVED_BYTES_PER_CONNECTION
         );
         assert_eq!(
             aggregate.total,
@@ -671,7 +682,7 @@ mod tests {
         let aggregate = exact.checked_aggregate().expect("default aggregate");
         assert_eq!(
             aggregate.terminal_bytes,
-            exact.max_connections as u64 * 64 * TERMINAL_FRAME_BYTES,
+            exact.all_connections() as u64 * 64 * TERMINAL_FRAME_BYTES,
             "63 credits plus one pre-admission rejection slice per connection"
         );
         assert_eq!(
@@ -822,28 +833,22 @@ mod tests {
     }
 
     /// The wire document states what a frame waits for the bytes of a shared budget at most with the
-    /// defaults (Section 7.6): the stall bound once for each connection, and the frame deadline. A
+    /// defaults (Section 7.6): the stall bound once for each other connection, and the frame deadline. A
     /// frame deadline below the stall bound ends a holder first, so it counts in its place.
     #[test]
     fn the_wait_for_a_shared_budget_grows_with_the_connections_as_the_wire_document_states() {
         let mut timing = HostTiming::default();
-        let connections = HostLimits::default().max_connections;
-        let wait = timing.budget_wait(connections);
+        let others = HostLimits::default().all_connections() - 1;
+        let wait = timing.budget_wait(others);
         assert_eq!(wait, Duration::from_secs(62));
         assert!(
             include_str!("../../../docs/host-wire-protocol.md").contains(&format!(
-                "{connections} connections, {} s with the defaults",
+                "{others} others, {} s with the defaults",
                 wait.as_secs()
             ))
         );
-        // Fifteen stalled writers ahead of a frame, one behind the other, end inside the wait.
-        let ahead = u32::try_from(connections - 1).unwrap();
-        assert!(timing.stall_bound * ahead + timing.frame_deadline < wait);
         timing.frame_deadline = Duration::from_millis(100);
-        assert_eq!(
-            timing.budget_wait(connections),
-            Duration::from_millis(1_700)
-        );
+        assert_eq!(timing.budget_wait(others), Duration::from_millis(1_700));
     }
 
     /// A host that waited for a place until its setup deadline would close the socket and say nothing.

@@ -300,6 +300,34 @@ async fn a_place_whose_rings_a_peer_still_holds_is_told_as_full() {
     host.shutdown_gracefully().await;
 }
 
+/// A client in the process of the host has a place where every other one is taken, and takes none from the others. No
+/// other client gets that place, and a second client of the process has none.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_client_of_the_hosts_own_process_has_a_place_beside_all_others() {
+    let _serial = serial_failure_test().await;
+    let host = TestHost::start_with(|config| {
+        config.limits.max_connections = 1;
+        config.limits.own_connections = 1;
+    })
+    .await;
+    let path = host.publication_path();
+    let own = Client::connect_own(&path).await.expect("its own place");
+    let other = Client::connect(&path).await.expect("the other place");
+    for taken in [
+        Client::connect_own(&path).await,
+        Client::connect(&path).await,
+    ] {
+        assert!(taken.expect_err("both are taken").is_daemon_full());
+    }
+    own.close().await.unwrap();
+    let refused = Client::connect(&path).await.expect_err("it is kept");
+    assert!(refused.is_daemon_full(), "{refused}");
+    let again = Client::connect_own(&path).await.expect("it is free again");
+    again.close().await.unwrap();
+    other.close().await.unwrap();
+    host.shutdown_gracefully().await;
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn setup_active_and_idle_sigkill_each_return_exact_capacity() {
     let _serial = serial_failure_test().await;

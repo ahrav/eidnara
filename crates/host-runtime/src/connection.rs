@@ -129,14 +129,20 @@ pub async fn run_connection<H: HostHandler>(
     .await;
     // `role` is unverified reporting metadata.
     // `role` does not affect admission for a valid proof.
-    if auth.is_err() {
+    let Ok(peer) = auth else {
         return;
-    }
+    };
 
     // Authenticated capacity is acquired before the generation is published. A connection that ends gives its permit
     // back behind its close, and the memory of its rings once its peer has let go of them, so the last place can be free
     // a moment later than its client knows. A start check dials and closes right ahead of the connection that stays.
-    let permits = &shared.connection_permits;
+    // The process keeps places for its own clients, so that its runs and the terminals take none from each other.
+    let is_own = shared.limits.own_connections > 0 && peer.is_own();
+    let permits = if is_own {
+        &shared.own_permits
+    } else {
+        &shared.connection_permits
+    };
     let permit = match permits.clone().try_acquire_owned() {
         Ok(permit) => Some(permit),
         Err(_) => tokio::select! {
@@ -163,11 +169,20 @@ pub async fn run_connection<H: HostHandler>(
     let held = crate::ring_transport::HeldEgress {
         egress: shared.egress_budget.clone(),
         bound: shared.timing.stall_bound,
-        budget_wait: shared.timing.budget_wait(shared.limits.max_connections),
+        budget_wait: shared
+            .timing
+            .budget_wait(shared.limits.all_connections() - 1),
     };
     let mut prepared = tokio::task::spawn_blocking(move || {
         let room_by = place_deadline.into_std();
-        ring.prepare_held(ingress, queue_frames, frame_deadline, Some(held), room_by)
+        ring.prepare_held(
+            ingress,
+            queue_frames,
+            frame_deadline,
+            Some(held),
+            room_by,
+            is_own,
+        )
     });
     // A timed-out `prepare` continues because `spawn_blocking` cannot abort it.
     // A dropped `CancellationToken` does not cancel `root`; late completion

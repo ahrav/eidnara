@@ -119,6 +119,8 @@ pub struct HostShared<H> {
     pub reserved_task_permits: Arc<Semaphore>,
     pub handshake_permits: Arc<Semaphore>,
     pub connection_permits: Arc<Semaphore>,
+    /// For clients of this process alone.
+    pub own_permits: Arc<Semaphore>,
     pub tracker: TaskTracker,
     /// Route closes that run beside their connection's read loop (route `Goodbye` closes) and
     /// the deferred closes for work that outlived the close budget; graceful shutdown joins them
@@ -896,11 +898,12 @@ pub async fn run_with_publish_hook<H: HostHandler>(
 
     drop(manifests);
 
-    let ring_limits = crate::ring_transport::process_limits(config.limits.max_connections)
-        .map_err(|err| HostError::InitFailed(err.to_string()))?;
-    let ring = Arc::new(crate::ring_transport::RingTransport::for_ring_profile(
-        ring_limits,
-    ));
+    let ring = crate::ring_transport::RingTransport::for_host(
+        config.limits.max_connections,
+        config.limits.own_connections,
+    )
+    .map_err(|err| HostError::InitFailed(err.to_string()))?;
+    let ring = Arc::new(ring);
     if let Some(hook) = publish_hook {
         ring.set_publish_hook(hook);
     }
@@ -940,6 +943,7 @@ pub async fn run_with_publish_hook<H: HostHandler>(
         reserved_task_permits: Arc::new(Semaphore::new(reservations.tasks)),
         handshake_permits: Arc::new(Semaphore::new(config.limits.max_handshakes)),
         connection_permits: Arc::new(Semaphore::new(config.limits.max_connections)),
+        own_permits: Arc::new(Semaphore::new(config.limits.own_connections)),
         tracker: TaskTracker::new(),
         deferred_closes: TaskTracker::new(),
         deferred_trackers: Mutex::new(Vec::new()),

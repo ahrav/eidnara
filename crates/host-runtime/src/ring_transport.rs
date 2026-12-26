@@ -85,9 +85,10 @@ pub fn per_connection_limits() -> ShmHostLimits {
 }
 
 /// The most transport bytes that can become resident, not the bytes that are: every admitted
-/// connection's whole layout and private ledgers. A touched page is never returned to the kernel, so
+/// connection's whole layout and private ledgers. It has room for seventeen of them: sixteen clients, and the daemon's own
+/// runs together. A touched page is never returned to the kernel, so
 /// what one holds depends on how many blocks of a class were in use at once and on their bodies.
-pub const MAX_RING_COMMITTED_BYTES: u64 = 3 << 30;
+pub const MAX_RING_COMMITTED_BYTES: u64 = (3 << 30) + (64 << 20);
 
 /// Connections whose complete checked transport charge fits under
 /// [`MAX_RING_COMMITTED_BYTES`]; never below one.
@@ -168,6 +169,10 @@ pub fn process_limits(connections: usize) -> Result<ShmHostLimits, ProcessLimits
 pub struct RingTransport {
     profile: Arc<TargetProfile>,
     admission: Arc<AdmissionController>,
+    /// The room of the clients in the host's own process. It is apart, since a connection that has ended holds its room
+    /// for as long as its peer holds the rings, and gives its permit back before that.
+    own_admission: Arc<AdmissionController>,
+    /// Those of both together.
     limits: ShmHostLimits,
     activations: AtomicU64,
     peer_deaths: AtomicU64,
@@ -368,12 +373,25 @@ impl From<RingUnavailable> for PrepareError {
 const ROOM_LOOK: Duration = Duration::from_millis(10);
 
 impl RingTransport {
-    /// Builds the process-wide transport with finite admission limits.
+    /// The process-wide transport of a host with room for `connections` clients and for `own` more in its own process.
+    pub fn for_host(connections: usize, own: usize) -> Result<Self, ProcessLimitsError> {
+        let all = connections
+            .checked_add(own)
+            .ok_or(ProcessLimitsError::ChargeOverflow)?;
+        Ok(Self {
+            own_admission: Arc::new(AdmissionController::new(process_limits(own)?)),
+            limits: process_limits(all)?,
+            ..Self::for_ring_profile(process_limits(connections)?)
+        })
+    }
+
+    /// A transport with finite admission limits, all of them for clients of other processes.
     pub fn for_ring_profile(limits: ShmHostLimits) -> Self {
         let profile = Arc::new(ring_profile());
         let admission = Arc::new(AdmissionController::new(limits));
         Self {
             profile,
+            own_admission: Arc::clone(&admission),
             admission,
             limits,
             activations: AtomicU64::new(0),
@@ -441,12 +459,24 @@ impl RingTransport {
             .or_insert(0) += 1;
     }
 
-    /// Returns redacted aggregate admission accounting.
+    /// Returns redacted aggregate admission accounting, of all clients together.
     pub fn accounting(
         &self,
     ) -> Result<shm_transport::profile::AccountingSnapshot, shm_transport::profile::AdmissionError>
     {
-        self.admission.snapshot()
+        let clients = self.admission.snapshot()?;
+        if Arc::ptr_eq(&self.admission, &self.own_admission) {
+            return Ok(clients);
+        }
+        let own = self.own_admission.snapshot()?;
+        let sum = |one: ResourceCharges, other: ResourceCharges| {
+            one.checked_add(other)
+                .ok_or(shm_transport::profile::AdmissionError::ChargeOverflow)
+        };
+        Ok(shm_transport::profile::AccountingSnapshot {
+            active: sum(clients.active, own.active)?,
+            quarantined: sum(clients.quarantined, own.quarantined)?,
+        })
     }
 
     /// Bounded, aggregate-only state for authenticated doctor output.
@@ -577,6 +607,7 @@ impl RingTransport {
             frame_deadline,
             None,
             StdInstant::now(),
+            false,
         )
         .map_err(|_| RingUnavailable)
     }
@@ -584,7 +615,8 @@ impl RingTransport {
     /// Prepares one connection's rings and starts its endpoint. With `held` the writer runs under
     /// the rule that retires a holder of the shared egress budget; `None` leaves the frame
     /// deadline as the only bound on a writer whose peer does not read. Where the limits leave no room it waits for
-    /// that of a connection which ends, on the calling thread and until `room_by`.
+    /// that of a connection which ends, on the calling thread and until `room_by`. A client in the host's own process,
+    /// `is_own`, takes the room that is kept for those, and every other client takes none of it.
     pub(crate) fn prepare_held(
         &self,
         ingress: ByteBudget,
@@ -592,11 +624,17 @@ impl RingTransport {
         frame_deadline: Duration,
         held: Option<HeldEgress>,
         room_by: StdInstant,
+        is_own: bool,
     ) -> Result<PreparedRing, PrepareError> {
+        let limits = if is_own {
+            &self.own_admission
+        } else {
+            &self.admission
+        };
         let admission = loop {
             // A quarantined peer that has let go since the last pass gives its capacity back here.
             self.backings.prune(|_| {});
-            let error = match self.admission.admit(&self.profile, None) {
+            let error = match limits.admit(&self.profile, None) {
                 Ok(admission) => break admission,
                 Err(error) => error,
             };
@@ -2123,9 +2161,10 @@ mod tests {
         let one = per_connection_limits();
         assert_eq!(one.mapping_bytes, 2 * 95_825_920);
         assert_eq!(one.ledger_bytes, 2 * 187 * 44);
-        assert_eq!(MAX_RING_COMMITTED_BYTES, 3 << 30);
-        assert_eq!(affordable_connections(), 16);
-        assert_eq!(crate::config::HostLimits::default().max_connections, 16);
+        assert_eq!(MAX_RING_COMMITTED_BYTES, 3_288_334_336);
+        assert_eq!(affordable_connections(), 17);
+        let limits = crate::config::HostLimits::default();
+        assert_eq!((limits.max_connections, limits.own_connections), (16, 1));
     }
 
     #[test]
@@ -2372,6 +2411,7 @@ mod tests {
                 frame_deadline,
                 Some(held),
                 StdInstant::now(),
+                false,
             )
             .expect("ring prepares");
         let peer = RingClientEndpoint::attach_with_descriptors(
@@ -2951,6 +2991,7 @@ mod tests {
                 frame_deadline,
                 Some(held),
                 StdInstant::now(),
+                false,
             )
             .expect("ring prepares");
         let peer = RingClientEndpoint::attach_with_descriptors(&descriptor, descriptors)
@@ -4574,7 +4615,7 @@ mod tests {
             let budget = ByteBudget::new(1 << 20);
             let room_by = StdInstant::now() + wait;
             tokio::task::spawn_blocking(move || {
-                transport.prepare_held(budget, 8, Duration::from_secs(1), None, room_by)
+                transport.prepare_held(budget, 8, Duration::from_secs(1), None, room_by, false)
             })
         };
         let begun = StdInstant::now();
@@ -4590,6 +4631,25 @@ mod tests {
         drop(first);
         assert!(waiting.await.unwrap().is_ok(), "the room came back");
         assert_eq!(transport.exhaustions.load(Ordering::Relaxed), 1);
+    }
+
+    /// Rejects one room for both: other clients would take that of the host's own process, behind connections that have
+    /// ended and whose peers still hold their rings.
+    #[tokio::test]
+    async fn no_other_client_takes_the_room_of_the_hosts_own_process() {
+        let transport = RingTransport::for_host(1, 1).expect("two fit");
+        let prepare = |is_own: bool| {
+            let budget = ByteBudget::new(1 << 20);
+            let wait = Duration::from_secs(1);
+            transport.prepare_held(budget, 8, wait, None, StdInstant::now(), is_own)
+        };
+        let _client = prepare(false).expect("the room of a client");
+        assert!(matches!(prepare(false), Err(PrepareError::NoRoom)));
+        let _own = prepare(true).expect("its own room");
+        assert!(matches!(prepare(true), Err(PrepareError::NoRoom)));
+        let status = transport.diagnostics();
+        assert_eq!(status["accounting"]["active"]["client_instances"], 2);
+        assert_eq!(status["bounds"]["client_instances"], 2);
     }
 
     /// Rejects a pass that drops its record of a connection whose peer let go before the charge
