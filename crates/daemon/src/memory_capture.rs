@@ -5760,7 +5760,9 @@ pub(crate) fn end_reviewed_work(
 /// the blanks around its colon and the next blanks around a colon that hold a tab. So the blanks that hold a tab are
 /// taken in turn as blanks and as the end of a line, from the first of them in one reading and from the second in
 /// another: one of the two reads a field's own as blanks and the next as the end of its value. A value in quotation
-/// marks can hold a colon with such blanks, which end nothing: a third reading takes all of them as blanks. The value
+/// marks can hold a colon with such blanks, which end nothing: a third reading takes all of them as blanks, and a
+/// fourth takes the one tab next to a colon as a blank and each other tab as a line's end, so that it finds what the
+/// first form of this mask found. The blanks are the scanner's but for U+FEFF. The value
 /// is found, and the word behind the tab stays. A blank and a line's end take one byte each, as the tab does, so what
 /// a reading finds stands at the same place in the text.
 /// Every scan reads the typed text, since a mark that one sets can hide a value from the other. Equal readings are
@@ -5775,7 +5777,8 @@ fn masked_member(text: &str) -> String {
         let turn = |at: &regex::Captures<'_>| at[0].replace('\t', turns.next().unwrap_or(" "));
         COLON.replace_all(text, turn).replace('\t', "\n")
     };
-    let reads = BTreeSet::from([[" ", "\n"], [" ", " "], ["\n", " "]].map(read));
+    let mut reads = BTreeSet::from([[" ", "\n"], [" ", " "], ["\n", " "]].map(read));
+    reads.insert(text.replace(":\t", ": ").replace('\t', "\n"));
     let scan = find_windowed_durable_text;
     let found = (reads.iter().filter(|read| *read != text))
         .fold(scan(text), |all, read| Ok(all?.join(scan(read)?)));
@@ -20394,6 +20397,13 @@ mod tests {
         let typed = format!("The staging api_key:\t\"{value}:\t{value}\"\tprod");
         for (stored, names) in records.of_both_writers(&typed) {
             let masked = "The staging api_key:\t<REDACTED:api_key>\tprod";
+            assert_eq!(records.whole(&stored, names)["quote"], masked);
+        }
+        // The same value, and the blanks around a further colon end it: neither turn of the readings fits, and the
+        // reading of the one tab next to a colon does.
+        let typed = format!("The staging api_key:\t\"{value}:\t{value}\"\t: prod");
+        for (stored, names) in records.of_both_writers(&typed) {
+            let masked = "The staging api_key:\t<REDACTED:api_key>\t: prod";
             assert_eq!(records.whole(&stored, names)["quote"], masked);
         }
     }
