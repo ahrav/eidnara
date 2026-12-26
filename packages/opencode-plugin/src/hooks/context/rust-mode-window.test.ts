@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { BoundedSessionMap } from "../../shared/bounded-session-map";
+import { HostCallError } from "../../shared/host-client";
 import * as logger from "../../shared/logger";
 import { Database } from "../../shared/sqlite";
 import { closeQuietly } from "../../shared/sqlite-helpers";
@@ -614,7 +615,7 @@ describe("boundary discovery", () => {
         expect(timeouts[1]).toBeLessThanOrEqual(1_000);
     });
 
-    it("gives a walk behind a lost answer three seconds until an answer comes", async () => {
+    it("gives a walk behind a request that did not fit three seconds until an answer comes", async () => {
         const sessionId = `discovery-lost-${Date.now()}`;
         const { client, bodies, timeouts } = fakeDaemon({
             pages: (_before, index) => {
@@ -622,15 +623,16 @@ describe("boundary discovery", () => {
                 return { anchors: [] };
             },
             transform: (body, index) => {
-                if (index === 1) throw new Error("the answer is lost");
-                return { ...keepAll(body, null), ...(index === 2 ? { boundary: "none" } : {}) };
+                if (index === 1)
+                    throw new HostCallError("terminal", "too long", "transform_failed");
+                return keepAll(body, index === 2 ? { mid: "m-3", sequence: 1 } : null);
             },
         });
         const transform = createRustModeTransform(makeDeps(), { moduleClient: client });
-        for (let pass = 0; pass < 5; pass += 1)
-            await transform.run(sessionId, { messages: hostArray(sessionId, 3) });
-        // The first pass is answered and the answer of the second is lost. The walk of the third fails, so nothing goes
-        // out. The fourth is answered, though its boundary does not read, so the walk of the fifth has a second again.
+        for (const count of [3, 3, 3, 3, 2])
+            await transform.run(sessionId, { messages: hostArray(sessionId, count) });
+        // The first pass is answered and the second is refused. The walk of the third fails, so nothing goes out. The
+        // fourth is answered. The fifth lacks the message of that boundary, and its walk has a second again.
         expect(bodies).toHaveLength(4);
         expect(timeouts).toHaveLength(4);
         for (const timeout of timeouts.slice(0, 3)) expect(timeout).toBeGreaterThan(2_000);

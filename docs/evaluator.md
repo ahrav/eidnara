@@ -1385,7 +1385,7 @@ run artifacts. The budget bounds when a pass may start: a pass in flight at the
 deadline runs to the client's own ceilings (one unpaged send under
 `TRANSFORM_SEND_TIMEOUT_MS` after a discovery under `DISCOVERY_BUDGET_MS`, or under
 `FIRST_DISCOVERY_BUDGET_MS` in the first pass of a session and behind a request
-without a boundary whose answer was lost, with one rediscovery at most) and its row
+without a boundary that did not fit, with one rediscovery at most) and its row
 counts, and the driver stops before the next pass. A tier whose every sample completed is complete; an arm whose driver
 exited before writing a manifest is skipped with a warning and its tiers stay
 listed as incomplete. Such a dispatch runs in a concurrency group of its own, so the
