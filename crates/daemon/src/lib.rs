@@ -678,6 +678,20 @@ fn store_open_error_is_live_lease(error: &MemoryStoreError) -> bool {
     )
 }
 
+/// What the log says of a memory store that did not open. Where the file is another baseline's, which no later start
+/// opens, it also says what the operator can do.
+fn store_open_failure(error: &MemoryStoreError) -> String {
+    let remedy = match error {
+        MemoryStoreError::Store(StoreError::OtherBaseline { .. }) => {
+            "; this build opens no store of another baseline and changed no byte of this one: with the daemon \
+             stopped, run the build that wrote the store, or move its files aside to start an empty store \
+             (docs/memory-reviewer-operations.md, section 5)"
+        }
+        _ => "",
+    };
+    format!("store open failed: {error}{remedy}")
+}
+
 /// The channel-0 SDK health callback reads data-plane health without a handler lock or store access.
 struct DispatchHealth {
     last_dispatch_started_at_ms: AtomicU64,
@@ -4453,7 +4467,7 @@ impl HandlerCore {
             }
             Err(error) if store_open_error_is_live_lease(&error) => error,
             Err(error) => {
-                host_runtime::stderr_line(format!("daemon: store open failed: {error}"));
+                host_runtime::stderr_line(format!("daemon: {}", store_open_failure(&error)));
                 coordinator.phase.store(STORE_OPEN_IDLE, Ordering::Release);
                 return false;
             }
@@ -4538,8 +4552,9 @@ impl HandlerCore {
                 }
                 Err(error) => {
                     host_runtime::stderr_line(format!(
-                        "daemon: storage lease wait ended after {:.2}s; store open failed: {error}",
-                        started.elapsed().as_secs_f64()
+                        "daemon: storage lease wait ended after {:.2}s; {}",
+                        started.elapsed().as_secs_f64(),
+                        store_open_failure(&error)
                     ));
                     coordinator.phase.store(STORE_OPEN_IDLE, Ordering::Release);
                     return false;
@@ -22043,6 +22058,98 @@ mod tests {
         assert_eq!(
             StoreOpenPolicy::default().wait_window,
             Duration::from_secs(60)
+        );
+    }
+
+    /// Standard error in a file, put back at the drop with what the file took, a panic's words among them.
+    struct StandardErrorIn<'a> {
+        log: &'a Path,
+        before: std::os::fd::OwnedFd,
+    }
+
+    impl<'a> StandardErrorIn<'a> {
+        fn file(log: &'a Path) -> Self {
+            let before = rustix::io::dup(rustix::stdio::stderr()).unwrap();
+            rustix::stdio::dup2_stderr(std::fs::File::create(log).unwrap()).unwrap();
+            Self { log, before }
+        }
+    }
+
+    impl Drop for StandardErrorIn<'_> {
+        fn drop(&mut self) {
+            let _ = rustix::stdio::dup2_stderr(&self.before);
+            let taken = std::fs::read(self.log).unwrap_or_default();
+            let _ = std::io::Write::write_all(&mut std::io::stderr(), &taken);
+        }
+    }
+
+    /// Both lines of a store that another baseline laid down, the first attempt's and the one behind the wait for the
+    /// earlier build's daemon, say what the operator can do. A store refused for another reason, though its words begin
+    /// alike, gets its own words alone, which fails a clause keyed on the words.
+    #[tokio::test]
+    async fn the_lines_of_a_store_of_another_baseline_alone_carry_the_remedy() {
+        let dir = tempfile::tempdir().unwrap();
+        let descriptor = dev_descriptor_at(dir.path().to_str().unwrap());
+        let StorageBackend::Sqlite { path } = &descriptor.backend else {
+            panic!("the test's descriptor is SQLite's");
+        };
+        // The store of a build whose baseline has one table more, held by that build's daemon.
+        let predecessor = MemoryStore::open(&descriptor).unwrap();
+        rusqlite::Connection::open(path)
+            .and_then(|store| store.execute_batch("CREATE TABLE gone (k TEXT);"))
+            .unwrap();
+        let handlers = [Handler::new(), Handler::new(), Handler::new()];
+        let open = |handler: &Handler| handler.begin_store_open(descriptor.clone()).unwrap();
+        open(&handlers[0]);
+        wait_for_store_open_phase(&handlers[0], STORE_OPEN_WAITING).await;
+
+        // The daemon's log is its standard error, which goes to a file for the rest of the opens. Another test of this
+        // process may write to it too, and names no store of this path.
+        let log = dir.path().join("log");
+        let standard_error = StandardErrorIn::file(&log);
+        let failures = async |count: usize| -> Vec<String> {
+            loop {
+                let text = std::fs::read_to_string(&log).unwrap();
+                let failed = |l: &&str| l.contains("store open failed: ") && l.contains(path);
+                let found: Vec<_> = text.lines().filter(failed).map(str::to_owned).collect();
+                if found.len() == count && text.ends_with('\n') {
+                    return found;
+                }
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+        };
+        let lines = tokio::time::timeout(Duration::from_secs(30), async {
+            drop(predecessor);
+            failures(1).await;
+            open(&handlers[1]);
+            failures(2).await;
+            std::fs::create_dir(format!("{path}-journal")).unwrap();
+            open(&handlers[2]);
+            failures(3).await
+        })
+        .await;
+        drop(standard_error);
+
+        let lines = lines.expect("a line for each open");
+        let refused = format!(
+            "store open failed: store: database does not match the baseline: {path}: in the store alone: 1 (gone); \
+             this build opens no store of another baseline and changed no byte of this one: with the daemon \
+             stopped, run the build that wrote the store, or move its files aside to start an empty store \
+             (docs/memory-reviewer-operations.md, section 5)"
+        );
+        let (wait, behind_it) = lines[0].split_once("s; ").expect("the wait's length");
+        assert!(
+            wait.starts_with("daemon: storage lease wait ended after "),
+            "{wait}"
+        );
+        assert_eq!(behind_it, refused);
+        assert_eq!(lines[1], format!("daemon: {refused}"));
+        assert_eq!(
+            lines[2],
+            format!(
+                "daemon: store open failed: store: database does not match the baseline: {path}-journal is not a \
+                 regular file"
+            )
         );
     }
 

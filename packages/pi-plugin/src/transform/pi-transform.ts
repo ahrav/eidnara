@@ -78,7 +78,8 @@ function entryIdFor(entry: SessionEntry | undefined, message: Json): string | nu
  * serializations match, which {@link sameJsonText} decides from the two values.
  * The allowance bounds the comparison's work. The row of a matched user message carries
  * `userTyped: false` where `userOffer`, given the entry's id and stored text, offers anything
- * other than that text.
+ * other than that text, and beside it the offer as `typedLine` where it is a well-formed string
+ * that is not blank and the text begins with it.
  */
 export function entryRow(
     id: string,
@@ -97,7 +98,17 @@ export function entryRow(
         if (!matches) return { id, message };
         if (stored?.role === "user" && userOffer) {
             const text = piMessageText(stored);
-            if (userOffer(entry.id, text) !== text) return { ...row, userTyped: false, message };
+            const offer = userOffer(entry.id, text);
+            if (offer !== text) {
+                // An offer that ends inside a surrogate pair has no UTF-8 form, and the host refuses a body that holds one.
+                const line =
+                    offer?.trim() &&
+                    text.startsWith(offer) &&
+                    (offer as string & { isWellFormed(): boolean }).isWellFormed()
+                        ? { typedLine: offer }
+                        : {};
+                return { ...row, userTyped: false, ...line, message };
+            }
         }
     }
     return { ...row, message };

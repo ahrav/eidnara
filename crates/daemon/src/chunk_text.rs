@@ -265,50 +265,64 @@ fn has_opencode_marker_kind(block: &crate::wire::WireBlock) -> bool {
         .is_some_and(|kind| !kind.is_null())
 }
 
-fn is_user_written<T: AsRef<str>>((text, cleaned_text): &(T, bool)) -> bool {
-    let text = text.as_ref();
-    *cleaned_text && !is_system_directive(text) && !system_reminder_tag_regex().is_match(text)
+fn is_user_written(text: &str) -> bool {
+    !is_system_directive(text) && !system_reminder_tag_regex().is_match(text)
 }
 
-/// The native text of a block past which it has no range. The layout asks for scratch by the line
+/// The typed text of a block past which it has no range. The layout asks for scratch by the line
 /// and the paragraph, about 50 MiB for a block at the bound, and a fold parses at most four blocks
 /// at once.
 const MAX_USER_PROSE_BYTES: usize = 1024 * 1024;
 
 /// The byte ranges the user's words take in the text the chunk builder presents for a message:
 /// the parts joined by `" / "`, with alias marker characters escaped. A part is its text and, for
-/// a block of typed text, the native text its ranges are read from ([`presented_prose`]). A
-/// message with another role than `user`, or with a reserved id, has no such range.
+/// a block of typed text, the native text its ranges are read from ([`presented_prose`]) and the
+/// count of bytes at its start that were typed: the whole text, or the typed line where an adapter
+/// marks the block, which is judged as if nothing stood behind it. A message with another role
+/// than `user`, or with a reserved id, has no such range.
 pub(crate) fn user_text_ranges(
     role: &str,
     mid: &str,
-    parts: &[(String, Option<&str>)],
+    parts: &[(String, Option<(&str, usize)>)],
 ) -> Vec<std::ops::Range<usize>> {
     if role != "user" || crate::codec::pi::is_reserved_id(mid) {
         return Vec::new();
     }
     let mut ranges = Vec::new();
     let mut start = 0;
-    for (text, native) in parts {
+    for (text, source) in parts {
         let escaped = crate::history_summarizer_chunk::escape_markers(text);
         let end = start + escaped.map_or(text.len(), |escaped| escaped.len());
-        if is_user_written(&(text, native.is_some()))
-            && let Some(native) = native.filter(|native| native.len() <= MAX_USER_PROSE_BYTES)
+        // Typed whole, the part's text is this block already cleaned and normalized.
+        if let Some((native, typed_bytes)) = *source
+            && typed_bytes <= MAX_USER_PROSE_BYTES
+            && (if typed_bytes == native.len() {
+                is_user_written(text)
+            } else {
+                is_user_written(&normalize_text(&clean_user_text_cow(
+                    &native[..typed_bytes],
+                )))
+            })
         {
-            ranges.extend(presented_prose(native, start..end));
+            ranges.extend(presented_prose(native, typed_bytes, start..end));
         }
         start = end + " / ".len();
     }
     ranges
 }
 
-/// Where the user's prose in `native` ([`crate::memory_capture::Prose::user_prose`]) stands in
-/// `part`, the presented bytes that [`clean_user_text`], [`normalize_text`] and the marker escape
-/// leave of it. One pass drops what they drop, a marker as it stands once the reminders are out.
+/// Where the user's prose in the first `typed_bytes` of `native`
+/// ([`crate::memory_capture::Prose::user_prose`]) stands in `part`, the presented bytes that
+/// [`clean_user_text`], [`normalize_text`] and the marker escape leave of `native`. One pass drops
+/// what they drop, a marker as it stands once the reminders are out.
 /// Were its count of the bytes another than theirs, the text would have no range.
-fn presented_prose(native: &str, part: std::ops::Range<usize>) -> Vec<std::ops::Range<usize>> {
+fn presented_prose(
+    native: &str,
+    typed_bytes: usize,
+    part: std::ops::Range<usize>,
+) -> Vec<std::ops::Range<usize>> {
     use crate::history_summarizer_chunk::{ALIAS_CLOSE, ALIAS_ESCAPE, ALIAS_OPEN};
-    let prose = crate::memory_capture::Prose::of(native);
+    let prose = crate::memory_capture::Prose::of(&native[..typed_bytes]);
     let mut prose = prose.user_prose().peekable();
     let mut reminders = system_reminder_regex().find_iter(native).peekable();
     let text = system_reminder_regex().replace_all(native, "");
@@ -399,7 +413,8 @@ mod tests {
         let text = normalize_text(&clean_user_text(native));
         let presented = escape_markers(&text).unwrap_or_else(|| text.clone());
         let presented = format!("file / {presented}");
-        user_text_ranges("user", "m", &[("file".into(), None), (text, Some(native))])
+        let part = (text, Some((native, native.len())));
+        user_text_ranges("user", "m", &[("file".into(), None), part])
             .into_iter()
             .map(|range| presented[range].to_owned())
             .collect()
@@ -466,18 +481,50 @@ mod tests {
             assert_eq!(user_words(native), expected, "{native:?}");
         }
         // Of three equal words the ranges name the two the user wrote as prose.
+        let native = "lift\n<n>\nlift\n</n>\nlift";
         let part = (
             "lift <n> lift </n> lift".to_owned(),
-            Some("lift\n<n>\nlift\n</n>\nlift"),
+            Some((native, native.len())),
         );
         assert_eq!(user_text_ranges("user", "m", &[part]), [0..4, 19..23]);
         // A presented text of another length than the pass counts has no range.
-        let part = ("lift it".to_owned(), Some("lift"));
+        let part = ("lift it".to_owned(), Some(("lift", 4)));
         assert!(user_text_ranges("user", "m", &[part]).is_empty());
     }
 
+    /// Behind a typed line the count of the presented bytes goes on over all the cleaning drops and
+    /// escapes, and no word there is in a range.
+    #[test]
+    fn a_typed_line_keeps_its_range_ahead_of_text_the_cleaning_changes() {
+        for (typed, behind, expected) in [
+            (
+                "Lift it.",
+                "\n\n<system-reminder>x</system-reminder> lift",
+                0..8,
+            ),
+            ("Lift it.", "<!-- OMO_INTERNAL_INITIATOR --> lift", 0..8),
+            // A reminder the line itself closes is cleaned from it ahead of the judgment.
+            (
+                "Lift it.\n<system-reminder>\nx\n</system-reminder>",
+                "\n\nlift",
+                0..8,
+            ),
+            ("Lift \u{ab}it\u{bb}", "\n\n\u{ab}lift\u{bb}", 0..9),
+        ] {
+            let native = format!("{typed}{behind}");
+            let text = normalize_text(&clean_user_text(&native));
+            let part = (text, Some((&*native, typed.len())));
+            assert_eq!(
+                user_text_ranges("user", "m", &[part]),
+                vec![expected],
+                "{native:?}"
+            );
+        }
+    }
+
     /// The layout's scratch grows with the lines of a block, so a block over the bound is not
-    /// parsed, and a lift typed in it retires nothing.
+    /// parsed, and a lift typed in it retires nothing. The bound counts what was typed, so a typed
+    /// line keeps its range ahead of a longer text.
     #[test]
     fn a_block_over_the_native_text_bound_has_no_range() {
         let lift = |bytes: usize| format!("Lift it.{}", "\n".repeat(bytes - "Lift it.".len()));
@@ -486,6 +533,13 @@ mod tests {
         assert_eq!(user_words(&lift(1024 * 1024)), ["Lift it."]);
         assert!(user_words(&lift(1024 * 1024 + 1)).is_empty());
         assert_eq!(parses() - before, 1);
+        let over = lift(1024 * 1024 + 1);
+        let part = ("Lift it.".to_owned(), Some((&*over, "Lift it.".len())));
+        assert_eq!(user_text_ranges("user", "m", &[part]), vec![0..8]);
+        let (long, parsed) = (lift(1024 * 1024 + 2), parses());
+        let part = ("Lift it.".to_owned(), Some((&*long, 1024 * 1024 + 1)));
+        assert!(user_text_ranges("user", "m", &[part]).is_empty());
+        assert_eq!(parses(), parsed);
     }
 
     proptest! {
@@ -537,7 +591,7 @@ mod tests {
 
     #[test]
     fn text_that_keeps_a_reminder_tag_through_cleaning_is_not_user_written() {
-        let written = |text: &str| is_user_written(&(clean_user_text(text), true));
+        let written = |text: &str| is_user_written(&clean_user_text(text));
         for text in [
             "<system-reminder><system-reminder>x</system-reminder>y</system-reminder>",
             "a<SYSTEM-REMINDER>unterminated b",
@@ -552,10 +606,6 @@ mod tests {
             "<system-reminders>",
         ] {
             assert!(written(text), "{text:?}");
-            assert!(
-                !is_user_written(&(clean_user_text(text), false)),
-                "{text:?}"
-            );
         }
     }
 }

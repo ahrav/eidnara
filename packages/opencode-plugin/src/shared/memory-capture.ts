@@ -26,6 +26,10 @@ const BATCH_BYTES = 64 * 1024;
 const BATCH_MESSAGES = 32;
 const ACK_CACHE_ENTRIES = 8192;
 
+/** Whether each character of `text` is one that the daemon's `trim` or JavaScript's takes. U+0085
+ * is the daemon's alone, which refuses a text that its own `trim` empties; U+FEFF is JavaScript's. */
+const blank = (text: string) => !/[^\s\u0085]/.test(text);
+
 /** The start of a character at `at`, else the nearest one before it, or behind it for `step` 1. */
 function characterStart(bytes: Buffer, at: number, step: -1 | 1): number {
     let start = at;
@@ -36,19 +40,20 @@ function characterStart(bytes: Buffer, at: number, step: -1 | 1): number {
 /** Splits at UTF-8 boundaries without dropping oversized messages. A fragment's
  * identity includes the native message id and byte offset, never model output. The text around a
  * fragment goes with it, so the daemon sees a credential that the cut runs through, and stores no
- * piece of it. */
+ * piece of it. Each text is well-formed UTF-8: the daemon refuses a whole call for half of a
+ * surrogate pair in one message. */
 export function* captureFragments(message: CaptureMessage): Generator<OfferedMessage> {
-    if (!message.text.trim()) return;
+    if (blank(message.text)) return;
     const bytes = Buffer.from(message.text, "utf8");
     if (bytes.length <= CHUNK_BYTES && Buffer.byteLength(message.id) <= 256) {
-        yield message;
+        yield { ...message, text: bytes.toString("utf8") };
         return;
     }
     const source = createHash("sha256").update(message.id).digest("hex");
     for (let start = 0; start < bytes.length; ) {
         const end = characterStart(bytes, Math.min(start + CHUNK_BYTES, bytes.length), -1);
         const text = bytes.subarray(start, end).toString("utf8");
-        if (text.trim()) {
+        if (!blank(text)) {
             const from = characterStart(bytes, Math.max(start - CONTEXT_BYTES, 0), 1);
             const to = characterStart(bytes, Math.min(end + CONTEXT_BYTES, bytes.length), -1);
             const lead = bytes.subarray(from, start).toString("utf8");
@@ -119,8 +124,9 @@ function piTypedRecords(entries: Iterable<unknown>): Map<string, (string | null)
  * What a Pi user entry offers as what the user typed, the one rule of the checkpoint and of the
  * transform's row: the text `paired` with the entry in this process, else the text of the latest
  * of the records that name it, `recorded` in branch order, that is not `stored`, else `stored`.
- * A record can take an entry out of the user's words and none puts it back: a record that holds
- * the stored text hides no other. For `paired` and a record a string offers and `null` offers
+ * A record can take an entry out of the user's words and none puts the whole entry back: a record
+ * that holds the stored text hides no other. A later record that holds a start of the stored text
+ * offers that start. For `paired` and a record a string offers and `null` offers
  * nothing; `paired` is `undefined` where there is no pairing. The result `null` offers nothing.
  */
 export function piUserOffer(

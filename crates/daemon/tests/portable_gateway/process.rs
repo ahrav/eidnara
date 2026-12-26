@@ -1,8 +1,8 @@
 //! The `gateway` subcommand of `eidnara-host` as a process over the fixture daemon, which the process reaches
 //! through the data root variable alone: the answer lines and their request ids, the refusals that reach no daemon,
-//! the roles, the two exits, two processes' handles, what standard error holds, the seeding mode, the usage text
-//! and the crates that depend on the internal client. The refusals of the whole binary's arguments stand beside the
-//! usage text and need no daemon.
+//! the roles, the two exits, two processes' handles, what standard error holds, the seeding mode, on Linux the gateway's
+//! second run on small pages and the starts that have none, the usage text and the crates that depend on the internal
+//! client. The second run's tests and the refusals of the whole binary's arguments need no daemon.
 
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
@@ -710,6 +710,307 @@ async fn read_through(daemon: &Daemon, bind: &Value, key: &str, revision: u64) -
     let (status, left, _) = process.finish();
     assert_eq!((status, left), (0, Vec::<String>::new()));
     answer
+}
+
+/// The kilobytes of transparent huge pages in the anonymous memory of the process `pid`, as the kernel reports them.
+#[cfg(target_os = "linux")]
+fn anon_huge_pages(pid: u32) -> u64 {
+    let rollup =
+        std::fs::read_to_string(format!("/proc/{pid}/smaps_rollup")).expect("the process's memory");
+    let row = rollup
+        .lines()
+        .find(|line| line.starts_with("AnonHugePages:"))
+        .expect("the row of huge pages");
+    let kilobytes = row.split_whitespace().nth(1).expect("a figure");
+    kilobytes.parse().expect("kilobytes")
+}
+
+/// The allocator's option for transparent huge pages, by its name in the environment.
+#[cfg(target_os = "linux")]
+const ALLOW_HUGE_PAGES: &str = "MIMALLOC_ALLOW_THP";
+
+/// The value of that option in the environment that the process `pid` was last executed with. The entries are compared
+/// as bytes, since the path of a data root need not be UTF-8.
+#[cfg(target_os = "linux")]
+fn huge_page_option(pid: u32) -> Option<Vec<u8>> {
+    let environment = std::fs::read(format!("/proc/{pid}/environ")).expect("the environment");
+    let entry = format!("{ALLOW_HUGE_PAGES}=");
+    environment.split(|byte| *byte == 0).find_map(|row| {
+        let value = row.strip_prefix(entry.as_bytes())?;
+        Some(value.to_vec())
+    })
+}
+
+/// A started gateway holds no transparent huge page behind its first answered line, and its second run, which the
+/// environment shows, has what its host gave it: each argument, the first among them, each variable beside the option,
+/// and the working directory. A first argument, a name and a value of the host's are no text. A gateway whose
+/// environment tells the allocator to take huge pages keeps that setting and is the control. Where the control holds
+/// none, the run did not exercise the property: the test says so, and it fails where `CI` is set, so that no hosted
+/// run passes on an idle control.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_started_gateway_holds_no_huge_page() {
+    use std::ffi::OsStr;
+    use std::os::unix::ffi::OsStrExt as _;
+    use std::os::unix::process::CommandExt as _;
+
+    let root = tempfile::tempdir().expect("a data root");
+    let unreachable = json!({"request_id": "b-1", "refusal": "daemon_unreachable"});
+    let mut advised = gateway_command(root.path(), &[]);
+    advised.env(ALLOW_HUGE_PAGES, "1");
+    let mut advised = Process::spawn(advised);
+    assert_eq!(advised.exchange(&bind("b-1", "ws-pages")), unreachable);
+    assert_eq!(
+        huge_page_option(advised.pid()).as_deref(),
+        Some(&b"1"[..]),
+        "the gateway overrode its host's setting"
+    );
+    let control = anon_huge_pages(advised.pid());
+    let directory = tempfile::tempdir().expect("a working directory");
+    let mut command = gateway_command(root.path(), &["--scan-bound", "7"]);
+    let first = OsStr::from_bytes(b"the host's \xffgateway");
+    command.arg0(first).current_dir(directory.path());
+    let no_text = OsStr::from_bytes(b"\xffno text");
+    command.env(OsStr::from_bytes(b"a_Hosts\xffOwn"), no_text);
+    let mut process = Process::spawn(command);
+    assert_eq!(process.exchange(&bind("b-1", "ws-pages")), unreachable);
+    assert_eq!(
+        anon_huge_pages(process.pid()),
+        0,
+        "a started gateway holds huge pages"
+    );
+    assert_eq!(
+        huge_page_option(process.pid()).as_deref(),
+        Some(&b"0"[..]),
+        "the gateway did not run again"
+    );
+    // The arguments and the variables are compared with each byte that is no printable ASCII escaped.
+    let line = std::fs::read(format!("/proc/{}/cmdline", process.pid())).expect("the arguments");
+    let given = b"the host's \xffgateway\0gateway\0--scan-bound\x007\0";
+    assert_eq!(
+        line.escape_ascii().to_string(),
+        given.escape_ascii().to_string(),
+        "the second run has other arguments"
+    );
+    // The variables stand in the order of their escaped text: the second run may hold them in another order than the
+    // host gave them.
+    let environment = std::fs::read(format!("/proc/{}/environ", process.pid()));
+    let environment = environment.expect("the environment");
+    let entries = environment.split(|byte| *byte == 0);
+    let mut entries: Vec<String> = entries
+        .filter(|entry| !entry.is_empty())
+        .map(|entry| entry.escape_ascii().to_string())
+        .collect();
+    entries.sort_unstable();
+    let data_root = root.path().as_os_str().as_bytes().escape_ascii();
+    assert_eq!(
+        entries,
+        [
+            format!("{ALLOW_HUGE_PAGES}=0"),
+            format!("XDG_DATA_HOME={data_root}"),
+            r"a_Hosts\xffOwn=\xffno text".to_owned()
+        ],
+        "the second run has other variables than its host's and the option"
+    );
+    let works_in = std::fs::read_link(format!("/proc/{}/cwd", process.pid()));
+    assert_eq!(
+        works_in.expect("the working directory"),
+        directory.path().canonicalize().expect("its path"),
+        "the second run works in another directory"
+    );
+    if control == 0 {
+        let mode = std::fs::read_to_string("/sys/kernel/mm/transparent_hugepage/enabled");
+        let unexercised = format!(
+            "the gateway that takes huge pages held none, so this run shows nothing; this host's setting: {mode:?}"
+        );
+        assert!(std::env::var_os("CI").is_none(), "{unexercised}");
+        eprintln!("{unexercised}");
+    }
+}
+
+/// mimalloc reads the name of its option in any case, and so does the gateway: a host's `0` under a lower-case name
+/// stands, the gateway does not run again, and the allocator takes no huge page.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_hosts_huge_page_option_stands_in_any_case_of_its_name() {
+    let root = tempfile::tempdir().expect("a data root");
+    let mut command = gateway_command(root.path(), &[]);
+    command.env(ALLOW_HUGE_PAGES.to_lowercase(), "0");
+    let mut process = Process::spawn(command);
+    assert_eq!(
+        process.exchange(&bind("b-1", "ws-pages")),
+        json!({"request_id": "b-1", "refusal": "daemon_unreachable"})
+    );
+    let ran_again = huge_page_option(process.pid());
+    assert_eq!(ran_again, None, "the gateway ran again");
+    assert_eq!(anon_huge_pages(process.pid()), 0, "the option was not read");
+}
+
+/// A gateway that cannot run itself again serves as it started: it answers, and it still ignores `SIGPIPE`, which
+/// the failed `exec` had set to its default, so a closed output ends it with the status 3 and not by the signal. Its
+/// environment is filled until one more variable passes the system's limit for a program's start, so the second run,
+/// which adds one, is refused.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_gateway_that_cannot_run_again_serves_as_it_started() {
+    use std::os::fd::AsRawFd as _;
+
+    /// One variable holds less than 128 KiB.
+    const PART: usize = 64 * 1024;
+    // A root that others can write would be refused, and the gateway's log would say so.
+    let root = private_dir();
+    // The program's path counts towards the limit too, so the first run is started by a short one.
+    let binary = std::fs::File::open(BIN).expect("the binary opens");
+    let program = format!("/proc/self/fd/{}", binary.as_raw_fd());
+    let filled = |bytes: usize| {
+        let mut command = Command::new(&program);
+        command.arg("gateway").env_clear();
+        command.env("XDG_DATA_HOME", root.path());
+        for part in 0..=bytes / PART {
+            let left = (bytes - part * PART).min(PART);
+            command.env(format!("FILL_{part:03}"), "x".repeat(left));
+        }
+        command
+    };
+    let starts = |bytes: usize| {
+        let mut command = filled(bytes);
+        command.stdin(Stdio::null()).stdout(Stdio::null());
+        match command.stderr(Stdio::null()).spawn() {
+            Ok(mut child) => {
+                let _ = child.kill();
+                child.wait().expect("the process ends");
+                true
+            }
+            Err(error) => {
+                assert_eq!(error.kind(), std::io::ErrorKind::ArgumentListTooLong);
+                false
+            }
+        }
+    };
+    // The system's limit is at most 6 MiB.
+    let (mut fits, mut refused) = (0, 8 * 1024 * 1024);
+    assert!(starts(fits) && !starts(refused));
+    while refused - fits > 1 {
+        let middle = (fits + refused) / 2;
+        if starts(middle) {
+            fits = middle;
+        } else {
+            refused = middle;
+        }
+    }
+    let mut process = Process::spawn(filled(fits));
+    let unreachable =
+        |request_id: &str| json!({"request_id": request_id, "refusal": "daemon_unreachable"});
+    assert_eq!(
+        process.exchange(&bind("b-1", "ws-full")),
+        unreachable("b-1")
+    );
+    let ran_again = huge_page_option(process.pid());
+    assert_eq!(ran_again, None, "the gateway ran again");
+    process.signal(rustix::process::Signal::PIPE);
+    assert_eq!(
+        process.exchange(&bind("b-2", "ws-full")),
+        unreachable("b-2")
+    );
+    // The log holds no word of the run that failed: the first answer's line is there, and each line is an answer's or
+    // the one for the input's end. The last lines can be missing, since the log's writer has 100 ms at the exit.
+    let (status, _, log) = process.finish();
+    assert_eq!(status, 0, "{log}");
+    assert!(log.contains(r#""request_id":"b-1""#), "{log}");
+    let own = |line: &str| {
+        let note = serde_json::from_str::<Value>(line).unwrap_or_default();
+        note["event"] == "answered" || note["event"] == "input_ended"
+    };
+    assert!(log.lines().all(own), "the log holds other lines: {log}");
+}
+
+/// The second run executes the image that the first one runs, and not the file that its path names by then: a gateway
+/// started from an open file whose name is gone runs again too. The file is a copy in a private directory, written by a
+/// process of its own, so that no process started beside it holds the copy open for writing.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_gateway_runs_its_own_image_again_when_its_name_is_gone() {
+    use std::os::fd::AsRawFd as _;
+
+    let root = private_dir();
+    let staged = private_dir();
+    let copy = staged.path().join("eidnara-host");
+    let copied = Command::new("cp").arg(BIN).arg(&copy).status();
+    assert!(copied.expect("`cp` runs").success());
+    let binary = std::fs::File::open(&copy).expect("the copy opens");
+    std::fs::remove_file(&copy).expect("the copy's name is removed");
+    let mut command = Command::new(format!("/proc/self/fd/{}", binary.as_raw_fd()));
+    command.arg("gateway").env_clear();
+    command.env("XDG_DATA_HOME", root.path());
+    let mut process = Process::spawn(command);
+    assert_eq!(
+        process.exchange(&bind("b-1", "ws-gone")),
+        json!({"request_id": "b-1", "refusal": "daemon_unreachable"})
+    );
+    let ran_again = huge_page_option(process.pid());
+    assert_eq!(ran_again.as_deref(), Some(&b"0"[..]), "no second run");
+    assert_eq!(process.finish().0, 0);
+}
+
+/// A gateway that its host started through the dynamic loader serves in its first run: the image that runs is the
+/// loader, which ends with the status 127 where it is run again with the gateway's arguments.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[test]
+fn a_gateway_started_through_the_dynamic_loader_serves_as_it_started() {
+    let root = tempfile::tempdir().expect("a data root");
+    let mut command = Command::new("/lib64/ld-linux-x86-64.so.2");
+    command.arg(BIN).arg("gateway").env_clear();
+    command.env("XDG_DATA_HOME", root.path());
+    let mut process = Process::spawn(command);
+    assert_eq!(
+        process.exchange(&bind("b-1", "ws-loader")),
+        json!({"request_id": "b-1", "refusal": "daemon_unreachable"})
+    );
+    assert_eq!(process.finish().0, 0);
+}
+
+/// The serving gateway alone runs again. The allocator, asked for its options, prints them at each start of the
+/// program: twice in the serving gateway, the control, and once in the seeding mode, which lives for some milliseconds,
+/// in the credential helper's mode and in each other command that starts no daemon. `start`, `restart` and `serve` are
+/// held by `full_dev_mode_lifecycle_roundtrip`, since a daemon's log is not this process's.
+#[cfg(target_os = "linux")]
+#[test]
+fn only_a_serving_gateway_starts_the_program_twice() {
+    let root = private_dir();
+    let statement = put("ws-once", "lantern", "the lantern rests");
+    let starts = |args: &[&str]| {
+        let mut command = Command::new(BIN);
+        command.args(args).env_clear();
+        command.env("XDG_DATA_HOME", root.path());
+        command.env("MIMALLOC_VERBOSE", "1");
+        let (status, _, log) = Process::spawn(command).finish();
+        (log.matches("option 'allow_thp'").count(), status, log)
+    };
+    let (seeding, _, log) = starts(&["gateway", "--seed", &statement]);
+    assert!(log.contains("seeding_marker_absent"), "{log}");
+    assert_eq!(seeding, 1, "the seeding run's starts: {log}");
+    let short_lived = [
+        &["--version"][..],
+        &["--help"],
+        &["release-info"],
+        &["input-lock-digest"],
+        &["build-profile"],
+        &["status"],
+        &["probe"],
+        &["stop"],
+        &["search", "status"],
+        &["install-search-admission", "absent", "absent"],
+        &["aws-credential-helper"],
+        &["gateway", "--help"],
+    ];
+    for command in short_lived {
+        let (once, status, log) = starts(command);
+        // The status 2 is the one of arguments that are no command, which never reach a command's own code.
+        assert_ne!(status, 2, "{command:?} is no command: {log}");
+        assert_eq!(once, 1, "the starts of {command:?}: {log}");
+    }
+    let (serving, _, log) = starts(&["gateway"]);
+    assert_eq!(serving, 2, "the serving gateway's starts: {log}");
 }
 
 /// The usage text names the subcommand, and an argument `gateway` does not know, a seeding statement with a null

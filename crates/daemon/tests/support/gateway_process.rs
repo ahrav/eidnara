@@ -74,6 +74,11 @@ impl GatewayProcess {
         kill_process(Pid::from_child(&self.child), signal).expect("the process takes the signal");
     }
 
+    /// The process id, for reading the process's rows under `/proc`.
+    pub fn pid(&self) -> u32 {
+        self.child.id()
+    }
+
     pub fn send(&mut self, line: &[u8]) {
         let input = self.input.as_mut().expect("the input is open");
         let written = input

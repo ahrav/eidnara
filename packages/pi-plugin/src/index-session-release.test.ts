@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, jest, mock, spyOn } from "bun:test";
+import { afterEach, describe, expect, it, jest, mock, setSystemTime, spyOn } from "bun:test";
 import { execFileSync } from "node:child_process";
 import {
     appendFileSync,
@@ -3482,7 +3482,7 @@ describe("Pi daemon transport across runtime teardown", () => {
     it.each<[string, PropertyDescriptor]>([
         ["failed", { value: undefined }],
         ["failed with an error whose cause cannot be read", { get: unreadable }],
-    ])("sends the typed line at the run's end after an early offer that %s", async (_, cause) => {
+    ])("sends the typed line ahead of the next statement after an early offer that %s", async (_, cause) => {
         const { offered, call } = captureCalls();
         let failed = false;
         call.mockImplementation(async (input) => {
@@ -3516,8 +3516,9 @@ describe("Pi daemon transport across runtime teardown", () => {
             branch.push(userEntry("steer", "Also tag it."));
             await handlerOf(registrations, "context")({ type: "context", messages: [] }, ctx);
             await Bun.sleep(10);
+            const typed = { id: "expanded", role: "user", text: "/release v2" };
             const steer = { id: "steer", role: "user", text: "Also tag it." };
-            expect(offered).toEqual([steer]);
+            expect(offered).toEqual([typed, steer]);
             await handlerOf(registrations, "agent_end")({}, ctx);
             await __test.settleMemoryCapture();
             expect(offered.filter(({ id }) => id === "expanded")).toEqual([
@@ -3650,7 +3651,7 @@ describe("Pi daemon transport across runtime teardown", () => {
                 calls.push(...ids);
                 offered.push(...messages);
                 offeredEarly.resolve();
-                if (calls.length === 1) await held.promise;
+                if (calls.length === ids.length) await held.promise;
             }
             return { state: input.method === "memory.capture" ? "accepted" : "ready" };
         });
@@ -3679,20 +3680,634 @@ describe("Pi daemon transport across runtime teardown", () => {
             );
             await context({ type: "context", messages: [] }, ctx);
             await offeredEarly.promise;
-            expect(offered).toEqual([{ id: "expanded", role: "user", text: typed }]);
-            // A later model call of the run pairs only the entries appended since this read.
+            expect(offered).toEqual([
+                { id: "before", role: "user", text: "An earlier message." },
+                { id: "expanded", role: "user", text: typed },
+            ]);
+            // A later model call of the run pairs only the entries appended since this read. Its
+            // offer reads the earlier ones once more, since no checkpoint has stored a leaf yet.
             branch.push(userEntry("steer", "Also tag it."));
             reads.splice(0);
             await context({ type: "context", messages: [] }, ctx);
-            expect(reads.filter((id) => id === "before" || id === "expanded")).toEqual([]);
+            expect(reads.filter((id) => id === "before" || id === "expanded").sort()).toEqual([
+                "before",
+                "expanded",
+            ]);
             // The run ends at once, with both early offers still in flight.
             const ended = handlerOf(registrations, "agent_end")({}, ctx);
             await Bun.sleep(10);
             held.resolve();
             await ended;
             await __test.settleMemoryCapture();
-            expect(calls.filter((id) => id === "expanded")).toEqual(["expanded"]);
-            expect(calls.filter((id) => id === "steer")).toEqual(["steer"]);
+            expect(calls).toEqual(["before", "expanded", "steer"]);
+        } finally {
+            call.mockRestore();
+        }
+    });
+
+    /**
+     * A session on `branch` and a daemon that refuses `memory.capture` while `away` and keeps one
+     * row an id in the order the messages arrive. `attempts` counts the calls since the last `turn`
+     * began, and `offers` holds the ids of each one that was accepted. `lost` fails the next call
+     * alone. A call that holds the entry `refused` names fails with its code, as the daemon's does:
+     * a full queue, a failed store and a refusal for the project are answers, and keep what stood
+     * ahead of the entry; the store refuses for the project by session, so what it keeps there it
+     * held before. `turn` types one statement and ends its run with one answer.
+     */
+    async function queueingSession(branch: unknown[], stored: string[] = []) {
+        const daemon = {
+            away: false,
+            lost: undefined as Error | undefined,
+            refused: undefined as { id: string; code: string } | undefined,
+            rows: [...stored],
+            attempts: 0,
+            offers: [] as string[][],
+        };
+        const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(
+            async (input) => {
+                if (input.method !== "memory.capture") return { state: "ready" };
+                daemon.attempts += 1;
+                if (daemon.away) throw new Error("no daemon runs");
+                const { lost, refused } = daemon;
+                daemon.lost = undefined;
+                if (lost) throw lost;
+                const { messages } = input.body as { messages: { id: string }[] };
+                const ids = messages.map(({ id }) => id);
+                const keep = (taken: string[]) =>
+                    daemon.rows.push(...taken.filter((id) => !daemon.rows.includes(id)));
+                if (refused && ids.includes(refused.id)) {
+                    const { id, code } = refused;
+                    if (!["store_failed", "queue_full", "project_mismatch"].includes(code))
+                        throw Object.assign(new Error("refused"), { code });
+                    const accepted = ids.slice(0, ids.indexOf(id));
+                    keep(accepted);
+                    return { state: code, accepted };
+                }
+                daemon.offers.push(ids);
+                keep(ids);
+                return { state: "accepted" };
+            },
+        );
+        const { registrations } = await typingExtension(branch);
+        const ctx = captureContext({ model: { provider: "openai", id: "test" }, branch });
+        const turn = async (id: string) => {
+            daemon.offers.splice(0);
+            daemon.attempts = 0;
+            const text = `Statement ${id}.`;
+            await handlerOf(registrations, "input")(
+                { type: "input", text, source: "interactive" },
+                ctx,
+            );
+            branch.push(userEntry(id, text));
+            await handlerOf(registrations, "context")({ type: "context", messages: [] }, ctx);
+            const answer = userEntry(`${id}-answer`, `Answer to ${id}.`);
+            answer.message.role = "assistant";
+            branch.push(answer);
+            await handlerOf(registrations, "agent_end")({}, ctx);
+            await __test.settleMemoryCapture();
+        };
+        return { daemon, call, registrations, ctx, turn };
+    }
+
+    /** A user entry that the session's file dates `age` milliseconds back. */
+    function aged(id: string, age: number) {
+        const entry = userEntry(id, `Statement ${id}.`);
+        entry.message.timestamp -= age;
+        entry.timestamp = new Date(entry.message.timestamp).toISOString();
+        return entry;
+    }
+
+    it.each([
+        1, 2,
+    ])("queues the statements in typed order behind a daemon away for %i of the session's turns", async (away) => {
+        const { daemon, call, turn } = await queueingSession([]);
+        try {
+            await turn("first");
+            expect(daemon.offers).toEqual([["first"], ["first-answer"]]);
+            const missed = ["second", "third"].slice(0, away);
+            daemon.away = true;
+            for (const id of missed) {
+                await turn(id);
+                expect(daemon.attempts).toBe(2);
+            }
+            daemon.away = false;
+            await turn("back");
+            const waiting = missed.flatMap((id) => [id, `${id}-answer`]);
+            // What waited goes ahead of the model call, and not at the run's end.
+            expect(daemon.offers).toEqual([[...waiting, "back"], ["back-answer"]]);
+            expect(daemon.rows).toEqual([
+                "first",
+                "first-answer",
+                ...waiting,
+                "back",
+                "back-answer",
+            ]);
+            // The run's end stored its leaf, so the next turn sends its own two messages alone.
+            await turn("next");
+            expect(daemon.offers).toEqual([["next"], ["next-answer"]]);
+        } finally {
+            call.mockRestore();
+        }
+    });
+
+    it("offers nothing ahead of a later model call of a run, which no new statement precedes", async () => {
+        const branch: unknown[] = [];
+        const { daemon, call, registrations, ctx, turn } = await queueingSession(branch);
+        try {
+            // The stored leaf stands directly behind the new statement.
+            await turn("first");
+            daemon.offers.splice(0);
+            const context = handlerOf(registrations, "context");
+            await handlerOf(registrations, "input")(
+                { type: "input", text: "Typed.", source: "interactive" },
+                ctx,
+            );
+            branch.push(userEntry("typed", "Typed."));
+            await context({ type: "context", messages: [] }, ctx);
+            // Two steps: the second model call reads the mark at the statement, which has its
+            // receipt, and the third reads it at the first step, which no offer has sent.
+            for (const id of ["step-1", "step-2"]) {
+                const step = userEntry(id, `Answer ${id}.`);
+                step.message.role = "assistant";
+                branch.push(step);
+                await context({ type: "context", messages: [] }, ctx);
+            }
+            // The switch waits for the early offers and runs no checkpoint.
+            await handlerOf(registrations, "session_before_switch")({}, ctx);
+            expect(daemon.offers).toEqual([["typed"]]);
+        } finally {
+            call.mockRestore();
+        }
+    });
+
+    it("queues the statements in typed order behind a daemon away from the session's first turn", async () => {
+        const { daemon, call, turn } = await queueingSession([]);
+        try {
+            daemon.away = true;
+            await turn("first");
+            daemon.away = false;
+            await turn("back");
+            expect(daemon.offers).toEqual([["first", "first-answer", "back"], ["back-answer"]]);
+        } finally {
+            call.mockRestore();
+        }
+    });
+
+    it.each([
+        {},
+        { code: "request_deadline" },
+    ])("keeps the typed order behind an offer whose call is lost: %j", async (code) => {
+        const { daemon, call, turn } = await queueingSession([]);
+        try {
+            daemon.away = true;
+            await turn("first");
+            daemon.away = false;
+            daemon.lost = Object.assign(new Error("lost"), code);
+            await turn("back");
+            expect(daemon.offers).toEqual([["first", "first-answer", "back", "back-answer"]]);
+        } finally {
+            call.mockRestore();
+        }
+    });
+
+    it("queues what waits in typed order over more than one call, and sends no accepted call again behind a later one's refusal", async () => {
+        const branch: unknown[] = [];
+        const { daemon, call, turn } = await queueingSession(branch);
+        const wait = (name: string) => {
+            const ids = Array.from({ length: 33 }, (_, index) => `${name}-${index}`);
+            branch.push(...ids.map((id) => userEntry(id, `Statement ${id}.`)));
+            return ids;
+        };
+        try {
+            const long = wait("long");
+            await turn("behind");
+            expect(daemon.offers).toEqual([
+                long.slice(0, 32),
+                [...long.slice(32), "behind"],
+                ["behind-answer"],
+            ]);
+            const marked = wait("marked");
+            daemon.refused = { id: "marked-32", code: "invalid_params" };
+            await turn("alone");
+            // The early offer's two calls and the new statement's, then the run's end's one.
+            expect(daemon.offers).toEqual([marked.slice(0, 32), ["alone"]]);
+            expect(daemon.attempts).toBe(4);
+        } finally {
+            call.mockRestore();
+        }
+    });
+
+    it("queues what a resumed session's file holds of the last 48 hours ahead of its first statement", async () => {
+        // A minute on each side of the bound.
+        const older = aged("older", 2 * DAY_MS + 60_000);
+        const younger = aged("younger", 2 * DAY_MS - 60_000);
+        const branch = [
+            older,
+            younger,
+            userEntry("stored", "A statement the daemon took."),
+            userEntry("untaken", "A statement typed while no daemon ran."),
+        ];
+        const { daemon, call, registrations, ctx, turn } = await queueingSession(branch, [
+            "stored",
+        ]);
+        try {
+            await handlerOf(registrations, "session_start")({ reason: "resume" }, ctx);
+            await turn("new");
+            expect(daemon.offers).toEqual([
+                ["younger", "stored", "untaken", "new"],
+                ["new-answer"],
+            ]);
+            expect(daemon.rows).toEqual(["stored", "younger", "untaken", "new", "new-answer"]);
+        } finally {
+            call.mockRestore();
+        }
+    });
+
+    it("offers no entry of a resumed session that stands ahead of one older than 48 hours, where the run's end reads none", async () => {
+        // A clock that stepped back leaves a recent entry ahead of an old one.
+        const branch = [
+            userEntry("ahead", "A statement ahead of one of two days ago."),
+            aged("older", 2 * DAY_MS + 60_000),
+            userEntry("untaken", "A statement typed while no daemon ran."),
+        ];
+        const { daemon, call, registrations, ctx, turn } = await queueingSession(branch);
+        try {
+            await handlerOf(registrations, "session_start")({ reason: "resume" }, ctx);
+            await turn("new");
+            expect(daemon.rows).toEqual(["untaken", "new", "new-answer"]);
+        } finally {
+            call.mockRestore();
+        }
+    });
+
+    it("queues a statement typed behind a stored message whose stamp does not convert to a number", async () => {
+        const garbled = userEntry("garbled", "A message with a garbled stamp.");
+        const stamp = JSON.parse('{"toString":null}');
+        const branch: unknown[] = [
+            { ...garbled, message: { ...garbled.message, timestamp: stamp } },
+        ];
+        const { daemon, call, turn } = await queueingSession(branch);
+        try {
+            await turn("typed");
+            expect(daemon.offers).toEqual([["garbled", "typed"], ["typed-answer"]]);
+        } finally {
+            call.mockRestore();
+        }
+    });
+
+    it("offers each waiting message of a resumed session as its typed record says, also a record behind the pairing's mark", async () => {
+        const record = (entry: string, text?: string) => ({
+            type: "custom",
+            id: `record-${entry}`,
+            timestamp: new Date().toISOString(),
+            customType: "eidnara-typed",
+            data: { entry, ...(text === undefined ? {} : { text }) },
+        });
+        const body = "Cut the release branch from main on Tuesday.";
+        const branch: unknown[] = [
+            userEntry("expanded", body),
+            record("expanded", "/release v1"),
+            userEntry("sent", "A text another extension sent."),
+            record("sent"),
+            userEntry("late", body),
+            userEntry("late-sent", "A text another extension sent later."),
+        ];
+        const { offered, call } = captureCalls();
+        try {
+            const { registrations } = await typingExtension(branch);
+            const ctx = captureContext({ model: { provider: "openai", id: "test" }, branch });
+            await handlerOf(registrations, "session_start")({ reason: "resume" }, ctx);
+            await handlerOf(registrations, "input")(
+                { type: "input", text: "Typed.", source: "interactive" },
+                ctx,
+            );
+            branch.push(record("late", "/release v2"), record("late-sent"));
+            branch.push(userEntry("typed", "Typed."));
+            await handlerOf(registrations, "context")({ type: "context", messages: [] }, ctx);
+            // The switch waits for the early offer and runs no checkpoint.
+            await handlerOf(registrations, "session_before_switch")({}, ctx);
+            const expected = [
+                { id: "expanded", role: "user", text: "/release v1" },
+                { id: "late", role: "user", text: "/release v2" },
+                { id: "typed", role: "user", text: "Typed." },
+            ];
+            expect(offered).toEqual(expected);
+            // The run's end reads the records too, and has no other text for one of them.
+            await handlerOf(registrations, "agent_end")({}, ctx);
+            await __test.settleMemoryCapture();
+            expect(offered).toEqual(expected);
+        } finally {
+            call.mockRestore();
+        }
+    });
+
+    it("offers a waiting entry as this process paired it where its record could not be written", async () => {
+        const { offered, call } = captureCalls();
+        let away = true;
+        call.mockImplementation(async (input) => {
+            if (input.method !== "memory.capture") return { state: "ready" };
+            if (away) throw new Error("no daemon runs");
+            offered.push(...JSON.parse(JSON.stringify(input.body)).messages);
+            return { state: "accepted" };
+        });
+        try {
+            const branch: unknown[] = [];
+            const { registrations } = await typingExtension(branch);
+            // No record reaches the branch, so the pairing alone holds what the user typed.
+            (registrations.pi as unknown as Record<string, unknown>).appendEntry = () => {
+                throw new Error("EIO");
+            };
+            const ctx = captureContext({ model: { provider: "openai", id: "test" }, branch });
+            const input = handlerOf(registrations, "input");
+            const context = handlerOf(registrations, "context");
+            await input({ type: "input", text: "/release v1", source: "interactive" }, ctx);
+            branch.push(userEntry("expanded", "The template's body."));
+            await context({ type: "context", messages: [] }, ctx);
+            await handlerOf(registrations, "agent_end")({}, ctx);
+            away = false;
+            await input({ type: "input", text: "Typed.", source: "interactive" }, ctx);
+            branch.push(userEntry("typed", "Typed."));
+            await context({ type: "context", messages: [] }, ctx);
+            // The switch waits for the early offer and runs no checkpoint.
+            await handlerOf(registrations, "session_before_switch")({}, ctx);
+            const expected = [
+                { id: "expanded", role: "user", text: "/release v1" },
+                { id: "typed", role: "user", text: "Typed." },
+            ];
+            expect(offered).toEqual(expected);
+            // The run's end has no other text for the entry either.
+            await handlerOf(registrations, "agent_end")({}, ctx);
+            await __test.settleMemoryCapture();
+            expect(offered).toEqual(expected);
+        } finally {
+            call.mockRestore();
+        }
+    });
+
+    it("sends no message older than 48 hours behind a longer outage", async () => {
+        const branch: ReturnType<typeof userEntry>[] = [];
+        const { daemon, call, turn } = await queueingSession(branch);
+        try {
+            await turn("first");
+            daemon.away = true;
+            await turn("second");
+            for (const entry of branch) {
+                entry.message.timestamp -= 2 * DAY_MS + 60_000;
+                entry.timestamp = new Date(entry.message.timestamp).toISOString();
+            }
+            await turn("third");
+            daemon.away = false;
+            await turn("back");
+            expect(daemon.rows).toEqual(
+                ["first", "third", "back"].flatMap((id) => [id, `${id}-answer`]),
+            );
+        } finally {
+            call.mockRestore();
+        }
+    });
+
+    it.each([
+        { code: "invalid_params", kept: [], alone: ["second", "third"] },
+        // No refusal of the call for an entry: a later offer sends all of them, in order.
+        { code: "store_failed", kept: ["ahead"], alone: [] },
+        { code: "store_unavailable", kept: [], alone: [] },
+        { code: "queue_full", kept: ["ahead"], alone: [] },
+        { code: "project_mismatch", kept: ["ahead"], alone: [] },
+    ])("queues $alone alone behind an entry the daemon refuses with $code, and the rest in order once it takes the entry", async ({
+        code,
+        kept,
+        alone,
+    }) => {
+        const branch: unknown[] = [];
+        const { daemon, call, turn } = await queueingSession(branch);
+        const logged = spyOn(loggerModule.sessionLog, "info");
+        try {
+            await turn("first");
+            daemon.refused = { id: "marked", code };
+            branch.push(userEntry("ahead", "An entry ahead of the refused one."));
+            branch.push(userEntry("marked", "An entry the daemon refuses."));
+            for (const id of ["second", "third"]) await turn(id);
+            expect(daemon.rows).toEqual(["first", "first-answer", ...kept, ...alone]);
+            // One line for each offer that gave up the order.
+            const given = logged.mock.calls.filter(([, line]) =>
+                String(line).includes("offering the new input alone"),
+            );
+            expect(given).toHaveLength(alone.length);
+            daemon.refused = undefined;
+            await turn("fourth");
+            const typed = ["ahead", "marked", "second", "second-answer", "third", "third-answer"];
+            const rest = [...typed, "fourth"].filter((id) => !kept.concat(alone).includes(id));
+            expect(daemon.rows.slice(2)).toEqual([...kept, ...alone, ...rest, "fourth-answer"]);
+        } finally {
+            logged.mockRestore();
+            call.mockRestore();
+        }
+    });
+
+    it("sends a statement that nothing waits ahead of once ahead of its model call, where the daemon refuses it with invalid_params", async () => {
+        const { daemon, call, turn } = await queueingSession([]);
+        try {
+            await turn("first");
+            daemon.refused = { id: "second", code: "invalid_params" };
+            await turn("second");
+            const asked = call.mock.calls.flatMap(([input]) =>
+                input.method === "memory.capture"
+                    ? [(input.body as { messages: { id: string }[] }).messages.map(({ id }) => id)]
+                    : [],
+            );
+            // Each turn's early offer asks once, and its run's end once.
+            expect(asked).toEqual([
+                ["first"],
+                ["first-answer"],
+                ["second"],
+                ["second", "second-answer"],
+            ]);
+        } finally {
+            call.mockRestore();
+        }
+    });
+
+    it("waits at the run's end for a steer's offer in flight behind an earlier offer that has ended", async () => {
+        // The first call waits until the steer's offer is chained behind it, the second until the
+        // run's end has begun.
+        const gates = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+        const entered = Promise.withResolvers<void>();
+        const calls: string[][] = [];
+        const { call } = captureCalls();
+        call.mockImplementation(async (input) => {
+            if (input.method !== "memory.capture") return { state: "ready" };
+            const { messages } = input.body as { messages: { id: string }[] };
+            const gate = gates[calls.length];
+            calls.push(messages.map(({ id }) => id));
+            if (calls.length === 2) entered.resolve();
+            await gate?.promise;
+            return { state: "accepted" };
+        });
+        try {
+            const branch: unknown[] = [];
+            const { registrations } = await typingExtension(branch);
+            const ctx = captureContext({ model: { provider: "openai", id: "test" }, branch });
+            for (const id of ["first", "steer"]) {
+                const text = `Statement ${id}.`;
+                await handlerOf(registrations, "input")(
+                    { type: "input", text, source: "interactive" },
+                    ctx,
+                );
+                branch.push(userEntry(id, text));
+                await handlerOf(registrations, "context")({ type: "context", messages: [] }, ctx);
+            }
+            gates[0]?.resolve();
+            // The second call has begun, so the first offer has ended and its clean-up has run:
+            // the session's entry is the steer's offer.
+            await entered.promise;
+            const ended = handlerOf(registrations, "agent_end")({}, ctx);
+            // A run's end that does not wait sends the steer a second time within this pause.
+            await Bun.sleep(10);
+            gates[1]?.resolve();
+            await ended;
+            await __test.settleMemoryCapture();
+            expect(calls).toEqual([["first"], ["steer"]]);
+        } finally {
+            call.mockRestore();
+        }
+    });
+
+    it("waits for the lone call of an offer that gave up the order before a switch closes the session's routes", async () => {
+        const held = Promise.withResolvers<void>();
+        const entered = Promise.withResolvers<void>();
+        const { offered, call } = captureCalls();
+        call.mockImplementation(async (input) => {
+            if (input.method !== "memory.capture") return { state: "ready" };
+            const { messages } = JSON.parse(JSON.stringify(input.body));
+            if (messages.some(({ id }: { id: string }) => id === "refused"))
+                throw Object.assign(new Error("refused"), { code: "invalid_params" });
+            entered.resolve();
+            await held.promise;
+            offered.push(...messages);
+            return { state: "accepted" };
+        });
+        const closeSession = spyOn(HostModuleTransport.prototype, "closeSession");
+        try {
+            const branch: unknown[] = [userEntry("refused", "An entry the daemon refuses.")];
+            const { registrations } = await typingExtension(branch);
+            const ctx = captureContext({ model: { provider: "openai", id: "test" }, branch });
+            await handlerOf(registrations, "input")(
+                { type: "input", text: "Typed.", source: "interactive" },
+                ctx,
+            );
+            branch.push(userEntry("typed", "Typed."));
+            await handlerOf(registrations, "context")({ type: "context", messages: [] }, ctx);
+            await entered.promise;
+            const switching = handlerOf(registrations, "session_before_switch")(
+                { reason: "new" },
+                ctx,
+            );
+            await Bun.sleep(10);
+            expect(closeSession).not.toHaveBeenCalled();
+            held.resolve();
+            await switching;
+            expect(closeSession).toHaveBeenCalled();
+            expect(offered).toEqual([{ id: "typed", role: "user", text: "Typed." }]);
+        } finally {
+            closeSession.mockRestore();
+            call.mockRestore();
+        }
+    });
+
+    it("offers a new statement whose clock stepped past 48 hours ahead of its model call", async () => {
+        const branch: unknown[] = [];
+        const { daemon, call, registrations, ctx } = await queueingSession(branch);
+        try {
+            await handlerOf(registrations, "input")(
+                { type: "input", text: "Typed.", source: "interactive" },
+                ctx,
+            );
+            branch.push(userEntry("typed", "Typed."));
+            setSystemTime(Date.now() + 3 * DAY_MS);
+            await handlerOf(registrations, "context")({ type: "context", messages: [] }, ctx);
+            await handlerOf(registrations, "agent_end")({}, ctx);
+            await __test.settleMemoryCapture();
+            expect(daemon.offers).toEqual([["typed"]]);
+        } finally {
+            setSystemTime();
+            call.mockRestore();
+        }
+    });
+
+    it("sends an entry appended ahead of a statement's input event in the early offer, ahead of the statement", async () => {
+        const branch: unknown[] = [];
+        const { daemon, call, turn } = await queueingSession(branch);
+        try {
+            await turn("first");
+            branch.push(userEntry("unprompted", "An entry another extension appended."));
+            await turn("second");
+            expect(daemon.offers).toEqual([["unprompted", "second"], ["second-answer"]]);
+        } finally {
+            call.mockRestore();
+        }
+    });
+
+    it("offers the new statement alone ahead of the model call where a branch switch dropped the stored leaf", async () => {
+        const branch: unknown[] = [];
+        const { daemon, call, turn } = await queueingSession(branch);
+        try {
+            await turn("first");
+            branch.splice(0, branch.length, userEntry("elsewhere", "An entry of another branch."));
+            await turn("second");
+            expect(daemon.offers).toEqual([["second"], ["elsewhere", "second-answer"]]);
+        } finally {
+            call.mockRestore();
+        }
+    });
+
+    it("reads no waiting entry for the offer where a branch switch dropped the stored leaf", async () => {
+        const branch: unknown[] = [];
+        const { call, registrations, ctx, turn } = await queueingSession(branch);
+        try {
+            await turn("first");
+            branch.splice(0, branch.length, userEntry("elsewhere", "An entry of another branch."));
+            const input = { type: "input", text: "Typed.", source: "interactive" };
+            await handlerOf(registrations, "input")(input, ctx);
+            branch.push(userEntry("typed", "Typed."));
+            const reads = spyOn(ctx.sessionManager, "getEntry");
+            await handlerOf(registrations, "context")({ type: "context", messages: [] }, ctx);
+            // The one read is the branch index's, which the switch made read the branch again.
+            expect(reads.mock.calls.filter(([id]) => id === "elsewhere")).toHaveLength(1);
+        } finally {
+            call.mockRestore();
+        }
+    });
+
+    it("offers a fork's first statement ahead of the model call without the parent's entries", async () => {
+        const branch: unknown[] = [userEntry("parent", "A statement the parent offers.")];
+        const { daemon, call, registrations, ctx, turn } = await queueingSession(branch);
+        try {
+            await handlerOf(registrations, "session_start")({ reason: "fork" }, ctx);
+            await turn("forked");
+            expect(daemon.offers).toEqual([["forked"], ["forked-answer"]]);
+        } finally {
+            call.mockRestore();
+        }
+    });
+
+    it("offers the new statement alone where a branch switch dropped the entry the pairing last read", async () => {
+        const branch: unknown[] = [];
+        const { daemon, call, registrations, ctx, turn } = await queueingSession(branch);
+        try {
+            await turn("first");
+            const input = handlerOf(registrations, "input");
+            await input({ type: "input", text: "Left.", source: "interactive" }, ctx);
+            branch.push(userEntry("left", "Left."));
+            // The event of a steer still queued keeps the pairing's mark at the entry it read.
+            await input({ type: "input", text: "Queued.", source: "interactive" }, ctx);
+            await handlerOf(registrations, "context")({ type: "context", messages: [] }, ctx);
+            await Bun.sleep(10);
+            const elsewhere = userEntry("elsewhere", "An entry of another branch.");
+            elsewhere.message.timestamp -= 60_000;
+            elsewhere.timestamp = new Date(elsewhere.message.timestamp).toISOString();
+            branch.splice(-1, 1, elsewhere);
+            await turn("second");
+            expect(daemon.offers).toEqual([["second"], ["elsewhere", "second-answer"]]);
         } finally {
             call.mockRestore();
         }
@@ -4428,8 +5043,14 @@ describe("Pi daemon transport across runtime teardown", () => {
             expect(offered).toEqual([offer]);
             const record = augmented ? [{ entry: "sent", text: given }] : [];
             expect(records()).toEqual(record);
-            expect(rows.map(({ id, userTyped }) => ({ id, userTyped }))).toEqual([
-                { id: "sent", userTyped: augmented ? false : undefined },
+            expect(
+                rows.map(({ id, userTyped, typedLine }) => ({ id, userTyped, typedLine })),
+            ).toEqual([
+                {
+                    id: "sent",
+                    userTyped: augmented ? false : undefined,
+                    typedLine: augmented ? given : undefined,
+                },
             ]);
             // The command's own event spent the name: another extension's message of the same
             // text types nothing. The second send's entry is offered the second prompt.

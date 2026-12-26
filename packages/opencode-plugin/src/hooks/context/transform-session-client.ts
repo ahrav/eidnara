@@ -10,6 +10,7 @@
 
 import { randomUUID } from "node:crypto";
 
+import type { KernelStoreRefusal } from "../../shared/host-lifecycle/start-notice";
 import type { PASS_DECLINE_REASONS } from "../../shared/log-facts";
 import { logFact, sessionLog } from "../../shared/logger";
 import {
@@ -258,14 +259,18 @@ function reportsNativeAuthority(response: Record<string, unknown>): boolean | un
     return isRecord(diagnostics) ? diagnostics.no_fire === "native_authority" : undefined;
 }
 
-/** Whether the daemon composed no project-memory block because it cannot use its Kernel store. */
-function reportsKernelStoreRefused(response: Record<string, unknown>): boolean {
+/**
+ * Why the daemon composed no project-memory block, where it did not serve its Kernel store and the user is told. The
+ * answer does not tell an open that failed from one read of an open store that failed: both can be
+ * `store_unavailable`. A read that met a lock is `store_busy`, which can pass by the next request and is not told.
+ */
+function reportsKernelStoreRefused(
+    response: Record<string, unknown>,
+): KernelStoreRefusal | undefined {
     const memory = response.project_memory;
-    return (
-        isRecord(memory) &&
-        memory.kind === "withheld" &&
-        memory.state === "unavailable:store_unsupported"
-    );
+    if (!isRecord(memory) || memory.kind !== "withheld") return undefined;
+    if (memory.state === "unavailable:store_unsupported") return "store_unsupported";
+    return memory.state === "unavailable:store_unavailable" ? "store_unavailable" : undefined;
 }
 
 /** One `transform.boundary` page, newest first and strictly below `before`; `undefined` when malformed or over the page cap. */
@@ -408,13 +413,26 @@ function failOpenPrefix(
     return applied.values.length - 1;
 }
 
+/**
+ * The bytes of a Pi row's `typedLine` in its serialized form. The request alone carries the member and no
+ * provider is sent it, so the invocation gate leaves it out of a candidate and of what a decline serves.
+ */
+function typedLineBytes(row: unknown): number {
+    const line = (row as { typedLine?: unknown } | null)?.typedLine;
+    return typeof line === "string" ? ',"typedLine":'.length + canonicalJsonLength(line) : 0;
+}
+
+function servedBytes(slot: unknown): number {
+    return canonicalJsonLength(slot) - typedLineBytes(slot);
+}
+
 function hostBytesBetween(
     source: TransformPassSource,
     start: number,
     end: number,
     needed: number,
     lease: Pick<CaptureLease, "reserve" | "remainingBytes">,
-    measure: (slot: unknown) => number = canonicalJsonLength,
+    measure: (slot: unknown) => number = servedBytes,
 ): number | undefined {
     let bytes = 0;
     for (let to = end; to > start && bytes < needed; ) {
@@ -893,8 +911,8 @@ export type TransformPassOutcome =
           /** The daemon's output was published, and `boundary` is the rendered boundary it acknowledged. */
           readonly kind: "applied";
           readonly boundary: TransformBoundary | null | undefined;
-          /** The published output has no project-memory block, since the daemon cannot use its Kernel store. */
-          readonly kernelStoreRefused?: boolean;
+          /** Why the published output has no project-memory block, where the daemon did not serve its Kernel store. */
+          readonly kernelStoreRefused?: KernelStoreRefusal;
           /** The output is over the limit and went out only because its growth is small. */
           readonly grew?: true;
       }
@@ -2172,8 +2190,8 @@ export function createTransformSessionClient(
                 }
                 // Every candidate entry's canonical length is charged, not the inserted payload alone.
                 const invocation = judge(
-                    application.lengths,
-                    inputLengths,
+                    application.lengths.map((bytes, at) => bytes - typedLineBytes(candidate[at])),
+                    inputLengths.map((bytes, at) => bytes - typedLineBytes(messages[at])),
                     reportedContextLimit,
                     servedBeforeWindow,
                 );
@@ -2228,10 +2246,11 @@ export function createTransformSessionClient(
                 state.initialized = true;
                 state.consecutiveFailures = 0;
                 deliveries.applied = appliedDeliveryPassIds;
+                const kernelStoreRefused = reportsKernelStoreRefused(response);
                 const outcome = {
                     kind: "applied" as const,
                     boundary: nextBoundary,
-                    ...(reportsKernelStoreRefused(response) ? { kernelStoreRefused: true } : {}),
+                    ...(kernelStoreRefused ? { kernelStoreRefused } : {}),
                     ...(invocation.reason === "small_growth" ? { grew: true as const } : {}),
                 };
                 deliveries.outcome = outcome;
