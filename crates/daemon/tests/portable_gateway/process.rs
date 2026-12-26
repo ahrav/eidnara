@@ -22,7 +22,7 @@ use crate::support::gateway_process::{
 const BIN: &str = env!("CARGO_BIN_EXE_eidnara-host");
 
 /// Runs `eidnara-host gateway` with `args` to its end with `input` on standard input.
-fn run(data_root: &Path, args: &[&str], input: &[u8]) -> Output {
+pub(super) fn run(data_root: &Path, args: &[&str], input: &[u8]) -> Output {
     let mut child = gateway_command(data_root, args)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -63,7 +63,7 @@ pub(super) fn place_marker(daemon: &Daemon) -> PathBuf {
 
 /// Writes `statement` through the seeding mode and returns what it printed. The daemon counts a closed connection
 /// for some milliseconds behind its close, so the run waits until only the test's own connection is held.
-async fn seeded(daemon: &Daemon, statement: &str) -> Value {
+pub(super) async fn seeded(daemon: &Daemon, statement: &str) -> Value {
     daemon.await_live_connections(1).await;
     let output = run(daemon.fixture.root(), &["--seed", statement], b"");
     assert_eq!(output.status.code(), Some(0), "{output:?}");
@@ -75,9 +75,27 @@ async fn seeded(daemon: &Daemon, statement: &str) -> Value {
 }
 
 /// A gateway process on `daemon`, started once only the test's own connection is held.
-async fn started(daemon: &Daemon, args: &[&str]) -> Process {
+pub(super) async fn started(daemon: &Daemon, args: &[&str]) -> Process {
     daemon.await_live_connections(1).await;
     Process::start(daemon.fixture.root(), args)
+}
+
+/// The daemon's key in each form a log could hold it.
+pub(super) fn key_forms(daemon: &Daemon) -> [String; 5] {
+    let connection = host_runtime::read_connection_file(daemon.fixture.connection_file())
+        .expect("the connection file");
+    let hex: String = connection
+        .key
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
+    [
+        hex.to_uppercase(),
+        hex,
+        base64::engine::general_purpose::STANDARD.encode(&connection.key),
+        serde_json::to_string(&connection.key).expect("the key as JSON"),
+        format!("{:?}", connection.key),
+    ]
 }
 
 /// A Find's answer with nothing found and `report` for the memory source.
@@ -176,20 +194,7 @@ async fn a_session_answers_each_line_once_with_its_id_and_logs_no_key_handle_or_
             ["input_ended", "", ""],
         ]
     );
-    let connection = host_runtime::read_connection_file(daemon.fixture.connection_file())
-        .expect("the connection file");
-    let hex: String = connection
-        .key
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect();
-    let daemon_key = [
-        hex.to_uppercase(),
-        hex,
-        base64::engine::general_purpose::STANDARD.encode(&connection.key),
-        serde_json::to_string(&connection.key).expect("the key as JSON"),
-        format!("{:?}", connection.key),
-    ];
+    let daemon_key = key_forms(&daemon);
     let logs = [
         String::from_utf8_lossy(&seeding.stderr).into_owned(),
         stderr,
@@ -970,7 +975,8 @@ fn a_gateway_started_through_the_dynamic_loader_serves_as_it_started() {
 }
 
 /// The serving gateway alone runs again. The allocator, asked for its options, prints them at each start of the
-/// program: twice in the serving gateway, the control, and once in the seeding mode, which lives for some milliseconds,
+/// program: twice in the serving gateway, the control, and in its tool mode, which so takes from the environment what
+/// every serving gateway takes, and once in the seeding mode, which lives for some milliseconds,
 /// in the credential helper's mode and in each other command that starts no daemon. `start`, `restart` and `serve` are
 /// held by `full_dev_mode_lifecycle_roundtrip`, since a daemon's log is not this process's.
 #[cfg(target_os = "linux")]
@@ -1009,8 +1015,10 @@ fn only_a_serving_gateway_starts_the_program_twice() {
         assert_ne!(status, 2, "{command:?} is no command: {log}");
         assert_eq!(once, 1, "the starts of {command:?}: {log}");
     }
-    let (serving, _, log) = starts(&["gateway"]);
-    assert_eq!(serving, 2, "the serving gateway's starts: {log}");
+    for serving in [&["gateway"][..], &["gateway", "--tools", "{}"]] {
+        let (twice, _, log) = starts(serving);
+        assert_eq!(twice, 2, "the starts of {serving:?}: {log}");
+    }
 }
 
 /// The usage text names the subcommand, and an argument `gateway` does not know, a seeding statement with a null
@@ -1186,7 +1194,7 @@ fn help_exits_0_with_the_usage_in_lines() {
         (&["--help", "extra"], "unexpected argument"),
         (
             &["gateway", "--help", "extra"],
-            "gateway takes --scan-bound <rows> or --seed <statement-json> [--seed <rest of it>]..., the parts joined as given, with nothing between them",
+            "gateway takes --scan-bound <rows>, or --tools <bind> [--deadline-ms <ms>] [--scan-bound <rows>], or --seed <statement-json> [--seed <rest of it>]..., the parts joined as given, with nothing between them",
         ),
         (
             &["search", "--help"],
@@ -1298,7 +1306,7 @@ fn a_process_with_no_daemon_answers_daemon_unreachable_and_starts_none() {
 }
 
 /// A temporary directory that discovery accepts under any umask of the tests' caller.
-fn private_dir() -> tempfile::TempDir {
+pub(super) fn private_dir() -> tempfile::TempDir {
     let owner_only = std::os::unix::fs::PermissionsExt::from_mode(0o700);
     let made = tempfile::Builder::new().permissions(owner_only).tempdir();
     made.expect("a private directory")

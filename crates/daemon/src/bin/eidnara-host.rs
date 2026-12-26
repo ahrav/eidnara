@@ -8,9 +8,10 @@
 //! reader keeps that status with its object unread. Where writing the object reports any other error, as on a full
 //! device, the command exits 1 whatever it did, and the output can be empty or cut short.
 //! Exit 2 indicates a usage error and makes no lifecycle call.
-//! `gateway` serves the portable contract on standard input and output, or writes one seeding statement. Its exit
-//! status is 1 after a lost daemon or a failed seeding statement, and 3 if `gateway_serve` cannot start its runtime,
-//! its log's writer thread or the thread that reads its input, read input, or write output.
+//! `gateway` serves the portable contract on standard input and output, or its Find and Read as two tools there, or
+//! writes one seeding statement. Its exit status is 1 after a lost daemon or a failed seeding statement, and 3 if
+//! `gateway_serve` cannot start its runtime, its log's writer thread or the thread that reads its input, read input, or
+//! write output, or if the launch of its tool mode does not bind.
 
 #![deny(unsafe_code, clippy::print_stderr)]
 
@@ -383,10 +384,14 @@ enum Command {
     Gateway(GatewayMode),
 }
 
-/// The two modes of `gateway`.
+/// The two modes of `gateway`; `tools` of the serving one is what the documents call its tool mode.
 enum GatewayMode {
-    /// Serves requests until the input ends, with a Find's scan bound in rows.
-    Serve { scan_bound: usize },
+    /// Serves requests until the input ends, with a Find's scan bound in rows; with `tools`, the calls of a client that
+    /// can only call tools, under the one binding it states.
+    Serve {
+        scan_bound: usize,
+        tools: Option<portable_gateway::ToolLaunch>,
+    },
     /// Writes the one statement of the process arguments; never reads standard input.
     Seed(portable_gateway::SeedLine),
 }
@@ -608,8 +613,9 @@ fn rerun_on_small_pages() {
 /// write or a flush of its output fails. A thread of its own reads the input's lines as they arrive, so the gateway
 /// sheds a line whose client gave it up, as `portable_gateway::serve_arrivals` states. It reaches the daemon whose
 /// connection file the default data root names, and never starts one; with no data root or a refused one, Bind answers
-/// `daemon_unreachable`, and the log says so as its first line.
-fn gateway_serve(scan_bound: usize) -> i32 {
+/// `daemon_unreachable`, and the log says so as its first line. With `tools` it serves the tool mode, as
+/// `portable_gateway::serve_tools` states, and a launch that does not bind is status 3 too.
+fn gateway_serve(scan_bound: usize, tools: Option<&portable_gateway::ToolLaunch>) -> i32 {
     let up = Runtime::for_gateway().and_then(|runtime| Ok((runtime.inner, QueuedLog::start()?)));
     let (runtime, mut log) = match up {
         Ok(up) => up,
@@ -649,15 +655,24 @@ fn gateway_serve(scan_bound: usize) -> i32 {
     let mut gateway = portable_gateway::Gateway::new(config).with_scan_bound(scan_bound);
     let served = runtime.block_on(async {
         let output = std::io::stdout().lock();
-        let served =
-            portable_gateway::serve_arrivals(&mut gateway, arrivals, output, &mut log).await;
+        let served = match tools {
+            Some(launch) => {
+                portable_gateway::serve_tools(&mut gateway, launch, arrivals, output, &mut log)
+                    .await
+            }
+            None => portable_gateway::serve_arrivals(&mut gateway, arrivals, output, &mut log)
+                .await
+                .map(Some),
+        };
         gateway.close().await;
         served
     });
     runtime.shutdown_background();
     let status = match served {
-        Ok(portable_gateway::Served::Ended) => 0,
-        Ok(portable_gateway::Served::Lost) => 1,
+        Ok(Some(portable_gateway::Served::Ended)) => 0,
+        Ok(Some(portable_gateway::Served::Lost)) => 1,
+        // The launch did not bind, and the log names the refusal.
+        Ok(None) => 3,
         Err(error) => {
             let _ = log.write_all(format!("eidnara-host gateway: {}\n", error.kind()).as_bytes());
             3
@@ -832,16 +847,19 @@ usage: eidnara-host <command>
   search recover --authorization <ref>
   search abandon --operator <id> --reason <text>
   gateway [--scan-bound <rows>]
+  gateway --tools <bind> [--deadline-ms <ms>] [--scan-bound <rows>]
   gateway --seed <statement-json> [--seed <rest of it>]...
       (the parts joined as given, with nothing between them)
   --version
   --help | -h (also behind gateway)";
 
 /// The options `USAGE` names: the only arguments a refusal repeats, since any other can hold memory text.
-const OPTIONS: [&str; 10] = [
+const OPTIONS: [&str; 12] = [
     "--payload-dir",
     "--payload-manifest-digest",
     "--scan-bound",
+    "--tools",
+    "--deadline-ms",
     "--seed",
     "--authorization",
     "--operator",
@@ -861,16 +879,46 @@ fn refusal(reason: &'static str, arg: &str) -> String {
     }
 }
 
-/// Parses the arguments of `gateway`. A refusal names no argument, since a seeding statement holds memory text.
-fn parse_gateway(args: &[&str]) -> Result<GatewayMode, String> {
+/// The deadline of a tool call in milliseconds where the launch states none: the contract's longest.
+const TOOL_DEADLINE_MS: u32 = portable_contract::DEADLINE_MS.1;
+
+const GATEWAY_TAKES: &str = "gateway takes --scan-bound <rows>, or --tools <bind> [--deadline-ms <ms>] [--scan-bound <rows>], or --seed <statement-json> [--seed <rest of it>]..., the parts joined as given, with nothing between them";
+
+/// The scan bound of a serving gateway, from the arguments behind those of its mode. Any others are refused with all
+/// that `gateway` takes, so a word that `gateway` does not know is refused here.
+fn parse_scan_bound(args: &[&str]) -> Result<usize, String> {
     match args {
-        [] => Ok(GatewayMode::Serve {
-            scan_bound: portable_gateway::DEFAULT_SCAN_BOUND,
-        }),
+        [] => Ok(portable_gateway::DEFAULT_SCAN_BOUND),
         ["--scan-bound", rows] => match rows.parse::<usize>() {
-            Ok(rows) if rows > 0 => Ok(GatewayMode::Serve { scan_bound: rows }),
+            Ok(rows) if rows > 0 => Ok(rows),
             _ => Err("--scan-bound requires a positive number of rows".to_owned()),
         },
+        _ => Err(GATEWAY_TAKES.to_owned()),
+    }
+}
+
+/// Parses the arguments of `gateway`. A refusal names no argument, since a seeding statement holds memory text and a
+/// tool mode's launch the workspace and the principal.
+fn parse_gateway(args: &[&str]) -> Result<GatewayMode, String> {
+    match args {
+        ["--tools", bind, rest @ ..] if !asks_help(bind) => {
+            let (deadline_ms, rest) = match rest {
+                ["--deadline-ms", ms, rest @ ..] => {
+                    let (least, most) = portable_contract::DEADLINE_MS;
+                    let ms = ms.parse().ok().filter(|ms| (least..=most).contains(ms));
+                    let refused = format!("--deadline-ms requires a number from {least} to {most}");
+                    (ms.ok_or(refused)?, rest)
+                }
+                _ => (TOOL_DEADLINE_MS, rest),
+            };
+            Ok(GatewayMode::Serve {
+                scan_bound: parse_scan_bound(rest)?,
+                tools: Some(portable_gateway::ToolLaunch {
+                    bind: (*bind).to_owned(),
+                    deadline_ms,
+                }),
+            })
+        }
         ["--seed", ..]
             if args.len().is_multiple_of(2) && args.chunks(2).all(|pair| pair[0] == "--seed") =>
         {
@@ -879,10 +927,10 @@ fn parse_gateway(args: &[&str]) -> Result<GatewayMode, String> {
                 .map(GatewayMode::Seed)
                 .map_err(|reason| format!("--seed: {reason}"))
         }
-        _ => Err(
-            "gateway takes --scan-bound <rows> or --seed <statement-json> [--seed <rest of it>]..., the parts joined as given, with nothing between them"
-                .to_owned(),
-        ),
+        _ => Ok(GatewayMode::Serve {
+            scan_bound: parse_scan_bound(args)?,
+            tools: None,
+        }),
     }
 }
 
@@ -2973,9 +3021,9 @@ fn real_main() -> i32 {
             install_search_admission(&manifest, &campaign)
         }
         Command::Search(operation) => search_lifecycle(&operation),
-        Command::Gateway(GatewayMode::Serve { scan_bound }) => {
+        Command::Gateway(GatewayMode::Serve { scan_bound, tools }) => {
             rerun_on_small_pages();
-            gateway_serve(scan_bound)
+            gateway_serve(scan_bound, tools.as_ref())
         }
         Command::Gateway(GatewayMode::Seed(statement)) => gateway_seed(&statement),
         Command::BuildProfile => {
@@ -3775,6 +3823,27 @@ mod tests {
         let refused = Runtime::built(|| Err(std::io::ErrorKind::WouldBlock.into()));
         assert_eq!(refused.map(|_| ()), failed);
         assert!(Runtime::new().is_ok());
+    }
+
+    #[test]
+    fn a_tool_modes_launch_takes_its_deadline_and_scan_bound() {
+        let parsed = |args: &[&str]| match parse_gateway(args) {
+            Ok(GatewayMode::Serve {
+                scan_bound,
+                tools: Some(launch),
+            }) => (launch.bind, launch.deadline_ms, scan_bound),
+            _ => panic!("no launch: {args:?}"),
+        };
+        let default = portable_gateway::DEFAULT_SCAN_BOUND;
+        for (options, deadline_ms, scan_bound) in [
+            (&[][..], 5000, default),
+            (&["--deadline-ms", "1", "--scan-bound", "7"], 1, 7),
+            (&["--deadline-ms", "5000"], 5000, default),
+            (&["--scan-bound", "7"], 5000, 7),
+        ] {
+            let args = [&["--tools", "b"], options].concat();
+            assert_eq!(parsed(&args), ("b".to_owned(), deadline_ms, scan_bound));
+        }
     }
 
     #[test]

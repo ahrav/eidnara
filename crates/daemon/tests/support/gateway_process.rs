@@ -96,7 +96,12 @@ impl GatewayProcess {
     /// `answer` parses the next line as JSON. On timeout, channel closure, or a read error, `answer` panics with the
     /// standard-error tail.
     pub fn answer(&self) -> Value {
-        let line = match self.answers.recv_timeout(WAIT) {
+        serde_json::from_str(&self.answer_line()).expect("an answer line is JSON")
+    }
+
+    /// The next line as it was written, with [`Self::answer`]'s panics.
+    pub fn answer_line(&self) -> String {
+        match self.answers.recv_timeout(WAIT) {
             Ok(Ok(line)) => line,
             Ok(Err(error)) => panic!(
                 "standard output was not read ({error}); standard error: {}",
@@ -106,8 +111,7 @@ impl GatewayProcess {
                 "no answer line arrived; standard error: {}",
                 self.stderr_text()
             ),
-        };
-        serde_json::from_str(&line).expect("an answer line is JSON")
+        }
     }
 
     pub fn exchange(&mut self, request: &Value) -> Value {
