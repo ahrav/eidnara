@@ -18,6 +18,7 @@ use portable_contract::{
     BindAnswer, BindReply, BindRequest, Client, FindAnswer, FindBody, FindRequest, ReadAnswer,
     ReadBody, ReadOutcome, ReadRequest, Refusal, Reply,
 };
+use serde::de::DeserializeOwned;
 use serde_json::value::RawValue;
 use serde_json::{Value, json};
 
@@ -1482,6 +1483,9 @@ enum Planted {
     ComparesAnEscapedNameByItsBytes,
     TakesARefusalWithNoIdAsItsAnswer,
     EndsAtALineThatIsNoObject,
+    TakesTheLastOfAMemberHeldTwice,
+    ReadsALoneSurrogateAsText,
+    ReadsAFractionOfZeroAsAnInteger,
 }
 
 impl Planted {
@@ -1489,6 +1493,7 @@ impl Planted {
     /// The first ends at a member that no answer of release 1 holds, as a reader with a closed schema. The second
     /// reads a string by the bytes between its quotes, so a name with an escape is another name. The third takes the
     /// refusal `unpaired` keeps, the last with no request id, as its pending request's: it goes on under each later id.
+    /// The last three read a line as JavaScript's `JSON.parse` does, each in one of its readings alone.
     fn takes(self, line: &[u8], unpaired: &mut String) -> Vec<u8> {
         const DEFINED: &str = "request_id refusal versions version handle capabilities scope results sources \
             outcome revision key content provenance";
@@ -1516,9 +1521,33 @@ impl Planted {
                 line.to_vec()
             }
             (Self::EndsAtALineThatIsNoObject, Err(_)) => Vec::new(),
+            (Self::TakesTheLastOfAMemberHeldTwice, _) => serde_json::from_str::<Value>(&text)
+                .map_or_else(|_| line.to_vec(), |value| format!("{value}\n").into_bytes()),
+            (Self::ReadsALoneSurrogateAsText, _) => text.replace("\\ud800", "\\ufffd").into_bytes(),
+            (Self::ReadsAFractionOfZeroAsAnInteger, _) => text.replace(":1.0", ":1").into_bytes(),
             _ => line.to_vec(),
         }
     }
+}
+
+/// The report of `cases` through the client `planted` behind far ends that send each line under `vary`.
+fn planted_run(planted: Planted, vary: &[Variation], cases: &[Case]) -> Report {
+    let wait = (!vary.is_empty()).then_some(Duration::from_millis(100));
+    let make = move |answers: Answers, requests| {
+        let (read, mut write) = std::io::pipe()?;
+        thread::spawn(move || {
+            let mut unpaired = String::new();
+            for line in answers.split(b'\n').map_while(Result::ok) {
+                let taken = planted.takes(&[line, b"\n".to_vec()].concat(), &mut unpaired);
+                if taken.is_empty() || write.write_all(&taken).is_err() {
+                    return;
+                }
+            }
+        });
+        Client::new(BufReader::new(read), requests)
+    };
+    let mut provider = ThroughClient::new(Counted { wait, ..counted() }, make).varied(vary);
+    run(&mut provider, cases, HOST_REVISION)
 }
 
 /// The release set catches no planted client with the lines as a build of release 1 sends them, and each in every
@@ -1534,29 +1563,153 @@ fn the_release_set_catches_each_planted_reading_behind_the_varied_far_ends_alone
         Planted::ComparesAnEscapedNameByItsBytes,
         Planted::TakesARefusalWithNoIdAsItsAnswer,
         Planted::EndsAtALineThatIsNoObject,
+        Planted::TakesTheLastOfAMemberHeldTwice,
+        Planted::ReadsALoneSurrogateAsText,
+        Planted::ReadsAFractionOfZeroAsAnInteger,
     ] {
-        let differ = |vary: &[Variation]| {
-            let wait = (!vary.is_empty()).then_some(Duration::from_millis(100));
-            let make = move |answers: Answers, requests| {
-                let (read, mut write) = std::io::pipe()?;
-                thread::spawn(move || {
-                    let mut unpaired = String::new();
-                    for line in answers.split(b'\n').map_while(Result::ok) {
-                        let taken = planted.takes(&[line, b"\n".to_vec()].concat(), &mut unpaired);
-                        if taken.is_empty() || write.write_all(&taken).is_err() {
-                            return;
-                        }
-                    }
-                });
-                Client::new(BufReader::new(read), requests)
-            };
-            let mut provider = ThroughClient::new(Counted { wait, ..counted() }, make).varied(vary);
-            comparison(&direct, &run(&mut provider, &cases, HOST_REVISION)).len()
-        };
+        let differ =
+            |vary: &[Variation]| comparison(&direct, &planted_run(planted, vary, &cases)).len();
         let (as_sent, varied) = (differ(&[]), differ(&Variation::ALL));
         println!("{planted:?}: {as_sent} cases differ as sent, {varied} varied");
         assert_eq!(as_sent, 0, "{planted:?}: cases that differ as sent");
         assert_eq!(varied, cases.len(), "{planted:?}: cases that differ varied");
+    }
+}
+
+/// A client that pairs an answer with its request and reads it by its type alone: it holds no member to a bound and no
+/// answer to its request. It refuses a request that the contract refuses, as each client does.
+struct Unchecked {
+    answers: Answers,
+    requests: Requests,
+    sent: u64,
+}
+
+impl Unchecked {
+    fn exchange<T: DeserializeOwned>(
+        &mut self,
+        request: impl Fn(String) -> portable_contract::Request,
+    ) -> T {
+        self.sent += 1;
+        let id = format!("u{}", self.sent);
+        let line = line_of(request(id.clone()));
+        if portable_contract::decode_request(&line).is_err() {
+            return serde_json::from_value(
+                json!({"request_id": id, "refusal": "malformed_request"}),
+            )
+            .expect("a refusal");
+        }
+        self.requests.write_all(&line).expect("the line is written");
+        loop {
+            let mut line = Vec::new();
+            self.answers
+                .read_until(b'\n', &mut line)
+                .expect("an answer line");
+            assert!(!line.is_empty(), "the output ended");
+            let paired =
+                serde_json::from_slice::<Value>(&line).is_ok_and(|line| line["request_id"] == *id);
+            if let (true, Ok(answer)) = (paired, serde_json::from_slice(&line)) {
+                return answer;
+            }
+        }
+    }
+}
+
+impl CaseClient for Unchecked {
+    fn bind(&mut self, request: BindRequest, _: Duration) -> BindReply {
+        BindReply::Answer(self.exchange(|request_id| {
+            portable_contract::Request::Bind(BindRequest {
+                request_id,
+                ..request.clone()
+            })
+        }))
+    }
+
+    fn find(&mut self, request: FindRequest) -> Reply<FindAnswer> {
+        Reply::Answer(self.exchange(|request_id| {
+            portable_contract::Request::Find(FindRequest {
+                request_id,
+                ..request.clone()
+            })
+        }))
+    }
+
+    fn read(&mut self, request: ReadRequest) -> Reply<ReadAnswer> {
+        Reply::Answer(self.exchange(|request_id| {
+            portable_contract::Request::Read(ReadRequest {
+                request_id,
+                ..request.clone()
+            })
+        }))
+    }
+}
+
+/// A client that hands on a line that the far end wrote ahead of the true answer passes the release set as release 1
+/// sends its lines, and fails every case of it under that variation alone, in a sentence that names the client and
+/// the member at fault: one of its Bind or its Find, or of its Find or its Read where a Bind has no such line. That
+/// the planted readers pass as sent, the test above holds. Rejects an adapter that writes no such line, and one that
+/// leaves the failure to the suite's own words.
+#[test]
+fn a_client_that_hands_on_a_line_written_ahead_fails_with_the_member_and_the_client_named() {
+    use Variation::{OutOfBounds, Unfit, Unreadable};
+    let cases = load_cases(&fixtures_dir()).expect("the case files load");
+    let unchecked = |vary: &[Variation]| {
+        let make = |answers, requests| {
+            Ok(Unchecked {
+                answers,
+                requests,
+                sent: 0,
+            })
+        };
+        let mut provider = ThroughClient::new(counted(), make).varied(vary);
+        run(&mut provider, &cases, HOST_REVISION)
+    };
+    assert!(unchecked(&[]).passed, "as sent");
+    let planted = |planted| planted_run(planted, &[Unreadable], &cases);
+    for (report, faults) in [
+        (
+            planted(Planted::TakesTheLastOfAMemberHeldTwice),
+            ["handle, held twice", "results[0].key, held twice"],
+        ),
+        (
+            planted(Planted::ReadsALoneSurrogateAsText),
+            [
+                "handle, with the escape of a lone surrogate",
+                "results[0].key, with the escape of a lone surrogate",
+            ],
+        ),
+        (
+            planted(Planted::ReadsAFractionOfZeroAsAnInteger),
+            [
+                "version, written with a fraction",
+                "results[0].revision, written `1.0`",
+            ],
+        ),
+        (
+            unchecked(&[OutOfBounds]),
+            ["handle, of no byte", "results[0].key, of no byte"],
+        ),
+        (
+            unchecked(&[Unfit]),
+            [
+                "results, one more than the limit",
+                "revision, of `content` at another than the one asked",
+            ],
+        ),
+    ] {
+        let said = faults.map(|fault| {
+            format!(
+                "the provider failed: through the client: the client delivered an answer that the contract has it discard, for its {fault}"
+            )
+        });
+        let mut named = [0; 2];
+        for case in &report.cases {
+            let CaseResult::Fail { reason, .. } = &case.result else {
+                panic!("{} is no failure", case.name);
+            };
+            let at = said.iter().position(|said| said == reason);
+            named[at.unwrap_or_else(|| panic!("{reason}"))] += 1;
+        }
+        assert!(!named.contains(&0), "{faults:?}: {named:?}");
     }
 }
 
