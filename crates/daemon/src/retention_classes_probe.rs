@@ -1042,3 +1042,165 @@ async fn retention_uncaptured_probe() {
     );
     snapshot(dir.path(), "uncaptured");
 }
+
+/// Runs the corpus's session through the fold: the window grows by 30 rows a step at 90 percent of the
+/// context limit, and each step passes until a pass fires no summary. The summarizer's model is the test
+/// producer, which answers each prompt with one segment over the prompt's own range. Prints what the fold
+/// left in the memory store and copies the data root as `name`.
+async fn fold_corpus(memory_enabled: bool, name: &str) {
+    let mut config = capture_config(false);
+    config.model_chain = default_test_config().model_chain;
+    config.memory_enabled = memory_enabled;
+    let (handler, dir, project) = capture_handler(config.clone(), true).await;
+    bind_pi(&handler, &project, config);
+    let store = handler.store().unwrap();
+    let (rows, made) = corpus();
+    snapshot(dir.path(), &format!("{name}-empty"));
+    let (mut passes, mut fires, mut end) = (0usize, 0usize, 0usize);
+    while end < rows.len() {
+        end = (end + 30).min(rows.len());
+        loop {
+            passes += 1;
+            let window = &rows[..end];
+            let decoded = codec::pi::decode_pi_rows(
+                &window.iter().cloned().map(Arc::new).collect::<Vec<_>>(),
+            )
+            .unwrap();
+            let mut request = request_with_usage(decoded.messages, 180_000, 200_000);
+            request["serializer_profile"] = json!("pi");
+            request["native_messages"] = json!(window);
+            request["base_revision"] = json!(format!("fold-{passes}"));
+            let response = pass(&handler, request).await;
+            let fired = response["history_summarizer"]["fired"] == true;
+            wait_for_idle(&store).await;
+            if !fired {
+                break;
+            }
+            fires += 1;
+            assert!(passes < 4_000, "the fold never settled");
+        }
+    }
+    let segments = store.load_history_segments(SESSION).unwrap();
+    let covered = segments
+        .iter()
+        .map(|segment| segment.end_message)
+        .max()
+        .unwrap_or(0);
+    let summary_bytes: usize = segments
+        .iter()
+        .map(|segment| {
+            segment.title.len()
+                + segment.content.len()
+                + [&segment.p1, &segment.p2, &segment.p3, &segment.p4]
+                    .into_iter()
+                    .flatten()
+                    .map(String::len)
+                    .sum::<usize>()
+        })
+        .sum();
+    let transcripts = store
+        .load_chunk_transcripts_for_range(SESSION, 0, i64::MAX)
+        .unwrap();
+    let inflated: usize = transcripts
+        .iter()
+        .filter_map(|row| row.transcript.as_ref())
+        .map(String::len)
+        .sum();
+    let held = made.iter().filter(|source| {
+        transcripts
+            .iter()
+            .filter_map(|row| row.transcript.as_ref())
+            .any(|text| text.contains(source.quote.as_deref().unwrap_or("no quotation")))
+    });
+    println!(
+        "H148 [{name}] memory {}: {passes} passes, {fires} fires; {} rows in the session, {} bytes of source text; {} segments reach message {covered}, {summary_bytes} bytes of summary text; {} transcripts, {inflated} bytes inflated; {} of 170 user messages' rules stand in a transcript",
+        if memory_enabled { "on" } else { "off" },
+        rows.len(),
+        made.iter().map(|source| source.text.len()).sum::<usize>(),
+        segments.len(),
+        transcripts.len(),
+        held.count()
+    );
+    for (place, (bytes, files)) in disk(dir.path()) {
+        println!("H148 [{name}]   {place:<34} {bytes:>10} {files:>6}");
+    }
+    // A transcript collapses whitespace, so a source is looked for with its own whitespace collapsed.
+    let flat = |text: &str| text.split_whitespace().collect::<Vec<_>>().join(" ");
+    let kept: String = transcripts
+        .iter()
+        .filter_map(|row| row.transcript.as_deref())
+        .map(flat)
+        .collect::<Vec<_>>()
+        .join("\n");
+    for kind in [
+        "short_message",
+        "long_message",
+        "assistant_text",
+        "tool_output",
+        "file_content",
+    ] {
+        let of_kind: Vec<&Made> = made.iter().filter(|source| source.kind == kind).collect();
+        let whole = of_kind
+            .iter()
+            .filter(|source| kept.contains(&flat(&source.text)))
+            .count();
+        println!(
+            "H148 [{name}]   {kind}: {whole} of {} stand whole in a transcript",
+            of_kind.len()
+        );
+    }
+    snapshot(dir.path(), name);
+    let deleted = delete_on(&handler.core, SESSION).await;
+    println!(
+        "H148 [{name}] session.delete answered {deleted}; behind it {} segments and {} transcripts stand",
+        store.load_history_segments(SESSION).unwrap().len(),
+        store
+            .load_chunk_transcripts_for_range(SESSION, 0, i64::MAX)
+            .unwrap()
+            .len()
+    );
+    snapshot(dir.path(), &format!("{name}-deleted"));
+}
+
+/// What "the fold keeps each message of a session" weighs, with memory on and with memory off.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore = "measurement"]
+async fn retention_session_fold_probe() {
+    fold_corpus(true, "fold-memory-on").await;
+    fold_corpus(false, "fold-memory-off").await;
+}
+
+/// What `session.delete` leaves of a session whose sources were captured and whose memories cite them: the
+/// call a harness makes when its user deletes the session, and the nearest the store has to "a project
+/// whose sessions are not kept".
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore = "measurement"]
+async fn retention_session_delete_probe() {
+    let Whole {
+        handler, dir, made, ..
+    } = build_whole(0).await;
+    let store = kernel_store(&handler);
+    let evidence = source_evidence(&store);
+    let started = Instant::now();
+    let deleted = delete_on(&handler.core, SESSION).await;
+    println!(
+        "H148 [session-deleted] session.delete answered {deleted} in {} ms",
+        started.elapsed().as_millis()
+    );
+    steady(&store);
+    print_state("session-deleted", &handler, dir.path(), &made);
+    println!(
+        "H148 [session-deleted] sources a reader with the bytes in hand confirms against the row: {} of {}",
+        verified_with_bytes_in_hand(&store, &evidence, &made),
+        made.len()
+    );
+    snapshot(dir.path(), "session-deleted");
+    let gc = store
+        .run_staging_maintenance(now_ms() + 15 * DAY_MS)
+        .unwrap()
+        .artifact_gc;
+    println!("H148 [session-deleted] collection 15 days on: {gc:?}");
+    steady(&store);
+    print_state("session-deleted-collected", &handler, dir.path(), &made);
+    snapshot(dir.path(), "session-deleted-collected");
+}
