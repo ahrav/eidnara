@@ -49,13 +49,15 @@ pub fn decode_answer<T: Answer>(line: &[u8]) -> Option<T> {
     T::body(&mut Reader::new(text)).or_else(|| refused(&mut Reader::new(text)))
 }
 
-/// One of the three answer types, `BindAnswer`, `FindAnswer` and `ReadAnswer`; no other crate implements it.
+/// One of the four answer types, `BindAnswer`, `FindAnswer`, `ReadAnswer` and `ReachAnswer`; no other crate
+/// implements it.
 /// A line's own bytes decode to one through [`decode_answer`], the one entry point for answers.
 pub trait Answer: DeserializeOwned + Sealed {}
 
 impl Answer for BindAnswer {}
 impl Answer for FindAnswer {}
 impl Answer for ReadAnswer {}
+impl Answer for ReachAnswer {}
 
 pub trait Sealed: Sized {
     /// Reads a whole line with no `refusal` as the type's body; it reads the members the type's `Deserialize`
@@ -403,6 +405,41 @@ impl Sealed for ReadAnswer {
     }
 }
 
+impl Sealed for ReachAnswer {
+    fn body(line: &mut Reader) -> Option<Self> {
+        let (mut request_id, mut outcome) = (None, None);
+        line.object(&["request_id", "outcome", "refusal"], |line, member| {
+            match member {
+                0 => request_id = line.string()?,
+                1 => outcome = Some(line.string()?),
+                _ => return None,
+            }
+            Some(())
+        })?;
+        let request_id = request_id?;
+        line.ended().then_some(())?;
+        // An outcome that is no string reads as a word this crate does not know.
+        let mut spelled = [0; WORD_BYTES.1];
+        let outcome = match outcome?.map(|outcome| outcome.word(&mut spelled)) {
+            Some("reached") => ReachOutcome::Reached,
+            Some("denied") => ReachOutcome::Denied,
+            _ => ReachOutcome::Unrecognized,
+        };
+        Some(Self {
+            request_id: Some(request_id.into_string()),
+            body: ReachBody::Answered(outcome),
+        })
+    }
+
+    fn refused(request_id: Option<String>, refusal: Refusal, _: Option<&str>) -> Self {
+        let refusal = of_reach(refusal);
+        Self {
+            request_id,
+            body: ReachBody::Refused { refusal },
+        }
+    }
+}
+
 /// A refusal word. A provider sends the defined words alone.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -419,8 +456,9 @@ pub enum Refusal {
     /// connection the daemon granted, unless that setup runs past the time limit of the connect, which answers
     /// `daemon_unreachable`.
     DaemonBusy,
-    /// Decoded from a refusal word this crate does not know, and on Find and Read from every word but
-    /// `malformed_request`; a client reads it as not retryable. It is never encoded.
+    /// Decoded from a refusal word this crate does not know, on Find and Read from every word but
+    /// `malformed_request`, and on `reach` from `already_bound` and `unsupported_version`, which it does not answer;
+    /// a client reads it as not retryable. It is never encoded.
     #[serde(other, skip_serializing)]
     Unrecognized,
 }
@@ -674,6 +712,41 @@ pub enum ReadOutcome {
     Unavailable,
 }
 
+/// The answer to a `reach`. A line's own bytes decode to it through [`decode_answer`] alone.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ReachAnswer {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub request_id: Option<String>,
+    #[serde(flatten, deserialize_with = "outcome_word")]
+    pub body: ReachBody,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum ReachBody {
+    /// The `reach` maps nothing, and the host may send another on the same binding.
+    Refused {
+        #[serde(deserialize_with = "reach_refusal")]
+        refusal: Refusal,
+    },
+    Answered(ReachOutcome),
+}
+
+/// The outcome word of a `reach`, carried in `outcome`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "outcome", rename_all = "snake_case")]
+#[non_exhaustive]
+pub enum ReachOutcome {
+    /// Every entry is mapped, and each alias it named is a source of memory from this answer on.
+    Reached,
+    /// The binding does not allow this `reach`, which maps nothing; what an earlier one mapped stands.
+    Denied,
+    /// Decoded from an outcome word this crate does not know: the host takes no alias as mapped, ends the gateway and
+    /// binds a new one. It is never encoded.
+    #[serde(other, skip_serializing)]
+    Unrecognized,
+}
+
 /// A memory's text as the provider answers it: words of whoever wrote the memory, and so untrusted. The derived
 /// `Debug` prints it, so a provider keeps it out of its log.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -734,6 +807,19 @@ fn request_refusal<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Refusal
     word(deserializer).map(of_request)
 }
 
+fn reach_refusal<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Refusal, D::Error> {
+    word(deserializer).map(of_reach)
+}
+
+/// A refusal word as `reach` reads it: the two words of Bind that a `reach` never answers read as one this crate does
+/// not know.
+fn of_reach(refusal: Refusal) -> Refusal {
+    match refusal {
+        Refusal::AlreadyBound | Refusal::UnsupportedVersion => Refusal::Unrecognized,
+        _ => refusal,
+    }
+}
+
 /// A refusal word as Find and Read read it: every word but `malformed_request` reads as one this crate does not
 /// know.
 fn of_request(refusal: Refusal) -> Refusal {
@@ -773,8 +859,8 @@ fn outcome_word<'de, D: Deserializer<'de>, T: DeserializeOwned>(
 mod tests {
     use super::*;
 
-    /// The body readers spell the outcome words of `Coverage` and `ReadOutcome` a second time, beside the derives
-    /// that encode them. A variant added to either enum does not build here until a match below names it; the
+    /// The body readers spell the outcome words of `Coverage`, `ReadOutcome` and `ReachOutcome` a second time, beside
+    /// the derives that encode them. A variant added to one of these enums does not build here until a match below names it; the
     /// match builds with no sample, so its sample is added to the list beside it by hand, and that sample fails
     /// until the reader spells its word as the derive does.
     #[test]
@@ -845,6 +931,18 @@ mod tests {
             let answer = ReadAnswer {
                 request_id: Some("r-1".to_owned()),
                 body: ReadBody::Answered(outcome),
+            };
+            let line = serde_json::to_string(&answer).unwrap();
+            assert_eq!(decode_answer(line.as_bytes()), Some(answer), "{line}");
+        }
+        for outcome in [ReachOutcome::Reached, ReachOutcome::Denied] {
+            match outcome {
+                // The third is never encoded.
+                ReachOutcome::Reached | ReachOutcome::Denied | ReachOutcome::Unrecognized => {}
+            }
+            let answer = ReachAnswer {
+                request_id: Some("r-1".to_owned()),
+                body: ReachBody::Answered(outcome),
             };
             let line = serde_json::to_string(&answer).unwrap();
             assert_eq!(decode_answer(line.as_bytes()), Some(answer), "{line}");

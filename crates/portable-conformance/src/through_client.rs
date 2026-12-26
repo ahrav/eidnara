@@ -422,17 +422,12 @@ pub(crate) fn serve<P: Provider>(
                     Request::Bind(request) => encoded(provider.bind(gateway, &plain(request))),
                     Request::Find(request) => encoded(provider.find(gateway, &plain(request))),
                     Request::Read(request) => encoded(provider.read(gateway, &plain(request))),
+                    // The suite's providers serve version 1 alone, whose contract defines no `reach`.
+                    Request::Reach(request) => malformed(Some(request.request_id)),
                 }));
                 call.unwrap_or_else(|_| Err(ProviderError("the provider panicked".to_owned())))
             }
-            Err(malformed) => {
-                let mut refusal = Map::new();
-                if let Some(id) = malformed.request_id {
-                    refusal.insert("request_id".to_owned(), id.into());
-                }
-                refusal.insert("refusal".to_owned(), "malformed_request".into());
-                encoded(Ok(refusal))
-            }
+            Err(refused) => malformed(refused.request_id),
         };
         match answer.map(|line| varied(line, vary)) {
             Ok(line) if answers.write_all(&line).is_ok() => {}
@@ -443,6 +438,16 @@ pub(crate) fn serve<P: Provider>(
             }
         }
     }
+}
+
+/// The answer line of a refused line.
+fn malformed(request_id: Option<String>) -> Result<Vec<u8>, ProviderError> {
+    let mut refusal = Map::new();
+    if let Some(id) = request_id {
+        refusal.insert("request_id".to_owned(), id.into());
+    }
+    refusal.insert("refusal".to_owned(), "malformed_request".into());
+    encoded(Ok(refusal))
 }
 
 /// An answer's request id.

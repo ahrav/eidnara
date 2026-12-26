@@ -2,8 +2,8 @@
 //! JSON value, and every other line is refused with `malformed_request`, nothing clamped.
 
 use portable_contract::{
-    BindRequest, Candidate, FindRequest, Malformed, Operation, ReadRequest, Request,
-    decode_request, decode_request_or_fault, request_fault,
+    BindRequest, Candidate, FindRequest, Malformed, Operation, ReachRequest, ReachSource,
+    ReadRequest, Request, decode_request, decode_request_or_fault, request_fault,
 };
 use serde_json::{Value, json};
 
@@ -78,6 +78,17 @@ fn read_with(key: &str, revision: &str, deadline: &str) -> String {
     )
 }
 
+/// A `reach` of the given entries.
+fn reach(entries: &str) -> String {
+    format!(r#"{{"reach":{{"request_id":"r-1","handle":"h","sources":[{entries}]}}}}"#)
+}
+
+/// `count` entries of a `reach`, each of an alias and a workspace of its own.
+fn reach_entries(count: usize) -> String {
+    let entry = |n| format!(r#"{{"source":"s{n}","workspace":"ws-{n}"}}"#);
+    (0..count).map(entry).collect::<Vec<_>>().join(",")
+}
+
 const BIND: &str = r#"{"bind":{"request_id":"b-1","versions":[1,2],"workspace":"ws-7","principal":"p-1","host_session":"s-3","sources":["memory"],"operations":["find","read"]}}"#;
 
 const READ: &str = r#"{"read":{"request_id":"r-1","handle":"h","source":"memory","key":"k","revision":0,"deadline_ms":10}}"#;
@@ -147,11 +158,111 @@ fn each_request_decodes_to_its_fields_and_encodes_back() {
             deadline_ms: 250,
         })
     );
+
+    let entry = |source: &str, workspace: &str| ReachSource {
+        source: source.to_owned(),
+        workspace: workspace.to_owned(),
+        directory: None,
+        existing_project: false,
+    };
+    assert_eq!(
+        decoded(&reach(
+            r#"{"source":"team","workspace":"ws-9"},{"source":"shop","workspace":"ws-4","directory":"/srv/shop","existing_project":true},{"source":"notes","workspace":"ws-5","directory":"/srv/notes"}"#
+        )),
+        Request::Reach(ReachRequest {
+            request_id: "r-1".to_owned(),
+            handle: "h".to_owned(),
+            sources: vec![
+                entry("team", "ws-9"),
+                ReachSource {
+                    directory: Some("/srv/shop".to_owned()),
+                    existing_project: true,
+                    ..entry("shop", "ws-4")
+                },
+                ReachSource {
+                    directory: Some("/srv/notes".to_owned()),
+                    ..entry("notes", "ws-5")
+                },
+            ],
+        })
+    );
+}
+
+/// A `reach` holds 1 to 16 entries of closed members, each an alias of its own under Bind's rules for its workspace.
+/// Two entries of one workspace decode: a provider answers `denied` ahead of that refusal, which the decoder cannot
+/// tell, so a decoder that refused them would take the answer from it.
+#[test]
+fn a_reach_is_closed_and_each_of_its_entries_is_bounded() {
+    for count in [1, 16] {
+        decoded(&reach(&reach_entries(count)));
+    }
+    for count in [0, 17] {
+        refused_with_id(&reach(&reach_entries(count)));
+    }
+    decoded(&reach(
+        r#"{"source":"a","workspace":"ws"},{"source":"b","workspace":"ws"}"#,
+    ));
+
+    let whole = r#"{"source":"team","workspace":"ws-9","directory":"/w","existing_project":true}"#;
+    let with = |from: &str, to: &str| {
+        assert!(whole.contains(from), "{from}");
+        reach(&whole.replace(from, to))
+    };
+    for line in [
+        with(r#""ws-9""#, &format!(r#""{}""#, "w".repeat(256))),
+        with(r#""/w""#, &format!(r#""/{}""#, "d".repeat(4095))),
+        with(r#""team""#, &format!(r#""{}""#, "s".repeat(64))),
+    ] {
+        decoded(&line);
+    }
+    for line in [
+        with(r#""team""#, r#""memory""#),
+        with(r#""ws-9""#, r#""""#),
+        with(r#""ws-9""#, &format!(r#""{}""#, "w".repeat(257))),
+        with(r#""/w""#, r#""w""#),
+        with(r#""/w""#, r#""/w\u0000""#),
+        with(r#""/w""#, &format!(r#""/{}""#, "d".repeat(4096))),
+        with(r#""/w""#, "null"),
+        with("true", "null"),
+        // A statement needs its directory.
+        with(r#""directory":"/w","#, ""),
+        with(r#""source":"team","#, ""),
+        with(r#""workspace":"ws-9","#, ""),
+        with(r#""source":"team""#, r#""source":"team","source":"team""#),
+        with(r#""source":"team""#, r#""source":"team","principal":"p""#),
+        // One alias twice, also for another workspace.
+        reach(r#"{"source":"a","workspace":"ws-1"},{"source":"a","workspace":"ws-2"}"#),
+        reach(r#"["team","ws-9","/w",true]"#),
+        reach(whole).replace(r#""handle":"h""#, r#""handle":"h","deadline_ms":10"#),
+        reach(whole).replace(r#""handle":"h","#, ""),
+    ] {
+        refused_with_id(&line);
+    }
+}
+
+#[test]
+fn a_false_statement_of_a_reach_entry_reads_as_absent() {
+    for (stated, absent) in [
+        (
+            r#"{"source":"a","workspace":"ws-1","existing_project":false}"#,
+            r#"{"source":"a","workspace":"ws-1"}"#,
+        ),
+        (
+            r#"{"source":"a","workspace":"ws-1"},{"source":"b","workspace":"ws-2","directory":"/w","existing_project":false}"#,
+            r#"{"source":"a","workspace":"ws-1"},{"source":"b","workspace":"ws-2","directory":"/w"}"#,
+        ),
+    ] {
+        assert_eq!(
+            decode_request(reach(stated).as_bytes()),
+            Ok(decoded(&reach(absent))),
+            "{stated}"
+        );
+    }
 }
 
 #[test]
 fn find_and_read_hold_no_field_for_a_project_a_user_or_a_harness() {
-    for field in ["project", "user", "harness"] {
+    for field in ["project", "workspace", "user", "principal", "harness"] {
         refused_with_id(&find(&format!(
             r#""query":"q","sources":["memory"],"limit":1,"deadline_ms":10,"{field}":"x""#
         )));
@@ -207,12 +318,13 @@ fn out_of_range_and_ill_typed_values_are_refused_and_each_bound_is_accepted() {
 }
 
 #[test]
-fn handles_and_source_names_are_bounded_in_find_and_in_read() {
+fn handles_and_source_names_are_bounded_in_each_request_that_holds_one() {
     let handle = |handle: &str| {
         [
             find_with("1", "10", "q")
                 .replace(r#""handle":"h""#, &format!(r#""handle":"{handle}""#)),
             READ.replace(r#""handle":"h""#, &format!(r#""handle":"{handle}""#)),
+            reach(&reach_entries(1)).replace(r#""handle":"h""#, &format!(r#""handle":"{handle}""#)),
         ]
     };
     for line in handle("").into_iter().chain(handle(&"h".repeat(129))) {
@@ -263,6 +375,9 @@ fn handles_and_source_names_are_bounded_in_find_and_in_read() {
         refused_echoing(&BIND.replace(r#"["memory"]"#, &list), "b-1");
         refused_echoing(&BIND.replace(r#"["find","read"]"#, &list), "b-1");
         refused_with_id(&READ.replace(r#""source":"memory""#, &format!(r#""source":"{word}""#)));
+        refused_with_id(&reach(&format!(
+            r#"{{"source":"{word}","workspace":"ws"}}"#
+        )));
     }
     decoded(&READ.replace(
         r#""source":"memory""#,
@@ -599,7 +714,7 @@ fn a_line_at_the_bound_with_its_newline_decodes_and_a_longer_one_is_refused_unre
 #[test]
 fn the_request_id_of_each_operation_is_bounded_and_read_back() {
     let find = find_with("1", "10", "q");
-    for line in [BIND.replace("b-1", "r-1"), find] {
+    for line in [BIND.replace("b-1", "r-1"), find, reach(&reach_entries(1))] {
         for request_id in [String::new(), "r".repeat(129)] {
             refused_without_id(&line.replace("r-1", &request_id));
         }
@@ -765,7 +880,9 @@ fn bounded_lists() -> Vec<Bounded> {
     let word = |i: usize| format!("\"w{i}\"");
     let candidate = |i: usize| format!(r#"{{"source":"s","key":"k{i}","revision":0,"fields":[]}}"#);
     let field = |_: usize| "\"f\"".to_owned();
+    let entry = |i: usize| format!(r#"{{"source":"s{i}","workspace":"w"}}"#);
     vec![
+        (MAX_LIST_ENTRIES, Box::new(reach), entry),
         (
             MAX_LIST_ENTRIES,
             Box::new(move |e: &str| bind(e, r#""memory""#, r#""find""#)),
@@ -874,7 +991,7 @@ fn faults(line: &str, what: &str, member: Option<&str>) {
 type Member = (&'static str, &'static str, String, bool);
 
 /// Each request's members as its table of the contract document lists them.
-fn tables() -> [(&'static str, Vec<Member>); 3] {
+fn tables() -> [(&'static str, Vec<Member>); 4] {
     let member = |name, good, bad: &str, required| (name, good, bad.to_owned(), required);
     let long_query = format!("\"{}\"", "q".repeat(4097));
     let bind = vec![
@@ -910,7 +1027,22 @@ fn tables() -> [(&'static str, Vec<Member>); 3] {
         member("revision", "4", "9007199254740992", true),
         member("deadline_ms", "500", "0", true),
     ];
-    [("bind", bind), ("find", find), ("read", read)]
+    let reach = vec![
+        member("request_id", r#""r-1""#, r#""""#, true),
+        member("handle", r#""h""#, r#""""#, true),
+        member(
+            "sources",
+            r#"[{"source":"team","workspace":"ws"}]"#,
+            r#"[{"source":"memory","workspace":"ws"}]"#,
+            true,
+        ),
+    ];
+    [
+        ("bind", bind),
+        ("find", find),
+        ("read", read),
+        ("reach", reach),
+    ]
 }
 
 /// Each member of each request, at its place in a whole line, taken out, written twice, given a value of another type
@@ -994,6 +1126,7 @@ fn a_line_of_another_outer_form_is_told_from_one_that_is_no_json() {
         r#"{"read":["r-1","h","memory","k",4,500,6]}"#.to_owned(),
         // A request written as a list is no operation's object, also where a value of it is out of its range.
         r#"{"read":["r-1","h","memory","",4,500]}"#.to_owned(),
+        r#"{"reach":["r-1","h",[{"source":"a","workspace":"ws"}]]}"#.to_owned(),
     ] {
         faults(&line, "no_operation", None);
     }
@@ -1062,6 +1195,28 @@ fn a_fault_inside_a_lists_entry_names_the_list_or_no_member() {
     ] {
         faults(&candidates(entry), what, member);
     }
+    for (entry, what, member) in [
+        (
+            r#"{"source":"a","workspace":7}"#,
+            "wrong_type",
+            Some("sources"),
+        ),
+        (r#"["a","ws"]"#, "wrong_type", Some("sources")),
+        (r#"["a","ws","/w",true]"#, "wrong_type", Some("sources")),
+        (
+            r#"{"source":"a","workspace":"ws","existing_project":true}"#,
+            "out_of_range",
+            Some("sources"),
+        ),
+        (r#"{"source":"a"}"#, "missing_member", None),
+        (
+            r#"{"source":"a","workspace":"ws","handle":"h"}"#,
+            "unknown_member",
+            None,
+        ),
+    ] {
+        faults(&reach(entry), what, member);
+    }
 }
 
 /// The place of a fault is counted in bytes of the line as it stands: a member behind text of several bytes a
@@ -1110,6 +1265,16 @@ fn every_member_of_the_request_types_can_be_named() {
             key: text(),
             revision: 1,
             deadline_ms: 1,
+        }),
+        Request::Reach(ReachRequest {
+            request_id: text(),
+            handle: text(),
+            sources: vec![ReachSource {
+                source: text(),
+                workspace: text(),
+                directory: None,
+                existing_project: false,
+            }],
         }),
     ];
     for request in requests {
