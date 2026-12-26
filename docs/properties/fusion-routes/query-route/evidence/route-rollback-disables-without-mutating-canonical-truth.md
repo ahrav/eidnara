@@ -21,7 +21,10 @@ Repository: `eidnara`; base `rp27/u2-weighted-rrf` at
   store's state.
 - `crates/daemon/src/lib.rs` `HandlerCore::query_route` starts as `None`.
 - `crates/daemon/tests/query_route_handler.rs` disable and re-enable
-  assertions in both tests.
+  assertions in the two tests of the limit set.
+- `crates/daemon/tests/query_route_handler.rs#a_route_whose_memory_is_off_is_disabled_under_an_installed_limit_set`
+  and
+  `crates/daemon/tests/kernel_routes.rs#a_route_whose_memory_is_off_answers_the_same_where_the_store_did_not_open`.
 
 ## Failure scenario
 
@@ -37,6 +40,8 @@ run against a ready daemon.
 
 - A converged family so the enabled answer is `fused`.
 - Disable, then re-enable, with no data change between.
+- A route opened while memory is off, under an installed limit set and over a
+  store that did not open.
 
 ## Investigation log
 

@@ -671,7 +671,9 @@ Check: `always` - a fresh daemon answers `disabled`; a refused limit set
 installs nothing; after limits are installed it serves; after
 `set_query_route_limits(None)` it answers `disabled` again and the kernel's
 tip and lease epoch are unchanged; after reinstalling it serves an answer
-equal to the one before the disable and the kernel is still unchanged.
+equal to the one before the disable and the kernel is still unchanged; on a
+route whose memory is off it answers `disabled` with a limit set installed, and
+where the store did not open.
 `always` because the check is the first stage after the binding resolves.
 Fault/timing angle: A request that arrives while the kernel store is starting
 or unavailable is answered by the binding's `state` response before the limit
@@ -679,7 +681,7 @@ set is consulted, as on the `kernel.*` routes; the tests of the limit set run
 against a ready daemon and do not cover that window. A route whose memory is
 off answers ahead of the store's state.
 Required faults and enabling state: A converged family so the enabled answer
-is `fused`.
+is `fused`; a route opened while memory is off.
 Confidence: high - [evidence](evidence/route-rollback-disables-without-mutating-canonical-truth.md).
 The disable path returns before the budget is derived or the pin is taken;
 `kernel_request_behind_switch` acquires the store handle, which reads the

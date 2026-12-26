@@ -548,9 +548,9 @@ impl HandlerCore {
     /// Binds the route scope, then parses the request body with the transport
     /// envelope removed. Request structs deny unknown fields, so a misspelled
     /// key is refused instead of falling back to a field default. It asks
-    /// nothing of the memory switch: a method that serves, ranks or writes the
-    /// project's memory binds through [`Self::kernel_memory_request`] or
-    /// [`Self::kernel_request_behind_switch`].
+    /// nothing of the memory switch: `kernel.read`, `kernel.chain`,
+    /// `kernel.commit` and `retrieval.query` bind through
+    /// [`Self::kernel_memory_request`] or [`Self::kernel_request_behind_switch`].
     pub(crate) fn kernel_request<T: DeserializeOwned>(
         &self,
         channel: RouteHandle,

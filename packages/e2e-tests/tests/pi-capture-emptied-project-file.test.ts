@@ -96,11 +96,11 @@ describe.skipIf(!active)("Pi capture beside the project's own configuration file
                 expect(turn.assistantText).toBe("Noted.");
                 // A queued source is in the store by the run's end; a second of grace covers its write.
                 await Bun.sleep(1_000);
-                // The run's own answer is offered too, so the two states that queue nothing read every role.
+                // The run's own answer is offered beside the typed message.
                 const queued = captureJobs(dataDir)
                     .filter((job) => job.session_id === sessionId)
-                    .filter((job) => !state.queued || job.role === "user");
-                expect(queued.map((job) => job.text)).toEqual(state.queued ? [TYPED] : []);
+                    .map((job) => job.text);
+                expect(queued.sort()).toEqual(state.queued ? [TYPED, "Noted."] : []);
             } finally {
                 await h?.dispose();
                 await stack.stop();

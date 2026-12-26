@@ -360,7 +360,7 @@ async fn a_plugins_route_opened_at_the_first_reading_of_the_users_refused_file_i
     a_plugins_route_opened_inside(Fault::Refused, user_tier, Before::Nothing).await;
 }
 
-/// A rewrite in place of a file that the daemon holds reads as off at a plugin's route too.
+/// A rewrite in place of a file whose held document turns memory off reads as off at a plugin's route too.
 #[tokio::test]
 async fn a_plugins_route_opened_inside_a_rewrite_of_the_users_file_in_place_is_served_nothing() {
     a_plugins_route_opened_inside(Fault::Empty, user_tier, Before::Whole).await;

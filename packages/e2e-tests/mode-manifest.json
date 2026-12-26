@@ -172,7 +172,7 @@
         {
             "path": "tests/pi-capture-emptied-project-file.test.ts",
             "tier": "pi-rust",
-            "rationale": "what the daemon queues for capture from a Pi RPC session started beside the project config file against the direct-host fixture: with no file the typed message is queued, and with a whole file that sets memory.enabled to false, or with that file left at 0 bytes by a refused write, nothing is",
+            "rationale": "what the daemon queues for capture from a Pi RPC session started beside the project config file against the direct-host fixture: with no file the typed message and the answer are queued, and with a whole file that sets memory.enabled to false, or with that file left at 0 bytes by a refused write, nothing is",
             "contract_refs": [
                 "U5-PORT"
             ]

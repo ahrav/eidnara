@@ -9906,8 +9906,8 @@ fn read_with(root: &Path, members: &Value) -> Value {
 /// for a project with no memory, whatever harness opened it, and `retrieval.query` ranks nothing. A gate keyed on
 /// the gateway's harness word serves the row to the plugins' routes, one keyed on its surface answers another surface
 /// at the store's snapshot, and one that reads the store first submits a unit or takes a reader of the store, also
-/// where it then drops what it read. `kernel.commit` writes on a `cli` route alone; one that reads the store or
-/// writes ahead of its refusal takes a reader or moves the store's tip.
+/// where it then drops what it read. `kernel.commit` writes on a `cli` route alone: one that runs a preview ahead of
+/// its refusal takes a reader, and one that writes ahead of it moves the store's tip.
 #[tokio::test]
 async fn a_route_whose_memory_is_off_reads_a_project_with_no_memory() {
     let daemon = Daemon::start().await;
