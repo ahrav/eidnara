@@ -183,6 +183,15 @@ owner-only `opencode-delivery.<case>.<scenario>.<stage>.json` record. CI sets
 `EIDNARA_E2E_REQUIRE_FIDELITY=1`, which turns a missing Rust prerequisite
 into a failure of the qualification file.
 
+`standing-rules-pi` and `standing-rules-opencode` follow what a user states once to where it has to hold: a rule
+is typed in one session, read for memory by a scripted extractor behind the harness's own sign-in, and approved.
+A later session of the same project never says it again. Its first request and two behind a published fold have to
+show it whole in the section on rules of their `<project-memory>` block. The replay of recorded sessions,
+which counts what stands in the first request of a Pi session, sees none of the rest.
+`standing-rules-older-store` has an earlier release read the rule, copies its store behind the stopped daemon, and
+asks this build on the copy. What fails ahead of the tests, in `beforeAll`, was not read and says nothing of a rule.
+The shared part is `src/standing-rules.ts`.
+
 ## Prerequisites and skipping
 
 Every fixture-backed Rust-mode test is wrapped in `describe.skipIf(!rustPrereqs.ok)`, with three
@@ -215,7 +224,7 @@ and the built Pi extension. With
 skipping it; the `fixture` part of the `native-addon` job sets it because it provides
 all three, so a skip there would mean a resolution or layout regression.
 
-The Bedrock-only files also need the pinned OpenCode (`opencode` on `PATH`
+The Bedrock-only files and those on standing rules also need the pinned OpenCode (`opencode` on `PATH`
 resolving to the `opencode.exe` the OpenCode release closure pins), `node`
 on `PATH` matching the Pi closure's interpreter pin, and `npm` with registry
 access: the first run installs `@earendil-works/pi-coding-agent` at the
@@ -233,7 +242,7 @@ and be closed to other users' writes unless it is sticky. The install goes
 into a fresh directory beside its prefix, is checked there, and is renamed to
 the prefix when the cache has none. A later run uses the prefix while it is
 private and every file the closure pins from it matches its pin; any other
-prefix stops the run with the path to delete. A different binary skips both
+prefix stops the run with the path to delete. A different binary skips these
 files, and `EIDNARA_E2E_REQUIRE_PI=1` turns that skip into a failure.
 
 ## Commands
@@ -264,6 +273,10 @@ Environment:
   exits 2 for any other value.
 - `EIDNARA_E2E_REQUIRE_PI=1` makes `pi-smoke` fail rather than skip when a Pi
   prerequisite is missing.
+- `EIDNARA_E2E_RELEASE_FIXTURE` and `EIDNARA_E2E_RELEASE_PI_PLUGIN` name an earlier release for
+  `standing-rules-older-store`: its `direct_host_fixture`, built with the `direct-host-fixture` feature, and its
+  `packages/pi-plugin` with `dist` in it, behind a `bun run build` of that whole tree. Without them the
+  file prints `NOT READ` and skips, and `EIDNARA_E2E_REQUIRE_RELEASE=1` turns that into a failure.
 - `EIDNARA_E2E_WHOLE_HISTORY=1` makes `whole-history` look at a growing OpenCode
   conversation behind each of its thousand messages, and not behind about every
   thirtieth. It is meant for a nightly run and the one ahead of a release.

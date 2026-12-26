@@ -389,6 +389,30 @@
             ]
         },
         {
+            "path": "tests/standing-rules-pi.test.ts",
+            "tier": "pi-rust",
+            "rationale": "a rule that the user stated once holds in a later Pi session: typed over the RPC process, read for memory by a scripted extractor behind Pi's own Bedrock sign-in, approved, and shown in the <project-memory> block of the first request and of two requests behind a published fold; so does a Japanese rule with its exception, and a sentence behind a question stays for the search",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
+            "path": "tests/standing-rules-opencode.test.ts",
+            "tier": "rust-only",
+            "rationale": "the same rule typed in OpenCode's own server and carried by its own plugin: in the first request of a later session and in two behind a published fold",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
+            "path": "tests/standing-rules-older-store.test.ts",
+            "tier": "pi-rust",
+            "rationale": "a store that an earlier release filled, opened by this build: the release's daemon and Pi plugin read a rule of the user, and the first request behind the update shows it without anybody saying it again; needs EIDNARA_E2E_RELEASE_FIXTURE and EIDNARA_E2E_RELEASE_PI_PLUGIN and says NOT READ without them",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
             "path": "tests/whole-history.test.ts",
             "tier": "pi-rust",
             "rationale": "a message that the model had before is in the request behind it or under a summary: every request of long OpenCode and Pi conversations is searched for messages that it tells neither themselves nor under a summary, while they grow to a thousand messages over restarts, where Eidnara meets them in the middle, and behind a recomp, an undo, an edit of the first prompt, a compaction of the harness's own and a change of hands",
