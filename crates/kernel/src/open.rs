@@ -277,9 +277,10 @@ impl KernelStore {
     /// drops every SQLite lock the process holds on it. Beside the database it can remove what has the form of a killed restore's leftovers, whoever made it: an unlocked file `kernel.sqlite.restore-<number>.tmp`, and an unlocked directory `kernel.sqlite.restore-<number>` of mode 0700 that holds nothing but files of the database's names. A copy to keep belongs outside `root`. Failures use redacted [`KernelError`] classes. A
     /// structurally valid kernel family with a different build identity is
     /// refused with [`KernelError::IdentityMismatch`]; foreign or inconclusive
-    /// content is left untouched. Where the read of the store's header fails, but
-    /// for a link in its place, an entry there that is no regular file and a file
-    /// too short for a header, or the engine
+    /// content is left untouched. A link in the place of the store's file, an
+    /// entry seen there to be no regular file, and a file that holds bytes but too
+    /// few for a header are inconclusive too ([`KernelError::Inconclusive`]). Where
+    /// the read of the store's header fails otherwise, or the engine
     /// reports that an I/O failure, a lack of memory or a lock stopped a check
     /// of the identity, that is no verdict on the store and answers
     /// [`KernelError::Io`] or [`KernelError::Busy`]. A family that stands below its
@@ -1052,8 +1053,9 @@ fn inspect_header(path: &Path) -> Result<HeaderState, KernelError> {
     classify_header(&read_header(path).map_err(map_unread_header)?)
 }
 
-/// The answer to a failed [`read_header`]. A link, an entry that is no regular file, and a file too short for a header
-/// are no store's file; any other failure is one of the read and says nothing of what the file holds.
+/// The answer to a failed [`read_header`]. A link, an entry that the read found to be no regular file, and a file too
+/// short for a header are no store's file; any other failure is one of the read and says nothing of what the file
+/// holds.
 fn map_unread_header(error: std::io::Error) -> KernelError {
     let link = error.raw_os_error() == Some(rustix::io::Errno::LOOP.raw_os_error());
     // The kind alone would take a call that failed with `EINVAL` as well.
@@ -1095,36 +1097,58 @@ fn read_header(path: &Path) -> std::io::Result<[u8; 100]> {
     Ok(header)
 }
 
-/// Reads the main file once from its start to the length it had at its open, or to the end of the pages its header
-/// counts where that comes first, in pieces of 1 MiB, and returns
-/// what took them, a [`Sink`] for the open: where memory holds the file, the check that follows finds its pages in the
-/// page cache. Past the header's pages the file holds nothing that this check reads from it: a tail that some tool
-/// left there is a hole as long as the tool chose, and pages that a cut checkpoint wrote there stand in the log too,
-/// where the open's connection, the first on the store, reads them.
+/// Reads the main file once from its start to the length it had at its open, in pieces of 1 MiB, and returns what took
+/// them, a [`Sink`] for the open: where memory holds the file, the check that follows finds its pages in the page
+/// cache. Where no log with content stands beside the file, the read ends with the pages that the file's header counts
+/// where that comes first ([`database_end`]): SQLite reads no page past them, and a tail that some tool left there is
+/// a hole as long as the tool chose. Beside a log the header's count ends nothing. The log can hold a newer first page
+/// with a larger count, and the file can hold pages past its own count, which a checkpoint wrote while the first page
+/// stayed behind, because the checkpoint was cut or because a reader held it back. A connection that rebuilds the
+/// log's index reads those pages from the log; one that joins an index another connection keeps reads them from the
+/// file, and the lease keeps no plain SQLite connection of another process off the store.
 ///
 /// `quick_check` reads the pages of the database's trees in the trees' order, one page to a read at scattered
 /// offsets. With the file out of the cache such reads mostly wait for the device one by one, where reads in the file's
 /// order let the system read ahead of them. The `-wal` is left out, since SQLite reads it in order itself where it
 /// rebuilds the log's index.
 ///
-/// Ahead of each piece the read asks the system for the bytes up to [`ASKED_AHEAD`] past the piece's start, by
-/// `posix_fadvise` with
-/// `WILLNEED`, so that the device works on many requests at once where the reads alone keep it at one or two. The
-/// advice does not stand in for the reads: one call brings a bounded window of the file, and the read takes what an
-/// advice left out.
+/// The read names the bytes ahead of each piece to the system ([`read_advised`]) by `posix_fadvise`, so that the
+/// system can work on the file ahead of the piece that is taken. A failed advice is passed over, and the advice does
+/// not stand in for the reads: the system may bring a part of what an advice names, and the read takes every byte up
+/// to its end whatever an advice brought.
 fn read_through<W: std::io::Write + Default>(path: &Path) -> std::io::Result<W> {
     let file = open_main_file(path)?;
-    let length = file.metadata()?.len().min(database_end(&file));
+    let mut length = file.metadata()?.len();
+    // A log that cannot be looked at counts as one with content.
+    let no_log = match fs::symlink_metadata(suffix_path(path, "-wal")) {
+        Ok(log) => log.len() == 0,
+        Err(error) => error.kind() == ErrorKind::NotFound,
+    };
+    if no_log {
+        length = length.min(database_end(&file)?);
+    }
+    read_advised(&file, length, |at, bytes, advice| {
+        let _ = rustix::fs::fadvise(&file, at, Some(bytes), advice);
+    })
+}
+
+/// Takes `length` bytes of `file` in pieces of 1 MiB into what it returns. Ahead of each piece it has `advise` name
+/// the bytes not yet named up to [`ASKED_AHEAD`] past the piece's start, or up to `length` where that comes first, in
+/// the file's order, each range of [`ADVICE_BYTES`] at most and each as `WILLNEED`.
+fn read_advised<W: std::io::Write + Default>(
+    file: impl Read,
+    length: u64,
+    mut advise: impl FnMut(u64, NonZeroU64, Advice),
+) -> std::io::Result<W> {
     let mut file = file.take(length);
     let mut taken = W::default();
     let mut piece = vec![0_u8; 1 << 20];
     let mut advised = 0;
     loop {
-        let read = length - file.limit();
-        while advised < length.min(read + ASKED_AHEAD) {
-            let bytes = NonZeroU64::new(ADVICE_BYTES.min(length - advised));
-            let _ = rustix::fs::fadvise(file.get_ref(), advised, bytes, Advice::WillNeed);
-            advised += ADVICE_BYTES;
+        let ahead = length.min(length - file.limit() + ASKED_AHEAD);
+        while let Some(bytes) = NonZeroU64::new(ADVICE_BYTES.min(ahead - advised)) {
+            advise(advised, bytes, Advice::WillNeed);
+            advised += bytes.get();
         }
         match file.read(&mut piece) {
             Ok(0) => return Ok(taken),
@@ -1135,36 +1159,37 @@ fn read_through<W: std::io::Write + Default>(path: &Path) -> std::io::Result<W> 
     }
 }
 
-/// How far past the start of the piece it is about to take [`read_through`] has asked the system for the file: the
-/// requests of 8 MiB are as many as a device takes at once, or more.
+/// How far past the start of the piece it is about to take [`read_advised`] has named the file to the system: a fixed
+/// distance, 64 advices of [`ADVICE_BYTES`], chosen on one Linux volume and read from no device. The count of advices
+/// says nothing of how many requests a device works on at once.
 const ASKED_AHEAD: u64 = 8 << 20;
 
-/// The bytes that one advice of [`read_through`] names. One advice brings no more than the larger of the device's
-/// readahead window and its largest request, and what it names past that is not read ahead at all; 128 KiB is the
-/// readahead window where nothing has set another.
+/// The most bytes that one advice of [`read_advised`] names. On Linux an advice that names more than the larger of
+/// the device's readahead window and its largest request is cut there, and its rest is not read ahead unless the file
+/// system widens it; 128 KiB is the least readahead window that Linux gives a device where nothing has set another,
+/// so an advice of this size is not cut there. Where a device takes larger requests, advices of this size can make
+/// more requests of it than the reads alone would, which may cost time on a volume that is held to a count of
+/// requests in a second.
 const ADVICE_BYTES: u64 = 128 << 10;
 
-/// Where the database in `file` ends by its header's page size and count of pages. SQLite goes by that count where
-/// it is not 0 and the header's two change counters agree, and by the file's length otherwise; so does this, which
-/// then gives no bound.
-fn database_end(file: &File) -> u64 {
+/// Where the database in `file` ends by its header's page size and count of pages, for a file that has no log with
+/// content beside it. SQLite goes by that count where it is not 0 and the header's two change counters agree, and by
+/// the file's length otherwise; so does this, which then gives no bound, as it gives none for a page size that SQLite
+/// refuses. A header that cannot be read is an error, which ends the read ahead.
+fn database_end(file: &File) -> std::io::Result<u64> {
     let mut header = [0_u8; 100];
-    if file.read_exact_at(&mut header, 0).is_err() || header[24..28] != header[92..96] {
-        return u64::MAX;
-    }
-    let field = |at: std::ops::Range<usize>| {
-        let bytes = header[at].iter();
-        bytes.fold(0, |value, byte| value << 8 | u64::from(*byte))
-    };
-    // A page size of 65,536 bytes is written as 1.
-    let page = match field(16..18) {
+    file.read_exact_at(&mut header, 0)?;
+    // A page size of 65,536 bytes is written as 1; the others that SQLite takes are the powers of two from 512 on.
+    let page = match u16::from_be_bytes([header[16], header[17]]) {
         1 => 65_536,
-        bytes => bytes,
+        bytes if bytes >= 512 && bytes.is_power_of_two() => u64::from(bytes),
+        _ => return Ok(u64::MAX),
     };
-    match field(28..32) {
-        0 => u64::MAX,
-        pages => pages * page,
+    let pages = u32::from_be_bytes([header[28], header[29], header[30], header[31]]);
+    if pages == 0 || header[24..28] != header[92..96] {
+        return Ok(u64::MAX);
     }
+    Ok(u64::from(pages) * page)
 }
 
 /// The state of a main file whose first 100 bytes, SQLite's database header, are the first of `header`.
@@ -2013,22 +2038,41 @@ mod tests {
         assert_eq!(answered.recv_timeout(waited), Ok(true));
     }
 
-    /// The read ahead of the page check ends with the pages that the file's header counts, where SQLite goes by that
-    /// count: it is not 0, and the header's change counter stands in its "version valid for" field too. Past those
-    /// pages the open's check reads nothing from the file, so a tail there, a hole of any length among them, is not
-    /// read. Where SQLite goes
-    /// by the file's length the read does too, and a count past the file's end bounds nothing.
+    /// The read ahead of the page check ends with the pages that the file's header counts, where no log stands beside
+    /// the file and SQLite goes by that count: it is not 0, the header's change counter stands in its "version valid
+    /// for" field too, and the page size is one that SQLite takes. SQLite reads no page of such a file past those
+    /// pages, so a tail there, a hole of any length among them, is not read. Where SQLite goes by the file's length
+    /// the read does too, and a count past the file's end bounds nothing.
     #[test]
     fn the_read_ahead_of_the_check_ends_with_the_pages_that_the_header_counts() {
         const WRITTEN: usize = 100_000;
         // The page size as the header holds it, the change counter, the count of pages, the counter that the count
         // is valid for, and the bytes that the read takes.
-        let cases: [(&str, u16, u32, u32, u32, usize); 5] = [
+        let cases: [(&str, u16, u32, u32, u32, usize); 10] = [
             ("three pages of 4,096 bytes", 4_096, 7, 3, 7, 12_288),
+            ("three pages of 8,192 bytes", 8_192, 7, 3, 7, 24_576),
             ("one page of 65,536 bytes", 1, 7, 1, 7, 65_536),
             ("a count of no page", 4_096, 7, 0, 7, WRITTEN),
             ("a count of another change", 4_096, 8, 3, 7, WRITTEN),
+            (
+                "a count of a change that differs above its last byte",
+                4_096,
+                0x0100_0007,
+                3,
+                7,
+                WRITTEN,
+            ),
             ("a count past the end", 4_096, 7, 0x0100_0001, 7, WRITTEN),
+            ("pages of no byte", 0, 7, 3, 7, WRITTEN),
+            ("pages of 256 bytes", 256, 7, 3, 7, WRITTEN),
+            (
+                "pages of a size that is no power of two",
+                1_000,
+                7,
+                3,
+                7,
+                WRITTEN,
+            ),
         ];
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join("file");
@@ -2041,6 +2085,100 @@ mod tests {
             fs::write(&file, &bytes).unwrap();
             let read: Vec<u8> = read_through(&file).unwrap();
             assert!(read == bytes[..taken], "{case}: {} bytes read", read.len());
+        }
+    }
+
+    /// A header that cannot be read ends the read ahead, which then takes nothing: the file's length stands in for a
+    /// count that the header does not give, and not for a header that gave none.
+    #[test]
+    fn the_read_ahead_of_the_check_ends_where_the_header_cannot_be_read() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("file");
+        fs::write(&file, [7; 99]).unwrap();
+        let short = read_through::<Vec<u8>>(&file).unwrap_err();
+        assert_eq!(short.kind(), ErrorKind::UnexpectedEof);
+        fs::write(&file, [7; 100]).unwrap();
+        let unread = fs::OpenOptions::new().write(true).open(&file).unwrap();
+        assert!(database_end(&unread).is_err());
+    }
+
+    /// Beside a log with content the header's count ends nothing, and the read takes the file to its length. Here a
+    /// reader holds a checkpoint back: the pages that the first growth appended reach the file, and the first page,
+    /// which the change behind the reader's snapshot wrote again, stays in the log, so the file is longer than the
+    /// pages that its own header counts.
+    #[test]
+    fn the_read_ahead_of_the_check_takes_the_file_to_its_length_beside_a_log() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("store");
+        let writer = Connection::open(&path).unwrap();
+        let grown =
+            "PRAGMA journal_mode=WAL; PRAGMA wal_autocheckpoint=0; CREATE TABLE grown(value);
+            PRAGMA wal_checkpoint(TRUNCATE); INSERT INTO grown VALUES(zeroblob(200000));";
+        writer.execute_batch(grown).unwrap();
+        let reader = Connection::open(&path).unwrap();
+        reader
+            .execute_batch("BEGIN; SELECT count(*) FROM grown;")
+            .unwrap();
+        let held_back = "CREATE TABLE other(value); PRAGMA wal_checkpoint(PASSIVE);";
+        writer.execute_batch(held_back).unwrap();
+
+        let length = fs::metadata(&path).unwrap().len();
+        let counted = database_end(&File::open(&path).unwrap()).unwrap();
+        assert!(
+            counted < length,
+            "the header counts {counted} bytes of a file of {length}"
+        );
+        let read: Vec<u8> = read_through(&path).unwrap();
+        assert_eq!(read.len() as u64, length);
+        drop(reader);
+    }
+
+    /// The read names each byte up to its bound to the system once, in the file's order and as `WILLNEED`, in ranges
+    /// of `ADVICE_BYTES` at most. When it takes a piece, the ranges named so far end `ASKED_AHEAD` past the piece's
+    /// start, or at the bound where that comes first. Both hold with whole pieces and with reads that give fewer bytes
+    /// than were asked, by a count that is no whole number of advices. The reader has no end, as a file that is longer
+    /// than the bound has none there.
+    #[test]
+    fn the_read_ahead_of_the_check_names_each_byte_to_its_bound_once_and_a_window_ahead_of_each_piece()
+     {
+        struct Pieces<'a> {
+            most: usize,
+            bound: u64,
+            given: u64,
+            named: &'a std::cell::Cell<u64>,
+        }
+        impl Read for Pieces<'_> {
+            fn read(&mut self, piece: &mut [u8]) -> std::io::Result<usize> {
+                let ahead = self.bound.min(self.given + ASKED_AHEAD);
+                assert_eq!(
+                    self.named.get(),
+                    ahead,
+                    "ahead of the piece at {}",
+                    self.given
+                );
+                let count = piece.len().min(self.most);
+                self.given += count as u64;
+                Ok(count)
+            }
+        }
+        // Past the first window, and no whole number of advices.
+        let bound = ASKED_AHEAD + (3 << 20) + 4_097;
+        for most in [usize::MAX, 100_000] {
+            let named = std::cell::Cell::new(0);
+            let (given, named) = (0, &named);
+            let file = Pieces {
+                most,
+                bound,
+                given,
+                named,
+            };
+            let taken: Vec<u8> = read_advised(file, bound, |at, bytes, advice| {
+                assert_eq!((at, advice), (named.get(), Advice::WillNeed));
+                assert!(bytes.get() <= ADVICE_BYTES);
+                named.set(at + bytes.get());
+            })
+            .unwrap();
+            assert_eq!((taken.len() as u64, named.get()), (bound, bound));
         }
     }
 

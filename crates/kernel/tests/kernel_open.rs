@@ -669,23 +669,30 @@ fn a_clean_close_behind_a_read_leaves_every_commit_in_the_store_file_and_no_log(
     assert_eq!(highest_commit(alone.path()), committed);
 }
 
-/// The open of an existing store reads its file through ahead of the page check: when the check's connection stands,
-/// with no statement run on it, the opening thread has read at least as many bytes as the file holds. The system
-/// counts the bytes a thread takes by its reads, whatever serves them, so the count holds on a shared runner. The
-/// file of a store that was closed ends with its last page, so the read's end at the header's count of pages, which
-/// `the_read_ahead_of_the_check_ends_with_the_pages_that_the_header_counts` holds, is the file's length here.
+/// The open of an existing store reads its file through ahead of the page check, and no further than the pages that
+/// its header counts. When the check's connection stands, set up and with no statement on the store run on it, the
+/// opening thread has read at least as many bytes as those pages hold and fewer than twice as many, though a tail
+/// that no page of the header counts makes the file three times as long. The count is the thread's, of all its reads
+/// since the open began, the header's among them. The system counts the bytes that a thread takes by its reads,
+/// whatever serves them, so the count holds on a shared runner.
 ///
-/// Fails an open that hands the classification no read, and one that reads the file behind the check.
+/// Fails an open that hands the classification no read, one that reads the file behind the check, one that reads it
+/// twice, and one that reads the tail.
 #[test]
 fn an_open_reads_the_store_through_ahead_of_its_page_check() {
     fn read_by_this_thread() -> u64 {
-        let io = fs::read_to_string("/proc/thread-self/io").unwrap();
+        let io = fs::read_to_string("/proc/thread-self/io")
+            .expect("the system counts each thread's reads (CONFIG_TASK_IO_ACCOUNTING)");
         let count = io.lines().find_map(|line| line.strip_prefix("rchar: "));
         count.expect("a count of the bytes read").parse().unwrap()
     }
     let dir = tempfile::tempdir().unwrap();
     drop(KernelStore::open(dir.path()).unwrap());
-    let length = fs::metadata(core_path(dir.path())).unwrap().len();
+    let store = core_path(dir.path());
+    let length = fs::metadata(&store).unwrap().len();
+    let lengthened = fs::OpenOptions::new().write(true).open(&store).unwrap();
+    lengthened.set_len(3 * length).unwrap();
+    drop(lengthened);
 
     let at_the_check = std::rc::Rc::new(std::cell::Cell::new(None));
     let seen = std::rc::Rc::clone(&at_the_check);
@@ -696,8 +703,8 @@ fn an_open_reads_the_store_through_ahead_of_its_page_check() {
     drop(KernelStore::open(dir.path()).unwrap());
     let read = at_the_check.get().expect("the open classified no store") - before;
     assert!(
-        read >= length,
-        "{read} bytes read ahead of the check of a file of {length}"
+        (length..2 * length).contains(&read),
+        "{read} bytes read ahead of the check of {length} bytes of pages"
     );
 }
 
