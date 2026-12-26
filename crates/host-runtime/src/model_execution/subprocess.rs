@@ -3832,8 +3832,17 @@ mod tests {
         ) {
             let cancel = CancellationToken::new();
             assert_the_deadline_refuses(runtime, data);
-            free();
-            assert_exits(runtime.block_on(run_marking(data, LONG, &cancel)));
+            let run = runtime.block_on(async {
+                let mut run = std::pin::pin!(run_marking(data, LONG, &cancel));
+                let pending = timeout(BOUND, &mut run).await;
+                assert!(
+                    pending.is_err(),
+                    "the handshake ended ahead of its 5 s deadline"
+                );
+                free();
+                run.await
+            });
+            assert_exits(run);
             assert_eq!(executions(data), 1);
         }
 
