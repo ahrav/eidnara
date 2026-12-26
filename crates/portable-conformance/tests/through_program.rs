@@ -1311,7 +1311,6 @@ fn unavailable_find(id: &str) -> FindAnswer {
             sources: vec![portable_contract::SourceReport {
                 source: "memory".to_owned(),
                 coverage: portable_contract::Coverage::Unavailable,
-                as_of: None,
             }],
         },
     }

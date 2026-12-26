@@ -575,9 +575,8 @@ impl<D: Daemon> Gateway<D> {
     /// one budget, `deadline_ms` from `received`, and each call to the daemon gets what is left of it as its time
     /// limit; a daemon lost at a call answers the Find `unavailable` whatever time is left, and a Find whose budget
     /// has ended otherwise answers by the deadline's rule, whatever its last call met. Find writes nothing and keeps
-    /// no row beyond its answer, which holds no score and no count of rows read. Its report names the position of
-    /// the state it searched, the store's commit sequence at the scan's snapshot, and each result the revision
-    /// its record is answered under, which covers the record's content (`find::answered_revision`).
+    /// no row beyond its answer, which holds no store position, score or count of rows read. Each result names the
+    /// revision its record is answered under, which covers the record's content (`find::answered_revision`).
     ///
     /// # Panics
     ///
@@ -598,7 +597,6 @@ impl<D: Daemon> Gateway<D> {
             .binding(&request.handle)
             .ok()
             .filter(|binding| binding.allows(MEMORY_SOURCE, Operation::Find));
-        let mut searched = None;
         let (results, coverage) = match binding {
             Some(binding) if request.sources.iter().any(|source| source == MEMORY_SOURCE) => {
                 find::search(
@@ -609,27 +607,21 @@ impl<D: Daemon> Gateway<D> {
                     request,
                     received,
                     self.scan_bound,
-                    &mut searched,
                 )
                 .await
             }
             _ => (Vec::new(), Coverage::Denied),
         };
-        // A report that names no state searched, `denied` or `unavailable`, names no position either.
-        let reported = matches!(
-            coverage,
-            Coverage::Complete { .. } | Coverage::Partial { .. }
-        );
         let sources = request
             .sources
             .iter()
-            .map(|source| {
-                let memory = source == MEMORY_SOURCE;
-                SourceReport {
-                    source: source.clone(),
-                    coverage: if memory { coverage } else { Coverage::Denied },
-                    as_of: searched.filter(|_| memory && reported),
-                }
+            .map(|source| SourceReport {
+                source: source.clone(),
+                coverage: if source == MEMORY_SOURCE {
+                    coverage
+                } else {
+                    Coverage::Denied
+                },
             })
             .collect();
         FindAnswer {

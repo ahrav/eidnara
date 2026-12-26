@@ -513,11 +513,7 @@ impl Provider for ScriptedProvider {
                 _ => Coverage::Denied,
             };
             let source = source.clone();
-            sources.push(SourceReport {
-                source,
-                coverage,
-                as_of: None,
-            });
+            sources.push(SourceReport { source, coverage });
         }
         // The expiry rule runs ahead of the ranking, so an expired memory never takes a place at the cut.
         scanned.retain(|(_, row)| {
