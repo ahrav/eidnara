@@ -22,7 +22,22 @@ struct Outcomes {
     last: BTreeMap<&'static str, (u64, Option<Value>)>,
     /// By session, the number of a model's run that has started and has not settled, for a recovery that takes it up: at most [`MAX_UNSETTLED`], without the oldest.
     unsettled: BTreeMap<String, u64>,
+    /// By session, its last run where that gave way to a later request before it asked a model: at most [`MAX_GAVE_WAY`], without the oldest.
+    gave_way: BTreeMap<String, GaveWay>,
 }
+
+struct GaveWay {
+    /// The number of the run.
+    last: u64,
+    /// How many runs in a row, this one the last, gave way to a request that cut nothing.
+    in_a_row: u32,
+}
+
+/// The runs in a row that give way to a request that cut nothing. The one behind them goes on, or a session whose requests come faster than its summarizer connects would never be folded, with no failure and no word of it.
+const MAX_RUNS_THAT_GIVE_WAY: u32 = 3;
+
+/// A session beyond these begins its count anew.
+const MAX_GAVE_WAY: usize = 64;
 
 /// A run beyond these that recovery takes up counts as one of a daemon before this one, which clears no failure.
 const MAX_UNSETTLED: usize = 64;
@@ -66,6 +81,15 @@ impl SummarizerFailures {
         }
     }
 
+    /// Whether the last run of the session gave way to a later request before it asked a model.
+    pub(crate) fn last_gave_way(&self, session: &str) -> bool {
+        self.lock().gave_way.contains_key(session)
+    }
+
+    pub(crate) fn forget_gave_way(&self, session: &str) {
+        self.lock().gave_way.remove(session);
+    }
+
     /// The `summarizer_failures` block of the health report, `None` while no harness has a failure.
     pub(crate) fn to_json(&self) -> Option<Value> {
         let outcomes = self.lock();
@@ -78,20 +102,50 @@ impl SummarizerFailures {
     }
 }
 
+/// Removes the entry with the lowest number where `runs` has more than `most`.
+fn keep_newest<T>(runs: &mut BTreeMap<String, T>, most: usize, number: impl Fn(&T) -> u64) {
+    if runs.len() > most
+        && let Some(oldest) = runs
+            .iter()
+            .min_by_key(|&(_, run)| number(run))
+            .map(|(session, _)| session.clone())
+    {
+        runs.remove(&oldest);
+    }
+}
+
 impl AdmittedRun {
+    /// Whether the run goes on where a later request has come before it asked a model, since [`MAX_RUNS_THAT_GIVE_WAY`] of its session gave way in a row.
+    pub(crate) fn goes_on(&self) -> bool {
+        let outcomes = self.failures.lock();
+        let gave_way = outcomes.gave_way.get(&self.session);
+        gave_way.is_some_and(|runs| runs.in_a_row >= MAX_RUNS_THAT_GIVE_WAY)
+    }
+
+    /// Records that the run gave way to a later request. One that cut the session does not count: no run may go on over what it took away.
+    pub(crate) fn gave_way(&self, is_cut: bool) {
+        let mut outcomes = self.failures.lock();
+        let runs = &mut outcomes.gave_way;
+        let before = runs.get(&self.session).map_or(0, |runs| runs.in_a_row);
+        let run = GaveWay {
+            last: self.number,
+            in_a_row: before + u32::from(!is_cut),
+        };
+        runs.insert(self.session.clone(), run);
+        keep_newest(runs, MAX_GAVE_WAY, |run| run.last);
+    }
+
+    /// Records that the session's row holds the run now, so it gives way no more and a model is asked.
+    pub(crate) fn began(&self) {
+        self.failures.forget_gave_way(&self.session);
+    }
+
     /// Keeps the run's number, since the session's row now names a run of a model that recovery can take up.
     pub(crate) fn started(&self) {
         let mut outcomes = self.failures.lock();
         let unsettled = &mut outcomes.unsettled;
         unsettled.insert(self.session.clone(), self.number);
-        if unsettled.len() > MAX_UNSETTLED
-            && let Some(oldest) = unsettled
-                .iter()
-                .min_by_key(|(_, number)| **number)
-                .map(|(session, _)| session.clone())
-        {
-            unsettled.remove(&oldest);
-        }
+        keep_newest(unsettled, MAX_UNSETTLED, |number| *number);
     }
 
     /// Records that the run of the chain with this digest ended without a summary, with the place in the chain and the cause of each model that failed, in the chain's order. A user may pass the report on, so it holds no name.
@@ -172,6 +226,24 @@ mod tests {
         );
         failures.admit("pi", "ses").answered();
         assert_eq!(failures.to_json(), None);
+    }
+
+    #[test]
+    fn the_sessions_whose_last_run_gave_way_are_bounded_and_the_oldest_begins_anew() {
+        let failures = SummarizerFailures::default();
+        for session in 0..=MAX_GAVE_WAY {
+            let session = session.to_string();
+            for _ in 0..MAX_RUNS_THAT_GIVE_WAY {
+                failures.admit("pi", &session).gave_way(false);
+            }
+        }
+        assert_eq!(failures.lock().gave_way.len(), MAX_GAVE_WAY);
+        for (session, is_kept) in [("0", false), ("1", true)] {
+            assert_eq!(failures.last_gave_way(session), is_kept);
+            assert_eq!(failures.admit("pi", session).goes_on(), is_kept);
+        }
+        failures.forget_gave_way("1");
+        assert!(!failures.last_gave_way("1") && failures.last_gave_way("2"));
     }
 
     #[test]

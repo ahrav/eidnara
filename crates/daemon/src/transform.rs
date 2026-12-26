@@ -16905,6 +16905,7 @@ pub(crate) mod tests {
                 chunk_start,
                 chunk_end,
                 failures: 8,
+                overruns: 0,
                 model_chain_digest: crate::history_summarizer::model_chain_digest(&[
                     "prov/model".to_string()
                 ]),

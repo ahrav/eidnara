@@ -53,7 +53,7 @@ export interface SidebarSnapshot {
     pendingOpsCount: number;
     /** Every answer of the server says it. It is absent where the terminal shows an earlier answer in place of a failed read. */
     history_summarizerRunning?: boolean;
-    /** Why the summarizer's last run gave the session nothing; absent where it works, waits, or is off. */
+    /** Why the summarizer's last run gave the session nothing; absent where it works, waits for its turn, or is off. */
     summarizerNotice?: SummarizerNotice;
     history_segmentInProgress: boolean;
     cacheTtl: string;

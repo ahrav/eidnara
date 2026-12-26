@@ -453,6 +453,7 @@ fn history_summarizer_bound() -> usize {
         chunk_start => INT;
         chunk_end => INT;
         failures => U32;
+        overruns => U32;
         model_chain_digest => digest;
         token_budget => INT;
     }));
@@ -479,6 +480,10 @@ fn history_summarizer_bound() -> usize {
         chunk_fingerprint => digest;
         selected_range_identities => 0;
         presented_token_budget => INT;
+        retry_key => object(&inventory!(memory_store::HistorySummarizerRetryKey {
+            model_chain_digest => digest;
+            token_budget => INT;
+        }));
         producer_session_id => producer_identity;
         producer_run_id => producer_identity;
         producer_harness => producer_identity;
@@ -490,6 +495,7 @@ fn history_summarizer_bound() -> usize {
         last_failure => detail;
         last_no_fire => detail;
         consecutive_publish_failures => U32;
+        consecutive_refusals => U32;
         chunk_retry => chunk_retry;
         memory_reviewer_nonadmission => nonadmission;
         memory_reviewer_reservation => reservation;
@@ -550,6 +556,10 @@ fn worst_case_history_summarizer() -> memory_store::HistorySummarizerDurableStat
         chunk_fingerprint: crate::history_summarizer::compute_chunk_fingerprint(&[]),
         selected_range_identities: Vec::new(),
         presented_token_budget: Some(usize::MAX),
+        retry_key: Some(memory_store::HistorySummarizerRetryKey {
+            model_chain_digest: crate::history_summarizer::model_chain_digest(&[]),
+            token_budget: usize::MAX,
+        }),
         producer_session_id: Some(identity.clone()),
         producer_run_id: Some(identity.clone()),
         producer_harness: Some(identity),
@@ -564,10 +574,12 @@ fn worst_case_history_summarizer() -> memory_store::HistorySummarizerDurableStat
         last_failure: Some(detail.clone()),
         last_no_fire: Some(detail),
         consecutive_publish_failures: u32::MAX,
+        consecutive_refusals: u32::MAX,
         chunk_retry: Some(memory_store::HistorySummarizerChunkRetry {
             chunk_start: u64::MAX,
             chunk_end: u64::MAX,
             failures: u32::MAX,
+            overruns: u32::MAX,
             model_chain_digest: crate::history_summarizer::model_chain_digest(&[]),
             token_budget: usize::MAX,
         }),

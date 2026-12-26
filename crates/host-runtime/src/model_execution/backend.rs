@@ -188,10 +188,19 @@ pub fn is_provider_answer(message: &str) -> bool {
 /// Whether the `BackendError::message` of an `ErrorClass::Transient` failure says that the provider had no answer for now: it answered with such an error, the run's time ended, or the harness exited and its stderr gave the class. The class also covers what the host lost by itself, such as a full spawn queue, an exit status that nobody could read, or an answer whose cleanup failed.
 pub fn is_provider_unavailable(message: &str) -> bool {
     is_provider_answer(message)
-        || [Harness::OpenCode, Harness::Pi]
-            .into_iter()
-            .filter_map(|harness| message.strip_prefix(harness.as_str()))
-            .any(|rest| rest.starts_with(TIMED_OUT_DETAIL) || rest.starts_with(EXIT_STATUS_DETAIL))
+        || is_run_timeout(message)
+        || behind_harness_name(message).any(|rest| rest.starts_with(EXIT_STATUS_DETAIL))
+}
+
+/// Whether a `BackendError::message` says that the run was ended by its time limit.
+pub fn is_run_timeout(message: &str) -> bool {
+    behind_harness_name(message).any(|rest| rest.starts_with(TIMED_OUT_DETAIL))
+}
+
+fn behind_harness_name(message: &str) -> impl Iterator<Item = &str> {
+    [Harness::OpenCode, Harness::Pi]
+        .into_iter()
+        .filter_map(move |harness| message.strip_prefix(harness.as_str()))
 }
 
 /// Whether a `BackendError::message` names a failure the model provider reported about the request's content, as opposed to one the host raised while preparing, launching, or supervising the harness, or one about the configuration.

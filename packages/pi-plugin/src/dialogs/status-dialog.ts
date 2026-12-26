@@ -366,7 +366,7 @@ function renderInner(s: StatusDialogDetail, theme: Theme, innerWidth: number): s
                 ? theme.fg("muted", "unknown")
                 : s.history_summarizerRunning
                   ? theme.fg("warning", "running")
-                  : s.summarizerNotice
+                  : s.summarizerNotice?.short
                     ? theme.fg("warning", "last try failed")
                     : theme.fg("accent", "idle")
         }`,

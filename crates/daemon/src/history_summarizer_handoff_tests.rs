@@ -879,6 +879,38 @@ fn a_fence_refusal_after_the_reservation_settles_the_job_without_progress() {
     assert_eq!(rig.state().memory_reviewer_reservation, None);
 }
 
+/// The deadline of a credential's source that the firing held is the floor of the rest behind a republication too.
+#[test]
+fn a_refused_republication_rests_no_shorter_than_the_source_that_the_firing_held() {
+    let rig = Rig::open();
+    let _ = activation(rig.handoff(t0()).unwrap());
+    let held_until = t0() + 3_600_000;
+    rig.persist(HistorySummarizerDurableState {
+        consecutive_refusals: 1,
+        source_retry_at_ms: Some(held_until),
+        ..rig.state()
+    });
+    rig.store.upsert_block_identities_for_test(
+        SESSION,
+        [(
+            "m2".to_string(),
+            vec![memory_store::BlockIdentity {
+                kind_tag: "text".to_string(),
+                byte_fingerprint: "content-b".to_string(),
+            }],
+        )],
+    );
+    let target = rig.target();
+    assert_eq!(
+        rig.republish(Some(&target), t0() + 1),
+        RepublishOutcome::Settled
+    );
+    let after = rig.state();
+    assert_eq!(after.state, HistorySummarizerPhase::Idle);
+    assert_eq!(after.consecutive_refusals, 2);
+    assert_eq!(after.failure_backoff_at_ms, Some(held_until));
+}
+
 #[test]
 fn a_late_publication_records_expiry_and_never_resurrects_the_reservation() {
     let rig = Rig::open();
@@ -1056,6 +1088,7 @@ fn publish_accepted_chunk_over(
         project_path: PROJECT,
         awaiting: rig.state(),
         failures_if_refused: None,
+        falls_back: false,
         output: ProducerOutput {
             text,
             length_capped: false,
@@ -1471,6 +1504,7 @@ fn the_publication_path_hands_accepted_facts_off_and_records_rejected_ones() {
             project_path: PROJECT,
             awaiting,
             failures_if_refused: None,
+            falls_back: false,
             output,
             observed_chunk_fingerprint: "fp",
             validation_chunk: chunk,
@@ -1879,6 +1913,7 @@ fn a_production_reservation_republishes_after_a_restart_and_a_stale_one_is_not_c
         project_path: PROJECT,
         awaiting: rig.state(),
         failures_if_refused: None,
+        falls_back: false,
         output: ProducerOutput {
             text: r#"<output><history_segments><history_segment start="2" end="3" title="arc" episode_type="feature" importance="60"><p1>arc</p1><p2>arc</p2><p3>arc</p3><p4 /></history_segment></history_segments><facts><PROJECT_RULES>
 * [s1:0-11] [s2:0-22] Run bun install before building.
@@ -2705,6 +2740,53 @@ fn a_reservation_under_other_policy_versions_is_not_adopted() {
         MemoryReviewerJobState::Reserved,
         "the previous policy's reservation is left for the sweep"
     );
+}
+
+/// A pass can commit between the write of the Publishing state and the two writes behind it, the reservation's and the publication's. Neither costs the summary: the reservation lands on the moved row, and a publication without one is written there too.
+#[test]
+fn a_pass_that_commits_behind_the_publishing_state_costs_no_summary() {
+    let rig = Rig::open();
+    let publishing = rig.state();
+    let before_the_pass = rig.store.load(SESSION).unwrap().row_version.unwrap();
+    let commit_as_a_pass = || {
+        let loaded = rig.store.load(SESSION).unwrap();
+        let mut meta = loaded.meta;
+        meta.tail_identity_re_adopt_count += 1;
+        rig.store
+            .commit(SESSION, loaded.row_version, &loaded.core, &meta)
+            .unwrap();
+    };
+    commit_as_a_pass();
+    let mut validated = validated_range(2, 4);
+    validated.extraction = ExtractionOutcome::Accepted { count: 2 };
+    let target = rig.target();
+    let decision = memory_reviewer_decision_before_publish(MemoryReviewerDecisionRequest {
+        store: &rig.store,
+        session_id: SESSION,
+        project_path: PROJECT,
+        publishing: &publishing,
+        publishing_row_version: before_the_pass,
+        validated: &validated,
+        aliases: &aliases(),
+        pending: pending_publication(&validated),
+        memory_reviewer_handoff: Some(&target),
+        failure_started_at_ms: t0(),
+        failure_backoff_at_ms: 0,
+        completion_now_ms: t0,
+    })
+    .expect("the reservation is written onto the moved row");
+    assert!(decision.publishing_row_version > before_the_pass);
+    assert_eq!(rig.reservation().firing_seq, publishing.firing_seq);
+
+    let rig = Rig::open();
+    let loaded = rig.store.load(SESSION).unwrap();
+    let predicate = publish_predicate(&loaded.meta.history_summarizer).unwrap();
+    rig.store
+        .commit(SESSION, loaded.row_version, &loaded.core, &loaded.meta)
+        .unwrap();
+    rig.publish_at(loaded.row_version, &predicate, None, None, t0() + 1, 2, 4)
+        .expect("the publication is written onto the moved row");
+    assert_eq!(rig.state().state, HistorySummarizerPhase::Idle);
 }
 
 /// A handoff failure abandons the firing that reserved, fenced on its publish predicate; a newer firing that moved the session on is untouched.

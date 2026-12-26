@@ -451,7 +451,7 @@ const SidebarContent = (props: {
                 </box>
             )}
 
-            {s()?.summarizerNotice && (
+            {s()?.summarizerNotice?.short && (
                 <box marginTop={1} width="100%">
                     <text fg={props.theme.warning}>
                         ⚠ {s()!.summarizerNotice!.short}. /eidnara-status says what to do.
