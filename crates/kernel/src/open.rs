@@ -1985,13 +1985,19 @@ mod tests {
     #[test]
     fn a_failed_read_of_the_header_is_told_from_a_file_without_one() {
         let failed = |errno: rustix::io::Errno| map_unread_header(errno.into());
-        assert_eq!(failed(rustix::io::Errno::LOOP), KernelError::Inconclusive);
         assert_eq!(failed(rustix::io::Errno::ACCESS), KernelError::Io);
         assert_eq!(failed(rustix::io::Errno::IO), KernelError::Io);
         let dir = tempfile::tempdir().unwrap();
         let short = dir.path().join("short");
         fs::write(&short, [7_u8; 99]).unwrap();
         let error = read_header(&short).unwrap_err();
+        assert_eq!(map_unread_header(error), KernelError::Inconclusive);
+        // The file behind the link has a header, so the link alone is what the read refuses.
+        let (long, link) = (dir.path().join("long"), dir.path().join("link"));
+        fs::write(&long, [7_u8; 100]).unwrap();
+        assert!(read_header(&long).is_ok());
+        std::os::unix::fs::symlink(&long, &link).unwrap();
+        let error = read_header(&link).unwrap_err();
         assert_eq!(map_unread_header(error), KernelError::Inconclusive);
     }
 
