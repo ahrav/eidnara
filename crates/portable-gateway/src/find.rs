@@ -556,6 +556,10 @@ impl<'a> Budget<'a> {
 /// budget is spent at that point and `read_interrupted` otherwise.
 /// Neither such a row nor one [`keys`] leaves out is replaced from below the limit.
 /// When `search` omits a row, it preserves any gap cause already set.
+///
+/// `searched` receives the position of the state the scan read, the `known_as_of` of its first used page, which
+/// every later page of the scan repeats; a Find that used no page leaves it as it stands.
+#[allow(clippy::too_many_arguments)]
 pub(crate) async fn search<D: Daemon>(
     daemon: &D,
     route: &D::Route,
@@ -564,6 +568,7 @@ pub(crate) async fn search<D: Daemon>(
     request: &FindRequest,
     received: Received,
     scan_bound: usize,
+    searched: &mut Option<u64>,
 ) -> (Vec<FindResult>, Coverage) {
     let Some(budget) = Budget::starting(received.at, request.deadline_ms, clock, lost) else {
         return (Vec::new(), Coverage::Unavailable);
@@ -652,7 +657,7 @@ pub(crate) async fn search<D: Daemon>(
         whole = false;
         max_rows = PAGE_ROWS.min(2 * max_rows);
         if !over {
-            snapshot.get_or_insert(page.known_as_of);
+            *searched = Some(*snapshot.get_or_insert(page.known_as_of));
             pass.counted += cut.unwrap_or(counted);
             // A page that sets this counted no more than `left`, so it holds no row past the bound.
             pass.inexact |= cut.is_some() && page.ranked.is_none();

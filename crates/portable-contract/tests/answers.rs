@@ -161,10 +161,12 @@ fn find_answers_decode_and_encode_back() {
                         gap: Gap::ScanBound,
                         freshness: Freshness::Current,
                     },
+                    as_of: None,
                 },
                 SourceReport {
                     source: "notes".to_owned(),
                     coverage: Coverage::Denied,
+                    as_of: None,
                 },
             ],
         }
@@ -181,6 +183,7 @@ fn find_answers_decode_and_encode_back() {
                 coverage: Coverage::Complete {
                     freshness: Freshness::Stale
                 },
+                as_of: None,
             }],
         }
     );
@@ -306,6 +309,7 @@ fn unknown_fields_and_capabilities_are_ignored() {
                     coverage: Coverage::Complete {
                         freshness: Freshness::Current
                     },
+                    as_of: None,
                 }],
             },
         }
@@ -1202,6 +1206,7 @@ fn every_member_a_provider_encodes_decodes_back() {
                     gap: Gap::ReadInterrupted,
                     freshness: Freshness::Stale,
                 },
+                as_of: None,
             }],
         },
     };
@@ -1620,4 +1625,62 @@ fn an_object_or_a_list_where_a_number_or_a_boolean_is_defined_is_no_value() {
             "{value}"
         );
     }
+}
+
+fn position(line: &str) -> Option<u64> {
+    let FindBody::Found { sources, .. } = decoded::<FindAnswer>(line).body else {
+        panic!("{line} is a found answer")
+    };
+    sources[0].as_of
+}
+
+/// A report's `as_of` is a whole number from 0 to 2^53-1, read as possibly absent: an earlier build never sends it.
+/// A value of another JSON type, a number written with a sign, a fraction or an exponent, and one past 2^53-1 read
+/// as an absent position and leave the report as it reads without the member, by the rule of an optional answer
+/// field. A report that names it twice is not decoded, by the rule of a defined member. A reader that took the
+/// digits of a string, or kept a number past the range, fails here; the expected values are the document's bounds.
+#[test]
+fn a_report_position_is_a_whole_number_in_a_revisions_range_or_absent() {
+    let line = |as_of: &str| {
+        format!(
+            r#"{{"request_id":"r-1","results":[],"sources":[{{"source":"memory","outcome":"complete","freshness":"current"{as_of}}}]}}"#
+        )
+    };
+    assert_eq!(position(&line("")), None);
+    assert_eq!(position(&line(r#","as_of":0"#)), Some(0));
+    assert_eq!(position(&line(r#","as_of":218"#)), Some(218));
+    assert_eq!(
+        position(&line(r#","as_of":9007199254740991"#)),
+        Some(9_007_199_254_740_991)
+    );
+    for other in [
+        r#""218""#,
+        "9007199254740992",
+        "-1",
+        "-0",
+        "218.0",
+        "2e2",
+        "null",
+        "true",
+        "[218]",
+        r#"{"seq":218}"#,
+    ] {
+        let with = line(&format!(r#","as_of":{other}"#));
+        assert_eq!(position(&with), None, "{other}");
+        assert_eq!(
+            decoded::<FindAnswer>(&with),
+            decoded::<FindAnswer>(&line("")),
+            "{other}"
+        );
+    }
+    let twice = line(r#","as_of":218,"as_of":218"#);
+    assert_eq!(decode_answer::<FindAnswer>(twice.as_bytes()), None);
+    // A provider that searched no state writes no member: the line holds the bytes it held before the member was.
+    let unsearched = round_trip::<FindAnswer>(&line(""));
+    assert_eq!(serde_json::to_string(&unsearched).unwrap(), line(""));
+    let searched = round_trip::<FindAnswer>(&line(r#","as_of":218"#));
+    assert_eq!(
+        serde_json::to_string(&searched).unwrap(),
+        line(r#","as_of":218"#)
+    );
 }

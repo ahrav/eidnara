@@ -652,7 +652,11 @@ impl Provider for Stub {
                 _ => Coverage::Denied,
             };
             let source = source.clone();
-            sources.push(SourceReport { source, coverage });
+            sources.push(SourceReport {
+                source,
+                coverage,
+                as_of: None,
+            });
         }
         ranked
             .sort_by_key(|&(matched, row, _)| (std::cmp::Reverse(matched), std::cmp::Reverse(row)));

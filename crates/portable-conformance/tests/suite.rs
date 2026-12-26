@@ -1445,7 +1445,11 @@ fn searched(source: &str, cut: bool, freshness: Freshness) -> SourceReport {
         Coverage::Complete { freshness }
     };
     let source = source.into();
-    SourceReport { source, coverage }
+    SourceReport {
+        source,
+        coverage,
+        as_of: None,
+    }
 }
 
 fn read_of(gateway: &str, source: &str, key: &str, rest: &str) -> String {
@@ -2710,7 +2714,14 @@ fn the_report_of_memory_by_its_name_tells_whether_a_result_may_be_of_the_copy_be
         assert_eq!(pairs, [pair(&stub, "memory", 1, 1)]);
         let coverage = Coverage::Partial { gap, freshness };
         let source = "memory".into();
-        assert_eq!(reports, [SourceReport { source, coverage }]);
+        assert_eq!(
+            reports,
+            [SourceReport {
+                source,
+                coverage,
+                as_of: None
+            }]
+        );
     }
     // A copy of another source behind is no copy of `memory`: with `derived` behind, the put's revision is one that
     // `memory` no longer holds, also beside the stub's report of `memory` as `stale`. A run that lets a copy of any

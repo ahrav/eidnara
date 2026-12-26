@@ -825,6 +825,7 @@ fn a_query_that_is_a_record_s_key_finds_no_record_whose_text_lacks_it() {
             coverage: Coverage::Complete {
                 freshness: Freshness::Current,
             },
+            as_of: None,
         };
         assert_eq!(sources, [complete], "{query:?}");
         let pair = |found: FindResult| (found.source, found.key, found.revision);
@@ -916,6 +917,7 @@ fn a_gateway_that_ended_for_a_lost_daemon_answers_unavailable_and_binds_anew() {
         sources: vec![SourceReport {
             source: "memory".to_owned(),
             coverage: Coverage::Unavailable,
+            as_of: None,
         }],
     };
     for _ in 0..2 {

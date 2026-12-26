@@ -799,6 +799,7 @@ impl<P: Provider + Send + 'static, C: CaseClient> Provider for ThroughClient<P, 
             let unavailable = |source: &String| SourceReport {
                 source: source.clone(),
                 coverage: Coverage::Unavailable,
+                as_of: None,
             };
             FindAnswer {
                 request_id: Some(id.clone()),

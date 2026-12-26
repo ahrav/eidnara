@@ -596,6 +596,7 @@ impl<D: Daemon> Gateway<D> {
             .binding(&request.handle)
             .ok()
             .filter(|binding| binding.allows(MEMORY_SOURCE, Operation::Find));
+        let mut searched = None;
         let (results, coverage) = match binding {
             Some(binding) if request.sources.iter().any(|source| source == MEMORY_SOURCE) => {
                 find::search(
@@ -606,21 +607,27 @@ impl<D: Daemon> Gateway<D> {
                     request,
                     received,
                     self.scan_bound,
+                    &mut searched,
                 )
                 .await
             }
             _ => (Vec::new(), Coverage::Denied),
         };
+        // A report that names no state searched, `denied` or `unavailable`, names no position either.
+        let reported = matches!(
+            coverage,
+            Coverage::Complete { .. } | Coverage::Partial { .. }
+        );
         let sources = request
             .sources
             .iter()
-            .map(|source| SourceReport {
-                source: source.clone(),
-                coverage: if source == MEMORY_SOURCE {
-                    coverage
-                } else {
-                    Coverage::Denied
-                },
+            .map(|source| {
+                let memory = source == MEMORY_SOURCE;
+                SourceReport {
+                    source: source.clone(),
+                    coverage: if memory { coverage } else { Coverage::Denied },
+                    as_of: searched.filter(|_| memory && reported),
+                }
             })
             .collect();
         FindAnswer {

@@ -801,6 +801,7 @@ impl Provider for BuildProvider {
         let unavailable = |source: &String| SourceReport {
             source: source.clone(),
             coverage: Coverage::Unavailable,
+            as_of: None,
         };
         let sources = request.request.sources.iter().map(unavailable).collect();
         Ok(FindAnswer {

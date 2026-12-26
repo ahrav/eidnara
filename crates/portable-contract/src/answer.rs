@@ -295,8 +295,17 @@ fn find_result(line: &mut Reader) -> Option<Option<FindResult>> {
 
 /// Reads one entry of `sources`; `None` within stands for an entry that is no report.
 fn source_report(line: &mut Reader) -> Option<Option<SourceReport>> {
-    let [source, outcome, gap, freshness] =
-        strings(line, ["source", "outcome", "gap", "freshness"])?;
+    let (mut words, mut as_of) = ([None; 4], None);
+    let members = ["source", "outcome", "gap", "freshness", "as_of"];
+    line.object(&members, |line, member| {
+        match words.get_mut(member) {
+            Some(word) => *word = Some(line.string()?),
+            // A value that is no whole number within a revision's range reads as an absent position.
+            None => as_of = (line.raw()?.parse().ok()).filter(|at| *at <= crate::MAX_REVISION),
+        }
+        Some(())
+    })?;
+    let [source, outcome, gap, freshness] = words;
     let (Some(Some(source)), Some(outcome)) = (source, outcome) else {
         return Some(None);
     };
@@ -317,6 +326,7 @@ fn source_report(line: &mut Reader) -> Option<Option<SourceReport>> {
     Some(coverage.map(|coverage| SourceReport {
         source: source.into_string(),
         coverage,
+        as_of,
     }))
 }
 
@@ -559,6 +569,12 @@ pub struct SourceReport {
     pub source: String,
     #[serde(flatten, deserialize_with = "outcome_word")]
     pub coverage: Coverage,
+    /// The position of the state the provider searched, where it searched one: a whole number from 0 to 2^53-1
+    /// that never decreases from one answer of a store to a later one. Two answers of one store with equal
+    /// positions searched one state; a position below one that the caller holds says that the store is not the one
+    /// that gave the earlier answer. A provider that searched no state, and an earlier build, leave it out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub as_of: Option<u64>,
 }
 
 /// A source's outcome word, carried in `outcome`.
@@ -804,6 +820,7 @@ mod tests {
                     sources: vec![SourceReport {
                         source: "memory".to_owned(),
                         coverage,
+                        as_of: Some(7),
                     }],
                 },
             };

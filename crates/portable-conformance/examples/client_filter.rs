@@ -86,6 +86,7 @@ fn served(client: &mut Client, request: Request) -> bool {
                     let unavailable = |source| SourceReport {
                         source,
                         coverage: Coverage::Unavailable,
+                        as_of: None,
                     };
                     FindAnswer {
                         request_id: Some(id),

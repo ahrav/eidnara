@@ -286,6 +286,7 @@ fn interrupted() -> Vec<SourceReport> {
     vec![SourceReport {
         source: "memory".to_owned(),
         coverage: Coverage::Partial { gap, freshness },
+        as_of: None,
     }]
 }
 

@@ -1081,8 +1081,15 @@ fn found(
             }
         }
     }
+    // A case states each report's source and outcome words. The position is the provider's, as a key is: a case
+    // names none, so a report with one meets the same expectation as a report without.
+    let stated = |reports: &[portable_contract::SourceReport]| -> Vec<(String, Coverage)> {
+        (reports.iter())
+            .map(|report| (report.source.clone(), report.coverage))
+            .collect()
+    };
     if let Some(expected) = &expect.sources
-        && sources != expected
+        && stated(sources) != stated(expected)
     {
         return Err(format!("the reports are {sources:?}, not {expected:?}"));
     }
