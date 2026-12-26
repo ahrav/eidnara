@@ -1379,3 +1379,64 @@ async fn thirty_two_statements_behind_an_outage_cost_six_requests_at_the_most() 
         costly.join("; ")
     );
 }
+
+/// The other direction of the clock: the host comes up eight days behind, as one without a clock of its own does,
+/// and the user types a statement, whose call reaches no provider. The clock is then set right. The user types a
+/// message at once and another 65 minutes later, and the model answers whole from then on.
+///
+/// The statement was typed 65 minutes before the prune that reads its seven days.
+#[tokio::test]
+async fn a_statement_typed_under_a_clock_eight_days_behind_outlives_the_clock_set_right() {
+    if ran_in_a_child(
+        "a_statement_typed_under_a_clock_eight_days_behind_outlives_the_clock_set_right",
+    ) {
+        return;
+    }
+    let behind = 8 * DAY_MS;
+    kernel::test_clock::step(-behind);
+    let daemon = start(None).await;
+    offer(&daemon, "typed-a", RULE_A).await;
+    let work = next(&daemon).await;
+    assert_eq!(work["state"], "work", "{work}");
+    report(&daemon, &work, "provider_unavailable").await;
+    let mut trail = format!(
+        "  typed eight days behind, in its backoff:\n{}",
+        table(&daemon)
+    );
+
+    kernel::test_clock::step(behind);
+    offer(&daemon, "typed-b", RULE_B).await;
+    trail.push_str(&format!(
+        "  the clock right, a message typed:\n{}",
+        table(&daemon)
+    ));
+    kernel::test_clock::step(65 * MINUTE_MS);
+    offer(&daemon, "typed-c", RULE_C).await;
+    trail.push_str(&format!(
+        "  65 minutes on, a message typed:\n{}",
+        table(&daemon)
+    ));
+
+    let mut calls = 1;
+    for _ in 0..4 {
+        let work = next(&daemon).await;
+        if work["state"] == "work" {
+            calls += 1;
+            answer(&daemon, &work, whole_answer(&work)).await;
+        }
+        kernel::test_clock::step(PAST_THE_BACKOFF_MS);
+    }
+    trail.push_str(&format!("  the model answers:\n{}", table(&daemon)));
+    let stored = [
+        stored_of(&daemon, RULE_A).await,
+        stored_of(&daemon, RULE_B).await,
+        stored_of(&daemon, RULE_C).await,
+    ];
+    daemon.shutdown().await;
+    println!("stored {stored:?} behind {calls} calls\n{trail}");
+    assert_eq!(
+        stored,
+        [1, 1, 1],
+        "each statement is stored once the model answers; {calls} calls:\n{trail}"
+    );
+}
