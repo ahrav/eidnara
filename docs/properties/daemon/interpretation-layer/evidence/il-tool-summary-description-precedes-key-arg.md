@@ -24,8 +24,9 @@ are golden-visible and `display_arg` had to reproduce them.
   `crates/daemon/src/tool_outcome.rs:437`, `:456`.
 - `crates/daemon/src/history_summarizer_chunk.rs#format_answered_call` is the
   call half of a result's digest. Behind the key argument it takes
-  `crates/daemon/src/chunk_text.rs#extract_command`: the redacted `command`,
-  cut to 140 scalar values plus `…`.
+  `crates/daemon/src/chunk_text.rs#extract_command`: the redacted `command` up
+  to its first `<<` or to its first web address that is not plain,
+  or else the `url` without its query, cut to 140 scalar values plus `…`.
 - Reachability: the summarizer path needs a model chain (`catalog.md`,
   Reachability classes).
 - Tests: `history_summarizer_chunk.rs:3581` (description and key-argument

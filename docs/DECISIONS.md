@@ -1651,6 +1651,9 @@ repository, on the evaluation host.
 - Rejected: the end of a command beside its start. At equal length the start alone shows as many of the steps of a
   command. To leave the commands out of a chunk that is over its budget: words behind an earlier result can be cut
   sooner there, and none of 16,944 messages and calls with their results had any.
+- A command is shown up to its first `<<`. The text of a heredoc can be a secret that has no name and no form, and the
+  scan does not find it there. In the part of a command that is shown, a secret without a name or a known form is shown.
+  A web address with a `<<` in its word, or right ahead of a heredoc, is judged with it, so it ends the text itself.
 - A command ends at its first web address that is not plain. So do a description, a file path, a pattern, a query and a
   symbol. Plain is a host or a variable of the shell, with a port or without one, a path of letters, digits and
   `/ . _ ~ + -`, and behind these the signs that close something. A quote right ahead of the address has to close in it,
@@ -1672,6 +1675,11 @@ repository, on the evaluation host.
   sign; its text stands in the output. Where an `@` stands anywhere in the address, as it is or as `%40`, also encoded
   again, nothing is shown, since a login can be cut so that it reads as a host and a port. A page with an `@` in its path
   loses its line by that, and so does one whose address is longer than the 512 KiB that a scan reads.
+- Where a command has continued lines and the scan finds anything in it as it was typed, the command is not shown. It is
+  scanned with its lines joined for the marks, and where a value that only the end of its line gives away stands in that
+  text is not known. 77 of the commands that were counted have a continued line. The shown text ends with `…` at the
+  first line that a shell may not join: one with a single quote anywhere ahead of it, one in a comment, and one that ends
+  in a carriage return. `sed 's/,/\` and `/g'` on the next line would else read as a command that did not run.
 - Known limits: the table says what a summary can name, and not what a model does name. It holds no OpenCode session.
   What an edit or a write changed is not shown, only its path. A summary that an earlier build wrote stays without the
   commands.

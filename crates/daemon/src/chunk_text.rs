@@ -7,7 +7,7 @@
 use std::sync::OnceLock;
 
 use context_core::redaction::{
-    MAX_REDACTABLE_BYTES, SECRET_PLACEHOLDER, find_windowed_durable_text,
+    MAX_REDACTABLE_BYTES, SECRET_PLACEHOLDER, find_windowed_durable_text, redact_durable_text,
 };
 use regex::Regex;
 use serde_json::Value;
@@ -172,10 +172,71 @@ fn marked_start(text: &str, end: usize) -> Option<String> {
 /// a host and a path ([`crate::plain_address`]).
 pub(crate) fn extract_command(input: &Value) -> Option<String> {
     let shown = match crate::tool_vocabulary::command_line(input) {
-        Some(command) => shown_text(command),
+        Some(command) => shown_command(command)?,
         None => plain_address(crate::tool_vocabulary::page_address(input)?)?,
     };
     Some(truncate_arg(&normalize_text(&shown), 140))
+}
+
+/// `command` up to its first `<<`, since the text of a heredoc can be a secret without a name or a
+/// form, or up to a web address that can hold a key, with a mark for each secret that the scan finds.
+/// The scan reads the continued lines joined, for a value that goes on behind the end of a line. It
+/// knows some values by the end of their line alone, and where those stand in the joined text is not
+/// known. So a command with continued lines is not shown where the scan finds anything in it as it was
+/// typed. The text ends at a line that a shell may not join. `None` also for a command that is longer
+/// than a scan reads, and where one fails.
+fn shown_command(command: &str) -> Option<String> {
+    if command.len() > MAX_REDACTABLE_BYTES {
+        return None;
+    }
+    let (joined, surely) = join_continued_lines(command);
+    if joined != command && !redact_durable_text(command).detections.is_empty() {
+        return None;
+    }
+    let heredoc = joined.find("<<").unwrap_or(joined.len());
+    // An address is judged as the whole word, which a `<<` can stand in.
+    let plain = plain_end(&joined).min(surely);
+    let end = plain.min(heredoc);
+    let shown = marked_start(&joined, end)?;
+    let behind = if end == joined.len() {
+        ""
+    } else if plain <= heredoc {
+        "…"
+    } else {
+        "<<…"
+    };
+    Some(shown + behind)
+}
+
+/// `command` with each line joined to the next that ends in a backslash, since the scan for secrets
+/// takes the end of a line for the end of a value, and how much of that a shell surely reads so. A
+/// shell keeps the backslash inside of single quotes, ends a comment with its line, and takes a
+/// backslash ahead of a carriage return for that one alone. Which quotes are open is not read here: one
+/// anywhere ahead counts.
+fn join_continued_lines(command: &str) -> (String, usize) {
+    let mut joined = String::with_capacity(command.len());
+    let mut surely = None;
+    let (mut has_quote, mut has_comment) = (false, false);
+    for line in command.split_inclusive('\n') {
+        let text = line.trim_end_matches(['\r', '\n']);
+        let backslashes = text.len() - text.trim_end_matches('\\').len();
+        let is_continued = text.len() < line.len() && backslashes % 2 == 1;
+        joined.push_str(if is_continued {
+            &text[..text.len() - 1]
+        } else {
+            line
+        });
+        let mut words = text.split([' ', '\t', ';', '&', '|', '(', ')', '<', '>', '`']);
+        has_quote |= text.contains('\'');
+        has_comment |= words.any(|word| word.starts_with('#'));
+        if !is_continued {
+            has_comment = false;
+        } else if has_quote || has_comment || line.ends_with("\r\n") {
+            surely = surely.or(Some(joined.len()));
+        }
+    }
+    let surely = surely.unwrap_or(joined.len());
+    (joined, surely)
 }
 
 /// The characters that a summary shows of a longer path, pattern, or query.

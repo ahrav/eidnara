@@ -4502,6 +4502,67 @@ mod digest_chunk_tests {
         ["npm_", "A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5", "0Zb5Hm"].concat()
     }
 
+    /// A line's end would halve the first value for the scan, and the body of a heredoc has no name that shows it.
+    #[test]
+    fn a_command_shows_no_continued_value_and_no_heredoc() {
+        let shown = |command: &str| format_answered_call("bash", &json!({ "command": command }));
+        let token = npm_token();
+        let (start, rest) = token.split_at(20);
+        assert_eq!(
+            shown(&format!("npm publish \\\n  {start}\\\n{rest} --now")),
+            "TC: bash(npm publish <NPM_TOKEN_REDACTED> --now)"
+        );
+        // A shell joins no lines inside of single quotes, in a comment, or ahead of a carriage return.
+        for (command, text) in [
+            ("sed 's/,/\\\n/g' a.csv", "sed 's/,/…"),
+            ("grep 'a\nb' c && ls \\\n  -l", "grep 'a b' c && ls …"),
+            ("make # build \\\nrm -rf out", "make # build …"),
+            ("make;# build \\\nrm -rf out", "make;# build …"),
+            ("echo a \\\r\necho b", "echo a …"),
+            ("# all\nmake \\\n  a#b \\\n  'c'", "# all make a#b 'c'"),
+        ] {
+            assert_eq!(shown(command), format!("TC: bash({text})"));
+        }
+        // The scan finds this value by the end of the line on which it was typed, and not in the joined text. The last command has one finding in each of the two.
+        let value = ["Zx9", "!kq7"].concat();
+        for behind in ["  --now", "Wv4mB2 --now", &format!(" {start}\\\n{rest}")] {
+            let command = format!("cat a\n{}: {value}\\\n{behind}", "password");
+            assert_eq!(shown(&command), "TC: bash");
+        }
+        // A value is masked where it stands, and not where the same letters stand elsewhere.
+        assert_eq!(
+            shown("API_KEY=test pytest tests/ -k test_login"),
+            "TC: bash(API_KEY=<REDACTED:api_key> pytest tests/ -k test_login)"
+        );
+        // What is quoted goes on behind the place at which the text ends. The scan passes over a value that holds the word "example".
+        for end in ["https://h.dev/?canary\" make", "<<canary\" make"] {
+            let shown = shown(&format!("{}=\"gentle winter {end}", "token"));
+            assert!(shown.starts_with("TC: bash(token="), "{shown}");
+            assert!(
+                !shown.contains("winter") && !shown.contains("make"),
+                "{shown}"
+            );
+        }
+        assert_eq!(shown("echo a\\\\\nls"), "TC: bash(echo a\\\\ ls)");
+        assert_eq!(
+            shown("cat > .env <<'EOF'\ncanary\nEOF\nmake"),
+            "TC: bash(cat > .env <<…)"
+        );
+        assert_eq!(shown("wc -c <<<canary"), "TC: bash(wc -c <<…)");
+        // An address ends as a whole word, and what stands in a heredoc moves no end.
+        for (command, text) in [
+            ("ls # see https://bob:12<<34@h.dev", "ls # see https://…"),
+            ("ls ${A:-https://h.dev/a<<canary}", "ls ${A:-https://…"),
+            ("ls https://<<canary", "ls https://…"),
+            (
+                "curl https://h.dev/a <<'EOF'\nhttps://h.dev?canary\nEOF",
+                "curl https://h.dev/a <<…",
+            ),
+        ] {
+            assert_eq!(shown(command), format!("TC: bash({text})"));
+        }
+    }
+
     /// A key of an address is in no text of a chunk, neither where a page is fetched nor inside another argument of a call. The cut at 140 characters falls into the token of the last page.
     #[test]
     fn an_address_shows_no_key_of_its_own() {

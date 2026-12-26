@@ -185,13 +185,19 @@ not among the messages that the build reads. A call with neither a description
 nor a key argument shows its `command`, or else its `cmd`, up to 140
 characters. Pi's `bash` and the shell calls recorded from OpenCode 1.19.0 have
 no description, so without the command a summary cannot say what was run. A
-command is shown up to its first web address that is not plain
-(`crates/daemon/src/plain_address.rs#plain_end`): one that holds more than a
-host, a port, and a path, or one with a quote ahead of it that is not the one
-around it. A login, a query, and a fragment can be a key that the scan for
-secrets does not know. A description, a file path, a pattern, a query, and a
-symbol end at such an address too. The `url` of a fetched page is shown in the
-place of a command, with its scheme, host, port, and path
+command is shown up to its first `<<`, since the text of a heredoc can be a
+secret without a name or a form, and up to its first web address that is not
+plain (`crates/daemon/src/plain_address.rs#plain_end`): one that holds more
+than a host, a port, and a path, or one with a quote ahead of it that is not
+the one around it. A login, a query, and a fragment can be a key that the scan
+for secrets does not know. A description, a file path, a pattern, a query, and
+a symbol end at such an address too. The scan reads a command with the lines
+joined that a backslash joins. It takes the end of a line for the end of a
+value, so where it finds anything in such a command as it was typed, the
+command is not shown. A shell joins no lines inside of single quotes, in a
+comment, or ahead of a carriage return, so the shown text ends with `…` at such
+a line, and at each one behind a single quote. The `url` of a fetched page is shown in the place of a
+command, with its scheme, host, port, and path
 (`crates/daemon/src/plain_address.rs#plain_address`), and without the path
 where the scan of the whole address finds something in it. Where a part of the
 path is not shown, a `…` stands behind it. One that does not read as a web
