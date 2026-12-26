@@ -1469,3 +1469,185 @@ async fn a_capture_call_that_the_harness_ends_at_its_own_bound() {
     drop(client);
     fixture.shutdown();
 }
+
+/// Model calls of the daemon that wait in the host's queue. The host's model execution runs eight
+/// backend processes at once; a run admitted beyond them is queued, and its waiter's clock runs
+/// while it is queued. The test holds eight model calls of the review's host route (stand-ins
+/// for eight slow calls, each with a wait of 150 seconds) and then lets a review request, a
+/// classify task and a judging run wait behind them. None of the three reaches a model. The test
+/// prints what each is told and what the daemon records, and then frees the eight and drains
+/// again.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore = "two minutes: a judging call waits 90 seconds for its model"]
+async fn model_calls_that_wait_in_the_hosts_queue_are_recorded_as_sent() {
+    use daemon::memory_reviewer::host_execution::HostExecution;
+    use daemon::memory_reviewer::model_request::ResponseAccounting;
+    use memory_store::memory_reviewer_ledger::ResponseAllowance;
+
+    let root = tempfile::tempdir().expect("fixture state root");
+    let fixture = std::sync::Arc::new(FixtureProcess::start_folding_at(root.path().to_path_buf()));
+    let client = fixture.client().await;
+    let session = "queued-calls";
+    let route = fixture
+        .open_route(&client, "context", TargetKind::ToolProvider, session)
+        .await;
+    wait_for_store(&client, route, session).await;
+    let memories = seed_memories(&fixture, &client, route, session, 1).await;
+    let generation = module_authority(&client, route, session).await;
+    let host = std::sync::Arc::new(
+        HostExecution::new(
+            std::sync::Arc::new(HostFactory {
+                connection_file: fixture.connection_file(),
+            }),
+            root.path().join("project"),
+            "pi".to_owned(),
+            Default::default(),
+            "test/model".to_owned(),
+        )
+        .expect("a host route"),
+    );
+    // Eight calls that hold the eight backend processes.
+    let mut slow = Vec::new();
+    for index in 0..8_u64 {
+        assert_eq!(
+            fixture.control(90_000 + index, "block-next-call")["ok"],
+            true
+        );
+        let host = std::sync::Arc::clone(&host);
+        slow.push(tokio::spawn(async move {
+            let mut accounting = ResponseAccounting::default();
+            host.complete(
+                &HostExecution::child_session(&format!("h135-slow-{index}"), 1, 0),
+                ("You answer one question.", "a prompt whose answer is slow"),
+                256,
+                tokio::time::Instant::now() + Duration::from_secs(150),
+                ResponseAllowance::FULL,
+                &mut accounting,
+            )
+            .await
+            .map(|text| text.text.len())
+        }));
+        let began = Instant::now();
+        while fixture.counters(90_100 + index)["blocked"] != index + 1 {
+            assert!(
+                began.elapsed() < Duration::from_secs(20),
+                "slow call {index} did not start"
+            );
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    }
+    println!(
+        "QUEUED eight slow calls hold the backend: {}",
+        fixture.counters(90_200)
+    );
+
+    // A review request behind them, with a wait of five seconds.
+    let mut accounting = ResponseAccounting::default();
+    let review = host
+        .complete(
+            &HostExecution::child_session("h135-queued-review", 1, 0),
+            (
+                "You answer one question.",
+                "a prompt that the model would answer at once",
+            ),
+            256,
+            tokio::time::Instant::now() + Duration::from_secs(5),
+            ResponseAllowance::FULL,
+            &mut accounting,
+        )
+        .await;
+    let review_sent = match &review {
+        Ok(_) => None,
+        Err(failure) => Some(failure.sent),
+    };
+    println!(
+        "QUEUED review request: told {}; backend counters {}",
+        match &review {
+            Ok(text) => format!("an answer of {} bytes", text.text.len()),
+            Err(failure) => format!("{:?} sent={}", failure.error, failure.sent),
+        },
+        fixture.counters(90_201)
+    );
+
+    // A classify task behind them, with a budget of three seconds and a caller that waits it out.
+    let classify = client
+        .request(
+            route,
+            serde_json::to_vec(&json!({
+                "method": "memory_classifier.run_task",
+                "session_id": session,
+                "task": "classify",
+                "command_id": "queued-1",
+                "authority_generation": generation,
+                "payload": {"object_ids": memories, "model_chain": ["test/first"], "timeout_ms": 3_000},
+            }))
+            .expect("request serializes"),
+            host_runtime::RequestOptions {
+                timeout: Duration::from_secs(20),
+                ..host_runtime::RequestOptions::default()
+            },
+        )
+        .await;
+    println!(
+        "QUEUED classify task: the caller is told {}; attempts that count against the project's budget: {:?}; backend counters {}",
+        match &classify {
+            Ok(response) => String::from_utf8_lossy(&response.body).into_owned(),
+            Err(error) => error.code().to_owned(),
+        },
+        store_rows(
+            root.path(),
+            "SELECT model, terminal_kind, run_handle IS NOT NULL FROM memory_classifier_attempts WHERE terminal_kind <> 'not_sent'"
+        ),
+        fixture.counters(90_202)
+    );
+
+    // A judging run behind them: its call waits its 90 seconds in the queue.
+    let drain =
+        json!({"method": "memory.capture.next", "session_id": session, "model": "fixture/model"});
+    let reply = request_json(&client, route, drain.clone()).await;
+    assert_eq!(reply["state"], "ready", "{reply}");
+    let began = Instant::now();
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    let mut id = 91_000;
+    while live(&fixture, id, "block-order-judging-live") {
+        id += 1;
+        assert!(
+            began.elapsed() < Duration::from_secs(200),
+            "the judging run does not end"
+        );
+        tokio::time::sleep(Duration::from_millis(500)).await;
+    }
+    let behind = fixture.counters(92_000);
+    println!(
+        "QUEUED judging run: left its slot {:?} after the drain; backend counters {behind}",
+        began.elapsed()
+    );
+    // The eight slow calls answer; a drain behind them asks the judging again.
+    for index in 0..8_u64 {
+        fixture.control(93_000 + index, "release-blocked-call");
+    }
+    for call in slow {
+        let _ = call.await;
+    }
+    let reply = request_json(&client, route, drain.clone()).await;
+    tokio::time::sleep(Duration::from_secs(3)).await;
+    let freed = fixture.counters(94_000);
+    println!("QUEUED with the backend free a drain answers {reply}; backend counters {freed}");
+    let asked_again =
+        freed["started"].as_u64().unwrap_or(0) - behind["started"].as_u64().unwrap_or(0);
+    drop(client);
+    let fixture = std::sync::Arc::into_inner(fixture).expect("the fixture's last owner");
+    let output = fixture.shutdown();
+    for line in judging_lines(&output.stderr) {
+        println!("QUEUED stderr: {line}");
+    }
+    println!(
+        "QUEUED the row whose judging call never reached a model is asked about again: {}",
+        asked_again > 0
+    );
+    assert_eq!(
+        review_sent,
+        Some(false),
+        "a review request that waited its whole time in the host's queue, and that no model received, is told to the review as sent, which change detection counts as a failure"
+    );
+}
