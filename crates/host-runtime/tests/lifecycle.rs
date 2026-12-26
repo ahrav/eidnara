@@ -1647,7 +1647,16 @@ async fn a_run_dropped_at_the_running_records_retry_runs_the_shutdown_callback_a
 {
     let data_root = tempfile::tempdir().expect("temp root");
     let handler = TestHandler::new();
-    handler.block_init();
+    let record = data_root
+        .path()
+        .join("eidnara/run")
+        .join(host_runtime::LIFECYCLE_RECORD_NAME);
+    // The starting record stands before the initialization starts. A directory under its name then fails each write of the running record.
+    let record_in_init = record.clone();
+    handler.hold_init(move || {
+        std::fs::remove_file(&record_in_init).expect("remove the starting record");
+        std::fs::create_dir(&record_in_init).expect("a directory at the record's name");
+    });
     handler.block_shutdown();
     let (entered, running) = tokio::sync::oneshot::channel();
     handler.hold_shutdown(move || entered.send(()).expect("the test waits for the callback"));
@@ -1660,27 +1669,15 @@ async fn a_run_dropped_at_the_running_records_retry_runs_the_shutdown_callback_a
         config,
         host_runtime::CancellationToken::new(),
     ));
-    let record = data_root
-        .path()
-        .join("eidnara/run")
-        .join(host_runtime::LIFECYCLE_RECORD_NAME);
+    let publication = support::connection_file(data_root.path());
     let deadline = tokio::time::Instant::now() + BUDGET;
-    let stands = |path: std::path::PathBuf, what: &'static str| async move {
-        while !path.exists() {
-            assert!(tokio::time::Instant::now() < deadline, "{what}");
-            tokio::time::sleep(Duration::from_millis(1)).await;
-        }
-    };
-    stands(record.clone(), "the starting record stands").await;
-    // A directory under the record's name fails each write of the running record.
-    std::fs::remove_file(&record).expect("remove the starting record");
-    std::fs::create_dir(&record).expect("a directory at the record's name");
-    handler.release_init();
-    stands(
-        support::connection_file(data_root.path()),
-        "the run publishes ahead of the running record",
-    )
-    .await;
+    while !publication.exists() {
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "the run publishes ahead of the running record"
+        );
+        tokio::time::sleep(Duration::from_millis(1)).await;
+    }
     task.abort();
     assert!(
         task.await.is_err_and(|end| end.is_cancelled()),
