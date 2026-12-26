@@ -3012,7 +3012,7 @@ fn the_sweep_of_an_aborted_initialization_ends_before_the_locks_are_released() {
     assert!(!orphan.exists(), "the sweep ran ahead of the release");
 }
 
-/// The component's shutdown waits for the sweep of an abandoned initialization with no deadline: it outwaits the settle grace that bounds its registry read.
+/// The component's shutdown waits for the sweep of an abandoned initialization with no deadline of Tokio's clock: the watch runs a day past the longest deadline a configuration can hold, so a wait that the settle grace or a deadline of the host bounds fails here.
 /// The runtime that started the sweep stands to the end with nothing driving its tasks, so a wait that one of its tasks had to end would hang here.
 #[test]
 fn shutdown_waits_for_an_abandoned_sweep_past_every_grace() {
@@ -3044,7 +3044,9 @@ fn shutdown_waits_for_an_abandoned_sweep_past_every_grace() {
     stopping.block_on(async {
         let mut shutdown = std::pin::pin!(CompositeComponent::shutdown(&component));
         let started = tokio::time::Instant::now();
-        if let Ok(outcome) = tokio::time::timeout(Duration::from_secs(60), &mut shutdown).await {
+        // The clock is paused, so the watch costs the test no time.
+        let watch = host_runtime::config::MAX_CONFIG_DURATION + Duration::from_secs(24 * 60 * 60);
+        if let Ok(outcome) = tokio::time::timeout(watch, &mut shutdown).await {
             let waited = started.elapsed();
             panic!("the shutdown gave up on the sweep after {waited:?}: {outcome:?}")
         }
