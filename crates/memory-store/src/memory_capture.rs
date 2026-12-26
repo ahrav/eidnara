@@ -1934,17 +1934,23 @@ mod tests {
     /// their end, and the ninth records one: the source keeps its text. Each
     /// further failure is recorded behind an open of the store. Two more dispatches
     /// that record none leave the count at eight, and the ninth recorded failure
-    /// abandons the source.
+    /// abandons the source. The rule holds for each harness's queue.
     #[test]
     fn the_ninth_recorded_failure_abandons_a_source_and_other_dispatches_spend_none() {
+        for harness in CAPTURE_HARNESSES {
+            the_ninth_recorded_failure_abandons_a_source_of(harness);
+        }
+    }
+
+    fn the_ninth_recorded_failure_abandons_a_source_of(harness: &'static str) {
         let dir = tempfile::tempdir().unwrap();
         let descriptor = MemoryStore::test_descriptor(dir.path(), "capture");
         let mut store = MemoryStore::open(&descriptor).unwrap();
-        let id = accepted(
-            store
-                .enqueue_memory_capture(source("Keep this project fact."), 0)
-                .unwrap(),
-        );
+        let typed = CaptureSource {
+            harness,
+            ..source("Keep this project fact.")
+        };
+        let id = accepted(store.enqueue_memory_capture(typed, 0).unwrap());
         let row = store.capture_row_for_test("/project", &id);
         for end in [
             Some("provider_unavailable"),
@@ -1967,30 +1973,30 @@ mod tests {
                     assert!(store.begin_memory_capture_attempt(row, 0).unwrap());
                     store.fail_memory_capture(row, code, 0, false, 50).unwrap();
                     let queued = store
-                        .pending_memory_captures("/project", "pi", 100)
+                        .pending_memory_captures("/project", harness, 100)
                         .unwrap();
                     assert_eq!((queued[0].attempts, queued[0].failures), (dispatches, 8));
                 }
             }
             assert!(
                 store.begin_memory_capture_attempt(row, 0).unwrap(),
-                "the source still waits ahead of recorded failure {failure}"
+                "the {harness} source still waits ahead of recorded failure {failure}"
             );
             store
                 .fail_memory_capture(row, "model_failed", 0, true, 50)
                 .unwrap();
             assert_eq!(
                 store
-                    .pending_memory_captures("/project", "pi", 100)
+                    .pending_memory_captures("/project", harness, 100)
                     .unwrap()
                     .is_empty(),
                 [3, 6, 9].contains(&failure),
-                "the third and the sixth failure pause the source, at failure {failure}"
+                "the third and the sixth failure pause the {harness} source, at failure {failure}"
             );
             drop(store);
             store = MemoryStore::open(&descriptor).unwrap();
             let queued: Vec<_> = store
-                .pending_memory_captures("/project", "pi", 100)
+                .pending_memory_captures("/project", harness, 100)
                 .unwrap()
                 .into_iter()
                 .map(|job| (job.text, job.attempts, job.failures))
