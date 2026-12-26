@@ -712,6 +712,20 @@ function refusedRoute(last: HostCallError): HostCallError {
     );
 }
 
+/**
+ * The lanes of a session. A call that hands out or takes back capture work can wait on the daemon's store for seconds, and no
+ * request of the session needs its answer. Such calls keep their order among themselves in a lane of their own, so that no
+ * other call queues behind one.
+ */
+function lanesOf(sessionId: string) {
+    return { calls: sessionId, capture: `${sessionId}\0capture` };
+}
+
+function laneFor(sessionId: string, method: ModuleMethod): string {
+    const { calls, capture } = lanesOf(sessionId);
+    return method === "memory.capture.next" || method === "memory.capture.submit" ? capture : calls;
+}
+
 export class HostModuleTransport {
     private connectionFile: string | null;
     private readonly selectDefaultConnectionFile: ConnectionFileSelector | undefined;
@@ -725,7 +739,7 @@ export class HostModuleTransport {
     private routes = new Map<string, CachedRoute>();
     private routeOpenings = new Map<string, OpeningRoute>();
     private canonicalRootCache = new Map<string, string>();
-    // `sessionLanes` preserves request order within each session while independent sessions overlap.
+    // `sessionLanes` preserves request order within each lane of `lanesOf` while independent sessions overlap.
     // Both the aggregate and per-session counts cap queued work; active calls are not waiters.
     private sessionLanes = new Map<string, SerialLane>();
     private queuedLaneWaiters = 0;
@@ -830,27 +844,23 @@ export class HostModuleTransport {
         }
     }
 
-    private cleanupLane(sessionId: string, lane: SerialLane): void {
-        if (
-            !lane.active &&
-            lane.waiters.length === 0 &&
-            this.sessionLanes.get(sessionId) === lane
-        ) {
-            this.sessionLanes.delete(sessionId);
+    private cleanupLane(laneKey: string, lane: SerialLane): void {
+        if (!lane.active && lane.waiters.length === 0 && this.sessionLanes.get(laneKey) === lane) {
+            this.sessionLanes.delete(laneKey);
         }
     }
 
-    private laneRelease(sessionId: string, lane: SerialLane): () => void {
+    private laneRelease(laneKey: string, lane: SerialLane): () => void {
         let released = false;
         return () => {
             if (released) return;
             released = true;
             lane.active = false;
-            this.dispatchNextLaneWaiter(sessionId, lane);
+            this.dispatchNextLaneWaiter(laneKey, lane);
         };
     }
 
-    private dispatchNextLaneWaiter(sessionId: string, lane: SerialLane): void {
+    private dispatchNextLaneWaiter(laneKey: string, lane: SerialLane): void {
         if (lane.active) return;
         while (lane.waiters.length > 0) {
             const waiter = lane.waiters.shift();
@@ -869,10 +879,10 @@ export class HostModuleTransport {
                 continue;
             }
             lane.active = true;
-            waiter.resolve(this.laneRelease(sessionId, lane));
+            waiter.resolve(this.laneRelease(laneKey, lane));
             return;
         }
-        this.cleanupLane(sessionId, lane);
+        this.cleanupLane(laneKey, lane);
     }
 
     private queueFullError(): Error & { code?: string } {
@@ -882,7 +892,7 @@ export class HostModuleTransport {
     }
 
     private acquireCorrectnessLane(
-        sessionId: string,
+        laneKey: string,
         signal: AbortSignal | undefined,
         deadline: Deadline,
     ): Promise<() => void> {
@@ -892,15 +902,15 @@ export class HostModuleTransport {
         if (deadline.remainingMs() < SERIAL_LANE_MIN_REMAINING_MS) {
             return Promise.reject(this.laneTimeoutError());
         }
-        const lane: SerialLane = this.sessionLanes.get(sessionId) ?? {
+        const lane: SerialLane = this.sessionLanes.get(laneKey) ?? {
             active: false,
             waiters: [],
             closeEpoch: 0,
         };
-        this.sessionLanes.set(sessionId, lane);
+        this.sessionLanes.set(laneKey, lane);
         if (!lane.active && lane.waiters.length === 0) {
             lane.active = true;
-            return Promise.resolve(this.laneRelease(sessionId, lane));
+            return Promise.resolve(this.laneRelease(laneKey, lane));
         }
         if (
             this.queuedLaneWaiters >= SERIAL_LANE_MAX_WAITERS ||
@@ -921,7 +931,7 @@ export class HostModuleTransport {
                     this.queuedLaneWaiters = Math.max(0, this.queuedLaneWaiters - 1);
                 }
                 reject(error);
-                this.cleanupLane(sessionId, lane);
+                this.cleanupLane(laneKey, lane);
             };
             waiter.signal = signal;
             waiter.deadline = deadline;
@@ -996,10 +1006,11 @@ export class HostModuleTransport {
         const expectedGeneration =
             args.expectedGeneration ??
             (args.generationSensitive ? this.connectionGeneration : undefined);
+        const laneKey = laneFor(args.sessionId, args.method);
         // The epoch is read before lane admission so a close that lands while this call is queued is observed.
-        const closeEpoch = this.sessionLanes.get(args.sessionId)?.closeEpoch ?? 0;
+        const closeEpoch = this.sessionLanes.get(laneKey)?.closeEpoch ?? 0;
         const sessionClosedSinceStart = (): boolean =>
-            (this.sessionLanes.get(args.sessionId)?.closeEpoch ?? 0) !== closeEpoch;
+            (this.sessionLanes.get(laneKey)?.closeEpoch ?? 0) !== closeEpoch;
         const assertSessionOpen = (): void => {
             if (sessionClosedSinceStart()) throw this.sessionClosedError(args.sessionId);
         };
@@ -1007,7 +1018,7 @@ export class HostModuleTransport {
         this.callsUnderWay.add(isOpen);
         let releaseLane: (() => void) | undefined;
         try {
-            releaseLane = await this.acquireCorrectnessLane(args.sessionId, args.signal, deadline);
+            releaseLane = await this.acquireCorrectnessLane(laneKey, args.signal, deadline);
         } catch (error) {
             finishWrapupTracking();
             this.callsUnderWay.delete(isOpen);
@@ -1106,11 +1117,13 @@ export class HostModuleTransport {
                     const unknownChannel =
                         kind === "terminal" && errorCodeOf(error) === "unknown_channel";
                     // The code treats a facade `not_sent`, a stale handle rejected before write, a request refused by a closed client, or a failure before `request()` as proven pre-send.
+                    // A dial whose time ran out over the connection file sent nothing either. A process that stands still for a moment ends it so, for every call that waits for it, and the next dial is free to begin.
                     const provenNotSent =
                         kind === "not_sent" ||
                         isStaleRouteHandleFailure(error) ||
                         isClosedClientRefusal(error) ||
-                        (!requestInvoked && isConnectionFailure(error));
+                        (!requestInvoked &&
+                            (isConnectionFailure(error) || isSnapshotDeadlineExpiry(error)));
                     const replayEligible = unknownChannel || provenNotSent;
                     const previousGeneration = ensuredRoute?.generation ?? attemptGeneration;
                     let turnedOver = false;
@@ -1232,8 +1245,13 @@ export class HostModuleTransport {
     closeSession(sessionId: string): void {
         const connection = this.client && this.connectionOver(this.client);
         const prefix = `${sessionId}\0`;
-        const lane = this.sessionLanes.get(sessionId);
-        if (lane) lane.closeEpoch += 1;
+        let isCalling = false;
+        for (const laneKey of Object.values(lanesOf(sessionId))) {
+            const lane = this.sessionLanes.get(laneKey);
+            if (!lane) continue;
+            lane.closeEpoch += 1;
+            isCalling ||= lane.active;
+        }
         // Closing the session fences in-flight opens so a late `route.open` success cannot repopulate the cache.
         let closedOpenings = false;
         for (const [key, opening] of [...this.routeOpenings.entries()]) {
@@ -1253,7 +1271,7 @@ export class HostModuleTransport {
             this.routes.size > 0 ||
             this.routeOpenings.size > 0 ||
             [...this.callsUnderWay].some((isOpen) => isOpen());
-        if (routes.length === 0 && !closedOpenings && lane?.active && !wanted) {
+        if (routes.length === 0 && !closedOpenings && isCalling && !wanted) {
             void this.letGo();
         }
     }

@@ -50,7 +50,7 @@ tests of each.
 Every implemented record is `default-production`. The shared evidence is one
 fact: the daemon's method match dispatches `"kernel.commit"` to
 `handle_kernel_commit` with no `#[cfg]` attribute
-(`crates/daemon/src/lib.rs:14679`), and the route parses the evidence
+(`crates/daemon/src/lib.rs:14683`), and the route parses the evidence
 fields on every disposition operation (`commit.rs:155-172`). The command
 that sends them is registered in both harnesses
 (`packages/opencode-plugin/src/features/builtin-commands/commands.ts:50-53`,
@@ -82,7 +82,7 @@ keep these from passing vacuously are listed in
 ### dispute-requires-evidence-from-plugin
 
 Type: safety
-Reachability: default-production - `lib.rs:14660` dispatches
+Reachability: default-production - `lib.rs:14664` dispatches
 `kernel.commit`; `compose_reason` runs for every operation of every
 request after class resolution and before the preview or commit
 transaction (`commit.rs:1145-1151`).
