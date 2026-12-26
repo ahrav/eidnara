@@ -17,7 +17,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import type { ConfigAdmission } from "../fold-authority";
-import { UnknownConfigKeyError } from "../schema/eidnara";
+import { type EidnaraConfig, UnknownConfigKeyError } from "../schema/eidnara";
 
 type FileSpec =
     | { text: string; mode?: string }
@@ -41,12 +41,7 @@ interface Reading {
 
 /** The part of a plugin loader's result that a reading is taken from. */
 interface Loaded {
-    config: {
-        enabled: boolean;
-        memory: { enabled: boolean; auto_promote: boolean };
-        smart_drops?: boolean;
-        temporal_awareness?: boolean;
-    };
+    config: EidnaraConfig;
     admission: ConfigAdmission;
 }
 
@@ -72,7 +67,7 @@ export const daemonReads = new Map<string, Reading>(
 /**
  * Where both plugins' loaders read a state otherwise than the daemon: what they read there in place of the record's
  * members, or `refused` where they throw for an unknown key and start nothing, and why that stands. A row that differs
- * and is not named here fails a plugin's test, and so does a named row that no longer differs.
+ * and is not named here fails a plugin's test, and so does a named member that no longer differs.
  */
 export const PLUGIN_DIFFERS: ReadonlyArray<{
     why: string;
@@ -176,7 +171,7 @@ export const PLUGIN_DIFFERS: ReadonlyArray<{
         rows: ["project: a self-linked eidnara.jsonc beside a false eidnara.json"],
     },
     {
-        why: "A user's false, and then no file or none that gives an object. In the daemon the document it holds stands in for the file; a plugin that loads then holds none and takes the defaults.",
+        why: "A user's false, and then no file or none that gives an object. In the daemon the document it holds stands in for the file; a plugin that loads then holds none and takes the defaults. Where the file is gone, a route's open waits, loads once more and takes a file that is still gone for removed; the table holds no such third load.",
         reads: { memory: "on", user_keys: false },
         rows: [
             "user: a false, then no file, second load",
@@ -214,7 +209,7 @@ export const PLUGIN_DIFFERS: ReadonlyArray<{
 ];
 
 /** What the plugins are held to for the state of that name: the daemon's reading, or the named difference from it. */
-export function pluginShouldRead(name: string): Reading | "refused" | undefined {
+function pluginShouldRead(name: string): Reading | "refused" | undefined {
     const differs = PLUGIN_DIFFERS.find(({ rows }) => rows.includes(name));
     if (differs?.reads === "refused") return "refused";
     const daemon = daemonReads.get(name);
@@ -256,12 +251,15 @@ export function misread(load: (project: string) => Loaded) {
     const configHome = process.env.XDG_CONFIG_HOME;
     const misread = [];
     for (const state of states) {
-        // Root reads the files to which the table gives a mode.
+        // Root reads a file of mode 000.
         const files = [...Object.values(state.user), ...Object.values(state.project)];
-        if (process.getuid?.() === 0 && files.some((spec) => "mode" in spec)) continue;
+        const unreadable = files.some((spec) => "mode" in spec && spec.mode === "000");
+        if (process.geteuid?.() === 0 && unreadable) continue;
         const root = mkdtempSync(join(tmpdir(), "eidnara-memory-switch-"));
         try {
             const project = join(root, "project");
+            mkdirSync(project);
+            mkdirSync(join(root, "config"));
             place(join(root, "config", "eidnara"), state.user);
             place(join(project, ".eidnara"), state.project);
             process.env.XDG_CONFIG_HOME = join(root, "config");

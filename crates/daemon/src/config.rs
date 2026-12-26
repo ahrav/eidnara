@@ -8397,55 +8397,96 @@ mod interleaved_loads {
 mod memory_switch_cases {
     use super::memory_switch::reader_of;
     use super::*;
-    use std::collections::BTreeSet;
+    use std::collections::{BTreeMap, BTreeSet};
     use std::os::unix::fs::{PermissionsExt, symlink};
 
-    const FIXTURES: &str = concat!(
+    const TABLE: &str = concat!(
         env!("CARGO_MANIFEST_DIR"),
-        "/../../packages/opencode-plugin/src/config/__fixtures__"
+        "/../../packages/opencode-plugin/src/config/__fixtures__/memory-switch-cases.json"
+    );
+    const RECORD: &str = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../packages/opencode-plugin/src/config/__fixtures__/memory-switch-daemon.json"
     );
 
-    /// Leaves `files`, as the table's contract words them, as all that stands in `dir`.
-    fn place(dir: &Path, files: &Value) {
+    #[derive(serde::Deserialize)]
+    struct Table {
+        rows: Vec<Row>,
+    }
+
+    /// A row of the table. A member that the table's contract does not name fails the parse, so no row states a reading and none misspells its `then`.
+    #[derive(serde::Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Row {
+        name: String,
+        user: Files,
+        project: Files,
+        then: Option<State>,
+    }
+
+    #[derive(serde::Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct State {
+        user: Files,
+        project: Files,
+    }
+
+    type Files = BTreeMap<String, FileSpec>;
+
+    #[derive(serde::Deserialize)]
+    #[serde(untagged, deny_unknown_fields)]
+    enum FileSpec {
+        Text { text: String, mode: Option<String> },
+        Hex { hex: String },
+        Link { link: String },
+        Dir { dir: bool },
+    }
+
+    /// Leaves `files` as all that stands in `dir`.
+    fn place(dir: &Path, files: &Files) {
         if dir.exists() {
             fs::remove_dir_all(dir).unwrap();
         }
-        for (name, spec) in files.as_object().expect("a tier's files") {
+        for (name, spec) in files {
             fs::create_dir_all(dir).unwrap();
             let path = dir.join(name);
-            if let Some(target) = spec["link"].as_str() {
-                symlink(target, &path).unwrap();
-            } else if spec["dir"] == true {
-                fs::create_dir(&path).unwrap();
-            } else if let Some(hex) = spec["hex"].as_str() {
-                let byte = |at| u8::from_str_radix(&hex[at..at + 2], 16).unwrap();
-                let bytes: Vec<u8> = (0..hex.len()).step_by(2).map(byte).collect();
-                fs::write(&path, bytes).unwrap();
-            } else {
-                fs::write(&path, spec["text"].as_str().expect("a file's text")).unwrap();
-            }
-            if let Some(mode) = spec["mode"].as_str() {
-                let mode = u32::from_str_radix(mode, 8).unwrap();
-                fs::set_permissions(&path, fs::Permissions::from_mode(mode)).unwrap();
+            match spec {
+                FileSpec::Text { text, mode } => {
+                    fs::write(&path, text).unwrap();
+                    if let Some(mode) = mode {
+                        let mode = u32::from_str_radix(mode, 8).unwrap();
+                        fs::set_permissions(&path, fs::Permissions::from_mode(mode)).unwrap();
+                    }
+                }
+                FileSpec::Hex { hex } => {
+                    let byte = |at| u8::from_str_radix(&hex[at..at + 2], 16).unwrap();
+                    let bytes: Vec<u8> = (0..hex.len()).step_by(2).map(byte).collect();
+                    fs::write(&path, bytes).unwrap();
+                }
+                FileSpec::Link { link } => symlink(link, &path).unwrap(),
+                FileSpec::Dir { dir } => {
+                    assert!(dir, "{name}: a directory is written as true");
+                    fs::create_dir(&path).unwrap();
+                }
             }
         }
     }
 
     /// The record's line for what the load of a route's open reads of `row` where the cache holds nothing, and behind it the line for the row's `then` state, read through the same cache.
-    fn read_row(row: &Value) -> Vec<String> {
+    fn read_row(row: &Row) -> Vec<String> {
         let home = tempfile::tempdir().unwrap();
         let project = tempfile::tempdir().unwrap();
         let read = reader_of(home.path().join("eidnara/eidnara"));
         let cache = Mutex::new(ConfigCache::default());
-        let load = |state: &Value, suffix: &str| {
-            place(&home.path().join("eidnara"), &state["user"]);
-            place(&project.path().join(".eidnara"), &state["project"]);
-            let name = row["name"].as_str().expect("a row's name");
+        let load = |user: &Files, files: &Files, suffix: &str| {
+            place(&home.path().join("eidnara"), user);
+            place(&project.path().join(".eidnara"), files);
             let config = ConfigCache::effective_for_project(&cache, &read, project.path());
-            line(&format!("{name}{suffix}"), &config)
+            line(&format!("{}{suffix}", row.name), &config)
         };
-        let mut lines = vec![load(row, "")];
-        lines.extend(row.get("then").map(|then| load(then, ", second load")));
+        let mut lines = vec![load(&row.user, &row.project, "")];
+        let then = row.then.as_ref();
+        lines.extend(then.map(|then| load(&then.user, &then.project, ", second load")));
         lines
     }
 
@@ -8471,23 +8512,21 @@ mod memory_switch_cases {
             .collect()
     }
 
-    /// `EIDNARA_RECORD_MEMORY_SWITCH=1` writes the record anew from the loader. Without it, a loader that reads a state otherwise fails here, and so does a record edited by hand.
+    /// `EIDNARA_RECORD_MEMORY_SWITCH=1` writes the record anew from the loader. Without it, a loader that reads a state otherwise fails here, and so does a record edited by hand. As root this test does neither, since root reads the files to which the table gives mode 000.
     #[test]
     fn the_record_is_what_the_loader_reads_of_every_state() {
         if rustix::process::geteuid().is_root() {
-            return; // Root reads the files to which the table gives mode 000.
+            return;
         }
-        let table = fs::read(format!("{FIXTURES}/memory-switch-cases.json")).unwrap();
-        let table: Value = serde_json::from_slice(&table).unwrap();
-        let rows = table["rows"].as_array().expect("the table's rows");
-        let lines: Vec<String> = rows.iter().flat_map(read_row).collect();
+        let table = fs::read(TABLE).unwrap();
+        let table: Table = serde_json::from_slice(&table).unwrap();
+        let lines: Vec<String> = table.rows.iter().flat_map(read_row).collect();
         let reading = format!("[\n    {}\n]\n", lines.join(",\n    "));
 
-        let path = format!("{FIXTURES}/memory-switch-daemon.json");
         if std::env::var_os("EIDNARA_RECORD_MEMORY_SWITCH").is_some_and(|value| value == "1") {
-            fs::write(&path, &reading).unwrap();
+            fs::write(RECORD, &reading).unwrap();
         }
-        let record = fs::read_to_string(&path).unwrap_or_default();
+        let record = fs::read_to_string(RECORD).unwrap_or_else(|error| panic!("{RECORD}: {error}"));
 
         // A line begins with the row's name, so the set's order puts what is recorded of a row beside what is read of it.
         let recorded = rows_of(&record);
@@ -8504,7 +8543,7 @@ mod memory_switch_cases {
             .collect();
         assert!(
             record == reading,
-            "{path} is not what the loader reads; EIDNARA_RECORD_MEMORY_SWITCH=1 writes it anew. Rows that differ (none where the order, a repeated line or the line ends alone do):\n{}",
+            "{RECORD} is not what the loader reads; EIDNARA_RECORD_MEMORY_SWITCH=1 writes it anew. Rows that differ (none where the order, a repeated line or the line ends alone do):\n{}",
             differ.join("\n")
         );
     }

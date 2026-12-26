@@ -1,12 +1,6 @@
 import { describe, expect, it } from "bun:test";
 
-import {
-    daemonReads,
-    misread,
-    PLUGIN_DIFFERS,
-    pluginShouldRead,
-    states,
-} from "./__tests__/memory-switch-cases";
+import { daemonReads, misread, PLUGIN_DIFFERS, states } from "./__tests__/memory-switch-cases";
 import { loadPluginConfigDetailed } from "./index";
 
 describe("memory switch cases", () => {
@@ -18,8 +12,19 @@ describe("memory switch cases", () => {
         expect([...daemonReads.keys()]).toEqual(states.map(({ name }) => name));
         const named = PLUGIN_DIFFERS.flatMap(({ rows }) => rows);
         expect(named.filter((name, at) => named.indexOf(name) !== at)).toEqual([]);
-        const same = (name: string) =>
-            Bun.deepEquals(pluginShouldRead(name), daemonReads.get(name));
-        expect(named.filter((name) => !daemonReads.has(name) || same(name))).toEqual([]);
+        // An entry is stale in each member that it names and the daemon reads alike, and where it names none.
+        const stale = PLUGIN_DIFFERS.flatMap(({ reads, rows }) =>
+            rows.flatMap((name) => {
+                const daemon = daemonReads.get(name);
+                if (daemon === undefined) return [name];
+                if (reads === "refused") return [];
+                const members = Object.keys(reads) as Array<keyof typeof daemon>;
+                if (members.length === 0) return [name];
+                return members
+                    .filter((member) => reads[member] === daemon[member])
+                    .map((member) => `${name}: ${member}`);
+            }),
+        );
+        expect(stale).toEqual([]);
     });
 });
