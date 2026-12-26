@@ -416,6 +416,12 @@ pub fn sweep_and_sample(
         Ok(retired) => advanced |= *retired > 0,
         Err(error) => reportln!("daemon: memory_reviewer retirement sweep failed: {error}"),
     }
+    // The capture queue prunes inside an enqueue. This is its clock where no message is queued:
+    // the store claims it at most once an hour. A prototype of outside seat h143.
+    match store.sweep_memory_captures(now_ms) {
+        Ok((expired, pruned)) => advanced |= expired + pruned > 0,
+        Err(error) => reportln!("daemon: capture queue sweep failed: {error}"),
+    }
     if let Some(kernel) = kernel {
         if cancelled() {
             return None;
@@ -738,6 +744,53 @@ mod tests {
                 Ok(String::new())
             })
             .unwrap();
+    }
+
+    /// A captured message that waited seven days for extraction loses its text at the pass one
+    /// hour behind the first pass of a daemon, with no later message. It fails a pass that leaves
+    /// the capture queue's prune to the next enqueue. A prototype of outside seat h143.
+    #[test]
+    fn a_pass_expires_a_capture_that_waited_with_no_later_message() {
+        let store_dir = tempfile::tempdir().unwrap();
+        let descriptor = MemoryStore::test_descriptor(
+            store_dir.path(),
+            "eidnara-memory_reviewer-lifecycle-test",
+        );
+        let said = "quillfeather9041 stated fact. Use staging port 4321.";
+        let t0 = crate::now_ms();
+        let day = 24 * 60 * 60 * 1000;
+        {
+            let store = MemoryStore::open(&descriptor).unwrap();
+            store
+                .enqueue_memory_capture(
+                    memory_store::memory_capture::CaptureSource {
+                        project: "/proj/h143",
+                        harness: "pi",
+                        session_id: "ses-h143",
+                        message_id: "m1",
+                        role: "user",
+                        text: said,
+                    },
+                    t0 - 400 * day,
+                )
+                .unwrap();
+        }
+        // A later start of the daemon: the store's last prune reading is gone with the process.
+        let store = MemoryStore::open(&descriptor).unwrap();
+        let text = || -> String {
+            store
+                .with_conn_for_test(|conn| {
+                    conn.query_row("SELECT text FROM memory_capture_jobs", [], |row| row.get(0))
+                })
+                .unwrap()
+        };
+        sweep_and_sample(&store, None, t0, None, &|| false).expect("not cancelled");
+        sweep_and_sample(&store, None, t0 + 30_000, None, &|| false).expect("not cancelled");
+        assert_eq!(text(), said, "one reading of the clock expires nothing");
+        let pass = sweep_and_sample(&store, None, t0 + 60 * 60 * 1000, None, &|| false)
+            .expect("not cancelled");
+        assert_eq!(text(), "", "the pass one hour on drops the text");
+        assert!(pass.advanced);
     }
 
     /// Retiring a retained capture's observation is cleanup work: the pass that did it follows without the idle interval, so a backlog of cited captures drains page after page; the pass after it, with nothing left, idles.

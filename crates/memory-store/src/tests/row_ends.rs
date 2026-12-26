@@ -548,6 +548,27 @@ const WRITERS: &[Writer] = &[
         before: nothing,
         write: write_note_evaluation_no_work,
     },
+    Writer {
+        family: DurableWriteFamily::CommandLedgers,
+        path: "begin_memory_classifier_attempt",
+        of: "",
+        before: nothing,
+        write: write_classifier_attempt,
+    },
+    Writer {
+        family: DurableWriteFamily::MemoryReviewerJobs,
+        path: "freeze_selection",
+        of: "",
+        before: nothing,
+        write: write_frozen_selection,
+    },
+    Writer {
+        family: DurableWriteFamily::AuthoritySeedRows,
+        path: "seed_authority_rows (a session's note)",
+        of: "seeded session notes",
+        before: nothing,
+        write: write_authority_seed_of_a_session_note,
+    },
 ];
 
 /// A directory of its own for one run: under `ROW_ENDS_ROOT` where that is set, and kept there.
@@ -718,6 +739,17 @@ fn write_authority_seed(store: &MemoryStore, _at_ms: i64) {
 /// The copy a new session key takes of a prior key's rows: the prior key is another session,
 /// `PRIOR`, written through the cache-state and the publication paths.
 fn write_lineage_prior(store: &MemoryStore, _at_ms: i64) {
+    store
+        .insert_note(NoteInput {
+            project_path: PROJECT,
+            route_project_root: None,
+            session_id: PRIOR,
+            content: &text("prior session note"),
+            surface_condition: None,
+            anchor_block_id: None,
+            now_ms: 1,
+        })
+        .unwrap();
     store
         .commit(
             PRIOR,
@@ -1615,4 +1647,78 @@ fn row_ends_capture_clock_with_a_sweep() {
             .sweep_memory_captures(now + 30 * 24 * hour + 2 * hour)
             .unwrap()
     });
+}
+
+/// A classifier receipt with one attempt under it.
+fn write_classifier_attempt(store: &MemoryStore, at_ms: i64) {
+    use crate::memory_classifier_ledger::{
+        MemoryClassifierAttemptSpec, MemoryClassifierReceiptKey,
+    };
+    write_classifier_receipt(store, at_ms);
+    store
+        .begin_memory_classifier_attempt(
+            MemoryClassifierReceiptKey {
+                project: PROJECT,
+                producer: "memory_classifier.run_task",
+                operation_key: "command-1",
+            },
+            1,
+            &MemoryClassifierAttemptSpec {
+                attempt_index: 0,
+                model: "prov/model-a",
+                prompt_template_version: 1,
+                system_prompt_hash: &"a".repeat(64),
+                schema_version: 1,
+                child_session: "eidnara-memory_classifier:classify:0123456789abcdef",
+                project_root: PROJECT,
+                harness: "pi",
+            },
+            at_ms,
+        )
+        .unwrap();
+}
+
+/// A page of review subjects that a selection froze for its slot.
+fn write_frozen_selection(store: &MemoryStore, at_ms: i64) {
+    use crate::memory_reviewer_jobs::{
+        CausalInputs, EvidenceAvailability, FrozenSelectionPage, ReviewTarget,
+    };
+    let page = FrozenSelectionPage {
+        references: vec![CausalInputs {
+            target: ReviewTarget::StagedSubject {
+                kernel_incarnation: "0a".repeat(16),
+                candidate_id: "cand-frozen-h143".to_string(),
+                payload_digest: "0d".repeat(32),
+            },
+            question_template: "extracted_facts".to_string(),
+            signals: vec!["contradiction".to_string()],
+            required_evidence: vec![EvidenceAvailability {
+                evidence_id: "ev-1".to_string(),
+                available: true,
+            }],
+            policy_versions: BTreeMap::from([("disclosure".to_string(), "3".to_string())]),
+        }],
+        next_cursor: None,
+    };
+    store
+        .freeze_selection(PROJECT, "slot-1", "attempt-1", &page, at_ms)
+        .unwrap();
+}
+
+/// A seed row that carries a session's note.
+fn write_authority_seed_of_a_session_note(store: &MemoryStore, _at_ms: i64) {
+    let rows = [AuthoritySeedRow {
+        source_row_id: 2,
+        snapshot: serde_json::json!({
+            "id": 2,
+            "type": "session",
+            "project_path": PROJECT,
+            "session_id": SESSION,
+            "content": text("seeded session note"),
+            "status": "active"
+        }),
+    }];
+    store
+        .seed_authority_rows(STORE_UUID, PROJECT, "notes", &rows)
+        .unwrap();
 }

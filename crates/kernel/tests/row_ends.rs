@@ -229,3 +229,134 @@ fn row_ends_of_a_staged_candidate() {
     println!("KERNEL delete_aged_staging_runs, 30 days behind the abandonment: {deleted}");
     show("behind that", root, &tables);
 }
+
+/// The rows an alignment projection reads, written as `kernel_envelope.rs` writes them for its
+/// own test of the replace: the store's calls for a decision and an observation need an admitted
+/// scope, which is not this run's matter.
+fn seed_projection_inputs(root: &Path) {
+    let mut connection = Connection::open(root.join("kernel.sqlite")).unwrap();
+    kernel::schema::apply_kernel_connection_profile(&mut connection, 5_000).unwrap();
+    kernel::schema::apply_kernel_schema(&mut connection, "0123456789abcdef0123456789abcdef", 1)
+        .unwrap();
+    let transaction = connection.transaction().unwrap();
+    transaction
+        .execute(
+            "INSERT INTO commit_log(
+                 transaction_id,writer_epoch,producer,operation_key,request_digest,
+                 recorded_at,actor,cause
+             ) VALUES ('seed',1,'fixture','seed',?1,1,'test','projection fixture')",
+            ["0".repeat(64)],
+        )
+        .unwrap();
+    let commit_seq = transaction.last_insert_rowid();
+    transaction
+        .execute(
+            "INSERT INTO domains(domain_id,object_id,name,created_commit_seq,sensitivity_class)
+             VALUES ('domain','domain-object','fixture',?1,'normal')",
+            [commit_seq],
+        )
+        .unwrap();
+    for (object_id, object_kind, source_id) in [
+        ("domain-object", "domain", "domain"),
+        ("decision-object", "decision", "decision"),
+        ("observation-object", "observation", "observation"),
+    ] {
+        transaction
+            .execute(
+                "INSERT INTO object_registry(
+                     object_id,object_kind,domain_id,source_kind,source_id,source_revision,
+                     created_commit_seq,sensitivity_class
+                 ) VALUES (?1,?2,'domain','fixture',?3,1,?4,'normal')",
+                (object_id, object_kind, source_id, commit_seq),
+            )
+            .unwrap();
+    }
+    transaction
+        .execute(
+            "INSERT INTO decisions(
+                 decision_id,object_id,decision_kind,decision_payload,created_commit_seq,
+                 sensitivity_class
+             ) VALUES ('decision','decision-object','fixture',X'01',?1,'normal')",
+            [commit_seq],
+        )
+        .unwrap();
+    transaction
+        .execute(
+            "INSERT INTO observations(
+                 observation_id,object_id,observation_kind,observation_payload,observed_at,
+                 created_commit_seq,sensitivity_class
+             ) VALUES ('observation','observation-object','fixture',X'01',1,?1,'normal')",
+            [commit_seq],
+        )
+        .unwrap();
+    transaction.commit().unwrap();
+}
+
+/// A projection row whose payload holds the word, then the next full replace, then an empty
+/// rebuild.
+#[test]
+fn row_ends_of_an_alignment_projection() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path();
+    seed_projection_inputs(root);
+    let store = KernelStore::open(root).unwrap();
+    let tables = ["alignment_projection", "alignment_projection_state"];
+    let spec = |payload: String| kernel::AlignmentProjectionSpec {
+        decision_id: "decision".to_string(),
+        observation_id: "observation".to_string(),
+        alignment_kind: "intended".to_string(),
+        alignment_payload: Some(payload),
+        built_through_commit_seq: 1,
+    };
+    store
+        .replace_alignment_projection(&[spec(format!("{WORD} first projection"))])
+        .unwrap();
+    show("projected", root, &tables);
+    store
+        .replace_alignment_projection(&[spec("second projection".to_string())])
+        .unwrap();
+    show("behind the next full replace", root, &tables);
+    store.clear_alignment_projection(1).unwrap();
+    show("behind an empty rebuild", root, &tables);
+}
+
+/// A consumer that an operator abandons, with the word in the reason.
+#[test]
+fn row_ends_of_an_abandoned_consumer() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path();
+    let store = KernelStore::open(root).unwrap();
+    let tables = ["outbox_consumers", "consumer_abandonments"];
+    let now = now_ms();
+    store
+        .commit(intent("register"), |envelope| {
+            envelope.register_outbox_consumer("search", now)?;
+            Ok("registered".to_string())
+        })
+        .unwrap();
+    store
+        .commit(intent("abandon"), |envelope| {
+            envelope.abandon_outbox_consumer(
+                "search",
+                kernel::ConsumerAbandonment {
+                    operator_id: "operator-h143".to_string(),
+                    reason: format!("{WORD} reason"),
+                    abandoned_at: now,
+                    barrier_id: None,
+                },
+            )?;
+            Ok("abandoned".to_string())
+        })
+        .unwrap();
+    show("abandoned", root, &tables);
+    store
+        .commit(intent("register-again"), |envelope| {
+            envelope.register_outbox_consumer("search", now)?;
+            Ok("registered".to_string())
+        })
+        .map(|_| ())
+        .unwrap_or_else(|error| {
+            println!("KERNEL registering the abandoned consumer again: {error:?}")
+        });
+    show("behind a second registration of its name", root, &tables);
+}
