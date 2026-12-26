@@ -2767,7 +2767,8 @@ fn emit(result: DaemonResult) -> i32 {
     let result = result.finish();
     match serde_json::to_string(&result) {
         Ok(json) => {
-            println!("{json}");
+            // The exit is the answer's own, also where nobody can read the line.
+            let _ = writeln!(std::io::stdout().lock(), "{json}");
             if result.ok { 0 } else { 1 }
         }
         Err(_) => {
