@@ -1166,9 +1166,10 @@ Release 1 pins one build of this product. That build's gateway serves:
   on a lease of the store that another process holds, or tries again an open that failed for a cause that may pass,
   it may still open the store; once it no longer tries, it answers so until it is started again. It tries each of its
   two stores, one after the other, for about 60 seconds from the first attempt at that store, and an attempt that has
-  begun by then may still open it. Bind still binds such a daemon, and a request that reads no record, such as a Find
-  with no term, does not show the failure. An operator sees a store that did not open today as a line of the
-  daemon's log that says the store's open failed.
+  begun by then may still open it. It tries the second store only after the first has opened. Bind still binds such
+  a daemon, and a request that reads no record, such as a Find with no term, does not show the failure. An operator
+  sees a store that did not open today as a line of the daemon's log that says the store's open failed. Release 1's
+  pinned build tries again only an open that failed because another process held the store's lease.
 - Its memory is the daemon's: a workspace mapped to an existing project reaches the memory of the project that
   Bind selects, under that project's identity: the memory that the product's explicit memory tools use for a
   session started in that directory. Memory that an integration captured under another root is not reached, as
