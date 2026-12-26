@@ -1931,6 +1931,49 @@ describe("Pi user rows carry the plugin's record that it does not offer them as 
         expect("typedLine" in row).toBe(sent);
     });
 
+    // At a limit of 8,000 tokens the gate takes up to 22,400 bytes, and more where the pass adds none.
+    it.each([
+        ["a kept row of a request that fits", 4_000, 16_000, "keep", true],
+        ["a row the daemon renders again over the limit", 4_000, 26_000, "insert", false],
+        ["a row ahead of the window over the limit", 2_900, 100, "ahead", false],
+    ] as const)("counts no typed line at the limit of the model: %s", async (_name, typed, set, row, applies) => {
+        const manager = SessionManager.inMemory("/project");
+        const line = `${"t".repeat(typed - 2)}é`;
+        const sent = manager.appendMessage(user(line + "s".repeat(set)));
+        manager.appendCustomEntry(TYPED_RECORD, piTypedRecordData(sent, line));
+        const isAhead = row === "ahead";
+        const head = isAhead ? manager.appendMessage(user("w".repeat(30_000))) : sent;
+        const boundary = isAhead ? { mid: head, sequence: 1 } : null;
+        const added = isAhead ? 4_000 : row === "insert" ? 2_000 : 1_000;
+        const transport = fakeTransport({
+            "transform.boundary": [() => ({ anchors: boundary ? [boundary] : [] })],
+            transform: [
+                (body) => {
+                    const [{ id, message }] = body.native_messages as [PiRow];
+                    const note = { ...m0, message: { ...m0.message, content: "a".repeat(added) } };
+                    return {
+                        ...(foldReply({ mid: head, sequence: 1 })(body) as Json),
+                        boundary,
+                        operations: [
+                            row === "insert"
+                                ? { op: "insert", values: [{ id, message }] }
+                                : { op: "keep", source: "input", start: 0, count: 1 },
+                            { op: "insert", values: [note] },
+                        ],
+                    };
+                },
+            ],
+        });
+        const pass = { ...passOver(manager, agentMessages(manager)), contextLimit: 8_000 };
+        const { messages, outcome } = await transformOver(transport.client, pass.branch).run(pass);
+        const rows = transport.calls.find((call) => call.method === "transform")?.body
+            .native_messages as PiRow[];
+        expect([rows.length, rows[0]?.typedLine]).toEqual([1, isAhead ? undefined : line]);
+        expect(messages !== undefined).toBe(applies);
+        // The limit declined it, and no other rule.
+        expect((outcome as { overLimit?: true }).overLimit).toBe(applies ? undefined : true);
+    });
+
     it("reads the pairing this process kept ahead of a record, as the checkpoint does", async () => {
         const { manager, expanded, extension, typed } = session();
         // A typed message beside a pasted image, stored as blocks: its text is the blocks' texts joined by a newline.

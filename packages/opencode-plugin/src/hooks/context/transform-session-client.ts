@@ -407,13 +407,26 @@ function failOpenPrefix(
     return applied.values.length - 1;
 }
 
+/**
+ * The bytes of a Pi row's `typedLine` in its serialized form. The request alone carries the member and no
+ * provider is sent it, so the invocation gate leaves it out of a candidate and of what a decline serves.
+ */
+function typedLineBytes(row: unknown): number {
+    const line = (row as { typedLine?: unknown } | null)?.typedLine;
+    return typeof line === "string" ? ',"typedLine":'.length + canonicalJsonLength(line) : 0;
+}
+
+function servedBytes(slot: unknown): number {
+    return canonicalJsonLength(slot) - typedLineBytes(slot);
+}
+
 function hostBytesBetween(
     source: TransformPassSource,
     start: number,
     end: number,
     needed: number,
     lease: Pick<CaptureLease, "reserve" | "remainingBytes">,
-    measure: (slot: unknown) => number = canonicalJsonLength,
+    measure: (slot: unknown) => number = servedBytes,
 ): number | undefined {
     let bytes = 0;
     for (let to = end; to > start && bytes < needed; ) {
@@ -2158,8 +2171,8 @@ export function createTransformSessionClient(
                 }
                 // Every candidate entry's canonical length is charged, not the inserted payload alone.
                 const invocation = judge(
-                    application.lengths,
-                    inputLengths,
+                    application.lengths.map((bytes, at) => bytes - typedLineBytes(candidate[at])),
+                    inputLengths.map((bytes, at) => bytes - typedLineBytes(messages[at])),
                     reportedContextLimit,
                     servedBeforeWindow,
                 );
