@@ -1109,9 +1109,8 @@ Release 1 pins one build of this product. That build's gateway serves:
   than its own connection holds, and that stops reading them, as a stopped process does, or reads them slowly, holds
   that budget, and an answer to a gateway can wait behind it. The daemon closes that client's connection once one of
   its answers has stood unread for 2 seconds while another client's answer waits, so the wait is about 2 seconds for
-  each such client that stands ahead. Two cases wait longer: up to 30 seconds where the daemon is handing on a
-  request it has read from that client, and up to 62 seconds, the longest that an answer waits for its bytes before the
-  daemon closes the connection that waits, where the budget is held by an answer that the daemon has not yet begun to
+  each such client that stands ahead. Two cases wait longer, up to 30 seconds: where the daemon is handing on a
+  request it has read from that client, and where the budget is held by an answer that the daemon has not yet begun to
   send. A Find or a Read whose deadline ends first answers `unavailable`, or `partial` with the gap `deadline` where
   it had read a page, and a Bind waits. The gateway stays up and serves its binding again with no new Bind; it has one
   call in flight and is never such a client. A client that still stands stopped 2 seconds after the daemon closed its
@@ -1122,10 +1121,10 @@ Release 1 pins one build of this product. That build's gateway serves:
   every further request: a Find or a Read answers `unavailable`, a Bind `daemon_unreachable`, and the host command's
   `stop` and `restart` answer the state `running` and the reason `lifecycle_busy` and stop nothing. They do not try
   again by themselves; sent again once the daemon has closed that client, they are served;
-- sixteen connections for all of the daemon's clients together. A bound gateway holds one for its binding's life,
+- five connections for all of the daemon's clients together. A bound gateway holds one for its binding's life,
   and a seeding run holds one while it runs. The host's own `status`, `stop` and `restart` and a `start` at a running
   daemon, whoever runs it, each connect to the daemon as well, so a host that stops its daemon by command keeps one
-  connection free for that and binds at most fifteen gateways at a time. `restart` of a running daemon connects twice in
+  connection free for that and binds at most four gateways at a time. `restart` of a running daemon connects twice in
   a row, the second time right behind the close of the first, which the daemon may not have released by then, so a
   host that restarts its daemon by command keeps two connections free for that, ending gateways first until two are;
 - a Bind that answers `daemon_busy` where every connect it started inside a window was busy: a connect that a
@@ -1153,6 +1152,37 @@ Release 1 pins one build of this product. That build's gateway serves:
   that times its Bind from the line it sends counts that resolution too, and bounds its wait above the window by
   more than that resolution plus the longest of these.
 
+## What the default branch's build serves
+
+The pinned build of release 1 serves nothing that this section lists. A build of a later commit of the default branch
+serves each item that this document holds at that commit, and an item that replaces a statement of the section above
+says so.
+
+- A longer bound for the second of the two cases to which the section above gives up to 30 seconds: where the budget
+  for the bytes of the answers is held by an answer that the daemon has not yet begun to send, an answer waits up to
+  62 seconds, the longest that an answer waits for its bytes before the daemon closes the connection that waits. The
+  first case keeps its 30 seconds. A gateway's own requests end sooner: a Find or a Read at its deadline, and a Bind,
+  which then answers `daemon_unreachable`, once the opening of its route has taken 30 seconds.
+- Sixteen connections for the daemon's clients, in place of the five of the section above, so a host that stops its
+  daemon by command keeps one connection free for that and binds at most fifteen gateways at a time, in place of four.
+- A wait for a connection, where the pinned build does not wait. Where every connection is in use, the daemon waits
+  for one that is given back until one second after it accepted the connect. So one connection that is kept free
+  serves a `restart` too, which connects twice in a row: this replaces the two connections that the section above and
+  [Deployment](#deployment), the section below, keep free for a `restart`. A Bind sent right after another gateway's
+  close is bound where that connection is given back within the second and no other client takes it first, in place of
+  the shorter time that the section above gives. A Bind that gets no connection within that second is answered after
+  the window for a further attempt has passed, so its first attempt is its only one. It answers `daemon_busy`, or
+  `daemon_unreachable` where the machine is so slow that the connect passes the internal client's bound first.
+- The group's write bit alone is no reason to refuse a directory on the way to the data root, or the root itself,
+  where its group is the user's private one. This is an exception to the owner-and-mode rule in
+  [Deployment](#deployment); it does not relax that section's rules for following a link. A group is private for this
+  check when the directory's group id equals both the process's effective group id and its effective user id, and that
+  user id is neither 0 nor 65534. A umask of 002 leaves an otherwise requested group write bit set. The check reads
+  ids, not the membership of a group, so it does not see an account added to such a group. The stricter rule still
+  applies to the file system's root, to a directory that carries or may carry a POSIX access list, and to a directory
+  named `eidnara` or `.eidnara-coordination` or below either name. It also applies to each directory that holds a link
+  on the way to the data root, is passed on the way to that link, or is left by a parent segment of a link's target.
+
 ## Deployment
 
 - How a gateway is started, and how it is given its data root and its scan bound, is no part of the contract:
@@ -1162,14 +1192,8 @@ Release 1 pins one build of this product. That build's gateway serves:
   it binds the daemon's routes as a command-line client that takes no part in background work.
 - The daemon admits a bounded number of connections for all of its clients: the integrations, each bound gateway
   and seeding run, and the host's own commands that reach it. A gateway holds one connection while it is bound, so
-  a host that runs gateways beside the integrations ends each gateway it no longer needs, and keeps one connection
-  free where it stops or restarts the daemon by command. Where every connection is in use, the daemon waits for one
-  that is given back until one second after it accepted the connect. So the one that is kept free serves a `restart`
-  too, which connects twice in a row. A Bind that gets no connection within that second is answered after the window
-  for a further attempt has passed, so its first attempt is its only one. It answers `daemon_busy`, or
-  `daemon_unreachable` where the machine is so slow that the connect passes the internal client's bound first. A build
-  of release 1 does not wait: for it, the section
-  [What a build of release 1 serves](#what-a-build-of-release-1-serves) says how many connections a host keeps free.
+  a host that runs gateways beside the integrations ends each gateway it no longer needs, keeps one connection
+  free where it stops the daemon by command, and two where it restarts it by command.
 - A start of the daemon reads the whole kernel database once, to check its structure, before the store is ready. Until
   then a Bind is bound, and each Find and Read that reads the store answers `unavailable`. The time grows with the
   size of the database, and where its file is not in the machine's memory, as after a reboot, it can be minutes.
@@ -1228,13 +1252,6 @@ Release 1 pins one build of this product. That build's gateway serves:
   each one that the product finds below the data root. Rust keeps the original spelling for the process lifetime
   after a failed lookup. A gateway settles its path at startup; retrying link selection needs a new gateway process,
   also after an owner or mode repair. A data root under a directory of another owner is refused.
-  The group's write bit alone is no reason to refuse one of these directories where its group is the user's private one:
-  the group's id is the primary group of the process and equals the user's id, and the user is neither root nor the
-  overflow id 65534. A umask of 002 leaves that bit on each directory that a program makes. The rule reads numbers and
-  asks no user database, so it does not see a member that somebody added to such a group. The file system's root, a
-  directory that carries a POSIX access list, one named `eidnara` or `.eidnara-coordination`, which the product makes,
-  and those below one of these two names are held to the stricter rule, and so is each directory that holds a link on
-  the way to the data root, is passed on the way to that link, or is left by a parent segment of its target.
   An unmapped parent in a container can show the overflow UID. A process running with that UID sees its own owner
   value for that parent; the mode and link checks still apply.
   Where the rule of owner, mode and link refuses the root or a directory on the way to it, the same commands answer
