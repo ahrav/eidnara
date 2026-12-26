@@ -569,6 +569,20 @@ const WRITERS: &[Writer] = &[
         before: nothing,
         write: write_authority_seed_of_a_session_note,
     },
+    Writer {
+        family: DurableWriteFamily::Notes,
+        path: "claim_note_delivery",
+        of: "project notes",
+        before: nothing,
+        write: write_note_delivery,
+    },
+    Writer {
+        family: DurableWriteFamily::HistorySummarizerSideChannels,
+        path: "a pending publication, seeded by SQL",
+        of: "",
+        before: nothing,
+        write: write_pending_publication,
+    },
 ];
 
 /// A directory of its own for one run: under `ROW_ENDS_ROOT` where that is set, and kept there.
@@ -1720,5 +1734,64 @@ fn write_authority_seed_of_a_session_note(store: &MemoryStore, _at_ms: i64) {
     }];
     store
         .seed_authority_rows(STORE_UUID, PROJECT, "notes", &rows)
+        .unwrap();
+}
+
+/// A project note whose condition came true, handed to a session's pass: the delivery row is
+/// the session's, the note the project's.
+fn write_note_delivery(store: &MemoryStore, at_ms: i64) {
+    let note = store
+        .insert_project_note(NoteWriteInput {
+            project_path: PROJECT,
+            route_project_root: None,
+            session_id: Some("writer-h143"),
+            content: &text("wait for the release"),
+            surface_condition: Some(&text("release exists")),
+            anchor_block_id: None,
+            anchor_ordinal: None,
+            compiled_provider: None,
+            compiled_config: None,
+            compiled_at: None,
+            compile_status: None,
+            now_ms: at_ms,
+        })
+        .unwrap();
+    let claimed = store.claim_due_note(PROJECT, at_ms + 1).unwrap().unwrap();
+    assert_eq!(claimed.id, note.id);
+    let evaluated = store
+        .write_note_evaluation(NoteEvaluationInput {
+            project_path: PROJECT,
+            note_id: note.id,
+            source_revision: claimed.status_version,
+            verdict: true,
+            compiled_check: Some("release exists"),
+            manifest_json: Some("{}"),
+            check_hash: Some("hash"),
+            next_due_at: None,
+            now_ms: at_ms + 2,
+        })
+        .unwrap();
+    assert!(matches!(evaluated, NoteCasOutcome::Applied(_)));
+    let delivered = store
+        .claim_note_delivery(PROJECT, SESSION, "pass-1", "pass-1", at_ms + 3)
+        .unwrap();
+    assert_eq!(delivered.len(), 1);
+}
+
+/// A publication parked for a later firing. No call of this crate's surface writes one alone, so
+/// the row is seeded by SQL, as the crate's own tests seed it.
+fn write_pending_publication(store: &MemoryStore, at_ms: i64) {
+    store
+        .commit(SESSION, None, &CoreState::empty(), &ModuleMeta::default())
+        .unwrap();
+    store
+        .with_fenced_conn_for_test(|tx| {
+            tx.execute(
+                "INSERT INTO history_summarizer_pending_publications(
+                     session_id, firing_seq, payload_deflate, created_at_ms
+                 ) VALUES (?1, 1, x'00', ?2)",
+                params![SESSION, at_ms],
+            )
+        })
         .unwrap();
 }
