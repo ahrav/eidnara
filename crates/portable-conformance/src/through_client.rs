@@ -960,6 +960,26 @@ mod tests {
         assert!(!seen.called.load(Ordering::SeqCst));
     }
 
+    /// A line that the far end reads behind its gateway's retirement reaches no provider and is not counted as one the
+    /// provider took, so the close behind the retirement leaves the wrapped provider alone. Ahead of the retirement the
+    /// provider answers the same line, a Read on a gateway that no Bind bound, and the line is counted. A far end that
+    /// counted a line before it weighed the retirement would count both.
+    #[test]
+    fn a_line_behind_the_retirement_reaches_no_provider_and_is_not_counted() {
+        let line = br#"{"read":{"request_id":"r-1","handle":"h","source":"memory","key":"k","revision":0,"deadline_ms":10}}
+"#;
+        for retired in [false, true] {
+            let (inner, seen) = (Mutex::new(ScriptedProvider::new()), Seen::default());
+            seen.retired.store(retired, Ordering::SeqCst);
+            let mut answers = Vec::new();
+            serve(&inner, "g", &line[..], &mut answers, &seen, &[]);
+            let denied = "{\"request_id\":\"r-1\",\"outcome\":\"denied\"}\n";
+            let expected = if retired { "" } else { denied };
+            assert_eq!(String::from_utf8(answers).expect("text"), expected);
+            assert_eq!(seen.called.load(Ordering::SeqCst), !retired);
+        }
+    }
+
     /// Each variation alone writes the line worked by hand from `sent`, whose tokens `tokens` lists by their names:
     /// a far end that leaves one out, in a nested object or list or for one of the three words, fails at its entry.
     /// A line goes out varied at the line bound and as sent one byte past it, and reads as itself under all of them.
