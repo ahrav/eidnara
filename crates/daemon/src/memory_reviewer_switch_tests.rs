@@ -4264,6 +4264,26 @@ async fn an_answer_from_another_model_is_withheld_and_closes_review() {
     }
 }
 
+/// A provider can answer the configured model's name under its dated snapshot, at either stage. That answer is the model's own: the review decides by it and goes on.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_answer_under_the_dated_id_of_the_configured_model_decides_the_review() {
+    let rig = Rig::open(ReviewApply::Apply).await;
+    rig.state_rules(&[THURSDAY, LINTER]).await;
+    rig.user_says_later("later-1", 1_700_000_000_000, TUESDAY)
+        .await;
+    let dated = |model: &str| format!("{model}-20251001");
+    rig.answers_from(Some(&dated(ANSWERING_SMALL)), &[FLAG]);
+    rig.answers_from(Some(&dated(ANSWERING_MODEL)), &[RETIRE_CITING_LATER]);
+    assert_eq!(rig.drain().await, 1);
+    assert_ne!(
+        rig.status.activation_state(),
+        ActivationState::Closed("unavailable")
+    );
+    let block = rig.block().await;
+    assert!(!block.contains(THURSDAY), "{block}");
+    assert!(block.contains(&stated(LINTER)), "{block}");
+}
+
 /// At either review stage, a host-reported `auth_required` failure counts as an attempt and keeps review closed on the next pass. Previously delivered statements remain visible.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_credential_the_host_reports_refused_closes_review() {
@@ -5906,6 +5926,46 @@ async fn a_templates_body_neither_replaces_a_statement_nor_reads_as_the_users() 
     );
     let held = searched(&rig, body).await;
     assert!(held.is_empty(), "no statement holds the body: {held:?}");
+}
+
+/// A correction the user gives to Pi's `/eidnara-aug` replaces an earlier statement as one typed alone does: the plugin offers memory capture the prompt, and the row beside it, which holds the researcher's block and names the prompt as its typed line, is captured as a source.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_correction_given_to_pis_aug_replaces_a_statement_as_a_typed_one_does() {
+    let text = format!(
+        "{TUESDAY}\n\n<context_researcher-augmentation>\nReleases are tagged.\n</context_researcher-augmentation>"
+    );
+    let mut augmented = pi_user_row("later-1", 1_700_000_000_000, &text, false);
+    augmented["typedLine"] = json!(TUESDAY);
+    let typed = pi_user_row("later-1", 1_700_000_000_000, TUESDAY, true);
+    for row in [typed, augmented] {
+        let rig = Rig::open(ReviewApply::Contest).await;
+        rig.state_rules(&[THURSDAY]).await;
+        let report = || rig.handler.source_capture.report(false, now_ms());
+        let published = report()["units_published"].as_u64().unwrap();
+        rig.publish_window(SerializerProfile::Pi, "s2", vec![row])
+            .await;
+        rig.settle_capture().await;
+        assert_eq!(report()["units_published"], published + 1);
+        let offer = [("later-1", "user", TUESDAY)];
+        memory_auto_delivery_tests::capture(
+            &rig.handler,
+            SECOND,
+            "s2",
+            &offer,
+            |text, existing| {
+                let target = existing
+                    .iter()
+                    .find(|memory| memory["content"] == stated(THURSDAY))
+                    .expect("the statement is offered to the extractor");
+                let target = target["id"].as_str().unwrap();
+                vec![memory_auto_delivery_tests::replacing(text, target)]
+            },
+        )
+        .await;
+        let block = rig.block().await;
+        assert!(block.contains(&stated(TUESDAY)), "{block}");
+        assert!(!block.contains(THURSDAY), "{block}");
+    }
 }
 
 /// A later message that changes one part of a statement leaves it delivered with its line marked contested by the user's sentence, and with both dates; the part that still holds keeps reaching sessions.

@@ -95,6 +95,290 @@ async fn a_published_cap_firing_fires_again_only_once_the_uncovered_window_reach
     producer.notify.notify_waiters();
 }
 
+/// The first pass behind an undo still has the summaries of the messages that are gone, and a run that it began would
+/// count from their end. The next pass removes them and begins the run behind the summary that stays.
+#[tokio::test(flavor = "current_thread")]
+async fn a_pass_that_waits_to_undo_its_folds_begins_no_run_and_the_next_one_does() {
+    let producer = Arc::new(ProducerState::default());
+    producer.block_output.store(true, Ordering::SeqCst);
+    let (handler, store, _dir, _project) =
+        handler_with_store(Arc::clone(&producer), default_test_config());
+    store
+        .replace_history_segments(
+            "ses",
+            &[
+                stored_comp(1, 1, 2, "m2", "S0"),
+                stored_comp(2, 3, 4, "m4", "S1"),
+            ],
+        )
+        .unwrap();
+    let booted = pass(&handler, &window(6)).await;
+    assert_eq!(booted["action"], "HARD", "{booted}");
+    assert_eq!(booted["boundary"]["mid"], "m4", "{booted}");
+
+    let mut branch = window(WINDOW_CAP_BLOCKS as u64 + 100).split_off(1);
+    for (index, message) in branch.iter_mut().enumerate().skip(1) {
+        let ordinal = index as u64 + 2;
+        *message = ck(
+            &format!("n{ordinal}"),
+            ordinal,
+            &format!("another way {ordinal}"),
+        );
+    }
+    let mut undone = request_with_usage(branch, 1_000, 200_000);
+    undone["boundary"] = json!({"mid": "m2", "sequence": 1});
+    let deferred = call_transform_request(&handler, undone.clone()).await;
+    assert_eq!(deferred["reconcile_pending"], true, "{deferred}");
+    assert_eq!(
+        deferred["history_summarizer"]["no_fire"], "reconcile_pending",
+        "{deferred}"
+    );
+    assert_eq!(producer.starts.load(Ordering::SeqCst), 0);
+
+    let folded = call_transform_request(&handler, undone).await;
+    assert_eq!(folded["action"], "HARD", "{folded}");
+    assert_eq!(folded["boundary"]["mid"], "m2", "{folded}");
+    assert_eq!(
+        folded["history_summarizer"]["reason"], "window_cap",
+        "{folded}"
+    );
+    wait_for_phase(&store, HistorySummarizerPhase::AwaitingProducer).await;
+    assert_eq!(chunk_range(&store).from_ordinal, 3);
+    producer.block_output.store(false, Ordering::SeqCst);
+    producer.notify.notify_waiters();
+}
+
+fn wrapup_command() -> Value {
+    json!({
+        "method": "session.wrapup",
+        "session_id": "ses",
+        "keep": 5,
+        "command_id": "between",
+    })
+}
+
+/// Between the two passes behind an undo a wrapup would count from the end of the summaries that are to go. It starts no
+/// run and records no result, so the same command begins behind the summary that stays once the second pass is over.
+#[tokio::test(flavor = "current_thread")]
+async fn a_wrapup_between_the_two_passes_of_an_undo_asks_for_another_try() {
+    // Whether what stands behind the end of the summary that is to go is more than the wrapup keeps.
+    for last in [82, 12] {
+        let producer = Arc::new(ProducerState::default());
+        let (handler, store, _dir, _project) =
+            handler_with_store(Arc::clone(&producer), default_test_config());
+        store
+            .replace_history_segments(
+                "ses",
+                &[
+                    stored_comp(1, 1, 2, "m2", "S0"),
+                    stored_comp(2, 3, 8, "m8", "S1"),
+                ],
+            )
+            .unwrap();
+        let booted = pass(&handler, &window(10)).await;
+        assert_eq!(booted["boundary"]["mid"], "m8", "{booted}");
+
+        let mut branch = vec![ck("m2", 2, "message 2")];
+        branch.extend((3..=last).map(|ordinal| {
+            let text = format!("another way {ordinal} {}", "word ".repeat(800));
+            ck(&format!("n{ordinal}"), ordinal, &text)
+        }));
+        let mut undone = request_with_usage(branch, 1_000, 200_000);
+        undone["boundary"] = json!({"mid": "m2", "sequence": 1});
+        let deferred = call_transform_request(&handler, undone.clone()).await;
+        assert_eq!(deferred["reconcile_pending"], true, "{deferred}");
+
+        let early = tool_body(
+            handler
+                .dispatch_value(test_route(7), wrapup_command())
+                .await,
+        );
+        assert_eq!(early["disposition"], "retryable", "{last}: {early}");
+        assert_eq!(producer.starts.load(Ordering::SeqCst), 0, "{last}: {early}");
+        assert!(
+            store
+                .load_wrapup_command("ses", "between")
+                .unwrap()
+                .is_none()
+        );
+        assert_eq!(store.load_history_segments("ses").unwrap().len(), 2);
+
+        let folded = call_transform_request(&handler, undone).await;
+        assert_eq!(folded["reconcile_pending"], false, "{folded}");
+        let later = tool_body(
+            handler
+                .dispatch_value(test_route(7), wrapup_command())
+                .await,
+        );
+        assert_eq!(later["disposition"], "completed", "{last}: {later}");
+        let stored = store.load_history_segments("ses").unwrap();
+        assert_eq!(stored[0].end_message_id, "m2#0", "{last}: {later}");
+        assert_eq!(stored[1].start_message, 3, "{last}: {later}");
+        assert!(
+            stored[1..]
+                .iter()
+                .all(|segment| segment.end_message_id.starts_with('n')),
+            "{last}: {later}"
+        );
+    }
+}
+
+/// A pass can leave summaries to be removed while a wrapup is under way. No further round begins then.
+#[tokio::test(flavor = "current_thread")]
+async fn a_wrapup_begins_no_round_behind_a_removal_that_waits() {
+    let producer = Arc::new(ProducerState::default());
+    let (handler, store, _dir, _project) =
+        handler_with_store(Arc::clone(&producer), default_test_config());
+    cache_wrapup_messages(&handler, wrapup_messages(80, 800));
+    let marked = Arc::clone(&store);
+    *producer.on_await_output.lock().unwrap() = Some(Box::new(move || {
+        let mut loaded = marked.load("ses").unwrap();
+        loaded.core.reconcile_pending = true;
+        marked
+            .commit("ses", loaded.row_version, &loaded.core, &loaded.meta)
+            .unwrap();
+    }));
+    let stopped = tool_body(
+        handler
+            .dispatch_value(test_route(7), wrapup_command())
+            .await,
+    );
+    assert_eq!(stopped["disposition"], "retryable", "{stopped}");
+    assert_eq!(stopped["reason"], "snapshot_stale", "{stopped}");
+    assert_eq!(producer.starts.load(Ordering::SeqCst), 1, "{stopped}");
+    assert!(!store.load_history_segments("ses").unwrap().is_empty());
+    assert!(
+        store
+            .load_wrapup_command("ses", "between")
+            .unwrap()
+            .is_none()
+    );
+}
+
+/// An edit can take the last block out of the message that the newest summary ends on, and leave the message. The summary
+/// covers it by its number as before, so no pass marks a removal that never comes, and the session folds on.
+#[tokio::test(flavor = "current_thread")]
+async fn an_edit_that_drops_the_last_block_under_a_summary_stops_no_folding() {
+    let anchors = [
+        (4, json!({"mid": "m4", "sequence": 2})),
+        (2, json!({"mid": "m2", "sequence": 1})),
+        (1, Value::Null),
+    ];
+    let cases = anchors.into_iter().flat_map(|(first, boundary)| {
+        [false, true].map(|suffix_follows| (first, boundary.clone(), suffix_follows))
+    });
+    for (first, boundary, suffix_follows) in cases {
+        let producer = Arc::new(ProducerState::default());
+        producer.block_output.store(true, Ordering::SeqCst);
+        let (handler, store, _dir, _project) =
+            handler_with_store(Arc::clone(&producer), default_test_config());
+        let newest = StoredHistorySegment {
+            end_message_id: "m4#1".to_string(),
+            ..stored_comp(2, 3, 4, "m4", "S1")
+        };
+        store
+            .replace_history_segments("ses", &[stored_comp(1, 1, 2, "m2", "S0"), newest])
+            .unwrap();
+        let mut whole = window(6);
+        let parts = ["message 4", "its second part"];
+        whole[3].ck = WireMessage::from_parts(
+            "user",
+            parts
+                .map(|text| WireBlock::bare(BlockKind::Text { text: text.into() }))
+                .to_vec(),
+            None,
+            ProviderExtras::new(),
+            HarnessMeta {
+                harness_id: Some("m4".to_string()),
+                ..Default::default()
+            },
+        );
+        let booted = pass(&handler, &whole).await;
+        assert_eq!(booted["boundary"]["mid"], "m4", "{booted}");
+
+        let edited = window(WINDOW_CAP_BLOCKS as u64 + 100).split_off(first - 1);
+        let mut request = request_with_usage(edited, 1_000, 200_000);
+        request["boundary"] = boundary.clone();
+        request["suffix_follows"] = json!(suffix_follows);
+        let mut answers = Vec::new();
+        for _ in 0..3 {
+            answers.push(
+                match call_transform_outcome(&handler, request.clone()).await {
+                    PreparedOutcome::Response(bytes) => {
+                        let answer: Value = serde_json::from_slice(&bytes).unwrap();
+                        json!([answer["reconcile_pending"], answer["boundary"]["mid"]])
+                    }
+                    refused => json!(format!("{refused:?}")),
+                },
+            );
+        }
+        let case = format!("{boundary}, {suffix_follows}");
+        assert_eq!(answers, vec![json!([false, "m4"]); 3], "{case}");
+        wait_for_phase(&store, HistorySummarizerPhase::AwaitingProducer).await;
+        assert_eq!(chunk_range(&store).from_ordinal, 5, "{case}");
+        producer.block_output.store(false, Ordering::SeqCst);
+        producer.notify.notify_waiters();
+    }
+}
+
+/// The same at 95 percent of the model's limit, where a pass waits for its run. The pass that undoes the folds sends the
+/// messages in their place, so it has to begin one.
+#[tokio::test(flavor = "current_thread")]
+async fn at_95_percent_the_pass_that_waits_begins_no_run_and_the_one_that_undoes_its_folds_does() {
+    let producer = Arc::new(ProducerState::default());
+    let (handler, store, _dir, _project) =
+        handler_with_store(Arc::clone(&producer), default_test_config());
+    store
+        .replace_history_segments(
+            "ses",
+            &[
+                stored_comp(1, 1, 2, "m2", "S0"),
+                stored_comp(2, 3, 4, "m4", "S1"),
+            ],
+        )
+        .unwrap();
+    let booted = pass(&handler, &window(6)).await;
+    assert_eq!(booted["boundary"]["mid"], "m4", "{booted}");
+
+    let mut branch = vec![ck("m2", 2, "message 2")];
+    branch.extend((3..=82).map(|ordinal| {
+        let text = format!("another way {ordinal} {}", "word ".repeat(800));
+        ck(&format!("n{ordinal}"), ordinal, &text)
+    }));
+    let mut undone = request_with_usage(branch, 48_000, 50_000);
+    undone["boundary"] = json!({"mid": "m2", "sequence": 1});
+    let deferred = call_transform_request(&handler, undone.clone()).await;
+    assert_eq!(deferred["reconcile_pending"], true, "{deferred}");
+    assert_eq!(
+        deferred["history_summarizer"]["no_fire"], "reconcile_pending",
+        "{deferred}"
+    );
+    assert_eq!(producer.starts.load(Ordering::SeqCst), 0);
+
+    let folded = call_transform_request(&handler, undone).await;
+    assert_eq!(folded["history_summarizer"]["fired"], true, "{folded}");
+    let deadline = std::time::Instant::now() + TEST_WAIT_BUDGET;
+    // The summary of the run stands in the place of the undone one, under the same first number and over the new branch.
+    let stored = loop {
+        let segments = store.load_history_segments("ses").unwrap();
+        let stored: Vec<(i64, String)> = segments
+            .into_iter()
+            .map(|segment| (segment.start_message, segment.end_message_id))
+            .collect();
+        let has_ended = stored.iter().any(|(_, end)| end.starts_with('n'));
+        if has_ended || std::time::Instant::now() > deadline {
+            break stored;
+        }
+        tokio::time::sleep(TEST_WAIT_POLL).await;
+    };
+    assert_eq!(stored[0], (1, "m2#0".to_string()), "{stored:?}");
+    assert_eq!(stored[1].0, 3, "{stored:?}");
+    assert!(
+        stored[1..].iter().all(|(_, end)| end.starts_with('n')),
+        "{stored:?}"
+    );
+}
+
 /// The projection retains the cut message after the hook removes its committed identities
 /// from the store.
 #[tokio::test(flavor = "current_thread")]
@@ -408,6 +692,20 @@ async fn an_idle_summarizer_in_backoff_archives_the_capped_window() {
         store.load("ses").unwrap().meta.history_summarizer.state,
         HistorySummarizerPhase::Idle,
         "no firing starts while the backoff holds"
+    );
+}
+
+/// The archive judges the cooldown by a clock read after the load: by the pass's own, an hour that a run stored while the pass waited for it reads as over, and the window stays.
+#[tokio::test(flavor = "current_thread")]
+async fn a_capped_window_is_archived_behind_a_run_that_failed_in_the_pass_s_wait_for_an_hour() {
+    let archiving = emergency_pass_behind_a_run_that_fails_for_an_hour(
+        "ses-capped-failed-in-the-wait",
+        window(WINDOW_CAP_BLOCKS as u64 + 100),
+    )
+    .await;
+    assert_eq!(
+        archiving["history_summarizer"]["no_fire"], "archived",
+        "{archiving}"
     );
 }
 

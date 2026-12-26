@@ -122,7 +122,8 @@ fn route(channel: u16) -> RouteHandle {
     RouteHandle { channel, epoch: 1 }
 }
 
-/// Opens a route of `root` on a runtime thread: the outcome and the time it took.
+/// Opens a route of `root` on a runtime thread: the outcome and the time it took. The host remembers the first
+/// credential that it compares, so the daemon asks for the comparison once it takes the route, and else never.
 fn open(
     daemon: &Arc<KernelDaemon>,
     channel: u16,
@@ -132,7 +133,16 @@ fn open(
     let identity = route_identity(root, "pi", &format!("session-{channel}"));
     let began = Instant::now();
     tokio::spawn(async move {
-        let outcome = daemon.handler().bind(route(channel), identity).await;
+        let mut is_compared = false;
+        let compare = || {
+            is_compared = true;
+            None
+        };
+        let outcome = daemon
+            .handler()
+            .bind_compared(route(channel), identity, compare)
+            .await;
+        assert_eq!(is_compared, outcome == BindOutcome::Accept);
         (outcome, began.elapsed())
     })
 }
@@ -179,7 +189,7 @@ async fn assert_memory_is(on: bool, daemon: &KernelDaemon, channel: u16) {
     let expected = if on {
         "memory reads are served from canonical kernel state"
     } else {
-        "memory is disabled for this project"
+        "memory is off for this project"
     };
     assert!(answer.contains(expected), "route {channel}: {answer}");
 }

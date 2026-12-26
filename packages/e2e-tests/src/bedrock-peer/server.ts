@@ -10,7 +10,13 @@ import {
     type ServerHttp2Stream,
 } from "node:http2";
 import type { AddressInfo } from "node:net";
-import { answer, type Caller, type ConverseRequest, callerOf } from "./answers";
+import {
+    answer,
+    type Caller,
+    type ConverseRequest,
+    callerOf,
+    type ScriptedCapture,
+} from "./answers";
 import { encodeEvent } from "./eventstream";
 import { type BedrockCredentials, parseAuthorization, verifySigned } from "./sigv4";
 
@@ -29,7 +35,9 @@ export interface CapturedBedrockRequest {
     userAgent: string;
     status: number;
     system: string;
+    /** Its first 4,000 characters. `request` has all of it. */
     lastUser: string;
+    request: ConverseRequest | undefined;
 }
 
 interface Received {
@@ -88,6 +96,8 @@ export class BedrockPeer {
     readonly requests: CapturedBedrockRequest[] = [];
     /** `conversationInputTokens` is the input usage a conversation answer reports, so a scenario can raise context pressure. */
     conversationInputTokens = 10;
+    /** What a memory capture answers with, in place of `CAPTURED_FACT`. */
+    captures: readonly ScriptedCapture[] | undefined;
     private http1: Server | undefined;
     private h2: Http2Server | undefined;
 
@@ -184,6 +194,7 @@ export class BedrockPeer {
             status: 0,
             system: "",
             lastUser: "",
+            request: undefined,
         };
         this.requests.push(capture);
         const reply = ((): Reply => {
@@ -209,7 +220,8 @@ export class BedrockPeer {
             capture.caller = callerOf(request);
             capture.system = request.system;
             capture.lastUser = request.lastUser.slice(0, 4_000);
-            const text = answer(capture.caller, request);
+            capture.request = request;
+            const text = answer(capture.caller, request, this.captures);
             const inputTokens =
                 capture.caller === "conversation" ? this.conversationInputTokens : 10;
             return streamReply(text, {

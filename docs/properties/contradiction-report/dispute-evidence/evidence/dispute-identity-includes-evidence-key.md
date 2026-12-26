@@ -20,7 +20,7 @@ specification recommended adding the evidence key
   `memory-mark-command.ts:226`; used at `:330`). Both callers pass
   `memoryMarkOperationId(sessionId, parsed.args)`
   (in the current tree `packages/opencode-plugin/src/hooks/context/command-handler.ts:534`,
-  `packages/pi-plugin/src/commands/eidnara-memory-mark.ts:123`).
+  `packages/pi-plugin/src/commands/eidnara-memory-mark.ts:131`).
 - The client derives `operation_key = sha256(join(producer, actor,
   operationId))` (`packages/opencode-plugin/src/shared/kernel-client/client.ts:283-290`)
   with `joinKeyFields` (`client.ts:247`); `request_digest` covers the

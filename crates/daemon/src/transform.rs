@@ -24,7 +24,7 @@ use crate::injection::{
     InjectionOutcome, advance_injection_from_meta, capture_todo_state_on_bust,
     injection_pending_after_capture, is_synthetic_todo_id,
 };
-use crate::m0_compose::{compose_m0, trim_user_profile_to_budget};
+use crate::m0_compose::{compose_m0, scannable_m0, trim_user_profile_to_budget};
 use crate::m1_compose::{
     M1RevisionReadTimings, M1RevisionSignal, claim_and_render_notes, compose_m1,
     m1_revision_signal_timed,
@@ -2016,7 +2016,7 @@ pub enum TransformError {
     ReductionConflict,
     #[error("{0}")]
     CoverageGap(String),
-    /// More rows landed above the folded sequence mid-pass than m1 reads, or the pass dropped rows whose end message had moved; retried like a CAS conflict.
+    /// More rows landed above the folded sequence mid-pass than m1 reads, or one that ends outside the window, or the pass dropped rows whose end message had moved; retried like a CAS conflict.
     #[error(
         "history_segment set moved under the pass: more new rows than the m1 row cap, or rows that no longer stood in the window"
     )]
@@ -2959,22 +2959,64 @@ pub(crate) fn window_projection(request: &TransformRequest) -> wire::MessageProj
     }
 }
 
-/// A segment end the host evicted. An empty id or a bare mid is a publisher-vocabulary error,
-/// which the fold reports instead of recovering from.
-fn names_evicted_block(id: &str, live: &[&FlatBlock]) -> bool {
-    wire::split_block_id(id).is_some() && !live.iter().any(|block| block.id() == id)
+/// Whether the window holds the block `id` that a fold ends on, or the message of it. The coverage of a window goes by
+/// that message ([`crate::window_coverage::resolve`]). An edit can take the block out of the message, which the fold covers
+/// by its number then as before. A fold that asked for the block would never find its end again.
+fn holds_fold_end(req: &TransformIngress<'_>, live: &[&FlatBlock], id: &str) -> bool {
+    let holds_message = |mid: &str| {
+        req.projection
+            .live_messages()
+            .any(|message| message.mid == mid)
+    };
+    live.iter().any(|block| block.id() == id)
+        || wire::split_block_id(id).is_some_and(|(mid, _)| holds_message(mid))
 }
 
-/// The sequence of the newest stored history segment whose end block is live, or `-1` when no
-/// segment ends on a live block.
+/// The answer to a pass whose fold would end on a block that the window does not hold. A run can
+/// publish that fold behind [`leaves_absence_open`] and ahead of the read that the pass composes from,
+/// and its last message can stand in the suffix. So the consumer is asked for its whole array, as it
+/// is for a fold that was there before. In a window that no suffix follows, the message is gone, as
+/// behind an undo of what the run has read. Every publication moves the row version past `loaded`, so
+/// the pass begins anew then and finds the fold as one that was there before. Where nothing has moved,
+/// `fault` says what is wrong.
+fn absent_fold_end(
+    store: &MemoryStore,
+    req: &TransformIngress<'_>,
+    loaded: Option<u64>,
+    fault: String,
+) -> TransformError {
+    if req.suffix_follows {
+        return TransformError::BoundaryUnknown;
+    }
+    match store.load_fold_authority(&req.session_id) {
+        Ok(record) if record.row_version != loaded => TransformError::HistorySegmentSetMoved,
+        Ok(_) => TransformError::BoundaryNotPresent(fault),
+        Err(error) => error.into(),
+    }
+}
+
+/// A segment end the host evicted. An empty id or a bare mid is a publisher-vocabulary error,
+/// which the fold reports instead of recovering from.
+fn names_evicted_end(req: &TransformIngress<'_>, live: &[&FlatBlock], id: &str) -> bool {
+    wire::split_block_id(id).is_some() && !holds_fold_end(req, live, id)
+}
+
+/// The sequence of the newest stored history segment whose end the window holds, or `-1` when it
+/// holds none.
 fn newest_live_segment_sequence(
     store: &MemoryStore,
-    session_id: &str,
+    req: &TransformIngress<'_>,
     live: &[&FlatBlock],
 ) -> Result<i64, TransformError> {
     let live_ids: HashSet<&str> = live.iter().map(|block| block.id()).collect();
+    let messages = req.projection.live_messages();
+    let mids: HashSet<&str> = messages.map(|message| message.mid.as_str()).collect();
+    let is_held = |end: &str| {
+        live_ids.contains(end)
+            || wire::split_block_id(end).is_some_and(|(mid, _)| mids.contains(mid))
+    };
     Ok(store
-        .newest_history_segment_ending_on(session_id, |end| live_ids.contains(end))?
+        .newest_history_segment_ending_on(&req.session_id, is_held)?
         .unwrap_or(-1))
 }
 
@@ -3217,6 +3259,7 @@ struct AdditiveM0Composition {
 
 fn compose_additive_m0(
     store: &MemoryStore,
+    session_id: &str,
     ctx: &ProducerContext<'_>,
     estimate_tokens: impl crate::decay_render::TokenCount + Copy,
 ) -> Result<AdditiveM0Composition, TransformError> {
@@ -3253,7 +3296,9 @@ fn compose_additive_m0(
         m0_bytes.push_str("\n\n");
         m0_bytes.push_str(&project_memory);
     }
-    Ok(AdditiveM0Composition { m0_bytes })
+    Ok(AdditiveM0Composition {
+        m0_bytes: scannable_m0(m0_bytes, &docs.rendered_block, session_id),
+    })
 }
 
 fn apply_additive_only(
@@ -3559,7 +3604,7 @@ fn apply_additive_only(
     let mut note_deliveries = Vec::new();
     match plan {
         PassPlan::Hard | PassPlan::MigrateHard => {
-            let composition = compose_additive_m0(store, ctx, estimate_tokens)?;
+            let composition = compose_additive_m0(store, &req.session_id, ctx, estimate_tokens)?;
             let (note_body, hard_note_deliveries) = claim_and_render_notes(
                 store,
                 ctx.note_project_path,
@@ -4186,10 +4231,8 @@ fn apply_once(
 
     // A revert through no anchor reaches this pass only with `lineage_switched`; every other
     // one was reset before the pass ran (spec D10).
-    let boundary_present = !loaded.core.boundary_id.is_empty()
-        && live
-            .iter()
-            .any(|block| block.id() == loaded.core.boundary_id);
+    let boundary_present =
+        !loaded.core.boundary_id.is_empty() && holds_fold_end(req, &live, &loaded.core.boundary_id);
     let boundary_token = if boundary_present {
         loaded.core.boundary_id.clone()
     } else {
@@ -4793,7 +4836,7 @@ fn apply_once(
         && history_segment_seq_changed_since_meta
         && store
             .newest_history_segment(&req.session_id)?
-            .is_some_and(|newest| names_evicted_block(&newest.end_message_id, &live));
+            .is_some_and(|newest| names_evicted_end(req, &live, &newest.end_message_id));
     if evicted_end_fold_due {
         plan = PassPlan::Hard;
     }
@@ -5017,6 +5060,8 @@ fn apply_once(
     let mut coverage_shrunk_on_bust = false;
     let compose_m0m1_started_at = Instant::now();
     let mut note_deliveries: Vec<NoteDelivery> = Vec::new();
+    #[cfg(test)]
+    run_transform_attempt_hook(&format!("fold_compose:{}", req.session_id));
 
     if req.is_subagent {
         if !matches!(scheduler_outcome.pass, scheduler::PassDecision::Defer) {
@@ -5073,12 +5118,28 @@ fn apply_once(
                     ctx,
                 )?;
 
-                if let Some(stray) = first_uncovered_live_block(
-                    store,
-                    &req.session_id,
-                    &live,
-                    comp.coverage_ordinal,
-                )? {
+                // The fold of a revert keeps nothing behind the declared segment, also where the
+                // newest one ends on a live message: a run can publish behind the segments that are
+                // to go, over messages of the branch that the session went back to.
+                let is_revert = loaded.core.reconcile_pending
+                    && matches!(
+                        coverage.resolved.resolution,
+                        crate::window_coverage::Resolution::Revert { .. }
+                    );
+                let is_recut = comp.coverage_ordinal.is_some()
+                    && (is_revert
+                        || comp.boundary_id.is_empty()
+                        || !holds_fold_end(req, &live, &comp.boundary_id));
+                // The segments that go are not of this window, and an archive leaves the number of a
+                // message without a block out. So a recut asks for gaps in what it has kept.
+                if !is_recut
+                    && let Some(stray) = first_uncovered_live_block(
+                        store,
+                        &req.session_id,
+                        &live,
+                        comp.coverage_ordinal,
+                    )?
+                {
                     return Err(TransformError::CoverageGap(format!(
                         "coverage gap: live item {} (ordinal {}) sits at or below coverage end {:?} \
                      but no history_segment covers it; composing m0 would silently drop it from the tail",
@@ -5090,17 +5151,17 @@ fn apply_once(
 
                 if comp.coverage_ordinal.is_some() {
                     let minted = comp.boundary_id.as_str();
-                    if minted.is_empty() || !live.iter().any(|block| block.id() == minted) {
+                    if is_recut {
                         // A well-formed anchor absent from the window names history the host
                         // evicted, as a Pi compaction does before the first fold renders. The
                         // fold keeps the newest segment whose end message is live and removes
                         // the rest, or resets coverage when none is, as spec D10's reset does.
                         // A window that a suffix follows shows no eviction and no revert: such a
-                        // pass was answered ahead of this, so here it fails and removes nothing.
+                        // pass asks for the whole array and removes nothing.
                         let evicted_keep_through = (!loaded.core.reconcile_pending
                             && !req.suffix_follows
-                            && names_evicted_block(minted, &live))
-                        .then(|| newest_live_segment_sequence(store, &req.session_id, &live))
+                            && names_evicted_end(req, &live, minted))
+                        .then(|| newest_live_segment_sequence(store, req, &live))
                         .transpose()?;
                         if !req.suffix_follows
                             && (loaded.core.reconcile_pending || evicted_keep_through.is_some())
@@ -5115,6 +5176,20 @@ fn apply_once(
                                     .as_ref()
                                     .map_or(-1, |anchor| anchor.sequence)
                             });
+                            // A gap in what stays fails the fold, so nothing is removed ahead of it.
+                            let kept = store
+                                .history_segment_at_sequence(&req.session_id, keep_through_seq)?;
+                            let kept_end = kept.and_then(|row| u64::try_from(row.end_message).ok());
+                            if let Some(stray) =
+                                first_uncovered_live_block(store, &req.session_id, &live, kept_end)?
+                            {
+                                return Err(TransformError::CoverageGap(format!(
+                                    "coverage gap ahead of the re-cut: live item {} (ordinal {}) is below the end {:?} of what it keeps but uncovered",
+                                    stray.id(),
+                                    stray.ordinal(),
+                                    kept_end
+                                )));
+                            }
                             let outcome = store.truncate_history_segments_for_revert(
                                 &req.session_id,
                                 keep_through_seq,
@@ -5193,9 +5268,7 @@ fn apply_once(
 
                             if comp.coverage_ordinal.is_some() {
                                 let reminted = comp.boundary_id.as_str();
-                                if reminted.is_empty()
-                                    || !live.iter().any(|block| block.id() == reminted)
-                                {
+                                if reminted.is_empty() || !holds_fold_end(req, &live, reminted) {
                                     return Err(TransformError::BoundaryNotPresent(format!(
                                         "re-cut kept history_segments through sequence {keep_through_seq}, \
                                      but the fold still minted absent anchor {reminted:?}; \
@@ -5204,12 +5277,13 @@ fn apply_once(
                                 }
                             }
                         } else {
-                            return Err(TransformError::BoundaryNotPresent(format!(
+                            let fault = format!(
                                 "fold minted anchor {minted:?} from the folded history_segment's \
                              end_message_id, but no live block carries that id; the anchor \
                              must be the flat block id (`<mid>#<index>`) of the last covered \
                              block; check the publisher's end_message_id"
-                            )));
+                            );
+                            return Err(absent_fold_end(store, req, loaded.row_version, fault));
                         }
                     }
                 }
@@ -5387,13 +5461,14 @@ fn apply_once(
 
                     if comp.coverage_ordinal.is_some() {
                         let minted = comp.boundary_id.as_str();
-                        if minted.is_empty() || !live.iter().any(|block| block.id() == minted) {
-                            return Err(TransformError::BoundaryNotPresent(format!(
+                        if minted.is_empty() || !holds_fold_end(req, &live, minted) {
+                            let fault = format!(
                                 "fold minted anchor {minted:?} from the folded history_segment's \
                               end_message_id, but no live block carries that id; the anchor \
                               must be the flat block id (`<mid>#<index>`) of the last covered \
                               block; check the publisher's end_message_id"
-                            )));
+                            );
+                            return Err(absent_fold_end(store, req, loaded.row_version, fault));
                         }
                     }
 
@@ -5489,13 +5564,14 @@ fn apply_once(
                         )));
                     }
                     if let Some((id, _)) = m1.new_coverage.as_ref()
-                        && (id.is_empty() || !live.iter().any(|block| block.id() == id))
+                        && (id.is_empty() || !holds_fold_end(req, &live, id))
                     {
-                        return Err(TransformError::BoundaryNotPresent(format!(
+                        let fault = format!(
                             "coverage-extending delta advanced the anchor to {id:?}, but no \
                          live block carries that id; the anchor must be the flat block id \
                          (`<mid>#<index>`) of the last covered block"
-                        )));
+                        );
+                        return Err(absent_fold_end(store, req, loaded.row_version, fault));
                     }
                     core.step(PassInput {
                         proposed: cache_stability::Action::Soft,
@@ -6380,7 +6456,15 @@ fn apply_ingress_scalars(
             newest_live.map_or(meta.newest_live_ordinal, |block| block.ordinal);
     }
     if let Some(usage) = req.usage.as_ref().filter(|usage| usage.is_non_zero()) {
-        meta.last_usage = Some(usage.clone());
+        // A limit alone is not a count, and it must not take the place of one that was stored.
+        let keeps_saved_count = usage.current_total_input_tokens == 0
+            && meta
+                .last_usage
+                .as_ref()
+                .is_some_and(|saved| saved.current_total_input_tokens > 0);
+        if !keeps_saved_count {
+            meta.last_usage = Some(usage.clone());
+        }
     }
 }
 
@@ -6480,7 +6564,7 @@ pub(crate) fn effective_context_limit_tokens(
     200_000.0
 }
 
-fn effective_hard_context_limit_tokens(
+pub(crate) fn effective_hard_context_limit_tokens(
     geometry: Option<&TransformGeometry>,
     soft_context_limit_tokens: f64,
 ) -> f64 {
@@ -6630,9 +6714,8 @@ fn scheduler_config(execute_threshold_percentage: f64) -> SchedulerConfig {
 /// [`put_back_payloads`] undoes the swap once the answer is built, so the commit redacts the text
 /// itself and records what it found.
 ///
-/// A payload past the store's bound stays, for the commit refuses it. So does one whose scan fails:
-/// the store keeps a placeholder for all of it, and what stands beside the text that the scanner
-/// could not read, the history in m0 before all, is not to be lost on this pass as well.
+/// Where the scan of a payload fails, the store keeps one placeholder for all of it, and this pass serves the same: what
+/// nobody could check goes out on no pass. A payload past the store's bound stays, for the commit refuses it.
 fn swap_in_stored_payloads(core: &mut CoreState) -> Vec<(String, String)> {
     let mut composed = Vec::new();
     for unit in &mut core.frozen_units {
@@ -6643,14 +6726,11 @@ fn swap_in_stored_payloads(core: &mut CoreState) -> Vec<(String, String)> {
         {
             continue;
         }
-        let Ok(stored) = context_core::redaction::try_redact_durable_text(&unit.frozen_payload)
-        else {
-            continue;
-        };
-        if stored.text == unit.frozen_payload {
+        let stored = context_core::redaction::redact_durable_text(&unit.frozen_payload).text;
+        if stored == unit.frozen_payload {
             note_clean(&("frozen", unit.frozen_payload.as_str()));
         } else {
-            let payload = std::mem::replace(&mut unit.frozen_payload, stored.text);
+            let payload = std::mem::replace(&mut unit.frozen_payload, stored);
             composed.push((unit.key.clone(), payload));
         }
     }
@@ -6970,7 +7050,9 @@ fn new_terse_text_compression_units(
                 return None;
             }
             let source = String::from_utf8(row.source_bytes.clone()).ok()?;
-            (!source.is_empty()).then_some((tag_number, block.id.clone(), source))
+            // The setting counts characters. No text has more of them than bytes, so most go by the length above.
+            (!source.is_empty() && utf16_len(&source) >= req.terse_text_compression_min_chars)
+                .then_some((tag_number, block.id.clone(), source))
         })
         .collect::<Vec<_>>();
     candidates.sort_by(|left, right| left.0.cmp(&right.0).then_with(|| left.1.cmp(&right.1)));
@@ -28669,6 +28751,34 @@ pub(crate) mod tests {
         assert_eq!(replayed, &core.frozen_units[2].frozen_payload);
     }
 
+    /// A Cyrillic letter is one character and two bytes.
+    #[test]
+    fn terse_text_compression_leaves_a_text_alone_that_is_shorter_in_characters_than_its_setting() {
+        let source = "I just really wanted to basically explain it: довод за доводом. ".repeat(8);
+        let characters = source.chars().count();
+        assert!(source.len() > characters + 1);
+        let mut request = req("terse-characters", "cfg", vec![item("m1", 1, &source)]);
+        request.terse_text_compression_enabled = true;
+        request.protected_tags = 0;
+        let projection = project_messages(&request.messages).unwrap();
+        let live = projection.blocks.iter().collect::<Vec<_>>();
+        let tags = [Arc::new(TagRow {
+            tag_number: 1,
+            block_id: "m1#0".to_string(),
+            kind: "message".to_string(),
+            token_count: 10,
+            created_at_ms: 0,
+            source_bytes: source.as_bytes().to_vec(),
+        })];
+        for (min_chars, count) in [(characters, 1), (characters + 1, 0)] {
+            request.terse_text_compression_min_chars = min_chars;
+            let core = CoreState::empty();
+            let units =
+                new_terse_text_compression_units(&core, &request, &tags, &live, None, true, 1);
+            assert_eq!(units.len(), count, "{min_chars} of {characters}");
+        }
+    }
+
     #[test]
     fn block_source_selection_preserves_single_source_rendering() {
         let first = terse_text_compression_test_source("first");
@@ -29634,34 +29744,201 @@ pub(crate) mod tests {
         assert_eq!(pairs[0], pairs[1]);
     }
 
-    /// The scanner gives up on a match past its limit, and the store then keeps a placeholder for all
-    /// of m0. The pass that freezes it still serves the history that stands beside the match.
+    /// `name=value`, joined here: a scan of this file takes the two in one line for a secret.
+    fn assigned(name: &str, value: &str) -> String {
+        [name, "=", value].concat()
+    }
+
+    /// The scanner gives up on a match past its limit, here in a memory, and the store then keeps a placeholder for all of
+    /// m0. The pass that freezes m0 serves the placeholder too: a secret that goes out once is out, and the document
+    /// beside the memory holds one that no scan got to.
     #[test]
-    fn an_m0_that_the_scanner_cannot_read_is_served_as_composed_on_the_pass_that_freezes_it() {
-        let dir = tempfile::tempdir().unwrap();
-        let store = store(dir.path());
-        let document = format!("key={}\n", "a".repeat(33 * 1024));
-        assert!(context_core::redaction::try_redact_durable_text(&document).is_err());
-        std::fs::write(dir.path().join("ARCHITECTURE.md"), &document).unwrap();
-        store
-            .replace_history_segments("ses", &[comp(1, 1, 1, "a", "SUMMARY")])
+    fn an_m0_that_the_scanner_cannot_read_goes_out_on_no_pass() {
+        let secret = ["hunter", "two"].join("-");
+        let unread = assigned("key", &"a".repeat(33 * 1024));
+        assert!(context_core::redaction::try_redact_durable_text(&unread).is_err());
+        for eidnara_folds in [true, false] {
+            let dir = tempfile::tempdir().unwrap();
+            let store = store(dir.path());
+            std::fs::write(
+                dir.path().join("ARCHITECTURE.md"),
+                assigned("password", &secret),
+            )
             .unwrap();
-        let ctx = pctx("git:proj", dir.path().to_str().unwrap(), 0);
-        let request = req(
-            "ses",
-            "cfg0",
-            vec![item("a", 1, "raw"), item("tail", 2, "go on")],
-        );
-        let freezing = transform(&store, &request, &ctx).unwrap();
-        assert_eq!(
-            (freezing.action.as_str(), freezing.committed),
-            ("HARD", true)
-        );
-        let served = served_bytes(&freezing);
-        assert!(served.contains("SUMMARY") && served.contains(document.trim_end()));
-        let units = store.load("ses").unwrap().core.frozen_units;
-        let m0 = units.iter().find(|unit| unit.key == "m0").unwrap();
-        assert_eq!(m0.frozen_payload, "<REDACTED:secret>");
+            if eidnara_folds {
+                store
+                    .replace_history_segments("ses", &[comp(1, 1, 1, "a", "SUMMARY")])
+                    .unwrap();
+            }
+            let mut ctx = pctx("git:proj", dir.path().to_str().unwrap(), 0);
+            ctx.fold_authority.eidnara_folds = eidnara_folds;
+            ctx.project_memory =
+                canonical_read(42, &[("mem_long", "PROJECT_RULES", unread.as_str())]);
+            let request = req(
+                "ses",
+                "cfg0",
+                vec![item("a", 1, "raw"), item("tail", 2, "go on")],
+            );
+            let freezing = transform(&store, &request, &ctx).unwrap();
+            assert_eq!(
+                (freezing.action.as_str(), freezing.committed),
+                ("HARD", true),
+                "folds: {eidnara_folds}"
+            );
+            assert_eq!(m0_bytes(&freezing), "<REDACTED:secret>");
+            let served = served_bytes(&freezing);
+            for text in [secret.as_str(), "aaaa", "SUMMARY"] {
+                assert!(!served.contains(text), "{text}, folds: {eidnara_folds}");
+            }
+            assert!(served.contains("go on"));
+            let units = store.load("ses").unwrap().core.frozen_units;
+            let m0 = units.iter().find(|unit| unit.key == "m0").unwrap();
+            assert_eq!(m0.frozen_payload, "<REDACTED:secret>");
+            let replay = transform(&store, &request, &ctx).unwrap();
+            assert_eq!(replay.action, "SOFT+");
+            assert_eq!(served_bytes(&replay), served);
+        }
+    }
+
+    /// A quoted value in a project document that is longer than the redactor follows costs the model
+    /// that section and no other one of m0.
+    #[test]
+    fn a_document_that_cannot_be_scanned_costs_no_other_section_of_m0() {
+        let value = "plain filler line without any credential words 0123\n".repeat(800);
+        for eidnara_folds in [true, false] {
+            let dir = tempfile::tempdir().unwrap();
+            let store = store(dir.path());
+            let write = |text: &str| {
+                std::fs::write(dir.path().join("ARCHITECTURE.md"), text).unwrap();
+            };
+            let unread = assigned("# Setup\n\ntoken", &format!("\"\n{value}\"\n"));
+            write(&unread);
+            if eidnara_folds {
+                store
+                    .replace_history_segments("ses", &[comp(1, 1, 1, "a", "SUMMARY")])
+                    .unwrap();
+            }
+            let mut ctx = pctx("git:proj", dir.path().to_str().unwrap(), 0);
+            ctx.fold_authority.eidnara_folds = eidnara_folds;
+            ctx.project_memory = canonical_read(
+                42,
+                &[("mem_rule", "PROJECT_RULES", "Keep the public contract.")],
+            );
+            let mut request = req(
+                "ses",
+                "cfg0",
+                vec![item("a", 1, "raw"), item("tail", 2, "go on")],
+            );
+            let freezing = served_bytes(&transform(&store, &request, &ctx).unwrap());
+            // m0 stays as it was frozen while the file changes, and the next fold reads the file.
+            write("# Setup\n\nRepaired document.\n");
+            let replay = transform(&store, &request, &ctx).unwrap();
+            assert_eq!(replay.action, "SOFT+");
+            assert_eq!(served_bytes(&replay), freezing);
+            request.render_config = "cfg1".to_owned();
+            let repaired = transform(&store, &request, &ctx).unwrap();
+            assert_eq!(repaired.action, "HARD");
+            let repaired = served_bytes(&repaired);
+            assert!(repaired.contains("Repaired document."), "{repaired}");
+            assert!(!repaired.contains("left the project documents out"));
+            write(&unread);
+            let replay = transform(&store, &request, &ctx).unwrap();
+            assert_eq!(replay.action, "SOFT+");
+            assert_eq!(served_bytes(&replay), repaired);
+            for part in [
+                "<project-docs>\\nEidnara left the project documents out of this prompt",
+                "the prompt could not be checked for passwords and keys, or it was too long to be stored",
+                "A file that was mended counts in a new session, and in this one at the next fold.",
+                "and in this one at the next fold after a restart of the harness",
+                "can be enough.",
+                "mem_rule: Keep the public contract.",
+            ] {
+                assert!(freezing.contains(part), "{eidnara_folds}: {freezing}");
+            }
+            // The additive engine folds no history.
+            assert_eq!(freezing.contains("SUMMARY"), eidnara_folds, "{freezing}");
+            assert!(!freezing.contains("plain filler line"));
+        }
+    }
+
+    /// The rest of m0 goes to the redactor as it does where the project has no documents. So a secret
+    /// that stands in the history stays masked beside a document whose value the scanner cannot
+    /// follow, on the pass that freezes m0 and on every later one.
+    #[test]
+    fn a_secret_of_the_history_stays_masked_beside_a_document_that_cannot_be_scanned() {
+        let line = "plain filler line without any credential words 0123\n";
+        let filler = line.repeat(800);
+        let word = ["hunter", "two"].join("-");
+        let secret = assigned("password", &word);
+        // The first pass's answer, which the second repeats, and m0 as the store keeps it.
+        let session = |document: Option<&str>, more: &str| {
+            let dir = tempfile::tempdir().unwrap();
+            let store = store(dir.path());
+            let project = dir.path().join("project");
+            std::fs::create_dir(&project).unwrap();
+            if let Some(text) = document {
+                std::fs::write(project.join("ARCHITECTURE.md"), text).unwrap();
+            }
+            store
+                .replace_history_segments("ses", &[comp(1, 1, 2, "covered", "SUMMARY")])
+                .unwrap();
+            let ctx = pctx("git:proj", project.to_str().unwrap(), 0);
+            // The store masks a summary when it is written. A covered system message comes into m0 as
+            // the harness sent it, and the Claude Code profile is the one that has it there.
+            let request = cc_req(
+                "ses",
+                "cfg0",
+                vec![
+                    system_item(
+                        "sys",
+                        1,
+                        &[secret.as_str(), " and answer \"done\"", more].concat(),
+                    ),
+                    item("covered", 2, "x"),
+                    item("tail", 3, "go on"),
+                ],
+            );
+            let freezing = transform(&store, &request, &ctx).unwrap();
+            assert_ne!(freezing.action, "SOFT+");
+            assert!(freezing.committed);
+            // m0 is frozen, so the replay does not ask for the document.
+            if document.is_some() {
+                std::fs::remove_file(project.join("ARCHITECTURE.md")).unwrap();
+            }
+            let replay = transform(&store, &request, &ctx).unwrap();
+            assert_eq!(replay.action, "SOFT+");
+            let served = served_bytes(&freezing);
+            assert_eq!(served_bytes(&replay), served);
+            let units = store.load("ses").unwrap().core.frozen_units;
+            let m0 = units.into_iter().find(|unit| unit.key == "m0").unwrap();
+            (served, m0.frozen_payload)
+        };
+
+        // A message of the harness that leaves room for a document of 80 KiB, and not for one of 100 KiB.
+        let long = "one more covered word\n".repeat(20_000);
+        let mark = "<REDACTED:password>";
+        let masked = assigned("password", mark);
+        for (document, more) in [
+            // The value ends in the document, or at the first quotation mark of the history.
+            (
+                assigned("# Setup\n\ntoken", &format!("\"\n{filler}\"\n")),
+                "",
+            ),
+            (assigned("# Setup\n\ntoken", &format!("\"\n{filler}")), ""),
+            // Each text can be scanned, and m0 is longer than the store takes one.
+            (format!("# Setup\n\n{}", line.repeat(2_000)), long.as_str()),
+        ] {
+            let (_, bare) = session(None, more);
+            assert!(bare.contains(&masked));
+            let (served, m0) = session(Some(&document), more);
+            assert!(served.contains("SUMMARY"));
+            assert!(served.contains(&masked));
+            for text in [word.as_str(), "plain filler line"] {
+                assert!(!served.contains(text), "{text}");
+            }
+            let line = crate::project_docs::WITHHELD_PROJECT_DOCS;
+            assert!(m0 == format!("{line}\n\n{bare}"), "{} bytes", m0.len());
+        }
     }
 
     /// The todo pair is frozen in the metadata and in no unit, and the commit redacts it there.
@@ -29799,9 +30076,11 @@ pub(crate) mod tests {
         assert_eq!(run(&store, &request, &spine()).action, "SOFT+");
     }
 
+    /// What a scan masks, and what it cannot check, is swapped for what the store keeps of it, whatever the unit is.
     #[test]
     fn the_commit_gets_the_composed_payloads_and_one_past_its_bound_is_never_swapped() {
         let line = "password=hunter-two ";
+        let unread = assigned("key", &"a".repeat(33 * 1024));
         // The value is no shorter than its marker, so the longest text the store takes still fits.
         let mut exact = format!("password={} ", ["hunter-two"; 2].join("-"));
         exact.push_str(&"a ".repeat(memory_store::MAX_DURABLE_TEXT_BYTES / 2));
@@ -29813,6 +30092,8 @@ pub(crate) mod tests {
                 red_unit("a#0", "skeleton", line),
                 red_unit("b#0", "skeleton", &over),
                 red_unit("c#0", "skeleton", &exact),
+                red_unit("d#0", "skeleton", &unread),
+                synth_region("m1", unread.clone()),
             ],
             ..CoreState::empty()
         };
@@ -29827,6 +30108,9 @@ pub(crate) mod tests {
         let swapped = &core.frozen_units[2].frozen_payload;
         assert!(swapped.starts_with("password=<REDACTED:password> a a "));
         assert_eq!(swapped.len(), exact.len() - 2, "the filler stays");
+        for unit in &core.frozen_units[3..] {
+            assert_eq!(unit.frozen_payload, "<REDACTED:secret>", "{}", unit.key);
+        }
         put_back_payloads(&mut core, composed);
         assert_eq!(core, frozen);
     }

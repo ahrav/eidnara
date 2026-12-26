@@ -454,7 +454,6 @@
     "opaque high entropy value abcdefghijklmnopqrstuvwxyz012345",
     "Bearer abc123def456",
     "short provider prefix sk-short",
-    "\u212aey=abcdefghijklmnop",
-    "{\"api_\\u006bey\":\"secret-value\"}"
+    "\u212aey=abcdefghijklmnop"
   ]
 }

@@ -25,13 +25,17 @@ export interface Peers {
     sentinel: BedrockPeer;
 }
 
-export async function startPeers(): Promise<Peers> {
-    const peers = {
-        live: new BedrockPeer(CREDENTIALS),
-        closure: new BedrockPeer(CREDENTIALS),
-        sentinel: new BedrockPeer(CREDENTIALS),
-    };
-    await Promise.all(Object.values(peers).map((peer) => peer.start()));
+/** Where one of them does not start, none stays behind. `make` is another for the test of that alone. */
+export async function startPeers(
+    make: () => BedrockPeer = () => new BedrockPeer(CREDENTIALS),
+): Promise<Peers> {
+    const peers = { live: make(), closure: make(), sentinel: make() };
+    const starts = await Promise.allSettled(Object.values(peers).map((peer) => peer.start()));
+    const failed = starts.find((start) => start.status === "rejected");
+    if (failed) {
+        await stopPeers(peers);
+        throw failed.reason;
+    }
     return peers;
 }
 

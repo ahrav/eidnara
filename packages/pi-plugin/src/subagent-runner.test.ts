@@ -5,11 +5,12 @@ import { homedir, tmpdir } from "node:os";
 import { dirname, isAbsolute, join } from "node:path";
 import { PassThrough } from "node:stream";
 import { fileURLToPath } from "node:url";
-import { clip } from "@eidnara/opencode/shared/error-message";
+import { CLIP_READS } from "@eidnara/opencode/shared/error-message";
 import * as loggerModule from "@eidnara/opencode/shared/logger";
 import type { SubagentRunOptions } from "@eidnara/opencode/shared/subagent-runner";
+import { plain } from "@eidnara/opencode/testing/plain";
 
-import { __test, errorForLog, PiSubagentRunner } from "./subagent-runner";
+import { __test, PiSubagentRunner } from "./subagent-runner";
 
 const baseOptions: SubagentRunOptions = {
     agent: "context-researcher",
@@ -344,10 +345,10 @@ describe("subagent-runner pure helpers", () => {
         } else {
             throw new Error("malformed JSON must be an error, not noise");
         }
-        // The line is cut at 200 characters, and what is left is redacted.
+        // The line is redacted and then cut at 200 characters.
         for (const line of [
             `{not-json ${"y".repeat(180)} ${TOKEN}`,
-            `{"credentials":["${"c ".repeat(110)}"],"api_key":"hunter2`,
+            plain(`{not-json ${"y ".repeat(85)}"api_key¦":"hunter2 ${"b ".repeat(20)}"`),
         ]) {
             const cut = __test.parsePiEventLine(line);
             expect("error" in cut && cut.error).toContain("…");
@@ -355,12 +356,13 @@ describe("subagent-runner pure helpers", () => {
             expect("error" in cut && cut.error).not.toContain(TOKEN_PREFIX);
             expect("error" in cut && cut.rawError).toEndWith(` | line=${line.slice(0, 200)}`);
         }
-        // Bun's parser names the word that it did not expect, the whole of it.
-        const named = __test.parsePiEventLine(`{"a":${TOKEN}}`);
+        // Bun's parser names the word that it did not expect, without the key that tells what it is.
+        const named = __test.parsePiEventLine(plain('{"password¦": hunter2}'));
         if (!("error" in named)) throw new Error("a bare word is no value");
-        expect(named.rawError.split(" | line=")[0]).toContain(TOKEN);
-        expect(named.error.split(" | line=")[0]).toContain("<GITHUB_TOKEN_REDACTED>");
-        expect(named.error).not.toContain(TOKEN_PREFIX);
+        expect(named.rawError.split(" | line=")[0]).toContain("hunter2");
+        expect(named.error).toBe(
+            plain('failed to parse event | line={"password¦": <REDACTED:password>}'),
+        );
 
         // Ignore non-event stdout only when an intact terminal `message_end` arrives.
         const noise = __test.parsePiEventLine("[Worker] Ready");
@@ -883,6 +885,31 @@ describe("PiSubagentRunner spawn lifecycle", () => {
         });
     });
 
+    it("shows a failure to start the child redacted", async () => {
+        const refused = new Error(`no program for ${TOKEN}`);
+        const child = createMockChild();
+        const emitted = runnerWith(child).runner.run(baseOptions);
+        child.emitError(refused);
+        const spawnImpl = mock(() => {
+            throw refused;
+        });
+        const runner = new PiSubagentRunner({ piBinary: "pi-test", spawnImpl: spawnImpl as never });
+        const thrown = runner.run(baseOptions);
+        const before = process.env.TMPDIR;
+        // The prompt cannot be written to a file there, and the error names the directory.
+        process.env.TMPDIR = join(tmpdir(), "absent", TOKEN);
+        const unprepared = runner.run(baseOptions);
+        if (before === undefined) delete process.env.TMPDIR;
+        else process.env.TMPDIR = before;
+        for (const result of await Promise.all([emitted, thrown, unprepared])) {
+            if (result.ok) throw new Error("the child did not start");
+            expect(result.reason).toBe("spawn_failed");
+            expect(result.error).toContain("<GITHUB_TOKEN_REDACTED>");
+            expect(result.error).not.toContain(TOKEN_PREFIX);
+        }
+        expect(spawnImpl).toHaveBeenCalledTimes(1);
+    });
+
     it("returns parse_failed for malformed stdout without agent_end", async () => {
         const child = createMockChild();
         const { runner } = runnerWith(child);
@@ -1012,8 +1039,8 @@ describe("PiSubagentRunner spawn lifecycle", () => {
             "a failed model",
             "model_failed",
             (child) => {
-                const failed = { role: "assistant", content: [], stopReason: "error" };
-                child.writeStdoutLine(agentEnd([failed]));
+                const said = { stopReason: "error", errorMessage: `refused for ${TOKEN}` };
+                child.writeStdoutLine(agentEnd([{ role: "assistant", content: [], ...said }]));
                 child.emitClose(0);
             },
         ],
@@ -1060,16 +1087,23 @@ describe("PiSubagentRunner spawn lifecycle", () => {
         ["no_assistant", 0],
         ["timeout", undefined],
     ] as const) {
-        it(`cuts a child's stderr where it always did, ahead of the redaction, in a ${reason}`, async () => {
+        it(`redacts a child's stderr ahead of its cuts, in a ${reason}`, async () => {
             const words = (characters: number) => "y ".repeat(characters / 2);
-            const early = `password="${"p".repeat(480)}" then `;
+            const quoted = plain(`password¦="ALPHA ${"b ".repeat(20)}"`);
             for (const [stderr, error, kept] of [
                 // The token stands across the 500 characters of the error.
                 [`${words(480)}${TOKEN}`, words(480), `${words(480)}<GITHUB_TOKEN_REDACTED>`],
                 // It stands across the 16,000 characters of the result.
                 [`${words(15_980)}${TOKEN}`, words(500), `${words(15_980)}…`],
-                // The marker of the early value makes no room for the later one in the error.
-                [`${early}api_key="hunter2`, clip(early, 500), undefined],
+                // So does a secret of several words, which is known by its last quote.
+                [
+                    `${words(480)}${quoted}`,
+                    words(480),
+                    plain(`${words(480)}password¦="<REDACTED:password>"`),
+                ],
+                [`${words(15_980)}${quoted}`, words(500), `${words(15_980)}…`],
+                // No more than the first of so much is collected.
+                [words(3 * CLIP_READS), words(500), `${words(16_000)}…`],
             ] as const) {
                 const child = createMockChild();
                 // Without user extensions an exit without output is not tried again.
@@ -1085,9 +1119,7 @@ describe("PiSubagentRunner spawn lifecycle", () => {
                 if (result.ok) throw new Error("the child gave no answer");
                 expect(result.reason).toBe(reason);
                 expect(result.error).toEndWith(`stderr: ${error}…`);
-                if (kept !== undefined) expect(result.meta?.stderr).toBe(kept);
-                // The report on Pi redacts the log itself, by the line as it was.
-                expect(errorForLog(result)).toEndWith(`stderr: ${stderr.slice(0, 500)}`);
+                expect(result.meta?.stderr).toBe(kept);
             }
         });
     }
@@ -1118,6 +1150,24 @@ describe("PiSubagentRunner spawn lifecycle", () => {
         expect(result.meta?.stderr).not.toContain("already processing");
         expect(spawnImpl).toHaveBeenCalledTimes(2);
         expect(spawnImpl.mock.calls[1]?.[1]).toContain("--no-extensions");
+    });
+
+    it("knows an unavailable model by the words that its result shows redacted", async () => {
+        const first = createMockChild();
+        const second = createMockChild();
+        const { runner } = runnerWith([first, second]);
+        const resultPromise = runner.run(baseOptions);
+        first.writeStderr(COLLISION_STDERR);
+        first.emitClose(1);
+        await nextTick();
+        const said = { stopReason: "error", errorMessage: plain("token¦: Unknown model acme/one") };
+        second.writeStdoutLine(agentEnd([{ role: "assistant", content: [], ...said }]));
+        second.emitClose(0);
+
+        const result = await resultPromise;
+        if (result.ok) throw new Error("the model gave no answer");
+        expect(result.error).toStartWith(ISOLATED_RETRY_MODEL_UNAVAILABLE_LOG_MESSAGE);
+        expect(result.error).not.toContain("Unknown model");
     });
 
     it("retries a translated provider with the canonical form after a missing-key exit", async () => {
@@ -2278,6 +2328,32 @@ describe("PiSubagentRunner spawn lifecycle", () => {
         // A fresh per-attempt budget would run to at least 700 + 1,200 ms.
         expect(result.durationMs).toBeLessThan(1_700);
         expect(second.kill).toHaveBeenCalledWith("SIGTERM");
+    });
+
+    it("redacts in a timeout the last event of the child and the model that got no time", async () => {
+        const slow = createMockChild();
+        const timedOut = runnerWith(slow).runner.run({ ...baseOptions, timeoutMs: 100 });
+        slow.writeStdoutLine({ type: `step ${TOKEN}` });
+        const failing = createMockChild();
+        const unanswered = runnerWith(failing).runner.run({
+            ...baseOptions,
+            model: "anthropic/primary",
+            fallbackModels: [`custom/${TOKEN}`],
+            timeoutMs: 60_000,
+        });
+        const clock = spyOn(Date, "now").mockReturnValue(Date.now() + 61_000);
+        failing.emitClose(7);
+        const outOfTime = await unanswered;
+        clock.mockRestore();
+        for (const [result, shown] of [
+            [await timedOut, "last event type=step <GITHUB_TOKEN_REDACTED>"],
+            [outOfTime, `no time remained for model "custom/<GITHUB_TOKEN_REDACTED>"`],
+        ] as const) {
+            if (result.ok) throw new Error("no model answered");
+            expect(result.reason).toBe("timeout");
+            expect(result.error).toContain(shown);
+            expect(JSON.stringify(result)).not.toContain(TOKEN_PREFIX);
+        }
     });
 
     it("returns invalid_prompt for an unknown agent with an empty system prompt", async () => {

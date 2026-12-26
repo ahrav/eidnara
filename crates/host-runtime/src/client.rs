@@ -31,7 +31,7 @@ use tokio::{
 use tokio_util::sync::{CancellationToken, DropGuard};
 
 use crate::{
-    auth::{AuthError, authenticate_client},
+    auth::{AuthError, OwnHello, authenticate_client_as},
     connection_file::{ConnectionInfo, DAEMON_ID_LEN, read_for_client},
     control::{OP_HOST_SHUTDOWN, OP_HOST_STATUS, OP_ROUTE_OPEN},
     handler::{HealthStatus, RouteHandle, RouteIdentity, RouteTarget, TargetKind},
@@ -374,6 +374,14 @@ impl Client {
         Self::connect_accepting(path, |_| true).await
     }
 
+    /// Connects as [`Client::connect`] does, for a client that runs in the process of the daemon it dials. Such a one has
+    /// a place beside those of all other clients ([`crate::HostLimits::own_connections`]), so neither takes one from the
+    /// other. At a daemon of another process it is a client as any other.
+    pub async fn connect_own(path: impl AsRef<Path>) -> Result<Self, ClientError> {
+        let own = OwnHello::new().map_err(authentication_error)?;
+        Self::connect_as(path, |_| true, Some(own)).await
+    }
+
     /// Connects as [`Client::connect`] does where `accept` takes the publication that discovery read, and dials
     /// nothing, failing with `discovery_rejected`, where it does not. `accept` judges the one snapshot the dial then
     /// uses, and it runs only behind a discovery that succeeded within the handshake deadline. It runs on the
@@ -382,6 +390,14 @@ impl Client {
     pub async fn connect_accepting(
         path: impl AsRef<Path>,
         accept: impl FnOnce(&ConnectionInfo) -> bool + Send,
+    ) -> Result<Self, ClientError> {
+        Self::connect_as(path, accept, None).await
+    }
+
+    async fn connect_as(
+        path: impl AsRef<Path>,
+        accept: impl FnOnce(&ConnectionInfo) -> bool + Send,
+        own: Option<OwnHello>,
     ) -> Result<Self, ClientError> {
         // The deadline starts before discovery, not after it. §11.2 spends one
         // 2-second budget on discovery, setup-socket authentication, and ring attachment
@@ -431,10 +447,15 @@ impl Client {
                 "the discovered publication was not accepted",
             ));
         }
-        Self::connect_info(info, deadline).await
+        Self::connect_info(info, deadline, own).await
     }
 
-    async fn connect_info(info: ConnectionInfo, deadline: Instant) -> Result<Self, ClientError> {
+    /// `own` stands until the connection does, so the host finds it behind the proof.
+    async fn connect_info(
+        info: ConnectionInfo,
+        deadline: Instant,
+        own: Option<OwnHello>,
+    ) -> Result<Self, ClientError> {
         let mut stream = timeout_at(deadline, UnixStream::connect(&info.setup_socket))
             .await
             .map_err(|_| ClientError::new("handshake_timeout", "client handshake timed out"))?
@@ -448,11 +469,13 @@ impl Client {
         }
         // The single handshake deadline (§11) answers `handshake_timeout` from every substage,
         // the authentication's own timer, which runs over the same budget, among them.
-        let authenticated =
-            timeout_at(deadline, authenticate_client(&mut stream, &info, remaining))
-                .await
-                .map_err(|_| ClientError::new("handshake_timeout", "client handshake timed out"))?
-                .map_err(authentication_error)?;
+        let authenticated = timeout_at(
+            deadline,
+            authenticate_client_as(&mut stream, &info, remaining, own.as_ref()),
+        )
+        .await
+        .map_err(|_| ClientError::new("handshake_timeout", "client handshake timed out"))?
+        .map_err(authentication_error)?;
         let setup_failed = || ClientError::new("setup_failed", "shared-memory setup failed");
         let setup_error = |error: crate::setup_socket::SetupError| match error {
             crate::setup_socket::SetupError::Timeout => {
@@ -556,6 +579,11 @@ impl Client {
             ));
         }
         Ok(client)
+    }
+
+    /// Whether the connection stands, as far as the client knows.
+    pub fn is_live(&self) -> bool {
+        !self.inner.closed.load(Ordering::Acquire) && !self.inner.retired.load(Ordering::Acquire)
     }
 
     /// Authentication verifies the daemon ID against secure discovery and the proof transcript.

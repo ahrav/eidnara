@@ -1,0 +1,50 @@
+import { readTierFile } from "@eidnara/opencode/config/fold-authority";
+import { type ShownSettings, shownSettings } from "@eidnara/opencode/config/schema/shown-settings";
+import { parseConfigJsonc } from "@eidnara/opencode/shared/jsonc-parser";
+import { isRecord } from "@eidnara/opencode/shared/record-type-guard";
+
+/**
+ * Why the plugins take nothing from a configuration file of Eidnara: it cannot be opened or read, or it is larger than
+ * they read, or it holds no valid JSONC object.
+ */
+export type TierRefusal = "unreadable" | "syntax";
+
+export const NO_SETTINGS: ShownSettings = { settings: [], unknown: 0 };
+
+interface TierReading {
+    /** The object in the file, with each secret that it holds, so it is masked for whatever shows it. */
+    readonly written: Readonly<Record<string, unknown>>;
+    /** What a public report can tell of `written`. */
+    readonly shown: ShownSettings;
+    readonly refusal?: TierRefusal;
+    /** The reason of `refusal`, with the path. */
+    readonly parseError?: string;
+}
+
+const EMPTY: TierReading = { written: {}, shown: NO_SETTINGS };
+
+function refused(path: string, refusal: TierRefusal, error: unknown): TierReading {
+    const reason = error instanceof Error ? error.message : String(error);
+    return { ...EMPTY, refusal, parseError: `${path}: ${reason}` };
+}
+
+/**
+ * The configuration file of Eidnara at `path`, by the limits of the plugins' loaders, as it is written: ahead of what
+ * stands for a variable, of the defaults and of the other tier.
+ */
+export function readConfigurationTier(path: string, tier: "user" | "project"): TierReading {
+    let text: string;
+    try {
+        text = readTierFile(path, tier).rawText;
+    } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === "ENOENT") return EMPTY;
+        return refused(path, "unreadable", error);
+    }
+    try {
+        const written = parseConfigJsonc(text);
+        if (!isRecord(written)) throw new Error("the top level is no JSON object");
+        return { written, shown: shownSettings(written) };
+    } catch (error) {
+        return refused(path, "syntax", error);
+    }
+}

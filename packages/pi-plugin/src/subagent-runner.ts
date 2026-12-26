@@ -5,7 +5,7 @@ import { homedir, tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join, resolve as resolvePath } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
-import { clip, type Excerpt, getErrorMessage } from "@eidnara/opencode/shared/error-message";
+import { CLIP_READS, clip, getErrorMessage } from "@eidnara/opencode/shared/error-message";
 import {
     piModelRefToCanonical,
     resolveModelRefForPi,
@@ -193,12 +193,15 @@ const MODEL_RESOLUTION_ERROR_PATTERNS = [
     /model.+not configured/i,
 ] as const;
 
-/** Characters of a child's stderr that are collected, and shown redacted. */
+/** Characters of a child's stderr that its result shows, redacted, and that the choice of a retry reads. */
 const STDERR_KEPT = 16_000;
-/** What a child wrote, by the result that shows it redacted: its stderr, and the error that cites it. */
+/** So much of it is collected: `clip` reads no more, and by one character more it knows that there was more. */
+const STDERR_COLLECTED = CLIP_READS + 1;
+/**
+ * What a child wrote, by the result that shows it redacted: its stderr, and the error that cites its output or its
+ * model. Only the choice of a retry reads it.
+ */
 const RAW_OUTPUT = new WeakMap<SubagentRunResult, { stderr: string; error?: string | undefined }>();
-/** The excerpt for Pi's log, which its report redacts by rules of its own. */
-const asWritten: Excerpt = (text, max) => text.slice(0, max);
 
 /** Each canonical provider prefix maps to the Pi provider form that last succeeded. */
 const PI_PROVIDER_FORM_CACHE = new Map<string, string>();
@@ -285,7 +288,6 @@ export class PiSubagentRunner implements SubagentRunner {
         // provider-form, extension-isolation, and fallback spawn, not only the last one.
         const startTime = Date.now();
         const result = await this.runModelChain(options, startTime);
-        // The same object: `RAW_OUTPUT` knows the child's output by it.
         result.durationMs = Date.now() - startTime;
         return result;
     }
@@ -421,7 +423,7 @@ export class PiSubagentRunner implements SubagentRunner {
         if (remainingMs !== undefined && remainingMs <= 0) {
             return failBeforeSpawn(
                 "timeout",
-                `pi subagent timed out after ${options.timeoutMs}ms — no time remained for model "${options.model ?? "default"}" after earlier attempts`,
+                `pi subagent timed out after ${options.timeoutMs}ms — no time remained for model "${clip(options.model ?? "default", 200)}" after earlier attempts`,
             );
         }
 
@@ -466,7 +468,7 @@ export class PiSubagentRunner implements SubagentRunner {
                 cleanupSystemPromptFile();
                 return failBeforeSpawn(
                     "spawn_failed",
-                    `failed to prepare pi system prompt file: ${error instanceof Error ? error.message : String(error)}`,
+                    `failed to prepare pi system prompt file: ${clip(getErrorMessage(error), 500)}`,
                 );
             }
         }
@@ -483,7 +485,7 @@ export class PiSubagentRunner implements SubagentRunner {
         return new Promise<SubagentRunResult>((resolve) => {
             // The `settled` guard lets timeout, abort, and exit handlers determine whether a timeout won a completion race.
             let settled = false;
-            /** `rawError` is `result.error` with the child's output in it as the child wrote it. */
+            /** `rawError` is `result.error` ahead of its redaction, where the raw stderr does not hold what it cites. */
             const settle = (result: SubagentRunResult, rawError?: string) => {
                 if (settled) return;
                 settled = true;
@@ -522,7 +524,7 @@ export class PiSubagentRunner implements SubagentRunner {
                 settle({
                     ok: false,
                     reason: "spawn_failed",
-                    error: error instanceof Error ? error.message : String(error),
+                    error: clip(getErrorMessage(error), 500),
                     durationMs: Date.now() - startTime,
                 });
                 return;
@@ -567,11 +569,8 @@ export class PiSubagentRunner implements SubagentRunner {
             child.stderr?.on("data", (text: string) => {
                 // The pipe is drained to its end, and nobody reads the rest.
                 if (settled) return;
-                stderr += text;
                 // The cap bounds memory on chatty failures.
-                if (stderr.length > STDERR_KEPT) {
-                    stderr = `${stderr.slice(0, STDERR_KEPT)}…[truncated]`;
-                }
+                stderr = (stderr + text).slice(0, STDERR_COLLECTED);
                 emitProgress({ type: "stderr", chunk: text });
             });
             // Child stderr pipe failures emit `error` events on the stream.
@@ -762,27 +761,23 @@ export class PiSubagentRunner implements SubagentRunner {
                     // Malformed and non-object JSON leave the timeout classified as silent.
                     const sinceLastEvent =
                         lastEventTimestamp > 0 ? Date.now() - lastEventTimestamp : -1;
+                    const lastEvent = lastEventType === null ? undefined : clip(lastEventType, 200);
                     const progressSuffix =
                         eventCount === 0
                             ? " — no events received from child (silent hang: spawn/auth/network or model never started streaming)"
-                            : ` — saw ${eventCount} events; last event type=${lastEventType ?? "?"} ${sinceLastEvent}ms before timeout (model was emitting events but no terminal stopReason reached)`;
-                    const error = (excerpt: Excerpt) =>
-                        `pi subagent timed out after ${options.timeoutMs}ms${progressSuffix}${stderr.length > 0 ? ` | stderr: ${excerpt(stderr, 500)}` : ""}`;
-                    settle(
-                        {
-                            ok: false,
-                            reason: "timeout",
-                            error: error(clip),
-                            durationMs: Date.now() - startTime,
-                            meta: {
-                                stderr: stderr.length > 0 ? stderr : undefined,
-                                eventCount,
-                                lastEventType: lastEventType ?? undefined,
-                                msSinceLastEvent: sinceLastEvent,
-                            },
+                            : ` — saw ${eventCount} events; last event type=${lastEvent ?? "?"} ${sinceLastEvent}ms before timeout (model was emitting events but no terminal stopReason reached)`;
+                    settle({
+                        ok: false,
+                        reason: "timeout",
+                        error: `pi subagent timed out after ${options.timeoutMs}ms${progressSuffix}${stderr.length > 0 ? ` | stderr: ${clip(stderr, 500)}` : ""}`,
+                        durationMs: Date.now() - startTime,
+                        meta: {
+                            stderr: stderr.length > 0 ? stderr : undefined,
+                            eventCount,
+                            lastEventType: lastEvent,
+                            msSinceLastEvent: sinceLastEvent,
                         },
-                        error(asWritten),
-                    );
+                    });
                 }, remainingMs);
             }
 
@@ -793,7 +788,7 @@ export class PiSubagentRunner implements SubagentRunner {
                 settle({
                     ok: false,
                     reason: "spawn_failed",
-                    error: error instanceof Error ? error.message : String(error),
+                    error: clip(getErrorMessage(error), 500),
                     durationMs: Date.now() - startTime,
                 });
             });
@@ -820,15 +815,19 @@ export class PiSubagentRunner implements SubagentRunner {
                         finalStopReason === "aborted" ||
                         finalStopReason === "length"
                     ) {
-                        settle({
-                            ok: false,
-                            reason: finalStopReason === "length" ? "truncated" : "model_failed",
-                            error:
-                                finalErrorMessage ??
-                                `pi assistant stopped with reason "${finalStopReason}"`,
-                            durationMs: Date.now() - startTime,
-                            meta: { stderr: stderr.length > 0 ? stderr : undefined },
-                        });
+                        const said =
+                            finalErrorMessage ??
+                            `pi assistant stopped with reason "${finalStopReason}"`;
+                        settle(
+                            {
+                                ok: false,
+                                reason: finalStopReason === "length" ? "truncated" : "model_failed",
+                                error: clip(said, 2_000),
+                                durationMs: Date.now() - startTime,
+                                meta: { stderr: stderr.length > 0 ? stderr : undefined },
+                            },
+                            said,
+                        );
                         return;
                     }
                     const trimmedAssistantText = finalAssistantText?.trim() ?? null;
@@ -881,44 +880,34 @@ export class PiSubagentRunner implements SubagentRunner {
                 }
 
                 if (code !== 0 || signal !== null) {
-                    const error = (excerpt: Excerpt) =>
-                        `pi exited (code=${code}, signal=${signal}) without emitting agent_end. stderr: ${excerpt(stderr, 500) || "(empty)"}`;
-                    settle(
-                        {
-                            ok: false,
-                            reason: "non_zero_exit",
-                            error: error(clip),
-                            durationMs: Date.now() - startTime,
-                            meta: {
-                                stderr: stderr.length > 0 ? stderr : undefined,
-                                exitCode: code,
-                                signal,
-                            },
-                        },
-                        error(asWritten),
-                    );
-                    return;
-                }
-
-                const error = (excerpt: Excerpt) =>
-                    `pi exited successfully without emitting agent_end. stderr: ${excerpt(stderr, 500) || "(empty)"}`;
-                settle(
-                    {
+                    settle({
                         ok: false,
-                        reason: "no_assistant",
-                        error: error(clip),
+                        reason: "non_zero_exit",
+                        error: `pi exited (code=${code}, signal=${signal}) without emitting agent_end. stderr: ${clip(stderr, 500) || "(empty)"}`,
                         durationMs: Date.now() - startTime,
                         meta: {
                             stderr: stderr.length > 0 ? stderr : undefined,
                             exitCode: code,
                             signal,
-                            // The runner retries only when `eventCount === 0` and no `agent_end` was observed.
-                            // The retry distinguishes no agent_end with zero parsed events from partial runs that did not complete a turn.
-                            sawProtocolOutput: eventCount > 0,
                         },
+                    });
+                    return;
+                }
+
+                settle({
+                    ok: false,
+                    reason: "no_assistant",
+                    error: `pi exited successfully without emitting agent_end. stderr: ${clip(stderr, 500) || "(empty)"}`,
+                    durationMs: Date.now() - startTime,
+                    meta: {
+                        stderr: stderr.length > 0 ? stderr : undefined,
+                        exitCode: code,
+                        signal,
+                        // The runner retries only when `eventCount === 0` and no `agent_end` was observed.
+                        // The retry distinguishes no agent_end with zero parsed events from partial runs that did not complete a turn.
+                        sawProtocolOutput: eventCount > 0,
                     },
-                    error(asWritten),
-                );
+                });
             });
         });
     }
@@ -926,25 +915,16 @@ export class PiSubagentRunner implements SubagentRunner {
 
 function withRedactedStderr(result: SubagentRunResult, rawError?: string): SubagentRunResult {
     const raw = result.meta?.stderr;
-    const shown =
-        typeof raw === "string"
-            ? { ...result, meta: { ...result.meta, stderr: clip(raw, STDERR_KEPT) } }
-            : result;
-    RAW_OUTPUT.set(shown, { stderr: typeof raw === "string" ? raw : "", error: rawError });
+    const stderr = typeof raw === "string" ? raw : "";
+    const shown = stderr
+        ? { ...result, meta: { ...result.meta, stderr: clip(stderr, STDERR_KEPT) } }
+        : result;
+    RAW_OUTPUT.set(shown, { stderr: stderr.slice(0, STDERR_KEPT), error: rawError });
     return shown;
 }
 
 function getResultStderr(result: FailedRunResult): string {
     return RAW_OUTPUT.get(result)?.stderr ?? "";
-}
-
-/**
- * The error of a run for Pi's log and for no other place. It holds the child's output as the child
- * wrote it: the issue report on Pi redacts the log by rules of its own, which read single
- * `key: value` pairs and find none where the shared rules took a key with the value before it.
- */
-export function errorForLog(result: FailedRunResult): string {
-    return RAW_OUTPUT.get(result)?.error ?? result.error;
 }
 
 function hasNoExtensionsArg(args: readonly string[]): boolean {
@@ -984,7 +964,8 @@ function isolatedRetryLogMessage(result: FailedRunResult): string {
 
 function isIsolatedRetryModelUnavailable(result: SubagentRunResult): result is FailedRunResult {
     if (result.ok) return false;
-    const diagnosticText = `${errorForLog(result)}\n${getResultStderr(result)}`;
+    const error = RAW_OUTPUT.get(result)?.error ?? result.error;
+    const diagnosticText = `${error}\n${getResultStderr(result)}`;
     return MODEL_RESOLUTION_ERROR_PATTERNS.some((pattern) => pattern.test(diagnosticText));
 }
 
@@ -992,14 +973,10 @@ function annotateIsolatedRetryModelUnavailable(result: FailedRunResult): FailedR
     if (result.error.startsWith(ISOLATED_RETRY_MODEL_UNAVAILABLE_MESSAGE)) {
         return result;
     }
-    const annotated = (error: string) =>
-        `${ISOLATED_RETRY_MODEL_UNAVAILABLE_MESSAGE}. Original failure: ${error}`;
-    const shown = { ...result, error: annotated(result.error) };
-    RAW_OUTPUT.set(shown, {
-        stderr: getResultStderr(result),
-        error: annotated(errorForLog(result)),
-    });
-    return shown;
+    return {
+        ...result,
+        error: `${ISOLATED_RETRY_MODEL_UNAVAILABLE_MESSAGE}. Original failure: ${result.error}`,
+    };
 }
 
 function isModelRef(model: unknown): model is string {
@@ -1275,8 +1252,9 @@ export function parsePiEventLine(
         const message = getErrorMessage(error);
         return {
             ok: false,
-            error: `failed to parse event: ${clip(message, 200)} | line=${clip(line, 200)}`,
-            rawError: `failed to parse event: ${message} | line=${asWritten(line, 200)}`,
+            // The parser names a word of the line without its key, so its own words are not shown.
+            error: `failed to parse event | line=${clip(line, 200)}`,
+            rawError: `failed to parse event: ${message} | line=${line.slice(0, 200)}`,
         };
     }
 }

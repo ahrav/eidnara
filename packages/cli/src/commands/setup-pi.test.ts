@@ -15,14 +15,16 @@ import {
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 
+import { MAX_CONFIG_TIER_BYTES } from "@eidnara/opencode/config/config-paths";
 import { parseConfigJsonc } from "@eidnara/opencode/shared/jsonc-parser";
+import { piMemoryCaptureExecutor } from "@eidnara/pi/memory-capture-native";
 import { parse as parseJsonc } from "comment-json";
 import { MissingPackageError } from "../lib/installed-package";
 import { getSharedUserConfigPath } from "../lib/paths";
 import * as piHelpers from "../lib/pi-helpers";
 import { installedPiPackage, PI_MINIMUM_VERSION } from "../lib/pi-helpers";
 import type { PromptIO, PromptSpinner, SelectOption } from "../lib/prompts";
-import { runSetup, type SetupEnvironment, writeEidnaraConfig } from "./setup-pi";
+import { proposeEidnaraConfig, runSetup, type SetupEnvironment } from "./setup-pi";
 
 const COPILOT = "github-copilot/gpt-5.4";
 const NO_ANTIGRAVITY = "OpenCode has no google-antigravity provider";
@@ -68,6 +70,7 @@ class MockPrompts implements PromptIO {
     choosesModel = false;
     beforeConfirm?: (message: string) => void;
     readonly asked: string[] = [];
+    readonly summarizerNotesAtQuestion: string[][] = [];
     private readonly confirms: boolean[];
     private readonly texts: string[];
 
@@ -115,17 +118,27 @@ class MockPrompts implements PromptIO {
         return next;
     }
 
-    async text(_message: string, options = {}): Promise<string> {
+    protected recordSummarizerQuestion(message: string): void {
+        if (message === "History summarizer" || message.includes("history_summarizer.model"))
+            this.summarizerNotesAtQuestion.push(
+                this.messages.filter((line) => line.startsWith("note:HistorySummarizer:")),
+            );
+    }
+
+    async text(message: string, options = {}): Promise<string> {
+        this.recordSummarizerQuestion(message);
         return this.texts.shift() ?? options.initialValue ?? "";
     }
 
     async selectOne(message: string, options: SelectOption[]): Promise<string> {
+        this.recordSummarizerQuestion(message);
         if (this.choosesModel && message === "History summarizer") return "model";
         const recommended = options.find((option) => option.recommended);
         return (recommended ?? options[0]).value;
     }
 
-    async selectAutocomplete(_message: string, options: SelectOption[]): Promise<string> {
+    async selectAutocomplete(message: string, options: SelectOption[]): Promise<string> {
+        this.recordSummarizerQuestion(message);
         const recommended = options.find((option) => option.recommended);
         return (recommended ?? options[0]).value;
     }
@@ -140,7 +153,8 @@ class EnterPrompts extends MockPrompts {
         this.asked.push(message);
         return initialValue ?? true;
     }
-    override async selectOne(_message: string, options: SelectOption[]): Promise<string> {
+    override async selectOne(message: string, options: SelectOption[]): Promise<string> {
+        this.recordSummarizerQuestion(message);
         return options[0].value;
     }
     override async selectAutocomplete(
@@ -405,7 +419,7 @@ describe("the Pi package that setup registers", () => {
     });
 });
 
-describe("writeEidnaraConfig", () => {
+describe("proposeEidnaraConfig", () => {
     it("makes the picked summarizer supersede the previous module chain", () => {
         const path = join(makeTempRoot(), "eidnara.jsonc");
         writeFileSync(
@@ -420,12 +434,12 @@ describe("writeEidnaraConfig", () => {
             }),
         );
 
-        writeEidnaraConfig(path, {
+        const proposal = proposeEidnaraConfig(path, {
             history_summarizerModel: "anthropic/claude-haiku-4-5",
             context_researcherEnabled: false,
         });
 
-        expect(parseJsonc(readFileSync(path, "utf-8"))).toHaveProperty("history_summarizer", {
+        expect(parseJsonc(proposal)).toHaveProperty("history_summarizer", {
             model: "anthropic/claude-haiku-4-5",
             fallback_models: ["anthropic/claude-sonnet-4-6"],
         });
@@ -440,12 +454,12 @@ describe("writeEidnaraConfig", () => {
         };
         writeFileSync(path, JSON.stringify({ context_researcher: { ...saved, enabled: true } }));
 
-        writeEidnaraConfig(path, {
+        const proposal = proposeEidnaraConfig(path, {
             history_summarizerModel: "anthropic/claude-haiku-4-5",
             context_researcherEnabled: false,
         });
 
-        expect(parseJsonc(readFileSync(path, "utf-8"))).toHaveProperty("context_researcher", {
+        expect(parseJsonc(proposal)).toHaveProperty("context_researcher", {
             ...saved,
             disable: true,
         });
@@ -736,6 +750,59 @@ describe("runSetup", () => {
         }
     });
 
+    it("stops ahead of any write where the answer puts the file above what is read, and not at that size", async () => {
+        const root = makeTempRoot();
+        const agentDir = join(root, ".pi", "agent");
+        setConfigEnv(root, agentDir);
+        mkdirSync(agentDir, { recursive: true });
+        const configPath = join(root, ".config", "eidnara", "eidnara.jsonc");
+        const settingsPath = join(agentDir, "settings.json");
+        mkdirSync(join(root, ".config", "eidnara"), { recursive: true });
+        const env: SetupEnvironment = {
+            detectPiBinary: () => ({ path: join(root, "bin", "pi") }),
+            getPiVersion: () => "1.10.0",
+            getAvailableModels: () => ["anthropic/claude-haiku-4-5"],
+            paths: {
+                getPiAgentConfigDir: () => agentDir,
+                getPiUserConfigPath: getSharedUserConfigPath,
+                getPiUserExtensionsPath: () => settingsPath,
+            },
+        };
+        const chain = { history_summarizer: { model: "anthropic/claude-haiku-4-5" } };
+        const save = (padding: number): string => {
+            const text = `// ${"x".repeat(padding)}\n${JSON.stringify(chain, null, 2)}\n`;
+            writeFileSync(configPath, text);
+            rmSync(settingsPath, { force: true });
+            return text;
+        };
+        const run = async (dryRun: boolean) => {
+            const prompts = new MockPrompts({ confirms: [true, false] });
+            prompts.keepPasted = true;
+            const code = await runSetup({ prompts, env, dryRun });
+            expect(prompts.asked).toContain("Keep pasted blocks for later search?");
+            return { code, said: prompts.messages.join("\n") };
+        };
+
+        save(0);
+        expect((await run(false)).code).toBe(0);
+        const fits = MAX_CONFIG_TIER_BYTES - statSync(configPath).size;
+        save(fits);
+        expect((await run(true)).code).toBe(0);
+        expect((await run(false)).code).toBe(0);
+        expect(statSync(configPath).size).toBe(MAX_CONFIG_TIER_BYTES);
+        expect(existsSync(settingsPath)).toBe(true);
+
+        const text = save(fits + 1);
+        for (const dryRun of [true, false]) {
+            const { code, said } = await run(dryRun);
+            expect(code).toBe(1);
+            expect(said).toContain(`${configPath} would hold ${MAX_CONFIG_TIER_BYTES + 1} bytes`);
+            expect(said).toContain("Setup stopped: nothing was changed.");
+            expect(readFileSync(configPath, "utf-8") === text).toBe(true);
+            expect(existsSync(settingsPath)).toBe(false);
+        }
+    });
+
     it("reports a project memory opt-out and not a project-level disable", async () => {
         const root = makeTempRoot();
         const agentDir = join(root, ".pi", "agent");
@@ -910,6 +977,111 @@ describe("runSetup", () => {
     });
 
     it.each([
+        "openai/gpt-5.4",
+        "google-antigravity/gemini-3-flash",
+    ])("explains Pi's account choice before a fresh pick and tests the saved lease: %s", async (picked) => {
+        const root = makeTempRoot();
+        const agentDir = join(root, ".pi", "agent");
+        setConfigEnv(root, agentDir);
+        mkdirSync(agentDir, { recursive: true });
+        const configPath = join(root, "eidnara.jsonc");
+        const direct = picked.startsWith("openai/");
+        const [, id] = picked.split("/");
+        const providers = direct ? ["openai", "openai-codex"] : ["google-antigravity"];
+        const env: SetupEnvironment = {
+            detectPiBinary: () => ({ path: join(root, "bin", "pi") }),
+            getPiVersion: () => "1.10.0",
+            // Also exercise free-text entry where Antigravity was not in a returned catalog.
+            getAvailableModels: () =>
+                direct ? providers.map((provider) => `${provider}/${id}`) : [],
+            paths: {
+                getPiAgentConfigDir: () => agentDir,
+                getPiUserConfigPath: () => configPath,
+                getPiUserExtensionsPath: () => join(agentDir, "settings.json"),
+            },
+        };
+        const prompts = new MockPrompts({ confirms: [true, false], texts: [picked] });
+        const choose = prompts.selectAutocomplete.bind(prompts);
+        spyOn(prompts, "selectAutocomplete").mockImplementation(async (question, options) => {
+            const normal = await choose(question, options);
+            return question.includes("history_summarizer.model") ? picked : normal;
+        });
+        expect(await runSetup({ prompts, env })).toBe(0);
+        expect(prompts.summarizerNotesAtQuestion).toEqual([
+            [expect.stringContaining(direct ? "ChatGPT login" : "not an Antigravity login")],
+        ]);
+        expect(prompts.summarizerNotesAtQuestion[0]?.[0]).toContain("already queued and due");
+        const config = parseJsonc(readFileSync(configPath, "utf-8")) as {
+            history_summarizer: { model: string };
+        };
+        const saved = config.history_summarizer.model;
+        expect(saved).toBe(`${direct ? "openai" : "google"}/${id}`);
+
+        const models = new Map(
+            providers.map((provider) => [
+                provider,
+                {
+                    provider,
+                    id,
+                    api: "fixture",
+                    maxTokens: 100,
+                    contextWindow: 1000,
+                },
+            ]),
+        );
+        const credentials = new Map(
+            providers.map((provider) => [provider, `fixture for ${provider}`]),
+        );
+        const authorized: (string | undefined)[] = [];
+        const streamed: unknown[][] = [];
+        const capture = piMemoryCaptureExecutor({
+            model: models.get(providers[0]),
+            modelRegistry: {
+                find: (provider: string, named: string) =>
+                    named === id ? models.get(provider) : undefined,
+                getProviderAuth: async (provider: string) => credentials.get(provider),
+                getApiKeyAndHeaders: async ({ provider }: { provider: string }) => {
+                    const apiKey = credentials.get(provider);
+                    authorized.push(apiKey);
+                    return { ok: true, apiKey };
+                },
+                streamSimple: (
+                    { provider }: { provider: string },
+                    { messages }: { messages: { content: string }[] },
+                ) => {
+                    streamed.push([provider, messages[0]?.content]);
+                    return {
+                        async *[Symbol.asyncIterator]() {
+                            yield { type: "text_delta", delta: "read" };
+                        },
+                        result: async () => ({ provider, model: id, stopReason: "stop" }),
+                    };
+                },
+            },
+        } as never);
+        const outcome = capture(
+            {
+                model: saved,
+                system: "Read captured text",
+                prompt: "One queued turn",
+                maxOutputTokens: 20,
+                maxOutputBytes: 100,
+                maxDurationMs: 1_000,
+            },
+            new AbortController().signal,
+        );
+        if (direct) {
+            expect(await outcome).toEqual({ model: saved, text: "read" });
+            expect(authorized).toEqual([credentials.get("openai-codex")]);
+            expect(streamed).toEqual([["openai-codex", "One queued turn"]]);
+        } else {
+            await expect(outcome).rejects.toMatchObject({ code: "provider_unavailable" });
+            expect(authorized).toEqual([]);
+            expect(streamed).toEqual([]);
+        }
+    });
+
+    it.each([
         false,
         true,
     ])("refuses a typed unsupported summarizer before changing either file (dry run: %p)", async (dryRun) => {
@@ -1006,6 +1178,10 @@ describe("runSetup", () => {
         const picks = spyOn(prompts, "selectAutocomplete");
 
         expect(await runSetup({ prompts, env })).toBe(0);
+        expect(prompts.summarizerNotesAtQuestion).toEqual([
+            [expect.stringContaining("already queued and due")],
+        ]);
+        expect(prompts.summarizerNotesAtQuestion[0]?.[0]).toContain("ChatGPT login");
 
         // The list has no model of that provider, so the one of the file alone brings the clause.
         const standing = String(saved.context_researcher.model);

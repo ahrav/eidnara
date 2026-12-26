@@ -25,6 +25,9 @@ pub(crate) struct NativeCaptureState {
     readings: super::reading::Readings,
     #[cfg(test)]
     pub(crate) compact_for_test: Option<bool>,
+    /// Runs in each claim before it looks for work.
+    #[cfg(test)]
+    pub(crate) preparing_for_test: Option<Arc<dyn Fn() + Send + Sync>>,
 }
 
 /// How long capture publication waits: one call's shared allowance for
@@ -54,6 +57,16 @@ impl NativeCaptureState {
     /// Releases the readings held for the sources of a deleted session.
     pub(crate) fn forget_session_readings(&mut self, session_id: &str) {
         self.readings.forget_session(session_id);
+    }
+
+    /// Leaves the leases that `route` claimed to the next claim of their queue. A harness can lose
+    /// or close a route and go on, so its answer is taken until such a claim gets work.
+    pub(crate) fn route_gone(&mut self, route: RouteHandle) {
+        for lease in self.leases.values_mut() {
+            if lease.route == Some(route) {
+                lease.route = None;
+            }
+        }
     }
 }
 
@@ -99,8 +112,25 @@ impl NativeCaptureState {
 struct NativeLease {
     token: String,
     session: String,
+    /// The route that claimed the lease, until it is gone.
+    route: Option<RouteHandle>,
     expires: Instant,
     plan: Option<NativePlan>,
+    /// The lease of this queue whose route was gone, while the claim that made this one looks for work. With work it is
+    /// over; without, it stands again.
+    displaced: Option<Displaced>,
+}
+
+impl NativeLease {
+    fn is_held_by(&self, token: &str, session: &str) -> bool {
+        self.token == token && self.session == session && self.expires > Instant::now()
+    }
+}
+
+struct Displaced {
+    lease: Box<NativeLease>,
+    /// Cancelled once the claim has ended, whatever it got.
+    decided: CancellationToken,
 }
 
 struct NativePlan {
@@ -109,9 +139,9 @@ struct NativePlan {
     messages: Vec<CaptureMessage>,
     existing: Vec<ExistingCaptureMemory>,
     /// The stored rows a source's request left out of its prompt after two
-    /// recorded failures. Acceptance reads them as the candidates of the
-    /// word-for-word duplicate link a frozen memory names, which
-    /// publication judges like a link the extractor named.
+    /// recorded failures since its pause. Acceptance reads them as the
+    /// candidates of the word-for-word duplicate link a frozen memory names,
+    /// which publication judges like a link the extractor named.
     withheld: Vec<ExistingCaptureMemory>,
     model: String,
     /// What the plan's request asks. A reading and a change reading hold
@@ -119,9 +149,8 @@ struct NativePlan {
     /// extraction and write nothing.
     kind: PlanKind,
     /// For each job, whether this dispatch is its last attempt
-    /// ([`is_last_attempt`]): a failure of it pauses the source, or the
-    /// dispatch is the ninth or a later one, at which a model or output
-    /// failure abandons the source.
+    /// ([`is_last_attempt`]): a model or output failure of it pauses the
+    /// source or abandons it.
     last_attempt: Vec<bool>,
     /// For an extraction plan, the statements read for each job: none for
     /// a job with no reading and while the statement reading is off.
@@ -144,6 +173,8 @@ struct LeaseGuard {
     key: LeaseKey,
     token: String,
     retained: bool,
+    /// For a claim, what an answer to the lease that it displaced waits for.
+    decided: Option<CancellationToken>,
 }
 
 impl Drop for LeaseGuard {
@@ -159,8 +190,17 @@ impl Drop for LeaseGuard {
                 .get(&self.key)
                 .is_some_and(|lease| lease.token == self.token)
             {
-                state.leases.remove(&self.key);
+                let ended = state.leases.remove(&self.key);
+                let displaced = ended.and_then(|lease| lease.displaced);
+                if let Some(Displaced { lease, .. }) = displaced
+                    && lease.expires > Instant::now()
+                {
+                    state.leases.insert(self.key.clone(), *lease);
+                }
             }
+        }
+        if let Some(decided) = &self.decided {
+            decided.cancel();
         }
     }
 }
@@ -301,6 +341,7 @@ impl HandlerCore {
             return respond(json!({"state":"unavailable"}));
         }
         let token: String = nonce.iter().map(|byte| format!("{byte:02x}")).collect();
+        let decided = CancellationToken::new();
         let compact_references = {
             let mut state = self
                 .native_capture
@@ -309,6 +350,20 @@ impl HandlerCore {
             state
                 .leases
                 .retain(|_, lease| lease.plan.is_none() || lease.expires > Instant::now());
+            // The harness of a route that is gone may be gone too, so its queue does not wait for
+            // the lease to expire. It may be there still, so its lease is over only once this claim
+            // gets work.
+            let is_left_behind = state
+                .leases
+                .get(&key)
+                .is_some_and(|lease| lease.plan.is_some() && lease.route.is_none());
+            let displaced = is_left_behind
+                .then(|| state.leases.remove(&key))
+                .flatten()
+                .map(|lease| Displaced {
+                    lease: Box::new(lease),
+                    decided: decided.clone(),
+                });
             if state.leases.contains_key(&key) || state.leases.len() >= MAX_CAPTURE_WORKERS {
                 return respond(json!({"state":"pending"}));
             }
@@ -317,8 +372,10 @@ impl HandlerCore {
                 NativeLease {
                     token: token.clone(),
                     session,
+                    route: Some(channel),
                     expires: Instant::now() + LEASE_DURATION,
                     plan: None,
+                    displaced,
                 },
             );
             let compact = COMPACT_CAPTURE_REFERENCES;
@@ -331,6 +388,7 @@ impl HandlerCore {
             key,
             token: token.clone(),
             retained: false,
+            decided: Some(decided),
         };
         let work = self.native_capture_work(store, binding);
         let wanted = Arc::new(AtomicBool::new(true));
@@ -343,6 +401,17 @@ impl HandlerCore {
         // records its own dispatch during the claim and keeps it.
         kernel_routes::blocking(move || {
             let mut guard = guard;
+            #[cfg(test)]
+            {
+                let preparing = state
+                    .lock()
+                    .expect("native capture leases mutex")
+                    .preparing_for_test
+                    .clone();
+                if let Some(preparing) = preparing {
+                    preparing();
+                }
+            }
             let (plan, prompt) = match work.claim(compact_references) {
                 NextStep::Work(plan, prompt) => (plan, prompt),
                 NextStep::Done(outcome) => return outcome,
@@ -426,6 +495,7 @@ impl HandlerCore {
             // A reading counts as issued once its work is handed out.
             let (kind, read) = (plan.kind, plan.jobs.first().map(|job| job.rowid));
             lease.plan = Some(plan);
+            lease.displaced = None;
             match (kind, read) {
                 (PlanKind::Reading, Some(rowid)) => state.readings.issue(rowid),
                 (PlanKind::Changes, Some(rowid)) => state.readings.issue_changes(rowid),
@@ -490,33 +560,52 @@ impl HandlerCore {
             );
         }
         let key = (capture_project(&binding), binding.harness.clone());
-        let plan = {
-            let mut state = self
-                .native_capture
-                .lock()
-                .expect("native capture leases mutex");
-            let Some(lease) = state.leases.get_mut(&key).filter(|lease| {
-                lease.token == token && lease.session == session && lease.expires > Instant::now()
-            }) else {
-                return respond(json!({"state":"stale"}));
+        let plan = loop {
+            let decided = {
+                let mut state = self
+                    .native_capture
+                    .lock()
+                    .expect("native capture leases mutex");
+                let Some(lease) = state.leases.get_mut(&key) else {
+                    return respond(json!({"state":"stale"}));
+                };
+                if lease.is_held_by(token, &session) {
+                    if output.is_some()
+                        && lease.plan.as_ref().is_some_and(|plan| {
+                            request.get("model").and_then(Value::as_str)
+                                != Some(plan.model.as_str())
+                        })
+                    {
+                        return invalid_params_error(
+                            "native capture model does not match its lease",
+                        );
+                    }
+                    let Some(plan) = lease.plan.take() else {
+                        return respond(json!({"state":"pending"}));
+                    };
+                    break plan;
+                }
+                match &lease.displaced {
+                    Some(displaced) if displaced.lease.is_held_by(token, &session) => {
+                        displaced.decided.clone()
+                    }
+                    _ => return respond(json!({"state":"stale"})),
+                }
             };
-            if output.is_some()
-                && lease.plan.as_ref().is_some_and(|plan| {
-                    request.get("model").and_then(Value::as_str) != Some(plan.model.as_str())
-                })
-            {
-                return invalid_params_error("native capture model does not match its lease");
+            // Another claim looks for work in the place of this lease. The answer is stored once that
+            // claim got none, and is stale where it got some; the two never run beside each other.
+            tokio::select! {
+                biased;
+                () = self.cancel.cancelled() => return respond(json!({"state":"pending"})),
+                () = decided.cancelled() => {}
             }
-            let Some(plan) = lease.plan.take() else {
-                return respond(json!({"state":"pending"}));
-            };
-            plan
         };
         let guard = LeaseGuard {
             state: Arc::clone(&self.native_capture),
             key,
             token: token.into(),
             retained: false,
+            decided: None,
         };
         if !capture_enabled(&binding) {
             return respond(json!({"state":"disabled"}));
@@ -810,12 +899,10 @@ fn next_source(
 }
 
 /// Whether the dispatch about to be issued is the source's last attempt:
-/// a failure of it would be the source's third recorded failure, which
-/// pauses it, or the dispatch is the ninth or a later one, at which a
-/// model or output failure abandons the source.
+/// a model or output failure of it would be the source's third or sixth
+/// recorded one, which pauses it, or its ninth, which abandons it.
 pub(super) fn is_last_attempt(job: &CaptureJob) -> bool {
-    job.failures.saturating_add(1) >= memory_store::memory_capture::MAX_CAPTURE_FAILURES
-        || job.attempts.saturating_add(1) >= memory_store::memory_capture::MAX_CAPTURE_ATTEMPTS
+    job.failures_since_pause() + 1 == memory_store::memory_capture::MAX_CAPTURE_FAILURES
 }
 
 /// Widens each cut quotation of a user message to the whole sentence that
@@ -1044,7 +1131,13 @@ impl CaptureWork {
         let project = self.project();
         let jobs = self
             .store
-            .pending_memory_captures(&project, &self.binding.harness, now_ms())
+            .pending_memory_captures_for(
+                &project,
+                &self.binding.harness,
+                now_ms(),
+                (self.binding.config.capture_keeps_to_session)
+                    .then_some(self.binding.session.as_str()),
+            )
             .map_err(|_| "store_failed")?;
         // Once the held readings are at a bound, the slots of this queue's
         // sources that left the queue with no completion are released.
@@ -1096,25 +1189,39 @@ impl CaptureWork {
         if models.is_empty() {
             return Ok(None);
         }
-        // The model and the request shape follow the head's failures; a
-        // batch shares both, so it holds only sources at the head's stage.
-        // The rest wait for the next drain call rather than skipping their
-        // own primary attempt.
-        let failures = unprepared[0].failures;
-        unprepared.retain(|job| job.failures == failures);
+        // The model and the request shape follow the head's failures since its
+        // last pause; a batch shares both, so it holds only sources at the
+        // head's stage. The rest wait for the next drain call rather than
+        // skipping their own primary attempt.
+        let stage = unprepared[0].failures_since_pause();
+        unprepared.retain(|job| job.failures_since_pause() == stage);
         // A provider that stops an answer judges the whole request, so each
         // recorded failure sends a smaller one. After one failure the head
         // source leaves its batch: the sources that failed beside it keep
         // their place in the queue and are each extracted alone by a later
         // call. After two, the stored rows leave its prompt as well. The
-        // third failure pauses the source, and the pause ends at a batch.
-        if failures >= 1 {
+        // third failure pauses the source, and the pause ends at a batch
+        // unless the source failed again meanwhile, while the clock stood
+        // further behind the pause's end than a pause lasts; the ninth of all
+        // abandons it.
+        if stage >= 1 {
             unprepared.truncate(1);
         }
-        let model = models[failures as usize % models.len()].clone();
-        if !valid_capture_model(&model) {
-            return Err("invalid_model_configuration");
+        // A member of the chain that no request can name gives way to the
+        // first, with a report, since it is never asked.
+        let next = stage as usize % models.len();
+        let mut model = &models[next];
+        if !valid_capture_model(model) {
+            model = &models[0];
+            if !valid_capture_model(model) {
+                return Err("invalid_model_configuration");
+            }
+            reportln!(
+                "daemon: native memory capture: model {} of the chain is no provider/model, so no request names it",
+                next + 1
+            );
         }
+        let model = model.clone();
         // Each user message held whole is read for its standing statements
         // before it is extracted, one message per request.
         if self.reading.enabled {
@@ -1205,7 +1312,7 @@ impl CaptureWork {
         }
         let mut messages = messages_for(&unprepared);
         let mut existing = self.existing_memories(&messages, &unprepared)?;
-        let withheld = if failures >= 2 {
+        let withheld = if stage >= 2 {
             std::mem::take(&mut existing)
         } else {
             Vec::new()

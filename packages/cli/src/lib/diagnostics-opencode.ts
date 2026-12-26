@@ -1,7 +1,7 @@
 // A static `import { Database } from "bun:sqlite"` crashes the Node CLI before `try/catch` can run.
 // Node's ESM loader rejects `bun:` specifiers during resolution.
 // If the DB cannot be read, the report still includes all other diagnostics.
-import { existsSync, statSync } from "node:fs";
+import { existsSync, lstatSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { loadPluginConfigDetailed } from "@eidnara/opencode/config";
@@ -14,6 +14,7 @@ import {
     type FoldAuthority,
     foldAuthorityOf,
 } from "@eidnara/opencode/config/fold-authority";
+import type { ShownSettings } from "@eidnara/opencode/config/schema/shown-settings";
 import {
     type ConflictDisposition,
     type ConflictResult,
@@ -38,6 +39,7 @@ import {
 import { readRegularFileSync } from "@eidnara/opencode/shared/regular-file";
 import { parse as parseJsonc } from "comment-json";
 import { devPathPluginRoot, isDevPathPluginEntry } from "../adapters/opencode";
+import { NO_SETTINGS, readConfigurationTier, type TierRefusal } from "./configuration-tier";
 import { type HistorySummarizerDumpSummary, listDumpsInDir } from "./history_summarizer-dumps";
 import { codeFenceFor } from "./issue-body";
 import { detectOpenCodeInstallations } from "./opencode-detect";
@@ -62,6 +64,10 @@ export interface EidnaraConfigTier {
     path: string;
     exists: boolean;
     parseError?: string;
+    refusal?: TierRefusal;
+    /** What the file sets, by the keys of the schema: what a public report can tell. */
+    shown: ShownSettings;
+    /** What the file holds, masked. */
     flags: Record<string, unknown>;
 }
 
@@ -72,6 +78,8 @@ export interface ProjectOpenCodeConfigReport {
     hasPlugin: boolean;
     parseErrors: string[];
 }
+
+export type ConflictName = keyof ConflictResult["conflicts"];
 
 export interface DiagnosticReport {
     timestamp: string;
@@ -108,8 +116,13 @@ export interface DiagnosticReport {
     conflicts: {
         disposition: ConflictDisposition;
         reasons: string[];
-        /** With `enabled: false` the plugin leaves context and memory management to the host and its integrations. */
-        eidnaraEnabled: boolean;
+        /** The conflicts that `reasons` describes, by their names in our source. */
+        found: ConflictName[];
+        /**
+         * With `enabled: false` the plugin leaves context and memory management to the host and its integrations. `null`
+         * where the configuration does not load, so that nobody knows.
+         */
+        eidnaraEnabled: boolean | null;
         /** `compactionEnabled` stores the resolved Eidnara compaction mode used by the writer and fixer. */
         compactionEnabled: boolean;
         foldAuthority: FoldAuthority;
@@ -275,30 +288,35 @@ function readUserOpenCodeConfigs(configDir: string): {
 }
 
 /** A FIFO or directory at a config path is a parse error rather than a blocking read. */
-function readConfig(path: string): { value: Record<string, unknown> | null; error?: string } {
+function readConfig(path: string): {
+    value: Record<string, unknown> | null;
+    error?: string;
+} {
     let raw: string;
     try {
         raw = readRegularFileSync(path);
     } catch (error) {
         if ((error as NodeJS.ErrnoException).code === "ENOENT") return { value: null };
-        return { value: null, error: error instanceof Error ? error.message : String(error) };
+        const reason = error instanceof Error ? error.message : String(error);
+        return { value: null, error: reason };
     }
     try {
         const value = parseJsonc(raw) as Record<string, unknown>;
         return { value };
     } catch (error) {
-        return { value: null, error: error instanceof Error ? error.message : String(error) };
+        const reason = error instanceof Error ? error.message : String(error);
+        return { value: null, error: reason };
     }
 }
 
-function readEidnaraConfigTier(basePath: string): EidnaraConfigTier {
+function readEidnaraConfigTier(basePath: string, tier: "user" | "project"): EidnaraConfigTier {
     const detected = detectConfigFile(basePath);
-    const parsed = readConfig(detected.path);
+    const { written, ...told } = readConfigurationTier(detected.path, tier);
     return {
         path: detected.path,
         exists: detected.format !== "none",
-        ...(parsed.error ? { parseError: parsed.error } : {}),
-        flags: (sanitizeValue(parsed.value ?? {}) as Record<string, unknown>) ?? {},
+        ...told,
+        flags: (sanitizeValue(written) as Record<string, unknown>) ?? {},
     };
 }
 
@@ -481,14 +499,26 @@ export function resolveUserLevelPaths(): { configPaths: ConfigPaths; error?: str
 }
 
 function readUserEidnaraConfigTier(): EidnaraConfigTier {
+    const none = { path: "", exists: false, shown: NO_SETTINGS, flags: {} };
     try {
         const basePath = eidnaraUserConfigBasePath();
-        if (basePath === undefined) return { path: "", exists: false, flags: {} };
-        return readEidnaraConfigTier(basePath);
+        return basePath === undefined ? none : readEidnaraConfigTier(basePath, "user");
     } catch {
-        return { path: "", exists: false, flags: {} };
+        return none;
     }
 }
+
+const CONFLICTS: Readonly<Record<ConflictName, true>> = {
+    compactionAuto: true,
+    compactionPrune: true,
+    noFoldAuthority: true,
+    dcpPlugin: true,
+    omoPreemptiveCompaction: true,
+    omoContextWindowMonitor: true,
+    omoAnthropicRecovery: true,
+};
+/** Every name of a conflict that `detectConflicts` can find. */
+export const CONFLICT_NAMES = Object.keys(CONFLICTS) as readonly ConflictName[];
 
 export async function collectDiagnostics(cwd = process.cwd()): Promise<DiagnosticReport> {
     const pluginVersion = getSelfVersion();
@@ -499,21 +529,23 @@ export async function collectDiagnostics(cwd = process.cwd()): Promise<Diagnosti
     const opencodeConfig = readUserOpenCodeConfigs(configPaths.configDir);
     const tuiConfig = configPaths.tuiConfig ? readConfig(configPaths.tuiConfig) : { value: null };
     const eidnaraConfig = readUserEidnaraConfigTier();
-    const projectConfig = readEidnaraConfigTier(eidnaraProjectConfigBasePath(cwd));
+    const projectConfig = readEidnaraConfigTier(eidnaraProjectConfigBasePath(cwd), "project");
 
     const logPath = getEidnaraLogPath("opencode");
-    // The log can be rotated or removed between the existence check and the stat; a vanished log is reported as absent.
+    // A link is measured as itself: nothing reads the log through one, and what it points to is no log of ours.
     let logFileSize: number | null = null;
     try {
-        logFileSize = statSync(logPath).size;
+        logFileSize = lstatSync(logPath).size;
     } catch {
         logFileSize = null;
     }
 
     let foldAuthority: FoldAuthority;
     let eidnaraEnabled = true;
+    let configurationLoads = false;
     try {
         const { config, admission } = loadPluginConfigDetailed(cwd);
+        configurationLoads = true;
         eidnaraEnabled = config.enabled !== false;
         foldAuthority = foldAuthorityOf({ config, admission });
     } catch (error) {
@@ -528,7 +560,7 @@ export async function collectDiagnostics(cwd = process.cwd()): Promise<Diagnosti
     let conflictResult: Pick<
         ConflictResult,
         "disposition" | "reasons" | "unresolved" | "nativeCompaction"
-    >;
+    > & { conflicts: Partial<ConflictResult["conflicts"]> };
     let conflictsError: string | undefined;
     try {
         conflictResult = detectConflicts(cwd, { compactionEnabled });
@@ -538,6 +570,7 @@ export async function collectDiagnostics(cwd = process.cwd()): Promise<Diagnosti
             disposition: "none",
             reasons: [],
             unresolved: [],
+            conflicts: {},
             nativeCompaction: { auto: false, prune: false },
         };
     }
@@ -549,6 +582,12 @@ export async function collectDiagnostics(cwd = process.cwd()): Promise<Diagnosti
         : authorityKnown
           ? [...conflictResult.reasons, ...conflictResult.unresolved]
           : conflictResult.reasons.filter((reason) => reason !== NO_FOLD_AUTHORITY_REASON);
+    const found = CONFLICT_NAMES.filter(
+        (name) =>
+            eidnaraEnabled &&
+            conflictResult.conflicts[name] === true &&
+            (authorityKnown || name !== "noFoldAuthority"),
+    );
     const disposition =
         !eidnaraEnabled || (!authorityKnown && conflictResult.disposition === "warn")
             ? "none"
@@ -589,7 +628,8 @@ export async function collectDiagnostics(cwd = process.cwd()): Promise<Diagnosti
         conflicts: {
             disposition,
             reasons,
-            eidnaraEnabled,
+            found,
+            eidnaraEnabled: configurationLoads ? eidnaraEnabled : null,
             compactionEnabled,
             foldAuthority,
             nativeCompaction: conflictResult.nativeCompaction,
@@ -723,7 +763,7 @@ export function renderDiagnosticsMarkdown(report: DiagnosticReport): string {
                 ? ` (detection failed: ${sanitizeDiagnosticText(report.conflicts.detectionError)})`
                 : ""
         }`,
-        `- Eidnara enabled: ${report.conflicts.eidnaraEnabled}`,
+        `- Eidnara enabled: ${report.conflicts.eidnaraEnabled ?? "unknown"}`,
         `- Eidnara compaction mode: ${report.conflicts.compactionEnabled ? "on" : "off"}`,
         `- Fold authority: ${markdownCodeSpan(sanitizeDiagnosticText(describeFoldAuthority(report.conflicts.foldAuthority)))}`,
         `- Native compaction: auto=${report.conflicts.nativeCompaction?.auto ?? "unknown"}, prune=${report.conflicts.nativeCompaction?.prune ?? "unknown"}`,

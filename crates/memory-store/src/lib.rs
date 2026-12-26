@@ -121,7 +121,7 @@ pub struct MessageOrigin {
 
 /// One conversation message in CK wire form. Serialization walks the typed fields, so
 /// unknown envelope fields are discarded on decode and every edit but one of
-/// [`WireBlock::not_typed`] reaches the wire.
+/// [`WireBlock::not_typed`] or [`WireBlock::typed_line_bytes`] reaches the wire.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WireMessage {
     pub role: String,
@@ -188,6 +188,9 @@ pub struct WireBlock {
     /// The adapter's native row carries a mark that keeps this block's text from being read as words the user typed. The codec that decodes the row sets it. It is never serialized and takes no part in equality, so a block built or decoded from JSON is unmarked, and its text can be read as the user's.
     #[serde(skip)]
     pub not_typed: bool,
+    /// The one part of a [`WireBlock::not_typed`] block's text that can be read as the user's: the length in bytes of the typed line its text begins with, zero where the native row names none. It holds for the text the codec decoded, so [`WireBlock::kind_mut`] sets it to zero. Like the mark, it is never serialized and takes no part in equality.
+    #[serde(skip)]
+    pub typed_line_bytes: usize,
 }
 
 impl PartialEq for WireBlock {
@@ -196,6 +199,7 @@ impl PartialEq for WireBlock {
             kind,
             provider_extras,
             not_typed: _,
+            typed_line_bytes: _,
         } = self;
         *kind == other.kind && *provider_extras == other.provider_extras
     }
@@ -204,11 +208,7 @@ impl PartialEq for WireBlock {
 impl WireBlock {
     /// Builds a typed block without provider extras.
     pub fn bare(kind: BlockKind) -> Self {
-        Self {
-            kind,
-            provider_extras: ProviderExtras::new(),
-            not_typed: false,
-        }
+        Self::with_provider_extras(kind, ProviderExtras::new())
     }
 
     /// Builds a typed block with provider extras.
@@ -217,6 +217,7 @@ impl WireBlock {
             kind,
             provider_extras,
             not_typed: false,
+            typed_line_bytes: 0,
         }
     }
 
@@ -225,7 +226,9 @@ impl WireBlock {
         &self.kind
     }
 
+    /// The payload to change. The block then names no typed line, whose length is of the decoded text.
     pub fn kind_mut(&mut self) -> &mut BlockKind {
+        self.typed_line_bytes = 0;
         &mut self.kind
     }
 }
@@ -7992,6 +7995,8 @@ pub struct MemoryStore {
     facade_mutation_lock: Mutex<()>,
     /// See [`RowMemo`].
     row_memo: Mutex<RowMemo>,
+    /// The highest rowid that the capture queue had when the store was opened: each source above it was queued since.
+    pub(crate) memory_capture_rowid_at_open: std::sync::atomic::AtomicI64,
     /// The caller's clock at the last capture prune; `None` until the first enqueue after open.
     pub(crate) memory_capture_last_prune_ms: Mutex<Option<i64>>,
     /// The highest rowid a capture job has had since the store opened. A deletion lowers the
@@ -8471,6 +8476,7 @@ impl MemoryStore {
             facade_authority_scope,
             facade_mutation_lock: Mutex::new(()),
             row_memo: Mutex::new(RowMemo::default()),
+            memory_capture_rowid_at_open: std::sync::atomic::AtomicI64::new(0),
             memory_capture_last_prune_ms: Mutex::new(None),
             memory_capture_highest_rowid: std::sync::atomic::AtomicI64::new(0),
             transform_root_prune: TransformRootPrune::Pruned(0),

@@ -2293,8 +2293,8 @@ async fn real_producer_capture_of_every_corpus_source() {
             .unwrap_or_else(|| panic!("{OBSERVATIONS_DIR} must name a private directory")),
     ));
     let factory = Arc::new(RealHistorySummarizerProducerFactory {
-        connection_file,
         cancellation: CancellationToken::new(),
+        own: crate::history_summarizer_producer::OwnConnection::new(connection_file),
     });
     let records = capture_sources(factory, &model, "real producer through the host", wait).await;
     for record in &records {

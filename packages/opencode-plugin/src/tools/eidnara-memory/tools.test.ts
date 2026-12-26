@@ -330,7 +330,9 @@ describe("eidnara_memory create and revise through the cached token", () => {
             { action: "revise", objectId: "mem_a", content: "A, revised differently." },
             "call-revise-differs",
         );
-        expect(text).toBe("Error: memory not found or not visible from this project: mem_a");
+        expect(text).toStartWith(
+            `Error: memory not found or not visible from this project: mem_a. A call with this tool-call id has already written ${first.objectId}.`,
+        );
         expect(kernel.liveRows()).toHaveLength(1);
         expect(kernel.liveRows()[0]?.decision?.payload.summary).toBe("A, revised.");
     });
@@ -365,7 +367,7 @@ describe("eidnara_memory create and revise through the cached token", () => {
                     { action: "create", category: "REJECTED_APPROACH", antiMemory },
                     "call-anti-explicit",
                 ),
-            ).toBe(digestError);
+            ).toStartWith(digestError);
             // A day-aligned explicit expiry beyond the retry's own generated horizon fails the substitution bound.
             const farFuture = harness();
             const second = parseJson<CommitJson>(
@@ -387,7 +389,7 @@ describe("eidnara_memory create and revise through the cached token", () => {
                     { action: "create", category: "REJECTED_APPROACH", antiMemory },
                     "call-anti-explicit-far",
                 ),
-            ).toBe(digestError);
+            ).toStartWith(digestError);
         } finally {
             setSystemTime();
         }
@@ -408,8 +410,10 @@ describe("eidnara_memory create and revise through the cached token", () => {
         );
         expect(first.outcome).toBe("applied");
         // The retry names a target that never existed: absence from the read cannot prove it was the committed predecessor, and the probe's digest names the new target, so the daemon rejects the reuse and the ordinary visibility error surfaces.
-        expect(await tool.execute({ ...args, objectId: "mem_gone" }, "call-revise-retarget")).toBe(
-            "Error: memory not found or not visible from this project: mem_gone",
+        expect(
+            await tool.execute({ ...args, objectId: "mem_gone" }, "call-revise-retarget"),
+        ).toStartWith(
+            `Error: memory not found or not visible from this project: mem_gone. A call with this tool-call id has already written ${first.objectId}.`,
         );
         expect(kernel.liveRows()).toHaveLength(1);
         expect(kernel.liveRows()[0]?.object_id).toBe(first.objectId as string);

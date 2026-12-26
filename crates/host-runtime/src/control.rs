@@ -5,7 +5,9 @@
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
-use crate::handler::{ManifestSnapshot, RouteClass, RouteIdentity, RouteTarget, TargetKind};
+use crate::handler::{
+    CredentialDifferences, ManifestSnapshot, RouteClass, RouteIdentity, RouteTarget, TargetKind,
+};
 use crate::model_execution::source_health;
 
 pub const CODE_INVALID_CONTROL_REQUEST: &str = "invalid_control_request";
@@ -494,13 +496,24 @@ enum ClientControlResponse {
     RouteOpen {
         route_channel: u16,
         route_epoch: u32,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        credential_differences: Option<CredentialDifferences>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        harness_unavailable: Option<&'static str>,
     },
 }
 
-pub fn route_open_response_json(channel: u16, epoch: u32) -> Vec<u8> {
+pub fn route_open_response_json(
+    channel: u16,
+    epoch: u32,
+    credential_differences: Option<CredentialDifferences>,
+    harness_unavailable: Option<&'static str>,
+) -> Vec<u8> {
     serde_json::to_vec(&ClientControlResponse::RouteOpen {
         route_channel: channel,
         route_epoch: epoch,
+        credential_differences,
+        harness_unavailable,
     })
     .expect("route response serialization cannot fail")
 }
@@ -1928,8 +1941,32 @@ mod tests {
 
     #[test]
     fn route_open_response_keeps_its_tag() {
+        // If the host compared no credentials and has a runner, the answer has the bytes that a host without the members sends.
+        assert_eq!(
+            route_open_response_json(7, 77, None, None),
+            br#"{"op":"route.open","route_channel":7,"route_epoch":77}"#
+        );
+        assert_eq!(
+            route_open_response_json(7, 77, None, Some("descriptor_absent")),
+            br#"{"op":"route.open","route_channel":7,"route_epoch":77,"harness_unavailable":"descriptor_absent"}"#
+        );
+        let differences = CredentialDifferences::from([
+            (
+                "anthropic",
+                crate::handler::CredentialDifference::AbsentOnHost,
+            ),
+            (
+                "openai",
+                crate::handler::CredentialDifference::AbsentOnRoute,
+            ),
+        ]);
         let decoded: serde_json::Value =
-            serde_json::from_slice(&route_open_response_json(7, 77)).unwrap();
+            serde_json::from_slice(&route_open_response_json(7, 77, Some(differences), None))
+                .unwrap();
+        assert_eq!(
+            decoded["credential_differences"],
+            serde_json::json!({"anthropic": "absent_on_host", "openai": "absent_on_route"})
+        );
         assert_eq!(decoded["op"], "route.open");
         assert_eq!(decoded["route_channel"], 7);
         assert_eq!(decoded["route_epoch"], 77);

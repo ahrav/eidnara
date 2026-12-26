@@ -8,16 +8,24 @@ import { fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-ai/compat
 import { type ExtensionFactory, SessionManager } from "@earendil-works/pi-coding-agent";
 import { __setProjectIdentityTestHooks } from "@eidnara/opencode/features/context/project-identity";
 import { HostModuleTransport } from "@eidnara/opencode/hooks/context/module-transport";
+import { SUMMARY_WAIT_NOTICES } from "@eidnara/opencode/hooks/context/request-ahead";
 import { defaultTransformCaptureAdmission } from "@eidnara/opencode/hooks/context/transform-capture";
-import { OVER_LIMIT_NOTICE } from "@eidnara/opencode/hooks/context/transform-session-client";
+import {
+    BARE_NOTICE,
+    OVER_LIMIT_NOTICE,
+} from "@eidnara/opencode/hooks/context/transform-session-client";
 import { HALF_CAP_BLOCKS } from "@eidnara/opencode/hooks/context/window-cap";
-import { KERNEL_UNSUPPORTED_NOTICE } from "@eidnara/opencode/shared/host-lifecycle/start-notice";
+import {
+    KERNEL_UNAVAILABLE_NOTICE,
+    KERNEL_UNSUPPORTED_NOTICE,
+} from "@eidnara/opencode/shared/host-lifecycle/start-notice";
 import * as loggerModule from "@eidnara/opencode/shared/logger";
 
 import { createTestAgentSession, type TestAgentSession } from "../__tests__/agent-session";
 import { createCountingPi, textOf, userMessage } from "../__tests__/test-utils";
 import eidnaraPiExtension, { __test, showPendingStartNotices } from "../index";
 import { EIDNARA_PI_SUBAGENT_ENV } from "../subagent-runner";
+import { missingTurnsNotice } from "./pi-transform";
 
 type Json = Record<string, unknown>;
 type Row = { id: string; message: Json };
@@ -631,7 +639,7 @@ describe("Pi context handler in compaction-off mode", () => {
         }
     });
 
-    it("queues one notice once a pass is served without memory for a refused Kernel store", async () => {
+    it("queues one notice for each reason once a pass is served without memory for a Kernel store that is not served", async () => {
         writeUserConfig(CHAIN);
         let state = "unavailable:store_starting";
         let recipe: Json = {};
@@ -644,7 +652,7 @@ describe("Pi context handler in compaction-off mode", () => {
             const notices: string[] = [];
             const ui = { notify: (notice: string) => notices.push(notice) };
             showPendingStartNotices({ hasUI: true, ui } as never);
-            return notices.filter((notice) => notice === KERNEL_UNSUPPORTED_NOTICE);
+            return notices.filter((notice) => notice.includes("kernel_unavailable: "));
         };
         try {
             harness = await createTestAgentSession({
@@ -671,6 +679,11 @@ describe("Pi context handler in compaction-off mode", () => {
             showPendingStartNotices({ hasUI: true, ui: replaced } as never);
             expect(shown()).toEqual([KERNEL_UNSUPPORTED_NOTICE]);
             expect(shown()).toEqual([]);
+
+            state = "unavailable:store_unavailable";
+            await harness.session.prompt("the store could not be read");
+            await harness.session.prompt("and still cannot");
+            expect(shown()).toEqual([KERNEL_UNAVAILABLE_NOTICE]);
         } finally {
             call.mockRestore();
         }
@@ -1224,6 +1237,39 @@ describe("Pi context handler in compaction-off mode", () => {
         }
     });
 
+    it("says once in a session that a summary of another branch hides turns, also where Pi opens it anew", async () => {
+        writeUserConfig({ history_summarizer: { model: "fixture/deterministic" } });
+        const manager = preloaded(root, 4);
+        const [, parting, , tip] = manager.getEntries().map((entry) => entry.id) as string[];
+        manager.branch(parting as string);
+        const left = manager.appendMessage(userMessage("another way", 2_000));
+        manager.branch(tip as string);
+        const newest = { mid: tip, sequence: 2 };
+        const { call } = daemon((body) => additive(body, newest));
+        const answered = call.getMockImplementation() as (input: Json) => Promise<unknown>;
+        call.mockImplementation((async (input: Json) =>
+            input.method === "transform.boundary"
+                ? { anchors: [newest, { mid: left, sequence: 1 }] }
+                : answered(input)) as never);
+        const notices: string[] = [];
+        try {
+            for (const prompts of [["first", "second"], ["third"]]) {
+                harness = await createTestAgentSession({
+                    cwd: root,
+                    extensionFactories: [eidnaraPiExtension],
+                    sessionManager: manager,
+                    ui: { notify: (message) => void notices.push(message) },
+                });
+                for (const prompt of prompts) await harness.session.prompt(prompt);
+                await disposeHarness();
+            }
+            const said = notices.filter((notice) => notice.startsWith("The agent does not have"));
+            expect(said).toEqual([missingTurnsNotice({ prompt: "row 2", end: left })]);
+        } finally {
+            call.mockRestore();
+        }
+    });
+
     it("says once in a session that the block does not fit the window", async () => {
         writeUserConfig({});
         const { call } = daemon((body) => additive(body, null, "m".repeat(400_000)));
@@ -1245,10 +1291,86 @@ describe("Pi context handler in compaction-off mode", () => {
         }
     });
 
+    it("says once in a session that two requests in a row went out without the summary that it has", async () => {
+        writeUserConfig(CHAIN);
+        let isAnswered = true;
+        const { call } = daemon((body) => {
+            if (isAnswered) return additive(body, { mid: rowsOf(body).at(-1)?.id, sequence: 1 });
+            throw Object.assign(new Error("transform refused"), { code: "store_load_failed" });
+        });
+        const notices: string[] = [];
+        try {
+            harness = await createTestAgentSession({
+                cwd: root,
+                extensionFactories: [eidnaraPiExtension],
+                ui: { notify: (message) => void notices.push(message) },
+            });
+            const said = () => notices.filter((notice) => notice === BARE_NOTICE).length;
+            for (const [prompt, answered, times] of [
+                ["first", true, 0],
+                ["second", false, 0],
+                ["third", false, 1],
+                ["fourth", false, 1],
+            ] as const) {
+                isAnswered = answered;
+                await harness.session.prompt(prompt);
+                expect([prompt, said()]).toEqual([prompt, times]);
+            }
+        } finally {
+            call.mockRestore();
+        }
+    });
+
+    it("waits for a daemon that does not answer where Pi's own messages are longer than the model takes", async () => {
+        writeUserConfig(CHAIN);
+        const { call } = daemon(keepWindow);
+        const answers = call.getMockImplementation() as (input: Json) => Promise<unknown>;
+        const waits: string[] = Object.values(SUMMARY_WAIT_NOTICES);
+        try {
+            for (const [words, told, counted] of [
+                [20_000, [SUMMARY_WAIT_NOTICES.absent], 0],
+                // Pi counts the request before in the room that Eidnara leaves for an answer.
+                [20_000, [SUMMARY_WAIT_NOTICES.absent], 15_900],
+                // Over what Eidnara fills, and not over the window.
+                [15_000, [], 0],
+            ] as const) {
+                let looks = 0;
+                call.mockImplementation((async (input: Json) => {
+                    if (input.method === "transform.boundary" && (looks += 1) === 1)
+                        throw Object.assign(new Error("connect"), { code: "ECONNREFUSED" });
+                    return answers(input);
+                }) as never);
+                const notices: string[] = [];
+                const manager = SessionManager.inMemory(root);
+                manager.appendMessage(userMessage("word ".repeat(words), 1_000));
+                if (counted > 0) {
+                    const answer = fauxAssistantMessage("ok");
+                    Object.assign(answer, { provider: "faux", model: "faux-model" });
+                    Object.assign(answer.usage, { input: counted, totalTokens: counted });
+                    manager.appendMessage(answer);
+                }
+                harness = await createTestAgentSession({
+                    cwd: root,
+                    extensionFactories: [eidnaraPiExtension],
+                    contextWindow: 16_000,
+                    sessionManager: manager,
+                    ui: { notify: (message) => void notices.push(message) },
+                });
+                await harness.session.prompt("go on");
+                expect(notices.filter((notice) => waits.includes(notice))).toEqual([...told]);
+                expect(looks).toBe(1 + told.length);
+                expect(harness.requests).toHaveLength(1);
+                await disposeHarness();
+            }
+        } finally {
+            call.mockRestore();
+        }
+    });
+
     it("goes on where showing that notice fails, and shows it with a later request", async () => {
         writeUserConfig({});
         const { call } = daemon((body) => additive(body, null, "m".repeat(400_000)));
-        const logged = spyOn(loggerModule, "log");
+        const logged = spyOn(loggerModule.sessionLog, "info");
         const notices: string[] = [];
         let fails = true;
         try {
@@ -1271,7 +1393,7 @@ describe("Pi context handler in compaction-off mode", () => {
 
             expect(harness.requests).toHaveLength(3);
             expect(notices).toHaveLength(1);
-            const lines = logged.mock.calls.map(([message]) => message);
+            const lines = logged.mock.calls.map(([, message]) => message);
             expect(lines.filter((line) => line.includes("notice not shown"))).toHaveLength(1);
             expect(lines.join("\n")).not.toContain("context transform declined");
         } finally {
@@ -1309,6 +1431,61 @@ describe("Pi context handler in compaction-off mode", () => {
             expect(served(h.requests[1])).toEqual([M0, M1, "first", "ok", "second"]);
             expect(served(h.requests[2])).toEqual(["first", "ok", "second", "ok", "third"]);
         } finally {
+            call.mockRestore();
+        }
+    });
+
+    it("ends the pass of a prompt that the user aborts while the daemon is asked, and sends no transform for it", async () => {
+        writeUserConfig({});
+        const transforms: Json[] = [];
+        const question = () => ({
+            asked: Promise.withResolvers<void>(),
+            answer: Promise.withResolvers<Json>(),
+        });
+        let look = question();
+        const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(
+            async (input) => {
+                const body = input.body as Json;
+                if (input.method === "transform.boundary") {
+                    const { asked, answer } = look;
+                    asked.resolve();
+                    // The transport ends a call whose signal is aborted, whatever the daemon does.
+                    return await new Promise((resolve, reject) => {
+                        answer.promise.then(resolve);
+                        input.signal?.addEventListener("abort", () => reject(input.signal?.reason));
+                    });
+                }
+                if (input.method !== "transform") return { state: "accepted" };
+                transforms.push(body);
+                return additive(body);
+            },
+        );
+        try {
+            harness = await createTestAgentSession({
+                cwd: root,
+                extensionFactories: [eidnaraPiExtension],
+            });
+            const aborted = harness.session.prompt("first").catch(() => undefined);
+            await look.asked.promise;
+            const ended = harness.session.abort().then(() => "ended");
+            const waits = Bun.sleep(3_000).then(() => "waits for the daemon");
+            // The daemon has not answered yet, so the abort alone can end the prompt.
+            expect(await Promise.race([ended, waits])).toBe("ended");
+            await aborted;
+            look.answer.resolve({ anchors: [] });
+            await Bun.sleep(20);
+            expect(transforms).toHaveLength(0);
+
+            // The same question of a prompt that goes on.
+            look = question();
+            const second = harness.session.prompt("second");
+            await look.asked.promise;
+            look.answer.resolve({ anchors: [] });
+            await second;
+            expect(transforms).toHaveLength(1);
+            expect(harness.requests.slice(-1).map(blockServed)).toEqual([true]);
+        } finally {
+            look.answer.resolve({ anchors: [] });
             call.mockRestore();
         }
     });

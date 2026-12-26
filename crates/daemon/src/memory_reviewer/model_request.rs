@@ -542,12 +542,25 @@ impl Provider {
         }
     }
 
-    /// The model a response must report for its text to be released when `requested`, the
-    /// record's `model`, was asked for. Both providers report it: Anthropic the model id the body
-    /// names, and Bedrock the base model behind the path's model id.
+    /// The model a response must name for its text to be released when `requested`, the
+    /// record's `model`, was asked for. Both providers report one: Anthropic the model id the body
+    /// names, or its dated form, and Bedrock the base model behind the path's model id.
     pub fn expected_model<'a>(&self, requested: &'a str) -> &'a str {
         match &self.0 {
             ProviderKind::Anthropic(_) | ProviderKind::Bedrock(_) => requested,
+        }
+    }
+
+    /// Whether an answer that names `reported` came from `expected`, the model of [`Self::expected_model`].
+    /// Anthropic can answer a name under its dated id. On Bedrock the approval fixes the whole model id
+    /// in the path, and the record's `model` holds neither its vendor nor its version, so an answer that
+    /// names another version is told from the right one by the exact name alone.
+    pub(crate) fn is_answered_by(&self, expected: &str, reported: &str) -> bool {
+        match &self.0 {
+            ProviderKind::Anthropic(_) => {
+                super::host_execution::is_requested_model(expected, reported)
+            }
+            ProviderKind::Bedrock(_) => reported == expected,
         }
     }
 

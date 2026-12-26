@@ -67,7 +67,8 @@ impl ResourceCharges {
         pinned_workers: 0,
     };
 
-    fn checked_add(self, other: Self) -> Option<Self> {
+    /// The sum of both, or `None` where a field overflows.
+    pub fn checked_add(self, other: Self) -> Option<Self> {
         Some(Self {
             descriptors: self.descriptors.checked_add(other.descriptors)?,
             mapping_bytes: self.mapping_bytes.checked_add(other.mapping_bytes)?,
@@ -349,8 +350,8 @@ pub struct AccountingSnapshot {
     pub quarantined: ResourceCharges,
 }
 
-/// Admits connections against `HostLimits`. One instance per process; `admit` charges,
-/// `Admission` refunds on drop or moves the charge to quarantine.
+/// Admits connections against `HostLimits`. One instance for each group of clients whose room is
+/// counted apart; `admit` charges, `Admission` refunds on drop or moves the charge to quarantine.
 ///
 /// A quarantined pool's memory may still be mapped by its peer, and nothing here can prove it
 /// unmapped. A caller that holds the proof returns the charge with

@@ -1,10 +1,22 @@
 import { describe, expect, it, spyOn } from "bun:test";
-import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { type ExtensionAPI, SessionManager } from "@earendil-works/pi-coding-agent";
 import { createCommandLifetimes } from "@eidnara/opencode/shared/command-lifetimes";
 import * as loggerModule from "@eidnara/opencode/shared/logger";
-import { createFakePi, fakeContext, fakeKernelResolver } from "../__tests__/test-utils";
+import {
+    createFakePi,
+    fakeContext,
+    fakeKernelResolver,
+    userMessage,
+} from "../__tests__/test-utils";
 import { registerEidnaraMemoryMarkCommand } from "./eidnara-memory-mark";
-import { type CtxStatusEntryData, registerCtxStatusEntryRenderer } from "./pi-command-utils";
+import {
+    type CtxStatusEntryData,
+    registerCtxStatusEntryRenderer,
+    shownEntryText,
+} from "./pi-command-utils";
 
 const PROJECT = "/projects/pi";
 /** A session can start below its project's root. */
@@ -27,10 +39,16 @@ function harness(
         /** Pi refuses to register the renderer of our entries. */
         rendererFails?: boolean;
         project?: string | null;
+        mode?: "tui" | "rpc" | "json" | "print";
+        sessionManager?: SessionManager;
     } = {},
 ) {
     const fake = createFakePi();
+    const mode = options.mode ?? "tui";
+    /** As the session file holds them. */
     const entries: CtxStatusEntryData[] = [];
+    /** The newest one as the terminal draws it. */
+    let drawn: CtxStatusEntryData | undefined;
     const notified: unknown[][] = [];
     const confirmations: Array<{ title: string; message: string }> = [];
     let answer = true;
@@ -41,8 +59,10 @@ function harness(
         registerEntryRenderer: () => {
             if (options.rendererFails) throw new Error("no renderer");
         },
-        appendEntry: (_type: string, data: CtxStatusEntryData) => {
-            entries.push(data);
+        appendEntry: (type: string, data: CtxStatusEntryData) => {
+            options.sessionManager?.appendCustomEntry(type, data);
+            entries.push(JSON.parse(JSON.stringify(data)));
+            if (mode === "tui") drawn = { ...data, text: shownEntryText(data) };
         },
     } as unknown as ExtensionAPI;
     const resolver = fakeKernelResolver();
@@ -67,7 +87,9 @@ function harness(
         const ctx = new Proxy(
             {
                 ...base,
+                sessionManager: options.sessionManager ?? base.sessionManager,
                 hasUI,
+                mode,
                 ui: {
                     ...base.ui,
                     notify: (...shown: unknown[]) => notified.push(shown),
@@ -87,7 +109,7 @@ function harness(
             },
         );
         await command.handler(args, ctx);
-        return entries.at(-1) as CtxStatusEntryData;
+        return drawn as CtxStatusEntryData;
     };
     return {
         kernel: resolver.kernel,
@@ -216,7 +238,7 @@ describe("Pi /eidnara-memory-mark", () => {
         await h.run("mark_stale mem_rule");
         const after = await h.run("list clippy");
         expect(after.text).toContain("- mem_rule\n  not in block: User stated: Always run clippy.");
-        for (const { text } of h.entries) expect(text).not.toContain("mem_foreign");
+        for (const { text } of [listed, after]) expect(text).not.toContain("mem_foreign");
 
         const scope = { sessionId: "ses-1", projectRoot: PROJECT };
         expect(h.transport.calls).toMatchObject([
@@ -228,6 +250,73 @@ describe("Pi /eidnara-memory-mark", () => {
         expect(h.transport.calls[2]?.body).not.toHaveProperty("preview");
         expect(h.kernel.objects.get("mem_rule")?.disposition).toBe("stale");
         expect(h.kernel.objects.get("mem_foreign")?.disposition).toBe("active");
+    });
+
+    for (const mode of ["tui", "rpc", "json"] as const) {
+        it(`answers the list on the available surface and stores the rows only in JSON mode: ${mode}`, async () => {
+            const h = harness({ mode });
+            h.kernel.seedDecision({
+                object_id: "mem_rule",
+                decision_kind: "PROJECT_RULES",
+                summary: "User stated: Always run clippy.",
+                labeled: false,
+            });
+            const row = "- mem_rule\n  block: User stated: Always run clippy.";
+            const listed = await h.run("list", mode === "tui" || mode === "rpc");
+            if (mode === "rpc") {
+                expect(h.notified).toEqual([[expect.stringContaining(row), "info"]]);
+                expect(h.entries).toEqual([]);
+            } else {
+                const shown = mode === "tui" ? listed : h.entries[0];
+                expect(shown?.text).toContain(row);
+                expect(h.notified).toEqual([]);
+                expect(h.entries).toHaveLength(1);
+            }
+            const stored = JSON.stringify(h.entries);
+            // The events of this mode are its only output, and each entry is one.
+            expect(stored.includes("mem_rule")).toBe(mode === "json");
+            expect(stored.includes("clippy")).toBe(mode === "json");
+            if (mode === "tui") expect(stored).toContain("run /eidnara-memory-mark list");
+
+            await h.run("mark_stale mem_rule --yes", mode === "tui" || mode === "rpc");
+            expect(h.entries.at(-1)?.text).toContain("active -> stale");
+        });
+    }
+
+    it.each([
+        false,
+        true,
+    ])("writes the print list to stderr and changes no persisted entry, renderer refused: %s", async (rendererFails) => {
+        const dir = mkdtempSync(join(tmpdir(), "eidnara-print-list-"));
+        const stderr = spyOn(process.stderr, "write").mockImplementation(() => true);
+        try {
+            const sessionManager = SessionManager.create(dir, dir);
+            sessionManager.appendMessage(userMessage("Already saved conversation", 1));
+            const file = sessionManager.getSessionFile();
+            if (!file) throw new Error("the print fixture must persist the session");
+            const before = readFileSync(file, "utf8");
+            expect(before).toContain("Already saved conversation");
+            const h = harness({ mode: "print", sessionManager, rendererFails });
+            h.kernel.seedDecision({
+                object_id: "mem_print_rule",
+                decision_kind: "PROJECT_RULES",
+                summary: "Put the tools back on the shelf.",
+                labeled: false,
+            });
+            expect(await loggedBy(() => h.run("list", false))).toEqual([
+                ["pi-status", "/eidnara-memory-mark: listed stored memories"],
+            ]);
+            expect(stderr).toHaveBeenCalledTimes(1);
+            expect(stderr.mock.calls[0]?.[0]).toContain(
+                "- mem_print_rule\n  block: Put the tools back on the shelf.",
+            );
+            expect(h.entries).toEqual([]);
+            expect(h.notified).toEqual([]);
+            expect(readFileSync(file, "utf8")).toBe(before);
+        } finally {
+            stderr.mockRestore();
+            rmSync(dir, { recursive: true, force: true });
+        }
     });
 
     it("keeps ids, words and evidence out of the log", async () => {

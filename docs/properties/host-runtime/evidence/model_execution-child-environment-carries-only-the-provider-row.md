@@ -81,7 +81,7 @@ proves the credential row is the only channel from snapshot to child.
 
 `credential_snapshot_must_match_before_backend_spawn`
 (`tests/model_execution_protocol.rs:728-793`) covers the send-time check in
-`CredentialVerifier::verify` (`mod.rs:104-125`): a route without a fingerprint
+`CredentialVerifier::verify` (`mod.rs:138-159`): a route without a fingerprint
 gets `harness_unavailable` and `backend.starts() == 0`
 (`tests/model_execution_protocol.rs:744-755`); a route bound with the correct
 fingerprint admits and starts one backend (`:757-790`).
@@ -145,9 +145,9 @@ control channel and the test would still pass.
   `EnvSnapshot` outside `src/model_execution` and `tests`, and for `ModelExecutionComponent::new`
   outside tests.
 - Findings: none. Every `capture_from` and `new_with_credentials` call is in
-  a test. `ModelExecutionComponent::new` at `mod.rs:129-139` sets `credential_verifier`
+  a test. `ModelExecutionComponent::new` at `mod.rs:163-175` sets `credential_verifier`
   to `None`, so a component built that way skips the fingerprint check at
-  `mod.rs:357-369`.
+  `mod.rs:424-436`.
 - Missing evidence: the daemon wiring that constructs the snapshot from the
   process environment and chooses between `new` and `new_with_credentials`.
 - Conclusion: resolved with answer: the record is `test-only`. In this checkout
