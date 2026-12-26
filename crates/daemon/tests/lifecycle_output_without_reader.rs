@@ -13,7 +13,7 @@
 //! cargo test --locked -p daemon --test lifecycle_output_without_reader
 //! ```
 //!
-//! Like the lifecycle tests that start the binary, this file compiles for Linux on x86-64 with glibc alone.
+//! Like the lifecycle tests that start a daemon, this file compiles for Linux on x86-64 with glibc alone.
 
 #![cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
 #![forbid(unsafe_code)]
@@ -50,8 +50,9 @@ fn a_command_whose_output_has_no_reader_exits_as_one_whose_output_is_read() {
     let scratch = tempfile::tempdir().expect("a scratch directory");
     let root = scratch.path().join("data");
     std::fs::create_dir(&root).expect("the data root");
-    for name in ["status", "probe", "stop"] {
+    for (name, code) in [("status", 1), ("probe", 1), ("stop", 0)] {
         let (read, _) = run(&root, name, true);
+        assert_eq!(read, Some(code), "`{name}` with its output read");
         let (unread, said) = run(&root, name, false);
         assert_eq!(
             unread, read,

@@ -617,8 +617,8 @@ fn gateway_serve(scan_bound: usize) -> i32 {
     status
 }
 
-/// How long a gateway's exit waits for its log's writer. A reader that takes the lines ends the wait at the last one;
-/// one that never reads holds the exit this long.
+/// How long a gateway's exit waits for its log's writer. The wait ends once the last line is written; a full stream that
+/// nobody reads holds the exit this long.
 const GATEWAY_LOG_EXIT: Duration = Duration::from_secs(2);
 
 /// The serving mode's log: a queue of at most 1,024 lines that a thread of its own writes to standard error, so
