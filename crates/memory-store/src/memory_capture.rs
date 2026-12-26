@@ -2166,6 +2166,65 @@ mod tests {
         );
     }
 
+    /// What a window reads of the rows it does not offer: no stamp of a row behind its 32nd
+    /// ripe one, and none of a row that belongs to the other window. A stamp stands behind
+    /// the row's text and plan, so a test of it can walk every page of a large row. The
+    /// stamps change and the statement's steps do not; the returned rows and the query plan
+    /// are the same wherever these tests stand.
+    #[test]
+    fn a_window_tests_no_wait_of_a_row_that_it_can_leave_out_without() {
+        const NOW: i64 = 1_700_000_000_000;
+        let dir = tempfile::tempdir().unwrap();
+        let store = MemoryStore::open_for_test(dir.path(), "capture");
+        let ids: Vec<String> = (0..40)
+            .map(|index| {
+                let source = numbered_source(index, "Keep this project fact.");
+                accepted(store.enqueue_memory_capture(source, NOW).unwrap())
+            })
+            .collect();
+        let row = |id| store.capture_row_for_test("/project", id);
+        let last_offered = row(&ids[31]).rowid;
+        // The rows one drain's window returned and the steps its statement ran.
+        let window_run = |prepared: bool| -> (u64, u64) {
+            let sql = pending_window_sql(prepared);
+            store.start_statement_work_ledger();
+            store
+                .pending_memory_captures("/project", "pi", NOW)
+                .unwrap();
+            let mut runs = store.take_statement_work();
+            runs.retain(|run| run.sql == sql);
+            assert_eq!(runs.len(), 1);
+            (runs[0].rows, runs[0].vm_steps)
+        };
+        let set = |column: &str, stamp: i64, behind: i64| {
+            store
+                .execute_tag_sql_for_test(&format!(
+                    "UPDATE memory_capture_jobs SET {column}={stamp} WHERE rowid>{behind}"
+                ))
+                .unwrap();
+        };
+        for prepared in [false, true] {
+            if prepared {
+                for id in &ids {
+                    store.prepare_memory_capture(row(id), "[]").unwrap();
+                }
+            }
+            let (own, other) = (window_run(prepared), window_run(!prepared));
+            assert_eq!((own.0, other.0), (32, 0));
+            for column in ["retry_at_ms", "paused_until_ms"] {
+                // A wait that runs, and one too far ahead to hold: each takes a test of its
+                // own number of steps.
+                for stamp in [NOW + 60_000, 2 * NOW] {
+                    set(column, stamp, last_offered);
+                    assert_eq!(window_run(prepared), own, "{column} behind the 32nd row");
+                    set(column, stamp, 0);
+                    assert_eq!(window_run(!prepared), other, "{column} of the other window");
+                    set(column, 0, 0);
+                }
+            }
+        }
+    }
+
     #[test]
     fn terminal_sources_are_pruned_after_the_replay_retention_window() {
         let dir = tempfile::tempdir().unwrap();
