@@ -4323,7 +4323,6 @@ const BASELINE_OF_AN_EARLIER_BUILD: &str =
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
 #[test]
 fn status_does_not_answer_healthy_for_a_daemon_that_refused_a_store_another_build_wrote() {
-    use std::os::unix::fs::DirBuilderExt as _;
     use support::gateway_process::{GatewayProcess, bind, find, gateway_command, handle_of};
 
     require_debug_build();
@@ -4335,11 +4334,6 @@ fn status_does_not_answer_healthy_for_a_daemon_that_refused_a_store_another_buil
 
     // The store as the earlier build left it at a clean stop: its main file alone.
     let context = data.join("eidnara").join("context");
-    std::fs::DirBuilder::new()
-        .recursive(true)
-        .mode(0o700)
-        .create(&context)
-        .expect("the store's directory");
     let descriptor = daemon::managed_store_descriptor(&data).expect("the store's descriptor");
     drop(
         storage::open_sqlite(&descriptor, BASELINE_OF_AN_EARLIER_BUILD)
@@ -4350,10 +4344,9 @@ fn status_does_not_answer_healthy_for_a_daemon_that_refused_a_store_another_buil
 
     let mut janitor = DaemonJanitor {
         root: data.clone(),
-        active: false,
+        active: true,
     };
     let out = run(&data, &["start", "--payload-dir", payload_arg]);
-    janitor.active = true;
     assert_eq!(out.code, 0, "start failed: {} {}", out.stdout, out.stderr);
 
     // The refusal stands in the log.
