@@ -2913,11 +2913,15 @@ fn occupy_blocking_thread(runtime: &tokio::runtime::Runtime) -> std::sync::mpsc:
     release
 }
 
-fn locks_free(data_root: &std::path::Path) -> (bool, bool) {
+/// Whether the instance lock and the lifetime lock of the data root are free.
+/// The host holds and frees the two together, so a sample that the probe still reads as split fails the test.
+fn locks_free(data_root: &std::path::Path) -> bool {
     let probe =
         host_runtime::probe_lifecycle(Some(data_root), &host_runtime::ProbeFreshness::default())
             .expect("probe");
-    (probe.instance_lock_free, probe.lifetime_lock_free)
+    let free = (probe.instance_lock_free, probe.lifetime_lock_free);
+    assert_eq!(free.0, free.1, "the two locks disagree: {free:?}");
+    free.0
 }
 
 /// Starts a host whose ModelExecution sweeps `state`; `None` keeps the harness's initialization deadline.
@@ -2965,7 +2969,7 @@ fn the_sweep_of_an_aborted_initialization_ends_before_the_locks_are_released() {
             .expect("the host publishes");
         assert!(!orphan.exists(), "the sweep ran inside the initialization");
         runtime.block_on(host.shutdown()).expect("the host stops");
-        assert_eq!(locks_free(data_root.path()), (true, true));
+        assert!(locks_free(data_root.path()), "the stop frees both locks");
     }
 
     // The held round.
@@ -2983,9 +2987,8 @@ fn the_sweep_of_an_aborted_initialization_ends_before_the_locks_are_released() {
     loop {
         let watch_ended = watched.elapsed() >= Duration::from_secs(1);
         assert!(orphan.exists(), "the held sweep has yet to run");
-        assert_eq!(
-            locks_free(data_root.path()),
-            (false, false),
+        assert!(
+            !locks_free(data_root.path()),
             "the instance lock and the lifetime lock are free while the sweep is still to run"
         );
         if watch_ended {
@@ -2995,7 +2998,7 @@ fn the_sweep_of_an_aborted_initialization_ends_before_the_locks_are_released() {
     }
     release.send(()).expect("the thread still waits");
     let released = std::time::Instant::now();
-    while locks_free(data_root.path()) != (true, true) {
+    while !locks_free(data_root.path()) {
         assert!(
             released.elapsed() < Duration::from_secs(5),
             "the locks are released once the sweep has ended"
