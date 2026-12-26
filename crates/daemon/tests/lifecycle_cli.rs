@@ -70,6 +70,17 @@ impl CliOutput {
     }
 }
 
+fn host_command(root: &Path, args: &[&str]) -> Command {
+    let mut command = Command::new(BIN);
+    command
+        .args(args)
+        .env_clear()
+        .env("XDG_DATA_HOME", root)
+        .env("EIDNARA_HOST_TEST_PHASE_CAP_MS", PHASE_CAP_MS)
+        .env("EIDNARA_HOST_TEST_ALLOW_SELF_EXEC", "1");
+    command
+}
+
 fn run(root: &Path, args: &[&str]) -> CliOutput {
     run_with_envelope(root, args, None)
 }
@@ -84,13 +95,8 @@ fn run_with_envelope_and_env(
     envelope: Option<&Value>,
     env: &[(&str, &str)],
 ) -> CliOutput {
-    let mut command = Command::new(BIN);
+    let mut command = host_command(root, args);
     command
-        .args(args)
-        .env_clear()
-        .env("XDG_DATA_HOME", root)
-        .env("EIDNARA_HOST_TEST_PHASE_CAP_MS", PHASE_CAP_MS)
-        .env("EIDNARA_HOST_TEST_ALLOW_SELF_EXEC", "1")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
@@ -2362,10 +2368,7 @@ fn a_full_standard_error_that_nobody_reads_withholds_no_result() {
     fcntl_setfl(&writer, OFlags::empty()).expect("a writer that waits");
     let stop = || {
         let began = Instant::now();
-        let mut child = Command::new(BIN)
-            .arg("stop")
-            .env_clear()
-            .env("XDG_DATA_HOME", &data)
+        let mut child = host_command(&data, &["stop"])
             .stdout(Stdio::piped())
             .stderr(writer.try_clone().expect("the full pipe"))
             .spawn()
@@ -4341,12 +4344,7 @@ fn run_with_refused_standard_error(root: &Path, args: &[&str]) -> CliOutput {
         .write(true)
         .open("/dev/full")
         .expect("/dev/full opens for writing");
-    let output = Command::new(BIN)
-        .args(args)
-        .env_clear()
-        .env("XDG_DATA_HOME", root)
-        .env("EIDNARA_HOST_TEST_PHASE_CAP_MS", PHASE_CAP_MS)
-        .env("EIDNARA_HOST_TEST_ALLOW_SELF_EXEC", "1")
+    let output = host_command(root, args)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(refusing)
@@ -4473,4 +4471,33 @@ fn a_restart_whose_successor_does_not_spawn_answers_its_committed_stop_where_sta
         "stopped",
         "not_running",
     );
+}
+
+/// An outside seat's probe (h121, attack, faults): a caller that gave a command up, a wrapper past its own wait or a
+/// pipeline whose reader has ended, has closed the command's standard output. The answer is lost either way, and what
+/// the caller still reads is the exit, which is the answer's own: 1 for `status` and `probe` under a data root with no
+/// daemon and 0 for `stop`. An answer printed with `println!` ends each with 101 and a panic text on standard error.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[test]
+fn a_command_whose_output_has_no_reader_exits_as_one_whose_output_is_read() {
+    let scratch = tempfile::tempdir().expect("a scratch directory");
+    let root = scratch.path().join("data");
+    std::fs::create_dir(&root).expect("the data root");
+    for (name, code) in [("status", 1), ("probe", 1), ("stop", 0)] {
+        let read = run(&root, &[name]);
+        assert_eq!(read.code, code, "`{name}` with its output read");
+        let (reader, writer) = std::io::pipe().expect("a pipe");
+        drop(reader);
+        let unread = host_command(&root, &[name])
+            .stdin(Stdio::null())
+            .stdout(writer)
+            .output()
+            .expect("eidnara-host runs");
+        assert_eq!(
+            unread.status.code(),
+            Some(code),
+            "`{name}` with no reader of its output; its standard error: {}",
+            String::from_utf8_lossy(&unread.stderr)
+        );
+    }
 }
