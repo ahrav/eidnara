@@ -214,26 +214,34 @@ fn a_disable_or_a_withdrawn_inventory_rebuilds_m0() {
 /// read rebuilds it with the project's memory.
 #[test]
 fn memory_off_rebuilds_m0_once_and_the_first_served_read_behind_it_brings_memory_back() {
-    for profile in NATIVE {
-        let mut s = Session::new(profile, false);
+    for (profile, folds) in NATIVE
+        .into_iter()
+        .flat_map(|profile| [(profile, false), (profile, true)])
+    {
+        let case = format!("{profile}, folds {folds}");
+        let mut s = Session::new(profile, folds);
         s.ctx.memory_enabled = false;
         s.ctx.project_memory = None;
         let off = s.pass(1_000);
-        assert_eq!(outcome(&off), HARD_EPOCH, "{profile}");
-        assert!(!served(&off).contains("First rule."), "{profile}");
+        assert_eq!(outcome(&off), HARD_EPOCH, "{case}");
+        assert!(!served(&off).contains("First rule."), "{case}");
         let again = s.pass(1_000);
-        assert_eq!((outcome(&again), again.committed), (STEADY, false));
-        assert_eq!(served(&again), served(&off), "{profile}");
+        assert_eq!(
+            (outcome(&again), again.committed),
+            (STEADY, false),
+            "{case}"
+        );
+        assert_eq!(served(&again), served(&off), "{case}");
 
         s.ctx.memory_enabled = true;
         s.ctx.project_memory = withheld();
         let kept = s.pass(1_000);
-        assert_eq!(kept.materialize_reason, None, "{profile}");
-        assert_eq!(served(&kept), served(&off), "{profile}");
+        assert_eq!(kept.materialize_reason, None, "{case}");
+        assert_eq!(served(&kept), served(&off), "{case}");
         s.ctx.project_memory = canonical_read(5, &[FIRST]);
         let back = s.pass(1_000);
-        assert_eq!(outcome(&back), HARD_EPOCH, "{profile}");
-        assert!(served(&back).contains("First rule."), "{profile}");
+        assert_eq!(outcome(&back), HARD_EPOCH, "{case}");
+        assert!(served(&back).contains("First rule."), "{case}");
     }
 }
 
