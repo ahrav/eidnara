@@ -165,28 +165,48 @@ async function pi(env: PiIsolatedEnv, stack: HermeticHostStack, extracts: boolea
 
 /** A daemon under a data root of its own and a Pi process on it. */
 async function open(extracts: boolean): Promise<Run> {
-    const hostRoot = realpathSync(mkdtempSync(join(tmpdir(), "eidnara-pi-restart-host-")));
+    // The harness's sweep of fixtures that an ended run left reads the roots of this prefix.
+    const hostRoot = realpathSync(mkdtempSync(join(tmpdir(), "opencode-e2e-pi-restart-")));
     const dataDir = join(hostRoot, "data");
     mkdirSync(dataDir, { recursive: true });
+    const fixtureBin = await buildDirectHostFixture();
+    const env = createPiIsolatedEnv();
     const stack = await HermeticHostStack.start({
         dataDir,
-        fixtureBin: await buildDirectHostFixture(),
+        fixtureBin,
         startTimeoutMs: 120_000,
         daemonConfig: {
             history_summarizer: { module_model: extracts ? MODEL_REF : "fixture/deterministic" },
             memory: { auto_capture: true },
         },
+    }).catch((error) => {
+        rmSync(env.baseDir, { recursive: true, force: true });
+        throw error;
     });
-    const env = createPiIsolatedEnv();
-    await awaitStore(stack, env.workdir);
-    return { stack, env, hostRoot, dataDir, h: await pi(env, stack, extracts) };
+    const run = { stack, env, hostRoot, dataDir };
+    try {
+        await awaitStore(stack, env.workdir);
+        return { ...run, h: await pi(env, stack, extracts) };
+    } catch (error) {
+        await close(run);
+        throw error;
+    }
 }
 
-async function close(run: Run): Promise<void> {
-    await run.h.dispose().catch(() => undefined);
-    await run.stack.stop().catch(() => undefined);
+/**
+ * Ends what `run` holds. A process that does not stop is logged and not thrown, since the error
+ * would stand in place of the test's own. A daemon that did not stop keeps its root, whose record
+ * of it the sweep reads.
+ */
+async function close(run: Omit<Run, "h"> & Partial<Pick<Run, "h">>): Promise<void> {
+    await run.h?.dispose().catch((error) => console.error("Pi did not stop:", error));
+    try {
+        await run.stack.stop();
+        rmSync(run.hostRoot, { recursive: true, force: true });
+    } catch (error) {
+        console.error(`the daemon of ${run.hostRoot} did not stop:`, error);
+    }
     rmSync(run.env.baseDir, { recursive: true, force: true });
-    rmSync(run.hostRoot, { recursive: true, force: true });
 }
 
 /**
