@@ -18,14 +18,20 @@ import { withTimeout } from "@eidnara/opencode/shared/with-timeout";
 
 /**
  * The `rawStopReason`s of a stream's `error` event that are no failure of the model's, as the adapters of
- * pi-ai 1.10.0 keep them: one that names a network or server error (DeepSeek's
- * `insufficient_system_resource` among them), and one of a whole or cut answer, whose stream broke behind
- * it. OpenRouter's own reason follows the other behind a dot. A reason that is not listed counts as the
- * model's. The user's Pi brings its own pi-ai, so a new version of it can keep words that have to be read
- * again.
+ * pi-ai 1.10.0 keep them. The whole reason decides, or its head where a dot follows: OpenRouter's own reason
+ * stands behind the dot. A reason of neither list counts as the model's. The user's Pi brings its own pi-ai,
+ * so a new version of it can keep words that have to be read again.
+ *
+ * These name a network or server error, DeepSeek's `insufficient_system_resource` among them.
  */
-const NOT_THE_MODELS_STOP =
-    /error|failed|insufficient_system_resource|^(?:end|end_turn|pause_turn|stop|stop_sequence|completed|in_progress|queued|length|model_length|max_tokens|model_context_window_exceeded|continuation|incomplete$|incomplete\.max_output_tokens)(?:\.|$)/i;
+const FAULT_STOP =
+    /^(?:error|(?:network|connection|server|internal|internal_server|upstream|provider|api|engine)_error|upstream_timeout|failed|insufficient_system_resource)(?:\.|$)/i;
+/**
+ * These are the reasons of a whole or cut answer, whose stream broke behind it, of one that the provider
+ * cancelled or left unfinished, and of one it calls incomplete for no reason or for its length.
+ */
+const ANSWER_STOP =
+    /^(?:end|end_turn|pause_turn|stop|stop_sequence|completed|cancelled|in_progress|queued|length|model_length|max_tokens|model_context_window_exceeded|continuation|incomplete$|incomplete\.max_output_tokens)(?:\.|$)/i;
 
 /**
  * Whether an `error` event is the model's failure: the provider stopped a completed answer, or the prompt was
@@ -34,7 +40,7 @@ const NOT_THE_MODELS_STOP =
  */
 function isModelFailure(message: AssistantMessage): boolean {
     const reason = message.rawStopReason;
-    if (reason && !NOT_THE_MODELS_STOP.test(reason)) return true;
+    if (reason && !FAULT_STOP.test(reason) && !ANSWER_STOP.test(reason)) return true;
     return isContextOverflow(message) && !isThrottle(message.errorMessage ?? "");
 }
 

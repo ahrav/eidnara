@@ -313,6 +313,11 @@ it("takes a failed stream for the model's failure by its stop reason, whatever i
                 "incomplete.content_filter",
                 "SAFETY",
                 "tool_use",
+                // A word of the lists inside a reason, behind its dot or at its start is no such reason.
+                "output_validation_failed",
+                "content_filter.ERROR_TOXIC",
+                "content_filter.stop",
+                "stopped",
             ],
         ],
         // The answer was whole or cut, and its stream broke behind that.
@@ -329,6 +334,7 @@ it("takes a failed stream for the model's failure by its stop reason, whatever i
                 "completed",
                 "in_progress",
                 "queued",
+                "cancelled",
                 "length",
                 "model_length",
                 "max_tokens",
@@ -341,7 +347,16 @@ it("takes a failed stream for the model's failure by its stop reason, whatever i
         // The reason names a failure of the network or of the server.
         [
             "provider_unavailable",
-            ["network_error", "server_error", "error", "failed", "insufficient_system_resource"],
+            [
+                "network_error",
+                "server_error",
+                "upstream_error",
+                "upstream_timeout",
+                "error",
+                "error.server",
+                "failed",
+                "insufficient_system_resource",
+            ],
         ],
     ] as const)
         for (const rawStopReason of reasons) {
