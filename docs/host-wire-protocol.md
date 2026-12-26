@@ -3978,10 +3978,20 @@ object whose member `source` is the string `memory_capture`, what was said in
 it, which is its members `lead` and `quote`, each where it decodes as a string,
 joined by ` […] ` where both do, as `said` in
 `crates/portable-gateway/src/find.rs` reads them. A page, plain or matching,
-masks in a decision's two texts what the secret scanner of the running build
-finds: an earlier build stored what its own scanner did not know. The page of
-history segments of `session.status`, `mirror.pull`, `note.evaluation.next` and
-the notes that `eidnara_note` reads give stored text without that scan. The term
+masks in a decision's kind and its two texts what the secret scanner of the
+running build finds, each by itself: an earlier build stored what its own
+scanner did not know. So do the page
+of history segments of `session.status`, the row snapshots of `mirror.pull`,
+whose `content_hash` stays that of the stored row, the content and the condition
+of the note that `note.evaluation.next` hands out, and the notes that
+`eidnara_note` reads; a text whose scan fails is one placeholder there. A hash
+agrees with the texts beside it. In a row of `mirror.pull` where a note's
+`surface_condition`, `compiled_check`, `manifest_json` or `check_cron` is masked,
+the last three and the `check_hash` that was made from all four are null. The
+`check_hash` in a claim of `note.evaluation.next` is that of the condition as it
+is handed out, and `note.evaluation.complete` judges the hash of a new check by
+the same text. An `update` of `eidnara_note` compares a text with the one that a
+read shows: an equal one changes nothing, and any other is an edit. The term
 test reads the texts as the page serves them, so a term that stands inside such a
 secret alone is no match, and a word that a placeholder alone brings is one. The
 rows are the same JSON

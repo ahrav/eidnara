@@ -40,6 +40,7 @@ use tokio_util::sync::CancellationToken;
 use crate::dispatch::PreparedOutcome;
 use crate::kernel_routes::{self, KernelOpenCoordinator, ProjectBinding};
 use crate::metered_decode::ResidentReserve;
+use crate::served_text::served;
 use crate::source_capture::SettlementOutcome;
 use crate::{
     HandlerCore, SessionBinding, invalid_params_error, now_ms, respond, store_unavailable_error,
@@ -176,14 +177,16 @@ pub struct CapturedMemory {
 pub(crate) const SPAN_BREAK: &str = " [\u{2026}] ";
 
 /// The delivered line of a statement whose rationale records a lead: the
-/// attribution label, the lead, [`SPAN_BREAK`], and the quotation. `None`
+/// attribution label, the lead, [`SPAN_BREAK`], and the quotation, each as
+/// this build gives a stored text out. `None`
 /// for a statement with no lead and for text that is no user statement.
 pub(crate) fn with_lead(decision: &kernel::DecisionRow) -> Option<String> {
     if !decision.payload.rationale.contains("\"lead\"") {
         return None;
     }
     let lead = capture_rationale(decision).lead?;
-    let statement = after_user_label(&decision.payload.summary)?;
+    let (lead, stated) = (served(&lead), served(&decision.payload.summary));
+    let statement = after_user_label(&stated)?;
     Some(format!("{USER_STATED}: {lead}{SPAN_BREAK}{statement}"))
 }
 
@@ -1704,8 +1707,11 @@ fn quoted_words(text: &str) -> BTreeSet<String> {
     )
 }
 
+/// The words of a mark count for nothing: two texts that hide a password each
+/// are not about one thing for that.
 fn words(text: &str) -> BTreeSet<String> {
-    text.split(|ch: char| !ch.is_alphanumeric())
+    context_core::redaction::without_redaction_tokens(text)
+        .split(|ch: char| !ch.is_alphanumeric())
         .filter(|word| {
             let length = word.chars().count();
             length >= 3 || (length == 2 && word.chars().any(char::is_numeric))
@@ -4586,6 +4592,12 @@ const BM25_B: f64 = 0.75;
 /// assistant reports outnumber its approved statements, so the second read
 /// reaches statements older than the first read's window. The candidates
 /// are a bounded set: a memory older than every window is not offered.
+///
+/// Each summary is taken once as this build gives a stored text out, and its
+/// length, its words, its rank and the offer go by that text. So two rows of
+/// the reads that look alike are ranked alike, whatever secret they hold.
+/// `caps` counts stored bytes, so a longer secret can keep an older row out
+/// of a read.
 fn select_existing_memories(
     kernel: &kernel::KernelStore,
     project: &ProjectBinding,
@@ -4632,7 +4644,7 @@ fn select_existing_memories(
     .map_err(|_| "kernel_unavailable")?;
     // A search window that reached no cap holds every memory the project
     // serves, the delivered ones among them.
-    let served = if read.truncated {
+    let delivered = if read.truncated {
         Some(
             crate::canonical_memory::read_other_sessions(kernel, project, sessions, tip, caps)
                 .map_err(|_| "kernel_unavailable")?,
@@ -4640,7 +4652,7 @@ fn select_existing_memories(
     } else {
         None
     };
-    let older = served.iter().flat_map(|served| {
+    let older = delivered.iter().flat_map(|served| {
         served
             .rows
             .iter()
@@ -4650,6 +4662,8 @@ fn select_existing_memories(
     struct Candidate<'r> {
         row: &'r kernel::VisibleRow,
         decision: &'r kernel::DecisionRow,
+        /// The stored summary as this build gives it out.
+        summary: std::borrow::Cow<'r, str>,
         /// Words of the summary that the batch holds, repeats counted.
         shared: usize,
         /// The summary's word count.
@@ -4689,12 +4703,13 @@ fn select_existing_memories(
         .filter(|(row, decision)| {
             row.object.sensitivity == kernel::Sensitivity::Normal
                 && MEMORY_CATEGORY_ORDER.contains(&decision.decision_kind.as_str())
-                && decision.payload.summary.len() <= MAX_CAPTURE_MEMORY_BYTES + 32
         })
+        .map(|(row, decision)| (row, decision, served(&decision.payload.summary)))
+        .filter(|(_, _, summary)| summary.len() <= MAX_CAPTURE_MEMORY_BYTES + 32)
         .enumerate()
-        .map(|(index, (row, decision))| {
+        .map(|(index, (row, decision, summary))| {
             let (mut shared, mut length) = (0, 0.0);
-            for word in summary_words(&decision.payload.summary) {
+            for word in summary_words(&summary) {
                 length += 1.0;
                 let Some(word) = batch.get(lower(word, &mut lowered)) else {
                     continue;
@@ -4710,6 +4725,7 @@ fn select_existing_memories(
             Candidate {
                 row,
                 decision,
+                summary,
                 shared,
                 length,
                 relevance: 0.0,
@@ -4736,7 +4752,7 @@ fn select_existing_memories(
     let mut scores = vec![0.0_f64; messages.len().min(32)];
     for candidate in &mut candidates {
         held.clear();
-        for word in summary_words(&candidate.decision.payload.summary) {
+        for word in summary_words(&candidate.summary) {
             if let Some(term) = batch
                 .get(lower(word, &mut lowered))
                 .and_then(|word| word.term)
@@ -4794,24 +4810,32 @@ fn select_existing_memories(
     Ok(candidates
         .into_iter()
         .take(MAX_EXISTING_CANDIDATES)
-        .map(|Candidate { row, decision, .. }| ExistingCaptureMemory {
-            id: row.object.object_id.clone(),
-            category: decision.decision_kind.clone(),
-            content: decision.payload.summary.clone(),
-            can_replace: is_replaceable(&row.object),
-            automatic: row.visibility == kernel::SurfaceVisibility::Visible,
-            contested: is_capture_memory(&row.object)
-                && decision.payload.rationale.contains("contested_by")
-                && capture_rationale(decision).contested_by.is_some(),
-            current_work: row.visibility == kernel::SurfaceVisibility::Visible
-                && is_current_work(&row.object, decision),
-            source_revision: row.object.source_revision,
-            created_commit_seq: row.object.created_commit_seq,
-            lead: (is_capture_memory(&row.object)
-                && decision.payload.rationale.contains("\"lead\""))
-            .then(|| capture_rationale(decision).lead)
-            .flatten(),
-        })
+        .map(
+            |Candidate {
+                 row,
+                 decision,
+                 summary,
+                 ..
+             }| ExistingCaptureMemory {
+                id: row.object.object_id.clone(),
+                category: decision.decision_kind.clone(),
+                content: summary.into_owned(),
+                can_replace: is_replaceable(&row.object),
+                automatic: row.visibility == kernel::SurfaceVisibility::Visible,
+                contested: is_capture_memory(&row.object)
+                    && decision.payload.rationale.contains("contested_by")
+                    && capture_rationale(decision).contested_by.is_some(),
+                current_work: row.visibility == kernel::SurfaceVisibility::Visible
+                    && is_current_work(&row.object, decision),
+                source_revision: row.object.source_revision,
+                created_commit_seq: row.object.created_commit_seq,
+                lead: (is_capture_memory(&row.object)
+                    && decision.payload.rationale.contains("\"lead\""))
+                .then(|| capture_rationale(decision).lead)
+                .flatten()
+                .map(|lead| served(&lead).into_owned()),
+            },
+        )
         .collect())
 }
 
@@ -5140,8 +5164,8 @@ fn retire_restated(
         return Ok(false);
     };
     let (stated, noted) = (
-        content_words(&statement.payload.summary),
-        content_words(&note.payload.summary),
+        content_words(&served(&statement.payload.summary)),
+        content_words(&served(&note.payload.summary)),
     );
     let shared = stated.intersection(&noted).count();
     if stated.is_empty() || 2 * shared < stated.len() || 2 * shared < noted.len() {
@@ -13273,6 +13297,64 @@ mod tests {
         );
     }
 
+    /// The model takes two statements for one because each hides a secret of
+    /// one kind. The older one stays, approved or not, and no contest is
+    /// written down for it.
+    #[test]
+    fn a_mark_in_both_makes_no_two_statements_one() {
+        let hidden = |name: &str| format!("{name}=<REDACTED:password>");
+        for [older, other, same] in [
+            [
+                format!("Mail is signed with {}.", hidden("GPG_PASSPHRASE")),
+                format!("The gateway opens behind {} now.", hidden("DB_PWD")),
+                format!("Mail is signed with {} now.", hidden("GPG_PASSPHRASE")),
+            ],
+            [
+                "The bot pushes by <GITHUB_PAT_REDACTED>.".to_owned(),
+                "Each mirror pulls by <GITHUB_PAT_REDACTED> now.".to_owned(),
+                "The bot pushes by <GITHUB_PAT_REDACTED> now.".to_owned(),
+            ],
+        ] {
+            let held = |automatic: bool| ExistingCaptureMemory {
+                id: "mem_older".into(),
+                category: "CONFIG_VALUES".into(),
+                content: format!("{USER_STATED}: {older}"),
+                can_replace: true,
+                source_revision: 1,
+                created_commit_seq: 1,
+                automatic,
+                contested: false,
+                current_work: false,
+                lead: None,
+            };
+            let links = |text: &str, automatic: bool| {
+                let source = CaptureMessage {
+                    id: "native-1".into(),
+                    role: CaptureRole::User,
+                    text: text.into(),
+                    own_id: true,
+                };
+                let answer = json!({"version": 1, "decisions": [{"message_id": "native-1", "memories": [{
+                    "category": "CONFIG_VALUES", "content": text, "quote": text, "speaker": "user",
+                    "replaces": "mem_older",
+                }]}]});
+                let parsed = parse_capture_output_with_existing(
+                    &answer.to_string(),
+                    &[source],
+                    &[held(automatic)],
+                )
+                .unwrap();
+                let memory = &parsed[0].memories[0];
+                let linked = memory.replaces.iter().chain(&memory.contests);
+                linked.cloned().collect::<Vec<_>>()
+            };
+            for automatic in [false, true] {
+                assert!(links(&other, automatic).is_empty(), "{other}");
+                assert_eq!(links(&same, automatic), ["mem_older"], "{same}");
+            }
+        }
+    }
+
     #[test]
     fn further_targets_need_a_replacement_and_each_must_be_replaceable() {
         let target = |id: &str, can_replace: bool| ExistingCaptureMemory {
@@ -15076,6 +15158,112 @@ mod tests {
                 kernel::SurfaceVisibility::Visible
             )],
             "one row holds the rule"
+        );
+    }
+
+    /// More memories than the list holds look alike. One that is not offered
+    /// gets no place in it by the words of the batch that its secret hides.
+    #[test]
+    fn a_hidden_word_gives_a_candidate_no_place_in_the_list() {
+        let dir = tempfile::tempdir().unwrap();
+        let project = ProjectBinding::new(dir.path());
+        let kernel = kernel::KernelStore::open(dir.path().join("kernel")).unwrap();
+        for index in 0..MAX_EXISTING_CANDIDATES + 4 {
+            let statement =
+                format!("Host number {index} signs with passage=hunter-two as its word.");
+            let (source, output) =
+                stated_job(&format!("job-{index}"), std::slice::from_ref(&statement));
+            publish_now(
+                &kernel,
+                &project,
+                &source,
+                &output,
+                &serde_json::to_string(&output).unwrap(),
+                SettlementOutcome::Settled,
+                &mut Vec::new(),
+            )
+            .unwrap();
+        }
+        let sql =
+            rusqlite::Connection::open(dir.path().join("kernel").join("kernel.sqlite")).unwrap();
+        let rewrite = |from: &str, to: &str, of: &str| {
+            sql.execute(
+                "UPDATE decisions SET decision_payload =
+                     CAST(replace(CAST(decision_payload AS TEXT), ?1, ?2) AS BLOB)
+                 WHERE CAST(decision_payload AS TEXT) LIKE ?3",
+                [from, to, of],
+            )
+            .unwrap()
+        };
+        assert!(rewrite("passage=", "password=", "%") > MAX_EXISTING_CANDIDATES);
+        let batch = [CaptureMessage {
+            id: "source_1".into(),
+            role: CaptureRole::User,
+            text: "We met at the harbor beside the lantern.".into(),
+            own_id: true,
+        }];
+        let offered = || {
+            select_existing_memories(&kernel, &project, &batch, &[None], (1_000, 1 << 20))
+                .unwrap()
+                .into_iter()
+                .map(|candidate| candidate.content)
+                .collect::<Vec<_>>()
+        };
+        let before = offered();
+        assert_eq!(before.len(), MAX_EXISTING_CANDIDATES);
+        let left_out = (0..MAX_EXISTING_CANDIDATES + 4)
+            .map(|index| format!("Host number {index} signs"))
+            .find(|host| !before.iter().any(|content| content.contains(host)))
+            .unwrap();
+        let hidden = rewrite("hunter-two", "harbor-lantern", &format!("%{left_out}%"));
+        assert!(hidden > 0);
+        assert_eq!(offered(), before);
+    }
+
+    /// The extractor and the reading of changes get their existing memories
+    /// from here, so neither sends a model what this build knows for a secret.
+    #[test]
+    fn a_candidate_that_an_older_build_stored_is_offered_masked() {
+        let dir = tempfile::tempdir().unwrap();
+        let project = ProjectBinding::new(dir.path());
+        let kernel = kernel::KernelStore::open(dir.path().join("kernel")).unwrap();
+        let statement =
+            "The staging cluster signs with passage=hunter-two as its word.".to_string();
+        let (source, output) = stated_job("job-statement", std::slice::from_ref(&statement));
+        publish_now(
+            &kernel,
+            &project,
+            &source,
+            &output,
+            &serde_json::to_string(&output).unwrap(),
+            SettlementOutcome::Settled,
+            &mut Vec::new(),
+        )
+        .unwrap();
+        // The kernel masks what it takes in, so the older text is written past it.
+        rusqlite::Connection::open(dir.path().join("kernel").join("kernel.sqlite"))
+            .unwrap()
+            .execute(
+                "UPDATE decisions SET decision_payload =
+                     CAST(replace(CAST(decision_payload AS TEXT), 'passage=', 'password=') AS BLOB)",
+                [],
+            )
+            .unwrap();
+        let batch = [CaptureMessage {
+            id: "source_1".into(),
+            role: CaptureRole::User,
+            text: "The staging cluster signs with another word now.".into(),
+            own_id: true,
+        }];
+        let offered =
+            select_existing_memories(&kernel, &project, &batch, &[None], (1_000, 1 << 20)).unwrap();
+        let shown = statement.replace("passage=hunter-two", "password=<REDACTED:password>");
+        assert_eq!(
+            offered
+                .iter()
+                .map(|candidate| candidate.content.as_str())
+                .collect::<Vec<_>>(),
+            [format!("{USER_STATED}: {shown}")]
         );
     }
 
