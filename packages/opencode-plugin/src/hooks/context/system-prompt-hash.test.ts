@@ -611,6 +611,34 @@ describe("provisional eidnara_reduce availability (pre-first-user race)", () => 
 });
 
 describe("system-prompt-hash guidance injection", () => {
+    it.each([
+        ["neither where the parent is named", true],
+        ["both where nothing is learned", false],
+    ])("a wait for the guidance gives the block and the hash: %s during it", async (_what, named) => {
+        useTempDataHome("sph-guidance-late-parent-");
+        const sessionId = "ses-late-parent";
+        const asked = Promise.withResolvers<void>();
+        const guidance = Promise.withResolvers<string>();
+        let isChild = false;
+        const { handler, promptStateFor } = buildHandler({
+            isSubagentSession: () => isChild,
+            fetchGuidance: () => {
+                asked.resolve();
+                return guidance.promise;
+            },
+        });
+        const output = { system: ["Host prompt"] };
+        const handled = handler({ sessionID: sessionId }, output);
+        await asked.promise;
+        isChild = named;
+        guidance.resolve("## Eidnara");
+        await handled;
+
+        expect(output.system).toEqual([named ? "Host prompt" : "Host prompt\n\n## Eidnara"]);
+        const { systemPromptHash, isSubagent } = promptStateFor(sessionId) ?? {};
+        expect([systemPromptHash === "", isSubagent]).toEqual([named, named]);
+    });
+
     it("appends the fetched block to the host entry once and skips a prompt that already carries it", async () => {
         useTempDataHome("sph-guidance-append-");
         const sessionId = "ses-guidance";

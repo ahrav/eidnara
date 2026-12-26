@@ -1755,6 +1755,34 @@ repository, on the evaluation host.
 - Evidence: `a_shell_call_shows_its_command_beside_its_outcome` and `a_command_redacts_before_it_is_cut` in
   `crates/daemon/src/history_summarizer_chunk.rs`. The scripts that counted lie outside the repository.
 
+### D87. A subagent hears of `eidnara_reduce` where its rules leave it the tool
+
+- State: in force from 2026-12-26.
+- Choice: for a subagent of OpenCode the plugin reads the rules of its agent and then those of its session, once, in the
+  first request that it sees of it under that agent, and takes the last rule that matches the tool, with OpenCode's
+  wildcards. The answer stands for the session while it goes on under that agent, and a request that names no agent
+  keeps it. OpenCode can take the session up under another agent, and then the answer goes and the rules are read again.
+  The plugin remembers the answers of a thousand sessions, and reads again for one that it has let go of. The guidance
+  in the system prompt and the tags of the messages go by it. Where the read fails, neither says a word of the tool in
+  that request, and the next request reads again.
+- Where OpenCode names the parent while the guidance is being fetched, that request has no guidance: what was asked for
+  a session of the user's own is not for a subagent.
+- The user's own session stays as it was: the tools map of its first prompt decides, for good.
+- Reason: OpenCode leaves a tool out of a subagent's requests by the rules of its agent, as for `explore`, and no tools
+  map shows it. The guidance told such a subagent to call a tool that it did not have.
+- Rejected: to follow the rules while a session is open, for the user's own session too. That took a time limit, an
+  answer kept over a failed read, and a comparison of prompts, and the review found five faults in them, for rules that
+  seldom change under an open session.
+- Known limits: a rule that changes in an open subagent does not count there while its agent stays the same. The hook
+  for the system prompt knows no agent, so where the pass of the first request under another agent ends ahead of the
+  read, its guidance still goes by the agent before. A user's own session in which an earlier prompt turned the tool
+  off, and a later one says nothing of it, can be told of the tool. The guidance names the other tools of Eidnara to a
+  subagent also where it has none of them.
+- Evidence: "a subagent hears of the reduce tool only where its agent and its session leave it, by one read" and "a
+  subagent that goes on under another agent hears of the reduce tool by the rules of that one" in
+  `packages/opencode-plugin/src/index-two-directories.test.ts`, and the tests under "eidnara_reduce for a subagent" in
+  `packages/opencode-plugin/src/hooks/context/eidnara-reduce-availability.test.ts`.
+
 ### D88. What another plugin writes into the first prompt goes out in each request, and is no user's words to Eidnara
 
 - State: in force with the pull request that adds this entry, for OpenCode.

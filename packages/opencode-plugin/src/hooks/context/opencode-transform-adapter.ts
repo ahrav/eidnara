@@ -27,6 +27,7 @@ import {
     slotsWithout,
 } from "./added-parts";
 import {
+    readSubagentReduceAvailability,
     resolveEidnaraReduceAvailability,
     resolveTodowriteAvailability,
     type ToolAvailabilityVerdict,
@@ -924,12 +925,11 @@ export function createRustModeTransform(
                     model?.modelID === usageModel?.modelID;
                 const usageForWindow = sameModel ? usage : undefined;
                 // Both verdicts come from the session's earliest persisted user row, never the window's first user; a missing database freezes fail-open, and an unpersisted row or a read error stays provisional and fails closed.
-                const reduceAvailability = resolveEidnaraReduceAvailability(
+                let reduceAvailability = resolveEidnaraReduceAvailability(
                     sessionId,
                     deps.compactionOff !== true,
                 );
                 const todoAvailability = resolveTodowriteAvailability(sessionId);
-                const toolPresent = reduceAvailability.frozen && reduceAvailability.callable;
                 const activeAgent = activeAgentFromMessages(messages);
                 // OpenCode's own array is read, since a row can lie ahead of the window. The daemon saves
                 // what a pass sends, so a summary's array, where no request may have ended, brings a 0.
@@ -941,6 +941,16 @@ export function createRustModeTransform(
                 const systemPromptHash = deps.systemPromptHashFor(sessionId);
                 const transformGeometry = transformGeometryForWire(resolvedWindowGeometry);
                 assertCurrent();
+                if (sessionFlags().is_subagent) {
+                    reduceAvailability = await readSubagentReduceAvailability(
+                        sessionId,
+                        deps.compactionOff !== true,
+                        deps.client,
+                        activeAgent,
+                        assertCurrent,
+                    );
+                }
+                const toolPresent = reduceAvailability.frozen && reduceAvailability.callable;
                 // Pass the module one bool combining the frozen map verdict and OpenCode's live permission decision.
                 // Synthesis fails closed when host evidence is provisional or missing.
                 const todoToolPresent = await resolveCombinedTodowriteVerdict(
@@ -1098,8 +1108,8 @@ export function createRustModeTransform(
             // OpenCode goes on at once when the user stops a turn, and does not end this hook. So the next
             // prompt can come while the pass of the stopped one still has the session's place. Nobody needs
             // its answer any more, and this prompt would go out without Eidnara beside it. Each call to the
-            // daemon ends at the stop. The two reads of OpenCode that a pass can be at have two seconds each,
-            // and this prompt needs what they bring.
+            // daemon ends at the stop. The reads of OpenCode that a pass can be at have two seconds each, and
+            // the stopped one ends behind the read that it is at, since this prompt takes its place first.
             const stopped = running.get(sessionId);
             if (stopped?.turn.signal.aborted) {
                 // Ahead of the wait, so that a stop of this prompt marks it, and the next one waits for it.
