@@ -153,18 +153,18 @@ impl Host {
         format!("{outcome}, {results} results")
     }
 
-    /// The lines of the daemon's log that name a store.
+    /// The lines of the daemon's log that name a store or a lease on one. The host makes the log ahead of the daemon.
     fn log_of_stores(&self) -> Vec<String> {
         let log = std::fs::read(self.data.join(".eidnara-coordination/eidnara.log"));
-        let log = String::from_utf8_lossy(&log.unwrap_or_default()).into_owned();
-        let named = log.lines().filter(|line| line.contains("store"));
-        named.map(str::to_owned).collect()
+        let log = String::from_utf8_lossy(&log.expect("the daemon's log")).into_owned();
+        let named = |line: &&str| line.contains("store") || line.contains("lease held");
+        log.lines().filter(named).map(str::to_owned).collect()
     }
 
-    /// The lines of the daemon's log on a store's open.
+    /// The lines of the daemon's log on a store's open, with those that tell of a held lease.
     fn log_of_opens(&self) -> Vec<String> {
         let mut lines = self.log_of_stores();
-        lines.retain(|line| line.contains("store open"));
+        lines.retain(|line| line.contains("store open") || line.contains("lease held"));
         lines
     }
 }
@@ -178,20 +178,25 @@ fn strace() -> PathBuf {
         .expect("strace is installed")
 }
 
-/// Ends `strace`, which detaches from the daemon and so lifts the fault.
-fn lift(mut tracer: Child) {
-    if matches!(tracer.try_wait(), Ok(None)) {
-        let pid = rustix::process::Pid::from_child(&tracer);
-        let _ = rustix::process::kill_process(pid, rustix::process::Signal::INT);
-    }
-    let deadline = Instant::now() + Duration::from_secs(10);
-    while tracer.try_wait().ok().flatten().is_none() {
-        if Instant::now() >= deadline {
-            let _ = tracer.kill();
-            let _ = tracer.wait();
-            return;
+/// A running `strace`. Its end detaches it from the daemon and so lifts the fault, also where the test fails.
+struct Tracer(Child);
+
+impl Drop for Tracer {
+    fn drop(&mut self) {
+        let Self(tracer) = self;
+        if matches!(tracer.try_wait(), Ok(None)) {
+            let pid = rustix::process::Pid::from_child(tracer);
+            let _ = rustix::process::kill_process(pid, rustix::process::Signal::INT);
         }
-        std::thread::sleep(Duration::from_millis(50));
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while tracer.try_wait().ok().flatten().is_none() {
+            if Instant::now() >= deadline {
+                let _ = tracer.kill();
+                let _ = tracer.wait();
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
     }
 }
 
@@ -213,8 +218,8 @@ struct Started {
 
 /// Seeds a host with one memory through a clean daemon, stops it, and starts it again under `strace`, which
 /// watches the reads of `file` under the data root and, where `fail` says so, fails the first one in each thread
-/// with `EIO`. Once the daemon runs and its kernel store has left `store_starting`, `strace` ends; a Find is then
-/// tried until it answers `complete` or [`RECOVERY`] has passed.
+/// with `EIO`. `strace` ends once a read has failed, or, where none is to fail, once the daemon runs and its kernel
+/// store has left `store_starting`; a Find is then tried until it answers `complete` or [`RECOVERY`] has passed.
 fn started(file: &str, fail: bool) -> Started {
     let mut host = Host::new();
     let clean = host.run(&host.start_args().each_ref().map(String::as_str));
@@ -242,12 +247,27 @@ fn started(file: &str, fail: bool) -> Started {
     command.arg(BIN).args(host.start_args());
     host.environment(&mut command);
     command.stdin(Stdio::null()).stdout(Stdio::null());
-    let mut tracer = command.spawn().expect("strace starts");
+    let mut tracer = Some(Tracer(command.spawn().expect("strace starts")));
     host.running = true;
+    let failures = || {
+        let lines = std::fs::read(&trace).unwrap_or_default();
+        let lines = String::from_utf8_lossy(&lines).into_owned();
+        lines.matches("(INJECTED)").count()
+    };
     let deadline = Instant::now() + Duration::from_secs(60);
+    while fail && failures() == 0 {
+        assert!(Instant::now() < deadline, "no read of {file} failed");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    if fail {
+        tracer = None;
+    }
+    let mut lifted = Instant::now();
     let mut status = host.run(&["status"]);
     while status["state"] != "running" || host.search_status() == "unavailable/store_starting" {
-        assert!(matches!(tracer.try_wait(), Ok(None)), "strace ended");
+        if let Some(Tracer(tracer)) = &mut tracer {
+            assert!(matches!(tracer.try_wait(), Ok(None)), "strace ended");
+        }
         assert!(
             Instant::now() < deadline,
             "the traced start gave no daemon whose store left its start: {status}"
@@ -255,13 +275,11 @@ fn started(file: &str, fail: bool) -> Started {
         std::thread::sleep(Duration::from_millis(250));
         status = host.run(&["status"]);
     }
-    lift(tracer);
-    let lines = std::fs::read(&trace).expect("the trace");
-    let failed = String::from_utf8_lossy(&lines)
-        .matches("(INJECTED)")
-        .count();
+    if tracer.take().is_some() {
+        lifted = Instant::now();
+    }
+    let failed = failures();
 
-    let lifted = Instant::now();
     let mut found = host.found("harbor");
     while found != control && lifted.elapsed() < RECOVERY {
         std::thread::sleep(Duration::from_millis(500));
@@ -288,14 +306,11 @@ const KERNEL_FILE: &str = "eidnara/context/kernel/kernel.sqlite";
 const CACHE_FILE: &str = "eidnara/context/store.db";
 
 /// Holds a start that met one failed read of `file` to a Find that answers once the fault is gone, and the log's lines
-/// of the opens to two: `attempt`, and `opened` with the seconds since the first attempt began, which hold the failed
-/// read's [`HELD_UP`] and the first pause of a quarter of a second. So no line has the words `store open failed`.
+/// of the opens to two: `attempt`, and `opened` with the seconds since the first attempt began, which hold each failed
+/// read's [`HELD_UP`] and the first pause of a quarter of a second. So no line has the words `store open failed`, and
+/// none tells of a held lease.
 fn serves_behind_a_failed_read(file: &str, attempt: &str, opened: &str) {
     let started = started(file, true);
-    assert!(
-        started.failed >= 1,
-        "no read of {file} failed, so the start met no fault"
-    );
     assert_eq!(
         started.found, "complete, 1 results",
         "{} read of {file} failed with EIO at start. {RECOVERY:?} behind the lifted fault the daemon, which \
@@ -312,7 +327,7 @@ fn serves_behind_a_failed_read(file: &str, attempt: &str, opened: &str) {
         .and_then(|rest| rest.strip_prefix(" after ")?.strip_suffix('s'))
         .unwrap_or_else(|| panic!("the line of the store that opened: {last}"));
     let seconds: f64 = seconds.parse().expect("the seconds");
-    assert!((1.25..60.0).contains(&seconds), "{last}");
+    assert!(seconds >= started.failed as f64 + 0.25, "{last}");
 }
 
 /// The control: the same start with the reads watched and none failed serves the memory, and its log has no line of an
@@ -358,13 +373,10 @@ fn the_cache_store_opens_behind_one_failed_read_of_its_file_at_start() {
 fn a_failed_read_of_the_kernel_store_is_not_answered_as_a_store_this_build_cannot_use() {
     let started = started(KERNEL_FILE, true);
     assert!(
-        started.failed >= 1,
-        "no read of {KERNEL_FILE} failed, so the start met no fault"
-    );
-    assert_ne!(
-        started.search, "unavailable/store_unsupported",
-        "{} read of {KERNEL_FILE} failed with EIO at start, and `search status` names the store as one this build \
-         cannot use; the daemon's log: {}",
-        started.failed, started.log
+        ["open", "unavailable/store_unavailable"].contains(&started.search.as_str()),
+        "{} read of {KERNEL_FILE} failed with EIO at start, and `search status` answers {}; the daemon's log: {}",
+        started.failed,
+        started.search,
+        started.log
     );
 }
