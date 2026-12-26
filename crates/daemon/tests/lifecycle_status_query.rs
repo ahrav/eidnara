@@ -1522,3 +1522,88 @@ async fn status_reads_the_stores_state_beside_the_kernel_block() {
     }
     assert!(differing.is_empty(), "{}", differing.join("\n"));
 }
+
+/// Every entry under `root` with its size and modification time, in path order. A directory's time moves when an
+/// entry is added to it or removed from it.
+fn entries_under(root: &Path) -> Vec<(PathBuf, u64, std::time::SystemTime)> {
+    let mut entries = Vec::new();
+    let mut pending = vec![root.to_path_buf()];
+    while let Some(path) = pending.pop() {
+        let metadata = std::fs::symlink_metadata(&path).expect("an entry's metadata");
+        if metadata.is_dir() {
+            for entry in std::fs::read_dir(&path).expect("a directory's entries") {
+                pending.push(entry.expect("a directory's entry").path());
+            }
+        }
+        let modified = metadata.modified().expect("an entry's modification time");
+        entries.push((path, metadata.len(), modified));
+    }
+    entries.sort();
+    entries
+}
+
+/// The connections the host has activated since it started, as its `host.status` counts them for `client`, whose own
+/// connection is one of them.
+async fn activated_connections(client: &host_runtime::Client) -> u64 {
+    let status = client.host_status().await.expect("host.status");
+    status.shared_memory["activation"]["completed"]
+        .as_u64()
+        .expect("host.status counts activated connections")
+}
+
+/// I3 and I4: `status` stores nothing and asks over one connection. Around one `status` that read the reply of a host
+/// whose first store is open, is opening or did not open, each entry under the data root keeps its size and its time,
+/// and the host has activated one connection more, the query's. The controls: a second client of the test's raises
+/// the count by one more, and a file written beside the publication shows in the entries. A `status` that records its
+/// answer under the data root, or that asks again over a second connection while the store is opening, fails here. A
+/// second request on the query's own connection does not show, since the host counts its connections and not their
+/// requests.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn status_stores_nothing_and_opens_one_connection() {
+    let healthy = fixture_block("healthy");
+    for state in ["ready", "starting", "unavailable"] {
+        let metrics = serde_json::json!({"storage_state": state, "kernel": healthy});
+        let host = TestHost::start(&metrics.to_string()).await;
+        let publication = publication_at(host.root.path());
+        let connect = || async {
+            let client = host_runtime::Client::connect(&publication).await;
+            client.expect("a client of the test connects")
+        };
+        let observer = connect().await;
+        let entries = entries_under(host.root.path());
+        let activated = activated_connections(&observer).await;
+        let (_, result, _) = host.run("status");
+        assert_eq!(
+            check(&result, "readiness.transport"),
+            None,
+            "{state}: `status` read no reply and answered {result}"
+        );
+        assert_eq!(
+            entries_under(host.root.path()),
+            entries,
+            "{state}: `status` changed an entry under the data root and answered {result}"
+        );
+        assert_eq!(
+            activated_connections(&observer).await,
+            activated + 1,
+            "{state}: the connections that `status` opened, which answered {result}"
+        );
+
+        let second = connect().await;
+        assert_eq!(
+            activated_connections(&second).await,
+            activated + 2,
+            "{state}: a second client's connection is not counted"
+        );
+        std::fs::write(publication.with_file_name("left-behind"), b"")
+            .expect("a file beside the publication");
+        assert_ne!(
+            entries_under(host.root.path()),
+            entries,
+            "{state}: a file written beside the publication does not show"
+        );
+        for client in [observer, second] {
+            client.close().await.expect("a client of the test closes");
+        }
+    }
+}
