@@ -1,5 +1,7 @@
 # il-tool-summary-description-precedes-key-arg
 
+<!-- line anchors: pinned -->
+
 ## Discovery trigger
 
 Issue #1105 Part A evaluation (gap): the summary line's precedence and truncation
@@ -17,6 +19,10 @@ are golden-visible and `display_arg` had to reproduce them.
 - Callers: `history_summarizer_chunk.rs:1290`, `:1295` (through
   `call_summary`), `crates/daemon/src/boundary.rs:1860`, `:1867`,
   `crates/daemon/src/tool_outcome.rs:437`, `:456`.
+- `crates/daemon/src/history_summarizer_chunk.rs#format_answered_call` is the
+  call half of a result's digest. Behind the key argument it takes
+  `crates/daemon/src/chunk_text.rs#extract_command`: the redacted `command`,
+  cut to 140 scalar values plus `…`.
 - Reachability: the summarizer path needs a model chain (`catalog.md`,
   Reachability classes).
 - Tests: `history_summarizer_chunk.rs:3581` (description and key-argument

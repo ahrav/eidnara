@@ -1,5 +1,7 @@
 # Existing checks
 
+<!-- line anchors: pinned -->
+
 Every claim-bearing check in the tree for the interpretation layer, verified at
 `41d889ea4` and re-checked at `aff5a00e6`, where `lib.rs` and the replay test
 moved and the replay gained three tests listed below. Every check is
@@ -44,7 +46,9 @@ or whose check U4 deleted says so.
 | --- | --- | --- |
 | `history_summarizer_chunk.rs:3520` `repeated_call_ids_render_each_call_with_its_own_arguments` | `TC: read(one.rs)` from `filePath` | unaudited |
 | `history_summarizer_chunk.rs:3581` `a_call_summary_holds_no_line_separator` | the description arm and a `filePath` key argument on separate inputs, with newlines collapsed | unaudited |
-| `crates/daemon/src/lib.rs:20142` `history_summarizer_boundary_construction_matches_owned_reference` | the bare-name arm: `TC: bash` for an input holding only `command` (`lib.rs:20405-20411`, `:27153`) | unaudited |
+| `crates/daemon/src/lib.rs:20142` `history_summarizer_boundary_construction_matches_owned_reference` | the bare-name arm: `TC: bash` for an input holding only `command` (`lib.rs:20405-20411`, `:27153`), and `TC: bash(printf output)` in its result's digest | unaudited |
+| `crates/daemon/src/history_summarizer_chunk.rs#a_shell_call_shows_its_command_beside_its_outcome` | a Pi shell call's `command` once, in the digest, for the summarizer and for the store | unaudited |
+| `crates/daemon/src/history_summarizer_chunk.rs#a_command_redacts_before_it_is_cut` | the command's cut, behind a password that the sign after it gives away | unaudited |
 | `crates/daemon/testdata/history_summarizer-chunk-golden.json` | `TC:` lines from short arguments | unaudited |
 
 ## Wire and injection

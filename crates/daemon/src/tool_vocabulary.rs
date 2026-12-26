@@ -235,6 +235,18 @@ const PI_PATH_KEY: &str = "path";
 /// The key of the command line Pi's [`EXIT_CODE_TOOL`] runs.
 const COMMAND_KEY: &str = "command";
 
+/// The command line a tool call carries: the value of `command` when it is
+/// a string with a character other than whitespace, else that of `cmd`
+/// when it is one. A shell tool of any name carries one. An array of
+/// strings is the arguments of one program and no command line, so a call
+/// that carries one alone carries no command line.
+pub(crate) fn command_line(input: &Value) -> Option<&str> {
+    [COMMAND_KEY, "cmd"]
+        .into_iter()
+        .filter_map(|name| input.get(name)?.as_str())
+        .find(|text| !text.trim().is_empty())
+}
+
 /// What a call of one of Pi's built-in tools uses, for the named-file
 /// records.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

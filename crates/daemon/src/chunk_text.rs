@@ -124,7 +124,7 @@ pub fn format_block_line(
 pub(crate) fn extract_key_arg(input: &Value) -> Option<String> {
     match crate::tool_vocabulary::display_arg(input)? {
         crate::tool_vocabulary::DisplayArg::PathLike(value) => {
-            Some(truncate_arg(&redact_durable_text(value).text))
+            Some(truncate_arg(&redact_durable_text(value).text, 60))
         }
         crate::tool_vocabulary::DisplayArg::SymbolLike(value) => {
             Some(redact_durable_text(value).text)
@@ -132,8 +132,15 @@ pub(crate) fn extract_key_arg(input: &Value) -> Option<String> {
     }
 }
 
-fn truncate_arg(value: &str) -> String {
-    let max_len = 60;
+/// The start of the command line of a shell call, on one line. The command is redacted whole
+/// before it is cut.
+pub(crate) fn extract_command(input: &Value) -> Option<String> {
+    let command = crate::tool_vocabulary::command_line(input)?;
+    let command = normalize_text(&redact_durable_text(command).text);
+    Some(truncate_arg(&command, 140))
+}
+
+fn truncate_arg(value: &str, max_len: usize) -> String {
     if value.chars().count() <= max_len {
         return value.to_string();
     }

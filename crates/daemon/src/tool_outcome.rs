@@ -446,7 +446,7 @@ pub(crate) fn call_summary(pairs: &ToolPairs<'_>, id: &str, tool_name: &str) -> 
         .get(id)
         .copied()
         .unwrap_or((tool_name, &Value::Null));
-    crate::history_summarizer_chunk::format_tool_summary(name, input)
+    crate::history_summarizer_chunk::format_answered_call(name, input)
 }
 
 fn push_clipped(out: &mut String, text: &str, max: usize) {

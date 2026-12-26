@@ -1623,3 +1623,36 @@ repository, on the evaluation host.
   `packages/opencode-plugin/src/hooks/context/history-blocks.test.ts`, "leaves Pi its own turns" in
   `packages/pi-plugin/src/transform/pi-transform.test.ts` and "sends its own messages for a history that no scan could
   read" in `packages/opencode-plugin/src/hooks/context/hook.test.ts`.
+
+### D86. The summarizer sees the start of a command, and no more
+
+- State: in force from 2026-12-26.
+- Choice: the line of a tool result that the summarizer reads shows the command of a shell call without a description,
+  up to its first 140 characters. A call that stands on a message without its result shows none.
+- Reason: Pi's shell calls have no description, and those recorded from OpenCode 1.19.0 have none either. The
+  summarizer read "TC: bash" and the output, so a summary could say what was built, deployed or started only where the
+  output or the agent's own words said it. Pi's own compaction shows its summarizer the whole call.
+- What it costs: a chunk holds fewer calls, so a session of many commands is summarized in more calls of the
+  summarizer. Counted over 33 Pi sessions of an agent that works on this repository, some 18,600 shell calls, half of
+  them longer than 376 characters, with a model of the chunk builder at a budget of 32,000 tokens, three bytes taken
+  for a token. The last column leaves out 1,350 calls that have no second word:
+
+  | Shown of a command | Chunks | Calls whose text holds the program and one more word of the command |
+  | --- | --- | --- |
+  | nothing | 104 | 2.9 % |
+  | the first 60 characters | 113 | 80.0 % |
+  | the first 100 | 123 | 87.7 % |
+  | the first 140 | 129 | 91.9 % |
+  | the first 140 and the last 60 | 140 | 92.4 % |
+  | the first 200 | 140 | 95.2 % |
+
+  A second agent's sessions, 11,176 calls, gave 3.1 % for nothing and 95.8 % for the first 140 with the last 60. With
+  shorter commands the cost is lower. Whoever finds the calls too many turns the one number in `extract_command`.
+- Rejected: the end of a command beside its start. At equal length the start alone shows as many of the steps of a
+  command. To leave the commands out of a chunk that is over its budget: words behind an earlier result can be cut
+  sooner there, and none of 16,944 messages and calls with their results had any.
+- Known limits: the table says what a summary can name, and not what a model does name. It holds no OpenCode session.
+  What an edit or a write changed is not shown, only its path. A summary that an earlier build wrote stays without the
+  commands.
+- Evidence: `a_shell_call_shows_its_command_beside_its_outcome` and `a_command_redacts_before_it_is_cut` in
+  `crates/daemon/src/history_summarizer_chunk.rs`. The scripts that counted lie outside the repository.

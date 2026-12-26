@@ -1,8 +1,9 @@
 //! Production history_summarizer chunk assembly from CK flat blocks.
 
 use crate::chunk_text::{
-    clean_user_text, compact_role, compact_text_for_summary, extract_key_arg, format_block_line,
-    is_system_directive, is_typed_text, merge_commit_hashes, normalize_text, user_text_ranges,
+    clean_user_text, compact_role, compact_text_for_summary, extract_command, extract_key_arg,
+    format_block_line, is_system_directive, is_typed_text, merge_commit_hashes, normalize_text,
+    user_text_ranges,
 };
 use std::collections::BTreeMap;
 
@@ -1551,6 +1552,17 @@ thread_local! {
 /// The `TC:` summary scans the complete displayed argument before clipping or normalizing it.
 /// [`normalize_text`] keeps the summary on one transcript line.
 pub(crate) fn format_tool_summary(name: &str, input: &Value) -> String {
+    format_call(name, input, || extract_key_arg(input))
+}
+
+/// The call half of a result's digest. It alone shows a shell call's command line: the summary of a call that stands apart from its result would repeat it.
+pub(crate) fn format_answered_call(name: &str, input: &Value) -> String {
+    format_call(name, input, || {
+        extract_key_arg(input).or_else(|| extract_command(input))
+    })
+}
+
+fn format_call(name: &str, input: &Value, argument: impl FnOnce() -> Option<String>) -> String {
     #[cfg(test)]
     TOOL_SUMMARY_CALLS.with(|calls| calls.set(calls.get() + 1));
     let summary = if let Some(description) = input
@@ -1560,7 +1572,7 @@ pub(crate) fn format_tool_summary(name: &str, input: &Value) -> String {
     {
         let description = context_core::redaction::redact_durable_text(description).text;
         format!("TC: {description}")
-    } else if let Some(key_arg) = extract_key_arg(input) {
+    } else if let Some(key_arg) = argument() {
         format!("TC: {name}({key_arg})")
     } else {
         format!("TC: {name}")
@@ -4180,7 +4192,7 @@ mod digest_chunk_tests {
             .unwrap();
         assert!(
             line.ends_with(
-                "TC: bash; completed; bytes=90; output=\"wave 1: 7/12 services migrated billing-worker: error: connection refused (10.4.2.17:5433)\""
+                "TC: bash(migrate --wave 1); completed; bytes=90; output=\"wave 1: 7/12 services migrated billing-worker: error: connection refused (10.4.2.17:5433)\""
             ),
             "{line}"
         );
@@ -4434,6 +4446,58 @@ mod digest_chunk_tests {
         let stored = stored_chunk_transcript(&messages, &projection.blocks, &built.chunk);
         assert_eq!(calls() - before, 1, "stored transcript");
         assert_eq!(stored, built.text);
+    }
+
+    /// Pi's shell call has no description. Its command stands once, beside its outcome, in the text that the summarizer reads and in the one that the store keeps.
+    #[test]
+    fn a_shell_call_shows_its_command_beside_its_outcome() {
+        let rows = [
+            json!({ "id": "1a2b3c4d", "message": {
+                "role": "user", "content": "start the server", "timestamp": 1
+            } }),
+            json!({ "id": "2b3c4d5e", "message": {
+                "role": "assistant",
+                "content": [{ "type": "toolCall", "id": "call-1", "name": "bash",
+                    "arguments": { "command": "cd web &&\n  npm start &", "timeout": 30 } }],
+                "usage": {}, "stopReason": "toolUse", "timestamp": 2
+            } }),
+            json!({ "id": "3c4d5e6f", "message": {
+                "role": "toolResult", "toolCallId": "call-1", "toolName": "bash",
+                "content": [{ "type": "text", "text": "[1] 4242" }],
+                "isError": false, "timestamp": 3
+            } }),
+        ]
+        .map(Arc::new);
+        let messages: Vec<Arc<IngressMessage>> = crate::codec::pi::decode_pi_rows(&rows)
+            .unwrap()
+            .messages
+            .into_iter()
+            .map(Arc::new)
+            .collect();
+        let built = build(&messages, 10_000);
+        let shown = "TC: bash(cd web && npm start &); completed; bytes=8; output=\"[1] 4242\"";
+        assert!(built.text.ends_with(shown), "{}", built.text);
+        assert_eq!(built.text.matches("npm start").count(), 1, "{}", built.text);
+        let projection = project_messages(&messages).unwrap();
+        let stored = stored_chunk_transcript(&messages, &projection.blocks, &built.chunk);
+        assert!(stored.ends_with(shown), "{stored}");
+    }
+
+    /// A longer command shows its start. The cut falls right behind a password that only the sign after it gives away.
+    #[test]
+    fn a_command_redacts_before_it_is_cut() {
+        let shown = |command: &str| format_answered_call("bash", &json!({ "command": command }));
+        let whole = "é".repeat(140);
+        assert_eq!(shown(&whole), format!("TC: bash({whole})"));
+        assert_eq!(shown(&format!("{whole}z")), format!("TC: bash({whole}…)"));
+        assert_eq!(shown(" \n"), "TC: bash");
+
+        let chosen = ["Zx9", "!kq7"].concat();
+        let start = format!("{} git clone https://alice:{chosen}", "x".repeat(108));
+        assert_eq!(start.len(), 140);
+        let shown = shown(&format!("{start}@example.org/r.git"));
+        assert!(shown.ends_with("…)"), "{shown}");
+        assert!(!shown.contains(&chosen), "{shown}");
     }
 
     #[test]

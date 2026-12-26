@@ -181,9 +181,14 @@ shows a larger one through two excerpts.
 
 `<call>` is the call's `TC:` summary: `TC: <description>`, `TC: <name>(<key
 arg>)`, or `TC: <name>`, and `TC: <tool name>` for a result whose call is
-not in the chunk. The summary's whitespace runs collapse to single spaces,
-as normalized message text does, so a description or argument holding a
-newline stays on the summary's transcript line.
+not among the messages that the build reads. A call with neither a description
+nor a key argument shows its `command`, or else its `cmd`, up to 140
+characters. Pi's `bash` and the shell calls recorded from OpenCode 1.19.0 have
+no description, so without the command a summary cannot say what was run. A
+call's summary on a message without the result shows no command, since the
+digest that follows does. The summary's whitespace runs collapse to single
+spaces, as normalized message text does, so a description or argument holding
+a newline stays on the summary's transcript line.
 `crates/daemon/src/tool_outcome.rs` reads the result's
 status and text from its wire block with `from_output`, and `outcome_digest`
 and `digest` render the rest:
