@@ -1170,7 +1170,8 @@ Release 1 pins one build of this product. That build's gateway serves:
   a line of the daemon's log that holds the words `store open failed`; where that store is of another baseline, the
   line names its file. Where only the second did not open because this build cannot use it, `status` shows the failing
   check `readiness.kernel`, whose reason is `kernel_unavailable`; for every cause the daemon's log has a line that
-  holds the words `kernel store open failed`.
+  holds the words `kernel store open failed`. The daemon can lose a line of its log; neither a missing line nor the
+  lack of a failing check shows that a store opened.
 - A daemon that starts behind one that ended with no teardown inspects on a private copy the store that it opens first
   and each of its search databases, where the ended daemon held that store or database open, before it opens it, and
   removes the copy when the inspection ends; it reads the store that Find and Read are served from in place and makes
@@ -1178,7 +1179,8 @@ Release 1 pins one build of this product. That build's gateway serves:
   copy of its database file and of the files that stand beside it under its name, its write-ahead log among them;
   where the copy is refused for lack of that room, the store or database does not open, and does not open at a further
   start until the room is there, and the line of the daemon's log that says the store's open failed names the store's
-  file and the bytes the copy needed.
+  file and the bytes the copy needed. A start that is cut off inside the inspection, or that cannot remove the copy,
+  leaves it beside the store or database; a later start that opens that store or database tries to remove it.
 - The host command's `start` copies the files of the build it is to start only where the copy it keeps is missing,
   damaged or of another build. A start that copies, run under a limit on file size below the size of one of those
   files, answers the state `stopped`, the reason `native_payload_invalid` and the remediation `reinstall_eidnara`,

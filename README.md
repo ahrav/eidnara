@@ -454,8 +454,8 @@ answers with that reason, which for a large store can be minutes. Where it answe
 `store_unavailable` or `store_unsupported` a second time, stop sending it: run `host stop`, run `host start` with its
 arguments again, and send the statement as before. Where it then answers the same reason, the restart has not helped: the
 daemon's log, `$contract/data/.eidnara-coordination/eidnara.log`, has the cause and the store's file in its
-`store open failed` line, and for a foreign or damaged store the way on. Once the statement has
-printed the `object_id` and the `revision`, run the client:
+`store open failed` line, unless the daemon lost that line, and for a foreign or damaged store the way on. Once the
+statement has printed the `object_id` and the `revision`, run the client:
 
 ```bash
 XDG_DATA_HOME="$contract/data" "$contract/build/reference_client" ws-1 harbor "$contract/build/payload/bin/eidnara-host" gateway
@@ -637,10 +637,10 @@ without the block for it brings a notice naming `kernel_unavailable: store_unsup
 instance, and in Pi with a UI at the end of the turn, one for each reason per process. The plugin log has it too, and a
 headless run has it there alone; with `memory.auto_inject.enabled` off there is no notice.
 `eidnara daemon doctor` shows the store's state. Where the store did not open, the daemon log,
-`$XDG_DATA_HOME/.eidnara-coordination/eidnara.log`, has the cause in its `kernel store open failed` line. For
-`store_unavailable`, repair that cause and run `eidnara daemon restart`, since the daemon does not try the open again
-by itself. A single failed read of an open store brings the same notice, writes no such line, and can pass by the next
-request. For `store_unsupported`, section 5 of
+`$XDG_DATA_HOME/.eidnara-coordination/eidnara.log`, has the cause in its `kernel store open failed` line, unless the
+daemon lost that line. For `store_unavailable`, repair that cause and run `eidnara daemon restart`, since the daemon
+does not try the open again by itself. A single failed read of an open store brings the same notice, writes no such
+line, and can pass by the next request. For `store_unsupported`, section 5 of
 [`docs/memory-reviewer-operations.md`](docs/memory-reviewer-operations.md) describes backup, restore, and how to begin
 again with an empty store.
 
