@@ -1750,6 +1750,8 @@ describe("Pi doctor", () => {
             expect(prompts.messages.join("\n")).toContain(
                 "PASS project eidnara.jsonc is valid JSONC",
             );
+            // No session of such a user starts, so none has a project.
+            expect(prompts.messages.join("\n")).not.toContain("Project: ");
             // Nothing is written relative to the working directory.
             expect(existsSync(join(cwd, ".pi"))).toBe(false);
             expect(existsSync(join(process.cwd(), ".pi", "agent", "settings.json"))).toBe(false);
