@@ -2011,6 +2011,11 @@ repository, on the evaluation host.
   says; files and failed commands, which are facts of the project; a reduction that its agent made of an older
   output, since the cached beginning would break; and a note with a condition, which comes back when the condition
   holds. The last two are told to nobody.
+- Why a statement stays (owner-queue row 594): a rule that the user said in two sessions is stored once, and nothing says
+  where else it was said. Taken back with the first message it would be gone without a word, while one that stays is seen
+  in the list and can be marked. OpenCode 1.19.6 reports a removed message in two cases: where the user sends a prompt
+  behind an undo, and where a client deletes one message. The undo itself, a compaction, a fork, a retry, a stop and the
+  deletion of a session report none.
 - Known limits: where nobody can tell, the list stays. It stays where the user goes back to the middle of its turn, as
   Pi's tree allows, where no pass has seen its message yet, since a hook can come late and does not say of which turn it
   is, where it names no message, and in a session that says that it was switched, whose array can be another
