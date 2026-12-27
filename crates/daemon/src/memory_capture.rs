@@ -2221,8 +2221,14 @@ impl PendingFragment {
 /// The user-only consent gate shared by checkpointing and draining. Both sides
 /// must agree, or sources accumulate with no drainer, or drain without consent.
 /// The failure recorder reads it beside the source capture consent.
+///
+/// A session that is held for its keys passes: the look at the user's file
+/// that follows says no to it for as long as the models named there are asked
+/// under other keys ([`UserConsent::for_session`]).
 pub(crate) fn capture_enabled(binding: &SessionBinding) -> bool {
-    binding.memory_on() && binding.config.auto_promote && binding.config.memory_auto_capture
+    let config = &binding.config;
+    let consents = config.memory_auto_capture || config.session_keys.held;
+    binding.memory_on() && config.auto_promote && consents
 }
 
 /// The source and memory consent a capture citation needs. With it off, no
@@ -2471,7 +2477,9 @@ impl HandlerCore {
             memo.epoch(&binding.session)
         };
         Some(CaptureCheckpoint {
-            consent: self.capture_consent.clone(),
+            consent: self
+                .capture_consent
+                .for_session(&binding.config.session_keys),
             store,
             commit_gate: Arc::clone(&self.capture_commit_gate),
             project: project.clone(),
@@ -2587,7 +2595,9 @@ impl HandlerCore {
         let gate = Arc::clone(&self.capture_commit_gate);
         // Session deletion sweeps under the same gate and leaves the session's id there. So none
         // comes between two messages of a batch, and a batch behind one stores nothing.
-        let consent = self.capture_consent.clone();
+        let consent = self
+            .capture_consent
+            .for_session(&binding.config.session_keys);
         kernel_routes::blocking(move || {
             // The first local is dropped last, behind the copies that the charge is for.
             let _charge = charge;
@@ -2776,7 +2786,8 @@ impl HandlerCore {
     /// what the bind turned off. A project's file that says no behind the bind stops none of these calls. It is `"on"` where
     /// `looked`, the look of this status, has found a yes, and `"unanswered"` where the file gave none in time. A status that
     /// took no look says neither, and neither does one of a deleted session. A session with other keys than the daemon's has
-    /// capture off by no wish of anybody, and the others read what waits, so nothing is said of it.
+    /// capture off by no wish of anybody, and the others read what waits, so nothing is said of it. Which one that is hangs
+    /// on the models that `looked` has found, as in each call of capture.
     pub(crate) fn capture_says(
         looked: Option<CaptureWord>,
         store: &MemoryStore,
@@ -2789,10 +2800,12 @@ impl HandlerCore {
         if is_off {
             return Some("off");
         }
-        match looked.filter(|_| config.memory_auto_capture)? {
-            CaptureWord::Yes { .. } => Some("on"),
-            CaptureWord::Unanswered => Some("unanswered"),
-            CaptureWord::No { .. } | CaptureWord::Failed => None,
+        match looked? {
+            CaptureWord::Yes { models, .. } if capture_enabled(binding) => {
+                (!models.hold_back(&config.session_keys)).then_some("on")
+            }
+            CaptureWord::Unanswered if config.memory_auto_capture => Some("unanswered"),
+            _ => None,
         }
     }
 

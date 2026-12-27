@@ -537,6 +537,8 @@ export class HostClient {
         options: Pick<RequestOptions, "expectedDaemonId" | "sendBy"> & {
             credentialSource?: Record<string, string | undefined>;
             awsSource?: AwsSourceSelection;
+            /** The providers that the harness calls elsewhere, or may; see `MOVED_CLAIM`. */
+            moved?: readonly string[];
             /** `null` omits the ambient `EIDNARA_MODULE_ID` / `EIDNARA_LAUNCH_NONCE` pair for this bind only; absent, the pair is read from the process environment. */
             consumerIdentity?: null;
         } = {},
@@ -553,6 +555,7 @@ export class HostClient {
                 identity,
                 options.credentialSource,
                 options.awsSource,
+                options.moved,
             ),
             options.consumerIdentity === null ? undefined : this.envConsumerIdentity(),
             deadline,
@@ -1588,6 +1591,7 @@ export class HostClient {
         identity: BindIdentity,
         credentialSource: Record<string, string | undefined> | undefined = this.credentialSource,
         awsSource: AwsSourceSelection | undefined = this.awsSource,
+        moved: readonly string[] = [],
     ): BindIdentity {
         if (
             credentialSource === undefined ||
@@ -1600,6 +1604,7 @@ export class HostClient {
             identity.harness,
             credentialSource,
             awsSource ?? ENVIRONMENT_SOURCE,
+            moved,
         );
         const { credential_fingerprints: _supplied, ...base } = identity;
         return Object.keys(fingerprints).length === 0

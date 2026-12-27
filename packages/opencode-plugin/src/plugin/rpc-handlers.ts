@@ -574,7 +574,12 @@ export function buildSidebarSnapshot(
 
         const calibration = resolveModelCalibration(activeProviderID, activeModelID);
         const tailHygiene = resolveTailHygieneStatus(moduleStatus?.tail_hygiene);
-        const notice = summarizerNotice(moduleStatus?.history_summarizer, "OpenCode");
+        const notice = summarizerNotice(
+            moduleStatus?.history_summarizer,
+            "OpenCode",
+            undefined,
+            liveSessionState?.unservedAddresses,
+        );
         const lastRejectError = moduleStatus?.pass_trace?.last_reject_error;
         const lastTransformError =
             typeof lastRejectError === "string" && lastRejectError !== "" ? lastRejectError : null;

@@ -1,0 +1,101 @@
+/**
+ * Where the user's harness sends the calls of a provider, for those that it does not send to the provider itself. A
+ * person with a gateway has it so that no text goes past it. The daemon calls the provider itself, so a session claims
+ * such a provider by `MOVED_CLAIM` (`source-claim.ts`), and the daemon makes no call for it and keeps no text of it.
+ */
+export type MovedAddresses = Readonly<Partial<Record<string, string>>>;
+
+/** Stands for the addresses while the harness has not said where it sends its calls. */
+export const UNKNOWN_ADDRESS = "unknown";
+
+/** Stands for the address that a client library brings of its own, which the harness does not name. */
+export const OTHER_LIBRARY = "another client library";
+
+/** The addresses that the daemon does not call for a session, for a text about it. */
+export type UnservedAddresses = MovedAddresses | typeof UNKNOWN_ADDRESS;
+
+/**
+ * Those of the `addresses` of a route of which the daemon answered in `differences` that it does not have the claim. A
+ * daemon that has it, as in a test, made the calls, and no text says otherwise.
+ */
+export function unservedAddresses(
+    addresses: MovedAddresses | undefined,
+    differences: Readonly<Partial<Record<string, unknown>>> = {},
+): UnservedAddresses {
+    if (addresses === undefined) return UNKNOWN_ADDRESS;
+    return Object.fromEntries(
+        Object.entries(addresses).filter(([provider]) => Object.hasOwn(differences, provider)),
+    );
+}
+
+export function urlOf(address: string): URL | undefined {
+    try {
+        return new URL(address);
+    } catch {
+        return undefined;
+    }
+}
+
+/** What a user of OpenCode can do where nothing folds the session and OpenCode's own compaction can be off. */
+export const TYPE_COMPACT = "When the conversation is too long for the model, type /compact.";
+
+/**
+ * The host in `address`. A slash in a password ends the host for a parser, so with an `@` behind it nothing is named. The
+ * text is asked as it stands, since a parser drops each segment that a `..` follows, and the `@` with it.
+ */
+function shownHost(address: string): string | undefined {
+    const [authority = ""] = /^[^:]*:[/\\]*[^/\\?#]*/.exec(address) ?? [];
+    if (address.slice(authority.length).includes("@")) return undefined;
+    return urlOf(address)?.host || undefined;
+}
+
+/**
+ * What a text says of a provider whose calls go to `address`, for the middle of a sentence and without a period. A user
+ * part, a path and a query can each hold a key, so it names no more than the host. A region is named where it has the
+ * form of one, since anything can stand in its place. With another client library the user named no address.
+ */
+export function movedCause(provider: string, address: string): string {
+    if (address === OTHER_LIBRARY) {
+        return (
+            `OpenCode calls ${provider} through another client library than the provider's own, and Eidnara's daemon does ` +
+            "not use that library"
+        );
+    }
+    const isRegion = address.startsWith("region ");
+    const place = isRegion
+        ? /^region [a-z]{2}(?:-[a-z]+)+-\d{1,2}$/.test(address)
+            ? address
+            : "another region"
+        : (shownHost(address) ?? "another address");
+    return (
+        `your configuration sends the calls to ${provider} to ${place}, and Eidnara's daemon does not use that ` +
+        (isRegion ? "region" : "address")
+    );
+}
+
+/**
+ * What helps there, for a provider at `address`, without a period at its end. `eidnara daemon stop` ends the managed daemon and not one that
+ * `host.connection_file` names.
+ */
+export function movedRemedy(
+    provider: string,
+    address: string,
+    isPi: boolean,
+    isNamedDaemon: boolean,
+): string {
+    const called =
+        address === OTHER_LIBRARY
+            ? "OpenCode calls through the provider's own library"
+            : "you call at its own address";
+    const name = `Name a summarizer model of a provider that ${called}, or none`;
+    if (!isPi) return `${name} and run \`eidnara setup\` again`;
+    const restart = isNamedDaemon
+        ? "and start the daemon that your host.connection_file names again where it was started, with the same variable"
+        : "close every harness, run `eidnara daemon stop`, and start again";
+    const variable =
+        provider === "amazon-bedrock"
+            ? ". Or name that address in AWS_ENDPOINT_URL_BEDROCK_RUNTIME where Pi starts, with no @ behind its host and " +
+              `in place of AWS_USE_FIPS_ENDPOINT, ${restart}`
+            : "";
+    return `${name}, and Pi compacts by itself unless you turned that off in its own settings${variable}`;
+}

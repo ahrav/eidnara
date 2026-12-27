@@ -1118,6 +1118,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             return model ? `${model.providerID}/${model.modelID}` : undefined;
         },
         refusedForLength: refusals.isRefused,
+        unservedAddresses: () => deps.liveSessionState?.unservedAddresses,
         modelLimits,
         // /eidnara-flush signals history rebuild, system-prompt adjuncts, and forced materialization.
         onFlush: (sessionId) => {

@@ -909,7 +909,9 @@ impl HandlerCore {
         let kernel = Arc::clone(&self.kernel);
         let gate = Arc::clone(&self.capture_commit_gate);
         let files = Arc::clone(&self.named_files);
-        let consent = self.capture_consent.clone();
+        let consent = self
+            .capture_consent
+            .for_session(&binding.config.session_keys);
         let said_at_ms = observed.said_at_ms;
         let _ = self
             .admission()

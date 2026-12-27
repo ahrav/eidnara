@@ -1797,6 +1797,12 @@ fn serve_unlaunched(data: &Path, digest: &str, credentials: Value) -> std::proce
         .write_all(&serde_json::to_vec(&envelope).expect("startup envelope serializes"))
         .expect("startup envelope writes");
     drop(stdin);
+    // Behind a daemon that was killed, its record and its publication still match and read as running.
+    let deadline = Instant::now() + BUDGET;
+    while observed(data).record.map(|record| record.pid) != Some(child.id()) {
+        assert!(Instant::now() < deadline, "the daemon writes no record");
+        std::thread::sleep(Duration::from_millis(20));
+    }
     await_state(data, host_runtime::LifecycleState::Running);
     child
 }
