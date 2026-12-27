@@ -351,7 +351,8 @@ repository, on the evaluation host.
 - Choice: the OpenCode server writes each config warning to the Eidnara log at warn level and each announced daemon
   start refusal at error level, and it writes neither to a session. The OpenCode TUI entry shows the warnings of its
   own config load as one warning toast when its `app` slot first mounts, so the server sends no config warning
-  toast. When an Eidnara TUI sink is registered, the server sends a start refusal as a live warning toast that no
+  toast. Where the user configuration turns Eidnara off the TUI shows none (2026-12-25), as Pi does: they concern
+  nothing that runs, and the log and doctor give them. When an Eidnara TUI sink is registered, the server sends a start refusal as a live warning toast that no
   hello backlog replays. When none is registered, the instance holds the latest refusal and its RPC server hands it
   to the next authenticated TUI hello once; a managed start that succeeds first, or the instance's disposal, drops
   it. A sent toast is a delivery attempt, and the TUI shows it when it arrives. OpenCode Desktop and headless hosts
@@ -615,20 +616,93 @@ repository, on the evaluation host.
   `memory.auto_promote` off for every route that binds before it reads. An object that the daemon admitted from an
   earlier version stands in for the file, with the switches as that object had them. A load that found no file stands
   in for nothing. It holds for every way to give none: text that does not parse, bytes that are no UTF-8, a file over
-  the limit, one that cannot be opened, and a project's link, which the daemon does not follow. The daemon warns of it.
+  the limit, one that cannot be opened, a project's link, which the daemon does not follow, and a link without a target,
+  at the file or at a directory above it. The daemon asks nothing of what a project's link leads to, which can be a disk
+  that does not answer, and an `eidnara.json` beside it that turns memory off counts. The daemon warns of it. A path at which nothing stands is no file, and memory
+  stays on.
+  Capture goes further, also in a session that is open. Ahead of each batch of messages that it stores or hands to a
+  harness and each answer that it keeps, the daemon asks the user's own file anew whether `enabled`, `memory.enabled`,
+  `memory.auto_promote` and `memory.auto_capture` hold. It reads that file alone, and no earlier version stands in: a
+  file that gives no object says no, and so does one that holds one of the four as anything but `true`, rejected or
+  not. A file with a key at its top or in its `memory` that the plugins do not know says no more than one that gives no
+  object: `"memory.auto_capture": false`, as our own texts write the name, is a no that nobody would hear otherwise. The
+  plugins refuse such a file for each session that starts then, and an open one is not told. A file that does not answer within two seconds is a no. Workers ask, and no transform waits for it; an offer of
+  the harness and its call for a batch do. The answer to these two says where its no comes from a file that gives no
+  object, and the harness tells the user: a typing error is nobody's wish, and what is said meanwhile is lost to memory.
+  The same look says which models may read, so no version of the file that names a model lends it to another one that
+  says yes. The queue is one for the sessions of a project, so a session that was opened with a provider that the user
+  has taken out since would send it what the others leave there. Ahead of each batch the daemon leaves such a model out
+  of the chain, and out of the statement reading, and it asks once more behind the record of the dispatch. A name holds
+  for what the user wrote it for: a model that stands for the statement reading alone gets no extraction and no judging.
+  The judging of stored statements (D2) runs in the daemon for some minutes behind an empty queue. It asks for the
+  consent and for its model ahead of each request, and for the consent ahead of the marks it keeps.
+  What is said while capture is off by the user's file is not read later either. The file is one, so there is one answer
+  and one time for every session, each fork and each session that begins later. The daemon's store holds it as one mark,
+  in a row of its own, so a restart knows it and an earlier release reads the store as before. A no is seen at a time of
+  the clock. The first yes behind it settles from when on capture reads: from the last change of the file or of a link
+  on the way to it, 20 ms later than its stamp, since a file system stamps by a clock that stands behind, and a second
+  more where it keeps whole seconds alone. Where that stamp is no later than the last no, another file came into the
+  place at a time that nobody knows, and the look's own time counts. So it does where `eidnara.jsonc` held the no and an
+  `eidnara.json` says yes by now: nobody reads the second beside the first, so it can bear any time, and nothing tells
+  when the first was taken away. The mark keeps which of the two it was. No writer of memory takes a message that was
+  said earlier or that names no time: capture, the failed commands, the named files, and the session review, which sends
+  none to its model either. A look without an answer is neither. It takes nothing and leaves nothing behind it: the
+  harness offers its messages again, and a slow disk costs nobody one. An answer that comes behind the two seconds in
+  which somebody waits for it is none either and moves no mark. The looks run one at a time and are taken in in that
+  order, under one lock, and a yes counts once the store holds what it settled. Where the store fails, the answer says
+  so, and not that the user turned capture off. A pass of a session that was opened with capture off has the file looked
+  at, since the plugin of such a session offers nothing. A look that found a no does for all of them for a minute;
+  behind a yes the next pass can be the only one that meets a short no. The passes have one such look under way at a
+  time, so a disk that hangs holds one thread and not one for each pass. A mark in each session was tried and is gone: a
+  session without one behind a restart, a fork and a link that was put back let messages through, and each new session
+  lost its first message behind a no of long ago. The mark has no end: Pi offers a reply for as long as it is in the
+  context window.
 - Reason: someone who writes `"enabled": false` and loses a brace got the defaults, and memory was on: her messages
   were queued, and what was stored before was put into the next session. A mistaken off costs statements that can be
-  said again. Memory that has gone into a prompt cannot be taken back.
-- Known limits: a link whose target is missing counts as no file, in the user's place and in a project's, so memory
-  stays on there. A file broken over another key means no memory either, until it is repaired. `review.accept`
-  asks nothing of the switch and writes on such a route as on any other. `kernel.commit` of a route opened with
-  another harness than `cli` is refused there (section 7.12 of `docs/host-wire-protocol.md`), so a plugin that takes
-  memory for on there, beside a file that the daemon cannot read, stores nothing through its memory tool. A client
-  that opens its route with `cli` still commits there, and the daemon checks nothing but that claim.
-- Evidence: `a_file_that_gives_no_object_turns_memory_off_unless_an_earlier_object_stands_in` and
+  said again. Memory that has gone into a prompt cannot be taken back. A tool that keeps settings in a repository puts
+  a link in the place of the file or of its directory. While that repository is not there, the link says that there are
+  settings, and nobody can say which.
+- Known limits: a file broken over another key means no memory either, until it is repaired. `review.accept` asks
+  nothing of the switch and writes on such a route as on any other. `kernel.commit` of a route opened with another
+  harness than `cli` is refused there (section 7.12 of `docs/host-wire-protocol.md`), so a plugin that takes memory for
+  on there, beside a file that the daemon cannot read, stores nothing through its memory tool. A client that opens its
+  route with `cli` still commits there, and the daemon checks nothing but that claim. A project's file that turned
+  memory off leaves no mark. A plugin reads `enabled` as it starts, so an open session goes on with its folds and its
+  tools behind `"enabled": false`, and capture stops there. A harness that starts with it tells the daemon nothing, so
+  no look need fall into that time, and then what was said in it can be read later. Source capture has a switch of its
+  own and keeps no such mark: turned on in a session, it retains what the window still holds. An answer that began while
+  capture was off counts as said then. A message in Pi is of the time of its `input` event, since Pi stamps it only
+  behind a compaction and the handlers of other extensions. Where the stamp comes within a second of the event it counts
+  in the place of it, so that not every prompt gets a record in Pi's session file, and a prompt that is sent less than a
+  second ahead of capture coming on can be read. One that Pi's terminal holds back during a compaction has its event
+  when that is over, and one that the plugin can lay to no event keeps Pi's stamp, so either can be read though it was
+  typed while capture was off. Once capture was seen off, a turn whose first message another extension changes on its
+  way to the model, or that came with no input that the plugin can lay to it, records no named file: nothing sure says
+  when it was typed. Only a no that Eidnara has seen counts: a switch that went off and on again
+  between two messages is none, and neither is one that stood in a file that did not answer. A no that the store did not
+  take is lost if the daemon ends ahead of the next look. The time is that of the last change ahead of the first yes, so
+  another edit behind the switch moves it, and passes over what was said between the two. Where the clock is set back,
+  what is said until it has caught up is passed over, and a message from the time that capture was off can be read where
+  it bears a later time than the last look. A directory or a disk that is put in the place of another tells of no
+  change, nor does a link that another link leads through, so a file in it that is newer than the last no counts from
+  its own time. A session asks none of the models that the file names anew, so one whose own models are all taken out
+  leaves the queue to the next session. The folds and the reviews ask the configuration anew for each run. A run that is
+  under way ends with the models that it began with, and where the file is refused the document that was accepted last
+  stands for them, with its providers, until the file is put right. What is typed in OpenCode for `/eidnara-aug`, or as
+  a command that runs in a subagent, counts from when OpenCode hands the command over, once its own preparation and the
+  hooks of earlier plugins are over, and any other command from its message, which OpenCode makes behind that. A line
+  that was typed just ahead of capture coming on can so be read.
+- Evidence: `a_file_that_gives_no_object_turns_memory_off_unless_an_earlier_object_stands_in`,
+  `a_file_below_a_directory_link_to_nothing_turns_memory_off_until_it_is_back` and
   `a_project_file_that_is_a_link_turns_memory_off` in `crates/daemon/src/config.rs`, and
   `a_project_file_that_gives_no_object_keeps_stored_memory_out_of_the_prompt` in
-  `crates/daemon/tests/transform_canonical_memory.rs`.
+  `crates/daemon/tests/transform_canonical_memory.rs`; for capture `consent_to_capture_is_what_the_users_file_says_now`,
+  `the_models_of_capture_are_those_the_users_file_names_now`
+  and `consent_to_capture_dates_from_the_last_change_on_the_way_to_the_users_file` in `crates/daemon/src/config.rs`,
+  `crates/daemon/src/capture_consent_tests.rs`, `a_command_that_failed_while_capture_was_off_leaves_no_record` in
+  `crates/daemon/src/memory_auto_delivery_tests.rs`, `a_file_that_was_named_while_capture_was_off_is_not_recorded` in
+  `crates/daemon/src/named_files_tests.rs` and `a_message_said_while_capture_was_off_replaces_no_statement` in
+  `crates/daemon/src/memory_reviewer_switch_tests.rs`.
 
 ### D40. Capture offers no stored message of an OpenCode session before OpenCode has named it
 
@@ -1179,9 +1253,10 @@ repository, on the evaluation host.
   capture queue of the project, where a summarizer model is configured. The second claim is for a batch that the last
   session handed back, which the daemon holds for a second or two. Nothing waits for the answer. The calls that claim a
   batch and bring its answer have a lane of their own in the module transport of both harnesses, so no other call of the
-  session queues behind one. A lease whose claiming route is gone goes to the next claim of its queue that gets work and
-  does not run out its 180 seconds first. A claim that gets none leaves it, so a harness that comes back can still
-  answer.
+  session queues behind one. The offer of messages has a third lane, since the daemon asks the user's configuration file
+  ahead of it and waits up to two seconds: neither the next prompt nor a claim queues behind that. A lease whose
+  claiming route is gone goes to the next claim of its queue that gets work and does not run out its 180 seconds first.
+  A claim that gets none leaves it, so a harness that comes back can still answer.
 - Reason: the model call of a capture runs in Pi, so the end of Pi cancels it, and the next session asked again only
   beside its first request. In 14 projects with 17 labelled statements in the last message ahead of the end, the first
   request of the next session held none of the 17 on three builds. The product keeps 8 of the 17 once they are read

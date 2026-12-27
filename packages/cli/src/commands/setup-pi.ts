@@ -1,5 +1,7 @@
+import { loadProjectTierAdmission } from "@eidnara/opencode/config";
 import { resolveEidnaraProjectConfigPath } from "@eidnara/opencode/config/config-paths";
 import { normalizeSummarizerChain } from "@eidnara/opencode/config/fold-authority";
+import { detectConflicts } from "@eidnara/opencode/shared/conflict-detector";
 import {
     piModelRefToCanonical,
     resolveModelRefForPi,
@@ -8,6 +10,7 @@ import { isRecord } from "@eidnara/opencode/shared/record-type-guard";
 import { ensurePiPackageEntry, previewPiPackageEntry } from "../adapters/pi";
 import type { PluginEntryResult } from "../adapters/types";
 import { type AgentBlockKind, pruneInvalidAgentFields } from "../lib/agent-config";
+import { pluginRegisteredInLoadedLayers } from "../lib/diagnostics-opencode";
 import { projectModeWarning, readEidnaraModes } from "../lib/eidnara-modes";
 import { isSameModel, pickSummarizer } from "../lib/model-picker";
 import { askPastedText, setPastedText } from "../lib/pasted-text";
@@ -186,6 +189,26 @@ async function pickCopilotThinkingLevel(
     ]);
 }
 
+/**
+ * Whether the config at `configPath` makes Eidnara fold while OpenCode, which reads it too, loads Eidnara and
+ * compacts by itself. Eidnara is off in OpenCode then. A config that does not load gives no fold, and beside a
+ * project config that does not, the setup for OpenCode would stop as well.
+ */
+function meetsOpenCodesCompaction(configPath: string): boolean {
+    const written = readEidnaraModes(configPath);
+    if (!written.enabled || !written.compactionEnabled) return false;
+    try {
+        const directory = process.cwd();
+        return (
+            loadProjectTierAdmission(directory).status === "admitted" &&
+            pluginRegisteredInLoadedLayers(directory) &&
+            detectConflicts(directory, { compactionEnabled: true }).conflicts.compactionAuto
+        );
+    } catch {
+        return false;
+    }
+}
+
 export async function runSetup(options: RunSetupOptions = {}): Promise<number> {
     const prompts = options.prompts ?? (await getDefaultPrompts());
     const env = options.env ?? DEFAULT_ENV;
@@ -242,7 +265,9 @@ export async function runSetup(options: RunSetupOptions = {}): Promise<number> {
         user = takeUserConfig(configPath);
     } catch (error) {
         prompts.log.error(error instanceof Error ? error.message : String(error));
-        prompts.outro("Setup stopped: fix the malformed config and rerun setup.");
+        prompts.outro(
+            "Setup stopped: put the user configuration right as said above and rerun setup.",
+        );
         return 1;
     }
 
@@ -414,6 +439,13 @@ export async function runSetup(options: RunSetupOptions = {}): Promise<number> {
     ].join("\n");
 
     prompts.note(summary, dryRun ? "Configuration (dry run — not written)" : "Configuration");
+    const isFirstChain = summarizer.kind === "model" && existingChain.length === 0;
+    // A dry run writes no chain, and one that is saved while it asks is not its own.
+    if (!dryRun && isFirstChain && meetsOpenCodesCompaction(configPath)) {
+        prompts.log.warn(
+            "OpenCode reads the same Eidnara config, and its own compaction is on. With a summarizer in that config Eidnara stays off in OpenCode. Run `eidnara setup --harness opencode` as well.",
+        );
+    }
     prompts.outro(
         dryRun
             ? "Dry run complete — nothing was written."

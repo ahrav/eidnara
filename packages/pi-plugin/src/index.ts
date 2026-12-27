@@ -77,12 +77,14 @@ import {
     type MemoryCaptureScope,
     memoryAutoCaptureEnabled,
     memoryExtractionNotice,
+    type PiTyped,
     type PiTypedRecordData,
     piCaptureMessages,
     piMessageText,
     piTypedRecord,
     piTypedRecordData,
     TYPED_RECORD,
+    tellingOfUnreadConfiguration,
 } from "@eidnara/opencode/shared/memory-capture";
 import {
     createReviewClassifierPump,
@@ -235,8 +237,9 @@ const PI_HOME_NOTICE_SHOWN = Symbol.for("eidnara.pi.home-notice-shown");
 function notifyHomeDirectorySession(
     ctx: ExtensionContext,
     deps: { projectIdentity: string; config: EidnaraConfig },
+    isDeclined: boolean,
 ): void {
-    if (deps.projectIdentity || !deps.config.memory.enabled) return;
+    if (deps.projectIdentity || !deps.config.memory.enabled || isDeclined) return;
     const configPath = resolveEidnaraUserConfigPath();
     const file =
         configPath === undefined
@@ -249,7 +252,8 @@ function notifyHomeDirectorySession(
             "checkpoint and memory extraction for this session, and the eidnara_search, eidnara_memory " +
             "and eidnara_note tools refuse to run. When Eidnara compaction is on, its passes still " +
             "reach the daemon. To give this session a project, set " +
-            `"allow_home_project": true in ${file}, then ${mode === "tui" ? "run /reload" : "restart Pi"}.`,
+            `"allow_home_project": true in ${file}, then ${mode === "tui" ? "run /reload" : "restart Pi"}. ` +
+            "To end this notice, set it to false.",
         "warning",
     );
     (globalThis as Record<symbol, unknown>)[PI_HOME_NOTICE_SHOWN] = true;
@@ -746,8 +750,11 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
      */
     interface TypingEvent {
         text: string;
-        /** The prompt given to `/eidnara-aug`, which sent `text`: offered in its place where `typed`. */
-        prompt?: string;
+        /**
+         * The prompt given to `/eidnara-aug`, which sent `text`, and when it was typed: offered in the
+         * event's place where `typed`, and of that time in the place of the event's.
+         */
+        given?: { prompt: string; at: number };
         typed: boolean;
         at: number;
         /** Its place among the session's events, which a step of the wall clock cannot reorder. */
@@ -772,15 +779,15 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         nextSeq: number;
         /** The `seq` of the first event after the current run's start; earlier ones go when it settles. */
         runStartSeq?: number;
-        /** The text each user entry offers, `null` for nothing; the oldest pairings drop first. */
-        paired: BoundedSessionMap<string | null>;
+        /** What each user entry offers; the oldest pairings drop first. */
+        paired: BoundedSessionMap<PiTyped>;
         /** Records not yet written, one write having failed; tried again at the next pairing. */
         unwritten: PiTypedRecordData[];
         /**
          * What `/eidnara-aug` is sending: Pi's `extension` event of `text` has a typing source, and
-         * the adapter keeps `prompt` beside it.
+         * the adapter keeps `given` beside it.
          */
-        own: { text: string; prompt: string }[];
+        own: { text: string; given: { prompt: string; at: number } }[];
         /**
          * The events `waiting` dropped for its length since the mark was set: the earliest time
          * among them, which floors a read of the branch whose cursor it no longer holds, and the
@@ -818,6 +825,11 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     const MAX_WAITING_INPUTS = 64;
     const MAX_OWN_SENDS = 8;
     const MAX_PAIRED_ENTRIES = 1024;
+    /**
+     * How far Pi's stamp can lie behind the input and still stand for it. What is sent that short
+     * ahead of capture coming on can be read.
+     */
+    const LATE_STAMP_MS = 1_000;
     const typingBySession = new Map<string, SessionTyping>();
     /**
      * The early offers of `context` still in flight, by session: the run's end, a switch and the
@@ -852,11 +864,11 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     registerCtxAugCommand(
         pi,
         (ctx) => resolveCurrentProjectDeps(ctx).context_researcherConfig,
-        (text, prompt, ctx) => {
+        (text, given, ctx) => {
             const sessionId = sessionIdFromContext(ctx);
             if (!sessionId) return;
             const own = typingOf(sessionId, ctx.sessionManager).own;
-            own.push({ text, prompt });
+            own.push({ text, given });
             if (own.length > MAX_OWN_SENDS) own.shift();
         },
     );
@@ -902,7 +914,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         if (!ctx.hasUI || (globalThis as Record<symbol, unknown>)[PI_HOME_NOTICE_SHOWN] === true)
             return;
         try {
-            notifyHomeDirectorySession(ctx, resolveCurrentProjectDeps(ctx));
+            notifyHomeDirectorySession(ctx, resolveCurrentProjectDeps(ctx), loaded.isHomeDeclined);
         } catch (error) {
             warnFailed(readableSessionId(ctx), "home directory notice not shown:", error);
         }
@@ -1172,8 +1184,21 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         if (typing.lost !== undefined && typing.lost.seq < started) typing.lost = undefined;
     });
 
-    const captureCheckpoint = createMemoryCaptureCheckpoint(moduleClient);
+    /** The context of the latest call of capture, for what an answer of the daemon says to the user. */
+    let captureContext: ExtensionContext | undefined;
+    const captureClient = tellingOfUnreadConfiguration(
+        moduleClient,
+        config.host?.connection_file,
+        (notice, isFirst) => {
+            if (isFirst) warn(notice);
+            if (!captureContext?.hasUI) return false;
+            captureContext.ui.notify(notice, "warning");
+            return true;
+        },
+    );
+    const captureCheckpoint = createMemoryCaptureCheckpoint(captureClient);
     function captureScope(ctx: ExtensionContext): MemoryCaptureScope | undefined {
+        captureContext = ctx;
         const sessionId = ctx.sessionManager.getSessionId();
         if (!sessionId) return undefined;
         const deps = resolveCurrentProjectDeps(ctx);
@@ -1227,7 +1252,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             }
             const branch = branchOf(sessionId);
             branch.sync(reader);
-            const lost: { entry: string; text: string | null }[] = [];
+            const lost: (PiTyped & { entry: string })[] = [];
             const lines = readRegularFileSync(parentFile, MAX_CARRIED_PARENT_BYTES).split("\n");
             for (const line of lines) {
                 let record: ReturnType<typeof piTypedRecord>;
@@ -1239,12 +1264,12 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 if (
                     record &&
                     branch.indexOf(record.entry) !== undefined &&
-                    branch.recordedTexts(record.entry).length === 0
+                    branch.recorded(record.entry).length === 0
                 )
                     lost.push(record);
             }
-            for (const { entry, text } of lost)
-                pi.appendEntry(TYPED_RECORD, piTypedRecordData(entry, text));
+            for (const { entry, text, at } of lost)
+                pi.appendEntry(TYPED_RECORD, piTypedRecordData(entry, text, at));
         } catch (error) {
             warnFailed(sessionId, "typed record carry to the fork stopped:", error);
         }
@@ -1302,7 +1327,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 event.source === "interactive" || event.source === "rpc" || own !== undefined;
             typing.waiting.push({
                 text: event.text,
-                prompt: own?.prompt,
+                given: own?.given,
                 typed: ctx.hasUI === true && source,
                 at: Date.now(),
                 seq: typing.nextSeq++,
@@ -1376,7 +1401,12 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
      * behind the candidates of every such taker. The marked pair by equal text alone, until the
      * count reaches their number. Where an entry's offer is not its stored text, a custom entry
      * beside it records the typed text, or no text where nothing is offered, so a later read of
-     * the record offers the same. Returns the entries paired, in order.
+     * the record offers the same. The record of an entry that took an event has the event's time,
+     * or that of the command where `/eidnara-aug` sent the text. An entry that is offered as
+     * stored gets a record too where that time is more than `LATE_STAMP_MS` ahead of the message's
+     * stamp: Pi stamps a prompt once the input handlers, a compaction and the handlers of other
+     * extensions are done. Below that the stamp counts, so that not every prompt has a record. An
+     * entry that takes no event has no such time. Returns the entries paired, in order.
      */
     function pairTyped(sessionId: string, reader: PiBranchReader): SessionEntry[] {
         const typing = typingBySession.get(sessionId);
@@ -1421,10 +1451,19 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         };
         const storedText = (entry: SessionMessageEntry) =>
             piMessageText(entry.message as { content?: unknown });
-        const offers = new Map<SessionMessageEntry, string | null>();
+        const offers = new Map<SessionMessageEntry, PiTyped>();
         const take = (entry: SessionMessageEntry, input: TypingEvent) => {
             typing.waiting.splice(typing.waiting.indexOf(input), 1);
-            offers.set(entry, input.typed ? (input.prompt ?? input.text) : null);
+            const { typed, given } = input;
+            const text = typed ? (given?.prompt ?? input.text) : null;
+            const at = given?.at ?? input.at;
+            const stamp = (entry.message as { timestamp?: unknown }).timestamp;
+            // The stored message says enough: its text, and a stamp that is not late.
+            const isTold =
+                text === storedText(entry) &&
+                typeof stamp === "number" &&
+                stamp - at <= LATE_STAMP_MS;
+            offers.set(entry, isTold ? { text } : { text, at });
         };
         // The events taken by age have a bound of their own, so that no take by age drops an
         // event taken by its text: the oldest kept event of the same kind goes.
@@ -1486,7 +1525,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             // A read whose cursor the branch no longer holds meets entries that an earlier read
             // paired: one with no candidate that the branch holds a record for is left unpaired
             // whatever shadows it, also under a loss mark, and that record stands.
-            const recorded = rescan && branch.recordedTexts(entry.id).length > 0;
+            const recorded = rescan && branch.recorded(entry.id).length > 0;
             if (found.length === 0 && (recorded || (lost === undefined && !shadowed))) continue;
             const only = lost === undefined && found.length === 1 ? found[0] : undefined;
             if (only && !only.marked && takes.length === 0) {
@@ -1494,7 +1533,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 keep(only);
                 continue;
             }
-            offers.set(entry, null);
+            offers.set(entry, { text: null });
             // An entry that stores a kept event's text leaves its candidates as they are where
             // each came behind the candidates of every taker of such an event: none is the event
             // a taker left behind, and one may be that of a template still in its handlers. One
@@ -1511,8 +1550,9 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             const offer = offers.get(entry);
             if (offer === undefined) continue;
             typing.paired.set(entry.id, offer);
-            if (offer !== storedText(entry))
-                writeTypedRecord(sessionId, typing, piTypedRecordData(entry.id, offer));
+            const { text, at } = offer;
+            if (text !== storedText(entry) || at !== undefined)
+                writeTypedRecord(sessionId, typing, piTypedRecordData(entry.id, text, at));
         }
         typing.readLeaf = leaf ?? typing.readLeaf;
         return users.filter((entry) => typing.paired.has(entry.id));
@@ -1628,7 +1668,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     function createProjectCapture(first: ExtensionContext): ProjectCapture {
         const latest = { ctx: first };
         const drain = createMemoryCaptureDrain(
-            moduleClient,
+            captureClient,
             (work, signal) => piMemoryCaptureExecutor(latest.ctx)(work, signal),
             {
                 onSettled: (scope, result: MemoryCaptureFlushResult) =>

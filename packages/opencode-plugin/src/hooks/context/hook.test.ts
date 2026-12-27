@@ -127,6 +127,8 @@ function installOneRawMessage(sessionId: string): MessageLike[] {
 
 // A prompt of a session with no name is let go at once, but where a test says otherwise.
 const NAME_WAIT = { ...__nameWaitForTest };
+/** An offered message without the time that it carries. */
+const withoutTime = ({ id, role, text }: CaptureMessage) => ({ id, role, text });
 beforeEach(() => {
     __nameWaitForTest.forMs = 0;
 });
@@ -461,7 +463,8 @@ describe("eidnara hook", () => {
             const offered = () =>
                 fake.calls
                     .filter((call) => call.method === "memory.capture")
-                    .flatMap((call) => (call.body as { messages: unknown[] }).messages);
+                    .flatMap((call) => (call.body as { messages: CaptureMessage[] }).messages)
+                    .map(withoutTime);
             return { hook, fake, offered };
         }
 
@@ -700,7 +703,11 @@ describe("eidnara hook", () => {
                 `user: ${LINE}`,
                 `user: ${LINE}`,
             ]);
-            for (const { id } of lines) expect(id).toMatch(/^opencode-command-[0-9a-f-]{36}$/);
+            for (const { id, created_at_ms } of lines) {
+                expect(id).toMatch(/^opencode-command-[0-9a-f-]{36}$/);
+                // OpenCode gives the hook no time, and the daemon can pass over a message without one.
+                expect(Math.abs(Date.now() - (created_at_ms ?? 0))).toBeLessThan(60_000);
+            }
             expect(new Set(lines.map(({ id }) => id)).size).toBe(2);
         });
 
@@ -720,7 +727,9 @@ describe("eidnara hook", () => {
             const { submit, idle, offered } = subtaskHook();
             await submit("native-one", ARGUMENTS, parts());
             await idle();
-            expect(offered()).toEqual([{ id: "native-one", role: "user", text: LINE }]);
+            expect(offered().map(withoutTime)).toEqual([
+                { id: "native-one", role: "user", text: LINE },
+            ]);
         });
 
         const captureOff = {
@@ -919,7 +928,7 @@ describe("eidnara hook", () => {
             expect(client.tui.showToast).toHaveBeenCalledTimes(0);
         });
 
-        /** A real transport whose lane for the session another request holds until `release`. */
+        /** A real transport whose lane for the session's offers another offer holds until `release`. */
         function heldTransport() {
             const held = Promise.withResolvers<unknown>();
             const sent: string[] = [];
@@ -928,7 +937,7 @@ describe("eidnara hook", () => {
                 closeRoute: async () => {},
                 request: (_route: unknown, { method }: { method: string }) => {
                     sent.push(method);
-                    if (method === "session.status") return held.promise;
+                    if (sent.length === 1) return held.promise;
                     return Promise.resolve({
                         state: method === "memory.capture" ? "accepted" : "ready",
                     });
@@ -948,8 +957,8 @@ describe("eidnara hook", () => {
             const holding = transport.call({
                 sessionId: SESSION,
                 projectRoot: "/project",
-                method: "session.status",
-                body: { method: "session.status" },
+                method: "memory.capture",
+                body: { method: "memory.capture" },
             });
             const release = async (): Promise<void> => {
                 held.resolve({ ok: true });
@@ -984,13 +993,13 @@ describe("eidnara hook", () => {
                       event: { type: "session.idle", properties: { sessionID: SESSION } },
                   });
             for (let turn = 0; turn < 10; turn++) await Bun.sleep(0);
-            expect(sent).toEqual(["session.status"]);
+            expect(sent).toEqual(["memory.capture"]);
             if (closes) await hook.closeMemoryCapture();
             await release();
             await idling;
             await hook.memoryCaptureDrain.settle();
             expect(sent.filter((method) => method === "memory.capture")).toHaveLength(
-                closes ? 0 : 1,
+                closes ? 1 : 2,
             );
             expect(aboutLines(logSpy)).toEqual(
                 line && closes ? [`${LOST}capture closed before it was sent`] : [],
@@ -1557,14 +1566,60 @@ describe("eidnara hook", () => {
             return { hook, client };
         }
 
-        function capturedMessages(fake: FakeModuleClient): Array<{ id: string; text: string }> {
+        function capturedMessages(fake: FakeModuleClient): CaptureMessage[] {
             return fake.calls
                 .filter((call) => call.method === "memory.capture")
-                .flatMap(
-                    (call) =>
-                        (call.body as { messages: Array<{ id: string; text: string }> }).messages,
-                );
+                .flatMap((call) => (call.body as { messages: CaptureMessage[] }).messages)
+                .map(withoutTime);
         }
+
+        it.each([
+            ["once", undefined, 1],
+            ["again where OpenCode refused the notice", { error: { name: "BadRequest" } }, 2],
+        ])("tells %s of a configuration file that the daemon cannot read, and raises no other alarm", async (_, first, times) => {
+            useTempDataHome("capture-unread-configuration-");
+            const fake = createFakeModuleClient(() => ({ state: "disabled", unread: true }));
+            const { hook, client } = createCaptureHook(fake, [
+                assistantMessage("native-answer", [{ type: "text", text: "A decision." }]),
+            ]);
+            if (first) client.tui.showToast = toastRefusedOnce(first);
+            const logged = spyOn(logger, "log");
+            for (let turn = 0; turn < 3; turn++) {
+                await hook.event({
+                    event: { type: "session.idle", properties: { sessionID: SESSION } },
+                });
+                await hook.memoryCaptureDrain.settle();
+            }
+            const methods = new Set(fake.calls.map((call) => call.method));
+            expect(methods).toContain("memory.capture");
+            expect(methods).toContain("memory.capture.next");
+            const { showToast } = client.tui as unknown as { showToast: ReturnType<typeof mock> };
+            expect(showToast).toHaveBeenCalledTimes(times);
+            for (const [{ body }] of showToast.mock.calls)
+                expect(body.message).toContain("cannot read your configuration");
+            const lines = logged.mock.calls.filter(([line]) =>
+                String(line).includes("cannot read"),
+            );
+            expect(lines).toHaveLength(1);
+        });
+
+        it("warns of an incomplete capture again where OpenCode refused the warning", async () => {
+            useTempDataHome("capture-incomplete-");
+            const fake = createFakeModuleClient(({ method }) => ({
+                state: method === "memory.capture" ? "accepted" : "store_failed",
+            }));
+            const { hook, client } = createCaptureHook(fake, [plainMessage("typed")]);
+            const showToast = toastRefusedOnce({ error: { name: "BadRequest" } });
+            client.tui.showToast = showToast;
+            for (let turn = 0; turn < 3; turn++) {
+                await hook.event({
+                    event: { type: "session.idle", properties: { sessionID: SESSION } },
+                });
+                await hook.memoryCaptureDrain.settle();
+                await Bun.sleep(0);
+            }
+            expect(showToast).toHaveBeenCalledTimes(2);
+        });
 
         it("offers a command's typed line, not its body, when a new hook reads the stored transcript", async () => {
             useTempDataHome("capture-command-record-");
@@ -1664,6 +1719,11 @@ describe("eidnara hook", () => {
             expect(offered.map(({ text }) => text)).not.toContain(body);
             expect(offered).toContainEqual({ id: "native-plain", role: "user", text: "Plain." });
         });
+
+        function toastRefusedOnce(refusal: object) {
+            const answers: object[] = [refusal];
+            return mock(async () => answers.shift() ?? { data: true }) as never;
+        }
 
         /** Transcripts that answer a read of `limit` with their last `limit` messages, as the
          * server does, and count each session's reads of its whole transcript. A session with no

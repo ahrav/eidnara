@@ -865,16 +865,22 @@ function refusedRoute(last: HostCallError): HostCallError {
 }
 
 /**
- * The lanes of a session. A call that hands out or takes back capture work can wait on the daemon's store for seconds, and no
- * request of the session needs its answer. Such calls keep their order among themselves in a lane of their own, so that no
- * other call queues behind one.
+ * The lanes of a session. A call that hands out or takes back capture work can wait on the daemon's store for seconds, and
+ * one that offers messages to capture on the user's configuration file. No request of the session needs the answer. Such
+ * calls keep their order among themselves in two lanes of their own, so that no other call queues behind one, and no
+ * message waits for the work.
  */
 function lanesOf(sessionId: string) {
-    return { calls: sessionId, capture: `${sessionId}\0capture` };
+    return {
+        calls: sessionId,
+        offers: `${sessionId}\0offers`,
+        capture: `${sessionId}\0capture`,
+    };
 }
 
 function laneFor(sessionId: string, method: ModuleMethod): string {
-    const { calls, capture } = lanesOf(sessionId);
+    const { calls, offers, capture } = lanesOf(sessionId);
+    if (method === "memory.capture") return offers;
     return method === "memory.capture.next" || method === "memory.capture.submit" ? capture : calls;
 }
 

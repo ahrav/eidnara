@@ -1276,6 +1276,55 @@ fn pi_refuses_a_typed_line_of_another_shape_or_beside_no_mark() {
     }
 }
 
+/// What `/eidnara-aug` sent is of the time at which the user typed it, `metadata.eidnara-typed-at` on an own text part of an OpenCode user message and `typedAt` on a Pi user row, and not of a later one. Any client can write OpenCode's, so one of another shape or in another place is none; a Pi row with such a one is refused.
+#[test]
+fn a_prompt_that_was_sent_later_is_of_the_time_at_which_it_was_typed() {
+    let opencode = |message: &Value| -> Vec<String> {
+        let units = opencode_units(&opencode_session(), message).unwrap();
+        units.into_iter().map(|unit| unit.revision).collect()
+    };
+    let sent = |at: Value| {
+        let mut message = opencode_user("msg_u", "hello", 5_000);
+        message["parts"][0]["metadata"] = json!({ "eidnara-typed-at": at });
+        message
+    };
+    let pi = |at: Value| -> Result<Vec<String>, AdapterRefusal> {
+        let mut row = pi_user("pi-u1", "hello", 5_000);
+        row["typedAt"] = at;
+        let units = pi_units(&pi_session(), &row)?;
+        Ok(units.into_iter().map(|unit| unit.revision).collect())
+    };
+    for (at, revision) in [(4_000, "4000"), (0, "0"), (6_000, "5000")] {
+        assert_eq!(opencode(&sent(json!(at))), [revision]);
+        assert_eq!(pi(json!(at)), Ok(vec![revision.to_owned()]));
+    }
+    let refused = AdapterRefusal::UnsupportedShape("typedAt");
+    for at in [
+        json!(-1),
+        json!(1.5),
+        json!(1_u64 << 53),
+        json!("4000"),
+        Value::Null,
+    ] {
+        assert_eq!(opencode(&sent(at.clone())), ["5000"], "{at}");
+        assert_eq!(pi(at.clone()), Err(refused.clone()), "{at}");
+    }
+    let mut injected = sent(json!(4_000));
+    injected["parts"][0]["synthetic"] = json!(true);
+    let own = json!({ "type": "text", "text": "hello" });
+    injected["parts"].as_array_mut().unwrap().push(own);
+    assert_eq!(opencode(&injected), ["5000"]);
+    let mut assistant = opencode_assistant("msg_a", 5_000);
+    let unmarked = opencode(&assistant);
+    for part in assistant["parts"].as_array_mut().unwrap() {
+        part["metadata"] = json!({ "eidnara-typed-at": 1 });
+    }
+    assert_eq!(opencode(&assistant), unmarked);
+    let mut assistant = pi_assistant("pi-a1", 200);
+    assistant["typedAt"] = json!(100);
+    assert_eq!(pi_units(&pi_session(), &assistant), Err(refused));
+}
+
 /// The plugin's record is read on a user message alone: an assistant's text parts that carry it, `false` or a command line, give the units the same message gives unmarked, so their classes are an unmarked assistant's and none is marked as not typed.
 #[test]
 fn opencode_reads_no_record_on_an_assistant_message() {
