@@ -22876,25 +22876,26 @@ pub(crate) mod tests {
         assert_eq!(tail_ids(&remat), vec!["t4"]);
     }
 
+    const SHARED_AND_HERS: [(&str, &str, &str); 2] = [
+        ("object-shared", "PROJECT_RULES", "Everyone reads this."),
+        ("object-hers", "PROJECT_RULES", "Alice alone reads this."),
+    ];
+
+    /// The context of a pass whose route names `reader`: the second row is in the read of `principal:hers` alone.
+    fn read_by(reader: Option<&str>) -> ProducerContext<'static> {
+        let mut ctx = pctx("git:proj", "/nonexistent-docs", 0);
+        let rows = 1 + usize::from(reader == Some("principal:hers"));
+        ctx.project_memory = canonical_read(5, &SHARED_AND_HERS[..rows]);
+        ctx.memory_reader = reader.map(str::to_owned);
+        ctx
+    }
+
     /// A first revert is deferred, so the pass serves the frozen m0 again. Frozen for another reader of the session, that
     /// m0 goes out without its memory block, and the record of its read goes with it; the pass behind it composes the
     /// reader's own. The reader it was frozen for keeps its block over the same revert.
     #[test]
     fn a_deferred_revert_serves_no_memory_of_another_reader() {
-        let shared = ("object-shared", "PROJECT_RULES", "Everyone reads this.");
-        let hers = ("object-hers", "PROJECT_RULES", "Alice alone reads this.");
-        let ctx = |reader: Option<&str>| {
-            let mut ctx = pctx("git:proj", "/nonexistent-docs", 0);
-            let rows = [shared, hers];
-            let read = if reader == Some("principal:hers") {
-                &rows[..]
-            } else {
-                &rows[..1]
-            };
-            ctx.project_memory = canonical_read(5, read);
-            ctx.memory_reader = reader.map(str::to_owned);
-            ctx
-        };
+        let [shared, hers] = SHARED_AND_HERS;
         let full = vec![
             item("a", 1, "raw"),
             item("t2", 2, "turn two"),
@@ -22907,7 +22908,7 @@ pub(crate) mod tests {
             let segments = [comp(0, 1, 1, "a", "S0"), comp(1, 2, 2, "t2", "S1")];
             s.replace_history_segments("ses", &segments).unwrap();
             let pass = |live: &[IngressMessage], reader| {
-                transform(&s, &req("ses", "cfg0", live.to_vec()), &ctx(reader)).unwrap()
+                transform(&s, &req("ses", "cfg0", live.to_vec()), &read_by(reader)).unwrap()
             };
             let boot = pass(&full, Some("principal:hers"));
             assert!(served_bytes(&boot).contains(hers.2));
@@ -22924,6 +22925,47 @@ pub(crate) mod tests {
             let next = pass(&reverted, reader);
             assert!(served_bytes(&next).contains(shared.2), "{reader:?}");
             assert_eq!(served_bytes(&next).contains(hers.2), own, "{reader:?}");
+        }
+    }
+
+    /// The two raw passes of a pending rewrite, which answer with the record of the frozen m0's read, and a pass whose
+    /// lineage anchor fails, which serves the frozen m0, tell another reader nothing of the read it was frozen from.
+    #[test]
+    fn a_pending_rewrite_and_a_failed_anchor_tell_no_memory_of_another_reader() {
+        let owner = Some("principal:hers");
+        for reader in [owner, Some("principal:his"), None] {
+            let dir = tempfile::tempdir().unwrap();
+            let s = store(dir.path());
+            let pass = |request: &TransformRequest, reader| {
+                transform(&s, request, &read_by(reader)).unwrap()
+            };
+            let tells = |answer: &TransformResponse| {
+                let told = served_bytes(answer).contains(SHARED_AND_HERS[1].2);
+                (told, answer.project_memory.is_some())
+            };
+            s.replace_history_segments("ses", &[comp(1, 1, 2, "t2", "S0")])
+                .unwrap();
+            let live = vec![item("t2", 2, "turn two"), item("t3", 3, "tail")];
+            assert_eq!(tells(&pass(&req("ses", "cfg0", live), owner)), (true, true));
+            let absent = vec![item("t9", 1, "post-revert")];
+            for arms in [true, false] {
+                let raw = pass(&switched(req("ses", "cfg0", absent.clone())), reader);
+                assert_eq!((&*raw.action, raw.committed), ("PASSTHROUGH", arms));
+                assert_eq!(tells(&raw), (false, reader == owner), "{reader:?}");
+            }
+
+            seed_fake_compaction_prior(&s, "A");
+            let window = |seam: &str| {
+                let summary = continuation_summary(seam);
+                fake_compaction_messages("2026-08-06", &summary)
+            };
+            let descent = fake_compaction_request("B", "A", 2, 502, true, window("seam"));
+            assert_eq!(tells(&pass(&descent, owner)), (true, true));
+            let moved = pass(&req("B", "descent-cfg", window("moved")), reader);
+            let reason = moved.materialize_reason.as_deref();
+            assert_eq!(reason, Some("lineage_anchor_mismatch"), "{reader:?}");
+            let own = reader == owner;
+            assert_eq!(tells(&moved), (own, own), "{reader:?}");
         }
     }
 
