@@ -95,7 +95,9 @@ pub struct Launch {
 /// Each constructor takes a lock on the data root for the provider's life, so a second provider on it is refused. The
 /// first `open` starts the one daemon of the run, which is ready when `search status` leaves `store_starting` with its
 /// status record and status 0, or the terminal record `unavailable` and status 1. Each case gets a directory of its
-/// own and fresh workspace ids. If a case stops the daemon, the next `open` starts it again. A daemon that `start`
+/// own and fresh workspace ids. If a case stops the daemon, the next `open` starts it again; a case's restart of the
+/// store closes each gateway that stands open, stops the daemon, which fails where it had ended by itself, and starts it
+/// again. A daemon that `start`
 /// reports `already_running` at the provider's first start fails that start and stays running. [`Launch`] lists the
 /// calls that a launcher gets.
 ///
@@ -396,6 +398,12 @@ impl BuildProvider {
     /// or the daemon did not stop, naming both where both failed; the provider's drop does the same, and says so on
     /// standard error.
     pub fn stop(&mut self) -> Result<(), ProviderError> {
+        self.stopped().map(drop)
+    }
+
+    /// Does what [`BuildProvider::stop`] does, and returns the record that the host command's `stop` printed, or null where
+    /// no stop was owed.
+    fn stopped(&mut self) -> Result<Value, ProviderError> {
         match (self.end_case(), self.stop_daemon()) {
             (Err(ProviderError(closed)), Err(ProviderError(stopped))) => {
                 Err(error(format!("{closed}; and {stopped}")))
@@ -404,17 +412,17 @@ impl BuildProvider {
         }
     }
 
-    fn stop_daemon(&mut self) -> Result<(), ProviderError> {
+    fn stop_daemon(&mut self) -> Result<Value, ProviderError> {
         if !self.running {
-            return Ok(());
+            return Ok(Value::Null);
         }
         self.ready = false;
         if !self.scratch.root_stands() {
             return Err(error("the data root is no longer the one of this run"));
         }
-        self.lifecycle(&["stop"], "stopped")?;
+        let stopped = self.lifecycle(&["stop"], "stopped")?;
         self.running = false;
-        Ok(())
+        Ok(stopped)
     }
 }
 
@@ -770,7 +778,13 @@ impl Provider for BuildProvider {
 
     fn set_store(&mut self, state: &StoreState) -> Result<(), ProviderError> {
         match state {
-            StoreState::Unavailable => self.stop_daemon(),
+            StoreState::Unavailable => self.stop_daemon().map(drop),
+            StoreState::Restarted => {
+                if self.stopped()?["reason"] != "stopped" {
+                    return Err(error("the restart's `stop` ended no running daemon"));
+                }
+                self.start()
+            }
             StoreState::Behind { .. } => Err(error("the build serves no derived state")),
         }
     }

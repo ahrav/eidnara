@@ -431,11 +431,12 @@ impl FixtureProcess {
         assert!(status.success(), "SIGTERM delivery failed");
     }
 
-    /// SIGKILL terminates the fixture before its exit handlers run.
-    pub fn kill(&mut self) {
+    /// SIGKILL terminates the fixture before its exit handlers run. Returns how it ended, which names another end than the
+    /// signal where the fixture had ended by itself.
+    pub fn kill(&mut self) -> ExitStatus {
         let mut child = self.child.take().expect("fixture child");
         child.kill().expect("send SIGKILL");
-        child.wait().expect("reap the fixture");
+        child.wait().expect("reap the fixture")
     }
 
     pub fn shutdown(self) -> CapturedOutput {

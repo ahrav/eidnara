@@ -100,10 +100,11 @@ fn entries(dir: &Path) -> Vec<String> {
 }
 
 /// CF1 through a program on the scripted provider: every case of the release set has the result of the run at
-/// the interface, and the filter's log holds the count worked by hand from the case files. Of the 371 Bind, Find
-/// and Read steps, 22 of them in the three files of the host's own records (11, 5 and 6), the 14 with a member the
-/// contract does not define and the 6 of `out-of-range.json` with a limit or a deadline out of its range are lines the
-/// contract's decoding refuses, which the program refuses itself; the other 351 go through its client, and the scripted
+/// the interface, and the filter's log holds the count worked by hand from the case files. Of the 391 Bind, Find
+/// and Read steps, 27 of them in the four files of the host's own records (11, 5, 6 and 5) and 15 in
+/// `retired-behind-a-restart.json`, the 14 with a member the contract does not define and the 6 of `out-of-range.json`
+/// with a limit or a deadline out of its range are lines the contract's decoding refuses, which the program refuses
+/// itself; the other 371 go through its client, and the scripted
 /// provider answers each of them, so no line is answered by the client's own `unavailable`. The report names the wrapped provider's build. Behind the run and the provider's
 /// drop, the caller's directory holds the log alone: no named pipe stays.
 #[test]
@@ -134,8 +135,8 @@ fn the_release_cases_give_the_same_results_through_a_client_that_is_a_program_on
     assert_eq!(through.build, at_interface.build, "the build named");
     let count = |word: &str| words.lines().filter(|line| *line == word).count();
     let counted = (count("client"), count("itself"), count("unavailable"));
-    assert_eq!(counted, (351, 20, 0), "the filter's lines");
-    assert_eq!(words.lines().count(), 371, "one word for each step");
+    assert_eq!(counted, (371, 20, 0), "the filter's lines");
+    assert_eq!(words.lines().count(), 391, "one word for each step");
     assert_eq!(left, ["filter.log"], "what stays in the caller's directory");
 }
 
@@ -165,7 +166,7 @@ fn the_release_cases_give_the_same_results_through_a_program_behind_far_ends_tha
         let count = |word| words.lines().filter(|line| *line == word).count();
         let counted = [count("client"), count("itself"), count("unavailable")];
         // The filter logs every line it reads, so a missing log fails the run as a wrong count does; `env` logs none.
-        let logged = logs && (counted != [351, 20, 0] || words.lines().count() != 371);
+        let logged = logs && (counted != [371, 20, 0] || words.lines().count() != 391);
         failed.extend(logged.then(|| format!("the filter's lines {counted:?}")));
         failed
     };
@@ -471,9 +472,9 @@ fn a_program_that_never_starts_its_gateway_command_fails_its_first_step_at_the_b
 }
 
 /// The scripted provider, which fails every Find and Read, a Bind on the gateway [`UNBOUND`] and a close of the gateway
-/// [`UNCLOSED`] with [`FAILED`], waits its second field for a Bind's answer, lists in its third each Bind and each
-/// close it takes, and holds each Find, each Read and a Bind on the gateway [`HELD`] for its fourth before it answers.
-/// It holds the first Find until its fifth, where one is given, takes a message.
+/// [`UNCLOSED`] with [`FAILED`], waits its second field for a Bind's answer, lists in its third each Bind, each close and
+/// each restart of the store it takes, and holds each Find, each Read and a Bind on the gateway [`HELD`] for its fourth
+/// before it answers. It holds the first Find until its fifth, where one is given, takes a message.
 struct Failing(
     ScriptedProvider,
     Duration,
@@ -512,6 +513,9 @@ impl Provider for Failing {
     }
 
     fn set_store(&mut self, state: &StoreState) -> Result<(), ProviderError> {
+        if *state == StoreState::Restarted {
+            self.2.push("restart");
+        }
         self.0.set_store(state)
     }
 
@@ -792,8 +796,8 @@ fn left_in(group: &str, wait: Duration) -> usize {
     })
 }
 
-/// Runs `cases` through `program` with `env` on the scripted provider, and returns each case's result and each Bind
-/// and each close the wrapped provider took.
+/// Runs `cases` through `program` with `env` on the scripted provider, and returns each case's result and each Bind,
+/// each close and each restart of the store the wrapped provider took.
 fn calls(
     name: &str,
     program: Vec<std::ffi::OsString>,
@@ -828,6 +832,18 @@ fn a_close_reaches_the_wrapped_provider_only_behind_a_line_that_reached_it() {
     assert_eq!(unreached, (vec![CaseResult::Pass], Vec::new()));
     let reached = calls("reached", filter, Vec::new(), &bind_and_close());
     assert_eq!(reached, (vec![CaseResult::Pass], vec!["bind", "close"]));
+}
+
+/// A restart of the store that a case states behind its gateway's close reaches the wrapped provider, behind that close.
+/// A form that took the step itself would pass every case file, since no file's answers show that a store stopped.
+#[test]
+fn a_restart_of_the_store_reaches_the_wrapped_provider() {
+    let mut restarted = bind_and_close();
+    restarted[0].steps.push(Step::Store(StoreState::Restarted));
+    let filter = vec![client_filter().into_os_string()];
+    let ran = calls("restarted", filter, Vec::new(), &restarted);
+    let took = vec!["bind", "close", "restart"];
+    assert_eq!(ran, (vec![CaseResult::Pass], took));
 }
 
 /// A line that reaches the far end behind its program's end reaches no provider. A helper of the program holds the

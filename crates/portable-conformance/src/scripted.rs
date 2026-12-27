@@ -421,6 +421,7 @@ impl Provider for ScriptedProvider {
     fn set_store(&mut self, state: &StoreState) -> Result<(), ProviderError> {
         match state {
             StoreState::Unavailable => self.store.unavailable = true,
+            StoreState::Restarted => self.store.gateways.clear(),
             StoreState::Behind { source }
                 if source == DERIVED_SOURCE && self.lists(source, Operation::Find) =>
             {

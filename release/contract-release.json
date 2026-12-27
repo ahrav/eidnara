@@ -42,6 +42,13 @@
       }
     },
     {
+      "case": "a find of the host's own records behind a restart of the store finds what its own request carries, and nothing of an earlier one",
+      "capability": {
+        "source": "host_records",
+        "operation": "find"
+      }
+    },
+    {
       "case": "a hidden memory takes no place among the host's own records, however many of the words it holds",
       "capability": {
         "source": "host_records",

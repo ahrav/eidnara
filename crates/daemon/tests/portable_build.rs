@@ -1208,7 +1208,8 @@ fn a_data_root_the_product_refuses_or_one_in_use_is_refused_before_any_start() {
 
 /// A launcher that records each command line, and for `start` its standard input, its data root and whether the
 /// payload manifest stands in the directory it names, and answers as the lifecycle commands do. `START` and `STOP`
-/// list the answers of successive starts and stops (`refused`, `adopted` or `fail`; any other word answers as the
+/// list the answers of successive starts and stops (`refused`, `adopted`, `fail`, `ended` for a daemon that had ended
+/// by itself, or `unsaid` for a stop with no reason; any other word answers as the
 /// product does on success); `SEED_ANSWERS` lists the seeding mode's answers in order, `ok` for the head `o-1` at
 /// revision 1, `ok2` for `o-2` at revision 2, `o-<n>/<r>` for `o-<n>` at revision `<r>`, and any other word for the
 /// standard error line `SAY_<word>` holds. A
@@ -1216,7 +1217,8 @@ fn a_data_root_the_product_refuses_or_one_in_use_is_refused_before_any_start() {
 /// id in `pid` (`extra`), or never (`silent`), answers and then ends with status 3 (`exit3`), binds and then refuses
 /// its second Bind `daemon_unreachable` and answers a third line `missing` (`rebind`), binds and ends with status 0,
 /// its process id in `pid` (`quit`), refuses each Bind `daemon_unreachable` (`refuse`), refuses the Bind of the
-/// first gateway it starts `daemon_unreachable` and binds in every later one (`again`), or reads nothing for 30 s,
+/// first gateway it starts `daemon_unreachable` and binds in every later one, each of which records `closed` where its
+/// input ends (`again`), or reads nothing for 30 s,
 /// then reads one line and ends with status 0 with no answer (`deaf`); or
 /// it binds and then answers one Find as cut short at its deadline and ends with status 1 at the next line
 /// (`partial`) or at once behind one cut short by an interrupted read (`cut`), answers one Find `unavailable` and
@@ -1255,7 +1257,9 @@ case "$1" in
   stop)
     case "$(next STOP stops)" in
       fail) echo '{"ok":false,"state":"running","reason":"shutdown_timeout"}'; exit 1 ;;
-      *) echo '{"ok":true,"state":"stopped"}' ;;
+      ended) echo '{"ok":true,"state":"stopped","reason":"already_stopped"}' ;;
+      unsaid) echo '{"ok":true,"state":"stopped"}' ;;
+      *) echo '{"ok":true,"state":"stopped","reason":"stopped"}' ;;
     esac ;;
   search)
     [ "$SEARCH" = flood ] && head -c 2000000 /dev/zero | tr '\0' x
@@ -1295,7 +1299,7 @@ case "$1" in
           if [ -e "$XDG_DATA_HOME/refused" ]; then echo "$bound"
           else : > "$XDG_DATA_HOME/refused"; echo '{"request_id":"b","refusal":"daemon_unreachable"}'
           fi
-          read -r line ;;
+          read -r line || echo closed >> "$XDG_DATA_HOME/calls" ;;
         surplus) printf '%s\n%s\n' "$bound" "$(found '"outcome":"unavailable"')"; read -r line ;;
         late) echo "$bound"; read -r line; found '"outcome":"unavailable"' ;;
       esac
@@ -2273,6 +2277,117 @@ fn a_gateway_that_ends_unasked_or_writes_out_of_turn_fails_the_call() {
     }
 }
 
+/// A restart of the store closes the gateway that stands open, then runs the launcher's `stop` and then its `start`, and
+/// waits for the store as the first start does; the close behind it, of the gateway it ended, passes, the next Bind starts
+/// another gateway, and a memory put ahead of it is retired. A gateway that does not end cleanly, a `stop` that fails or
+/// does not say that it ended a running daemon, both of the two together, a daemon never started and a `start` that fails
+/// each fail the restart, all but the last ahead of any start. Rejects a provider that takes the step and leaves its
+/// daemon in place, also behind a `stop` whose failure it drops, which passes every case file; one that takes a daemon's
+/// crash for its stop; one that leaves the gateway open or closes it behind the `stop`; one that keeps the daemon where a
+/// gateway fails; and one that drops what it knows of the case's memories.
+#[test]
+fn a_restart_of_the_store_closes_the_open_gateway_and_stops_and_starts_the_daemon() {
+    let recorded = Recorded::new();
+    let mut provider = recorded.provider(&[
+        ("GATEWAY", "again"),
+        ("SEARCH", "starting"),
+        ("STARTING", " starting"),
+        ("SEED_ANSWERS", "ok ok"),
+    ]);
+    provider.open(None).expect("the launcher starts");
+    let workspace = Statement::Workspace {
+        workspace: "ws".to_owned(),
+        directory: None,
+        existing_project: false,
+        resolves: true,
+    };
+    provider.seed(&workspace).expect("the workspace is stated");
+    let memory = Memory {
+        content: MemoryContent {
+            category: "FACT".to_owned(),
+            summary: "kilo".to_owned(),
+            rationale: String::new(),
+        },
+        writer: "assistant".to_owned(),
+        lineage: "restart".to_owned(),
+    };
+    let put = Statement::Put {
+        workspace: "ws".to_owned(),
+        memory,
+    };
+    let stored = provider.seed(&put).expect("the put").expect("a pair");
+    let request = sent(bind_ws());
+    provider.bind("g", &request).expect("a Bind");
+    let ahead = recorded.calls().len();
+    provider
+        .set_store(&StoreState::Restarted)
+        .expect("the store comes back");
+    let real = std::fs::canonicalize(recorded.scratch.path().join("data")).unwrap();
+    let start = ["start", "/dev/null", real.to_str().unwrap()];
+    let expected = [&["closed", "stop"][..], &start, &["search status"; 2]].concat();
+    assert_eq!(recorded.calls()[ahead..], expected);
+    provider
+        .close("g")
+        .expect("the restart ended the gateway already");
+    provider
+        .bind("g", &request)
+        .expect("a Bind behind the restart");
+    assert_eq!(
+        recorded.calls()[ahead + expected.len()..],
+        ["gateway"],
+        "a new gateway"
+    );
+    let retire = Statement::Retire {
+        key: stored.key,
+        revision: stored.revision,
+    };
+    provider.seed(&retire).expect("a write behind the restart");
+
+    for (env, said, starts) in [
+        (&[("GATEWAY", "exit3")][..], "status: 3", 1),
+        (
+            &[("GATEWAY", "exit3"), ("STOP", "fail")],
+            "status: 3; and `stop` ended with",
+            1,
+        ),
+        (
+            &[("GATEWAY", "again"), ("STOP", "fail")],
+            "shutdown_timeout",
+            1,
+        ),
+        (
+            &[("GATEWAY", "again"), ("STOP", "ended")],
+            "ended no running daemon",
+            1,
+        ),
+        (
+            &[("GATEWAY", "again"), ("STOP", "unsaid")],
+            "ended no running daemon",
+            1,
+        ),
+        (
+            &[("GATEWAY", "again"), ("START", "ok refused")],
+            "native_payload_invalid",
+            2,
+        ),
+    ] {
+        let recorded = Recorded::new();
+        let mut provider = recorded.provider(env);
+        let unstarted = provider.set_store(&StoreState::Restarted);
+        assert!(unstarted.is_err(), "no daemon runs to restart");
+        provider.open(None).expect("the launcher starts");
+        provider.bind("g", &request).expect("the gateway answers");
+        let failed = provider.set_store(&StoreState::Restarted).err();
+        assert!(
+            (failed.as_ref()).is_some_and(|error| error.0.contains(said)),
+            "{failed:?}"
+        );
+        let calls = recorded.calls();
+        let started = calls.iter().filter(|call| *call == "start").count();
+        assert_eq!(started, starts, "{calls:?}");
+    }
+}
+
 /// `open` returns once the store leaves `store_starting`: a status read that still names it is read again.
 #[test]
 fn open_reads_the_status_again_while_the_store_is_starting() {
@@ -2494,7 +2609,7 @@ fn through_client(cases: &[portable_conformance::Case]) -> (portable_conformance
 
 /// CF1 through a client on a real build: every case has the result of the run at the interface, the four `stale`
 /// cases, the cautions file and the two files that hide a memory not served in both runs, no step leaves its route, and
-/// the counts by route are 290 sent, 6 refused and 14 raw: the scripted provider's 371 steps less the 61 of the seven
+/// the counts by route are 310 sent, 6 refused and 14 raw: the scripted provider's 391 steps less the 61 of the seven
 /// cases not served, which stop at their first Bind (33 of the `stale` cases, 9 of the cautions file, 14 of `hide.json`
 /// and 5 of `host-records-beside-hidden.json`).
 /// The client answers at most three steps with its own `unavailable`: the calls `behind-the-end.json` sends behind
@@ -2540,7 +2655,7 @@ fn the_release_set_gives_the_same_results_through_the_contract_s_client_on_a_rea
         Vec::<String>::new(),
         "steps where the client left its route"
     );
-    assert_eq!((routes.sent, routes.refused, routes.raw), (290, 6, 14));
+    assert_eq!((routes.sent, routes.refused, routes.raw), (310, 6, 14));
     let own = routes.unavailable;
     assert!(own <= 3, "{own} steps the client answered itself");
 }
@@ -2699,12 +2814,12 @@ fn a_calls_binding_ends_at_its_close_and_its_own_handle_is_its_own() {
     }
 }
 
-/// CF1 through the tool mode on a real build: 29 of the 40 case files run with the example `tool_caller` in
+/// CF1 through the tool mode on a real build: 30 of the 42 case files run with the example `tool_caller` in
 /// each gateway's place, which starts `gateway --tools` with the case's Bind and sends each Find and Read as a tool
-/// call, and each gives the result it has at the interface and through the contract crate's client: 23 pass, the
-/// isolation cases of two servers at once among them, and 6 are not served, as by every build of release 1. The other 11
+/// call, and each gives the result it has at the interface and through the contract crate's client: 24 pass, the
+/// isolation cases of two servers at once among them, and 6 are not served, as by every build of release 1. The other 12
 /// stand here by name, each with its reason, which the files' own steps give. The program's log holds one word for each
-/// Find and Read of the 23. The server works each call under its launch's one deadline, 5,000 ms, where most of the files
+/// Find and Read of the 24. The server works each call under its launch's one deadline, 5,000 ms, where most of the files
 /// state 1,000 for theirs, so this run holds the results and no deadline of a case; `portable_gateway/scripted.rs` holds
 /// that a call has its launch's.
 #[test]
@@ -2715,6 +2830,10 @@ fn the_carried_release_cases_give_the_same_results_through_the_tool_mode_on_a_re
         ("bind-second", "a Bind expected refused"),
         ("bind-unknown-version", "a Bind expected refused"),
         ("denied", "a call under no binding of its own"),
+        (
+            "host-records-behind-a-restart",
+            "candidates no call carries",
+        ),
         ("host-records-beside-hidden", "candidates no call carries"),
         ("host-records-beside-memory", "candidates no call carries"),
         ("host-records-withheld", "candidates no call carries"),
@@ -2731,7 +2850,7 @@ fn the_carried_release_cases_give_the_same_results_through_the_tool_mode_on_a_re
         "label-cautioned",
     ];
     let mut cases = load_cases(&fixtures_dir()).expect("the case files load");
-    assert_eq!(cases.len(), 40);
+    assert_eq!(cases.len(), 42);
     let beyond: Vec<(String, &str)> = (cases.iter())
         .filter_map(|case| Some((case.name.clone(), beyond_a_tool_call(case)?)))
         .collect();
@@ -2884,10 +3003,10 @@ fn a_tool_server_leaves_the_active_selection_and_the_connection_record_as_they_s
 /// behind the conformance crate's example `client_filter` and every other command, `gateway --seed` among them, on
 /// the binary. The provider writes its raw lines to the filter, and the filter's client writes each request it can
 /// say to the real gateway. Every case has the result of the run at the interface, and the filter's log holds the
-/// count worked by hand from the case files: of the 371 Bind, Find and Read steps, the seven cases not served stop
+/// count worked by hand from the case files: of the 391 Bind, Find and Read steps, the seven cases not served stop
 /// behind their first Bind and leave 61 unsent (33 of the `stale` cases, 9 of the cautions file, 14 of `hide.json` and 5
-/// of `host-records-beside-hidden.json`); of the 310 lines left, the 14 with a member the contract does not define and
-/// the 6 of `out-of-range.json` out of range are refused by the filter itself; and of the 290 that go to its client, the three steps of
+/// of `host-records-beside-hidden.json`); of the 330 lines left, the 14 with a member the contract does not define and
+/// the 6 of `out-of-range.json` out of range are refused by the filter itself; and of the 310 that go to its client, the three steps of
 /// `behind-the-end.json` behind the Find whose answer found the store lost are the client's own `unavailable`,
 /// since the gateway ended behind that answer. The filter keeps serving there, and at that gateway's close it exits
 /// with 1, which the provider's check of the exit accepts behind a lost daemon; the case passes only where that
@@ -2913,8 +3032,8 @@ fn the_release_cases_give_the_same_results_through_a_client_that_is_a_program_in
     assert_eq!(through.build, format!("{launcher:x}"));
     let count = |word: &str| words.lines().filter(|line| *line == word).count();
     let counted = (count("client"), count("itself"), count("unavailable"));
-    assert_eq!(counted, (287, 20, 3), "the filter's lines");
-    assert_eq!(words.lines().count(), 310, "one word for each line sent");
+    assert_eq!(counted, (307, 20, 3), "the filter's lines");
+    assert_eq!(words.lines().count(), 330, "one word for each line sent");
 }
 
 /// Runs the case files of `dir` on a real build, which serves and passes each of the `count` and leaves no daemon
