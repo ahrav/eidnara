@@ -2047,10 +2047,13 @@ mod sqlite_backend {
                 let named = holder.canonicalize();
                 StoreError::Io(std::io::Error::new(
                     error.kind(),
-                    format!(
-                        "{call} of {}, whose sync keeps the store's directory: {error}",
-                        named.as_deref().unwrap_or(holder).display()
-                    ),
+                    RefusedHolder {
+                        call: format!(
+                            "{call} of {}, whose sync keeps the store's directory",
+                            named.as_deref().unwrap_or(holder).display()
+                        ),
+                        source: error,
+                    },
                 ))
             };
             let open = |holder: &Path| {
@@ -2424,6 +2427,16 @@ mod sqlite_backend {
     struct RefusedCopy {
         path: PathBuf,
         needed: u64,
+        source: std::io::Error,
+    }
+
+    /// The I/O error of a call on the directory that holds the name of a store's directory. It keeps the error as its
+    /// source, so a caller still reads the operating system's number.
+    #[cfg(unix)]
+    #[derive(Debug, thiserror::Error)]
+    #[error("{call}: {source}")]
+    struct RefusedHolder {
+        call: String,
         source: std::io::Error,
     }
 
@@ -4978,6 +4991,14 @@ mod tests {
                         holder.path().canonicalize().unwrap().display()
                     );
                     assert!(error.to_string().starts_with(&named), "{error}");
+                    // A caller tells a call that the system refused by the number, which the source alone has.
+                    let source = std::error::Error::source(&error)
+                        .and_then(|source| source.downcast_ref::<std::io::Error>());
+                    let numbers = (
+                        error.raw_os_error(),
+                        source.and_then(std::io::Error::raw_os_error),
+                    );
+                    assert_eq!(numbers, (None, Some(libc::EACCES)));
                 }
                 other => panic!("the open must be refused, got {other:?}"),
             }

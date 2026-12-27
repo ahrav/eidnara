@@ -475,10 +475,25 @@ fn a_failed_read_of_the_kernel_store_is_not_answered_as_a_store_this_build_canno
     );
 }
 
-/// The first try's line of an open that met the closed directory, and the line of one that met a held lease.
-const CLOSED: &str = "daemon: store open attempt failed: store: storage io: Permission denied (os error 13); trying \
-                      again for up to 60s";
+/// The first try's line of an open that met the closed directory, ahead of the path that the line names and behind it,
+/// and the line of one that met a held lease.
+const CLOSED: [&str; 2] = [
+    "daemon: store open attempt failed: store: storage io: open of ",
+    ", whose sync keeps the store's directory: Permission denied (os error 13); trying again for up to 60s",
+];
 const LEASE_HELD: &str = "daemon: storage lease held; waiting up to 60s for predecessor exit";
+
+/// Holds `told` to the first try's line of an open that met the closed directory and the lines of `rest` behind it. The
+/// path is not compared: the error names the directory by its canonical path, or as the open reached it where the
+/// closed directory refuses that too.
+fn assert_told_closed(told: &[String], rest: &[&str]) {
+    let Some((first, behind)) = told.split_first() else {
+        panic!("no line of the open");
+    };
+    let [ahead, end] = CLOSED;
+    assert!(first.starts_with(ahead) && first.ends_with(end), "{first}");
+    assert_eq!(behind, rest);
+}
 
 /// Longer than two of the open's pauses, which are a second at most: by then a try has met what the test changed.
 const TWO_PAUSES: Duration = Duration::from_secs(3);
@@ -515,10 +530,10 @@ fn a_file_of_another_kind_met_by_a_later_try_ends_the_cache_stores_open_with_its
     std::fs::write(&store, &foreign).expect("a file of another kind");
     let closed = Closed::new(&context);
     host.start();
-    assert_eq!(host.told(1), [CLOSED]);
-    // The second and the third try begin a quarter of a second and 0.79 s behind the first.
+    assert_told_closed(&host.told(1), &[]);
+    // The second and the third try begin a quarter of a second and 0.79 s behind the first; neither has a line.
     std::thread::sleep(Duration::from_secs(1));
-    assert_eq!(host.told(1), [CLOSED], "one line for the first try alone");
+    assert_told_closed(&host.told(1), &[]);
     drop(closed);
     let told = host.told(2);
     let [_, ended] = told.as_slice() else {
@@ -598,9 +613,9 @@ fn an_open_that_met_a_closed_directory_and_then_a_lease_tells_of_the_lease_relea
     let lease = host.hold_cache_lease();
     let closed = Closed::new(&host.data.join(CONTEXT));
     host.start();
-    assert_eq!(host.told(1), [CLOSED]);
+    assert_told_closed(&host.told(1), &[]);
     drop(closed);
-    assert_eq!(host.told(2), [CLOSED, LEASE_HELD]);
+    assert_told_closed(&host.told(2), &[LEASE_HELD]);
     drop(lease);
     let told = host.told(3);
     let [_, _, opened] = told.as_slice() else {

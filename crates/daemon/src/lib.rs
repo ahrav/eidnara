@@ -730,7 +730,8 @@ fn store_open_error_may_pass(error: &MemoryStoreError) -> bool {
     match error {
         StoreError::Lease(LeaseError::Held { .. }) | StoreError::Backend(_) => true,
         StoreError::Io(error) | StoreError::Lease(LeaseError::Io(error)) => {
-            // The lease, and the storage crate for a refused copy, wrap the system's error in one that names the file.
+            // The lease, and the storage crate for a refused copy or a refused holder of the store's directory, wrap the
+            // system's error in one that names the file or the directory.
             let source = std::error::Error::source(error)
                 .and_then(|source| source.downcast_ref::<std::io::Error>());
             error.raw_os_error().is_some()
