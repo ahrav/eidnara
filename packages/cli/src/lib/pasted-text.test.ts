@@ -188,7 +188,7 @@ describe("setup's question on pasted blocks", () => {
             "Where Pi ran with `--mode json`, the answer with that list stands in the session's file, and goes along when that session is shared or exported",
             "If you turn on memory review, its model can read one as well",
             "/eidnara/context. Your answer holds for all projects, in OpenCode and in Pi",
-            "without an end, also when its session is deleted, and no command erases a single one",
+            "without an end, also when its session is deleted, until you erase it: Eidnara's README says how, under Erasing one memory.",
             "where every paste had a fence, about 8 of 10 questions",
         ];
         const places = facts.map((fact) => said.indexOf(fact));
