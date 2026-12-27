@@ -113,6 +113,7 @@ describe("parseDaemonFoldAuthority", () => {
     it("says what the user's file has to do with a stall", () => {
         for (const [why, words] of [
             ["no models", "its last pass found no summarizer model"],
+            ["Eidnara off", "enabled is off in the user's file, so it makes no new summary"],
             [
                 "compaction off",
                 "compaction.enabled is off in the user's file, so it makes no new summary",

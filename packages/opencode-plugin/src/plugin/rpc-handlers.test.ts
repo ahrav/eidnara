@@ -23,6 +23,7 @@ import type { EidnaraRpcServer } from "../shared/rpc-server";
 import { formatMemoryCount, type SidebarSnapshot, type StatusDetail } from "../shared/rpc-types";
 import { Database } from "../shared/sqlite";
 import { closeQuietly } from "../shared/sqlite-helpers";
+import { checkoutTree } from "../testing/checkout-tree";
 import {
     BoundedTtlCache,
     buildSidebarSnapshot,
@@ -1397,6 +1398,176 @@ describe("buildSidebarSnapshot — kernel memory", () => {
         });
         expect(absent.memoryCount).toBe(0);
         expect(absent.memoryState).toBe("unavailable:daemon_absent");
+    });
+
+    function kernelsOf(tree: ReturnType<typeof checkoutTree>) {
+        const kernels = new Map([
+            [tree.first, new FakeKernel()],
+            [tree.below, new FakeKernel()],
+        ]);
+        for (const [root, kernel] of kernels) {
+            const ids = root === tree.first ? ["a", "b"] : ["c"];
+            for (const id of ids) {
+                kernel.seedDecision({
+                    object_id: `mem_${id.repeat(32)}`,
+                    decision_kind: "PROJECT_RULES",
+                    summary: `Rule ${id}.`,
+                });
+            }
+        }
+        return kernels;
+    }
+    const CONFIG = { host: { connection_file: import.meta.path } };
+    const isEndOf = (shown: string | undefined, root: string) => {
+        expect(shown?.length).toBe(25);
+        expect(shown).toStartWith("…");
+        expect(root).toEndWith(shown?.slice(1) ?? "");
+    };
+
+    test("names the root of the count, and the block's below the root of a checkout, whose memories are not counted", async () => {
+        const tree = checkoutTree();
+        const kernels = kernelsOf(tree);
+        const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(
+            async (request) => kernels.get(request.projectRoot)?.reply(request),
+        );
+        const read = async (method: string, directory: string, memory = {}) => {
+            const config = { ...CONFIG, memory };
+            const live = createLiveSessionState();
+            const at = [undefined, undefined, directory] as const;
+            const { handlers } = register(config, DAEMON_STATUS, live, ...at);
+            const sessionId = `ses-memory-root-${method}-${directory}`;
+            const answer = await handlers.get(method)?.({ sessionId });
+            const { memoryCount, memoryRoot, blockRoot } = answer as unknown as SidebarSnapshot;
+            clearSessionPollCaches(sessionId);
+            return { memoryCount, memoryRoot, blockRoot };
+        };
+        try {
+            for (const method of ["sidebar-snapshot", "status-detail"]) {
+                const below = await read(method, tree.below);
+                expect(below.memoryCount).toBe(2);
+                isEndOf(below.memoryRoot, tree.first);
+                isEndOf(below.blockRoot, tree.below);
+                const atRoot = await read(method, tree.first);
+                expect(atRoot).toEqual({ ...below, blockRoot: undefined });
+                expect(await read(method, tree.below, { enabled: false })).toEqual({
+                    memoryCount: 0,
+                    memoryRoot: undefined,
+                    blockRoot: undefined,
+                });
+            }
+        } finally {
+            call.mockRestore();
+            tree.remove();
+        }
+    });
+
+    test("names the root that the counted rows were read under when the session's directory becomes a checkout", async () => {
+        const tree = checkoutTree();
+        const kernels = kernelsOf(tree);
+        let atRead = () => {};
+        const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(
+            async (request) => {
+                atRead();
+                return kernels.get(request.projectRoot)?.reply(request);
+            },
+        );
+        const live = createLiveSessionState();
+        const { handlers } = register(
+            CONFIG,
+            DAEMON_STATUS,
+            live,
+            undefined,
+            undefined,
+            tree.below,
+        );
+        const poll = async (sessionId: string) =>
+            (await handlers.get("sidebar-snapshot")?.({ sessionId })) as unknown as SidebarSnapshot;
+        try {
+            const before = await poll("ses-root-moves");
+            atRead = () => mkdirSync(join(tree.below, ".git"), { recursive: true });
+            const during = await poll("ses-root-moves-at-read");
+            for (const shown of [before, during]) {
+                expect(shown.memoryCount).toBe(2);
+                isEndOf(shown.memoryRoot, tree.first);
+                isEndOf(shown.blockRoot, tree.below);
+            }
+            const after = await poll("ses-root-moves");
+            expect(after.memoryCount).toBe(1);
+            isEndOf(after.memoryRoot, tree.below);
+            expect(after.blockRoot).toBeUndefined();
+        } finally {
+            call.mockRestore();
+            tree.remove();
+        }
+    });
+
+    test("names no root of the block for a session whose directory OpenCode has not named", async () => {
+        const tree = checkoutTree();
+        const kernels = kernelsOf(tree);
+        const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(
+            async (request) => kernels.get(request.projectRoot)?.reply(request),
+        );
+        const elsewhere = createLiveSessionState();
+        const unnamed = registerUnnamed(CONFIG).handlers;
+        const named = register(
+            CONFIG,
+            DAEMON_STATUS,
+            elsewhere,
+            undefined,
+            undefined,
+            undefined,
+            (sessionId) => (sessionId === "ses-named-below" ? tree.below : null),
+        ).handlers;
+        const roots = async (handlers: typeof named, sessionId: string) => {
+            const at = { sessionId, directory: tree.below };
+            const shown = [];
+            for (const method of ["sidebar-snapshot", "status-detail"]) {
+                const answer = await handlers.get(method)?.(at);
+                shown.push(answer as unknown as SidebarSnapshot);
+            }
+            return shown;
+        };
+        try {
+            elsewhere.namedDirectoryBySession.set("ses-named-late", tree.linked);
+            for (const [handlers, sessionId] of [
+                [unnamed, "ses-unnamed-below"],
+                [named, "ses-named-late"],
+            ] as const) {
+                for (const shown of await roots(handlers, sessionId)) {
+                    expect(shown.memoryCount).toBe(2);
+                    isEndOf(shown.memoryRoot, tree.first);
+                    expect(shown.blockRoot).toBeUndefined();
+                }
+            }
+            for (const shown of await roots(named, "ses-named-below")) {
+                expect(shown.memoryCount).toBe(2);
+                isEndOf(shown.blockRoot, tree.below);
+            }
+        } finally {
+            call.mockRestore();
+            tree.remove();
+        }
+    });
+
+    test("cuts a root of wide letters to the columns of a row", () => {
+        const { memoryRoot } = buildSidebarSnapshot(
+            "ses-memory-wide",
+            `/srv/${"長い名前のディレクトリ".repeat(3)}`,
+            undefined,
+            new FakeKernel().snapshot("explicit_search"),
+        );
+        // The ellipsis takes 1 of the 25 columns, and each of the 12 letters takes 2.
+        expect(memoryRoot).toBe("…リ長い名前のディレクトリ");
+    });
+
+    test("escapes what a root would draw on the terminal", () => {
+        const { memoryRoot } = buildSidebarSnapshot(
+            "ses-memory-escaped",
+            "/repo/a\u001b[2Jb",
+            undefined,
+            new FakeKernel().snapshot("explicit_search"),
+        );
+        expect(memoryRoot).toBe("/repo/a\\u001b[2Jb");
     });
 
     test("an expired anti-memory stays out of the memory count", () => {

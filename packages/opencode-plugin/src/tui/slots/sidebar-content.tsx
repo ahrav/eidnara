@@ -22,6 +22,7 @@ import { loadSidebarSnapshot, type SidebarSnapshot } from "../data/session-rpc";
 import {
     EVERYTHING_ELSE,
     EVERYTHING_ELSE_NOTE,
+    memoryRootRows,
     sidebarValues,
     summarizerState,
 } from "../sidebar-values";
@@ -391,6 +392,10 @@ const SidebarContent = (props: {
 
     const s = createMemo(() => snapshot());
     const values = createMemo(() => sidebarValues(snapshot()));
+    const rootRows = () =>
+        memoryRootRows(s()).map(({ label, root }) => (
+            <StatRow theme={props.theme} label={label} value={root} dim />
+        ));
     const compactionOff = () => s()?.compaction_enabled === false;
     const summarizerColor = () => {
         const shown = s();
@@ -529,12 +534,14 @@ const SidebarContent = (props: {
                                     {values().memories}
                                 </text>
                             </box>
+                            {rootRows()}
                             <box width="100%" flexDirection="row" justifyContent="space-between">
                                 <text fg={props.theme.textMuted}>Status</text>
                                 <text fg={props.theme.textMuted}>{values().status}</text>
                             </box>
                         </>
                     )}
+                    {compactionOff() && rootRows()}
                 </box>
             )}
 
@@ -573,6 +580,7 @@ const SidebarContent = (props: {
                                 value={values().memories}
                                 accent
                             />
+                            {rootRows()}
                         </>
                     )}
 

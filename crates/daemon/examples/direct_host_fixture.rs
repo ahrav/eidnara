@@ -1537,7 +1537,7 @@ mod unix {
         let bundle: serde_json::Value = serde_json::from_slice(&bundle_bytes)?;
         let (runtime_manifest, campaign) = crate::search_admission::records(&bundle)?;
         Ok(ProductionSearch {
-            lane: crate::payload_local_embeddings::component(payload_root, sha256_of),
+            lane: crate::payload_local_embeddings::component(payload_root, sha256_of, None),
             runtime_manifest: serde_json::to_vec(&runtime_manifest)?,
             campaign: serde_json::to_vec(&campaign)?,
             model: bundle["model"].as_str().unwrap_or("unnamed").to_owned(),

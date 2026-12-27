@@ -38,6 +38,8 @@ pub const MAX_ENVELOPE_BYTES: usize = 64 * 1024;
 /// user-tier `eidnara.jsonc`, and `TZ` when it is set and not empty. An empty `TZ` is not handed
 /// on, because the date library reads that as UTC.
 pub const CONFIG_ENV_NAMES: [&str; 3] = ["XDG_CONFIG_HOME", "HOME", "TZ"];
+/// Private launch mode, set only when a stopped start reused a check. Older binaries ignore it.
+pub(super) const CHECKED_START_ENV: &str = "EIDNARA_CHECKED_GENERATION_START";
 
 /// The child places the executable at this descriptor and execs it through the descriptor path.
 const EXE_SLOT: libc::c_int = 3;
@@ -331,6 +333,7 @@ pub fn spawn_detached(
     log_path: &Path,
     envelope: &[u8],
     generation_launcher: Option<OwnedFd>,
+    checked_start: bool,
 ) -> Result<SpawnedChild, SpawnError> {
     if envelope.len() > MAX_ENVELOPE_BYTES {
         return Err(SpawnError::new("startup envelope exceeds size bound"));
@@ -382,7 +385,10 @@ pub fn spawn_detached(
     // the data root in the lifecycle record. The two variables that name the user configuration
     // file pass through, and `TZ` when it is set, because the guidance date is the machine's
     // zone unless the shell's zone is handed on.
-    let config_env = config_env(CONFIG_ENV_NAMES.map(|name| (name, std::env::var_os(name))));
+    let mut config_env = config_env(CONFIG_ENV_NAMES.map(|name| (name, std::env::var_os(name))));
+    if checked_start {
+        config_env.push(CString::new(format!("{CHECKED_START_ENV}=1")).expect("static env"));
+    }
     let mut envp: Vec<*const libc::c_char> =
         config_env.iter().map(|entry| entry.as_ptr()).collect();
     envp.push(std::ptr::null());

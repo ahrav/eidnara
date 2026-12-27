@@ -77,7 +77,7 @@ export interface DropWaitingAnswer {
     text: string;
 }
 
-/** `unanswered`: the user's file gave the daemon no answer in time. */
+/** `unanswered`: the user's file gave the daemon no answer in time, or holds a key that Eidnara does not know. */
 const REVIEWS_OF = ["sessions", "memories", "unanswered"] as const;
 type ReviewOf = (typeof REVIEWS_OF)[number];
 

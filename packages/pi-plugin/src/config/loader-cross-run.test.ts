@@ -8,7 +8,8 @@ const PI = join(import.meta.dir, "../..");
  * Where the two loaders differ: the cases of OpenCode's `src/config/index.test.ts` that fail against Pi's loader, and
  * the cases of Pi's that fail against OpenCode's, each once, with why. A case that fails and is not named here fails the
  * test below, and so does a named one that passes. Twelve of OpenCode's cases judge its readers of one tier and one judges a
- * reader of the fixture: those call no loader that the mapping replaces, and pass here for that.
+ * reader of the fixture, and Pi's cases of a settings file that it does not read judge the notice alone: those call no
+ * loader that the mapping replaces, and pass here for that.
  */
 const DIFFERS: ReadonlyArray<{ why: string; opencode?: string[]; pi?: string[] }> = [
     {
