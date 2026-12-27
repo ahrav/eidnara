@@ -1,5 +1,6 @@
 import { resolveEidnaraProjectConfigPath } from "@eidnara/opencode/config/config-paths";
 import { normalizeSummarizerChain } from "@eidnara/opencode/config/fold-authority";
+import { resolveProjectRootDirectory } from "@eidnara/opencode/features/context/project-identity";
 import {
     piModelRefToCanonical,
     resolveModelRefForPi,
@@ -338,7 +339,9 @@ export async function runSetup(options: RunSetupOptions = {}): Promise<number> {
             `Eidnara is disabled (\`enabled: false\`) in ${configPath}; setup keeps that setting.`,
         );
     }
-    const projectConfigPath = resolveEidnaraProjectConfigPath(process.cwd());
+    const projectConfigPath = resolveEidnaraProjectConfigPath(
+        resolveProjectRootDirectory(process.cwd()),
+    );
     const projectWarning = projectModeWarning(
         projectConfigPath,
         eidnara,

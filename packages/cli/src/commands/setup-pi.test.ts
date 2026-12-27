@@ -803,7 +803,10 @@ describe("runSetup", () => {
         }
     });
 
-    it("reports a project memory opt-out and not a project-level disable", async () => {
+    it.each([
+        ".",
+        "sub",
+    ])("reports a project memory opt-out and not a project-level disable, started in %s of the checkout", async (start) => {
         const root = makeTempRoot();
         const agentDir = join(root, ".pi", "agent");
         setConfigEnv(root, agentDir);
@@ -816,7 +819,9 @@ describe("runSetup", () => {
             JSON.stringify({ enabled: false, memory: { enabled: false } }),
         );
         const originalCwd = process.cwd();
-        process.chdir(project);
+        mkdirSync(join(project, ".git"));
+        mkdirSync(join(project, start), { recursive: true });
+        process.chdir(join(project, start));
 
         try {
             const env: SetupEnvironment = {
