@@ -47,6 +47,12 @@ Code references are verified at `0ff62b29a` unless another tree is named.
   ("Delete covered-drift rejection and the serialized-output memo",
   window-protocol #833, D25). A stored-versus-new mismatch now re-adopts or,
   for a frozen tail target, refuses with `FrozenTargetDrift` (`:5522-5526`).
+- Update, 2026-12-26: owner-queue row 434 deletes `FrozenTargetDrift`. A
+  mismatch re-adopts for a frozen tail target too, and the pass lets go of the
+  frozen units of the changed blocks
+  (`crates/daemon/src/transform.rs#enforce_block_identity`). A mid with no
+  stored row still yields no re-adoption, and no unit is let go of by
+  comparison.
 - Reachability: enforcement runs only past the native gate
   (`crates/daemon/src/transform.rs:3217-3218`, call `:3694`); publication
   needs an admitted firing.
