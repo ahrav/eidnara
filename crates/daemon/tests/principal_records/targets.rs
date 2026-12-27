@@ -113,6 +113,22 @@ async fn a_target_outside_the_routes_scope_answers_as_an_id_never_written() {
             request["tokens"] = json!(tokens);
             daemon.call_on(reader.route, request).await
         };
+        // An id that is none is malformed, of any kind, and also behind one that the route may not name.
+        for malformed in [" ", "AKIAQ7RSTUVWXYZ23456"] {
+            let mut behind = observe("behind", "hers-live", "cites");
+            let second = json!({"dependency_object_id": malformed, "dependency_kind": "about"});
+            let dependencies = behind["spec"]["dependencies"].as_array_mut();
+            dependencies.unwrap().push(second);
+            for operation in [observe("about", malformed, "about"), behind] {
+                let key = operation["spec"]["object_id"].to_string();
+                let operation = (String::new(), operation, vec![]);
+                let answer = send(
+                    format!("{key} {malformed:?}").replace("AKIA", ""),
+                    operation,
+                );
+                assert_eq!(answer.await, refused("invalid_input"), "{key}{malformed:?}");
+            }
+        }
         for (index, unwritten) in naming("never-written").into_iter().enumerate() {
             let way = unwritten.0.clone();
             let unwritten = send(format!("{index}-never"), unwritten).await;

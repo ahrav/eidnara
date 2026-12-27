@@ -1313,8 +1313,13 @@ fn apply(
                 // outside the route's scope, live or retired, answers as an id
                 // never written, and so do a scope's row and a domain's row,
                 // which stand under no scope.
-                for dependency in &spec.dependencies {
-                    scoped_object_state(envelope, filter, &dependency.dependency_object_id)?;
+                // Where the kernel takes one for no identity, no row is read.
+                let named = || (spec.dependencies.iter()).map(|named| &named.dependency_object_id);
+                if named().any(|id| id.trim().is_empty() || !kernel::is_clean_identity(id)) {
+                    return Err(KernelError::InvalidInput);
+                }
+                for id in named() {
+                    scoped_object_state(envelope, filter, id)?;
                 }
                 let mut spec = spec.clone();
                 let cited = [&mut spec.evidence_id, &mut spec.anchor_id];
