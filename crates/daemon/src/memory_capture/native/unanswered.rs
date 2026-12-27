@@ -17,13 +17,16 @@
 //! turns alone, as where the machine is switched off each night. So behind a start what the store holds of a source stands
 //! in for its ends: its dispatches, its recorded failures and the word of its last end ([`Unanswered::recall`]).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::hash::{DefaultHasher, Hash, Hasher};
 
 use memory_store::memory_capture::{CAPTURE_FAILURE_PAUSE_MS, CaptureJob, MAX_CAPTURE_FAILURES};
 
 /// The sources that are held at most.
 const MAX_SOURCES: usize = 1024;
+/// The queues of which an answer is held at most. In one that is let go of, a source that is recalled rests for a short
+/// time first.
+const MAX_ANSWERED_QUEUES: usize = 1024;
 /// A job's id is a SHA-256 digest in hex.
 const JOB_ID_BYTES: usize = 64;
 
@@ -38,7 +41,8 @@ const RESTS_IN_PLACE: u32 = 2;
 
 /// A node of a tree is half full at the least.
 pub(crate) const RETAINED_BYTES_BOUND: u64 =
-    (MAX_SOURCES * (3 * size_of::<(i64, Source)>() + JOB_ID_BYTES)) as u64;
+    (MAX_SOURCES * (3 * size_of::<(i64, Source)>() + JOB_ID_BYTES)
+        + MAX_ANSWERED_QUEUES * 3 * size_of::<u64>()) as u64;
 
 #[derive(Default)]
 struct Source {
@@ -76,6 +80,8 @@ fn key_of(session_id: &str) -> u64 {
 pub(super) struct Unanswered {
     /// By row, which a later source can be given once this one is deleted.
     sources: BTreeMap<i64, Source>,
+    /// The queues in which a source was answered since the start of the daemon.
+    answered: BTreeSet<u64>,
 }
 
 impl Source {
@@ -101,11 +107,12 @@ impl Unanswered {
     /// them, since the store tells it from no other. Nor does it say in which order they came. So each third dispatch stands
     /// for a rest, recorded failures among the three, but for those that brought a pause of the store's own, and a source can
     /// go behind the others sooner than it did ahead of the start. They count as the source's own, and no answer gives it
-    /// back its place: the first answer behind each start would else bring every refused source to the head again. Whether
-    /// another one was answered beside it is not known, and an outage can go on behind the start.
+    /// back its place: the first answer behind each start would else bring every refused source to the head again. An outage
+    /// can go on behind the start, so another one was answered beside it where that was since the start.
     pub(super) fn recall(&mut self, queue: u64, job: &CaptureJob, now_ms: i64) {
         let source = Source {
             ends: job.attempts.saturating_sub(job.failures) % MAX_CAPTURE_FAILURES,
+            another_was_answered: self.answered.contains(&queue),
             rests: (job.attempts / MAX_CAPTURE_FAILURES)
                 .saturating_sub(job.failures / MAX_CAPTURE_FAILURES),
             ..Source::of(queue, job)
@@ -186,6 +193,12 @@ impl Unanswered {
         answered: &[i64],
         now_ms: i64,
     ) -> Vec<EndedRest> {
+        if !answered.is_empty() {
+            self.answered.insert(queue);
+        }
+        if self.answered.len() > MAX_ANSWERED_QUEUES {
+            self.answered.pop_first();
+        }
         let mut ended = Vec::new();
         for (&rowid, source) in &mut self.sources {
             if source.queue != queue || answered.iter().all(|answered| *answered == rowid) {
@@ -363,8 +376,8 @@ mod tests {
     /// Behind a start of the daemon the dispatches of a source stand for its ends without an answer, but for those of its
     /// recorded failures, which count towards a rest as they do ahead of it. The rows with two and three of these are right
     /// for failures that came first; the store does not tell. They count as its own: an answer gives it no
-    /// place back. An outage can go on behind the start, so
-    /// its next rest is a whole pause only where another one was answered since, and half an hour where none was.
+    /// place back. An outage can go on behind the start, so its next rest is a whole pause only where another one of its
+    /// queue was answered since, ahead of its recall or behind it, and half an hour where none was.
     #[test]
     fn the_dispatches_of_a_source_stand_for_its_ends_behind_a_start() {
         for (attempts, failures, stage, goes_behind) in [
@@ -381,11 +394,15 @@ mod tests {
                 attempts,
                 ..job(1, failures)
             };
-            for (is_answered_beside, rest_ms) in [
-                (true, CAPTURE_FAILURE_PAUSE_MS),
-                (false, FIRST_DOUBTFUL_REST_MS),
+            for (is_answered_ahead, is_answered_beside, rest_ms) in [
+                (true, false, CAPTURE_FAILURE_PAUSE_MS),
+                (false, true, CAPTURE_FAILURE_PAUSE_MS),
+                (false, false, FIRST_DOUBTFUL_REST_MS),
             ] {
                 let mut unanswered = Unanswered::default();
+                let queue = if is_answered_ahead { QUEUE } else { QUEUE + 1 };
+                assert!(unanswered.note_answer(queue, &[2], 1).is_empty());
+                assert!(unanswered.note_answer(QUEUE, &[], 1).is_empty());
                 assert!(unanswered.has_forgotten(&source));
                 unanswered.recall(QUEUE, &source, 0);
                 assert!(!unanswered.has_forgotten(&source));
@@ -400,7 +417,7 @@ mod tests {
                     .map(|(_, until_ms)| until_ms)
                     .collect();
                 assert_eq!(rests, [rest_ms], "{attempts}, {failures}");
-                if !is_answered_beside {
+                if !is_answered_ahead && !is_answered_beside {
                     assert_eq!(unanswered.note_answer(QUEUE, &[2], 1).len(), 1);
                     assert_eq!(unanswered.goes_behind(&source), goes_behind);
                 }
