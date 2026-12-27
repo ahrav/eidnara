@@ -138,6 +138,13 @@ describe("listedMemory", () => {
         for (const n of [1, 2, 3, 4, 5, 6, 8])
             expect(await listedMemory(h.client, id(n)), id(n)).toBeUndefined();
         expect(await listedMemory(h.client, id(7))).toContain("Shown.");
+        // A reply that holds another memory's row gives no line for the one that was named.
+        const reply = h.kernel.reply.bind(h.kernel);
+        h.kernel.reply = (call) =>
+            reply({ ...call, body: { ...(call.body as object), object_ids: [id(7)] } });
+        const other = await h.client.read({ surface: "explicit_search", objectIds: [id(8)] });
+        expect(other).toMatchObject({ rows: [{ object: { object_id: id(7) } }] });
+        expect(await listedMemory(h.client, id(8))).toBeUndefined();
         h.transport.failWith = new Error("the daemon went");
         expect(await listedMemory(h.client, id(7))).toBeUndefined();
     });
