@@ -222,8 +222,8 @@ fn a_program_that_never_starts_its_gateway_command_fails_its_first_step_at_the_b
 }
 
 /// The scripted provider, which fails every Find and Read, and a Bind on the gateway [`UNBOUND`], with [`FAILED`],
-/// waits its second field for a Bind's answer, lists in its third each Bind and each close it takes, and holds each
-/// Find and each Read for its fourth before it fails it.
+/// waits its second field for a Bind's answer, lists in its third each Bind, each close and each restart of the store
+/// it takes, and holds each Find and each Read for its fourth before it fails it.
 struct Failing(ScriptedProvider, Duration, Vec<&'static str>, Duration);
 
 /// A [`Failing`] with `bind_wait` that holds no call.
@@ -253,6 +253,9 @@ impl Provider for Failing {
     }
 
     fn set_store(&mut self, state: &StoreState) -> Result<(), ProviderError> {
+        if *state == StoreState::Restarted {
+            self.2.push("restart");
+        }
         self.0.set_store(state)
     }
 
@@ -517,8 +520,8 @@ fn left_in(group: &str, wait: Duration) -> usize {
     })
 }
 
-/// Runs `cases` through `program` with `env` on the scripted provider, and returns each case's result and each Bind
-/// and each close the wrapped provider took.
+/// Runs `cases` through `program` with `env` on the scripted provider, and returns each case's result and each Bind,
+/// each close and each restart of the store the wrapped provider took.
 fn calls(
     name: &str,
     program: Vec<std::ffi::OsString>,
@@ -553,6 +556,18 @@ fn a_close_reaches_the_wrapped_provider_only_behind_a_line_that_reached_it() {
     assert_eq!(unreached, (vec![CaseResult::Pass], Vec::new()));
     let reached = calls("reached", filter, Vec::new(), &bind_and_close());
     assert_eq!(reached, (vec![CaseResult::Pass], vec!["bind", "close"]));
+}
+
+/// A restart of the store that a case states behind its gateway's close reaches the wrapped provider, behind that close.
+/// A form that took the step itself would pass every case file, since no file's answers show that a store stopped.
+#[test]
+fn a_restart_of_the_store_reaches_the_wrapped_provider() {
+    let mut restarted = bind_and_close();
+    restarted[0].steps.push(Step::Store(StoreState::Restarted));
+    let filter = vec![client_filter().into_os_string()];
+    let ran = calls("restarted", filter, Vec::new(), &restarted);
+    let took = vec!["bind", "close", "restart"];
+    assert_eq!(ran, (vec![CaseResult::Pass], took));
 }
 
 /// A line that reaches the far end behind its program's end reaches no provider. A helper of the program holds the

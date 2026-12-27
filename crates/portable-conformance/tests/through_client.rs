@@ -32,7 +32,10 @@ const HOST_REVISION: &str = "through-client";
 /// a limit or a deadline out of its range are refused by the client itself, and the other 371 are sent, each as one line
 /// of the client; no step is answered by the client's own `unavailable`. The client counts its own calls, 377, the sent
 /// and the refused steps, and the provider behind it is called 385 times, once for each sent and each raw step: an
-/// adapter that gave a raw step to the client as well, or a sent one to the provider beside its line, fails it.
+/// adapter that gave a raw step to the client as well, or a sent one to the provider beside its line, fails it. The
+/// provider behind it also takes the two restarts of the store that the files state, one in each of the two files that
+/// hold one: an adapter that took that step itself would pass every file, since no file's answers show that a store
+/// stopped.
 #[test]
 fn the_release_set_gives_the_same_results_through_the_contract_s_client_on_the_scripted_provider() {
     let cases = load_cases(&fixtures_dir()).expect("the case files load");
@@ -66,6 +69,7 @@ fn the_release_set_gives_the_same_results_through_the_contract_s_client_on_the_s
     );
     assert_eq!(calls.load(Ordering::SeqCst), 377, "the client's calls");
     assert_eq!(inner.calls, 385, "the provider's Bind, Find and Read calls");
+    assert_eq!(inner.restarts, 2, "the restarts the provider took");
 }
 
 /// The contract crate's client with a count of its Bind, Find and Read calls.
@@ -100,10 +104,12 @@ fn tally(calls: Arc<AtomicUsize>) -> impl Fn(Answers, Requests) -> std::io::Resu
     }
 }
 
-/// `calls` counts `bind`, `find`, and `read` attempts, including those that return an error or panic.
+/// `calls` counts `bind`, `find`, and `read` attempts, including those that return an error or panic, and `restarts`
+/// the restarts of the store.
 struct Counted {
     inner: ScriptedProvider,
     calls: usize,
+    restarts: usize,
     fails: bool,
     panics: bool,
     held_until: Option<Receiver<()>>,
@@ -149,6 +155,7 @@ impl Provider for Counted {
     }
 
     fn set_store(&mut self, state: &StoreState) -> Result<(), ProviderError> {
+        self.restarts += usize::from(*state == StoreState::Restarted);
         self.inner.set_store(state)
     }
 
@@ -207,6 +214,7 @@ fn counted() -> Counted {
     Counted {
         inner: ScriptedProvider::new(),
         calls: 0,
+        restarts: 0,
         fails: false,
         held_until: None,
         panics: false,
