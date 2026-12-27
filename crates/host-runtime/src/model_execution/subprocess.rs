@@ -10,7 +10,7 @@
 use std::ffi::{OsStr, OsString};
 use std::fs;
 use std::io;
-use std::os::fd::{AsRawFd, OwnedFd, RawFd};
+use std::os::fd::{AsFd, AsRawFd, OwnedFd, RawFd};
 use std::os::unix::ffi::OsStringExt;
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
@@ -750,10 +750,11 @@ pub async fn run(
             record_retained,
         });
     }
+    let unproven = |what| io::Error::other(RegistrationTeardownUnproven(what));
     // Behind a lost reply the child can run or be reaped, and its handle is gone. The teardown stays unproven, and a published record stays for a successor's sweep.
     let spawned = reply
         .expect("the handshake ends behind the spawn's reply")
-        .map_err(|_| io::Error::other(RegistrationTeardownUnproven))?;
+        .map_err(|_| unproven("spawn reply was lost"))?;
     // The handshake sees a cancellation and the run deadline without this task, and its end comes ahead of theirs in the select above, so a run that got no child to serve looks at both itself.
     let ended = || {
         if cancel.is_cancelled() {
@@ -775,7 +776,7 @@ pub async fn run(
             // Tokio can fail behind the `exec` and leave the child running. The rule of the abort path tells that child from one that the standard library reaped, and settles it ahead of its record's removal.
             let leader = pid_reported.try_recv().ok();
             if !settle_reply(None, leader, true, limits.termination_grace).await {
-                return Err(io::Error::other(RegistrationTeardownUnproven));
+                return Err(unproven("spawn failed"));
             }
             // A record published before the working directory or `exec` failed covers an empty group by now, so only the record needs removing.
             let record_retained = match group_record {
@@ -804,7 +805,7 @@ pub async fn run(
         // No prompt bytes have flowed because registration precedes stdin delivery.
         // The host cannot report the group as terminated until teardown is proven.
         if !settle_reply(Some(child), None, true, limits.termination_grace).await {
-            return Err(io::Error::other(RegistrationTeardownUnproven));
+            return Err(unproven("crash-ownership registration failed"));
         }
         return ended.map_or(Err(io::Error::other(RegistrationFailed)), |end| {
             Ok(unstarted(end, false))
@@ -1073,8 +1074,6 @@ fn group_of(child: &tokio::process::Child) -> Option<rustix::process::Pid> {
 /// A descriptor of the leader, which stays that process's when its number is given to another. `None` where the system opens none, or where the process is no unreaped child of this one.
 #[cfg(target_os = "linux")]
 fn open_leader(leader: rustix::process::Pid) -> Option<OwnedFd> {
-    use std::os::fd::AsFd;
-
     use rustix::process::{PidfdFlags, pidfd_open};
     let opened = pidfd_open(leader, PidfdFlags::empty()).ok()?;
     let asked = ask_leader(rustix::process::WaitId::PidFd(opened.as_fd()));
@@ -1105,9 +1104,6 @@ async fn settle_reply(
     released: bool,
     grace: Duration,
 ) -> bool {
-    #[cfg(target_os = "linux")]
-    use std::os::fd::AsFd;
-
     use rustix::process::{WaitId, WaitIdOptions, waitid};
     let group = match &leader {
         Some((number, _)) => Some(*number),
@@ -1834,14 +1830,16 @@ fn terminal_message(terminal: &BackendTerminal) -> Option<&str> {
 /// The marker requires a spawn whose reply was lost, or a teardown that `settle_reply` did not prove: behind a missing registry record, or behind a spawn error that left the leader unreaped. A published record stays then.
 /// Cancel, delete, and shutdown latch `work_unresolved` for `BackendTerminal::FailedUnresolved`.
 /// `work_unresolved` prevents shutdown from claiming an unproven teardown.
+/// The field says what happened, and `spawn_failure` quotes this text whole.
 #[derive(Debug)]
-struct RegistrationTeardownUnproven;
+struct RegistrationTeardownUnproven(&'static str);
 
 impl std::fmt::Display for RegistrationTeardownUnproven {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let Self(what) = self;
         write!(
             f,
-            "crash-ownership registration failed and the process group \
+            "{what}; the process group \
              could not be confirmed stopped"
         )
     }
@@ -1925,11 +1923,7 @@ pub(crate) fn spawn_failure(harness: Harness, err: &io::Error) -> BackendTermina
     {
         return BackendTerminal::FailedUnresolved(BackendError {
             class: ErrorClass::Transient,
-            message: format!(
-                "{} backend crash-ownership registration failed; the \
-                 process group could not be confirmed stopped",
-                harness.as_str()
-            ),
+            message: format!("{} backend {err}", harness.as_str()),
             retry_after_secs: None,
             provider_code: None,
         });
@@ -4155,6 +4149,18 @@ mod tests {
             assert_eq!(error.class, ErrorClass::Transient, "{refused:?}");
         }
 
+        /// The run latches its teardown as unproven, and its two texts say `what` happened: a registration is named only where one failed.
+        fn assert_unproven(refused: &io::Error, what: &str) {
+            assert_eq!(spawn_error_residue(refused), (true, false), "{refused:?}");
+            let said = format!("{what}; the process group could not be confirmed stopped");
+            assert_eq!(refused.to_string(), said);
+            let BackendTerminal::FailedUnresolved(error) = spawn_failure(Harness::Pi, refused)
+            else {
+                panic!("a settled group: {refused:?}");
+            };
+            assert_eq!(error.message, format!("pi backend {said}"));
+        }
+
         /// Whether this process has a child, running or unreaped. The call reaps nothing.
         fn has_a_child() -> bool {
             let options = WaitIdOptions::EXITED | WaitIdOptions::NOWAIT | WaitIdOptions::NOHANG;
@@ -4982,7 +4988,7 @@ mod tests {
                             "goes on" => assert_transient(ended),
                             _ => {
                                 let unproven = ended.err().expect("no run started");
-                                assert!(spawn_error_residue(&unproven).0, "{unproven:?}");
+                                assert_unproven(&unproven, "crash-ownership registration failed");
                             }
                         }
                         assert!(!has_a_child(), "{name}: the child is left");
@@ -5288,9 +5294,16 @@ mod tests {
                             }
                             (_, ended) => {
                                 let refused = ended.err().expect("the spawn's error");
-                                let same = refused.kind() == io::ErrorKind::OutOfMemory;
-                                assert_eq!(same, !unscanned, "{name}: {refused:?}");
-                                assert_eq!(spawn_error_residue(&refused), (unscanned, false));
+                                if unscanned {
+                                    assert_unproven(&refused, "spawn failed");
+                                } else {
+                                    assert_eq!(
+                                        refused.kind(),
+                                        io::ErrorKind::OutOfMemory,
+                                        "{name}"
+                                    );
+                                    assert_eq!(spawn_error_residue(&refused), (false, false));
+                                }
                             }
                         }
                         assert!(!has_a_child(), "{name}: the leader is unreaped");
@@ -5646,12 +5659,7 @@ mod tests {
             let lost = lost.expect("the run waits for its registrar behind a lost reply");
             let lost = lost.err().expect("nobody answers the run");
             assert!(has_a_child(), "the case left no child");
-            assert!(
-                spawn_error_residue(&lost).0,
-                "an unreaped child stands behind {lost:?}"
-            );
-            let latched = spawn_failure(Harness::Pi, &lost);
-            assert!(matches!(latched, BackendTerminal::FailedUnresolved(_)));
+            assert_unproven(&lost, "spawn reply was lost");
             assert_eq!(records(data), 1, "no sweep finds the child");
             drop(gate);
         }
