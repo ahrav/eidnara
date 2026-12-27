@@ -104,6 +104,36 @@ describe("Pi context handler under createAgentSession", () => {
         }
     });
 
+    it("says in the footer whether the daemon prepared the latest request", async () => {
+        let isThere = true;
+        const { call } = daemon((body) => {
+            if (!isThere) throw new Error("no daemon");
+            return keepWindow(body);
+        });
+        const footer: (string | undefined)[] = [];
+        const setStatus = (key: string, text: string | undefined) => {
+            if (key === "eidnara") footer.push(text);
+        };
+        try {
+            harness = await createTestAgentSession({
+                cwd: root,
+                extensionFactories: [eidnaraPiExtension],
+                ui: { notify: () => undefined, setStatus },
+            });
+            expect(footer.at(-1)).toMatch(/^eidnara: .*\)$/);
+            await harness.session.prompt("first question");
+            expect(footer.at(-1)).toEndWith(" · on");
+            isThere = false;
+            await harness.session.prompt("second question");
+            expect(footer.at(-1)).toEndWith(" · off");
+            isThere = true;
+            await harness.session.prompt("third question");
+            expect(footer.at(-1)).toEndWith(" · on");
+        } finally {
+            call.mockRestore();
+        }
+    });
+
     it("serves the applied values to the provider and names rows by entry ids", async () => {
         const { call, transforms } = daemon((body) => ({
             status: "ok",

@@ -1,6 +1,13 @@
 import { describe, expect, it } from "bun:test";
 import { createCountingPi, fakeContext } from "./__tests__/test-utils";
-import { MEMORY_STATUS_KEY, registerStatusLine, renderStatusText, showWrapup } from "./status-line";
+import {
+    MEMORY_STATUS_KEY,
+    registerStatusLine,
+    renderStatusText,
+    showPass,
+    showWrapup,
+    updateStatusLine,
+} from "./status-line";
 
 function reservedWindowContext(sessionId: string, tokens: number) {
     return {
@@ -14,9 +21,8 @@ describe("Pi footer status", () => {
     it("reports live usage against the output-reserved usable window", () => {
         const sessionId = "ses-footer-usable";
         const text = renderStatusText(reservedWindowContext(sessionId, 50_000) as never, sessionId);
-        expect(text).toContain("eidnara: 50K (63%)");
-        expect(text).not.toContain("(50%)");
-        expect(text).toEndWith("· idle");
+        // No request went out yet, so nobody knows whether the daemon prepares one.
+        expect(text).toBe("eidnara: 50K (63%)");
     });
 
     it("preserves valid zero-valued usage fields", () => {
@@ -29,7 +35,43 @@ describe("Pi footer status", () => {
     it("renders placeholders when Pi exposes no usage", () => {
         const sessionId = "ses-footer-no-usage";
         const ctx = { ...fakeContext(sessionId), getContextUsage: undefined };
-        expect(renderStatusText(ctx as never, sessionId)).toBe("eidnara: -- (--) · idle");
+        expect(renderStatusText(ctx as never, sessionId)).toBe("eidnara: -- (--)");
+    });
+
+    it("says whether the latest request went out as the daemon prepared it, until the session ends", async () => {
+        const sessionId = "ses-footer-pass";
+        const counting = createCountingPi();
+        registerStatusLine(counting.pi as never, { projectIdentity: "" });
+        const { ctx, statuses } = statusRecordingContext(sessionId, 50_000);
+        updateStatusLine(ctx as never, { projectIdentity: "" });
+        // Pi reads the whole branch for its count, and the request waits for the word.
+        const inRequest = {
+            ...ctx,
+            getContextUsage: () => {
+                throw new Error("a read of the branch");
+            },
+        };
+        for (const isPrepared of [true, true, false, true])
+            showPass(inRequest as never, sessionId, isPrepared);
+        const [on, off] = ["eidnara: 50K (63%) · on", "eidnara: 50K (63%) · off"];
+        expect(statuses).toEqual(["eidnara: 50K (63%)", on, off, on]);
+        expect(renderStatusText(ctx as never, "ses-footer-pass-2")).toBe("eidnara: 50K (63%)");
+
+        const replaced = {
+            ...ctx,
+            ui: {
+                setStatus: () => {
+                    throw new Error("This extension ctx is stale");
+                },
+            },
+        };
+        expect(() => showPass(replaced as never, sessionId, false)).not.toThrow();
+        const shutdown = counting.handlers.get("session_shutdown") as (
+            event: unknown,
+            context: unknown,
+        ) => Promise<void>;
+        await shutdown({}, ctx);
+        expect(renderStatusText(ctx as never, sessionId)).toBe("eidnara: 50K (63%)");
     });
 
     it("names a wrapup of the session while its call runs, and a second one ends no word of the first", async () => {
@@ -38,7 +80,7 @@ describe("Pi footer status", () => {
         const other = statusRecordingContext("ses-footer-other", 50_000);
         const answer = await showWrapup(ctx as never, sessionId, async () => {
             expect(statuses).toEqual(["eidnara: 50K (63%) · wrapup"]);
-            expect(renderStatusText(other.ctx as never, "ses-footer-other")).toEndWith("· idle");
+            expect(renderStatusText(other.ctx as never, "ses-footer-other")).toEndWith("(63%)");
             // The daemon refuses a second wrapup at once, and the first goes on.
             const second = showWrapup(ctx as never, sessionId, () =>
                 Promise.reject(new Error("busy")),
@@ -48,7 +90,7 @@ describe("Pi footer status", () => {
             return "answer";
         });
         expect(answer).toBe("answer");
-        expect(statuses.at(-1)).toBe("eidnara: 50K (63%) · idle");
+        expect(statuses.at(-1)).toBe("eidnara: 50K (63%)");
         expect(new Set(keys)).toEqual(new Set(["eidnara"]));
     });
 
@@ -104,7 +146,7 @@ describe("Pi footer per-turn work", () => {
             counted,
         );
         await agentEnd({}, counted);
-        expect(statuses.at(-1)).toBe("eidnara: 30K (38%) · idle");
+        expect(statuses.at(-1)).toBe("eidnara: 30K (38%)");
         expect(usageReads).toBe(0);
 
         // A response reporting no count leaves the last reported one.
@@ -118,7 +160,7 @@ describe("Pi footer per-turn work", () => {
             },
             counted,
         );
-        expect(statuses.at(-1)).toBe("eidnara: 30K (38%) · idle");
+        expect(statuses.at(-1)).toBe("eidnara: 30K (38%)");
         // Navigation measures again from Pi's estimate.
         const tree = counting.handlers.get("session_tree") as (
             event: unknown,
@@ -126,7 +168,7 @@ describe("Pi footer per-turn work", () => {
         ) => Promise<void>;
         await tree({}, counted);
         expect(usageReads).toBe(1);
-        expect(statuses.at(-1)).toBe("eidnara: 50K (63%) · idle");
+        expect(statuses.at(-1)).toBe("eidnara: 50K (63%)");
     });
 });
 

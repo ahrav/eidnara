@@ -6,6 +6,8 @@ export const MEMORY_STATUS_KEY = "eidnara-memory";
 /** The calls for a wrapup that this process has under way in each session. The daemon refuses a second one at
  * once, and the first goes on. */
 const wrapupsBySession = new Map<string, number>();
+/** Whether the latest request of each session went out as the daemon prepared it, once one has gone out. */
+const preparedBySession = new Map<string, boolean>();
 
 export interface StatusLineDeps {
     projectIdentity: string;
@@ -14,6 +16,8 @@ export interface StatusLineDeps {
 }
 
 const lastRenderedBySession = new Map<string, string>();
+/** The tokens and the percent of each session's footer as they were last painted. */
+const usageTextBySession = new Map<string, string>();
 /**
  * Context tokens the latest assistant response reported, by session. Pi's `getContextUsage`
  * reads the whole branch, so the footer reads it only for a session with no response observed
@@ -36,6 +40,21 @@ function reportedTokens(message: unknown): number | undefined {
         count(usage.totalTokens) ||
         count(usage.input) + count(usage.output) + count(usage.cacheRead) + count(usage.cacheWrite);
     return tokens > 0 ? tokens : undefined;
+}
+
+/**
+ * Says in the footer from here on whether the session's request went out as the daemon prepared it. The numbers stay as they
+ * were painted: a request waits for this, and Pi would read the whole branch for them.
+ */
+export function showPass(ctx: ExtensionContext, sessionId: string, isPrepared: boolean): void {
+    preparedBySession.set(sessionId, isPrepared);
+    const usageText = usageTextBySession.get(sessionId);
+    if (usageText === undefined) return;
+    try {
+        paintStatusLine(ctx, sessionId, false, usageText);
+    } catch {
+        // The footer informs and stops no request, and Pi throws on a context it has replaced.
+    }
 }
 
 /**
@@ -111,7 +130,9 @@ export function registerStatusLine(pi: ExtensionAPI, deps: StatusLineDeps) {
         const sessionId = resolveSessionId(ctx);
         if (sessionId) {
             lastRenderedBySession.delete(sessionId);
+            usageTextBySession.delete(sessionId);
             reportedTokensBySession.delete(sessionId);
+            preparedBySession.delete(sessionId);
         }
         ctx.ui.setStatus(STATUS_KEY, undefined);
         ctx.ui.setStatus(MEMORY_STATUS_KEY, undefined);
@@ -126,14 +147,29 @@ export function updateStatusLine(ctx: ExtensionContext, deps: StatusLineDeps, fo
     paintStatusLine(ctx, sessionId, force);
 }
 
-function paintStatusLine(ctx: ExtensionContext, sessionId: string, force: boolean): void {
-    const text = renderStatusText(ctx, sessionId);
+function paintStatusLine(
+    ctx: ExtensionContext,
+    sessionId: string,
+    force: boolean,
+    usageText = renderUsageText(ctx, sessionId),
+): void {
+    usageTextBySession.set(sessionId, usageText);
+    const text = renderStatusText(ctx, sessionId, usageText);
     if (!force && lastRenderedBySession.get(sessionId) === text) return;
     lastRenderedBySession.set(sessionId, text);
     ctx.ui.setStatus(STATUS_KEY, text);
 }
 
-export function renderStatusText(ctx: ExtensionContext, sessionId: string): string {
+export function renderStatusText(
+    ctx: ExtensionContext,
+    sessionId: string,
+    usageText = renderUsageText(ctx, sessionId),
+): string {
+    const state = stateWord(sessionId);
+    return state === undefined ? usageText : `${usageText} · ${state}`;
+}
+
+function renderUsageText(ctx: ExtensionContext, sessionId: string): string {
     const reported = reportedTokensBySession.get(sessionId);
     const usage = reported === undefined ? ctx.getContextUsage?.() : undefined;
     const inputTokens =
@@ -150,8 +186,15 @@ export function renderStatusText(ctx: ExtensionContext, sessionId: string): stri
         inputTokens !== undefined && usableSoft !== undefined && usableSoft > 0
             ? (inputTokens / usableSoft) * 100
             : undefined;
-    const state = wrapupsBySession.has(sessionId) ? "wrapup" : "idle";
-    return `eidnara: ${inputTokens === undefined ? "--" : fmt(inputTokens)} (${pct === undefined ? "--" : `${Math.round(pct)}%`}) · ${state}`;
+    return `eidnara: ${inputTokens === undefined ? "--" : fmt(inputTokens)} (${pct === undefined ? "--" : `${Math.round(pct)}%`})`;
+}
+
+/** Tokens and percent come from Pi. This word alone comes from the daemon, and a session without a request has none yet. */
+function stateWord(sessionId: string): string | undefined {
+    if (wrapupsBySession.has(sessionId)) return "wrapup";
+    const isPrepared = preparedBySession.get(sessionId);
+    if (isPrepared === undefined) return undefined;
+    return isPrepared ? "on" : "off";
 }
 
 function resolveSessionId(ctx: ExtensionContext): string | undefined {

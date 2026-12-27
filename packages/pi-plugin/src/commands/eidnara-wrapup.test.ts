@@ -131,7 +131,7 @@ describe("Pi /eidnara-wrapup", () => {
             await run();
             expect(during).toEndWith(" · wrapup");
             expect(footer).toHaveLength(2);
-            expect(footer[1]).toEndWith(" · idle");
+            expect(footer[1]).not.toContain("wrapup");
         }
     });
 
