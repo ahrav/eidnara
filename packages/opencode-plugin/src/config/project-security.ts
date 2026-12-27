@@ -668,6 +668,24 @@ export function constrainProjectMemorySwitches(args: {
     return warnings;
 }
 
+/**
+ * A project may turn the compression of older text off and not on, since it rewrites what the user said and loses words
+ * of it. Its `terse_text_compression.enabled` goes unless it is `false` or the user's own is on. Returns the warning.
+ */
+export function constrainProjectTextCompression(args: {
+    projectRaw: Record<string, unknown>;
+    trustedBaseConfig: { terse_text_compression?: { enabled?: unknown } };
+}): string[] {
+    const block = args.projectRaw.terse_text_compression;
+    if (!isPlainObject(block) || !("enabled" in block) || block.enabled === false) return [];
+    if (args.trustedBaseConfig.terse_text_compression?.enabled === true) return [];
+    const { enabled: _, ...rest } = block;
+    args.projectRaw.terse_text_compression = rest;
+    return [
+        "ignoring /terse_text_compression/enabled from project tier; the user config does not turn it on, and a project may only turn it off",
+    ];
+}
+
 /** A decoded config tier and the name a restored-switch warning gives it. */
 export interface MemoryOptOutTier {
     tier: "user" | "project";

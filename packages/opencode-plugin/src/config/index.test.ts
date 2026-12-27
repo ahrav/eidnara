@@ -1653,6 +1653,32 @@ describe("loadPluginConfig — project compaction trust boundary", () => {
     });
 });
 
+describe("loadPluginConfigDetailed: a project and the compression of older text", () => {
+    it("turns it off and not on, and keeps the length that the project names", () => {
+        const ignored =
+            "[project config] ignoring /terse_text_compression/enabled from project tier; the user config does not turn it on, and a project may only turn it off";
+        const file = (enabled: unknown, min_chars?: number) => ({
+            "eidnara.jsonc": JSON.stringify({ terse_text_compression: { enabled, min_chars } }),
+        });
+        for (const [user, project, enabled, warnings] of [
+            [{}, true, false, [ignored]],
+            [file(false), true, false, [ignored]],
+            [file(false), "yes", false, [ignored]],
+            [file(true), true, true, []],
+            [file(true), false, false, []],
+            [{}, false, false, []],
+        ] as const) {
+            const { config } = loadDetailedWithTierFiles({ ...user }, file(project, 700));
+            expect([
+                user,
+                project,
+                config.terse_text_compression,
+                config.configWarnings ?? [],
+            ]).toEqual([user, project, { enabled, min_chars: 700 }, [...warnings]]);
+        }
+    });
+});
+
 describe("loadPluginConfigDetailed: project memory switches", () => {
     type Switches = { enabled: boolean; auto_promote: boolean };
     const switches = (enabled: boolean, auto_promote: boolean): Switches => ({

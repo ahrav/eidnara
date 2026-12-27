@@ -2450,7 +2450,6 @@ impl ConfigKey {
             Self::AutoSearchEnabled
             | Self::AutoSearchScoreThreshold
             | Self::AutoSearchMinPromptChars
-            | Self::TerseTextCompressionEnabled
             | Self::TerseTextCompressionMinChars
             | Self::SmartDrops
             | Self::TemporalAwareness => TierClass::ProjectAllowed,
@@ -2470,6 +2469,14 @@ impl ConfigKey {
             },
             Self::MemoryAutoCapture => TierClass::ProjectRaiseOnly {
                 tighter: |before, after| before.memory_auto_capture && !after.memory_auto_capture,
+                refusal: TURN_OFF_ONLY_REFUSAL,
+            },
+            // The compression rewrites what the user said earlier and loses words of it, so a cloned repository may not
+            // ask for it.
+            Self::TerseTextCompressionEnabled => TierClass::ProjectRaiseOnly {
+                tighter: |before, after| {
+                    before.terse_text_compression.enabled && !after.terse_text_compression.enabled
+                },
                 refusal: TURN_OFF_ONLY_REFUSAL,
             },
         }
@@ -3911,6 +3918,28 @@ mod tests {
             merge_tiers(None, None).terse_text_compression,
             TerseTextCompressionConfig::default()
         );
+    }
+
+    #[test]
+    fn a_project_turns_text_compression_off_and_not_on() {
+        let tier = |enabled: Value| serde_json::json!({ "terse_text_compression": { "enabled": enabled } });
+        let (on, off) = (tier(true.into()), tier(false.into()));
+        let ignored = [
+            "ignoring /terse_text_compression/enabled from project tier; project tier may only turn it off",
+        ];
+        for (user, project, enabled, warnings) in [
+            (None, &on, false, &ignored[..]),
+            (Some(&off), &on, false, &ignored[..]),
+            (Some(&on), &on, true, &[]),
+            (Some(&on), &off, false, &[]),
+            (Some(&off), &off, false, &[]),
+            (None, &tier("true".into()), false, &[]),
+        ] {
+            let case = format!("{user:?} {project}");
+            let (cfg, told) = merge_tiers_with_warnings(user, Some(project));
+            assert_eq!(cfg.terse_text_compression.enabled, enabled, "{case}");
+            assert_eq!(told, warnings, "{case}");
+        }
     }
 
     #[test]

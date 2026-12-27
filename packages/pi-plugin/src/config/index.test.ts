@@ -990,6 +990,26 @@ describe("loadPiConfig", () => {
             }
         });
 
+        it("lets a PROJECT turn the compression of older text off and not on", () => {
+            const ignored =
+                "[project config] ignoring /terse_text_compression/enabled from project tier; the user config does not turn it on, and a project may only turn it off";
+            const tier = (enabled: boolean) => ({ terse_text_compression: { enabled } });
+            for (const [user, project, enabled, warnings] of [
+                [undefined, true, false, [ignored]],
+                [tier(false), true, false, [ignored]],
+                [tier(true), true, true, []],
+                [tier(true), false, false, []],
+            ] as const) {
+                const result = load(user, tier(project));
+                expect([
+                    user,
+                    project,
+                    result.config.terse_text_compression.enabled,
+                    result.warnings,
+                ]).toEqual([user, project, enabled, [...warnings]]);
+            }
+        });
+
         it("constrains each switch of one PROJECT memory block on its own and keeps the block's other leaves", () => {
             const off = switches(false, false);
             const on = switches(true, true);
