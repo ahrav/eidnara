@@ -16,8 +16,8 @@ use serde_json::{Value, json};
 
 use super::Daemon;
 use crate::support::gateway_process::{
-    GatewayProcess as Process, bind, find, gateway_command, handle_of, private_dir, put, read,
-    signals_child, text,
+    GatewayProcess as Process, bind, ended, find, gateway_command, handle_of, private_dir, put,
+    read, signals_child, text,
 };
 #[cfg(target_os = "linux")]
 use crate::support::gateway_process::{huge_page_flag, require_own_huge_page_flag};
@@ -995,17 +995,9 @@ fn an_unknown_gateway_argument_is_a_usage_error() {
 
 /// Runs `eidnara-host` with `args`, an empty environment and no input: its exit code, standard output and standard error.
 fn run_host(args: &[&str]) -> (i32, String, String) {
-    let output = Command::new(BIN)
-        .args(args)
-        .env_clear()
-        .stdin(Stdio::null())
-        .output()
-        .expect("eidnara-host runs");
-    let code = output.status.code();
-    let code = code.unwrap_or_else(|| panic!("{args:?}: {output:?}"));
-    let [stdout, stderr] =
-        [output.stdout, output.stderr].map(|bytes| String::from_utf8_lossy(&bytes).into_owned());
-    (code, stdout, stderr)
+    let mut command = Command::new(BIN);
+    command.args(args).env_clear();
+    ended(command)
 }
 
 /// I3: a refusal of the arguments names an argument only where it is one of the binary's own options, whole, and
@@ -1088,6 +1080,12 @@ fn help_exits_0_with_the_usage_in_lines() {
         );
     }
     assert!(usage.lines().count() >= 8, "{usage}");
+    let erase = "
+  workspace erase-record --workspace <id> [--directory <dir>] --key <key> --operator <id>
+      (erases one memory's text; --directory names an existing project, which is then meant)
+      (prints a line only where the erase is applied, and exits 0 only where that line says done)
+";
+    assert!(usage.contains(erase), "{usage}");
     assert!(usage.lines().all(|line| line.len() <= 110), "{usage}");
     let named = |command: &str| {
         let starts = |line: &&str| {
@@ -1113,6 +1111,7 @@ fn help_exits_0_with_the_usage_in_lines() {
         "build-profile",
         "install-search-admission",
         "search",
+        "workspace",
         "--version",
         "--help",
     ] {
@@ -1133,6 +1132,10 @@ fn help_exits_0_with_the_usage_in_lines() {
         (
             &["search", "--help"],
             "search takes status, rebuild, disable, recover --authorization <ref>, or abandon --operator <id> --reason <text>",
+        ),
+        (
+            &["workspace", "--help"],
+            "workspace takes erase-record --workspace <id> [--directory <dir>] --key <key> --operator <id>",
         ),
     ] {
         let refused = format!("eidnara-host: {reason}\n{usage}");
