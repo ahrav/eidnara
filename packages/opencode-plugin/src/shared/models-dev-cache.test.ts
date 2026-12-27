@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { execFileSync } from "node:child_process";
 import {
     chmodSync,
@@ -907,6 +907,38 @@ describe("models-dev-cache (SDK-only)", () => {
         await Bun.sleep(0);
         await cache.refreshModelLimitsFromApi(slow, client);
         expect(asked).toBe(5);
+    });
+
+    test("four reads that are never answered end a minute behind the last one, and the next answer counts", async () => {
+        const slow = cache.createModelLimits(undefined, 1);
+        const named: number[] = [];
+        slow.onProviders = (_providers, request) => named.push(request);
+        // A whole number, since the sum of a broken one and a minute can lie a hair under it.
+        const first = Math.ceil(performance.now());
+        const clock = spyOn(performance, "now").mockReturnValue(first);
+        let asked = 0;
+        const client = {
+            config: {
+                providers: () => {
+                    asked += 1;
+                    return asked < 5
+                        ? new Promise<unknown>(() => {})
+                        : Promise.resolve({ data: { providers: [{ id: "openai", models: {} }] } });
+                },
+            },
+        };
+        try {
+            for (let question = 0; question < 4; question += 1)
+                await cache.refreshModelLimitsFromApi(slow, client);
+            clock.mockReturnValue(first + 59_000);
+            await cache.refreshModelLimitsFromApi(slow, client);
+            expect([asked, named]).toEqual([4, []]);
+            clock.mockReturnValue(first + 60_000);
+            await cache.refreshModelLimitsFromApi(slow, client);
+            expect([asked, named]).toEqual([5, [5]]);
+        } finally {
+            clock.mockRestore();
+        }
     });
 
     test("a startup retry is skipped once an authenticated refresh applied during the delay", async () => {

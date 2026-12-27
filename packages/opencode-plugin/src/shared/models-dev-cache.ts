@@ -106,9 +106,13 @@ export interface ModelLimits {
     onProviders?: (providers: readonly unknown[], request: number) => void;
     /** The reads that OpenCode has not answered. A read is never called off, so one that hangs stays here. */
     openReads: number;
+    /** When the last read went out, by `performance.now`. */
+    lastReadAt: number;
 }
 
+/** So many reads can be open at once. Where they hang, one more goes out a minute behind the last, so no number bounds them then. */
 const MAX_OPEN_READS = 4;
+const STUCK_READS_MS = 60_000;
 
 export function createModelLimits(
     directory?: string,
@@ -123,6 +127,7 @@ export function createModelLimits(
         authRewarmDone: false,
         authRewarmTimeouts: 0,
         openReads: 0,
+        lastReadAt: 0,
         readTimeoutMs,
     };
 }
@@ -451,7 +456,10 @@ async function refreshModelLimitsOnce(
     limits: ModelLimits,
     client: OpencodeClientLike,
 ): Promise<RefreshOutcome> {
-    if (limits.openReads >= MAX_OPEN_READS) return "failed";
+    const now = performance.now();
+    if (limits.openReads >= MAX_OPEN_READS && now - limits.lastReadAt < STUCK_READS_MS)
+        return "failed";
+    limits.lastReadAt = now;
     const generation = ++limits.refreshGeneration;
     try {
         const asked = Promise.resolve(client.config.providers());
