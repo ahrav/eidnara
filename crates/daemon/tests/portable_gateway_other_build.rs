@@ -10,6 +10,8 @@
 //! EIDNARA_OTHER_HOST="$TMPDIR/other-target/debug/eidnara-host" \
 //!     cargo test --locked -p daemon --test portable_gateway_other_build
 //! ```
+//!
+//! `EIDNARA_OTHER_HOST` names a debug build.
 
 #![cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
 #![forbid(unsafe_code)]
@@ -26,13 +28,14 @@ use support::gateway_process::{GatewayProcess, bind, find, read};
 
 const OWN: &str = env!("CARGO_BIN_EXE_eidnara-host");
 const WORKSPACE: &str = "ws-other-build";
+const FIRST: &str = "the harbor lantern is lit at dusk";
 
 /// A data root and the daemon of one build that runs under it.
 struct Host {
     // The provider stops its daemon ahead of the directory's removal.
     provider: BuildProvider,
     data: PathBuf,
-    first: Stored,
+    matching: [Stored; 2],
     _scratch: tempfile::TempDir,
 }
 
@@ -50,6 +53,10 @@ impl Host {
                 BuildProvider::from_release(&repository, &data)
             }
             Some(launcher) => {
+                assert!(
+                    launcher != Path::new(OWN) || cfg!(debug_assertions),
+                    "a payload with no manifest digest needs a debug build"
+                );
                 let payload = scratch.path().join("payload");
                 std::fs::create_dir(&payload).expect("the payload");
                 std::fs::write(payload.join("notices.txt"), b"dev notices").expect("the notices");
@@ -87,13 +94,12 @@ impl Host {
             let put = Statement::Put { workspace, memory };
             (provider.seed(&put).expect("the put is stored")).expect("a put returns its pair")
         };
-        let first = put("the harbor lantern is lit at dusk");
-        put("the harbor master keeps the lantern oil");
+        let matching = [put(FIRST), put("the harbor master keeps the lantern oil")];
         put("a ledger of tides hangs by the door");
         Self {
             provider,
             data,
-            first,
+            matching,
             _scratch: scratch,
         }
     }
@@ -133,14 +139,21 @@ impl Host {
         let handle = bound["handle"].as_str().expect("a handle");
         let found = gateway.exchange(&find("f-1", handle, "harbor lantern"));
         assert_eq!(found["sources"][0]["outcome"], "complete", "{found}");
-        assert_eq!(
-            found["results"].as_array().map(Vec::len),
-            Some(2),
-            "{found}"
-        );
-        let (key, revision) = (&self.first.key, self.first.revision);
-        let content = gateway.exchange(&read("r-1", handle, key, revision));
+        let mut results: Vec<_> = found["results"]
+            .as_array()
+            .expect("results")
+            .iter()
+            .map(|result| (result["key"].as_str(), result["revision"].as_u64()))
+            .collect();
+        results.sort_unstable();
+        let mut seeded = (self.matching.each_ref())
+            .map(|stored| (Some(stored.key.as_str()), Some(stored.revision)));
+        seeded.sort_unstable();
+        assert_eq!(results, seeded, "{found}");
+        let first = &self.matching[0];
+        let content = gateway.exchange(&read("r-1", handle, &first.key, first.revision));
         assert_eq!(content["outcome"], "content", "{content}");
+        assert_eq!(content["content"]["summary"], FIRST, "{content}");
         let (_, _, log) = gateway.finish();
         assert!(!log.contains("another_build"), "{log}");
         Ok(())
@@ -209,11 +222,8 @@ fn this_build_names_the_daemon_of_another_build_and_opens_no_route_on_it() {
             "{answer}"
         );
         assert_eq!(versions["daemon"], running["daemon_ver"], "{answer}");
-        assert_eq!(
-            host.publication(),
-            running,
-            "`{command}` left the daemon alone"
-        );
+        let is_left_alone = host.publication() == running;
+        assert!(is_left_alone, "`{command}` replaced the daemon");
     }
     let stopped = host.own(&["stop"]);
     assert_eq!(
@@ -225,18 +235,22 @@ fn this_build_names_the_daemon_of_another_build_and_opens_no_route_on_it() {
 }
 
 #[test]
-fn a_gateway_of_another_build_at_this_builds_daemon_is_refused_or_reads_the_store() {
+fn a_gateway_of_another_build_at_this_builds_daemon_is_refused_by_its_word_or_reads_the_store() {
     let scratch = tempfile::tempdir().expect("a scratch directory");
-    let other = named_other().unwrap_or_else(|| {
-        // The pinned build's launcher, copied from the daemon that runs it.
-        let host = Host::started(None);
-        let copy = scratch.path().join("eidnara-host");
-        std::fs::copy(format!("/proc/{}/exe", host.publication()["pid"]), &copy)
-            .expect("the running launcher");
-        copy
-    });
+    let launcher = scratch.path().join("eidnara-host");
+    let other = Host::started(named_other().as_deref());
+    let running = other.publication();
+    std::fs::copy(format!("/proc/{}/exe", running["pid"]), &launcher).expect("the launcher");
+    let still_runs = other.own(&["status"])["state"] == "running" && other.publication() == running;
+    assert!(still_runs, "the copy is of the daemon that was started");
+    drop(other);
+    let word = running["wire_digest"].as_str();
+    let is_foreign = word.is_some_and(|word| word != host_runtime::wire_digest());
     let host = Host::started(Some(Path::new(OWN)));
-    if let Err((refusal, log)) = host.asked(&other) {
+    let asked = host.asked(&launcher);
+    assert_eq!(asked.is_err(), is_foreign, "{asked:?}");
+    if let Err((refusal, log)) = asked {
         assert_eq!(refusal, "daemon_unreachable", "{log}");
+        assert!(log.contains(r#""cause":"another_build""#), "{log}");
     }
 }

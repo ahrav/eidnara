@@ -749,6 +749,7 @@ pub(crate) async fn page<D: Daemon>(
         return Ok(None);
     }
     let mut answer = daemon.read(route, rows, left).await;
+    let mut is_refused = answer == Err(CallFailed::InvalidParams);
     // The rows of a ranked ask, asked for whole; `None` once the answer is one to an ask without `top`.
     let mut ranked = rows.whole();
     if matches!(
@@ -757,15 +758,16 @@ pub(crate) async fn page<D: Daemon>(
     ) && let Some(whole) = ranked.take()
     {
         let left = budget.left();
-        if left.is_zero() {
-            return Ok(None);
+        if !left.is_zero() {
+            answer = daemon.read(route, whole, left).await;
+            is_refused |= answer == Err(CallFailed::InvalidParams);
         }
-        answer = daemon.read(route, whole, left).await;
     }
-    if answer == Err(CallFailed::InvalidParams) {
+    let answered = decoded(budget, answer, Page::well_formed);
+    if is_refused && !matches!(answered, Ok(Some(_))) {
         budget.met.another_build.store(true, Ordering::Relaxed);
     }
-    let mut page = decoded(budget, answer, Page::well_formed)?;
+    let mut page = answered?;
     if ranked.is_none()
         && let Some(page) = &mut page
     {

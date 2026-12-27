@@ -2716,6 +2716,13 @@ pub const PEAK_SEARCH_CONNECTIONS: u64 = 2;
 /// Slots of the lists of scopes the kernel reads work by, one for each route: the host's limit on routes, which `eidnara-host` leaves at its default.
 const SCOPE_LIST_SLOTS: u64 = 1_024;
 
+const UNSUPPORTED_SESSIONS_RETAINED_BYTES_BOUND: usize = {
+    let sessions = host_runtime::MAX_UNSUPPORTED_SESSIONS;
+    sessions * 2 * (std::mem::size_of::<String>() + 1)
+        + 16
+        + sessions * transform::MAX_REQUEST_IDENTITY_BYTES
+};
+
 /// The component declares every resident byte it retains through [`ResourceDeclaration::retained_resident_bytes`].
 ///
 /// `max_resident_bytes` bounds process retention only when `retained_resident_bytes` is truthful.
@@ -2731,6 +2738,7 @@ const SCOPE_LIST_SLOTS: u64 = 1_024;
 /// The named-file memo holds each session's recorded path digests, each write slot holds one pass's paths, and the history reader's kept answers, queue and at most four workers, each with a copy of one root's answers and an estimate of its read's Git heap, count in it too (`named_files::RETAINED_BYTES_BOUND`); that estimate bounds no repository whose content needs more, since gix limits each object and nothing in aggregate, as the wire text states.
 /// The block-order judging holds the mark ids it asked about and the project digests of its runs, and each of its two runs reserves a capture worker's bytes, which count the payloads of the read of the project's memories and the texts of the model call; the registry and decision fields of the rows that read returns and the project's serving-order list are outside the reservation, as they are for a capture worker (`block_order::RETAINED_BYTES_BOUND`).
 /// The duplicate tool-call report table holds one session id and its last reported count for each tracked session (`transform::DUPLICATE_TOOL_USE_REPORT_RETAINED_BYTES_BOUND`).
+/// `HandlerCore::session_state_unsupported` holds at most `MAX_UNSUPPORTED_SESSIONS` session ids (`UNSUPPORTED_SESSIONS_RETAINED_BYTES_BOUND`).
 /// What gives stored text out keeps the hash of each text that a scan for secrets found nothing in (`served_text::RETAINED_BYTES_BOUND`).
 /// `kernel.read` keeps the masked texts of each decision that a scan found one in (`kernel_routes::read::SCANNED_RETAINED_BYTES_BOUND`).
 /// Each started after-pass job holds its pass's identity strings after the response released its charges (`use_outcome_writer::AFTER_PASS_RETAINED_BYTES_BOUND`).
@@ -2750,6 +2758,7 @@ pub const DECLARED_RETAINED_RESIDENT_BYTES: u64 = TRANSFORM_SERVE_CACHE_COMBINED
     + token_cache::RETAINED_BYTES_BOUND as u64
     + transform::TAG_MINT_FRONTIER_CACHE_BUDGET_BYTES as u64
     + transform::DUPLICATE_TOOL_USE_REPORT_RETAINED_BYTES_BOUND as u64
+    + UNSUPPORTED_SESSIONS_RETAINED_BYTES_BOUND as u64
     + storage::SCHEMA_SNAPSHOT_RETAINED_BYTES_BOUND as u64
         * (STORAGE_CONNECTIONS - 1 + PEAK_SEARCH_CONNECTIONS)
     + memory_store::PAGE_CACHE_BUDGET_BYTES as u64
@@ -15830,7 +15839,7 @@ fn window_refusal(request: &TransformRequest, error: transform::TransformError) 
         transform::TransformError::InvalidWindow(message) => invalid_params_error(message),
         // A store error from the handler's resolution in `start_transform_pass`.
         other => PreparedOutcome::Error {
-            code: "transform_failed".to_string(),
+            code: other.code().to_string(),
             message: other.to_string(),
         },
     }
@@ -34113,16 +34122,18 @@ mod tests {
             .expect("the count")
     }
 
-    /// Gives the stored frozen set of `ses` one more unit, under `key`, as another build can write one.
-    async fn with_foreign_unit(handler: &Handler, store: &MemoryStore, key: &str) {
-        let served = call_transform(handler, vec![ck("m1", 1, "turn 1")]).await;
+    /// Gives the stored frozen set of `session` one more unit, under `key`, as another build can write one.
+    async fn with_foreign_unit(handler: &Handler, store: &MemoryStore, session: &str, key: &str) {
+        let mut body = request(vec![ck("m1", 1, "turn 1")]);
+        body["session_id"] = json!(session);
+        let served = call_transform_request(handler, body).await;
         assert_eq!(served["status"], "ok", "{served}");
-        let mut loaded = store.load("ses").unwrap();
+        let mut loaded = store.load(session).unwrap();
         let mut unit = loaded.core.frozen_units[0].clone();
         unit.key = key.to_owned();
         loaded.core.frozen_units.push(unit);
         store
-            .commit("ses", loaded.row_version, &loaded.core, &loaded.meta)
+            .commit(session, loaded.row_version, &loaded.core, &loaded.meta)
             .unwrap();
     }
 
@@ -34130,11 +34141,12 @@ mod tests {
     async fn a_stored_frozen_set_of_an_unknown_shape_refuses_each_pass_and_counts_its_session_once()
     {
         for switched in [false, true] {
-            let (handler, store, _dir, _project) =
+            let (handler, store, _dir, project) =
                 handler_with_store(Arc::new(ProducerState::default()), default_test_config());
-            with_foreign_unit(&handler, &store, "of-a-newer-build").await;
+            with_foreign_unit(&handler, &store, "ses", "of-a-newer-build").await;
             let stored = store.load("ses").unwrap().core;
             assert_eq!(unsupported_sessions(&handler.health().await), 0);
+            let received = (store.load_pass_trace("ses").unwrap().unwrap()).receive_count;
             for pass in 1..=2 {
                 let mut body = request(vec![ck("m1", 1, "turn 1"), ck("m2", 2, "turn 2")]);
                 if switched {
@@ -34157,8 +34169,16 @@ mod tests {
                 }
                 let trace = store.load_pass_trace("ses").unwrap().unwrap();
                 assert_eq!(trace.reject_count, pass);
+                assert_eq!(trace.receive_count, received + pass);
                 assert_eq!(unsupported_sessions(&handler.health().await), 1);
             }
+            handler.bind_route(test_route(7), binding(project.to_str().unwrap(), "other"));
+            with_foreign_unit(&handler, &store, "other", "of-a-newer-build").await;
+            let mut body = request(vec![ck("m1", 1, "turn 1")]);
+            body["session_id"] = json!("other");
+            let (code, _) = error_frame(call_transform_outcome(&handler, body).await);
+            assert_eq!(code, "session_state_unsupported");
+            assert_eq!(unsupported_sessions(&handler.health().await), 2);
         }
     }
 
@@ -34174,7 +34194,7 @@ mod tests {
         let mut route = binding(project.to_str().unwrap(), "ses");
         route.config = route_config;
         handler.bind_route(test_route(7), route);
-        with_foreign_unit(&handler, &store, "strip:m1").await;
+        with_foreign_unit(&handler, &store, "ses", "strip:m1").await;
         let body = request(vec![ck("m1", 1, "turn 1")]);
         let (code, message) = error_frame(call_transform_outcome(&handler, body).await);
         assert_eq!(code, "transform_failed", "{message}");
@@ -34200,10 +34220,15 @@ mod tests {
     async fn the_count_of_unsupported_sessions_stays_at_its_bound() {
         let handler = Handler::new();
         for session in 0..1_030 {
-            handler.count_unsupported_session(&format!("ses-{session}"));
+            handler.count_unsupported_session(&format!("{session:0>256}"));
             let count = unsupported_sessions(&handler.health().await);
             assert_eq!(count, (session + 1).min(1_024));
         }
+        let held = handler.session_state_unsupported.lock().unwrap();
+        let keys: usize = held.iter().map(String::capacity).sum();
+        let buckets = (held.capacity() * 8).div_ceil(7);
+        let table = buckets * (std::mem::size_of::<String>() + 1) + 16;
+        assert!(keys + table <= UNSUPPORTED_SESSIONS_RETAINED_BYTES_BOUND);
     }
 
     /// The durable history_summarizer phase decides `history_summarizer_active` when no live run is

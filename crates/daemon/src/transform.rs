@@ -2011,7 +2011,7 @@ pub enum TransformError {
     #[error("non-synthetic item used a reserved eidnara_* id")]
     ReservedId,
     /// A set that this build knows and that a pass without folds cannot serve. The answer is `transform_failed`.
-    #[error("unknown frozen-set shape: {0}")]
+    #[error("a pass without folds cannot serve the stored frozen set: {0}")]
     UnknownShape(&'static str),
     /// The session's row holds what this build cannot read, as a newer build can write it: the pass is refused and the
     /// stored set stays as it is. It has a code of its own, `session_state_unsupported`, in the answer.
@@ -2067,6 +2067,8 @@ impl TransformError {
     pub(crate) fn code(&self) -> &'static str {
         match self {
             Self::SessionStateUnsupported => "session_state_unsupported",
+            Self::InvalidWindow(_) => "invalid_params",
+            Self::BoundaryUnknown => "boundary_unknown",
             _ => "transform_failed",
         }
     }
