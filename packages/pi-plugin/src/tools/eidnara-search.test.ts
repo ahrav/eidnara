@@ -219,6 +219,35 @@ describe("createEidnaraSearchTool", () => {
         }
     });
 
+    it("asks whether the session's own directory has a project, and reads nothing where it has none", async () => {
+        const fake = fakeKernelResolver();
+        const tree = checkoutTree();
+        const asked: string[] = [];
+        const tool = createEidnaraSearchTool({
+            kernelClient: () => {
+                throw new Error("a refused session asked for a client");
+            },
+            resolveProjectPath: (directory) => {
+                asked.push(directory);
+                return directory === tree.below ? undefined : "git:test";
+            },
+        });
+        try {
+            const result = await tool.execute(
+                "call-refused",
+                { query: "unrelated" } as never,
+                new AbortController().signal,
+                undefined,
+                fakeContext("ses-search", tree.below) as never,
+            );
+            expect(textOf(result)).toBe("Error: Could not resolve project identity for search.");
+            expect(asked).toEqual([tree.below]);
+            expect(fake.transport.calls).toHaveLength(0);
+        } finally {
+            tree.remove();
+        }
+    });
+
     it("renders the unavailable state when the daemon is absent", async () => {
         const fake = fakeKernelResolver();
         fake.transport.fileExists = false;

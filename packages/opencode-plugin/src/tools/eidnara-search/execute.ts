@@ -109,6 +109,8 @@ function invalidSourcesError(sources: unknown): string | null {
 export interface EidnaraSearchCallContext {
     sessionID: string;
     directory: string;
+    /** Set by Pi, whose block, capture and list go by the root of the checkout as the search does, so no second root is named. */
+    hasOneRoot?: boolean;
     /** The host tool call's abort signal, forwarded into the kernel read. */
     abort?: AbortSignal;
 }
@@ -184,7 +186,7 @@ export async function executeEidnaraSearch(
     }
     const projectRoot = resolveProjectRootDirectory(directory);
     // A non-refused response can exceed `MAX_RENDERED_RESULT_TOKENS` when `lead` adds tokens.
-    const lead = searchProjectLead(directory, projectRoot);
+    const lead = toolContext.hasOneRoot ? "" : searchProjectLead(directory, projectRoot);
 
     const requestedSources = normalizeSources(args.sources);
     const asks = (source: EidnaraSearchSource) =>
