@@ -201,7 +201,7 @@ describe("the summaries of a session as a source of eidnara_search", () => {
 
         // The memory leaves less than a quarter.
         const args: EidnaraSearchArgs = { query: "parquet", limit: 18 };
-        const memories = rowGroups(16);
+        const memories = rowGroups(14);
         const alone = await searched(args, undefined, memories);
         expect(estimateTokens(alone.text)).toBeGreaterThan(MAX_RENDERED_RESULT_TOKENS - 1_024);
         const both = () => answer(long("first"), long("second"));

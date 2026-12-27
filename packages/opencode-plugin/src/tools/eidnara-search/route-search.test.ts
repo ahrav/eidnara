@@ -4,6 +4,7 @@ import { KernelClient } from "../../shared/kernel-client";
 import { renderAntiMemoryContent } from "../../shared/kernel-client/anti-memory";
 import { FakeKernel, FakeKernelTransport } from "../../shared/kernel-client-testing/fake-kernel";
 import type { KernelClientResolver } from "../eidnara-memory/types";
+import { LABELED_ROW_NOTE } from "./constants";
 import { executeEidnaraSearch } from "./execute";
 import { ROUTE_MAX_SELECTORS, ROUTE_SEARCH_DEADLINE_MS, searchThroughRoute } from "./route-search";
 
@@ -1155,9 +1156,16 @@ describe("eidnara_search through the fused route", () => {
                 objects.map(id),
             );
             const route = fallback ? "lexical" : "fused";
-            const header = (object: number) =>
+            const headerLine = (object: number) =>
                 execution.text.split("\n").find((line) => line.includes(` id=${id(object)} `));
-            for (const object of objects) expect(header(object)).toContain(` match=${route}`);
+            for (const object of objects) {
+                expect(headerLine(object)).toContain(` match=${route}`);
+                // The plugin's own scan says behind the fields what the label means, and the route's rows do not.
+                const isExplained = headerLine(object)?.endsWith(` ${LABELED_ROW_NOTE}`);
+                expect(isExplained).toBe(fallback && object !== 1 && object !== 8);
+            }
+            const header = (object: number) =>
+                headerLine(object)?.replace(` ${LABELED_ROW_NOTE}`, "");
             expect(header(1)).toMatch(/ lifetime=current_work state=live$/);
             expect(header(1)).not.toContain("trust=[labeled]");
             expect(header(2)).toMatch(/ trust=\[labeled\] lifetime=current_work state=ended$/);
@@ -1269,7 +1277,9 @@ describe("eidnara_search through the fused route", () => {
             const header = lines.findIndex((line) => line.includes(` id=${id(1)} `));
             expect(lines[header]).toContain(" category=TOOL_FAILURE ");
             expect(lines[header]).toContain(` match=${fallback ? "lexical" : "fused"}`);
-            expect(lines[header]).toMatch(/ trust=\[labeled\]$/);
+            expect(lines[header]).toEndWith(
+                ` trust=[labeled]${fallback ? ` ${LABELED_ROW_NOTE}` : ""}`,
+            );
             // The first line states the outcome and the resolution, and the last kept line is whole.
             expect(lines[header + 1]).toBe(`${outcome}${resolved}`);
             expect(lines[header + 2]).toBe("Command: cargo test [arguments left out]");

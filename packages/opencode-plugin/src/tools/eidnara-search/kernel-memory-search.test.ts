@@ -1485,6 +1485,52 @@ describe("scanSnapshotForLexicalSearch over several pages", () => {
         ).toEqual([newest, target].sort());
     });
 
+    test("puts an unlabeled row ahead of every labeled one over all pages, which can cost a labeled row its place", async () => {
+        const kernel = new FakeKernel();
+        const id = (letter: string) => `mem_${letter.repeat(32)}`;
+        // The labeled rows hold every word of the question and are the newest; the live ones hold one word each.
+        for (const [letter, summary, labeled] of [
+            ["a", "The backup runs at night.", false],
+            ["b", "Database access goes through the pool.", false],
+            ["c", "The nightly database backup job copies dumps offsite.", true],
+            ["d", "The nightly database backup job keeps dumps offsite.", true],
+        ] as const)
+            kernel.seedDecision({
+                object_id: id(letter),
+                decision_kind: "PROJECT_RULES",
+                summary,
+                labeled,
+            });
+        kernel.readRowCap = 1;
+        const search = async (limit: number) => {
+            const query = "nightly database backup job";
+            const scan = await scanSnapshotForLexicalSearch({
+                client: clientOver(new FakeKernelTransport(kernel)),
+                surface: "explicit_search",
+                gated: false,
+                query,
+                limit,
+            });
+            if (!scan.ok || scan.truncated) throw new Error("the scan read every page");
+            return searchKernelMemoryRows({ rows: scan.rows, query, limit }) ?? [];
+        };
+        const all = await search(4);
+        expect(all.map((hit) => hit.objectId)).toEqual(["b", "a", "d", "c"].map(id));
+        expect(all.map((hit) => hit.score)).toEqual([0.25, 0.25, 1, 1]);
+        // Four rows match. The two that the limit leaves out are the labeled ones, for all their score.
+        expect((await search(2)).map((hit) => hit.objectId)).toEqual(["b", "a"].map(id));
+        expect((await search(3)).map((hit) => hit.objectId)).toEqual(["b", "a", "d"].map(id));
+
+        const { text } = packSearchResults("nightly database backup job", all);
+        const lineOf = (letter: string) =>
+            text.split("\n").find((line) => line.includes(`id=${id(letter)} `));
+        for (const live of ["a", "b"]) expect(lineOf(live)).not.toContain("labeled");
+        for (const labeled of ["c", "d"])
+            expect(lineOf(labeled)).toEndWith(
+                " trust=[labeled] (labeled: kept for search, since it was never approved for <project-memory> or was later replaced, ended, disputed or marked stale)",
+            );
+    });
+
     test("an expired anti-memory that ranks first takes no slot from an eligible memory", async () => {
         const kernel = new FakeKernel();
         const target = `mem_${"f".repeat(32)}`;

@@ -460,7 +460,7 @@ function isExpiredAntiMemoryRow(row: ReadRow, nowMs: number): boolean {
     return payload != null && antiMemoryExpired(payload, nowMs);
 }
 
-/** An object-id query resolves exactly (in id order); text ranks rows by the share of query terms their summary and rationale contain, ties broken by newest first. `excludeObjectIds` applies only to lexical searches; object-id queries ignore `excludeObjectIds` because an explicit id names one object and resolves even when the injected baseline already renders it. Either path returns `null` when nothing matches so the caller can fall through to the other sources. */
+/** An object-id query resolves exactly (in id order); text ranks unlabeled rows ahead of labeled ones, and each by the share of query terms their summary and rationale contain, ties broken by newest first. `excludeObjectIds` applies only to lexical searches; object-id queries ignore `excludeObjectIds` because an explicit id names one object and resolves even when the injected baseline already renders it. Either path returns `null` when nothing matches so the caller can fall through to the other sources. */
 export function searchKernelMemoryRows(
     args: KernelMemorySearchArgs,
 ): KernelMemorySearchResult[] | null {
@@ -486,7 +486,7 @@ export function searchKernelMemoryRows(
     return scored.length > 0 ? scored : null;
 }
 
-/** Ranks the rows that contain a query term: best score first, then newest, then object id. A row's rank depends on that row alone. */
+/** Ranks the rows that contain a query term: unlabeled ones first, then best score, then newest, then object id. A row's rank depends on that row alone. */
 function rankLexicalRows(
     rows: readonly ReadRow[],
     terms: readonly string[],
@@ -502,6 +502,7 @@ function rankLexicalRows(
         .filter((entry) => entry.score > 0)
         .sort(
             (left, right) =>
+                Number(left.row.labeled) - Number(right.row.labeled) ||
                 right.score - left.score ||
                 right.row.object.created_commit_seq - left.row.object.created_commit_seq ||
                 left.row.object.object_id.localeCompare(right.row.object.object_id),
