@@ -139,6 +139,12 @@ export function registerEidnaraMemoryMarkCommand(
                 answerCommand(host, ctx, shown, `drop-waiting: ${kind}`, { sessionId });
                 return;
             }
+            const asked = parseMemoryMarkArgs(args ?? "");
+            if (!asked.ok && asked.help) {
+                const text = formatMemoryMarkUsage(asked);
+                answerCommand(host, ctx, { title, text, level: "info" }, "help");
+                return;
+            }
             if (projectRoot === undefined) {
                 answerCommand(
                     host,
@@ -175,12 +181,10 @@ export function registerEidnaraMemoryMarkCommand(
                 );
                 return;
             }
-            const parsed = drops?.ok === false ? drops : parseMemoryMarkArgs(args ?? "");
+            const parsed = drops?.ok === false ? drops : asked;
             if (!parsed.ok) {
                 const text = formatMemoryMarkUsage(parsed);
-                const help = "help" in parsed;
-                const shown = { title, text, level: help ? "info" : "error" } as const;
-                answerCommand(host, ctx, shown, help ? "help" : "invalid arguments");
+                answerCommand(host, ctx, { title, text, level: "error" }, "invalid arguments");
                 return;
             }
             const outcome = await deps.lifetimes.run(sessionId, async (signal) => {

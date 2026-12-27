@@ -590,6 +590,17 @@ describe("Pi /eidnara-memory-mark", () => {
             expect(entry.level).toBe("warning");
             expect(entry.text).toContain('"allow_home_project": true');
         }
+        const help = await h.run("help");
+        expect(help.level).toBe("info");
+        expect(help.text).toStartWith("## Eidnara Memory: Help\n\nUsage: ");
+        for (const mark of [
+            "mark_stale",
+            "mark_disputed",
+            "explicit_reject",
+            "contradict",
+            "quarantine",
+        ])
+            expect(help.text).toContain(`\n${mark}: `);
         expect(h.transport.calls).toEqual([]);
     });
 
