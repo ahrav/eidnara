@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 use crate::identity::{Identity, tagged_digest};
 use crate::route::{self, Cause, Failure, Wire};
 use crate::seed::{Intent, SOURCE_KIND, WITHHELD, commit, committed, rejection, worded};
-use crate::{ANOTHER_BUILD, AVAILABLE, GatewayConfig, MEMORY_SOURCE, word};
+use crate::{AVAILABLE, GatewayConfig, MEMORY_SOURCE, word};
 
 /// The domain tag of the digest an erase's operation key is taken from.
 const ERASE_TAG: &[u8] = b"eidnara.erase.v1";
@@ -59,9 +59,7 @@ impl RecordErase {
         let daemon = Wire::new(config.connection_file());
         let (route, _) = route::open(&daemon, config, &identity).await.map_err(
             |(refusal, cause)| match cause {
-                Some(Cause::AnotherBuild) => {
-                    format!("erase rejected ({ANOTHER_BUILD}); nothing was written")
-                }
+                Some(cause @ Cause::AnotherBuild) => refused_with(&word(&cause)),
                 _ => refused(&refusal),
             },
         )?;
@@ -111,8 +109,7 @@ fn applied(answer: Result<Value, Failure>, values: &[&str]) -> Result<Value, Str
     };
     let mut answer = answer.map_err(|failure| match failure {
         Failure::NoEffect(code) if code == "host.invalid_params" => {
-            "erase rejected (host.invalid_params); nothing was written; a daemon older than this command answers so"
-                .to_owned()
+            "erase rejected (host.invalid_params); nothing was written".to_owned()
         }
         Failure::NoEffect(code) => refused_with(&said(&code)),
         Failure::Unknown(code) => unknown(&said(&code), WITHHELD),

@@ -556,6 +556,8 @@ async fn each_end_without_a_line_says_whether_anything_was_written() {
         requests: Arc::default(),
         routes: Arc::default(),
     };
+    let publication = host_runtime::runtime_dir_path(Some(&root)).unwrap();
+    let publication = publication.join(host_runtime::CONNECTION_FILE_NAME);
     // The host with `wire` as its word for the wire it speaks, once it answers.
     let serve = async |wire: Option<String>| {
         let config = HostConfig {
@@ -565,8 +567,6 @@ async fn each_end_without_a_line_says_whether_anything_was_written() {
         };
         let stop = CancellationToken::new();
         let running = tokio::spawn(host_runtime::run(host.clone(), config, stop.clone()));
-        let publication = host_runtime::runtime_dir_path(Some(&root)).unwrap();
-        let publication = publication.join(host_runtime::CONNECTION_FILE_NAME);
         let up = async {
             while host_runtime::Client::connect(&publication).await.is_err() {
                 tokio::time::sleep(Duration::from_millis(10)).await;
@@ -577,20 +577,28 @@ async fn each_end_without_a_line_says_whether_anything_was_written() {
             .expect("the host answers");
         (stop, running)
     };
-    // A daemon that names another wire, or none, is asked for no route.
-    for wire in [Some("0".repeat(64)), None] {
+    // A daemon that names another wire, or none, is asked for no route, and neither is one that refuses the question.
+    let own = Some(host_runtime::wire_digest().to_owned());
+    for (wire, word) in [
+        (Some("0".repeat(64)), "another_build"),
+        (None, "another_build"),
+        (own.clone(), "daemon_unreachable"),
+    ] {
+        let named = wire == own;
         let (stop, running) = serve(wire).await;
+        if named {
+            let published = host_runtime::read_connection_file(&publication).unwrap();
+            host_runtime::refuse_host_status_for_test(published.daemon_id);
+        }
         check(
             erase_command(&root, &args),
-            &nothing(
-                "erase rejected (the daemon under this data root is of another build: stop it and start this build's)",
-            ),
+            &nothing(&format!("erase refused with {word}")),
         );
         assert_eq!(*host.routes.lock().unwrap(), Vec::<String>::new());
         stop.cancel();
         running.await.unwrap().expect("the host ends");
     }
-    let (stop, running) = serve(Some(host_runtime::wire_digest().to_owned())).await;
+    let (stop, running) = serve(own).await;
 
     let state = |kind: &str, reason: &str| Ok(json!({"state": {"kind": kind, "reason": reason}}));
     let whole = json!({"state": {"kind": "available"}, "receipt": {"commit_seq": 7, "replayed": false},
@@ -622,33 +630,78 @@ async fn each_end_without_a_line_says_whether_anything_was_written() {
         ),
         (
             Err("invalid_params"),
-            "erase rejected (host.invalid_params); nothing was written; a daemon older than this command answers so".to_owned(),
+            nothing("erase rejected (host.invalid_params)"),
         ),
-        (state("invalid", "invalid_input"), nothing("erase rejected (invalid: invalid_input)")),
-        (state("conflict", "zebrine key"), nothing("erase rejected (conflict: reason_withheld)")),
-        (state("conflict", "not_found"), nothing("erase rejected (conflict: not_found)")),
-        (Err("server_busy"), nothing("erase refused with host.server_busy")),
-        (state("unavailable", "store_busy"), unknown("unavailable: store_busy")),
-        (state("unavailable", "Zebrine: zebrine-key"), unknown("unavailable: reason_withheld")),
+        (
+            state("invalid", "invalid_input"),
+            nothing("erase rejected (invalid: invalid_input)"),
+        ),
+        (
+            state("conflict", "zebrine key"),
+            nothing("erase rejected (conflict: reason_withheld)"),
+        ),
+        (
+            state("conflict", "not_found"),
+            nothing("erase rejected (conflict: not_found)"),
+        ),
+        (
+            Err("server_busy"),
+            nothing("erase refused with host.server_busy"),
+        ),
+        (
+            state("unavailable", "store_busy"),
+            unknown("unavailable: store_busy"),
+        ),
+        (
+            state("unavailable", "Zebrine: zebrine-key"),
+            unknown("unavailable: reason_withheld"),
+        ),
         (state("invalid", "internal"), unknown("invalid: internal")),
-        (state("invalid", "zebrine-key"), nothing("erase rejected (invalid: reason_withheld)")),
-        (state("invalid", "zebrine-workspace"), nothing("erase rejected (invalid: reason_withheld)")),
-        (rejected("receipt", json!({"commit_seq": 7})), unknown("invalid: not_found")),
+        (
+            state("invalid", "zebrine-key"),
+            nothing("erase rejected (invalid: reason_withheld)"),
+        ),
+        (
+            state("invalid", "zebrine-workspace"),
+            nothing("erase rejected (invalid: reason_withheld)"),
+        ),
+        (
+            rejected("receipt", json!({"commit_seq": 7})),
+            unknown("invalid: not_found"),
+        ),
         (rejected("erase", done()), unknown("invalid: not_found")),
-        (Err("handler_failed"), unknown("host.handler_failed: reason_withheld")),
+        (
+            Err("handler_failed"),
+            unknown("host.handler_failed: reason_withheld"),
+        ),
         (state("stale", "lag"), unknown(withheld)),
-        (with("/state", json!({"kind": "unavailable", "reason": "store_busy"})), unknown("unavailable: store_busy")),
+        (
+            with(
+                "/state",
+                json!({"kind": "unavailable", "reason": "store_busy"}),
+            ),
+            unknown("unavailable: store_busy"),
+        ),
         (with("/state", json!({"kind": "stale"})), unknown(withheld)),
         (with("/receipt", Value::Null), unknown(withheld)),
         (with("/receipt/replayed", Value::Null), unknown(withheld)),
         (with("/known_as_of", json!(8)), unknown(withheld)),
         (with("/tokens", Value::Null), unknown(withheld)),
         (with("/merged", json!("one")), unknown(withheld)),
-        (applied(json!({"state": "done", "joined": [1]})), unknown(withheld)),
+        (
+            applied(json!({"state": "done", "joined": [1]})),
+            unknown(withheld),
+        ),
         (applied(Value::Null), unknown(withheld)),
         (applied(json!({"state": "done"})), unknown(withheld)),
-        (applied(json!({"state": "pending", "joined": []})), unknown(withheld)),
-        (applied(json!({"state": "begun", "joined": []})), unknown(withheld)),
+        (
+            applied(json!({"state": "pending", "joined": []})),
+            unknown(withheld),
+        ),
+        (
+            applied(json!({"state": "begun", "joined": []})),
+            unknown(withheld),
+        ),
     ] {
         println!("{answer:?}");
         answered(&args, answer, &line);
