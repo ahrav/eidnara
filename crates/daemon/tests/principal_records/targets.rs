@@ -284,5 +284,12 @@ async fn a_new_row_cites_no_evidence_and_no_anchor_of_another_reader() {
     let named = insert(row("names-own", 1, "own"));
     let named = citing("anchor_id", "anchor-own", named);
     none.committed("names-own", vec![named]).await;
+    // One whose every row of the route is retired is the route's no longer.
+    let retired = ["hers-citer", "cites-hers"].map(retire_decision).to_vec();
+    alice.committed("retired", retired).await;
+    let named = insert(alone(row("names-hers", 1, "hers")));
+    let named = citing("anchor_id", "anchor-hers", named);
+    let answer = alice.commit("names-hers", vec![named]).await;
+    assert_eq!(answer, refused("not_found"));
     daemon.shutdown().await;
 }
