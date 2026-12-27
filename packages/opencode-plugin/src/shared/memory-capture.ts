@@ -1095,16 +1095,21 @@ function flushOutcome(state: string | undefined): MemoryCaptureFlushResult | "wo
  * message for one. `unopened` of them waited for their own session, which the daemon did not see ask for them. It does
  * not see each one, so the notice says nothing of what the user opened. `elsewhere` others waited in another project or
  * for the other harness, and the notice names no path, since it can reach any terminal. A model is missing, or gives no
- * answer, only where some waited for neither. */
-export function givenUpNotice(count: number, unopened = 0, elsewhere = 0): string {
+ * answer, only where some waited for neither. With `isTurnedOff` the user has one, and has turned it off. */
+export function givenUpNotice(
+    count: number,
+    unopened = 0,
+    elsewhere = 0,
+    isTurnedOff = false,
+): string {
     const inAnother =
         elsewhere > 0
             ? `${elsewhere} of ${count} waited thirty days in another project or for the other harness. What still waits there is read once you open that project in that harness and send a message. `
             : "";
-    const setup =
-        count > unopened + elsewhere
-            ? " Run `eidnara setup` to choose the model that reads them."
-            : "";
+    const reader = isTurnedOff
+        ? ` No model reads them, because ${SUMMARIZER_DISABLED} in your eidnara.jsonc. Take that key out, and what you say next is read.`
+        : " Run `eidnara setup` to choose the model that reads them.";
+    const step = count > unopened + elsewhere ? reader : "";
     const waited =
         unopened > 0
             ? `${unopened} of ${count} waited for ${unopened === 1 ? "its" : "their"} own session, since another one that asked ${OTHER_KEY}. `
@@ -1114,7 +1119,7 @@ export function givenUpNotice(count: number, unopened = 0, elsewhere = 0): strin
         "saving memories from them failed nine times, or they waited for more than seven days. " +
         waited +
         inAnother +
-        `Capture saved no memory from them.${setup}`
+        `Capture saved no memory from them.${step}`
     );
 }
 

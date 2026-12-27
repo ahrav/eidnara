@@ -2033,7 +2033,10 @@ describe("eidnara hook", () => {
         function createCaptureHook(
             fake: FakeModuleClient,
             transcript: unknown[],
-            options: { liveModel?: boolean; host?: { connection_file: string } } = {},
+            options: { liveModel?: boolean } & Pick<
+                Partial<EidnaraDeps["config"]>,
+                "host" | "history_summarizer"
+            > = {},
         ): {
             hook: NonNullable<ReturnType<typeof createEidnaraHook>>;
             client: EidnaraDeps["client"];
@@ -2046,12 +2049,12 @@ describe("eidnara hook", () => {
                     providerID: "provider",
                     modelID: "model",
                 });
-            const { config } = createDeps();
+            const { liveModel: _, ...named } = options;
             const hook = requireHook(
                 createEidnaraHook(
                     createDeps({
                         client,
-                        config: options.host ? { ...config, host: options.host } : config,
+                        config: { ...createDeps().config, ...named },
                         liveSessionState,
                         rustModeModuleClient: fake.client,
                     }),
@@ -3160,6 +3163,26 @@ describe("eidnara hook", () => {
                     duration: 20_000,
                 },
             ]);
+        });
+
+        it("tells of what was given up with the key that turns the summarizer off, and with no setup", async () => {
+            useTempDataHome("capture-given-up-off-");
+            const fake = createFakeModuleClient(({ method }) =>
+                method === "memory.capture.next"
+                    ? { state: "ready", given_up: 2 }
+                    : { state: "accepted" },
+            );
+            const history_summarizer = { ...FOLDING_SUMMARIZER, disable: true };
+            const { hook, client } = createCaptureHook(fake, [], { history_summarizer });
+            await hook.event({
+                event: { type: "session.idle", properties: { sessionID: SESSION } },
+            });
+            await hook.memoryCaptureDrain.settle();
+            const showToast = client.tui.showToast as unknown as ReturnType<typeof mock>;
+            const said = JSON.stringify(showToast.mock.calls);
+            expect(said).toContain("Eidnara gave up on 2 messages");
+            expect(said).toContain("history_summarizer.disable is true");
+            expect(said).not.toContain("eidnara setup");
         });
 
         it("leaves a loss on the screen, and tells of the failure of its pass by a later one", async () => {

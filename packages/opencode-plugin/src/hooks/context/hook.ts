@@ -480,7 +480,8 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             );
         },
         onGivenUp: (scope, count, unopened, elsewhere) => {
-            const notice = givenUpNotice(count, unopened, elsewhere);
+            const isTurnedOff = isSummarizerTurnedOff(deps.config);
+            const notice = givenUpNotice(count, unopened, elsewhere, isTurnedOff);
             sessionLog.warn(scope.sessionId, `memory capture: ${notice}`);
             // It comes once and no status shows it again, so it stays long enough for its length.
             void showCaptureWarning(notice, lossToast.forMs);

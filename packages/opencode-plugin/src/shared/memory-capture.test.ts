@@ -451,10 +451,20 @@ describe("what is told of messages that were given up", () => {
             [2, 0],
             [1, 1],
         ] as const) {
-            const notice = givenUpNotice(2, unopened, others);
-            expect(notice).not.toContain(setup);
-            expect(notice).toEndWith("Capture saved no memory from them.");
+            for (const isTurnedOff of [false, true]) {
+                const notice = givenUpNotice(2, unopened, others, isTurnedOff);
+                expect(notice).not.toContain(setup);
+                expect(notice).toEndWith("Capture saved no memory from them.");
+            }
         }
+    });
+
+    it("names the key that turns the summarizer off, and no setup, where it is what kept them unread", () => {
+        const notice = givenUpNotice(2, 0, 1, true);
+        expect(notice).not.toContain("eidnara setup");
+        expect(notice).toEndWith(
+            " No model reads them, because history_summarizer.disable is true in your eidnara.jsonc. Take that key out, and what you say next is read.",
+        );
     });
 });
 

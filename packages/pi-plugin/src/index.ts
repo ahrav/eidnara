@@ -1831,7 +1831,9 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                     });
                 },
                 onGivenUp: (_scope, count, unopened, elsewhere) => {
-                    const notice = givenUpNotice(count, unopened, elsewhere);
+                    const { config } = resolveCurrentProjectDeps(latest.ctx);
+                    const isTurnedOff = isSummarizerTurnedOff(config);
+                    const notice = givenUpNotice(count, unopened, elsewhere, isTurnedOff);
                     warn(`memory capture: ${notice}`);
                     const { hasUI, mode } = latest.ctx;
                     if (hasUI) latest.ctx.ui.notify(notice, "warning");

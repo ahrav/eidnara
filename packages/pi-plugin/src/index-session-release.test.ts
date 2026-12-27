@@ -279,8 +279,8 @@ describe("Pi daemon transport across runtime teardown", () => {
         };
     }
 
-    async function agentEndHandler() {
-        const { registrations } = await registeredHandlers();
+    async function agentEndHandler(userConfig?: Parameters<typeof registeredHandlers>[0]) {
+        const { registrations } = await registeredHandlers(userConfig);
         const agentEnd = registrations.handlers.get("agent_end");
         if (typeof agentEnd !== "function") throw new Error("agent_end not registered");
         return { agentEnd, registrations };
@@ -1006,6 +1006,29 @@ describe("Pi daemon transport across runtime teardown", () => {
             expect(ctx.ui.notify.mock.calls as unknown[]).toEqual([
                 [expect.stringContaining("Eidnara gave up on 2 messages"), "warning"],
             ]);
+        } finally {
+            call.mockRestore();
+        }
+    });
+
+    it("tells of what was given up with the key that turns the summarizer off, and with no setup", async () => {
+        const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(
+            async (input) =>
+                input.method === "memory.capture.next"
+                    ? { state: "ready", given_up: 2 }
+                    : { state: "accepted" },
+        );
+        try {
+            const { agentEnd } = await agentEndHandler({
+                history_summarizer: { model: "provider/summarizer", disable: true },
+            });
+            const ctx = captureContext({ model: { provider: "openai", id: "test" } });
+            await agentEnd({}, ctx);
+            await __test.settleMemoryCapture();
+            const said = JSON.stringify(ctx.ui.notify.mock.calls);
+            expect(said).toContain("Eidnara gave up on 2 messages");
+            expect(said).toContain("history_summarizer.disable is true");
+            expect(said).not.toContain("eidnara setup");
         } finally {
             call.mockRestore();
         }
