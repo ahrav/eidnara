@@ -1,33 +1,71 @@
 import { describe, expect, it } from "bun:test";
+import { readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import {
     type Answers,
     checks,
     expectedAnswers,
+    offeredRevision,
+    output,
+    passes,
+    readmeCommands,
+    readRun,
     roundTripCase,
     scriptedAnswer,
+    shown,
 } from "./run-tool-only-harness";
 
 const KEY = "mem_0123456789abcdef0123456789abcdef";
 const FIND = "mcp__eidnara__memory_find";
 const READ = "mcp__eidnara__memory_read";
+const REPO_ROOT = join(import.meta.dir, "../../..");
 
 /** The answers a daemon gives for the case's memory at revision 7, written by hand from the contract. */
 const FOUND = `{"request_id":"call-1","results":[{"source":"memory","key":"${KEY}","revision":7,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}`;
 const CONTENT = `{"request_id":"call-2","outcome":"content","revision":7,"content":{"category":"DECISION","summary":"echo foxtrot","rationale":"the memory the round trip reads back"},"provenance":{"source_kind":"assistant","lineage":"round-trip","label":"inferred","scope":"workspace"}}`;
 
+/** The calls the scripted model makes for the case, written by hand. */
+const LOAD_CALL = { id: "load", name: "ToolSearch", input: { query: `select:${FIND},${READ}` } };
+const FIND_CALL = {
+    id: "find",
+    name: FIND,
+    input: { query: "echo", sources: ["memory"], limit: 5 },
+};
+const READ_CALL = { id: "read", name: READ, input: { source: "memory", key: KEY, revision: 7 } };
+
+describe("the release's case", () => {
+    const text = readFileSync(
+        join(REPO_ROOT, "crates/portable-conformance/fixtures/round-trip.json"),
+        "utf8",
+    );
+
+    it.each([
+        ["another count", '"count": 1', '"count": 2'],
+        ["another memory in the Find", '"includes": ["kept"]', '"includes": ["other"]'],
+        ["another memory in the Read", '"memory": "kept"}}}', '"memory": "other"}}}'],
+        ["a label", '"count": 1', '"count": 1, "labels": {"kept": "inferred"}'],
+        ["a second step of one kind", '{"workspace": {"name": "a"}},', '{"put": {"memory": "x"}},'],
+    ])("is refused where it asks for %s", (_name, stated, other) => {
+        expect(() => roundTripCase(text)).not.toThrow();
+        expect(() => roundTripCase(text.replace(stated, other))).toThrow("more than this script");
+    });
+});
+
 describe("the verdict of a run", () => {
     const good: Answers = { find: FOUND, read: CONTENT };
-    const verdict = (harness: Partial<Answers>, reference: Partial<Answers>) =>
-        Object.values(
-            checks(
-                expectedAnswers(roundTripCase(), KEY, 7),
-                { ...good, ...harness },
-                { ...good, ...reference },
-            ),
+    /** Each check's answer, then what the script's exit status is made of. */
+    const verdict = (harness: Partial<Answers>, reference: Partial<Answers>) => {
+        const held = checks(
+            expectedAnswers(roundTripCase(), KEY, 7),
+            { ...good, ...harness },
+            { ...good, ...reference },
         );
+        return [...Object.values(held), passes(held)];
+    };
 
     it("passes the case's expectation, whatever ids the two clients' answers carry", () => {
-        expect(verdict({}, { find: FOUND.replace("call-1", "c2") })).toEqual([true, true]);
+        expect(verdict({}, { find: FOUND.replace("call-1", "c2") })).toEqual([true, true, true]);
     });
 
     it.each([
@@ -40,57 +78,243 @@ describe("the verdict of a run", () => {
         ["another key", { find: FOUND.replace(KEY, KEY.replace("0", "f")) }],
         ["another text", { read: CONTENT.replace("echo foxtrot", "echo") }],
         ["another writer", { read: CONTENT.replace('"assistant"', '"user"') }],
+        ["a Find with no id", { find: FOUND.replace('"request_id":"call-1",', "") }],
+        ["a Read whose id is no text", { read: CONTENT.replace('"call-2"', "2") }],
     ])("fails for %s, in both clients or in one", (_name, answers) => {
-        expect(verdict(answers, answers)).toEqual([false, true]);
-        expect(verdict({}, answers)).toEqual([true, false]);
+        expect(verdict(answers, answers)).toEqual([false, true, false]);
+        expect(verdict({}, answers)).toEqual([true, false, false]);
+    });
+
+    it("fails for a text that is no JSON, also where both clients give the same", () => {
+        for (const read of ["The call was denied.", ""]) {
+            expect(verdict({ read }, { read })).toEqual([false, false, false]);
+            expect(verdict({}, { read })).toEqual([true, false, false]);
+        }
     });
 
     it("fails where the two clients read another label", () => {
         const labelled = { find: FOUND.replace("inferred", "disputed") };
-        expect(verdict({}, labelled)).toEqual([true, false]);
+        expect(verdict({}, labelled)).toEqual([true, false, false]);
     });
 });
 
+it("prints an answer whole, and no handle that stands in one", () => {
+    expect(JSON.parse(shown(FOUND))).toEqual(JSON.parse(FOUND));
+    expect(JSON.parse(shown(CONTENT))).toEqual(JSON.parse(CONTENT));
+    expect(shown(FOUND.replace('"results"', '"handle":"SENTINEL","results"'))).not.toContain(
+        "SENT",
+    );
+    expect(shown('{"request_id":"b","version":1,"handle":"SENTINEL"}')).toBe('{"request_id":"b"}');
+    expect(shown("SENTINEL")).toBe("no JSON");
+});
+
+/** A result as a message of the harness holds it. */
+const result = (tool_use_id: string, content: unknown, is_error?: boolean) => ({
+    type: "tool_result",
+    tool_use_id,
+    content,
+    is_error,
+});
+const text = (value: string) => ({ type: "text", text: value });
+const LOADED = result("load", [{ type: "tool_reference", tool_name: FIND }]);
+
 describe("the scripted answers", () => {
-    const answer = (tools: string[], ...results: [string, unknown][]) => {
-        const content = results.map(([tool_use_id, result]) => ({
-            type: "tool_result",
-            tool_use_id,
-            content: result,
-        }));
+    const answer = (tools: string[], ...content: unknown[]) => {
         const body = {
             tools: tools.map((name) => ({ name })),
             messages: [{ role: "user", content }],
         };
-        const scripted = scriptedAnswer(body, roundTripCase().find);
-        const call = scripted.content?.[0] as { id: string; name: string; input: unknown };
-        return call ? [call.id, call.name, call.input] : scripted.text;
+        const { content: calls, text } = scriptedAnswer(body, roundTripCase().find);
+        const { type, ...call } = (calls?.[0] ?? {}) as { type?: string };
+        return type === "tool_use" ? call : text;
     };
-    const find = ["find", FIND, { query: "echo", sources: ["memory"], limit: 5 }];
-    const loaded: [string, unknown] = ["load", [{ type: "tool_reference", tool_name: FIND }]];
 
     it("calls Find at once where the first request holds the two names", () => {
-        expect(answer(["Bash", "ToolSearch", FIND, READ])).toEqual(find);
+        expect(answer(["Bash", "ToolSearch", FIND, READ])).toEqual(FIND_CALL);
     });
 
     it("loads the two tools first where a request offers ToolSearch without them, and once", () => {
-        const load = ["load", "ToolSearch", { query: `select:${FIND},${READ}` }];
-        expect(answer(["Bash", "ToolSearch"])).toEqual(load);
-        expect(answer(["Bash", "ToolSearch", FIND, READ], loaded)).toEqual(find);
-        expect(answer(["Bash", "ToolSearch"], loaded)).toBe("Done.");
+        expect(answer(["Bash", "ToolSearch"])).toEqual(LOAD_CALL);
+        expect(answer(["Bash", "ToolSearch", FIND, READ], LOADED)).toEqual(FIND_CALL);
+        expect(answer(["Bash", "ToolSearch"], LOADED)).toBe("Done.");
     });
 
-    it("reads the Find's first result and calls nothing more behind the Read", () => {
-        const read = ["read", READ, { source: "memory", key: KEY, revision: 7 }];
-        expect(answer([FIND, READ], ["find", FOUND])).toEqual(read);
-        expect(answer([FIND, READ], ["find", FOUND], ["read", CONTENT])).toBe("Done.");
+    it("reads the Find's first result, from a text or a list, and calls nothing more behind the Read", () => {
+        const second = `{"source":"memory","key":"other","revision":9}`;
+        const two = FOUND.replace("}],", `},${second}],`);
+        expect(JSON.parse(two).results).toHaveLength(2);
+        expect(answer([FIND, READ], LOADED, result("find", two))).toEqual(READ_CALL);
+        const list = [text(FOUND), text("Read the results you need.")];
+        expect(answer([FIND, READ], result("find", list))).toEqual(READ_CALL);
+        const both = [result("find", FOUND), result("read", CONTENT)];
+        expect(answer([FIND, READ], ...both)).toBe("Done.");
     });
 
-    it("calls nothing behind a Find that names no result, nor for a request of the harness's own", () => {
-        expect(answer([FIND, READ], ["find", '{"results":[]}'])).toBe("Done.");
-        expect(answer([FIND, READ], ["find", '{"refusal":"unavailable"}'])).toBe("Done.");
-        expect(answer([FIND, READ], ["find", "permission denied"])).toBe("Done.");
+    it("calls nothing behind a Find that failed or names no result", () => {
+        for (const found of ['{"results":[]}', '{"refusal":"unavailable"}', "permission denied"])
+            expect(answer([FIND, READ], result("find", found))).toBe("Done.");
+        expect(answer([FIND, READ], result("find", FOUND, true))).toBe("Done.");
+    });
+
+    it("calls nothing for a request of the harness's own", () => {
         expect(answer(["Bash"])).toBe("Done.");
+        expect(answer([FIND, READ], result("other", "text"))).toBe("Done.");
+        expect(answer(["ToolSearch"], result("other", "text"))).toBe("Done.");
         expect(scriptedAnswer({}, roundTripCase().find).text).toBe("Done.");
+    });
+});
+
+describe("the event stream of the harness's run", () => {
+    const server = { name: "eidnara", status: "connected", source: "local" };
+    const uses = (call: object) => ({
+        role: "assistant",
+        content: [{ type: "tool_use", ...call }],
+    });
+    const reply = (block: object) => ({ role: "user", content: [block] });
+    const found = reply(result("find", FOUND));
+    const content = reply(result("read", [text(CONTENT), text("Use it.")]));
+    const good: object[] = [uses(FIND_CALL), found, uses(READ_CALL), content];
+    const loading = [uses(LOAD_CALL), reply(LOADED)];
+    /** The good messages with another one at place `at`. */
+    const other = (at: number, message: object) =>
+        good.map((stated, place) => (place === at ? message : stated));
+    const run = (servers: unknown, messages: object[]) => {
+        const events = [
+            { type: "system", mcp_servers: servers },
+            ...messages.map((message) => ({ message })),
+            {},
+        ];
+        return readRun(
+            events.map((event) => JSON.stringify(event)).join("\n"),
+            FIND_CALL,
+            READ_CALL,
+        );
+    };
+
+    it("gives the two results of a run with or without the loading call", () => {
+        const answers = { find: FOUND, read: CONTENT };
+        const calls = [FIND_CALL, READ_CALL];
+        const seen = { servers: [server], answers, problems: [] };
+        expect(run([server], good)).toEqual({ ...seen, calls });
+        expect(run([server], [...loading, ...good])).toEqual({
+            ...seen,
+            calls: [LOAD_CALL, ...calls],
+        });
+    });
+
+    it.each([
+        ["pending", [{ ...server, status: "pending" }]],
+        ["of another scope", [{ ...server, source: "project" }]],
+        ["of no stated scope", [{ name: "eidnara", status: "connected" }]],
+        ["beside another", [server, { ...server, name: "other" }]],
+        ["absent", undefined],
+    ])("is refused where the server is %s at the first event", (_name, servers) => {
+        const { problems } = run(servers, good);
+        expect(problems).toEqual([expect.stringContaining("connected")]);
+    });
+
+    it.each([
+        ["a repeated Find", [uses(FIND_CALL), found, ...good]],
+        ["a missing Read", good.slice(0, 2)],
+        ["the calls in another order", [...good.slice(2), ...good.slice(0, 2)]],
+        ["a loading call between the two", [...good.slice(0, 2), ...loading, ...good.slice(2)]],
+        ["a second loading call", [uses(LOAD_CALL), ...loading, ...good]],
+        ["another Read", other(2, uses({ ...READ_CALL, input: { revision: 8 } }))],
+        ["a reply ahead of its call", [found, uses(FIND_CALL), ...good.slice(2)]],
+        ["a second reply to a call", [...good, content]],
+        ["a reply of the assistant's", other(3, { ...content, role: "assistant" })],
+        [
+            "one beside the user's",
+            [...good.slice(0, 3), { ...content, role: "assistant" }, content],
+        ],
+        ["a reply to a call of another id", other(1, reply(result("other", FOUND)))],
+    ] as [string, object[]][])("is refused for %s", (_name, messages) => {
+        const { calls, problems } = run([server], messages);
+        expect(calls).toEqual([]);
+        expect(problems).toEqual([expect.stringContaining("once and in order")]);
+    });
+
+    it("is refused where a result is marked as an error, whatever its text", () => {
+        const failed = { find: [1, FOUND], read: [3, CONTENT] } as const;
+        for (const [id, [at, answer]] of Object.entries(failed)) {
+            const { problems } = run([server], other(at, reply(result(id, answer, true))));
+            expect(problems).toEqual([expect.stringContaining(`the ${id}'s result`)]);
+        }
+    });
+});
+
+it("reads the revision a client opened with, and throws where the log has none", () => {
+    const line = (offered: string) =>
+        JSON.stringify({ error: `{"event":"initialize","offered":${offered},"served":"x"}\n` });
+    expect(offeredRevision(line('"2025-06-18"'))).toBe("2025-06-18");
+    expect(() => offeredRevision(line("null"))).toThrow("no revision");
+    expect(() => offeredRevision("")).toThrow("no revision");
+});
+
+describe("the README's lines", () => {
+    const values = {
+        "data root": '/data/a b\'s "$HOME" $& $$ `x` \\ <bind>',
+        "eidnara-host": "/build/$'x y/eidnara-host",
+        bind: `{"workspace":"it's \\"$HOME\\" '<bind>'"}`,
+    };
+
+    it("register the server with each value as one argument, as it stands", async () => {
+        const { version, register, run } = readmeCommands(values);
+        const claude = `claude() { printf '%s\\0' "$@"; }; ${register}`;
+        const given = await output(["bash", "-c", claude], tmpdir(), {});
+        expect(given.split("\0").slice(0, -1)).toEqual([
+            ...["mcp", "add", "eidnara", "--scope", "local", "--env"],
+            `XDG_DATA_HOME=${values["data root"]}`,
+            ...["--", values["eidnara-host"], "gateway", "--tools", values.bind],
+        ]);
+        expect(version).toMatch(/^\d+\.\d+\.\d+$/);
+        expect(run).toContain(`--allowedTools "${FIND},${READ}"`);
+    });
+
+    it.each([
+        ["no registration line", /^claude mcp add .*$/m, ""],
+        ["a second run line", /^claude -p .*$/m, "$&\n$&"],
+        ["no place for the bind", /--tools '<bind>'$/m, "--tools '{}'"],
+        ["a place twice", '"<data root>" --', '"<data root>""<data root>" --'],
+        ["a place with no quotes", '"<data root>" --', "<data root> --"],
+        ["no version in the harness's row", /`\d+\.\d+\.\d+` \| none/, "a version | none"],
+    ])("are refused where they hold %s", (_name, stated, other) => {
+        const readme = readFileSync(join(REPO_ROOT, "README.md"), "utf8");
+        expect(readme.replace(stated, other)).not.toBe(readme);
+        expect(() => readmeCommands(values, readme.replace(stated, other))).toThrow("README");
+    });
+});
+
+describe("a command of the run", () => {
+    const run = (script: string, timeout: number) => {
+        const limits = { timeout, pipeMs: 200, most: 1_000 };
+        return output(["bash", "-c", script], tmpdir(), { PATH: "/usr/bin:/bin" }, limits);
+    };
+
+    it("is ended at its time limit, also where it passes over the polite signal", async () => {
+        const started = Date.now();
+        await expect(run("trap '' TERM; while :; do :; done", 200)).rejects.toThrow("SIGKILL");
+        expect(Date.now() - started).toBeLessThan(5_000);
+    });
+
+    it("fails where a program it left behind keeps its output open", async () => {
+        const started = Date.now();
+        await expect(run("echo said; sleep 8 & exit 0", 5_000)).rejects.toThrow("stayed open");
+        expect(Date.now() - started).toBeLessThan(5_000);
+    });
+
+    it("is ended where it writes more than its bound, on either output", async () => {
+        const whole = await run("head -c 900 /dev/zero | tr '\\0' x", 5_000);
+        expect(whole).toBe("x".repeat(900));
+        for (const to of ["1", "2"])
+            for (const writes of ["yes", "head -c 5000 /dev/zero"])
+                await expect(run(`${writes} >&${to}`, 5_000)).rejects.toThrow("more than 1000 b");
+    });
+
+    it("says standard error and not standard output where it fails", async () => {
+        const failed = run("echo SAID; echo why >&2; exit 3", 5_000).catch(
+            ({ message }) => message,
+        );
+        expect(await failed).toEndWith("exit 3 ended with 3: why\n");
     });
 });
