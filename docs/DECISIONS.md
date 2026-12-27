@@ -1528,6 +1528,68 @@ repository, on the evaluation host.
   `a_document_that_cannot_be_scanned_costs_no_other_section_of_m0` in `crates/daemon/src/transform.rs`, and the tests of
   `scannable_m0` in `crates/daemon/src/m0_compose.rs`.
 
+### D83. A subagent of a session that Eidnara folds starts with the memory block, and with nothing else of that message
+
+- State: in force with the pull request that adds this entry.
+- Choice: where Eidnara folds, a session of OpenCode's that has a parent gets the `<project-memory>` block as the first
+  message of its first request, chosen for its project under `memory.injection_budget_tokens` as for any new session.
+  The project documents, the profile and a history do not stand beside it. The block is chosen once, and again where a
+  rule of it was withdrawn: a correction, a stale mark or a rejection. The next request then has the block of that
+  moment, with the rules that were added since, or none where nothing is left. A rule that is only added changes
+  nothing, and a session that had no block to take at its start gets none later. Turning memory or its delivery off
+  takes the block out, and it does not come back.
+  A rule that a read lacks was withdrawn only where that read reached each rule. In a project with more rules than one
+  read may hold, a subagent would lose some at random otherwise, and nothing else brings one back to it.
+  The block is stored with its project. A request of the same session under another project gets that project's block in
+  its place, or none. A session that the plugin first took for the user's own loses all that it was served as such, and
+  its folds: its next request begins anew, with the block and every message. Until then nothing of that time goes out
+  again in place of an answer that fails, and a pass that waits while OpenCode names the parent is given up: OpenCode's
+  own messages go out in both cases.
+  Where OpenCode summarizes the session, that request has OpenCode's own messages, without the block: another model can
+  write the summary, and what it takes over stays in the session for good.
+- Reason: the agent hands work to a subagent whose prompt holds what the agent wrote into the task. A user had stated
+  "never edit an applied migration", and the subagent that was sent to change the schema did not see it, unless the
+  agent had thought of repeating it. Without a summarizer, where OpenCode folds by itself, the same subagent had the
+  rule.
+- Rejected: to leave the two kinds of folding different and say so in README, since the user loses work by it without
+  noticing. To give the block at a later request as well: it would change the head of a prompt that the provider has
+  cached, and a subagent is short. To keep a withdrawn rule for that same reason: a user who takes a rule back expects
+  the next request to follow, and README says that it does.
+- Cost: up to the budget of the block, 4,000 tokens by default, in each subagent's prompt.
+- Known limits: a rule that the user states in the message that sets the agent to work can still be waiting for its
+  extraction when the subagent starts. A session that the plugin does not know as a subagent's yet is served as the
+  user's own (D40), until it is known.
+  Where the store cannot be read, a request shows no withdrawal, so the block stays until the next one that reads it.
+  Nor does one whose read was cut short, so in a project with more memories than one read may hold (8,192, or 8 MiB) an
+  open subagent can keep a rule that was withdrawn. So can one whose list of rules was too large to store beside its
+  block.
+  Where the store cannot be read at the first request, the session has no block for good. The answer names the reason.
+  As in a session of the user's own, a notice follows only for a store that this build cannot use or that could not be
+  opened or read. A subagent that starts while the store is still opening goes without the block, and no notice says so.
+  Where no answer of the daemon can be used, what the session was last served as a subagent's can go out again, until an
+  answer can be used. It can hold a rule that was withdrawn since, also by the very pass whose answer was lost.
+  How often a subagent acts against a stated rule is not counted.
+- Evidence: `a_folding_subagent_starts_with_what_its_parent_stored`,
+  `an_open_subagent_loses_a_statement_that_the_user_withdrew` and
+  `an_open_subagent_keeps_a_rule_that_a_capped_read_did_not_reach` in `crates/daemon/src/memory_auto_delivery_tests.rs`,
+  `a_read_that_cuts_the_files_alone_short_disproves_a_withdrawn_statement` in `crates/daemon/src/named_files_tests.rs`,
+  `a_subagents_first_pass_stores_an_inventory_past_the_core_bound_oversized` in
+  `crates/daemon/src/transform/memory_epoch.rs`, and `a_folding_subagent_takes_the_memory_block_once_at_its_start`,
+  `a_folding_subagent_without_a_block_at_its_start_gets_none_later`,
+  `a_folding_subagent_loses_its_block_once_memory_is_switched_off`,
+  `a_folding_subagents_block_loses_a_line_that_was_withdrawn`,
+  `a_folding_subagents_block_stands_where_a_named_file_left_the_list`,
+  `a_folding_subagent_is_served_no_block_of_another_project`,
+  `a_subagents_block_without_an_inventory_is_replaced_and_its_reductions_stay` and
+  `a_session_known_late_as_a_subagents_keeps_nothing_of_its_own_head` in `crates/daemon/src/transform.rs`, "leaves
+  OpenCode its own messages for the summary of a subagent's session", "gives a subagent nothing of what it was served as
+  the user's own session", "leaves a request as OpenCode made it where the parent is named while its pass waits" and
+  "asks OpenCode again whose session it is where a thousand others came behind it" in
+  `packages/opencode-plugin/src/hooks/context/hook.test.ts`, and with OpenCode, the plugin and the daemon "has the
+  project's rule ahead of its task, and OpenCode's summary of its session does not" in
+  `packages/e2e-tests/tests/rust-native-delivery.test.ts`. In that last one Eidnara folds, so of a summary where
+  OpenCode folds it says nothing.
+
 ### D84. A request that is too long without the daemon waits for the daemon
 
 - State: in force from 2026-12-26, for OpenCode and Pi while Eidnara folds.
@@ -1652,10 +1714,9 @@ repository, on the evaluation host.
   With the text of heredocs the first 140 had 131 chunks and 91.5 %. A second agent's sessions, 11,176 calls, gave 3.1 %
   for nothing. With shorter commands the cost is lower. Whoever finds the calls too many turns the one number in
   `extract_command`.
-- A range that is over its bound with commands and addresses is rendered without them: the prompt where it is over its
-  budget, and the stored transcript where it is over the 512 KiB of a stored field. This is for one message, or one call
-  with its result, that is alone too long, since a chunk ends ahead of anything else that does not fit. None of the
-  16,944 that were counted was near it. A transcript that is over the bound without them too is refused as before.
+- A prompt that is over its budget with commands and addresses is rendered without them. This is for one message, or one
+  call with its result, that is alone too long, since a chunk ends ahead of anything else that does not fit. None of the
+  16,944 that were counted was near it.
 - Rejected: the end of a command beside its start. The last 60 characters behind the first 140 gave 140 chunks in place
   of 129, for half a point. At equal length the start alone shows as many of the steps of a command.
 - A command is shown up to its first `<<`. The text of a heredoc can be a secret that has no name and no form, and the
@@ -1693,6 +1754,34 @@ repository, on the evaluation host.
 - Evidence: `a_shell_call_shows_its_command_beside_its_outcome` and `a_command_redacts_before_it_is_cut` in
   `crates/daemon/src/history_summarizer_chunk.rs`. The scripts that counted lie outside the repository.
 
+### D87. A subagent hears of `eidnara_reduce` where its rules leave it the tool
+
+- State: in force from 2026-12-26.
+- Choice: for a subagent of OpenCode the plugin reads the rules of its agent and then those of its session, once, in the
+  first request that it sees of it under that agent, and takes the last rule that matches the tool, with OpenCode's
+  wildcards. The answer stands for the session while it goes on under that agent, and a request that names no agent
+  keeps it. OpenCode can take the session up under another agent, and then the answer goes and the rules are read again.
+  The plugin remembers the answers of a thousand sessions, and reads again for one that it has let go of. The guidance
+  in the system prompt and the tags of the messages go by it. Where the read fails, neither says a word of the tool in
+  that request, and the next request reads again.
+- Where OpenCode names the parent while the guidance is being fetched, that request has no guidance: what was asked for
+  a session of the user's own is not for a subagent.
+- The user's own session stays as it was: the tools map of its first prompt decides, for good.
+- Reason: OpenCode leaves a tool out of a subagent's requests by the rules of its agent, as for `explore`, and no tools
+  map shows it. The guidance told such a subagent to call a tool that it did not have.
+- Rejected: to follow the rules while a session is open, for the user's own session too. That took a time limit, an
+  answer kept over a failed read, and a comparison of prompts, and the review found five faults in them, for rules that
+  seldom change under an open session.
+- Known limits: a rule that changes in an open subagent does not count there while its agent stays the same. The hook
+  for the system prompt knows no agent, so where the pass of the first request under another agent ends ahead of the
+  read, its guidance still goes by the agent before. A user's own session in which an earlier prompt turned the tool
+  off, and a later one says nothing of it, can be told of the tool. The guidance names the other tools of Eidnara to a
+  subagent also where it has none of them.
+- Evidence: "a subagent hears of the reduce tool only where its agent and its session leave it, by one read" and "a
+  subagent that goes on under another agent hears of the reduce tool by the rules of that one" in
+  `packages/opencode-plugin/src/index-two-directories.test.ts`, and the tests under "eidnara_reduce for a subagent" in
+  `packages/opencode-plugin/src/hooks/context/eidnara-reduce-availability.test.ts`.
+
 ### D88. What another plugin writes into the first prompt goes out in each request, and is no user's words to Eidnara
 
 - State: in force with the pull request that adds this entry, for OpenCode.
@@ -1729,7 +1818,35 @@ repository, on the evaluation host.
   `packages/opencode-plugin/src/hooks/context/rust-mode-transform.test.ts`, and with OpenCode, both plugins and the
   daemon in both orders `packages/e2e-tests/tests/opencode-another-plugin.test.ts`.
 
-### D89. Version 2 of the portable contract was stated one landing ahead of its cases, once
+### D98. The store keeps no second copy of what was said
+
+- State: in force from 2026-12-27.
+- Choice: a publication stores its summaries alone. It used to store the text that they stand for beside them, redacted
+  and compressed, up to 8 MiB for a session.
+- Reason: nothing of the product reads that text, and the harness has its own transcript. Each rule for secrets had to
+  hold for the copy as well. And it lost summaries: where one message is longer than the 512 KiB of a stored field, as a
+  log that was pasted whole, the store refused the summary once the model had answered, and each new try was paid and
+  refused again.
+- What stays in the schema: the table `chunk_transcripts` with its triggers and its sums. Without it the baseline
+  would be another one, and an earlier release would refuse the store. The row of a publication that waits keeps the
+  member for the text, always empty, since an earlier release cannot read the row without it.
+- What an earlier release stored goes without being asked, also where no new summary is made: the daemon's own pass
+  over its stores, which runs every 30 seconds, and after 5 while it has work, deletes eight of those texts, of whatever
+  session. Nobody was asked either when they were stored, no one can reach them, and Pi tells Eidnara of no deleted
+  session, so its users could not be rid of them but with everything. By rows and not by sessions, since the store zeroes
+  what it frees and a session can have 8 MiB. A session that goes on under another key takes none along. Where a
+  publication from before the update still waits, its text goes when that publication ends.
+- Rejected: to delete with each publication. The store has one connection, and a request can wait for the summary that
+  is just being published. To keep the text for a search in all that was said: such a search needs an index and bounds
+  of its own, and the copy had neither: over its 8 MiB it lost the oldest.
+- Evidence: `handler_reattach_stores_the_summary_and_no_text_of_its_messages` in `crates/daemon/src/lib.rs`,
+  `a_pass_deletes_some_of_the_texts_that_an_earlier_release_stored` in
+  `crates/daemon/src/memory_reviewer/lifecycle.rs`,
+  `the_texts_that_an_earlier_release_stored_go_eight_at_a_time_and_with_no_publication` and
+  `a_retained_publication_can_be_read_by_an_earlier_release_and_be_one_of_its_own` in `crates/memory-store/src/lib.rs`,
+  and `audit_lineage` in `crates/eval-core/src/qualification.rs`, which the qualification campaign asks.
+
+### D99. Version 2 of the portable contract was stated one landing ahead of its cases, once
 
 `AGENTS.md` asks that a change to the names, literals or shapes of `docs/portable-contract.md` lands in one PR with
 the contract crate and the case files. Version 2 (`reach`) broke that rule once. #1845 landed the document's sentences

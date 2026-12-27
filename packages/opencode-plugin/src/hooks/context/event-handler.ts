@@ -93,6 +93,7 @@ export interface EventHandlerDeps {
     sessionOrigins?: LiveSessionState["sessionOrigins"];
     deletedSessions?: LiveSessionState["deletedSessions"];
     namedDirectoryBySession?: Map<string, string>;
+    sessionMetadataReadStateBySession?: LiveSessionState["sessionMetadataReadStateBySession"];
 }
 
 /** Shown once in a session that Eidnara folds: no compaction of OpenCode's follows a refusal there. */

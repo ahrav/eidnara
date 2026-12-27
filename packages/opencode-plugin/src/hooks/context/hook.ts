@@ -718,13 +718,15 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         // outlast, so what is lost is said and written first.
         for (const waiting of waitingLines) waiting();
         captureStop.abort(new Error("memory capture closed"));
+        // Ahead of the waits below, so that a claim which is answered during one of them starts no model call.
+        const drained = memoryCaptureDrain.close();
         // A call that stood in the transport has ended by the next turn, and its line has said so.
         await new Promise<void>((resolve) => setTimeout(resolve, 0));
         flushLogger();
         await Promise.all(
             [...pendingUserCaptures.values()].map((pending) => pending.catch(() => undefined)),
         );
-        await memoryCaptureDrain.close();
+        await drained;
     };
 
     const rustToolBackends: RustToolBackends = {
@@ -981,6 +983,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         sessionOrigins,
         deletedSessions,
         namedDirectoryBySession,
+        sessionMetadataReadStateBySession,
         onSessionCacheInvalidated: (sessionId: string) => {
             deps.onSessionCacheInvalidated?.(sessionId);
         },

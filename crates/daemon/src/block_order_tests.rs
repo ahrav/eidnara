@@ -866,7 +866,7 @@ async fn a_row_withdrawn_while_the_call_connects_is_in_no_prompt() {
 }
 
 /// Withdraws a memory from the automatic surfaces, as a user's rejection does.
-fn withdraw(handler: &Handler, memory: &str) {
+pub(super) fn withdraw(handler: &Handler, memory: &str) {
     withdraw_in(&handler.kernel, memory);
 }
 

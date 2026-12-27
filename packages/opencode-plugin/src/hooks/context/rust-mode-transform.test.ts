@@ -4678,6 +4678,43 @@ describe("a text that another plugin puts into the first prompt", () => {
         }
     });
 
+    it("keeps the digest of a part that stands in the prompt where another one cannot be told", async () => {
+        const sessionId = `rust-added-text-two-${Date.now()}`;
+        installRawRows(sessionId, rawRows(3));
+        storeFirstPrompt(sessionId);
+        const date = { type: "text", text: "and its date" };
+        const stored = new Database(
+            join(process.env.XDG_DATA_HOME ?? "", "opencode", "opencode.db"),
+        );
+        stored
+            .prepare("INSERT INTO part VALUES ('part-date', 'm-1', ?, 2, 2, ?)")
+            .run(sessionId, JSON.stringify(date));
+        stored.close();
+        const { client, bodies } = recordingClient((request) => ({
+            ...recipeResponse(request, []),
+            operations: [{ op: "keep", source: "input", start: 0, count: 3 }],
+        }));
+        const transform = createRustModeTransform(makeDeps(), { moduleClient: client });
+        const send = async (text: string) => {
+            const messages = given(sessionId, 3);
+            const [copy, prompt] = messages[0]?.parts ?? [];
+            const parts = [
+                copy,
+                { ...copy, id: "part-date" },
+                { ...prompt, text },
+                { ...prompt, ...date, id: "part-date" },
+            ];
+            await transform.run(sessionId, {
+                messages: [{ ...messages[0], parts }, ...messages.slice(1)],
+            });
+            return countIn(bodies.at(-1));
+        };
+        expect(await send("message m-1")).toBe(0);
+        expect(await send("edited, and not stored yet")).toBe(2);
+        process.env.XDG_DATA_HOME = join(tmpdir(), "no-opencode-here");
+        expect(await send("message m-1")).toBe(0);
+    });
+
     it("keeps no digest of a part that has left the prompt", async () => {
         const sessionId = `rust-added-text-left-${Date.now()}`;
         installRawRows(sessionId, rawRows(3));

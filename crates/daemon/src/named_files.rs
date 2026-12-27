@@ -36,8 +36,8 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 
-use crate::canonical_memory::CanonicalMemory;
-use crate::kernel_routes::read::{MAX_READ_ROW_BYTES, MAX_READ_ROWS, RowSelection};
+use crate::canonical_memory::{CanonicalMemory, Capped, read_caps};
+use crate::kernel_routes::read::RowSelection;
 use crate::kernel_routes::{self, KernelOpenCoordinator, ProjectBinding};
 use crate::memory_render::NAMED_FILES_SECTION;
 use crate::tool_vocabulary::{self, PiOperand};
@@ -948,7 +948,7 @@ pub(crate) fn delivered(
         Surface::ExplicitSearch,
         Some(tip),
         RowSelection::DomainDecisions(DOMAIN_ID),
-        (MAX_READ_ROWS, MAX_READ_ROW_BYTES),
+        read_caps(Capped::NamedFiles, project),
     )?;
     let mut files: HashMap<&str, File> = HashMap::new();
     for row in &read.rows {
