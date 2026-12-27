@@ -415,45 +415,46 @@ repository, on the evaluation host.
   its class whose own disposition is `rejected` or `quarantined` makes the statement a row of its own, admitted without
   approval and given the `explicit_reject` event, so it holds the disposition `rejected` and the visibility
   `review_only`; the row records its contests in neither its rationale nor the rows it names, and the commit logs one
-  line naming the rejected memory. (c) A lookup that cannot finish is no proof of absence. A lookup its
-  time limit or that bound ends would end there again, so the plan is not kept for another try: with no approved or rejected
-  match among the records it did reach, the statement is stored for explicit search alone, labeled and with no
-  statement record, the row records its contests in neither its rationale nor the rows it names, as a rejected
-  one does, the commit logs one line naming it, and the job completes. A wait for a reader or for the
-  writer, or a scan, that the publication's own deadline ends fails the publication, and the plan is kept. A lookup that
-  met a damaged or unusual row is the other case: a record whose
-  memory id does not decode, a walk that reaches its bound, a live row with no served row or no decision row, a
-  capture row whose rationale does not decode, or an admission the Kernel refuses to read. With no approved or
-  rejected match found, such a statement is written as it was before this check, and the commit logs one line
-  naming it.
+  line naming that row as a memory that was taken out, whichever of the two marks it has. (c) A lookup that cannot
+  finish is no proof of absence. A lookup its time limit or that bound ends would end there again, so the plan is not
+  kept for another try: with no approved match and none that was taken out among the records it did reach, the statement
+  is stored for explicit search alone, labeled and with no statement record, the row records its contests in neither its
+  rationale nor the rows it names, as a rejected one does, the commit logs one line naming it, and the job completes. A
+  wait for a reader or for the writer, or a scan, that the publication's own deadline ends fails the publication, and
+  the plan is kept. A lookup that met a damaged or unusual row is the other case: a record whose memory id does not
+  decode, a walk that reaches its bound, a live row with no served row or no decision row, a capture row whose rationale
+  does not decode, or an admission the Kernel refuses to read. With no approved match found and none that was taken out,
+  such a statement is written as it was before this check, and the commit logs one line naming it.
 - Reason: owner-queue rows 206 and 164. A statement record holds the text and the memory id of every
   approved capture statement, and a user's rejection of the memory leaves the record visible, so one read
   finds both the copies two sessions race to write and the statements the user rejected. The rejected state is
   the state the user's rejection gave the same words, so the restatement stays out of every block and keeps
   its row. A contest puts the contesting memory's words beside the statement it names in every block, so the
   words the user rejected leave the statements they name as they are.
-- Known limits: the rejected check covers a rejected memory that holds a visible statement record. A labeled row the
-  user rejects, and a memory whose statement record was itself rejected, have none. A `review_only` row is hidden on
-  explicit search too. A user who states a rejected rule again in the same words, in the same delivery class and under
-  the same lead, gets such a row, and no message beyond the daemon's log line. No event of the Kernel's admission table
-  returns the rejected memory itself to `active`, and a correction of its lineage is refused. The way back is two steps:
-  `/eidnara-memory-mark mark_stale <object_id>` moves the memory to `stale` while the approval of its own statement
-  record is valid, and the same words stated after that are approved as a row of their own. The id is the first rejected
-  memory's, which no block and no search shows and that log line names; the mark on a repeat, which holds no approval,
-  is denied. A match found only at commit settles no contest: an unlinked repeat of a contested statement writes nothing
-  and the contest stays. A session review looks up the sentence that it would write in the same way, inside its commit,
-  whatever it does with it: words that the user rejected replace, contest, retire and end nothing, and neither do words
-  whose lookup met a damaged row or did not reach its end. An earlier message's change of that statement is written in
-  their place. A quotation that capture stores as the correction of another memory is not looked up, so a correction in
-  the words of a rejected rule is approved. A memory with the disposition `contradicted` holds nothing back: the agent's
-  memory tool can record that one where its `dispute` action is allowed, and the user's later statement is newer than
-  its evidence. A project whose records take longer than the scan's second gets each new
-  statement of the user on explicit search alone, until a scan fits: the statement stated again then is approved as a
-  row of its own. The scan takes the time it is given on the host it runs on, so a slow disk can end one that a faster
-  one would finish. On an x86-64 server that held the store in memory, a release build read 300,000 records of some 470
-  bytes in 0.26 seconds at the most, so a second reaches about a million there; a store that comes from the disk was not
-  measured. The log lines are best effort: a plan whose receipt is stored replays it before anything is read, and logs
-  none.
+- Known limits: "taken out" is said here of a memory with the mark `rejected` or `quarantined`, as the store holds it,
+  whoever had the right to set it. The check covers one that holds a visible statement record. A labeled row that is
+  taken out, and a memory whose statement record was itself rejected, have none. A `review_only` row is hidden on
+  explicit search too. A user who states such a rule again in the same words, in the same delivery class and under
+  the same lead, gets such a row, and no message beyond the daemon's log line. No event of the Kernel's
+  admission table returns the memory itself to `active`, and a correction of its lineage is refused. The way back is two
+  steps: `/eidnara-memory-mark mark_stale <object_id>` moves the memory to `stale` while the approval of its own
+  statement record is valid, and the same words stated after that are approved as a row of their own. The id is that of
+  the memory that was taken out, which no block and no search shows and that log line names; the mark on a repeat, which
+  holds no approval, is denied. Where two approved copies of the same words were taken out, each holds them back until
+  it is marked. A match found only at commit settles no contest: an unlinked repeat of a contested statement writes
+  nothing and the contest stays. A session review looks up the sentence that it would write in the same way, inside its
+  commit, whatever it does with it: words of a memory that was taken out replace, contest, retire and end nothing, and
+  neither do words whose lookup met a damaged row or did not reach its end. An earlier message's change of that
+  statement is written in their place. A quotation that capture stores as the correction of another memory is not looked
+  up, so a correction in the words of a rule that was taken out is approved. A memory with the disposition
+  `contradicted` holds nothing back: the agent's memory tool can record that one where its `dispute` action is allowed,
+  and the user's later statement is newer than its evidence. A project whose records take longer than the scan's second
+  gets each new statement of the user on explicit search alone, until a scan fits: the statement stated again then is
+  approved as a row of its own. The scan takes the time it is given on the host it runs on, so a slow disk can end one
+  that a faster one would finish. On an x86-64 server that held the store in memory, a release build read 300,000
+  records of some 470 bytes in 0.26 seconds at the most, so a second reaches about a million there; a store that comes
+  from the disk was not measured. The log lines are best effort: a plan whose receipt is stored replays it before
+  anything is read, and logs none.
 - Evidence: the tests `a_statement_committed_after_the_plan_was_frozen_is_stored_once`,
   `a_statement_the_user_rejected_is_stored_rejected_when_stated_again`,
   `a_restatement_of_a_stale_memory_or_one_of_another_class_is_approved`,

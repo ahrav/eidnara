@@ -7541,7 +7541,7 @@ fn write_captured_memories(
         if let Some(row) = &rejected {
             kernel_routes::commit::reject_capture(envelope, id)?;
             notes.borrow_mut().push(format!(
-                "stored {id} rejected: it repeats rejected memory {row}"
+                "stored {id} rejected: it repeats {row}, a memory that was taken out"
             ));
         }
         if unread {
@@ -16050,7 +16050,7 @@ mod tests {
         assert_eq!(
             LOGGED_NOTES.with(|logged| logged.take()),
             [format!(
-                "stored {restated} rejected: it repeats rejected memory {rejected}"
+                "stored {restated} rejected: it repeats {rejected}, a memory that was taken out"
             )]
         );
         assert_eq!(
@@ -16115,12 +16115,18 @@ mod tests {
 
             let (mut second, plan) = stated_job("job-second", &[rule.to_string()]);
             second.session_id = "another-session".into();
+            LOGGED_NOTES.with(|logged| logged.borrow_mut().clear());
             publish_plan(&kernel, &project, &second, &plan);
             let again = published_id(&second, 0);
             assert_eq!(
                 dispositions(&kernel, &[&marked, &again]),
                 [Some(marked_as), Some(again_as)]
             );
+            let note = format!(
+                "stored {again} rejected: it repeats {marked}, a memory that was taken out"
+            );
+            let noted = LOGGED_NOTES.with(|logged| logged.take());
+            assert_eq!(noted.contains(&note), block.is_empty(), "{noted:?}");
             assert_eq!(delivered_rows(&kernel, &project), block, "{kind:?}");
         }
     }
@@ -16389,7 +16395,7 @@ mod tests {
         assert_eq!(
             LOGGED_NOTES.with(|logged| logged.take()),
             [format!(
-                "stored {repeat} rejected: it repeats rejected memory {rejected}"
+                "stored {repeat} rejected: it repeats {rejected}, a memory that was taken out"
             )]
         );
     }
