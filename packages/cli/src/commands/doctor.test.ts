@@ -1,4 +1,16 @@
 import { describe, expect, spyOn, test } from "bun:test";
+import {
+    copyFileSync,
+    mkdirSync,
+    mkdtempSync,
+    realpathSync,
+    rmSync,
+    symlinkSync,
+    writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { checkPlatform } from "@eidnara/opencode/shared/host-lifecycle/bootstrap";
 import { getAdapter } from "../adapters";
 import * as harnessSelect from "../lib/harness-select";
 import * as prompts from "../lib/prompts";
@@ -59,4 +71,117 @@ describe("eidnara doctor", () => {
             "Invalid --harness value: omp (expected opencode or pi)",
         );
     });
+
+    test.skipIf(!checkPlatform().ok)(
+        "the version line of an installed command states its own payload's launcher digest",
+        () => {
+            const root = realpathSync(mkdtempSync(join(tmpdir(), "eidnara-build-")));
+            try {
+                const source = join(import.meta.dir, "..", "..");
+                const modules = join(root, "install", "node_modules");
+                const cli = join(modules, "@eidnara", "cli");
+                const host = join(modules, "@eidnara", "host-linux-x64-gnu");
+                const launcher = "payload/bin/eidnara-host";
+                const entry = join(cli, "dist", "index.js");
+                const external = ["@eidnara/shm-native", "jsonc-parser"];
+                const native = Bun.spawnSync({
+                    cmd: [process.execPath, "run", "build:js"],
+                    cwd: join(source, "..", "shm-native"),
+                });
+                expect(native.exitCode).toBe(0);
+                const built = Bun.spawnSync({
+                    cmd: [
+                        ...[process.execPath, "build", "src/index.ts", "--target", "node"],
+                        ...[
+                            "--outfile",
+                            entry,
+                            ...external.flatMap((name) => ["--external", name]),
+                        ],
+                    ],
+                    cwd: source,
+                });
+                expect(built.exitCode).toBe(0);
+                for (const name of external)
+                    symlinkSync(
+                        dirname(Bun.resolveSync(`${name}/package.json`, source)),
+                        join(modules, name),
+                    );
+                copyFileSync(join(source, "package.json"), join(cli, "package.json"));
+                mkdirSync(join(host, "payload", "bin"), { recursive: true });
+                const identity = { name: "@eidnara/host-linux-x64-gnu", version: "0.1.0" };
+                writeFileSync(join(host, "package.json"), JSON.stringify(identity));
+                writeFileSync(join(host, launcher), "a launcher\n", { mode: 0o755 });
+                // A payload holds more than its launcher, and the manifest lists a file on each side of it.
+                const text = { size: 7, mode: "644", type: "file" };
+                const ahead = { ...text, path: "payload/LICENSE", sha256: "c".repeat(64) };
+                const behind = { ...text, path: "payload/notice", sha256: "d".repeat(64) };
+                for (const { path } of [ahead, behind])
+                    writeFileSync(join(host, path), "a text\n", { mode: 0o644 });
+                const manifest = (sha256: string) => ({
+                    schema: "eidnara.payload-manifest/v1",
+                    release: { id: "eidnara-host-release", version: "0.1.0" },
+                    release_contract_sha256: "1".repeat(64),
+                    production_inputs_lock_sha256: "2".repeat(64),
+                    mode: "production",
+                    package: { ...identity, target: "linux-x64-gnu" },
+                    platform_floor: { glibc: "2.34" },
+                    local_embeddings: "qualified",
+                    launcher,
+                    files: [
+                        ahead,
+                        { path: launcher, type: "file", size: 11, mode: "755", sha256 },
+                        behind,
+                    ],
+                });
+                // The doctor for OpenCode tells its version only where it finds an OpenCode.
+                const openCode = join(root, "opencode");
+                writeFileSync(openCode, "#!/bin/sh\necho 1.15.0\n", { mode: 0o755 });
+                const node = Bun.which("node") ?? "";
+                const run = (...args: string[]) =>
+                    Bun.spawnSync({
+                        cmd: [node, entry, ...args],
+                        cwd: root,
+                        env: {
+                            PATH: root,
+                            HOME: root,
+                            XDG_DATA_HOME: join(root, "data"),
+                            TMPDIR: root,
+                        },
+                    });
+                const lines = () =>
+                    ["opencode", "pi"].map((harness) => {
+                        const { stdout, stderr } = run("doctor", "--harness", harness);
+                        const said = /Eidnara (?:for Pi )?CLI .*/.exec(stdout.toString())?.[0];
+                        return said ?? stderr.toString();
+                    });
+
+                for (const digest of ["a".repeat(64), "b".repeat(64)]) {
+                    writeFileSync(
+                        join(host, "payload-manifest.json"),
+                        JSON.stringify(manifest(digest)),
+                    );
+                    expect(lines()).toEqual([
+                        `Eidnara CLI v0.1.0 (eidnara-host SHA-256 ${digest})`,
+                        `Eidnara for Pi CLI v0.1.0 (eidnara-host SHA-256 ${digest})`,
+                    ]);
+                }
+                // `eidnara --version` keeps its one line beside a payload that the doctor names.
+                expect(run("--version").stdout.toString()).toBe("0.1.0\n");
+                const own = join(cli, "package.json");
+                writeFileSync(own, JSON.stringify({ name: "@eidnara/cli", type: "module" }));
+                expect(lines()[1]).toBe(
+                    `Eidnara for Pi CLI version unknown (eidnara-host SHA-256 ${"b".repeat(64)})`,
+                );
+                copyFileSync(join(source, "package.json"), own);
+                const alone = ["Eidnara CLI v0.1.0", "Eidnara for Pi CLI v0.1.0"];
+                writeFileSync(join(host, launcher), "of another size\n");
+                expect(lines()).toEqual(alone);
+                rmSync(host, { recursive: true });
+                expect(lines()).toEqual(alone);
+            } finally {
+                rmSync(root, { recursive: true, force: true });
+            }
+        },
+        30_000,
+    );
 });

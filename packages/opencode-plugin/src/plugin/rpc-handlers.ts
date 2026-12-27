@@ -578,7 +578,8 @@ export function buildSidebarSnapshot(
             moduleStatus?.history_summarizer,
             "OpenCode",
             undefined,
-            liveSessionState?.unservedAddresses,
+            liveSessionState?.unservedAddresses?.(),
+            liveSessionState?.isNamedDaemon,
         );
         const lastRejectError = moduleStatus?.pass_trace?.last_reject_error;
         const lastTransformError =

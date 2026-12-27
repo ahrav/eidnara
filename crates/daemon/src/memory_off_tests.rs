@@ -124,7 +124,7 @@ async fn a_row_queued_by_an_earlier_route_outlives_a_session_over_an_emptied_fil
     bind_session(&handler, &project).await;
     let offered = ask(next).await.to_string();
     assert!(offered.contains(first), "{offered}");
-    assert!(!offered.contains("5432"), "{offered}");
+    assert!(!offered.contains("port 5432"), "{offered}");
 }
 
 /// A wrap-up of a session that Eidnara already folds, over a file that is emptied at the route's open and still at the

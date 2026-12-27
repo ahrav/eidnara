@@ -149,9 +149,10 @@ sessions, and a long session keeps working inside its context window.
   Text is redacted for secrets before it is stored. Your harness reads the memories out of your messages, at the address
   and with the sign-in that it has itself. Every other model call of Eidnara's, as for a summary, is the daemon's: it
   goes to the provider's own address, or for Bedrock to the one that your AWS variables name, with the credentials that
-  the daemon was started with, and not for a session whose harness calls that provider elsewhere. No command erases one
-  saved statement or the memory of one project: a mark can take a memory out of the block and of search and leaves its
-  text in the store, and deleting a session keeps the statements saved from it. All of it at once can be deleted, as
+  the daemon was started with, and not for a session whose harness calls that provider elsewhere. One memory can be
+  erased by its object id, as [Erasing one memory](#erasing-one-memory) says; no command erases the memory of one
+  project. A mark can take a memory out of the block and of search and leaves its text in the store, and deleting a
+  session keeps the statements saved from it. All of it at once can be deleted, as
   [Removing what Eidnara stored](#removing-what-eidnara-stored) says. A session that you delete in OpenCode while the
   daemon cannot answer is deleted in Eidnara at the end of a later turn there. The harness's own transcripts and any
   backup of yours are outside the store. An earlier version kept a second, redacted copy of what was said beside each
@@ -182,9 +183,14 @@ sessions, and a long session keeps working inside its context window.
 |---|---|---|
 | Pi 1.8.0 or a later 1.x (`@earendil-works/pi-coding-agent`); CI tests 1.10.0 | `@eidnara/pi` | supported |
 | OpenCode 1.19.6 | `@eidnara/opencode` | supported |
+| Claude Code (`@anthropic-ai/claude-code`); run once, headless, on `2.1.358` | none: the [tool mode](#the-gateways-tool-mode) of `eidnara-host` | tool access alone: Find and Read |
 
-The native payload targets Linux x64 with glibc 2.28 or newer and kernel 4.18 or newer. Node.js 24.15 or newer is
-required.
+With tool access alone the agent searches and reads the memory of the one workspace that the server's launch names, when
+it calls the two tools, and that is all: nothing of its sessions is captured, no `<project-memory>` block opens a
+session, no history is folded, and the agent writes and marks no memory.
+
+The native payload targets Linux x64 with glibc 2.28 or newer and kernel 4.18 or newer. The plugins and the `eidnara`
+command require Node.js 24.15 or newer.
 
 The daemon serves sixteen terminals at once, and several sessions in one OpenCode count as one. A seventeenth runs
 without Eidnara and says so.
@@ -388,11 +394,14 @@ configuration asks a Bedrock model, a session opened behind the renewal folds no
 to be learned from, until the daemon is started with the new ones. In place of keys that expire set `AWS_PROFILE` to an
 SSO or a role profile, which the daemon renews, and leave `AWS_REGION` set. It takes none with `credential_process`.
 
-The daemon reads `memory.enabled` when a gateway binds, from the user configuration of the environment the daemon was
-started with and from the project's own, so a gateway bound before the key was set to `false` serves the project's
-memory until it ends: when its host closes its input or, once the daemon is stopped, at its next Find or Read that
-calls the daemon. A gateway bound while the daemon cannot read an existing configuration file whole and holds no whole
-version of it serves none of the project's memory until it ends, also where the file never turned memory off, as the
+When a gateway binds, the daemon reads whether memory is on, from the user configuration of the environment the daemon
+was started with and from the project's own: by `memory.enabled`, by the product's switch `enabled`, and by either in
+another spelling that the section [Configuration](#configuration) gives. A gateway bound while one of them turns memory
+off reaches none of the project's memory. One bound before that serves it until it ends: when its host closes its input
+or, once the daemon is stopped, at its next Find or Read that calls the daemon. The
+[pinned build](#the-contract-releases-pinned-build) of release 1 follows `memory.enabled` alone. A gateway bound while
+the daemon cannot read an existing configuration file whole and holds no whole version of it serves none of the
+project's memory until it ends, also where the file never turned memory off, as the
 [contract's section on Bind](docs/portable-contract.md#bind) gives.
 
 The daemon crate's test target [`portable_isolation`](crates/daemon/tests/portable_isolation.rs), whose head says how to
@@ -490,6 +499,9 @@ What a fresh install does:
   `eidnara daemon doctor` names the settings of the daemon and this terminal, never a value. A proxy's password goes
   to the proxy as it does from your harness, in the clear where its address begins with `http://`.
   Write the scheme on a proxy address that holds a login. One without it is refused, and no call is made.
+  The OpenCode that the daemon starts for a model run asks the provider, and the hosts that `instructions` in a
+  machine-wide OpenCode configuration (`/etc/opencode`) name. It does not fetch OpenCode's list of models, and it asks
+  the npm registry only where an npm configuration above the data root is one that npm itself refuses.
 - Where your configuration sends the calls to a provider to another address, as to the gateway of a company, Eidnara's
   daemon does not follow it there, and it calls that provider for no such session. That goes for Anthropic, OpenAI,
   Google and Bedrock. In OpenCode it is a `baseURL` or `endpoint` in any of its configurations, `ANTHROPIC_BASE_URL` or
@@ -895,6 +907,24 @@ eidnara-host gateway --tools '{"request_id":"launch","versions":[1],"workspace":
 
 - **What this release gives.** A harness with tool access alone gets retrieval, through Find and Read. Explicit memory waits for the contract's writes.
 
+**In Claude Code.** From the root of the project in which you will run it, register the server once:
+
+```bash
+claude mcp add eidnara --scope local --env XDG_DATA_HOME="<data root>" -- "<eidnara-host>" gateway --tools '<bind>'
+```
+
+`<data root>` is the absolute path of the data root that your daemon runs under, `<eidnara-host>` is the absolute path of the program from the same build as that daemon, and `<bind>` is the object described above. Give each project a `workspace` of its own: two registrations that name one workspace share its memory. The command writes the launch into the file `.claude.json` in your home directory, or in `CLAUDE_CONFIG_DIR` where that is set, for this project alone. Do not take `--scope user`: it offers this one workspace's memory in every project you open, and a server named `eidnara` in a repository's `.mcp.json` takes its place. Do not take `--scope project`, and put no such launch into a `.mcp.json`: that file travels with the repository, and `claude -p` connects the servers in it "even in a folder you've never trusted", with no prompt.
+
+Start the daemon, check the registration with `claude mcp get eidnara`, and run Claude Code from the same directory:
+
+```bash
+claude -p "<prompt>" --allowedTools "mcp__eidnara__memory_find,mcp__eidnara__memory_read"
+```
+
+These are the names that the model sees; a headless run denies a call that needs approval and has none. Where the server cannot bind, the run goes on without the two tools, and `claude mcp get eidnara` shows the failure. A headless run waits only briefly for a server that is slow to come up: on Claude Code 2.1.358 its first turn began after about 2 seconds without the two tools, and they joined a later turn of the same run once the server was up. `CLAUDE_CODE_MCP_STARTUP_WAIT_MS` lengthens that wait: with 20000, a server that took 6 seconds was connected ahead of the first turn. `claude mcp get eidnara` waits up to 30 seconds for the connection. A run with `--bare` does not load this registration. By default, Claude Code saves a result of more than 50,000 characters or 25,000 tokens, which a Read of a very long memory can give, to a file, and hands the model the file's path.
+
+**Removing it.** `claude mcp remove eidnara --scope local`, from the same directory.
+
 ## Turning Eidnara off
 
 In OpenCode, run `/compact` first, while Eidnara is still on, in each long session that you want to go on with. Without
@@ -911,7 +941,12 @@ session file holds the summaries.
    new session is folded, and memory is off for new sessions where the running daemon accepted no earlier version of
    the file, but where it did, that version stands in with its own switches. Once the setting loads,
    `eidnara doctor --harness opencode` prints `Eidnara is disabled (enabled: false)`; for Pi, `eidnara doctor` reports
-   whether the user config parses and loads.
+   whether the user config parses and loads. The daemon reads this switch too. Every route opened behind it, a gateway's
+   as a plugin's, reaches no memory, and a gateway bound before it keeps the project's memory until it ends, so end it
+   as well. The pinned build of the contract's release 1 does not read this switch: for its gateways set
+   `"memory": { "enabled": false }`. A host that is to have memory while the plugins are off needs a daemon of its own,
+   started with an `XDG_CONFIG_HOME` and an `XDG_DATA_HOME` of its own, each an absolute path. It holds none of the
+   memory that the plugins stored.
 3. Restore the native settings you want back, as described below.
 4. Start the harness processes again and check what each host resolves.
 
@@ -951,22 +986,80 @@ started runs on from its own copy until then, and nothing starts it again.
 
 ### Removing what Eidnara stored
 
-Turning Eidnara off deletes nothing. To delete all that it stored, close every harness, run `eidnara daemon stop` with
-the `HOME` and `XDG_DATA_HOME` that the harness has, and wait until it says that the daemon stopped. Then run
-`eidnara daemon status` with the same two, and go on only when it says `stopped (not_running)`: a daemon that still
-runs writes on. A daemon that `host.connection_file` names is stopped where it was started, and what it stored is
-there. Then delete what follows. There is no way back, and none to do it for one project.
+Turning Eidnara off deletes nothing. One memory is erased while the daemon runs, as
+[Erasing one memory](#erasing-one-memory) says. To delete all that it stored, close every harness, run
+`eidnara daemon stop` with the `HOME` and `XDG_DATA_HOME` that the harness has, and wait until it says that the
+daemon stopped. Then run `eidnara daemon status` with the same two, and go on only when it says
+`stopped (not_running)`: a daemon that still runs writes on. A daemon that `host.connection_file` names is stopped
+where it was started, and what it stored is there. Then delete what follows. There is no way back, and none to do it
+for one project.
 
 - `~/.local/share/eidnara`: the memory and the history of every project, and the daemon's own files.
+- `~/.local/share/search-families` and `~/.local/share/search-lifecycle`, where they stand: the search files built from
+  that memory.
 - `~/.local/share/.eidnara-coordination`: the daemon's log, `eidnara.log`, and the full one before it, `eidnara.log.1`.
 - In `/tmp` each file and directory of yours whose name begins with `eidnara-`: the logs of the plugins, for each harness
   an `eidnara.log` and at most one full `eidnara.log.1`, the reports of `eidnara doctor --issue`, and what a run that was
   cut off left there.
 
-Where `XDG_DATA_HOME` is set, the first two are in that directory and not in `~/.local/share`; where `TMPDIR` is set,
-the third are there and not in `/tmp`. The settings are apart, in `~/.config/eidnara`, or in `eidnara` under
+Where `XDG_DATA_HOME` is set, the first three are in that directory and not in `~/.local/share`; where `TMPDIR` is set,
+the fourth are there and not in `/tmp`. The settings are apart, in `~/.config/eidnara`, or in `eidnara` under
 `$XDG_CONFIG_HOME`, and in the `.eidnara` directory of a project. What stays are the harness's own transcripts, which on
 Pi hold the folds too, and your backups. While the plugin is on, the next session begins to store again.
+
+### Erasing one memory
+
+`eidnara-host workspace erase-record --workspace <id> --key <key> --operator <id>` erases one memory while the
+daemon runs: in one commit it replaces the memory's text in every revision in the store and retires the memory.
+There is no way back. `eidnara-host` is `payload/bin/eidnara-host` in the installed package
+`@eidnara/host-linux-x64-gnu`; run it with the `HOME` and `XDG_DATA_HOME` that the daemon was started with. The
+contract release's pinned build does not have the command. `--key` is the memory's object id, or the object id of
+any correction of it. The harness's `/eidnara-memory-mark list` shows object ids for the records it lists; the list
+is not exhaustive; one that it shows as `--id=` stands behind that prefix percent-encoded, and `--key` takes it
+without the prefix, decoded, as one quoted argument. For a memory of a project that a harness works in, add
+`--directory` with a directory of that project and give any id for `--workspace`: the directory alone then names the
+project, as in a Bind with `existing_project` set to `true`, so a project that has moved is named by a directory at
+its old path. The project is the Git worktree root that holds the directory, or the directory itself outside a
+repository. So the command does not reach what OpenCode captured in a session started below a checkout's root, or
+the memory of a home directory. `--operator` names who ordered the erase, in 1 to 512 bytes; it is stored with the
+erase, nothing checks it and no erase removes it, so put no text of the memory there.
+
+Where the erase is applied, the command prints one JSON line on standard output, and behind it one line on standard
+error that says what an erase leaves; that line is no error. The command exits 0 for `"state":"done"` alone, which
+says that the store's log was written back behind this run, that the log's file is empty, and that no search file
+stands that may have been built before the erase, and that no copy made for search stands, unless something else in
+the store holds the same words. With `"state":"pending"` it exits 1:
+
+- The memory's text is replaced in the store, and with the cause `write_ahead_log` the store's log may still hold
+  it. Run the same command again.
+- The memory's text is replaced in the store, and with the cause `search_projection` a search file that may have
+  been built before the erase still stands. Run `eidnara-host search rebuild`, run `eidnara-host search status`
+  until its `record` has the state `current`, and run the same command again. Where the rebuild answers
+  `not_current` or `unavailable`, see [Disable and recovery](docs/search-projection.md#disable-and-recovery).
+- The memory's text is replaced in the store, and with the cause `claim_artifacts` a copy made for search may still
+  stand. Run the same command again after a few seconds; where it keeps answering so, `eidnara-host search status`
+  shows whether search is blocked or was disabled.
+
+Any other cause means that the text is replaced, and the same command is run again.
+
+The same command, with the same `--key` and `--operator`, does not erase a second time and answers anew. `joined`
+lists the object ids of the memories that this one was merged into and that were merged into it. Each is another
+memory, and this erase left its text as it was.
+
+Where the command prints nothing on standard output, standard error says why. A line that says `nothing was written`
+is a refusal of this run, and settles nothing of an earlier run whose outcome was unknown. A line that says that the
+erase was applied and not printed, or `outcome unknown`, asks for the same command again. Status 2 is for arguments
+that the command does not take.
+
+An erase does not reach the stored history and prompt text of the sessions that were shown the memory, a source
+message that the memory cites, which is stored only where source capture or memory review was turned on, or a page
+that an earlier build freed in the store's file; the contract's section
+[Deployment](docs/portable-contract.md#deployment) says what else the store keeps. A session that typed the text or
+was shown it keeps it in its stored history; on OpenCode deleting that session removes that history; on Pi no
+command removes it short of deleting the store. Deleting all, as
+[Removing what Eidnara stored](#removing-what-eidnara-stored) says, removes these too. The harness's own transcripts
+and your backups are outside the store. The same words stated again are stored as a new memory, also where you had
+rejected the erased one.
 
 ## Configuration
 
@@ -998,6 +1091,22 @@ change:
 | `history_summarizer.model` | unset | the model `eidnara setup` asks for; the effective chain is used for history folding, extraction and sorting, with `history_summarizer.module_model` taking precedence when set |
 
 Keys marked user-only in the schema are read from the user file alone.
+
+The daemon also turns memory off for a switch in another spelling or place, where its value is `false` or no boolean:
+`enabled` at the top level, `memory.enabled` written as one key there, and `enabled` inside `memory`, each name in any
+letter case and `enabled` also without its last letter. Your own file does so in every project, a project's file in that
+project. A `true` sets nothing under such a key, unless it is `memory.enabled` as the table has it. A top-level `memory`
+in other letters, such as `Memory`, turns memory off in the same way where it holds anything but an object, `true`
+included. Where it holds an object, the daemon reads the switch alone in it, also beside a block `memory`, and an off in
+either holds. `memory.auto_promote` written as one key at the top level turns promotion off where it is `false`. A
+`config warning` line in the daemon's log names the file, the key and the place where it belongs; your own
+`"enabled": false` gets none, since it is written as it should be. Any other key at the top level or inside `memory`
+that the schema does not hold is named there too, and changes nothing at the daemon, but in your own file can turn
+capture off. Both plugins refuse to start over a key that the schema does not hold, and name it and the file; the
+removed `transform_mode` alone they drop with a warning. They follow your own `enabled`, and read one that is no
+boolean as `true` with a warning. They ignore a project's `enabled` with a warning and go on, while the daemon keeps
+that project's memory off unless the value is `true`. The pinned build of the contract's release 1 follows
+`memory.enabled` alone and gives no such line.
 
 A configuration file that is there and gives no JSON object, your own or a project's, turns memory off for every
 session that starts before it reads, since nobody can tell whether it says `"enabled": false`. Your own file does so
@@ -1094,7 +1203,9 @@ longer. A compaction or fold comes earlier by the size of that addition. With th
 summarizer for Eidnara, nothing makes room, and a session meets the end of the window earlier by that size.
 
 If a short message is refused as too long as well in OpenCode, send it again: Eidnara tries to make room ahead of your
-next message, and a long session can need a second try. `/eidnara-flush` says what is waiting for that message.
+next message, and a long session can need a second try. `/eidnara-flush` says what is waiting for that message. Where
+the daemon can make no summary for the session, as with another key or address than yours, type `/compact` instead:
+OpenCode then makes room with a summary of its own. The notice at the refusal says which of the two helps.
 
 ## Model calls Eidnara adds
 
@@ -1149,10 +1260,10 @@ summarizer configured (`eidnara setup` asks for one), and `memory.enabled`, `mem
 with the paragraph before it, up to 1,024 bytes in all, for `eidnara_search`. A block with no paragraph
 before it is not saved. Nor is a pasted block saved from a message that the plugins split because it
 exceeds 16 KiB. It takes out the secrets that it recognizes;
-one that it does not know stays. A saved block is not put into a request by itself. It has no end date, it
-stays when its session is deleted, and no command erases a single one; setting the key to false stops
-new ones, and a save that is under way then can still finish. The 11% is for fenced pastes, which is all that these
-sets hold.
+one that it does not know stays. A saved block is not put into a request by itself. It has no end date
+and stays when its session is deleted. One can be erased by its object id, as
+[Erasing one memory](#erasing-one-memory) says. Setting the key to false stops new ones, and a save that
+is under way then can still finish. The 11% is for fenced pastes, which is all that these sets hold.
 
 `docs/ROADMAP.md` ranks the remaining losses.
 

@@ -6,7 +6,7 @@ pub(super) fn native_config() -> DaemonConfig {
     config
 }
 
-fn bind_with(handler: &Handler, project: &Path, channel: u16, config: DaemonConfig) {
+pub(super) fn bind_with(handler: &Handler, project: &Path, channel: u16, config: DaemonConfig) {
     let mut bound = binding(project.to_str().unwrap(), "ses");
     bound.config = config;
     handler.bind_route(test_route(channel), bound);
@@ -440,8 +440,11 @@ async fn an_ordinary_recomp_reset_preserves_the_adopted_authority() {
 #[tokio::test(flavor = "current_thread")]
 async fn legacy_rows_adopt_by_their_fold_artifacts() {
     let producer = Arc::new(ProducerState::default());
-    let (handler, store, _dir, project) = handler_with_store(producer, default_test_config());
+    let (handler, store, _dir, project) =
+        handler_with_store(Arc::clone(&producer), default_test_config());
     let _ = call_transform(&handler, big_messages()).await;
+    // Idle ahead of the run's start is the state of before it.
+    wait_for_count(&producer.starts, 1).await;
     wait_for_idle(&store).await;
     let _ = quiet_transform(&handler, big_messages()).await;
     let folded = store.load("ses").unwrap();
@@ -934,7 +937,7 @@ async fn a_sibling_bound_during_the_change_keeps_it_pending() {
     );
 }
 
-async fn restarted(dir: &tempfile::TempDir) -> (Handler, Arc<MemoryStore>) {
+pub(super) async fn restarted(dir: &tempfile::TempDir) -> (Handler, Arc<MemoryStore>) {
     let data_home = dir.path().join("data");
     let store = Arc::new(reopen_store_after_restart(data_home.to_str().unwrap()).await);
     let handler = Handler::with_producer_factory_and_config(

@@ -1,9 +1,10 @@
 import { existsSync, mkdirSync } from "node:fs";
 import { basename, dirname } from "node:path";
 import {
-    loadProjectTierAdmission,
+    loadSessionAdmission,
     loadUserTierConfigDetailed,
     loadUserTierConfigText,
+    sessionConfigRoot,
 } from "@eidnara/opencode/config";
 import { resolveEidnaraProjectConfigPath } from "@eidnara/opencode/config/config-paths";
 import {
@@ -42,7 +43,11 @@ import {
     isLocalPathPluginEntry,
     matchesPluginEntry,
 } from "../adapters/opencode";
-import { type AgentBlockKind, pruneInvalidAgentFields } from "../lib/agent-config";
+import {
+    type AgentBlockKind,
+    pruneInvalidAgentFields,
+    removeModuleChain,
+} from "../lib/agent-config";
 import { writeFileAtomic } from "../lib/atomic-write";
 import { type EidnaraModes, projectModeWarning, readEidnaraModes } from "../lib/eidnara-modes";
 import { trackFiles, type WrittenFiles } from "../lib/file-snapshot";
@@ -315,13 +320,6 @@ export function withoutDcpConflict(result: ConflictResult): ConflictResult {
 export const EIDNARA_FOLDS_COMPACTION: CompactionPatch = { auto: false, prune: false };
 export const NATIVE_FOLDS_COMPACTION: CompactionPatch = { auto: true };
 
-const SUMMARIZER_CHAIN_KEYS = [
-    "model",
-    "fallback_models",
-    "module_model",
-    "module_fallback_models",
-] as const;
-
 export interface EidnaraConfigOptions {
     summarizer: SummarizerChoice;
     /** The answer on pasted blocks; `undefined` leaves the key as found. */
@@ -331,6 +329,7 @@ export interface EidnaraConfigOptions {
     context_researcherEnabled: boolean;
     context_researcherModel: string | null;
     claudeMax: boolean;
+    onModuleChainRemoved?: (notice: string) => void;
     /** The file as it was taken, to edit in place; without it the file is read. */
     user?: UserConfig;
 }
@@ -347,15 +346,14 @@ export function proposeEidnaraConfig(configPath: string, options: EidnaraConfigO
     }
 
     if (options.summarizer.kind === "remove" && isRecord(config.history_summarizer)) {
-        for (const key of SUMMARIZER_CHAIN_KEYS) delete config.history_summarizer[key];
+        removeModuleChain(config.history_summarizer, configPath, options.onModuleChainRemoved);
+        delete config.history_summarizer.model;
+        delete config.history_summarizer.fallback_models;
     }
     if (summarizerModel) {
         const history_summarizer = asPlainRecord(config.history_summarizer);
         history_summarizer.model = summarizerModel;
-        // `module_model` takes precedence over `model` in the summarizer chain, so the picked model
-        // replaces it.
-        delete history_summarizer.module_model;
-        delete history_summarizer.module_fallback_models;
+        removeModuleChain(history_summarizer, configPath, options.onModuleChainRemoved);
         delete history_summarizer.disable;
         delete history_summarizer.enabled;
         warnPrunedAgentFields(
@@ -643,7 +641,7 @@ export async function runSetup(
     const paths = { ...detectConfigPaths(), eidnaraConfig };
     const hadExistingSetup = hasExistingOpenCodeSetup(paths, process.cwd());
     // With Eidnara disabled nothing conflicts, so no conflict repair is offered in that mode.
-    const modes = resolveWriterModes(paths.eidnaraConfig, process.cwd(), log);
+    const modes = resolveWriterModes(paths.eidnaraConfig, sessionConfigRoot(process.cwd()), log);
     const omoConfigs = collectOmoConfigPaths(process.cwd());
     const omoReachableWhenEnabled =
         hasOmoPlugin(process.cwd()) || (omoConfigs.length > 0 && !hadExistingSetup);
@@ -714,6 +712,7 @@ export async function runSetup(
         context_researcherEnabled: researcher.kind === "model",
         context_researcherModel,
         claudeMax,
+        onModuleChainRemoved: (notice) => log.warn(notice),
         user,
     });
     const proposed = loadUserTierConfigText(paths.eidnaraConfig, proposal);
@@ -722,7 +721,7 @@ export async function runSetup(
     const firstTimeOmoRepair = enabled && omoConfigs.length > 0 && !hadExistingSetup;
     const omoRepairReachable = enabled && omoReachableWhenEnabled;
     log.info(`Fold authority: ${describeFoldAuthority(authority)}`);
-    const projectAdmission = loadProjectTierAdmission(process.cwd());
+    const projectAdmission = loadSessionAdmission(process.cwd());
     // The text was parsed above without the look at its size that the loaders take at a file.
     const rejection =
         oversizeOf(paths.eidnaraConfig, proposal) ??
@@ -848,9 +847,7 @@ export async function runSetup(
             return 1;
         }
     }
-    const finalProjectAdmission = dryRun
-        ? projectAdmission
-        : loadProjectTierAdmission(process.cwd());
+    const finalProjectAdmission = dryRun ? projectAdmission : loadSessionAdmission(process.cwd());
     if (finalProjectAdmission.status === "unresolved") {
         log.error(
             `Setup edits no host setting because the project Eidnara config does not load: ${finalProjectAdmission.reason}`,
@@ -968,7 +965,7 @@ export async function runSetup(
             enabled &&
             reportRemainingConflicts(
                 detectConflicts(process.cwd(), { compactionEnabled: eidnaraFolds }),
-                { warn: log.warn, message: log.message },
+                log,
             )
         ) {
             repairIncomplete = true;

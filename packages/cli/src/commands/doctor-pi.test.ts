@@ -311,12 +311,12 @@ describe("Pi doctor", () => {
         };
         const failed = await run("openai/gpt-6");
         expect(failed.output).toContain(
-            "WARN The last try to summarize a session of Pi failed. The daemon could not call `openai/gpt-6`, and the session gave it no credential",
+            "WARN The last try to summarize a session of Pi failed. The daemon could not call `openai/gpt-6`: it has no credential for the provider, or another one than this session.",
         );
         expect(failed.code).toBe(0);
         const { output } = await run("anthropic/claude-haiku-4-5");
         expect(output).toContain(
-            "The daemon could not call the first model of your summarizer's chain, and the session gave it no credential",
+            "The daemon could not call the first model of your summarizer's chain: it has no credential for the provider, or another one than this session.",
         );
         expect(output).not.toContain("call `anthropic");
         const broken = await run("", '{ "history_summarizer": { "model": ');
@@ -582,6 +582,49 @@ describe("Pi doctor", () => {
             JSON.stringify({ history_summarizer: { model: "anthropic/claude-haiku-4-5" } }),
         );
         expect(await warned()).toBe(false);
+    });
+
+    it("names each file that turns a memory switch off, and the switch", async () => {
+        const root = makeTempRoot();
+        // A repository can hold a directory whose name moves the cursor.
+        const cwd = join(makeTempRoot("eidnara-pi-doctor-cwd-"), "pr\u001b[2K");
+        writeHealthyFiles(setEnv(root, cwd), cwd);
+        mkdirSync(join(cwd, ".git"));
+        const user = join(root, ".config", "eidnara", "eidnara.jsonc");
+        const project = join(realpathSync(cwd), ".eidnara", "eidnara.jsonc");
+        const lines = async (ofUser: string, ofProject: string) => {
+            writeFileSync(user, ofUser);
+            writeFileSync(project, ofProject);
+            const prompts = new MockPrompts();
+            await runDoctor(baseOptions(root, cwd, prompts));
+            return prompts.messages.filter((line) => line.includes("Memory switches"));
+        };
+        const off = '{ "memory": { "enabled": false } } // mine';
+        const inject = '{ "memory": { "auto_inject": { "enabled": false } } }';
+        const both = '{ "memory": { "enabled": false, "auto_inject": { "enabled": false } } }';
+        const says = (path: string, what: string) =>
+            `info:INFO Memory switches: ${path.replace("\u001b", "\\u001b")} holds ${what}.`;
+
+        expect(await lines("{}", off)).toEqual([says(project, "memory.enabled: false")]);
+        expect(await lines(inject, "{}")).toEqual([
+            says(user, "memory.auto_inject.enabled: false"),
+        ]);
+        expect(await lines(both, off)).toEqual([
+            says(user, "memory.enabled: false and memory.auto_inject.enabled: false"),
+            says(project, "memory.enabled: false"),
+        ]);
+        for (const none of [
+            '{ "memory": { "enabled": "false", "auto_inject": { "enabled": "false" } } }',
+            '{ "memory": { "enabled": true, "auto_inject": { "enabled": true } } }',
+            // No value but the literal makes a line: not one that a loose reading takes for it.
+            '{ "memory": { "enabled": 0, "auto_inject": { "enabled": 0 } } }',
+            '{ "memory": { "enabled": null, "auto_inject": { "enabled": null } } }',
+            // The switch of the whole product is another key.
+            '{ "enabled": false }',
+            '{ "memory": false }',
+            '{ "memory": { "enabled": false }',
+        ])
+            expect(await lines(none, none)).toEqual([]);
     });
 
     it("fails on a project configuration that does not load, and goes on, from the root and below it", async () => {

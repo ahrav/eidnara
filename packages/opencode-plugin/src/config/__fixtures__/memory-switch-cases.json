@@ -81,6 +81,12 @@
         {"name":"project: a false, then the false cut short","user":{},"project":{"eidnara.jsonc":{"text":"{ \"temporal_awareness\": false, \"memory\": { \"enabled\": false } }"}},"then":{"user":{},"project":{"eidnara.jsonc":{"text":"{ \"temporal_awareness\": false, \"memory\": { \"enabled\": false "}}}},
         {"name":"project: an object that names no switch, then an empty file","user":{},"project":{"eidnara.jsonc":{"text":"{ \"temporal_awareness\": false }"}},"then":{"user":{},"project":{"eidnara.jsonc":{"text":""}}}},
         {"name":"project: an object that names no switch, then a false beside a byte that is no UTF-8","user":{},"project":{"eidnara.jsonc":{"text":"{ \"temporal_awareness\": false }"}},"then":{"user":{},"project":{"eidnara.jsonc":{"hex":"7b202274656d706f72616c5f61776172656e657373223a2066616c73652c20226d656d6f7279223a207b2022656e61626c6564223a2066616c7365207d2c202224736368656d61223a2022ff22207d"}}}},
-        {"name":"user auto_promote false, project auto_promote true","user":{"eidnara.jsonc":{"text":"{ \"smart_drops\": true, \"memory\": { \"auto_promote\": false } }"}},"project":{"eidnara.jsonc":{"text":"{ \"temporal_awareness\": false, \"memory\": { \"auto_promote\": true } }"}}}
+        {"name":"user auto_promote false, project auto_promote true","user":{"eidnara.jsonc":{"text":"{ \"smart_drops\": true, \"memory\": { \"auto_promote\": false } }"}},"project":{"eidnara.jsonc":{"text":"{ \"temporal_awareness\": false, \"memory\": { \"auto_promote\": true } }"}}},
+        {"name":"user: Enabled false at the top","user":{"eidnara.jsonc":{"text":"{ \"smart_drops\": true, \"Enabled\": false }"}},"project":{}},
+        {"name":"user: memory.Enabled false as one key at the top","user":{"eidnara.jsonc":{"text":"{ \"smart_drops\": true, \"memory.Enabled\": false }"}},"project":{}},
+        {"name":"user: Memory false at the top","user":{"eidnara.jsonc":{"text":"{ \"smart_drops\": true, \"Memory\": false }"}},"project":{}},
+        {"name":"project: Enabled false at the top","user":{},"project":{"eidnara.jsonc":{"text":"{ \"temporal_awareness\": false, \"Enabled\": false }"}}},
+        {"name":"project: memory.Enabled false as one key at the top","user":{},"project":{"eidnara.jsonc":{"text":"{ \"temporal_awareness\": false, \"memory.Enabled\": false }"}}},
+        {"name":"project: Memory false at the top","user":{},"project":{"eidnara.jsonc":{"text":"{ \"temporal_awareness\": false, \"Memory\": false }"}}}
     ]
 }

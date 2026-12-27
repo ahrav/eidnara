@@ -1019,7 +1019,6 @@ impl AssembledHistorySummarizerFiring {
             retired: None,
             memory_reviewer_handoff: None,
             producer_started: None,
-            credentials: None,
             summarizer_run: None,
             presented_token_budget: self.token_budget,
             configured_token_budget: self.configured_token_budget,

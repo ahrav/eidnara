@@ -61,7 +61,7 @@ export default function eidnaraSubagentExtension(pi: ExtensionAPI): void {
         });
         try {
             const { config: cfg, registrationPromptSurface } = loadPiConfig({
-                cwd: process.cwd(),
+                cwd: resolveProjectRootDirectory(process.cwd()),
             });
 
             registerEidnaraTools(pi, {

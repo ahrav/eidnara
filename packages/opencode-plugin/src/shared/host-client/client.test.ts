@@ -146,6 +146,22 @@ describe("HostClient", () => {
         ).toEqual({ anthropic: "differs", google: "absent_on_host", openai: "absent_on_route" });
     });
 
+    test("a route handle names the providers that its route claims no key for and the host has none for", async () => {
+        const { client, daemon } = await connected();
+        const opening = client.routeOpen(MANAGED_TARGET, IDENTITY, {
+            credentialSource: { OPENAI_API_KEY: "sk" },
+            awsSource: { mode: "environment" },
+        });
+        const request = await daemon.nextRequest();
+        daemon.respond(request.header, {
+            op: "route.open",
+            route_channel: 11,
+            route_epoch: ROUTE_EPOCH,
+            credential_differences: { google: "absent_on_route" },
+        });
+        expect((await opening).keyless).toEqual(["anthropic", "amazon-bedrock"]);
+    });
+
     test("plain Pi-style objects cannot collide with the serialized body identity", async () => {
         const { client, daemon } = await connected();
         const opening = client.routeOpen(MANAGED_TARGET, IDENTITY);

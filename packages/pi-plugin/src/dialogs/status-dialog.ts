@@ -384,9 +384,11 @@ function renderInner(s: StatusDialogDetail, theme: Theme, innerWidth: number): s
                 ? theme.fg("muted", "unknown")
                 : s.history_summarizerRunning
                   ? theme.fg("warning", "running")
-                  : s.summarizerNotice?.short || s.refusedModels?.summarizerStopped
-                    ? theme.fg("warning", "last try failed")
-                    : theme.fg("accent", "idle")
+                  : s.summarizerNotice?.unasked
+                    ? theme.fg("warning", "no summaries")
+                    : s.summarizerNotice?.short || s.refusedModels?.summarizerStopped
+                      ? theme.fg("warning", "last try failed")
+                      : theme.fg("accent", "idle")
         }`,
     );
     if (s.summarizerNotice) {
