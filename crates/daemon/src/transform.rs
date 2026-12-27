@@ -57,9 +57,9 @@ use context_core::redaction::without_redaction_tokens;
 use context_core::{ClassifierInput, PassPlan, PersistedShape, classify};
 use memory_store::{
     BlockIdentity, BlockIdentityBasis, BlockIdentityDelta, Channel1AppendRow, CoveredSystemMessage,
-    CoveredSystemMessageDelta, DeferredExecuteState, LineageAnchor, LineageConstituent,
-    LineageDescentDisposition, LineageDescentRequest, MaterializeReason, MemoryStore,
-    MemoryStoreError, ModuleMeta, ModuleUsage, NoteDelivery, PassAction, PassRecord,
+    CoveredSystemMessageDelta, DeferredExecuteState, FrozenSetOutline, LineageAnchor,
+    LineageConstituent, LineageDescentDisposition, LineageDescentRequest, MaterializeReason,
+    MemoryStore, MemoryStoreError, ModuleMeta, ModuleUsage, NoteDelivery, PassAction, PassRecord,
     PassSchedulerObservation, PendingAgentDrop, PendingChannel2Directive, PendingRewriteState,
     ProjectMemoryComposition, ServedBlockFingerprint, StablePassDivergence, TagMintInput, TagRow,
     TailHygieneBaseline, TemporalMarkInput, TemporalMarkRow, TransformCommit,
@@ -2073,8 +2073,9 @@ pub enum TransformError {
     /// A set that this build knows and that a pass without folds cannot serve. The answer is `transform_failed`.
     #[error("a pass without folds cannot serve the stored frozen set: {0}")]
     UnknownShape(&'static str),
-    /// The session's row holds what this build cannot read, as a newer build can write it: the pass is refused and the
-    /// stored set stays as it is. It has a code of its own, `session_state_unsupported`, in the answer.
+    /// The session's stored frozen set has a shape that this build does not know, as a newer build can write it. The pass
+    /// is refused and leaves the session's stored state as it is, but for its receipt and its trace row. The answer is
+    /// `session_state_unsupported`.
     #[error("the session's stored frozen set has a shape this build does not know")]
     SessionStateUnsupported,
     #[error("decider re-supplied an already-frozen reduction target with different bytes")]
@@ -2424,6 +2425,13 @@ fn apply_once_with_estimator(
                     found: record.row_version.unwrap_or_default(),
                 }));
             }
+            // A reset reads the metadata alone. The row can be another than the one whose window was
+            // resolved, so it is judged again, and a core that this build cannot decode fails here as
+            // it does on the roads that do not reset. The reset takes no later version than this one.
+            let replaced = store.load(&req.session_id)?;
+            if persisted_shape(&replaced.core, &replaced.meta) == PersistedShape::Unknown {
+                return Err(TransformError::SessionStateUnsupported);
+            }
             #[cfg(test)]
             run_transform_attempt_hook(&req.session_id);
             let reset = ctx.sibling_fence.without_sibling(&mut || {
@@ -2487,6 +2495,10 @@ fn apply_once_with_estimator(
                     found: coverage_row_version.unwrap_or_default(),
                 }));
             }
+            #[cfg(test)]
+            run_transform_attempt_hook(&format!("coverage_reset:{}", req.session_id));
+            // This version's shape is judged; a core that does not decode fails here too.
+            store.load(&req.session_id)?;
             require_ordered_history_for_removal(store, &req.session_id)?;
             match reset_coverage(store, &req.session_id, coverage_row_version, cause) {
                 Ok(row_version) => {
@@ -2976,7 +2988,8 @@ pub(crate) fn removed_sequence_range(
 
 /// Resolves `req`'s submitted window against one coverage snapshot (spec D2, D10, D11): refuses
 /// a mid that appears twice in the window, applies the cut, and gives every remaining message
-/// its daemon-derived ordinal. An unknown anchor is `TransformError::BoundaryUnknown`. Writes
+/// its daemon-derived ordinal. An unknown anchor is `TransformError::BoundaryUnknown`, and a
+/// stored frozen set of an unknown shape is `TransformError::SessionStateUnsupported`. Writes
 /// nothing, and an error leaves `req` as it was.
 pub(crate) fn resolve_window(
     store: &MemoryStore,
@@ -3079,6 +3092,11 @@ fn resolve_coverage(
         })
         .collect();
     let snapshot = coverage::read_snapshot(store, &req.session_id, declared, &window)?;
+    // Every pass resolves its window ahead of its first write to the session's stored state, and
+    // each attempt does so again, so a set of an unknown shape is refused here on every road.
+    if outlined_shape(&snapshot.frozen_set) == PersistedShape::Unknown {
+        return Err(TransformError::SessionStateUnsupported);
+    }
     let resolved =
         coverage::resolve(&snapshot, declared, &window).map_err(TransformError::InvalidWindow)?;
     if resolved.resolution == Resolution::Unknown {
@@ -3818,10 +3836,7 @@ fn apply_additive_only(
     let m1_revision_changed =
         m1_revision != loaded.meta.m1_revision || loaded.meta.soft_refresh_pending;
     let plan = classify(&ClassifierInput {
-        shape: persisted_shape(
-            &loaded.core,
-            loaded.meta.initialized && !loaded.meta.bootstrap_seed_fold_pending,
-        ),
+        shape: persisted_shape(&loaded.core, &loaded.meta),
         render_config_changed,
         hard_fold_requested,
         // When compaction is off, `m1` refreshes cannot trim at a stored coverage boundary or require a boundary anchor.
@@ -4245,6 +4260,8 @@ fn apply_once(
                 ctx.now_ms,
             ));
         }
+        #[cfg(test)]
+        run_transform_attempt_hook(&format!("lineage_descent:{}", ingress_req.session_id));
         let initial_state = store.load(&ingress_req.session_id)?;
         let anchor = continuation_summary_anchor(ingress_req, &initial_projection);
         let constituents = ingress_req
@@ -4258,7 +4275,7 @@ fn apply_once(
             .collect::<Vec<_>>();
         let outcome = store.descend_lineage(LineageDescentRequest {
             target_key: &ingress_req.session_id,
-            expected_target_row_version: initial_state.row_version,
+            expected_target_row_version: coverage_row_version,
             edge_id: ingress_req.descent_edge_id,
             prior_key: &ingress_req.prior_conversation_key,
             prior_epoch: ingress_req.prior_epoch,
@@ -4267,6 +4284,7 @@ fn apply_once(
             compaction_observed: ingress_req.compaction_observed,
             anchor: anchor.as_ref(),
             now_ms: ctx.now_ms,
+            knows_shape: &|outline| outlined_shape(outline) != PersistedShape::Unknown,
         })?;
         if outcome.disposition == LineageDescentDisposition::PendingBuildSkew {
             reportln! {
@@ -5128,10 +5146,7 @@ fn apply_once(
             || pass_already_busting;
     let bust_opportunity = independent_bust_opportunity || reductions_pending_now;
     let mut plan = classify(&ClassifierInput {
-        shape: persisted_shape(
-            &loaded.core,
-            loaded.meta.initialized && !loaded.meta.bootstrap_seed_fold_pending,
-        ),
+        shape: persisted_shape(&loaded.core, &loaded.meta),
         render_config_changed,
         hard_fold_requested,
         boundary_present,
@@ -7540,63 +7555,84 @@ fn tail_state_from_live(live: &[&FlatBlock]) -> TailState {
     TailState { mid_tool_use }
 }
 
-/// The persisted frozen-set shape the classifier branches on. `initialized`
-/// is false for a fresh session or one whose bootstrap seed fold is still
-/// pending. The recognized shapes are tested in classifier precedence order,
-/// so a legacy baseline wins over a missing `m1`, which wins over a valid set.
-fn persisted_shape(core: &CoreState, initialized: bool) -> PersistedShape {
+/// The persisted frozen-set shape the classifier branches on. A session that no fold has
+/// initialized, or whose bootstrap seed fold is still pending, is fresh, unless its set holds a
+/// unit that this build does not know: a subagent's session is never initialized and has units.
+fn persisted_shape(core: &CoreState, meta: &ModuleMeta) -> PersistedShape {
+    core_shape(core, meta.initialized && !meta.bootstrap_seed_fold_pending)
+}
+
+fn core_shape(core: &CoreState, initialized: bool) -> PersistedShape {
+    fn keys(units: &[FrozenUnit]) -> impl Iterator<Item = &str> {
+        units.iter().map(|unit| unit.key.as_str())
+    }
+    frozen_set_shape(
+        keys(&core.frozen_units),
+        keys(&core.pending_changes),
+        initialized,
+    )
+}
+
+fn outlined_shape(outline: &FrozenSetOutline) -> PersistedShape {
+    frozen_set_shape(
+        outline.unit_keys.iter().map(String::as_str),
+        outline.pending_keys.iter().map(String::as_str),
+        outline.initialized && !outline.bootstrap_seed_fold_pending,
+    )
+}
+
+fn is_known_unit(key: &str) -> bool {
+    matches!(
+        key,
+        "m0" | "m1"
+            | "baseline"
+            | M0_INVENTORY_KEY
+            | LEGACY_TRANSITION_CONSUMED_KEY
+            | TRANSITION_CONSUMED_KEY
+    ) || [RED_KEY_PREFIX, "strip:", CAV_KEY_PREFIX]
+        .iter()
+        .any(|prefix| key.starts_with(prefix))
+}
+
+fn frozen_set_shape<'a>(
+    units: impl Iterator<Item = &'a str>,
+    pending: impl Iterator<Item = &'a str>,
+    initialized: bool,
+) -> PersistedShape {
+    let mut has_pending = false;
+    for key in pending {
+        if !is_known_unit(key) {
+            return PersistedShape::Unknown;
+        }
+        has_pending = true;
+    }
+    let (mut m0, mut m1, mut baseline, mut others) = (0, 0, 0, 0);
+    for key in units {
+        match key {
+            "m0" => m0 += 1,
+            "m1" => m1 += 1,
+            "baseline" => baseline += 1,
+            key if is_known_unit(key) => others += 1,
+            _ => return PersistedShape::Unknown,
+        }
+    }
     if !initialized {
-        PersistedShape::Fresh
-    } else if is_legacy_baseline(core) {
-        PersistedShape::LegacyBaseline
-    } else if cached_m1_missing(core) {
-        PersistedShape::CachedM1Missing
-    } else if valid_m0m1_shape(core) {
-        PersistedShape::ValidM0M1
-    } else {
-        PersistedShape::Unknown
+        return PersistedShape::Fresh;
+    }
+    match (m0, m1, baseline) {
+        (0, 0, 1) if others == 0 && !has_pending => PersistedShape::LegacyBaseline,
+        (1, 0, 0) => PersistedShape::CachedM1Missing,
+        (1, 1, 0) => PersistedShape::ValidM0M1,
+        _ => PersistedShape::Unknown,
     }
 }
 
 fn is_legacy_baseline(core: &CoreState) -> bool {
-    core.frozen_units.len() == 1
-        && core.frozen_units[0].key == "baseline"
-        && core.pending_changes.is_empty()
+    core_shape(core, true) == PersistedShape::LegacyBaseline
 }
 
 fn cached_m1_missing(core: &CoreState) -> bool {
-    let m0 = core.frozen_units.iter().filter(|u| u.key == "m0").count();
-    let m1 = core.frozen_units.iter().filter(|u| u.key == "m1").count();
-    let rest_ok = core.frozen_units.iter().all(|u| {
-        u.key == "m0"
-            || u.key == M0_INVENTORY_KEY
-            || u.key.starts_with(RED_KEY_PREFIX)
-            || u.key.starts_with("strip:")
-            || u.key.starts_with(CAV_KEY_PREFIX)
-            || matches!(
-                u.key.as_str(),
-                LEGACY_TRANSITION_CONSUMED_KEY | TRANSITION_CONSUMED_KEY
-            )
-    });
-    m0 == 1 && m1 == 0 && rest_ok
-}
-
-fn valid_m0m1_shape(core: &CoreState) -> bool {
-    let m0 = core.frozen_units.iter().filter(|u| u.key == "m0").count();
-    let m1 = core.frozen_units.iter().filter(|u| u.key == "m1").count();
-    let rest_ok = core.frozen_units.iter().all(|u| {
-        u.key == "m0"
-            || u.key == "m1"
-            || u.key == M0_INVENTORY_KEY
-            || u.key.starts_with(RED_KEY_PREFIX)
-            || u.key.starts_with("strip:")
-            || u.key.starts_with(CAV_KEY_PREFIX)
-            || matches!(
-                u.key.as_str(),
-                LEGACY_TRANSITION_CONSUMED_KEY | TRANSITION_CONSUMED_KEY
-            )
-    });
-    m0 == 1 && m1 == 1 && rest_ok
+    core_shape(core, true) == PersistedShape::CachedM1Missing
 }
 
 fn terse_text_compression_depth(unit: &FrozenUnit) -> u8 {
@@ -25635,6 +25671,133 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn a_row_that_turns_unknown_behind_the_window_is_kept() {
+        for (stage, native) in [
+            ("fold_authority", true),
+            ("lineage_descent", false),
+            ("coverage_reset", false),
+        ] {
+            let session = format!("{stage}-behind-the-window");
+            let dir = tempfile::tempdir().unwrap();
+            let s = Arc::new(store(dir.path()));
+            // The reset of the coverage needs a rendered fold that ends at no message of the window.
+            let covered = stage == "coverage_reset";
+            let boundary = covered.then(|| flat_id("m1"));
+            let core = |second: &str| CoreState {
+                boundary_id: boundary.clone().unwrap_or_default(),
+                frozen_units: ["m0", second]
+                    .map(|key| synth_region(key, "text".into()))
+                    .to_vec(),
+                ..CoreState::empty()
+            };
+            let meta = ModuleMeta {
+                initialized: true,
+                eidnara_folds: Some(true),
+                coverage_ordinal: covered.then_some(1),
+                ..Default::default()
+            };
+            let version = s.commit(&session, None, &core("m1"), &meta).unwrap();
+            if covered {
+                let fold = comp(1, 1, 1, "m1", "text");
+                s.replace_history_segments(&session, &[fold]).unwrap();
+            }
+            let (other, foreign, name) = (Arc::clone(&s), core("m2"), session.clone());
+            let left = meta.clone();
+            install_transform_attempt_hook(&format!("{stage}:{session}"), move || {
+                other.commit(&name, Some(version), &foreign, &left).unwrap();
+            });
+            let mut ctx = pctx("git:proj", "/nonexistent-docs", 0);
+            ctx.fold_authority.eidnara_folds = !native;
+            let mut request = req(&session, "cfg0", vec![item("a", 1, "X")]);
+            if stage == "lineage_descent" {
+                request = switched(request);
+            }
+            let err = transform(&s, &request, &ctx).unwrap_err();
+            assert!(
+                matches!(err, TransformError::SessionStateUnsupported),
+                "{stage}: {err}"
+            );
+            let kept = s.load(&session).unwrap();
+            assert_eq!(
+                (kept.row_version, kept.core),
+                (Some(version + 1), core("m2")),
+                "{stage}"
+            );
+            assert_eq!(kept.meta, meta, "{stage}");
+        }
+    }
+
+    #[test]
+    fn the_outline_of_a_stored_row_has_the_shape_of_the_row() {
+        let known = "m0 m1 m0-inventory red:a strip:text:a cav:a migration:renderer-transition-v1 migration:renderer-transition-v2";
+        let (used, seeded, unused) = ((true, false), (true, true), (false, false));
+        for (keys, pending, (initialized, seed_fold_pending), shape) in [
+            (known, "", used, PersistedShape::ValidM0M1),
+            ("m0 red:a", "red:b", used, PersistedShape::CachedM1Missing),
+            ("m0 m1", "m0 m1", used, PersistedShape::ValidM0M1),
+            ("m0 m1", "m2", used, PersistedShape::Unknown),
+            ("red:a", "m2", unused, PersistedShape::Unknown),
+            ("baseline", "", used, PersistedShape::LegacyBaseline),
+            ("baseline", "red:a", used, PersistedShape::Unknown),
+            ("baseline red:a", "", used, PersistedShape::Unknown),
+            ("m0 m1 baseline", "", used, PersistedShape::Unknown),
+            ("m0 m0 m1", "", used, PersistedShape::Unknown),
+            ("m0 m1 m1", "", used, PersistedShape::Unknown),
+            ("m0 m0", "", used, PersistedShape::Unknown),
+            ("m1", "", used, PersistedShape::Unknown),
+            ("m0 m1 m2", "", used, PersistedShape::Unknown),
+            ("m0 m1 m0-inventory-v2", "", used, PersistedShape::Unknown),
+            ("m0 m1 m1-v2", "", used, PersistedShape::Unknown),
+            ("m0 m1 baseline-v2", "", used, PersistedShape::Unknown),
+            (
+                "m0 m1 migration:renderer-transition-v10",
+                "",
+                used,
+                PersistedShape::Unknown,
+            ),
+            (
+                "m0 m1 migration:renderer-transition-v20",
+                "",
+                used,
+                PersistedShape::Unknown,
+            ),
+            ("", "", used, PersistedShape::Unknown),
+            ("red:a cav:a", "", seeded, PersistedShape::Fresh),
+            ("red:a m2", "", seeded, PersistedShape::Unknown),
+            ("red:a", "", unused, PersistedShape::Fresh),
+            ("red:a m2", "", unused, PersistedShape::Unknown),
+            ("", "", unused, PersistedShape::Fresh),
+        ] {
+            let units = |keys: &str| {
+                let keys = keys.split_whitespace();
+                keys.map(|key| synth_region(key, "text".into())).collect()
+            };
+            let core = CoreState {
+                frozen_units: units(keys),
+                pending_changes: units(pending),
+                ..CoreState::empty()
+            };
+            let meta = ModuleMeta {
+                initialized,
+                bootstrap_seed_fold_pending: seed_fold_pending,
+                ..Default::default()
+            };
+            assert_eq!(persisted_shape(&core, &meta), shape, "{keys} + {pending}");
+            let dir = tempfile::tempdir().unwrap();
+            let s = store(dir.path());
+            let fresh = s.coverage_snapshot("ses", None, &[]).unwrap();
+            assert_eq!(outlined_shape(&fresh.frozen_set), PersistedShape::Fresh);
+            s.commit("ses", None, &core, &meta).unwrap();
+            let stored = s.coverage_snapshot("ses", None, &[]).unwrap();
+            assert_eq!(
+                outlined_shape(&stored.frozen_set),
+                shape,
+                "{keys} + {pending}"
+            );
+        }
+    }
+
+    #[test]
     fn reserved_id_and_ordinal_violations_error() {
         let dir = tempfile::tempdir().unwrap();
         let s = store(dir.path());
@@ -34606,6 +34769,7 @@ pub(crate) mod tests {
                 compaction_observed: true,
                 anchor: anchor.as_ref(),
                 now_ms: 6,
+                knows_shape: &|_| true,
             })
             .unwrap();
         let stored = |session: &str| {
