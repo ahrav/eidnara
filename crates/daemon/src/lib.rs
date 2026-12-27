@@ -390,13 +390,43 @@ impl RouteBindings {
     }
 
     /// [`Self::insert`] for a session with other keys than the daemon. The review switch is off for this session alone,
-    /// so the user's setting for the root stays in force.
+    /// so the user's setting for the root stays in force. A binding of its own that was kept for the reviews has the keys
+    /// that it showed before, so it goes, and the newest one of another session that has the switch on takes its place.
     fn insert_with_other_keys(
         &mut self,
         channel: RouteHandle,
         binding: SessionBinding,
     ) -> Option<SessionBinding> {
-        self.place(channel, binding, true)
+        let is_its_own = |(_, (_, kept)): &(&PathBuf, &(u64, SessionBinding))| {
+            kept.harness == binding.harness && kept.session == binding.session
+        };
+        let kept = self.reviewed.iter().filter(is_its_own);
+        let roots: Vec<PathBuf> = kept.map(|(root, _)| root.clone()).collect();
+        let replaced = self.place(channel, binding, true);
+        for root in roots {
+            let switched = self.latest_for_root(&root);
+            match switched.filter(|(_, caller)| caller.config.memory_reviewer.enabled) {
+                Some((seq, caller)) => {
+                    let caller = (seq, caller.clone());
+                    self.reviewed.insert(root, caller);
+                }
+                None => {
+                    self.reviewed.remove(&root);
+                }
+            }
+        }
+        replaced
+    }
+
+    /// Whether the session of `route` has bound behind it with other keys than the daemon. A session has a route by each
+    /// of its harness's transports, and one that is not in use keeps the keys that it was opened with.
+    fn has_other_keys_since(&self, route: &BoundRoute) -> bool {
+        self.by_route.values().any(|later| {
+            later.other_keys
+                && later.seq > route.seq
+                && later.binding.harness == route.binding.harness
+                && later.binding.session == route.binding.session
+        })
     }
 
     fn place(
@@ -484,6 +514,7 @@ impl RouteBindings {
         self.by_route
             .values()
             .filter(|route| !route.binding.is_observational() && !route.other_keys)
+            .filter(|route| !self.has_other_keys_since(route))
             .map(|route| (route.seq, &route.binding))
     }
 
@@ -42884,6 +42915,72 @@ mod tests {
         assert_eq!(views(), (true, pi.clone(), 1, pi));
         harness.handler.unbind_route(test_route(7));
         assert_eq!(views(), (true, None, 0, None));
+    }
+
+    /// A session that binds with other keys than the daemon takes the binding with it that was kept for the reviews of its
+    /// root, whose keys are those that it showed before. Neither that one nor an idle route of the session that another
+    /// transport opened under them lends itself to a review. The binding of another session that has the switch on does.
+    #[tokio::test(flavor = "current_thread")]
+    async fn no_review_runs_under_the_keys_that_a_session_had_before() {
+        let producer = Arc::new(ProducerState::default());
+        let harness = MemoryClassifierHarness::start(&producer).await;
+        harness.handler.unbind_route(test_route(7));
+        let root = PathBuf::from(&harness.route_root);
+        let mut config = default_test_config();
+        config.model_chain = vec!["anthropic/claude-sonnet-5".to_string()];
+        config.memory_reviewer.enabled = true;
+        let bind = |channel: u16, session: &str, differs: bool| {
+            let found = differs.then(|| {
+                BTreeMap::from([("anthropic", host_runtime::CredentialDifference::Differs)])
+            });
+            harness.handler.bind_session(
+                test_route(channel),
+                kernel_route_fixtures::route_identity(&root, "opencode", session),
+                found.as_ref(),
+                (
+                    Arc::new(config.clone()),
+                    kernel_routes::ProjectBinding::new(&root),
+                ),
+            );
+        };
+        let reviewed_under = || {
+            let bindings = harness.handler.bindings.lock().unwrap();
+            let roots = bindings.review_roots();
+            let found = roots.get(root.as_path());
+            found.map(|(_, binding)| binding.session.clone())
+        };
+        let close = |channel: u16| harness.handler.unbind_route(test_route(channel));
+
+        // A route that closed under the switch keeps the reviews of its root going.
+        bind(8, "ses-moves", false);
+        close(8);
+        assert_eq!(reviewed_under().as_deref(), Some("ses-moves"));
+
+        bind(8, "ses-moves", true);
+        assert_eq!(reviewed_under(), None);
+        close(8);
+        assert_eq!(reviewed_under(), None, "nothing of the session is kept");
+
+        // The kernel transport of the plugin opened its route before the address moved, and has not called since.
+        bind(9, "ses-moves", false);
+        bind(8, "ses-moves", true);
+        assert_eq!(reviewed_under(), None);
+        // Another session of the root lends its keys, while it is open and behind that.
+        bind(10, "ses-stays", false);
+        assert_eq!(reviewed_under().as_deref(), Some("ses-stays"));
+        bind(11, "ses-moves", false);
+        bind(12, "ses-moves", true);
+        assert_eq!(reviewed_under().as_deref(), Some("ses-stays"));
+        close(10);
+        assert_eq!(reviewed_under().as_deref(), Some("ses-stays"));
+
+        // The session has its own address again.
+        for channel in [8, 9, 11, 12] {
+            close(channel);
+        }
+        bind(8, "ses-moves", false);
+        close(8);
+        assert_eq!(reviewed_under().as_deref(), Some("ses-moves"));
     }
 
     /// A project whose authority its owner recorded stays under the owner's record while any of its
