@@ -7,7 +7,7 @@ import {
 } from "./agents/hidden-agent-registrations";
 import { denyTaskRoutingToCallerAgents } from "./agents/permissions";
 import { type LoadResultDetailed, loadSessionConfigDetailed } from "./config";
-import { isCompactionEnabled } from "./config/agent-disable";
+import { compactionOffCause, isCompactionEnabled } from "./config/agent-disable";
 import { resolveEidnaraUserConfigPath } from "./config/config-paths";
 import { unresolvedConfigurationWarning } from "./config/fold-authority";
 import { logConfiguration } from "./config/log-configuration";
@@ -69,6 +69,7 @@ import { createPromptSurfaceRuntime } from "./shared/prompt-surface-runtime";
 import { openCodeAddressSource, watchAddresses } from "./shared/provider-address";
 import { liveNotification } from "./shared/rpc-notifications";
 import { EidnaraRpcServer } from "./shared/rpc-server";
+import { summarizerOffNotice, tellSummarizerOff } from "./shared/summarizer-off-notice";
 
 const startRefusals = createStartRefusalAnnouncer(() => process.env);
 /** A successful managed start makes any held refusal stale. */
@@ -235,6 +236,7 @@ const server: Plugin = async (ctx) => {
     if (pluginConfig.enabled) {
         conflictResult = detectConflicts(ctx.directory, {
             compactionEnabled: isCompactionEnabled(pluginConfig),
+            offCause: compactionOffCause(pluginConfig),
             authorityUnknown: admission.status === "unresolved",
         });
         // A refused file is no conflict. Desktop shows no warning of a configuration, so one that leaves a new session
@@ -399,6 +401,20 @@ const server: Plugin = async (ctx) => {
         });
     };
 
+    // As that one, and only a TUI counts as told: a run without one leaves the notice for the next start.
+    const offNotice =
+        pluginConfig.enabled && eidnara ? summarizerOffNotice(pluginConfig) : undefined;
+    if (offNotice !== undefined) log.warn(`[eidnara] ${offNotice}`);
+    const notifySummarizerOff = (): void =>
+        tellSummarizerOff(offNotice, (message) =>
+            showTuiToast({
+                title: "Eidnara: the summarizer is off",
+                message,
+                variant: "warning",
+                duration: LONG_NOTICE_DURATION_MS,
+            }),
+        );
+
     // Disposal matches `ownInstanceDirectory`, not a shared project identity.
     const ownInstanceDirectory = ctx.directory;
     let disposal: Promise<void> | undefined;
@@ -504,6 +520,7 @@ const server: Plugin = async (ctx) => {
         },
         "chat.message": async (input, output) => {
             notifyHomeDirectory();
+            notifySummarizerOff();
             await eidnara?.["chat.message"]?.(input, output);
         },
         "tool.execute.after": async (input, _output) => {

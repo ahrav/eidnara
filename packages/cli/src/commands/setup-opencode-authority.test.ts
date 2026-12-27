@@ -463,6 +463,26 @@ describe("runSetup derives the fold authority from the proposed document", () =>
         const again = new ScriptedPrompts([false, false, true], ["remove"]);
         expect(await runSetup(false, { io: again })).toBe(0);
         expect(again.transcript()).not.toContain("your answer on the summarizer");
+
+        // A chain that the user has turned off stays as written, and OpenCode gets its own compaction back.
+        const off = { ...chain, disable: true };
+        writeFileSync(eidnaraConfig, JSON.stringify({ history_summarizer: off }));
+        writeFileSync(
+            opencodeConfig,
+            JSON.stringify({ compaction: { auto: false, prune: false } }),
+        );
+        const keepOff = new ScriptedPrompts([false, false, true], ["keep"]);
+        expect(await runSetup(false, { io: keepOff })).toBe(0);
+        expect(readJson(eidnaraConfig).history_summarizer).toEqual(off);
+        expect(keepOff.optionLabels).toContain(
+            "History summarizer: Keep the existing summarizer settings (history_summarizer.disable is true)",
+        );
+        expect(keepOff.transcript()).toContain(
+            "Fold authority: Eidnara does not fold (history_summarizer.disable is true: ",
+        );
+        expect(keepOff.transcript()).toContain("turns the summarizer off");
+        expect(keepOff.transcript()).not.toContain("names no summarizer model");
+        expect(readJson(opencodeConfig).compaction).toEqual({ auto: true, prune: false });
     });
 
     it.each([

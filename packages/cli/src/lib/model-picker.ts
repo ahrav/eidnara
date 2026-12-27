@@ -1,3 +1,8 @@
+import {
+    emptyChainCause,
+    normalizeSummarizerChain,
+    SUMMARIZER_DISABLED,
+} from "@eidnara/opencode/config/fold-authority";
 import { piModelRefToCanonical } from "@eidnara/opencode/shared/harness-provider-map";
 import { MODEL_EXECUTION_PROVIDERS } from "@eidnara/opencode/shared/host-client/credential-fingerprint";
 import type { PromptIO, SelectOption } from "./prompts";
@@ -158,16 +163,19 @@ export type SummarizerChoice =
 
 /**
  * Asks what becomes of the summarizer chain. A chain that stands in the user's file is the first answer,
- * so that a second run of setup by Enter leaves it. `undefined` where the model that was named cannot serve.
+ * so that a second run of setup by Enter leaves it. `existing` is the `history_summarizer` of that file. `undefined`
+ * where the model that was named cannot serve.
  */
 export async function pickSummarizer(
     prompts: PromptIO,
     allModels: readonly string[],
-    existingChain: readonly string[],
+    existing: unknown,
     harness: "pi" | "opencode",
 ): Promise<SummarizerChoice | undefined> {
     const copy = ROLE_COPY.history_summarizer;
     prompts.note(harness === "pi" ? `${copy.blurb}\n\n${PI_CAPTURE_COPY}` : copy.blurb, copy.title);
+    const existingChain = normalizeSummarizerChain(existing);
+    const cause = emptyChainCause(existing);
     const stands = existingChain.length > 0;
     if (harness === "pi" && !stands) {
         const model = await pickSummarizerModel(prompts, allModels);
@@ -176,7 +184,7 @@ export async function pickSummarizer(
     const keep: SelectOption = {
         label: stands
             ? `Keep the existing summarizer chain (${existingChain.join(", ")})`
-            : "Keep the existing summarizer settings (no model is configured)",
+            : `Keep the existing summarizer settings (${cause === SUMMARIZER_DISABLED ? cause : "no model is configured"})`,
         value: "keep",
         recommended: stands,
     };

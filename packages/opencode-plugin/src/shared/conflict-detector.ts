@@ -77,6 +77,8 @@ export interface ResolvedCompaction {
  */
 export interface DetectConflictsOptions {
     compactionEnabled?: boolean;
+    /** Why `compactionEnabled` is false, where the caller knows. */
+    offCause?: string;
     authorityUnknown?: boolean;
     resolvedCompaction?: ResolvedCompaction;
 }
@@ -121,7 +123,11 @@ export function detectConflicts(
     if (folds === false && !compactionResult.auto) {
         conflicts.noFoldAuthority = true;
         target.auto = true;
-        reasons.push(NO_FOLD_AUTHORITY_REASON);
+        reasons.push(
+            options?.offCause === undefined
+                ? NO_FOLD_AUTHORITY_REASON
+                : noFoldAuthorityReason(options.offCause),
+        );
     }
     const { compactionPatch, unresolved } = splitCompactionPatch(
         target,
@@ -164,8 +170,13 @@ export function detectConflicts(
     };
 }
 
+/** The same with its one cause, and what brings a compaction back. Setup turns OpenCode's own on where Eidnara's is off. */
+export function noFoldAuthorityReason(cause: string): string {
+    return `nothing compacts a session: ${cause}, and OpenCode's compaction.auto is false. Run \`eidnara setup\` again, or type /compact in a long session`;
+}
+
 export const NO_FOLD_AUTHORITY_REASON =
-    "no fold authority: Eidnara compaction is off (no summarizer model is configured, Eidnara's compaction is turned off in its config, or its config is refused) and OpenCode's compaction.auto is false";
+    "no fold authority: Eidnara compaction is off (no summarizer model is configured, history_summarizer.disable is true, Eidnara's compaction is turned off in its config, or its config is refused) and OpenCode's compaction.auto is false";
 
 export function conflictDisposition(conflicts: ConflictResult["conflicts"]): ConflictDisposition {
     const { noFoldAuthority, ...disabling } = conflicts;

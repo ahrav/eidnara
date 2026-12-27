@@ -7,11 +7,7 @@ import {
     sessionConfigRoot,
 } from "@eidnara/opencode/config";
 import { resolveEidnaraProjectConfigPath } from "@eidnara/opencode/config/config-paths";
-import {
-    describeFoldAuthority,
-    foldAuthorityOf,
-    normalizeSummarizerChain,
-} from "@eidnara/opencode/config/fold-authority";
+import { describeFoldAuthority, foldAuthorityOf } from "@eidnara/opencode/config/fold-authority";
 import { shownFilePath } from "@eidnara/opencode/config/schema/eidnara";
 import {
     type CompactionPatch,
@@ -30,6 +26,7 @@ import {
     setJsoncValue,
 } from "@eidnara/opencode/shared/jsonc-edit";
 import {
+    isSummarizerTurnedOff,
     memoryExtractionNotice,
     WAITING_MESSAGES_EXPIRE,
 } from "@eidnara/opencode/shared/memory-capture";
@@ -663,8 +660,8 @@ export async function runSetup(
     }
 
     // From the text and not from the loaders, which give no chain for a file with a key that they do not know.
-    const existingChain = normalizeSummarizerChain(user.document.history_summarizer);
-    const summarizer = await pickSummarizer(io, allModels, existingChain, "opencode");
+    const existing = user.document.history_summarizer;
+    const summarizer = await pickSummarizer(io, allModels, existing, "opencode");
     if (summarizer === undefined) return 1;
     const summarizerModel = summarizer.kind === "model" ? summarizer.model : null;
     const pastedText = await askPastedText(
@@ -736,9 +733,10 @@ export async function runSetup(
         return 1;
     }
     if (enabled && memoryExtractionNotice(proposed.config) !== undefined) {
-        log.warn(
-            `The proposed user configuration names no summarizer model. Until it names one, memory extraction waits. ${WAITING_MESSAGES_EXPIRE}`,
-        );
+        const why = isSummarizerTurnedOff(proposed.config)
+            ? "The proposed user configuration turns the summarizer off (history_summarizer.disable). Until it is on again, memory extraction waits."
+            : "The proposed user configuration names no summarizer model. Until it names one, memory extraction waits.";
+        log.warn(`${why} ${WAITING_MESSAGES_EXPIRE}`);
     }
     if (omoRepairReachable && !modes.enabled) {
         try {

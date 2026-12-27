@@ -328,7 +328,7 @@ struct Answer {
 
 /// Runs `work`, which can block, on this thread. A runtime of several workers gives the other tasks another thread for
 /// that time; one with a single thread has none to give.
-fn off_the_workers<T>(work: impl FnOnce() -> T) -> T {
+pub(crate) fn off_the_workers<T>(work: impl FnOnce() -> T) -> T {
     match tokio::runtime::Handle::current().runtime_flavor() {
         tokio::runtime::RuntimeFlavor::CurrentThread => work(),
         _ => tokio::task::block_in_place(work),

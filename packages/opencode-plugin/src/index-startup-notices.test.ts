@@ -267,6 +267,42 @@ describe("automatic startup notices", () => {
         await disposeInstance(hooks, directory);
     });
 
+    test("a user whose file turns the summarizer off is told once, by the first start that a TUI sees", async () => {
+        writeFileSync(
+            join(configHome, "eidnara", "eidnara.jsonc"),
+            JSON.stringify({ history_summarizer: { model: "openai/gpt-6", disable: true } }),
+        );
+        const sent: RpcNotification[] = [];
+        const start = async () => {
+            const { client } = titledSessionClient();
+            return (await freshPluginServer())({ directory, client });
+        };
+        const told = () => toasts(sent).filter(({ title }) => title?.includes("summarizer is off"));
+
+        const unseen = await start();
+        await chatMessage(unseen, SESSION_ID);
+        expect(logLines(logWarnSpy, "history_summarizer.disable is true")).toHaveLength(1);
+        await disposeInstance(unseen, directory);
+
+        registerNotificationSink({
+            sessionId: SESSION_ID,
+            protocol: 2,
+            send: (notification) => sent.push(notification),
+        });
+        const seen = await start();
+        expect(told()).toEqual([]);
+        await chatMessage(seen, SESSION_ID);
+        await chatMessage(seen, SESSION_ID);
+        expect(told()).toHaveLength(1);
+        expect(told()[0]?.message).toContain("Eidnara summarizes no session and takes no memory");
+        await disposeInstance(seen, directory);
+
+        const later = await start();
+        await chatMessage(later, SESSION_ID);
+        expect(told()).toHaveLength(1);
+        await disposeInstance(later, directory);
+    });
+
     test("a TUI connected before startup gets no config toast and one warning toast per refusal at once", async () => {
         jest.useFakeTimers();
         const sent: RpcNotification[] = [];

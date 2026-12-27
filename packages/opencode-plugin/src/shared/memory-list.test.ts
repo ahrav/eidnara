@@ -366,7 +366,7 @@ describe("renderMemoryList", () => {
         const empty =
             "/repo/project has no memory to list. A rejected memory is not listed, and files that a session named are no part of this list.";
         const next =
-            'To store a rule, state it as a plain sentence in a message of its own, such as "From now on always run clippy." With memory.auto_capture on and a summarizer model configured, that model can read it after the turn, and a rule it finds is normally listed here.';
+            'To store a rule, state it as a plain sentence in a message of its own, such as "From now on always run clippy." With memory.auto_capture on and a summarizer model configured and not turned off, that model can read it after the turn, and a rule it finds is normally listed here.';
         expect(await h.list("", MEMORY_EXTRACTION_WAITS_NOTICE)).toBe(
             [empty, MEMORY_EXTRACTION_WAITS_NOTICE, next].join("\n"),
         );
