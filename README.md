@@ -36,8 +36,9 @@ sessions, and a long session keeps working inside its context window.
   message holds no other block of text, if the reading finds it to be your statement; a rule typed behind a file stays
   out with it on as well. It normally adds one
   model request for each whole message it reads, and a failure or a restart can lead to another. It is off by default:
-  when we compared the capture readings together, the agent followed 66 % of the rules typed in long projects with them
-  on and 74 % with them off, and a review of their code left findings open (`docs/DECISIONS.md`, D11).
+  when we compared the capture readings together, on a build of 4 December 2026 with Pi 0.80.2, the agent followed 66 %
+  of the rules typed in long projects with them on and 74 % with them off, and a review of their code left findings open
+  (`docs/DECISIONS.md`, D11).
 - **Scope and lifetime.** Statements are kept per project. A Pi session's project is the Git worktree root of its
   working directory, or that directory outside a repository, and an OpenCode session's project is the directory
   OpenCode reports for it. A preference stated in one project, such as "no red or green in charts", reaches the
@@ -306,7 +307,8 @@ stays up after the last session has ended; `eidnara daemon stop` ends it. It loa
 the two admission records of the search index, or when a client asks for the model itself. A standard installation has
 neither, and `eidnara daemon status` then shows `local_embeddings` as `idle`, which is healthy. The daemon keeps about
 1 GB under `$XDG_DATA_HOME/eidnara`: its own binary, the embedding model, and a verified copy of each release of a
-harness that it has run model calls with, until a release of Eidnara pins others.
+harness that it has run model calls with, until a release of Eidnara pins others. That is the sum of the sizes of these
+files, counted on 27 December 2026 for one harness and for both; your memories come on top.
 
 The gateway of the [portable contract](docs/portable-contract.md), `eidnara-host gateway`, connects to a daemon that
 runs and never starts one. On a machine where a harness runs the product, let the harness make the first start. A
@@ -886,8 +888,9 @@ The daemon folds and sorts with its own credentials. For OpenAI capture, Pi uses
 available there with that login, otherwise its OpenAI key where the model is listed; a refused request does not switch
 accounts. A Pi Antigravity choice is saved as `google/...` and needs a Google credential, not an Antigravity login.
 
-On public evaluation data the extraction costs about 0.05 USD per user turn with a large model, and the sorting
-about 0.002 USD per session. Neither an opening attempt nor a first request guarantees that new memory is available.
+On public evaluation data, with a build of 2 December 2026 and Claude Opus 5.5 at its list price, the extraction cost
+about 0.05 USD per user turn and the sorting about 0.002 USD per session. Neither an opening attempt nor a first
+request guarantees that new memory is available.
 
 Pi and OpenCode leave these calls out of their session totals. Check your provider's usage or billing records for
 charges to each account.
@@ -929,7 +932,7 @@ exceeds 16 KiB. It takes out the secrets that it recognizes;
 one that it does not know stays. A saved block is not put into a request by itself. It has no end date, it
 stays when its session is deleted, and no command erases a single one; setting the key to false stops
 new ones, and a save that is under way then can still finish. The 11% is for fenced pastes, which is all that these
-sets hold. In a small sample of real messages most pastes had no fence.
+sets hold.
 
 `docs/ROADMAP.md` ranks the remaining losses.
 
