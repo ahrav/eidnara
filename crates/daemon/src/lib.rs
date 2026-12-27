@@ -34138,40 +34138,6 @@ mod tests {
     }
 
     #[tokio::test(flavor = "current_thread")]
-    async fn a_stored_frozen_set_of_an_unknown_shape_refuses_each_pass_and_counts_its_session_once()
-    {
-        for switched in [false, true] {
-            let (handler, store, _dir, _project) =
-                handler_with_store(Arc::new(ProducerState::default()), default_test_config());
-            with_foreign_unit(&handler, &store, "of-a-newer-build").await;
-            let stored = store.load("ses").unwrap().core;
-            assert_eq!(unsupported_sessions(&handler.health().await), 0);
-            for pass in 1..=2 {
-                let mut body = request(vec![ck("m1", 1, "turn 1"), ck("m2", 2, "turn 2")]);
-                if switched {
-                    body["lineage_switched"] = json!(true);
-                    body["descent_edge_id"] = json!(101);
-                    body["prior_conversation_key"] = json!("prior");
-                    body["prior_epoch"] = json!(0);
-                    body["new_epoch"] = json!(1);
-                    body["constituents"] = json!([["prior", "ses", 1]]);
-                }
-                let (code, _) = error_frame(call_transform_outcome(&handler, body).await);
-                assert_eq!(code, "session_state_unsupported", "switched: {switched}");
-                let after = store.load("ses").unwrap();
-                assert_eq!(after.core, stored, "switched: {switched}");
-                assert_eq!(
-                    after.meta.lineage_descent_edge_id, 0,
-                    "no switch is recorded"
-                );
-                let trace = store.load_pass_trace("ses").unwrap().unwrap();
-                assert_eq!(trace.reject_count, pass);
-                assert_eq!(unsupported_sessions(&handler.health().await), 1);
-            }
-        }
-    }
-
-    #[tokio::test(flavor = "current_thread")]
     async fn under_compaction_off_a_historical_unit_fails_the_pass_and_an_unknown_one_is_named() {
         let config = DaemonConfig {
             compaction_enabled: false,

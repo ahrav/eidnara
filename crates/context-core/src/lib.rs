@@ -24,7 +24,7 @@ pub enum PersistedShape {
     /// The shape contains one valid `m0` and no `m1`.
     /// A missing m1 is a recoverable cache shape, not an unknown schema, so it is rebuilt with Hard rather than rejected.
     CachedM1Missing,
-    /// An initialized shape that is neither legacy, `m1`-missing, nor valid.
+    /// An initialized shape that is neither legacy, `m1`-missing, nor valid, or any set with a unit that the consuming module does not know.
     /// Unknown frozen-set shapes are rejected and never cleared.
     #[default]
     Unknown,

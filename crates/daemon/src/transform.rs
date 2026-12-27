@@ -2084,7 +2084,6 @@ impl From<MemoryStoreError> for TransformError {
             MemoryStoreError::HistorySegmentRangesOutOfOrder { .. } => {
                 TransformError::CoverageGap(e.to_string())
             }
-            MemoryStoreError::UnknownFrozenSetShape => TransformError::SessionStateUnsupported,
             e => TransformError::Store(e),
         }
     }
@@ -2367,6 +2366,9 @@ fn apply_once_with_estimator(
                     found: record.row_version.unwrap_or_default(),
                 }));
             }
+            // A reset reads the metadata alone, so a core that this build cannot decode would be
+            // replaced unread. The load refuses it, as it does on the roads that do not reset.
+            store.load(&req.session_id)?;
             #[cfg(test)]
             run_transform_attempt_hook(&req.session_id);
             let reset = ctx.sibling_fence.without_sibling(&mut || {
@@ -2427,6 +2429,8 @@ fn apply_once_with_estimator(
                     found: coverage_row_version.unwrap_or_default(),
                 }));
             }
+            // As ahead of the authority's reset.
+            store.load(&req.session_id)?;
             match reset_coverage(store, &req.session_id, coverage_row_version, cause) {
                 Ok(row_version) => {
                     reset_row_version = Some(row_version);
@@ -2838,8 +2842,8 @@ fn resolve_coverage(
             sequence: anchor.sequence,
         });
     let snapshot = coverage::read_snapshot(store, &req.session_id, declared, &window)?;
-    // Every pass resolves its window ahead of its first write, and each attempt does so again, so
-    // this is where a session whose state this build cannot read is refused, on every road.
+    // Every pass resolves its window ahead of its first write to the session's stored state, and
+    // each attempt does so again, so a set of an unknown shape is refused here on every road.
     if outlined_shape(&snapshot.frozen_set) == PersistedShape::Unknown {
         return Err(TransformError::SessionStateUnsupported);
     }
@@ -6909,55 +6913,52 @@ fn tail_state_from_live(live: &[&FlatBlock]) -> TailState {
     TailState { mid_tool_use }
 }
 
-/// The persisted frozen-set shape the classifier branches on. A session that is not
-/// initialized, or whose bootstrap seed fold is still pending, is fresh whatever its set holds.
+/// The persisted frozen-set shape the classifier branches on. A session that no fold has
+/// initialized, or whose bootstrap seed fold is still pending, is fresh, unless its set holds a
+/// unit that this build does not know: a subagent's session is never initialized and has units.
 fn persisted_shape(core: &CoreState, meta: &ModuleMeta) -> PersistedShape {
-    if !meta.initialized || meta.bootstrap_seed_fold_pending {
-        PersistedShape::Fresh
-    } else {
-        core_shape(core)
-    }
+    core_shape(core, meta.initialized && !meta.bootstrap_seed_fold_pending)
 }
 
-fn core_shape(core: &CoreState) -> PersistedShape {
+fn core_shape(core: &CoreState, initialized: bool) -> PersistedShape {
     let keys = core.frozen_units.iter().map(|unit| unit.key.as_str());
-    frozen_set_shape(keys, !core.pending_changes.is_empty())
+    frozen_set_shape(keys, !core.pending_changes.is_empty(), initialized)
 }
 
-/// [`persisted_shape`] of the row that `outline` was read from.
 fn outlined_shape(outline: &FrozenSetOutline) -> PersistedShape {
-    if !outline.initialized || outline.bootstrap_seed_fold_pending {
-        PersistedShape::Fresh
-    } else {
-        let keys = outline.unit_keys.iter().map(String::as_str);
-        frozen_set_shape(keys, outline.has_pending_changes)
-    }
+    frozen_set_shape(
+        outline.unit_keys.iter().map(String::as_str),
+        outline.has_pending_changes,
+        outline.initialized && !outline.bootstrap_seed_fold_pending,
+    )
 }
 
 fn frozen_set_shape<'a>(
     keys: impl Iterator<Item = &'a str>,
     has_pending_changes: bool,
+    initialized: bool,
 ) -> PersistedShape {
-    let (mut m0, mut m1, mut baseline, mut mutations) = (0, 0, 0, 0);
+    let (mut m0, mut m1, mut baseline, mut others) = (0, 0, 0, 0);
     for key in keys {
         match key {
             "m0" => m0 += 1,
             "m1" => m1 += 1,
             "baseline" => baseline += 1,
             M0_INVENTORY_KEY | LEGACY_TRANSITION_CONSUMED_KEY | TRANSITION_CONSUMED_KEY => {
-                mutations += 1;
+                others += 1;
             }
             key if [RED_KEY_PREFIX, "strip:", CAV_KEY_PREFIX]
                 .iter()
                 .any(|prefix| key.starts_with(prefix)) =>
             {
-                mutations += 1;
+                others += 1;
             }
             _ => return PersistedShape::Unknown,
         }
     }
     match (m0, m1, baseline) {
-        (0, 0, 1) if mutations == 0 && !has_pending_changes => PersistedShape::LegacyBaseline,
+        _ if !initialized => PersistedShape::Fresh,
+        (0, 0, 1) if others == 0 && !has_pending_changes => PersistedShape::LegacyBaseline,
         (1, 0, 0) => PersistedShape::CachedM1Missing,
         (1, 1, 0) => PersistedShape::ValidM0M1,
         _ => PersistedShape::Unknown,
@@ -6965,11 +6966,11 @@ fn frozen_set_shape<'a>(
 }
 
 fn is_legacy_baseline(core: &CoreState) -> bool {
-    core_shape(core) == PersistedShape::LegacyBaseline
+    core_shape(core, true) == PersistedShape::LegacyBaseline
 }
 
 fn cached_m1_missing(core: &CoreState) -> bool {
-    core_shape(core) == PersistedShape::CachedM1Missing
+    core_shape(core, true) == PersistedShape::CachedM1Missing
 }
 
 fn terse_text_compression_depth(unit: &FrozenUnit) -> u8 {
@@ -23998,18 +23999,25 @@ pub(crate) mod tests {
     #[test]
     fn the_outline_of_a_stored_row_has_the_shape_of_the_row() {
         let known = "m0 m1 m0-inventory red:a strip:text:a cav:a migration:renderer-transition-v1 migration:renderer-transition-v2";
-        for (keys, pending, seed_fold_pending, shape) in [
-            (known, "", false, PersistedShape::ValidM0M1),
-            ("m0 red:a", "red:b", false, PersistedShape::CachedM1Missing),
-            ("baseline", "", false, PersistedShape::LegacyBaseline),
-            ("baseline", "red:a", false, PersistedShape::Unknown),
-            ("baseline red:a", "", false, PersistedShape::Unknown),
-            ("m0 m1 baseline", "", false, PersistedShape::Unknown),
-            ("m0 m0 m1", "", false, PersistedShape::Unknown),
-            ("m1", "", false, PersistedShape::Unknown),
-            ("m0 m1 m2", "", false, PersistedShape::Unknown),
-            ("m0 m1 m2", "", true, PersistedShape::Fresh),
-            ("", "", false, PersistedShape::Unknown),
+        let (used, seeded, unused) = ((true, false), (true, true), (false, false));
+        for (keys, pending, (initialized, seed_fold_pending), shape) in [
+            (known, "", used, PersistedShape::ValidM0M1),
+            ("m0 red:a", "red:b", used, PersistedShape::CachedM1Missing),
+            ("baseline", "", used, PersistedShape::LegacyBaseline),
+            ("baseline", "red:a", used, PersistedShape::Unknown),
+            ("baseline red:a", "", used, PersistedShape::Unknown),
+            ("m0 m1 baseline", "", used, PersistedShape::Unknown),
+            ("m0 m0 m1", "", used, PersistedShape::Unknown),
+            ("m0 m1 m1", "", used, PersistedShape::Unknown),
+            ("m0 m0", "", used, PersistedShape::Unknown),
+            ("m1", "", used, PersistedShape::Unknown),
+            ("m0 m1 m2", "", used, PersistedShape::Unknown),
+            ("", "", used, PersistedShape::Unknown),
+            ("red:a cav:a", "", seeded, PersistedShape::Fresh),
+            ("red:a m2", "", seeded, PersistedShape::Unknown),
+            ("red:a", "", unused, PersistedShape::Fresh),
+            ("red:a m2", "", unused, PersistedShape::Unknown),
+            ("", "", unused, PersistedShape::Fresh),
         ] {
             let units = |keys: &str| {
                 let keys = keys.split_whitespace();
@@ -24021,7 +24029,7 @@ pub(crate) mod tests {
                 ..CoreState::empty()
             };
             let meta = ModuleMeta {
-                initialized: true,
+                initialized,
                 bootstrap_seed_fold_pending: seed_fold_pending,
                 ..Default::default()
             };

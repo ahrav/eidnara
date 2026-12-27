@@ -59,14 +59,16 @@ fn switched() -> Value {
 }
 
 /// Writes the row of `session` as JSON text. A foreign one is the row of a newer build: its frozen set has a unit, and
-/// its core and its metadata have a field, that this build does not know.
+/// its core and its metadata have a field, that this build does not know. One that is not initialized holds what a
+/// subagent's session does.
 fn plant(store: &MemoryStore, session: &str, foreign: bool, boundary: &str, meta: &Value) {
     let unit = |key: &str, text: &str| json!({ "key": key, "kind": "synthesized-region", "frozen_payload": text, "durability_class": "lineage" });
-    let mut core = json!({
-        "version": 1,
-        "boundary_id": boundary,
-        "frozen_units": [unit("m0", "stored m0"), unit("m1", "stored m1")],
-    });
+    let units = if meta["initialized"] == json!(false) {
+        json!([unit("red:m1#0", "[dropped]")])
+    } else {
+        json!([unit("m0", "stored m0"), unit("m1", "stored m1")])
+    };
+    let mut core = json!({ "version": 1, "boundary_id": boundary, "frozen_units": units });
     let mut stored =
         json!({ "initialized": true, "last_render_config": "cfg0", "newest_live_ordinal": 3 });
     if foreign {
@@ -90,7 +92,8 @@ fn plant(store: &MemoryStore, session: &str, foreign: bool, boundary: &str, meta
         .unwrap();
 }
 
-/// Each row of each table but `pass_trace`, where a refused pass writes.
+/// Each row of each table but `pass_trace`, where a refused pass writes, and the tables of the secret scan, where the
+/// write of that trace is recorded.
 fn stored_rows(store: &MemoryStore) -> Vec<(String, Vec<String>)> {
     store
         .with_conn_for_test(|conn| {
@@ -149,6 +152,13 @@ fn on(road: &Road, foreign: bool) -> (Handler, Arc<MemoryStore>, tempfile::TempD
     (handler, store, dir, body)
 }
 
+/// The tables that do not hold what they held `before`.
+fn changed(before: &[(String, Vec<String>)], store: &MemoryStore) -> Vec<(String, Vec<String>)> {
+    let mut after = stored_rows(store);
+    after.retain(|table| !before.contains(table));
+    after
+}
+
 /// Two passes of the request are refused by name and leave each stored row as it was.
 async fn refuses(handler: &Handler, store: &MemoryStore, body: Value) {
     let before = stored_rows(store);
@@ -158,9 +168,7 @@ async fn refuses(handler: &Handler, store: &MemoryStore, body: Value) {
         .map_or(0, |trace| trace.receive_count);
     for pass in 1..=2 {
         let outcome = call_transform_outcome(handler, body.clone()).await;
-        for (was, is) in before.iter().zip(stored_rows(store)) {
-            assert_eq!(*was, is, "pass {pass}");
-        }
+        assert_eq!(changed(&before, store), [], "pass {pass}");
         let (code, message) = error_frame(outcome);
         assert_eq!(code, "session_state_unsupported", "pass {pass}: {message}");
         let trace = store.load_pass_trace("ses").unwrap().unwrap();
@@ -196,9 +204,12 @@ async fn is_refused(road: Road) {
     let (handler, store, _dir, body) = on(&road, true);
     owe_a_side_channel_item(&store);
     refuses(&handler, &store, body).await;
+    // Another road of the same session: the anchor that this window lacks is not asked for.
+    let before = stored_rows(&store);
     let elsewhere = request(turns(&["m8", "m9"]));
     let (code, _) = error_frame(call_transform_outcome(&handler, elsewhere).await);
     assert_eq!(code, "session_state_unsupported");
+    assert_eq!(changed(&before, &store), []);
     assert_eq!(unsupported_sessions(&handler.health().await), 1);
 }
 
@@ -253,10 +264,28 @@ roads! {
         native: true,
         boundary: "",
         folds: Vec::new(),
+        taken: |store| {
+            load(store).row_version > Some(1) && store.all_block_identities_for_test("ses").is_empty()
+        },
         ..Road::default()
     };
     a_subagents_pass: Road {
         body: json!({ "is_subagent": true }),
+        taken: |store| {
+            let loaded = load(store);
+            loaded.row_version > Some(1) && loaded.core.frozen_units[0].frozen_payload == "stored m0"
+        },
+        ..Road::default()
+    };
+    a_pass_of_a_subagents_own_session: Road {
+        boundary: "",
+        folds: Vec::new(),
+        meta: json!({ "initialized": false }),
+        body: json!({ "is_subagent": true }),
+        taken: |store| {
+            let loaded = load(store);
+            loaded.row_version > Some(1) && loaded.core.frozen_units[0].key == "red:m1#0"
+        },
         ..Road::default()
     };
     a_change_of_fold_authority: Road {
@@ -305,8 +334,8 @@ roads! {
     };
 }
 
-/// A session with no fold of its own goes on from `prior`, whose row the descent fences and whose state it copies.
-fn descending(session: bool, prior: bool) -> (Handler, Arc<MemoryStore>, tempfile::TempDir, Value) {
+/// A session with no fold of its own whose request goes on from the conversation `prior`.
+fn descending(foreign: bool) -> (Handler, Arc<MemoryStore>, tempfile::TempDir, Value) {
     let road = Road {
         boundary: "",
         folds: Vec::new(),
@@ -314,50 +343,97 @@ fn descending(session: bool, prior: bool) -> (Handler, Arc<MemoryStore>, tempfil
         body: switched(),
         ..Road::default()
     };
-    let (handler, store, dir, body) = on(&road, session);
-    plant(
-        &store,
-        "prior",
-        prior,
-        "",
-        &json!({ "eidnara_folds": true }),
-    );
-    (handler, store, dir, body)
+    on(&road, foreign)
+}
+
+fn plant_conversation(store: &MemoryStore, session: &str, foreign: bool, meta: Value) {
+    let meta = merged(json!({ "eidnara_folds": true }), &meta);
+    plant(store, session, foreign, "", &meta);
+}
+
+fn row_of(store: &MemoryStore, session: &str) -> String {
+    let rows = stored_rows(store);
+    let (_, sessions) = rows.iter().find(|(name, _)| name == "cache_state").unwrap();
+    let start = format!("[Text({session:?})");
+    sessions
+        .iter()
+        .find(|row| row.starts_with(&start))
+        .unwrap()
+        .clone()
 }
 
 #[tokio::test(flavor = "current_thread")]
-async fn a_descent_is_refused_where_the_session_or_the_one_before_it_is_of_an_unknown_shape() {
-    for (session, prior) in [(true, false), (false, true)] {
-        let (handler, store, _dir, body) = descending(session, prior);
-        refuses(&handler, &store, body).await;
+async fn a_descent_onto_a_session_of_an_unknown_shape_is_refused() {
+    let (handler, store, _dir, body) = descending(true);
+    plant_conversation(&store, "prior", false, json!({}));
+    refuses(&handler, &store, body).await;
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn a_descent_from_a_conversation_of_an_unknown_shape_is_left_for_a_build_that_knows_it() {
+    for (prior, between) in [(true, None), (true, Some(false)), (false, Some(true))] {
+        let case = format!("prior: {prior}, between: {between:?}");
+        let (handler, store, _dir, mut body) = descending(false);
+        plant_conversation(&store, "prior", prior, json!({}));
+        if let Some(between) = between {
+            plant_conversation(
+                &store,
+                "between",
+                between,
+                json!({ "descent_completed": true }),
+            );
+            body["new_epoch"] = json!(2);
+            body["constituents"] = json!([["prior", "between", 1], ["between", "ses", 2]]);
+        }
+        let conversations = || {
+            [Some("prior"), between.map(|_| "between")]
+                .map(|name| name.map(|name| row_of(&store, name)))
+        };
+        let before = conversations();
+        for pass in 1..=2 {
+            let answer = call_transform_request(&handler, body.clone()).await;
+            assert_eq!(answer["status"], "ok", "{case}: {answer}");
+            assert!(
+                answer.get("lineage_switch_consumed_id").is_none(),
+                "{case}: {answer}"
+            );
+            assert_eq!(conversations(), before, "{case}");
+            assert!(!row_of(&store, "ses").contains(FOREIGN_TEXT), "{case}");
+            let descents = load(&store).meta.lineage_descent_counters;
+            assert_eq!(descents.pending_build_skew, pass, "{case}");
+        }
+        assert_eq!(unsupported_sessions(&handler.health().await), 0, "{case}");
     }
 }
 
 #[tokio::test(flavor = "current_thread")]
-async fn a_descent_over_two_edges_is_refused_where_the_first_conversation_is_of_an_unknown_shape() {
-    for foreign in [true, false] {
-        let (handler, store, _dir, mut body) = descending(false, foreign);
-        plant(
-            &store,
-            "between",
-            false,
-            "",
-            &json!({ "eidnara_folds": true, "descent_completed": true }),
-        );
-        body["new_epoch"] = json!(2);
-        body["constituents"] = json!([["prior", "between", 1], ["between", "ses", 2]]);
-        if foreign {
-            refuses(&handler, &store, body).await;
-            continue;
+async fn a_descent_from_conversations_of_a_known_shape_goes_on() {
+    for (prior, between) in [
+        (json!({}), false),
+        (json!({ "initialized": false }), false),
+        (json!({}), true),
+    ] {
+        let (handler, store, _dir, mut body) = descending(false);
+        plant_conversation(&store, "prior", false, prior);
+        if between {
+            plant_conversation(
+                &store,
+                "between",
+                false,
+                json!({ "descent_completed": true }),
+            );
+            body["new_epoch"] = json!(2);
+            body["constituents"] = json!([["prior", "between", 1], ["between", "ses", 2]]);
         }
         let answer = call_transform_request(&handler, body).await;
         assert_eq!(
             answer["lineage_descent_disposition"], "descended",
             "{answer}"
         );
+        let source = if between { "between" } else { "prior" };
         assert_eq!(
             load(&store).meta.lineage_descent_source_key.as_deref(),
-            Some("between")
+            Some(source)
         );
         assert_eq!(
             store.load("prior").unwrap().meta.revert_epoch,
@@ -368,22 +444,83 @@ async fn a_descent_over_two_edges_is_refused_where_the_first_conversation_is_of_
 }
 
 #[tokio::test(flavor = "current_thread")]
-async fn a_descent_that_is_done_is_refused_once_the_session_has_an_unknown_shape() {
-    let (handler, store, _dir, body) = descending(false, false);
-    let answer = call_transform_request(&handler, body.clone()).await;
+async fn a_switch_that_takes_nothing_from_a_conversation_of_an_unknown_shape_is_recorded() {
+    let road = Road {
+        body: switched(),
+        ..Road::default()
+    };
+    let (handler, store, _dir, body) = on(&road, false);
+    plant_conversation(&store, "prior", true, json!({}));
+    let before = row_of(&store, "prior");
+    let answer = call_transform_request(&handler, body).await;
     assert_eq!(
-        answer["lineage_descent_disposition"], "descended",
+        answer["lineage_descent_disposition"], "already_bootstrapped",
         "{answer}"
     );
-    let loaded = load(&store);
-    assert!(loaded.meta.descent_completed && loaded.meta.lineage_descent_materialized);
-    // The descent's fold is owed again, so a pass of this session is forced to a hard one.
-    let mut meta = loaded.meta;
-    meta.lineage_descent_materialized = false;
-    let mut core = loaded.core;
-    core.frozen_units[0].key = "of-a-newer-build".to_owned();
-    store
-        .commit("ses", loaded.row_version, &core, &meta)
-        .unwrap();
+    assert_eq!(row_of(&store, "prior"), before);
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn a_descent_whose_fold_is_owed_is_refused_once_the_session_has_an_unknown_shape() {
+    let (handler, store, _dir, body) = descending(false);
+    plant_conversation(&store, "prior", false, json!({}));
+    call_transform_request(&handler, body.clone()).await;
+    // Each call asserts first that the pass before it was the hard one that the descent owed.
+    let owe_the_fold = |foreign: bool| {
+        let mut loaded = load(&store);
+        assert!(loaded.meta.lineage_descent_materialized);
+        loaded.meta.lineage_descent_materialized = false;
+        if foreign {
+            loaded.core.frozen_units[0].key = "of-a-newer-build".to_owned();
+        }
+        store
+            .commit("ses", loaded.row_version, &loaded.core, &loaded.meta)
+            .unwrap();
+    };
+    owe_the_fold(false);
+    call_transform_request(&handler, body.clone()).await;
+    owe_the_fold(true);
     refuses(&handler, &store, body).await;
+}
+
+/// Rewrites the text of the stored core of `ses`, for what no value of this build's types can hold.
+fn rewrite_core(store: &MemoryStore, from: &str, to: &str) {
+    let changed = store
+        .with_fenced_conn_for_test(|tx| {
+            tx.execute(
+                "UPDATE cache_state SET core_state = replace(core_state, ?1, ?2)
+                  WHERE session_id = 'ses' AND instr(core_state, ?1)",
+                [from, to],
+            )
+        })
+        .unwrap();
+    assert_eq!(changed, 1);
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn a_unit_whose_key_has_another_name_is_of_an_unknown_shape() {
+    let (handler, store, _dir, body) = on(&Road::default(), false);
+    rewrite_core(&store, r#""key":"m0""#, r#""name":"m0""#);
+    refuses(&handler, &store, body).await;
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn a_core_that_this_build_cannot_decode_is_not_reset() {
+    let authority = Road {
+        native: true,
+        meta: json!({ "eidnara_folds": true }),
+        ..Road::default()
+    };
+    let window = Road {
+        messages: turns(&["m2", "m3"]),
+        ..Road::default()
+    };
+    for road in [authority, window] {
+        let (handler, store, _dir, body) = on(&road, false);
+        rewrite_core(&store, r#""lineage""#, r#""of-a-newer-build""#);
+        let before = stored_rows(&store);
+        let (code, message) = error_frame(call_transform_outcome(&handler, body).await);
+        assert_eq!(code, "transform_failed", "{message}");
+        assert_eq!(changed(&before, &store), []);
+    }
 }

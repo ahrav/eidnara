@@ -1912,9 +1912,10 @@ pub struct LineageDescentRequest<'a> {
     pub compaction_observed: bool,
     pub anchor: Option<&'a LineageAnchor>,
     pub now_ms: i64,
-    /// Whether the caller's build knows the shape of a conversation's stored frozen set. Of a
-    /// conversation for which it answers `false` nothing is copied and nothing is fenced: the
-    /// descent writes nothing and ends in [`MemoryStoreError::UnknownFrozenSetShape`].
+    /// Whether the caller's build knows the shape of a conversation's stored frozen set. Where it
+    /// answers `false` for the conversation that the descent would copy, or for the one that it
+    /// would fence, neither happens: the descent ends as [`LineageDescentDisposition::PendingBuildSkew`]
+    /// and a build that knows the shape can still take it.
     pub knows_shape: &'a dyn Fn(&CoreState, &ModuleMeta) -> bool,
 }
 
@@ -6986,9 +6987,6 @@ pub enum MemoryStoreError {
     AuthorityFeedHeadAdvanced { captured: i64, found: i64 },
     #[error("serde: {0}")]
     Serde(String),
-    /// See [`LineageDescentRequest::knows_shape`].
-    #[error("the lineage's earlier conversation has a stored frozen set of an unknown shape")]
-    UnknownFrozenSetShape,
     #[error("memory content already exists as ID {id}")]
     MemoryDuplicateContent { id: i64 },
     #[error(
@@ -7289,7 +7287,6 @@ enum LineageDescentTxnOutcome {
     CasConflict(u64),
     Invalid(String),
     Serde(String),
-    UnknownShape,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -13769,28 +13766,32 @@ impl MemoryStore {
                 Ok(meta) => meta,
                 Err(error) => return Ok(LineageDescentTxnOutcome::Serde(error.to_string())),
             };
-            let mut known = (request.knows_shape)(&source_core, &source_meta);
-            if known && source_key != request.prior_key {
-                // The descent also fences the edge's own prior conversation, whose row it rewrites.
-                let prior_row = tx
-                    .query_row(CACHE_STATE_FULL_SELECT, params![request.prior_key], |row| {
-                        Ok((row.get::<_, String>(1)?, row.get::<_, String>(2)?))
-                    })
-                    .optional()?;
-                if let Some((core_json, meta_json)) = prior_row {
-                    let decoded = serde_json::from_str(&core_json)
-                        .and_then(|core| Ok((core, serde_json::from_str(&meta_json)?)));
-                    known = match decoded {
-                        Ok((core, meta)) => (request.knows_shape)(&core, &meta),
-                        Err(error) => return Ok(LineageDescentTxnOutcome::Serde(error.to_string())),
-                    };
-                }
-            }
-            if !known {
-                return Ok(LineageDescentTxnOutcome::UnknownShape);
-            }
+            let prior = tx
+                .query_row(CACHE_STATE_FULL_SELECT, params![request.prior_key], |row| {
+                    Ok((
+                        row.get::<_, i64>(0)?,
+                        row.get::<_, String>(1)?,
+                        row.get::<_, String>(2)?,
+                    ))
+                })
+                .optional()?
+                .map(|(version, core, meta)| {
+                    let core: CoreState = serde_json::from_str(&core)?;
+                    let meta: ModuleMeta = serde_json::from_str(&meta)?;
+                    Ok::<_, serde_json::Error>((version, core, meta))
+                })
+                .transpose();
+            let prior = match prior {
+                Ok(prior) => prior,
+                Err(error) => return Ok(LineageDescentTxnOutcome::Serde(error.to_string())),
+            };
+            let knows_shape = request.knows_shape;
+            let is_known = knows_shape(&source_core, &source_meta)
+                && prior
+                    .as_ref()
+                    .is_none_or(|(_, core, meta)| knows_shape(core, meta));
             let prior_last = source_meta.newest_live_ordinal;
-            if prior_last == 0 {
+            if prior_last == 0 || !is_known {
                 target_meta.lineage_descent_target_key = request.target_key.to_string();
                 target_meta.lineage_descent_edge_id = request.edge_id;
                 target_meta.lineage_descent_counters.compaction_seen = target_meta
@@ -13887,21 +13888,10 @@ impl MemoryStore {
             // Prepare every fallible blob mutation before the first row copy. From this point
             // onward any SQL failure unwinds the fenced transaction instead of returning a
             // success-shaped validation outcome that could commit a partial adoption.
-            let prior_row = tx
-                .query_row(
-                    CACHE_STATE_META_SELECT,
-                    params![request.prior_key],
-                    |row| Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?)),
-                )
-                .optional()?;
-            let Some((prior_version, prior_meta_json)) = prior_row else {
+            let Some((prior_version, _, mut prior_meta)) = prior else {
                 return Ok(LineageDescentTxnOutcome::Invalid(
                     "root prior lineage has no cache state for the publish fence".to_string(),
                 ));
-            };
-            let mut prior_meta: ModuleMeta = match serde_json::from_str(&prior_meta_json) {
-                Ok(meta) => meta,
-                Err(error) => return Ok(LineageDescentTxnOutcome::Serde(error.to_string())),
             };
             prior_meta.revert_epoch = prior_meta.revert_epoch.saturating_add(1);
             prior_meta.last_recut = Some(redacted_prefix_within_serialized_bytes(
@@ -14308,7 +14298,6 @@ impl MemoryStore {
                 "lineage descent validation failed: {detail}"
             ))),
             LineageDescentTxnOutcome::Serde(error) => Err(MemoryStoreError::Serde(error)),
-            LineageDescentTxnOutcome::UnknownShape => Err(MemoryStoreError::UnknownFrozenSetShape),
         }
     }
 
@@ -19032,7 +19021,7 @@ fn coverage_scalars_tx(
                     json_extract(meta, '$.initialized'),
                     json_extract(meta, '$.bootstrap_seed_fold_pending'),
                     json_array_length(core_state, '$.pending_changes'),
-                    (SELECT json_group_array(value ->> '$.key')
+                    (SELECT json_group_array(coalesce(value ->> '$.key', ''))
                        FROM json_each(core_state, '$.frozen_units'))
                FROM cache_state WHERE session_id = ?1",
         )?
@@ -20779,6 +20768,24 @@ mod tests {
             reconcile_pending: false,
             frozen_set: Default::default(),
         };
+        let retained = |unit_keys: Vec<String>| {
+            let mut scalars = scalars.clone();
+            scalars.frozen_set = std::sync::Arc::new(FrozenSetOutline {
+                unit_keys,
+                ..Default::default()
+            });
+            let coverage = Some(scalars);
+            let memo = RowMemo {
+                coverage,
+                ..Default::default()
+            };
+            memo.retained_bytes()
+        };
+        assert_eq!(
+            retained(vec!["m0".to_string(), "red:a".to_string()]) - retained(Vec::new()),
+            2 * std::mem::size_of::<String>() + 7,
+            "the unit keys count against the bound"
+        );
         let mut memo = RowMemo::default();
         memo.record("ses", 3, |memo| memo.coverage = Some(scalars.clone()));
         memo.record("ses", 3, |memo| {
