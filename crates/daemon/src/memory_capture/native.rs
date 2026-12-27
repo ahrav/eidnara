@@ -1419,6 +1419,49 @@ impl CaptureWork {
         Ok(jobs.iter().all(|job| state.unanswered.goes_behind(job)))
     }
 
+    /// When the messages of `jobs` and the statements of `existing` were typed, for the request that offers them. A
+    /// request carries the times of its messages where the queue gives each one's, and of each memory whose row
+    /// records one.
+    fn prompt_dates(
+        &self,
+        jobs: &[CaptureJob],
+        existing: &[ExistingCaptureMemory],
+    ) -> super::PromptDates {
+        let mut sessions: Vec<&str> = Vec::new();
+        let mut messages = Vec::with_capacity(jobs.len());
+        for job in jobs {
+            let Some((said_ms, queued_ms)) = self.store.memory_capture_times_ms(job).ok().flatten()
+            else {
+                break;
+            };
+            let known = sessions.iter().position(|known| *known == job.session_id);
+            let session = known.unwrap_or_else(|| {
+                sessions.push(&job.session_id);
+                sessions.len() - 1
+            });
+            messages.push((session as u32 + 1, said_ms.min(queued_ms).div_euclid(1_000)));
+        }
+        if messages.len() != jobs.len() {
+            messages.clear();
+        }
+        let ids: Vec<String> = existing.iter().map(|row| row.id.clone()).collect();
+        let rows = (self.kernel.kernel_store().ok())
+            .and_then(|kernel| {
+                kernel
+                    .decisions_for_objects_as_of(&ids, kernel.tip().ok()?)
+                    .ok()
+            })
+            .unwrap_or_default();
+        let existing = existing
+            .iter()
+            .map(|row| {
+                let recorded = rows.iter().find(|decision| decision.object_id == row.id);
+                recorded.and_then(super::said_second)
+            })
+            .collect();
+        super::PromptDates { messages, existing }
+    }
+
     fn next_native_plan(
         &self,
         compact_references: bool,
@@ -1530,6 +1573,16 @@ impl CaptureWork {
         }
         // A batch stands in the order of arrival, whoever leads it.
         unprepared.sort_by_key(|job| job.rowid);
+        // One extraction reads one message of the user at most, with the messages that stand before the next one. So
+        // the statement before it is a stored memory by the time the next one is read, which that one's `replaces`
+        // can name: a batch gives the later of two statements no field to name the earlier one by.
+        let users = unprepared
+            .iter()
+            .enumerate()
+            .filter(|(_, job)| super::is_user_source(job));
+        if let Some((second, _)) = users.skip(1).next() {
+            unprepared.truncate(second);
+        }
         // A member of the chain that no request can name gives way to the
         // first, with a report, since it is never asked.
         let next = stage as usize % models.len();
@@ -1635,13 +1688,15 @@ impl CaptureWork {
         }
         let mut messages = messages_for(&unprepared);
         let mut existing = self.existing_memories(&messages, &unprepared)?;
+        // Read before a row or a message leaves the request, which leaves from its end: the times stand by place.
+        let dates = self.prompt_dates(&unprepared, &existing);
         let withheld = if stage >= 2 {
             std::mem::take(&mut existing)
         } else {
             Vec::new()
         };
         let prompt = loop {
-            let prompt = render_capture_prompt_with_existing(&messages, &existing)?;
+            let prompt = super::render_capture_prompt_dated(&messages, &existing, &dates)?;
             if prompt.len() <= MAX_NATIVE_PROMPT_BYTES {
                 break prompt;
             }
@@ -1719,8 +1774,13 @@ impl CaptureWork {
                 || statement.duplicate_of.is_some()
                 || !statement.contests.is_empty()
         });
-        let (reference_ids, prompt) =
-            ReferenceIds::offer(compact_references && !linked, &messages, &existing, prompt);
+        let (reference_ids, prompt) = ReferenceIds::offer_dated(
+            compact_references && !linked,
+            &messages,
+            &existing,
+            prompt,
+            &dates,
+        );
         Ok(Some((
             NativePlan {
                 reference_ids,

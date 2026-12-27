@@ -58,11 +58,29 @@ impl ReferenceIds {
     /// Offer only the canonically trimmed rows. Keep canonical bytes on a name
     /// collision or literal mention, if any encoded id exceeds its allowance, or
     /// if the alternate serialization saves no bytes.
+    #[cfg(test)]
     pub(super) fn offer(
         enabled: bool,
         messages: &[CaptureMessage],
         existing: &[ExistingCaptureMemory],
         canonical: String,
+    ) -> (Self, String) {
+        Self::offer_dated(
+            enabled,
+            messages,
+            existing,
+            canonical,
+            &crate::memory_capture::PromptDates::default(),
+        )
+    }
+
+    /// [`Self::offer`] of a canonical prompt that carries `dates`, which the offered rows carry as well.
+    pub(super) fn offer_dated(
+        enabled: bool,
+        messages: &[CaptureMessage],
+        existing: &[ExistingCaptureMemory],
+        canonical: String,
+        dates: &crate::memory_capture::PromptDates,
     ) -> (Self, String) {
         if !enabled || existing.is_empty() {
             return (Self::Canonical, canonical);
@@ -115,10 +133,20 @@ impl ReferenceIds {
             existing_memories: Vec<Offered<'a>>,
             messages: &'a [CaptureMessage],
         }
-        match serde_json::to_string(&Prompt {
+        let offered = Prompt {
             existing_memories: offered,
             messages,
-        }) {
+        };
+        // The dated rows are written into the document's members, which then stand in the order of their names.
+        let compact = if dates.is_empty() {
+            serde_json::to_string(&offered)
+        } else {
+            serde_json::to_value(&offered).and_then(|mut prompt| {
+                dates.write(&mut prompt);
+                serde_json::to_string(&prompt)
+            })
+        };
+        match compact {
             Ok(compact) if compact.len() < canonical.len() => (Self::Ordinals(names), compact),
             _ => (Self::Canonical, canonical),
         }

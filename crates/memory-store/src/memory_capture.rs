@@ -403,6 +403,8 @@ pub enum CaptureRefusal {
 pub struct BesideFragment<'a> {
     pub lead: &'a str,
     pub tail: &'a str,
+    /// When the user typed the message, as its harness gave it; `None` where it gave none.
+    pub said_at_ms: Option<i64>,
 }
 
 impl<'a> BesideFragment<'a> {
@@ -413,6 +415,7 @@ impl<'a> BesideFragment<'a> {
         Self {
             lead: &text[text.ceil_char_boundary(from)..fragment.start],
             tail: &text[fragment.end..text.floor_char_boundary(to)],
+            said_at_ms: None,
         }
     }
 
@@ -766,9 +769,43 @@ impl MemoryStore {
         if let Some(prune) = prune {
             prune.log(&mut std::io::stderr(), expired.len());
         }
+        // The first time a job was given stands: an offer of the same message again says nothing newer of it.
+        if let (Some(CaptureEnqueue::Accepted { job_id, .. }), Some(said_at_ms)) =
+            (enqueued.as_ref(), beside.said_at_ms)
+        {
+            self.memory_capture_said_at
+                .lock()
+                .expect("capture said-at mutex")
+                .entry(job_id.clone())
+                .or_insert(said_at_ms);
+        }
         enqueued.ok_or_else(|| {
             MemoryStoreError::Serde("redacted capture source requires smaller fragments".into())
         })
+    }
+
+    /// When the user typed the message of `job` and when the queue received it, both in milliseconds. The first is
+    /// the time its harness gave, while this store has been open since the message was queued, and the second in
+    /// every other case, which is never earlier than the typing. `None` for a row that is gone.
+    pub fn memory_capture_times_ms(
+        &self,
+        job: &CaptureJob,
+    ) -> Result<Option<(i64, i64)>, MemoryStoreError> {
+        let held = self
+            .memory_capture_said_at
+            .lock()
+            .expect("capture said-at mutex")
+            .get(&job.job_id)
+            .copied();
+        let queued: Option<i64> = self.inner.with_conn(|conn| {
+            conn.query_row(
+                "SELECT created_at_ms FROM memory_capture_jobs WHERE rowid=?1 AND job_id=?2",
+                params![job.rowid, job.job_id],
+                |row| row.get(0),
+            )
+            .optional()
+        })?;
+        Ok(queued.map(|queued| (held.unwrap_or(queued), queued)))
     }
 
     /// Reads two windows, each the first ripe jobs of its kind in the order of
@@ -1075,14 +1112,23 @@ impl MemoryStore {
                 "invalid capture commit sequence".into(),
             ));
         }
-        prepared_write(row, row.job_id)?.execute(&self.inner, |tx| {
+        let completed = prepared_write(row, row.job_id)?.execute(&self.inner, |tx| {
             let tx = tx.tx();
             let changed = tx.execute("UPDATE memory_capture_jobs SET commit_seq=?3,text='',prepared_json=NULL,last_error=NULL WHERE project=?1 AND job_id=?2 AND rowid=?4 AND commit_seq IS NULL AND prepared_json IS NOT NULL",params![row.project,row.job_id,commit_seq,row.rowid])?;
             if changed == 1 {
                 retire_capture_scans(tx, row.project, row.job_id)?;
             }
             Ok(WriteDisposition::Applied(changed == 1))
-        })
+        })?;
+        // The commit recorded the time with the memory, so the queue holds it no longer. A job that leaves the
+        // queue another way keeps its entry until the store is closed.
+        if completed {
+            self.memory_capture_said_at
+                .lock()
+                .expect("capture said-at mutex")
+                .remove(row.job_id);
+        }
+        Ok(completed)
     }
 
     /// Failures retain the source and any frozen output for later recovery, which waits
