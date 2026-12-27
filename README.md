@@ -812,6 +812,12 @@ in every project. An earlier version that the running daemon accepted stands in 
 Once the file is repaired, start a new session. In OpenCode start the server anew first, also one that
 `opencode attach` clients use, since the plugin reads the file when the server starts. In Pi a new session is enough.
 
+To turn `memory.auto_capture` off, write `"memory": { "auto_capture": false }` into your own file. That counts for
+sessions that you open afterwards. A session that is open goes on storing what is said in it and sending it to the
+summarizer model, until you quit Pi or OpenCode, or stop the server that `opencode attach` clients use. To turn it on
+again, start Pi or that server anew behind the edit and open a session: Eidnara can then read what was said in the last
+48 hours while it was off.
+
 With `memory.auto_capture` on, whoever posts a message or a command to your OpenCode server speaks as you, since
 OpenCode does not say who posted. A script that uses `opencode run --attach` or the SDK, and another plugin that sends
 a prompt, can state a rule; `opencode run` on its own cannot. What you type behind the name of a command that runs in
