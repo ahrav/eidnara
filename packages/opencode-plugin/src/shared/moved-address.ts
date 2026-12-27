@@ -8,6 +8,9 @@ export type MovedAddresses = Readonly<Partial<Record<string, string>>>;
 /** Stands for the addresses while the harness has not said where it sends its calls. */
 export const UNKNOWN_ADDRESS = "unknown";
 
+/** Stands for the address that a client library brings of its own, which the harness does not name. */
+export const OTHER_LIBRARY = "another client library";
+
 /** The addresses that the daemon does not call for a session, for a text about it. */
 export type UnservedAddresses = MovedAddresses | typeof UNKNOWN_ADDRESS;
 
@@ -47,11 +50,17 @@ function shownHost(address: string): string | undefined {
 }
 
 /**
- * What a text says of a provider whose calls go to `address`, without a capital at its head and a period at its end. A
- * user part, a path and a query can each hold a key, so it names no more than the host. A region is named where it has
- * the form of one, since anything can stand in its place.
+ * What a text says of a provider whose calls go to `address`, for the middle of a sentence and without a period. A user
+ * part, a path and a query can each hold a key, so it names no more than the host. A region is named where it has the
+ * form of one, since anything can stand in its place. With another client library the user named no address.
  */
 export function movedCause(provider: string, address: string): string {
+    if (address === OTHER_LIBRARY) {
+        return (
+            `OpenCode calls ${provider} through another client library than the provider's own, and Eidnara's daemon does ` +
+            "not use that library"
+        );
+    }
     const isRegion = address.startsWith("region ");
     const place = isRegion
         ? /^region [a-z]{2}(?:-[a-z]+)+-\d{1,2}$/.test(address)
@@ -65,11 +74,20 @@ export function movedCause(provider: string, address: string): string {
 }
 
 /**
- * What helps there, without a period at its end. `eidnara daemon stop` ends the managed daemon and not one that
+ * What helps there, for a provider at `address`, without a period at its end. `eidnara daemon stop` ends the managed daemon and not one that
  * `host.connection_file` names.
  */
-export function movedRemedy(provider: string, isPi: boolean, isNamedDaemon: boolean): string {
-    const name = "Name a summarizer model of a provider that you call at its own address, or none";
+export function movedRemedy(
+    provider: string,
+    address: string,
+    isPi: boolean,
+    isNamedDaemon: boolean,
+): string {
+    const called =
+        address === OTHER_LIBRARY
+            ? "OpenCode calls through the provider's own library"
+            : "you call at its own address";
+    const name = `Name a summarizer model of a provider that ${called}, or none`;
     if (!isPi) return `${name} and run \`eidnara setup\` again`;
     const restart = isNamedDaemon
         ? "and start the daemon that your host.connection_file names again where it was started, with the same variable"

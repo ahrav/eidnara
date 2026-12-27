@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import causes from "../../../../crates/daemon/assets/summarizer-causes.json";
 import shapes from "../../../../crates/daemon/assets/summarizer-failures.json";
+import { OTHER_LIBRARY } from "./moved-address";
 import {
     parseFailedRuns,
     refusedModelNotices,
@@ -151,6 +152,19 @@ describe("summarizerNotice", () => {
         );
         expect(shown?.short).toBe(
             "Last summary failed: the daemon does not call anthropic/claude-a at your address",
+        );
+        const library = summarizerNotice(status, "OpenCode", undefined, {
+            anthropic: OTHER_LIBRARY,
+        });
+        expect(library?.text).toBe(
+            "The last try to summarize this session failed. OpenCode calls anthropic through another client library than " +
+                "the provider's own, and Eidnara's daemon does not use that library, so it does not call " +
+                "`anthropic/claude-a`. Name a summarizer model of a provider that OpenCode calls through the provider's own " +
+                "library, or none and run `eidnara setup` again. When the conversation is too long for the model, type " +
+                "/compact.",
+        );
+        expect(library?.short).toBe(
+            "Last summary failed: OpenCode calls anthropic/claude-a through another client library",
         );
         // While nothing is known, the daemon asks no model, whether the last try failed or not.
         const unknown = summarizerNotice({}, "OpenCode", undefined, "unknown");

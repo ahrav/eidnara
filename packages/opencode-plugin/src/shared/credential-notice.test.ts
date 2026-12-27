@@ -3,6 +3,7 @@ import productionInputs from "../../../../release/production-inputs.lock.json";
 import { createRouteNotices } from "./credential-notice";
 import { _resetHarnessForTesting, setHarness } from "./harness";
 import type { CredentialDifferences, RouteAnswer } from "./host-client";
+import { OTHER_LIBRARY } from "./moved-address";
 import { pinnedReleases, type Withheld } from "./runner-notice";
 
 const DAEMON = Uint8Array.of(1, 2);
@@ -90,6 +91,17 @@ describe("credential notices", () => {
             `Y${where}, and ${UNSAVED}. ${name}, and Pi compacts by itself unless you turned that off in its own settings.`,
         );
         _resetHarnessForTesting();
+
+        // OpenCode names no address there, so the text says nothing of one, nor of the user's configuration.
+        const library = moved(anthropic, OTHER_LIBRARY, "differs");
+        expect(library).toBe(
+            "This session is not compacted where `eidnara setup` turned OpenCode's own compaction off: OpenCode calls " +
+                "anthropic through another client library than the provider's own, and Eidnara's daemon does not use that " +
+                `library, so anthropic models cannot fold history for it, and ${UNSAVED}. ${COMPACT} Name a summarizer ` +
+                "model of a provider that OpenCode calls through the provider's own library, or none and run " +
+                "`eidnara setup` again.",
+        );
+        expect(library?.length).toBeLessThanOrEqual(512);
 
         const region = routeNotices().answered(
             chain("amazon-bedrock/m"),

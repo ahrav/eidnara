@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "bun:test";
-
+import productionInputs from "../../../../release/production-inputs.lock.json";
 import {
     _resetAddressesForTesting,
     askAddresses,
@@ -9,21 +9,23 @@ import {
     piAddresses,
     watchAddresses,
 } from "./provider-address";
+import { pinnedReleases } from "./runner-notice";
 
 const GATEWAY = "https://gateway.example/anthropic";
-const model = (url: string) => ({ api: { id: "m", url, npm: "@ai-sdk/x" } });
-/** What OpenCode 1.19.6 answers to `config.providers()` for a user who has set nothing but keys. */
+const model = (url: string, npm = "@ai-sdk/openai") => ({ api: { id: "m", url, npm } });
+const MANTLE = "@ai-sdk/amazon-bedrock/mantle";
+/** What OpenCode 1.19.6 answers to `config.providers()` for a user who has set nothing but keys: each kind of model once. */
 const untouched = () => [
-    { id: "anthropic", options: {}, models: { a: model("") } },
+    { id: "anthropic", options: {}, models: { a: model("", "@ai-sdk/anthropic") } },
     { id: "openai", options: {}, models: { a: model("") } },
-    { id: "google", options: {}, models: { a: model("") } },
+    { id: "google", options: {}, models: { a: model("", "@ai-sdk/google") } },
     {
         id: "amazon-bedrock",
         options: { region: "eu-central-1" },
         models: {
-            a: model(""),
-            b: model("https://bedrock-mantle.${AWS_REGION}.api.aws/openai/v1"),
-            c: model("https://bedrock-mantle.${AWS_REGION}.api.aws/v1"),
+            a: model("", "@ai-sdk/amazon-bedrock"),
+            b: model("https://bedrock-mantle.${AWS_REGION}.api.aws/openai/v1", MANTLE),
+            c: model("https://bedrock-mantle.${AWS_REGION}.api.aws/v1", MANTLE),
         },
     },
     { id: "gateway", options: { baseURL: GATEWAY }, models: { a: model(GATEWAY) } },
@@ -121,12 +123,13 @@ describe("the providers whose address the user moved, in OpenCode", () => {
 
     it("are judged by the models that the daemon is asked for, where OpenCode's list has them all", () => {
         // The list comes from the network, and a new model in it can have a host that nobody knows yet.
+        const own = model("", "@ai-sdk/anthropic");
         const grown = (url: string) =>
             untouched().map((entry) =>
                 entry.id === "anthropic"
                     ? {
                           ...entry,
-                          models: { named: model(""), second: model(""), grown: model(url) },
+                          models: { named: own, second: own, grown: model(url) },
                       }
                     : entry,
             );
@@ -159,6 +162,33 @@ describe("the providers whose address the user moved, in OpenCode", () => {
         expect(source.current()).toEqual({});
         names = undefined;
         expect(source.current()).toEqual(moved);
+    });
+
+    it("are told by the client libraries of each OpenCode that the release pins", () => {
+        // With a new pin `OPENCODE_CLIENTS` is measured anew, as its comment says, and then this list is changed.
+        expect(pinnedReleases(productionInputs.harnesses.opencode)).toEqual(["1.19.6"]);
+    });
+
+    it("are those of which another client library makes the calls, with no address named", () => {
+        const by = (npm: string, url = "", options = {}) => [
+            { id: "anthropic", options, models: { named: { api: { npm, url } } } },
+        ];
+        const moved = { anthropic: "another client library" };
+        expect(openCodeAddresses(by("@ai-sdk/anthropic"), {})).toEqual({});
+        expect(openCodeAddresses(by("@ai-sdk/gateway"), {})).toEqual(moved);
+        expect(openCodeAddresses(by("@ai-sdk/gateway"), {}, ["anthropic/named"])).toEqual(moved);
+        // An address that is named goes first, for the provider or for the model.
+        const own = "https://api.anthropic.com/v1";
+        expect(openCodeAddresses(by("@ai-sdk/other", own), {})).toEqual({});
+        expect(openCodeAddresses(by("@ai-sdk/other", "", { baseURL: own }), {})).toEqual({});
+        expect(openCodeAddresses(by("@ai-sdk/other", GATEWAY), {})).toEqual({ anthropic: GATEWAY });
+        // Only a model that counts does.
+        const list = by("@ai-sdk/anthropic").map((entry) => ({
+            ...entry,
+            models: { ...entry.models, grown: { api: { npm: "@ai-sdk/new", url: "" } } },
+        }));
+        expect(openCodeAddresses(list, {}, ["anthropic/named"])).toEqual({});
+        expect(openCodeAddresses(list, {})).toEqual(moved);
     });
 
     it("are Bedrock with a private endpoint, and in another region than the daemon's calls go to", () => {

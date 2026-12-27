@@ -4,7 +4,7 @@ import { bedrockElsewhere, bedrockEndpoint, type ShownEndpoint } from "./bedrock
 import { BoundedSessionMap } from "./bounded-session-map";
 import { MODEL_EXECUTION_PROVIDERS } from "./host-client/credential-fingerprint";
 import type { ModelExecutionProvider } from "./host-client/types";
-import { type MovedAddresses, urlOf } from "./moved-address";
+import { type MovedAddresses, OTHER_LIBRARY, urlOf } from "./moved-address";
 
 type Environment = Readonly<Record<string, string | undefined>>;
 
@@ -21,6 +21,21 @@ const OWN_HOSTS: Readonly<Record<ModelExecutionProvider, RegExp>> = {
 const OPENCODE_VARIABLES: Readonly<Partial<Record<ModelExecutionProvider, string>>> = {
     anthropic: "ANTHROPIC_BASE_URL",
     openai: "OPENAI_BASE_URL",
+};
+
+/**
+ * The client library by which OpenCode calls each provider where no address is named. Bedrock's
+ * `@ai-sdk/amazon-bedrock/mantle` stands there with an address alone.
+ *
+ * It is measured for each release that `release/production-inputs.lock.json` pins, and a test turns red with a new one:
+ * ask `GET /config/providers` of it, as a user who set nothing but keys, once with the catalog from the network and once
+ * with the program's own (`OPENCODE_DISABLE_MODELS_FETCH=1`), and note each `api.npm` that has no `api.url`.
+ */
+const OPENCODE_CLIENTS: Readonly<Record<ModelExecutionProvider, string>> = {
+    anthropic: "@ai-sdk/anthropic",
+    openai: "@ai-sdk/openai",
+    google: "@ai-sdk/google",
+    "amazon-bedrock": "@ai-sdk/amazon-bedrock",
 };
 
 /** The hosts that an Antigravity extension of Pi's calls, which are all Google's. */
@@ -74,6 +89,8 @@ interface Configured {
     /** The variable that the client asks for what the configuration leaves open. */
     variable: string | undefined;
     region: string | undefined;
+    /** Whether another client library than the provider's own makes the calls, at an address that only it knows. */
+    hasOtherClient: boolean;
 }
 
 /**
@@ -95,8 +112,12 @@ function configured(providers: readonly unknown[], named?: readonly string[]): C
             name.startsWith(`${provider}/`) ? [name.slice(provider.length + 1)] : [],
         );
         const areThere = asked.length > 0 && asked.every((id) => models.has(id));
-        const ofModels = (areThere ? asked : [...models.keys()]).map((id) =>
-            setting(member(member(models.get(id), "api"), "url")),
+        const apis = (areThere ? asked : [...models.keys()]).map((id) =>
+            member(models.get(id), "api"),
+        );
+        const ofModels = apis.map((api) => setting(member(api, "url")));
+        const clients = apis.flatMap((api, at) =>
+            ofModels[at] ? [] : (setting(member(api, "npm")) ?? []),
         );
         const addresses = new Set(
             baseUrl ? [baseUrl] : ofModels.filter((address) => address !== undefined),
@@ -107,6 +128,7 @@ function configured(providers: readonly unknown[], named?: readonly string[]): C
             addresses: [...addresses],
             variable: isLeftOpen ? OPENCODE_VARIABLES[provider] : undefined,
             region: isBedrock ? setting(member(options, "region")) : undefined,
+            hasOtherClient: !baseUrl && clients.some((name) => name !== OPENCODE_CLIENTS[provider]),
         };
     });
 }
@@ -117,7 +139,7 @@ function configured(providers: readonly unknown[], named?: readonly string[]): C
  */
 function movedUnder(providers: readonly Configured[], env: Environment): MovedAddresses {
     const moved: Partial<Record<ModelExecutionProvider, string>> = {};
-    for (const { provider, addresses, variable, region: named } of providers) {
+    for (const { provider, addresses, variable, region: named, hasOtherClient } of providers) {
         const region = provider === "amazon-bedrock" ? setting(env.AWS_REGION) : undefined;
         const byVariable = variable && setting(env[variable]);
         const other = [...addresses, byVariable].find(
@@ -125,6 +147,7 @@ function movedUnder(providers: readonly Configured[], env: Environment): MovedAd
         );
         if (other) moved[provider] = other;
         else if (region && named && named !== region) moved[provider] = `region ${named}`;
+        else if (hasOtherClient) moved[provider] = OTHER_LIBRARY;
     }
     return moved;
 }

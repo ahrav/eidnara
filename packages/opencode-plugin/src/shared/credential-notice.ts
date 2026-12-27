@@ -66,7 +66,7 @@ function movedNotice(
             folds && !isPi
                 ? `This session is not compacted where \`eidnara setup\` turned OpenCode's own compaction off: ${why}, so ${lost}.`
                 : `${why.replace(/^y/, "Y")}, so ${lost}.`,
-        remedy: `${movedRemedy(provider, isPi, origin !== "managed-default")}.`,
+        remedy: `${movedRemedy(provider, address, isPi, origin !== "managed-default")}.`,
         folds,
         isOfInstance: true,
     };

@@ -4,6 +4,7 @@ import {
     type MovedAddresses,
     movedCause,
     movedRemedy,
+    OTHER_LIBRARY,
     TYPE_COMPACT,
     UNKNOWN_ADDRESS,
     type UnservedAddresses,
@@ -260,10 +261,13 @@ const shownName = (model: string) => model.replace(/[\p{Cc}\p{Cf}`]/gu, " ").tri
 function movedWords(provider: string, address: string, isNamedDaemon: boolean): Words {
     const why = movedCause(provider, address);
     return {
-        short: (model) => `the daemon does not call ${model} at your address`,
+        short: (model) =>
+            address === OTHER_LIBRARY
+                ? `OpenCode calls ${model} through another client library`
+                : `the daemon does not call ${model} at your address`,
         fact: (model) => `${why}, so it does not call ${model}.`,
         step: (host) =>
-            movedRemedy(provider, host === "Pi", isNamedDaemon) +
+            movedRemedy(provider, address, host === "Pi", isNamedDaemon) +
             (host === "Pi" ? "" : `. ${TYPE_COMPACT.slice(0, -1)}`),
         otherModel: false,
     };
