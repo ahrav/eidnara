@@ -30,7 +30,8 @@ use crate::m1_compose::{
     m1_revision_signal_timed,
 };
 use crate::memory_render::{
-    M0Inputs, M1_PLACEHOLDER, render_delivered_memory_block_with, render_m0,
+    M0Inputs, M1_PLACEHOLDER, render_added_memory_block, render_delivered_memory_block_with,
+    render_m0, without_other_blocks_notes,
 };
 use crate::project_docs::read_project_docs_canonical;
 pub use crate::prompt_surface::PromptSurfacePreset;
@@ -722,6 +723,152 @@ fn memory_epoch_hold(
         return None;
     }
     read.shows(inventory).then_some(EpochHold::Held)
+}
+
+/// The most rows one note of added memories tells and the most bytes it adds to a hint, and the
+/// most lines and bytes that notes add to one frozen block. Past these the block is rebuilt
+/// with the rows.
+const MAX_NOTE_ROWS: usize = 8;
+const MAX_NOTE_BYTES: usize = 2_048;
+const MAX_ADDED_LINES: usize = 24;
+const MAX_ADDED_BYTES: usize = 8_192;
+
+/// What a pass that holds its block tells of the memories another session stored since the
+/// block was frozen.
+#[derive(Debug, Default)]
+struct AddedMemories {
+    /// The note for the newest user message and the digests of the lines it tells.
+    note: Option<(String, Vec<u64>)>,
+    /// The rows beyond the inventory pass what notes may add to one block, or one of them fits
+    /// no note: the block is rebuilt with them, as a store merges a delta into its base.
+    merge_due: bool,
+}
+
+/// The mark of the block that `meta` records as frozen for this pass's project and `inventory`
+/// lists; `None` where memory is not injected or no block was composed from canonical rows.
+fn frozen_block_mark(
+    meta: &ModuleMeta,
+    ctx: &ProducerContext<'_>,
+    inventory: Option<&MemoryInventory>,
+) -> Option<String> {
+    match meta
+        .project_memory
+        .as_ref()
+        .filter(|_| ctx.injects_memory())?
+    {
+        ProjectMemoryComposition::Canonical {
+            known_as_of,
+            revision,
+            ..
+        } => Some(crate::canonical_memory::block_mark(
+            ctx.memory_project,
+            *known_as_of,
+            *revision,
+            inventory.map_or(0, |inventory| inventory.forgotten),
+        )),
+        ProjectMemoryComposition::Withheld { .. } => None,
+    }
+}
+
+/// The memories that the pass's read shows beyond `inventory`, for a pass whose hold stands and
+/// whose block opens its lines with object ids: a numbered block has no handle a note could
+/// share, and a withheld read shows nothing.
+fn added_memories(
+    meta: &ModuleMeta,
+    ctx: &ProducerContext<'_>,
+    inventory: Option<&MemoryInventory>,
+) -> AddedMemories {
+    let none = AddedMemories::default();
+    let (Some(inventory), Some(EpochHold::Held)) =
+        (inventory, memory_epoch_hold(meta, ctx, inventory))
+    else {
+        return none;
+    };
+    let (Some(memory @ CanonicalMemoryRead::Available(read)), Some(block)) = (
+        ctx.injected_memory(),
+        frozen_block_mark(meta, ctx, Some(inventory)),
+    ) else {
+        return none;
+    };
+    if memory.row_handle() != crate::memory_render::RowHandle::ObjectId {
+        return none;
+    }
+    let beyond = read.beyond(inventory);
+    if beyond.is_empty() {
+        return none;
+    }
+    let render = |count: usize| {
+        let rows: Vec<CanonicalMemory> = beyond[..count]
+            .iter()
+            .map(|(row, _)| (*row).clone())
+            .collect();
+        render_added_memory_block(&rows, &block)
+    };
+    let fits_alone = |index: usize| {
+        render_added_memory_block(std::slice::from_ref(beyond[index].0), &block).len()
+            <= MAX_NOTE_BYTES
+    };
+    let merge = AddedMemories {
+        note: None,
+        merge_due: true,
+    };
+    if inventory.added + beyond.len() > MAX_ADDED_LINES || !(0..beyond.len()).all(fits_alone) {
+        return merge;
+    }
+    let told = (1..=beyond.len().min(MAX_NOTE_ROWS))
+        .rev()
+        .find(|count| render(*count).len() <= MAX_NOTE_BYTES)
+        .unwrap_or(1);
+    let note = render(told);
+    if inventory.added_bytes + note.len() > MAX_ADDED_BYTES {
+        return merge;
+    }
+    AddedMemories {
+        note: Some((note, beyond[..told].iter().map(|(_, line)| *line).collect())),
+        merge_due: false,
+    }
+}
+
+/// Lists `told`, the lines that a note of `bytes` told in the hint of `block_id`, in `core`'s
+/// m0 inventory, so a later pass tells none of them again and a withdrawn one rebuilds the
+/// block as a line of the block does.
+fn list_told_lines(core: &mut CoreState, block_id: &str, told: &[u64], bytes: usize) {
+    rewrite_inventory(core, |inventory| {
+        inventory.note_blocks.push(block_id.to_owned());
+        inventory.lines.extend_from_slice(told);
+        inventory.added += told.len();
+        inventory.added_bytes += bytes;
+    });
+}
+
+/// Takes the told lines out of `core`'s m0 inventory under a new mark, for a SOFT, which can
+/// cover the message that carries a note, and for a pass whose window lost such a message: the
+/// pass serves no note of the mark it found, and the rows that the read still shows are told
+/// again beside a message that stays.
+fn forget_told_lines(core: &mut CoreState) {
+    rewrite_inventory(core, |inventory| {
+        let own = inventory.lines.len().saturating_sub(inventory.added);
+        inventory.lines.truncate(own);
+        inventory.added = 0;
+        inventory.added_bytes = 0;
+        inventory.note_blocks.clear();
+        inventory.forgotten += 1;
+    });
+}
+
+fn rewrite_inventory(core: &mut CoreState, edit: impl FnOnce(&mut MemoryInventory)) {
+    let Some(mut inventory) = m0_inventory(core) else {
+        return;
+    };
+    edit(&mut inventory);
+    if let Some(unit) = core
+        .frozen_units
+        .iter_mut()
+        .find(|unit| unit.key == M0_INVENTORY_KEY)
+    {
+        *unit = inventory_unit(&inventory);
+    }
+    bound_core_with_inventory(core);
 }
 
 /// Whether turning memory off owes a HARD that rebuilds m0 without its memory blocks: on the
@@ -4491,6 +4638,11 @@ fn apply_once(
     } else {
         Vec::new()
     };
+    // A note of added memories is served beside the block it adds to alone.
+    let loaded_block = frozen_block_mark(&loaded.meta, ctx, m0_inventory(&loaded.core).as_ref());
+    for row in &mut user_hints {
+        without_other_blocks_notes(&mut row.hint_text, loaded_block.as_deref());
+    }
     let temporal_active = tagging_active && ctx.temporal_awareness;
     let mut temporal_marks = if temporal_active {
         transform_snapshot.temporal_marks
@@ -4875,12 +5027,21 @@ fn apply_once(
         && loaded.meta.m1_external_revision != 0
         && m1_signal.external_revision != loaded.meta.m1_external_revision;
     let epoch_pending = loaded.meta.project_memory_epoch_pending && ctx.injects_memory();
+    // The rows another session stored since the block was frozen: a held pass tells them once in
+    // a note beside the newest user message, and rebuilds the block where they pass a note's
+    // bounds.
+    let added = if holds_inventory {
+        added_memories(&loaded.meta, ctx, inventory.as_ref())
+    } else {
+        AddedMemories::default()
+    };
     let epoch_held = holds_inventory
         && (external_revision_changed || epoch_pending)
+        && !added.merge_due
         && memory_epoch_hold(&loaded.meta, ctx, inventory.as_ref()) == Some(EpochHold::Held);
     let external_revision_changed = external_revision_changed && !epoch_held;
     let project_memory_epoch_hard_due =
-        memory_disable_due(&loaded.meta, ctx) || (epoch_pending && !epoch_held);
+        memory_disable_due(&loaded.meta, ctx) || (epoch_pending && !epoch_held) || added.merge_due;
     let emergency_no_head_escape =
         req.emergency_recovery_armed && req.emergency_recovery_no_head_escape;
     if emergency_no_head_escape {
@@ -5372,6 +5533,23 @@ fn apply_once(
         PassPlan::Hard | PassPlan::MigrateHard | PassPlan::Soft
     );
     let is_bust_pass = !req.is_subagent && is_provider_prefix_mutation_pass;
+    // A SOFT can cover the message that carries a note, and a revert takes one out of the
+    // window. Such a pass serves no note of the mark it found and tells the rows that its read
+    // still shows again, beside a message that stays.
+    let told_before = inventory.as_ref().is_some_and(|listed| listed.added > 0);
+    let note_left = inventory.as_ref().is_some_and(|listed| {
+        let stays = |id: &String| projection.blocks.iter().any(|block| block.id == *id);
+        !listed.note_blocks.iter().all(stays)
+    });
+    let added = if holds_inventory
+        && told_before
+        && (matches!(plan, PassPlan::Soft) || (note_left && matches!(plan, PassPlan::Defer)))
+    {
+        forget_told_lines(&mut core);
+        added_memories(&loaded.meta, ctx, m0_inventory(&core).as_ref())
+    } else {
+        added
+    };
     let user_hint_started_at = Instant::now();
     let mut user_hint_pass = None;
     if auto_search_active && !req.suffix_follows {
@@ -5391,7 +5569,23 @@ fn apply_once(
                 None
             }
         };
-        if let Some((hint, trace)) = decided {
+        if let Some((mut hint, trace)) = decided {
+            // A held pass tells the added memories in the durable hint of the newest user
+            // message; a HARD composes them into its block. A note waits for a message that
+            // the daemon knows it has not served: a deferred one would stand unseen, and its
+            // rows count as told, until the next rewrite of the prefix.
+            let told = added.note.as_ref().filter(|(note, _)| {
+                !matches!(plan, PassPlan::Hard | PassPlan::MigrateHard)
+                    && !user_hint_deferred(
+                        note,
+                        prior_served(ctx, &loaded.meta),
+                        &hint.block_id,
+                        is_bust_pass,
+                    )
+            });
+            if let Some((note, _)) = told {
+                hint.hint_text.push_str(note);
+            }
             let deferred = user_hint_deferred(
                 &hint.hint_text,
                 prior_served(ctx, &loaded.meta),
@@ -5407,6 +5601,9 @@ fn apply_once(
                 if deferred {
                     meta.pending_user_hint_block_ids
                         .insert(hint.block_id.clone());
+                }
+                if let Some((note, lines)) = told {
+                    list_told_lines(&mut core, &hint.block_id, lines, note.len());
                 }
                 user_hints.push(UserHintRow {
                     block_id: hint.block_id.clone(),
@@ -6228,6 +6425,11 @@ fn apply_once(
 
     let result_action = action_str(&plan).to_string();
 
+    // A pass that froze another block serves no note of the block it replaced.
+    let served_block = frozen_block_mark(&meta, ctx, m0_inventory(&core).as_ref());
+    for row in &mut user_hints {
+        without_other_blocks_notes(&mut row.hint_text, served_block.as_deref());
+    }
     let mut tag_overlay = if tagging_active {
         tag_overlay_state(
             &tag_rows,

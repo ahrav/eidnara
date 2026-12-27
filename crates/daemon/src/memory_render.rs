@@ -495,6 +495,53 @@ pub fn render_delivered_memory_block_with(
     )
 }
 
+/// The element of a note of added memories, and the sentence behind its lines.
+pub(crate) const ADDED_MEMORY_ELEMENT: &str = "project-memory-added";
+const ADDED_MEMORY_NOTE: &str = "Another session of this project recorded the lines above after the project memory at the start of this conversation was composed. They stand beside its lines.";
+
+/// The opening of a note of added memories up to the mark of the block it adds to, as a hint
+/// carries it behind the user's text.
+pub(crate) const ADDED_MEMORY_OPEN: &str = "\n\n<project-memory-added block=\"";
+
+/// The note that tells `memories`, rows another session stored since the block of mark `block`
+/// was frozen: their lines as the block renders them, each opened by its object id, and one
+/// sentence behind them. Empty when no row renders.
+pub(crate) fn render_added_memory_block(memories: &[CanonicalMemory], block: &str) -> String {
+    let rendered = render_block(
+        memories,
+        ADDED_MEMORY_ELEMENT,
+        Some(ADDED_MEMORY_NOTE),
+        RowHandle::ObjectId,
+    );
+    let Some(lines) = rendered.strip_prefix("<project-memory-added>") else {
+        return String::new();
+    };
+    format!("{ADDED_MEMORY_OPEN}{block}\">{lines}")
+}
+
+/// `hint` without each note of added memories whose mark is not `block`: a rebuild composes the
+/// note's rows into its block, and a session with no block has none to add to.
+pub(crate) fn without_other_blocks_notes(hint: &mut String, block: Option<&str>) {
+    const CLOSE: &str = "</project-memory-added>";
+    let mut from = 0;
+    while let Some(at) = hint[from..].find(ADDED_MEMORY_OPEN).map(|at| at + from) {
+        let mark_at = at + ADDED_MEMORY_OPEN.len();
+        let Some(end) = hint[mark_at..]
+            .find(CLOSE)
+            .map(|end| mark_at + end + CLOSE.len())
+        else {
+            return;
+        };
+        let mark = hint[mark_at..].split('"').next().unwrap_or_default();
+        if block == Some(mark) {
+            from = end;
+        } else {
+            hint.replace_range(at..end, "");
+            from = at;
+        }
+    }
+}
+
 /// The caller token-trims user memories; an empty set renders as an empty string.
 pub fn render_user_profile_block(profile_lines: &[String], wrapper: &str) -> String {
     if profile_lines.is_empty() {

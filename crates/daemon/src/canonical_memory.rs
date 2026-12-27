@@ -44,6 +44,45 @@ pub struct MemoryInventory {
     #[serde(default)]
     pub oversized: bool,
     pub lines: Vec<u64>,
+    /// How many of `lines` notes beside user messages told since the block was frozen, the
+    /// last ones of `lines`, and the bytes of those notes. A HARD freezes a new inventory,
+    /// which counts none.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub added: usize,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub added_bytes: usize,
+    /// The blocks whose hints carry the notes, by id.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub note_blocks: Vec<String>,
+    /// How often a pass forgot the told lines of this block: a SOFT can cover the message that
+    /// carries a note and a revert takes one out of the window, so such a pass serves none of
+    /// them and the rows are told again.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub forgotten: usize,
+}
+
+fn is_zero(count: &usize) -> bool {
+    *count == 0
+}
+
+/// The mark a note of added memories carries of the block it adds to: a digest of the project,
+/// the commit sequence the block's rows were read at, their revision, and how often the block
+/// forgot its told lines. A rebuild freezes a block of another mark, and a note of another mark
+/// is served by no pass.
+pub(crate) fn block_mark(
+    project: &str,
+    known_as_of: i64,
+    revision: u64,
+    forgotten: usize,
+) -> String {
+    let mark = digest(&[
+        "block",
+        project,
+        &known_as_of.to_string(),
+        &revision.to_string(),
+        &forgotten.to_string(),
+    ]);
+    format!("{mark:016x}")
 }
 
 impl MemoryInventory {
@@ -301,6 +340,22 @@ impl CanonicalMemorySnapshot {
     /// lines the read handed to the trim and of the other files it could list.
     pub fn shows(&self, inventory: &MemoryInventory) -> bool {
         inventory.lines.iter().all(|line| self.shown.contains(line))
+    }
+
+    /// The block's memories whose line `inventory` does not list, each with the digest of its
+    /// line, in the order the block renders them: what another session stored since the
+    /// inventory was frozen. The files the block names are no memories.
+    pub(crate) fn beyond(&self, inventory: &MemoryInventory) -> Vec<(&CanonicalMemory, u64)> {
+        let listed: std::collections::HashSet<u64> = inventory.lines.iter().copied().collect();
+        self.rows
+            .iter()
+            .filter(|row| {
+                delivers_an_object(&row.category)
+                    && row.category != crate::memory_render::NAMED_FILES_SECTION
+            })
+            .map(|row| (row, line_digest(row)))
+            .filter(|(_, line)| !listed.contains(line))
+            .collect()
     }
 
     /// The snapshot with what `other` renders and shows, for a test that compares the rows of

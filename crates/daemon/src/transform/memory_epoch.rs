@@ -615,6 +615,7 @@ fn a_stored_inventory_reads_back_as_written_and_an_oversized_one_is_marked() {
         project: "9f".repeat(2),
         oversized: false,
         lines: vec![7, u64::MAX],
+        ..MemoryInventory::default()
     };
     let unit = inventory_unit(&inventory);
     assert_eq!(
@@ -1330,5 +1331,268 @@ fn a_deferred_answer_with_memory_off_is_masked_and_the_stored_pair_keeps_its_sum
         for text in [SUMMARIES[2], NEWER_PROFILE, masked] {
             assert!(stored[1].contains(text), "{profile} {text}");
         }
+    }
+}
+
+// The note of added memories: a held folding pass tells the rows another session stored since
+// the block was frozen, once, in the durable hint of the newest user message.
+
+const THIRD: (&str, &str, &str) = ("mem_third", "PROJECT_RULES", "Third rule.");
+
+/// How often the messages `response` serves hold `text`.
+fn told(response: &TransformResponse, text: &str) -> usize {
+    served(response).matches(text).count()
+}
+
+/// A folding session with `FIRST` in its block whose pass over a second user message held an
+/// epoch that brought `SECOND`, and that pass.
+fn noted(profile: &'static str) -> (Session, TransformResponse) {
+    let mut s = Session::new(profile, true);
+    s.ctx.project_memory = canonical_read(9, &[FIRST, SECOND]);
+    let held = s.pass_over(&["u1", "u2"], 1_000, false);
+    assert_eq!(outcome(&held), HELD, "{profile}");
+    (s, held)
+}
+
+/// `count` rules of another session, the `from`th and on, as owned rows.
+fn added_rules(from: usize, count: usize) -> Vec<(String, String, String)> {
+    (from..from + count)
+        .map(|n| {
+            (
+                format!("mem_added_{n:02}"),
+                "PROJECT_RULES".to_string(),
+                format!("Added rule {n:02}."),
+            )
+        })
+        .collect()
+}
+
+/// A read at `known_as_of` of `FIRST` and `rules`.
+fn read_with(known_as_of: i64, rules: &[(String, String, String)]) -> Option<CanonicalMemoryRead> {
+    let mut rows = vec![FIRST];
+    rows.extend(
+        rules
+            .iter()
+            .map(|(id, category, text)| (id.as_str(), category.as_str(), text.as_str())),
+    );
+    canonical_read(known_as_of, &rows)
+}
+
+/// Red on the hold alone, which serves `SECOND` in no message until a rebuild, and on a note
+/// that is decided again at each pass, which would tell the row twice or move the bytes of a
+/// served message.
+#[test]
+fn a_held_pass_tells_an_added_memory_once_beside_the_newest_user_message() {
+    for profile in NATIVE {
+        let (s, held) = noted(profile);
+        assert_eq!(m0_bytes(&held), m0_bytes(&s.first), "{profile}");
+        assert_eq!(told(&held, "Second rule."), 1, "{profile}");
+        assert_eq!(told(&held, "<project-memory-added block="), 1, "{profile}");
+        let again = s.pass_over(&["u1", "u2"], 1_000, false);
+        assert_eq!((outcome(&again), again.committed), (STEADY, false));
+        assert_eq!(served(&again), served(&held), "{profile}");
+        let later = s.pass_over(&["u1", "u2", "u3"], 1_000, false);
+        assert_eq!(told(&later, "Second rule."), 1, "{profile}");
+        assert!(served(&later).starts_with(served(&held).trim_end_matches(']')));
+        let inventory = s.inventory().unwrap();
+        assert_eq!(
+            (inventory.lines.len(), inventory.added),
+            (2, 1),
+            "{profile}"
+        );
+    }
+}
+
+/// Red on a note that counts a row as told by its id in a stored hint and lists it in no
+/// inventory: the hold then stands across the retirement and the note keeps serving the row.
+/// Red on a rebuild that leaves the note in its message: the corrected row would stand beside
+/// its earlier text.
+#[test]
+fn a_withdrawn_or_corrected_added_memory_rebuilds_the_block_without_its_note() {
+    for profile in NATIVE {
+        let (mut s, _) = noted(profile);
+        s.ctx.project_memory = canonical_read(11, &[FIRST]);
+        let rebuilt = s.pass_over(&["u1", "u2", "u3"], 1_000, false);
+        assert_eq!(outcome(&rebuilt), HARD_EPOCH, "{profile}");
+        let steady = s.pass_over(&["u1", "u2", "u3"], 1_000, false);
+        for pass in [&rebuilt, &steady] {
+            assert_eq!(told(pass, "Second rule."), 0, "{profile}");
+            assert_eq!(told(pass, "project-memory-added"), 0, "{profile}");
+        }
+
+        let (mut s, _) = noted(profile);
+        let corrected = ("mem_second", "PROJECT_RULES", "Second rule, as corrected.");
+        s.ctx.project_memory = canonical_read(11, &[FIRST, corrected]);
+        let rebuilt = s.pass_over(&["u1", "u2", "u3"], 1_000, false);
+        assert_eq!(outcome(&rebuilt), HARD_EPOCH, "{profile}");
+        assert_eq!(told(&rebuilt, "Second rule."), 0, "{profile}");
+        assert_eq!(told(&rebuilt, corrected.2), 1, "{profile}");
+        assert!(m0_bytes(&rebuilt).contains(corrected.2), "{profile}");
+    }
+}
+
+/// Red on a rebuild that keeps the note: the row would stand in the block and in its message.
+#[test]
+fn a_rebuild_of_another_cause_composes_the_added_memory_into_its_block_once() {
+    for profile in NATIVE {
+        let (mut s, _) = noted(profile);
+        s.cfg = "cfg-of-another-render";
+        let rebuilt = s.pass_over(&["u1", "u2", "u3"], 1_000, false);
+        assert_eq!(rebuilt.action, "HARD", "{profile}");
+        assert_eq!(told(&rebuilt, "Second rule."), 1, "{profile}");
+        assert!(m0_bytes(&rebuilt).contains("Second rule."), "{profile}");
+        assert_eq!(told(&rebuilt, "project-memory-added"), 0, "{profile}");
+        assert_eq!(s.inventory().unwrap().added, 0, "{profile}");
+    }
+}
+
+/// Red on a note that a pass serves whatever block it stands beside.
+#[test]
+fn a_session_that_moved_to_another_project_serves_no_note_of_the_block_it_left() {
+    for profile in NATIVE {
+        let (mut s, _) = noted(profile);
+        s.ctx.memory_project = "another-project";
+        s.ctx.project_memory = canonical_read(5, &[THIRD]);
+        let moved = s.pass_over(&["u1", "u2", "u3"], 1_000, false);
+        assert_eq!(outcome(&moved), HARD_EPOCH, "{profile}");
+        let counts = ["First rule.", "Second rule.", "Third rule."].map(|text| told(&moved, text));
+        assert_eq!(counts, [0, 0, 1], "{profile}");
+    }
+}
+
+/// The bounds of a note. Red on a note that tells every row at once, on notes that add to one
+/// block without an end, and on a row too long for a note that waits for a rebuild of another
+/// cause.
+#[test]
+fn a_note_tells_eight_rows_and_a_block_is_rebuilt_past_what_notes_may_add() {
+    for profile in NATIVE {
+        // Nine rows: eight beside the second user message, the ninth beside the third.
+        let mut s = Session::new(profile, true);
+        s.ctx.project_memory = read_with(9, &added_rules(0, 9));
+        let held = s.pass_over(&["u1", "u2"], 1_000, false);
+        assert_eq!(outcome(&held), HELD, "{profile}");
+        assert_eq!(told(&held, "Added rule "), MAX_NOTE_ROWS, "{profile}");
+        let next = s.pass_over(&["u1", "u2", "u3"], 1_000, false);
+        assert_eq!(told(&next, "Added rule "), 9, "{profile}");
+        assert_eq!(told(&next, "<project-memory-added block="), 2, "{profile}");
+        assert_eq!(s.inventory().unwrap().added, 9, "{profile}");
+        // With nine lines told, sixteen more pass what notes may add to one block.
+        s.ctx.project_memory = read_with(11, &added_rules(0, 9 + 16));
+        let merged = s.pass_over(&["u1", "u2", "u3", "u4"], 1_000, false);
+        assert_eq!(outcome(&merged), HARD_EPOCH, "{profile}");
+        assert_eq!(told(&merged, "Added rule "), 25, "{profile}");
+        assert_eq!(told(&merged, "project-memory-added"), 0, "{profile}");
+        assert_eq!(s.inventory().unwrap().added, 0, "{profile}");
+
+        // More rows at once than notes may add, and one row that fits no note, rebuild at once.
+        let long = vec![(
+            "mem_long".to_string(),
+            "PROJECT_RULES".to_string(),
+            "Long rule. ".repeat(MAX_NOTE_BYTES / 10),
+        )];
+        for rules in [added_rules(0, MAX_ADDED_LINES + 1), long] {
+            let mut s = Session::new(profile, true);
+            s.ctx.project_memory = read_with(9, &rules);
+            let merged = s.pass_over(&["u1", "u2"], 1_000, false);
+            assert_eq!(outcome(&merged), HARD_EPOCH, "{profile}");
+            assert_eq!(told(&merged, "project-memory-added"), 0, "{profile}");
+            assert!(m0_bytes(&merged).contains(&rules[0].2), "{profile}");
+        }
+    }
+}
+
+/// Behind a restart the daemon cannot tell whether it served the newest user message, and a
+/// hint decided then waits for the next rewrite of the prefix. Red on a note that rides that
+/// hint: its row would count as told and stand in no request until a rebuild. The note waits
+/// one user message instead.
+#[test]
+fn behind_a_restart_a_note_waits_for_the_next_user_message() {
+    for profile in NATIVE {
+        let mut s = Session::new(profile, true);
+        super::tests::forget_derived(&s.store, "epoch");
+        s.ctx.project_memory = canonical_read(9, &[FIRST, SECOND]);
+        let held = s.pass_over(&["u1", "u2"], 1_000, false);
+        assert_eq!(outcome(&held), HELD, "{profile}");
+        assert_eq!(told(&held, "Second rule."), 0, "{profile}");
+        assert_eq!(s.inventory().unwrap().added, 0, "{profile}");
+        let next = s.pass_over(&["u1", "u2", "u3"], 1_000, false);
+        assert_eq!(told(&next, "Second rule."), 1, "{profile}");
+        assert_eq!(s.inventory().unwrap().added, 1, "{profile}");
+    }
+}
+
+/// A numbered block has no handle that a note could share: its hold tells nothing.
+#[test]
+fn a_numbered_block_gets_no_note() {
+    use crate::canonical_memory::CanonicalMemorySnapshot;
+    use crate::memory_render::RowHandle;
+    let numbered = |known_as_of: i64, rows: &[(&str, &str, &str)]| {
+        let rows = rows.iter().map(|(id, category, text)| CanonicalMemory {
+            object_id: id.to_string(),
+            category: category.to_string(),
+            content: text.to_string(),
+        });
+        let snapshot = CanonicalMemorySnapshot::with_row_handle(
+            known_as_of,
+            false,
+            rows.collect(),
+            RowHandle::Number,
+        );
+        Some(CanonicalMemoryRead::Available(snapshot.showing_its_rows()))
+    };
+    for profile in NATIVE {
+        let mut s = Session::first_read(profile, true, numbered(5, &[FIRST]));
+        s.ctx.project_memory = numbered(9, &[FIRST, SECOND]);
+        let held = s.pass_over(&["u1", "u2"], 1_000, false);
+        assert_eq!(outcome(&held), HELD, "{profile}");
+        assert_eq!(told(&held, "Second rule."), 0, "{profile}");
+    }
+}
+
+/// A fold in the session that got a note: the SOFT covers the message that carries it. Red on
+/// told lines that outlive the note: the row would stand in no request until a rebuild.
+#[test]
+fn a_soft_that_covers_a_note_tells_its_rows_again_beside_a_live_message() {
+    for profile in NATIVE {
+        let mut s = Session::folded(profile);
+        s.ctx.project_memory = canonical_read(9, &[FIRST, SECOND]);
+        let window = [WINDOW.as_slice(), &["u5"]].concat();
+        let held = s.pass_over(&window, 1_000, false);
+        assert_eq!(outcome(&held), HELD, "{profile}");
+        assert_eq!(told(&held, "Second rule."), 1, "{profile}");
+
+        let covering = comp(4, 4, 5, "u5", UNRENDERED);
+        s.store
+            .append_history_segments("epoch", &[covering])
+            .unwrap();
+        assert!(s.store.arm_soft_refresh("epoch").unwrap());
+        let window = [window.as_slice(), &["u6"]].concat();
+        let soft = s.pass_over(&window, 150_000, false);
+        assert_eq!(soft.action, "SOFT", "{profile}");
+        assert!(
+            !served(&soft).contains("\"u5\""),
+            "{profile}: {}",
+            served(&soft)
+        );
+        assert_eq!(told(&soft, "Second rule."), 1, "{profile}");
+        let inventory = s.inventory().unwrap();
+        assert_eq!((inventory.added, inventory.forgotten), (1, 1), "{profile}");
+        let steady = s.pass_over(&window, 1_000, false);
+        assert_eq!(served(&steady), served(&soft), "{profile}");
+    }
+}
+
+/// A window that no longer holds the message that carried a note, as behind a revert. Red on
+/// told lines that outlive their note: the row would stand in no request until a rebuild.
+#[test]
+fn a_note_whose_message_left_the_window_is_told_again() {
+    for profile in NATIVE {
+        let (s, _) = noted(profile);
+        let reverted = s.pass_over(&["u1"], 1_000, false);
+        assert_eq!(told(&reverted, "Second rule."), 0, "{profile}");
+        let next = s.pass_over(&["u1", "u3"], 1_000, false);
+        assert_eq!(told(&next, "Second rule."), 1, "{profile}");
+        let inventory = s.inventory().unwrap();
+        assert_eq!((inventory.added, inventory.forgotten), (1, 1), "{profile}");
     }
 }
