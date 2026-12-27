@@ -6,13 +6,14 @@ import {
     buildHiddenAgentRegistrations,
 } from "./agents/hidden-agent-registrations";
 import { denyTaskRoutingToCallerAgents } from "./agents/permissions";
-import { type LoadResultDetailed, loadPluginConfigDetailed } from "./config";
+import { type LoadResultDetailed, loadSessionConfigDetailed } from "./config";
 import { isCompactionEnabled } from "./config/agent-disable";
 import { resolveEidnaraUserConfigPath } from "./config/config-paths";
 import { logConfiguration } from "./config/log-configuration";
 import { shownFilePath, shownPlainText, UnknownConfigKeyError } from "./config/schema/eidnara";
 import { getEidnaraBuiltinCommands } from "./features/builtin-commands/commands";
 import { CONTEXT_RESEARCHER_SYSTEM_PROMPT } from "./features/context/context-researcher/agent";
+import { resolveProjectRootDirectory } from "./features/context/project-identity";
 import { stopHandledCommand } from "./hooks/context/command-handler";
 import { disconnectKernelTransports } from "./hooks/context/kernel-transport";
 import {
@@ -165,7 +166,7 @@ const server: Plugin = async (ctx) => {
     }
     let loadedPluginConfig: LoadResultDetailed;
     try {
-        loadedPluginConfig = loadPluginConfigDetailed(ctx.directory);
+        loadedPluginConfig = loadSessionConfigDetailed(ctx.directory);
     } catch (error) {
         if (!(error instanceof UnknownConfigKeyError)) throw error;
         log.error(`[eidnara] ${openCodeConfigRefusalNotice(error)}`);
@@ -184,7 +185,7 @@ const server: Plugin = async (ctx) => {
     const pluginConfig = loadedPluginConfig.config;
     logConfiguration(loadedPluginConfig, pluginConfig.configWarnings?.length ?? 0);
     const foldAuthority = pluginFoldAuthority(
-        ctx.directory,
+        resolveProjectRootDirectory(ctx.directory),
         loadedPluginConfig,
         publishOnChange((warning, sessionId) => {
             if (warning) {

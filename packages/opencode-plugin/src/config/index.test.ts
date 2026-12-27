@@ -21,6 +21,7 @@ import {
     loadPluginConfig,
     loadPluginConfigDetailed,
     loadProjectTierAdmission,
+    loadSessionConfigDetailed,
     loadUserTierConfigDetailed,
     loadUserTierConfigText,
 } from "./index";
@@ -1007,6 +1008,45 @@ describe("tier readers name the refused file and key path", () => {
                 expect(refused.status === "unresolved" && refused.reason).toContain(
                     `"no_such_key" in ${base}.json.`,
                 );
+            }
+        });
+    });
+
+    it("a session goes by the file at the checkout's root and names first a file that the session's own directory holds beside it", () => {
+        withTierDir((home) => {
+            const fs = require("node:fs") as typeof import("node:fs");
+            const root = join(fs.realpathSync(home), "checkout");
+            const place = (dir: string, text: string) => {
+                fs.mkdirSync(join(root, dir, ".eidnara"), { recursive: true });
+                writeFileSync(join(root, dir, ".eidnara", "eidnara.jsonc"), text);
+            };
+            place(".", '{ "toast_duration_ms": "slow" }');
+            fs.mkdirSync(join(root, ".git"));
+            place("sub", '{ "memory": { "enabled": false } }');
+            fs.mkdirSync(join(root, "bare"));
+            fs.mkdirSync(join(root, "linked"));
+            fs.symlinkSync("../.eidnara", join(root, "linked", ".eidnara"));
+            fs.symlinkSync("checkout", join(home, "alias"));
+            const ofTheRoot = expect.stringContaining(
+                '"toast_duration_ms": invalid value (string, 4 chars), using default 5000.',
+            );
+
+            const { config } = loadSessionConfigDetailed(join(root, "sub"));
+            expect(config.memory.enabled).toBe(true);
+            expect(config.configWarnings).toEqual([
+                expect.stringContaining(
+                    `${join(root, "sub", ".eidnara", "eidnara.jsonc")} is not the project's file`,
+                ),
+                ofTheRoot,
+            ]);
+            for (const start of [
+                root,
+                join(root, "bare"),
+                join(root, "linked"),
+                join(home, "alias"),
+            ]) {
+                const { configWarnings } = loadSessionConfigDetailed(start).config;
+                expect({ start, configWarnings }).toEqual({ start, configWarnings: [ofTheRoot] });
             }
         });
     });

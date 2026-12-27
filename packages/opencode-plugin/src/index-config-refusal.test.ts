@@ -9,6 +9,7 @@ import {
 } from "./features/context/project-identity";
 import * as moduleTransport from "./hooks/context/module-transport";
 import * as sessionNotification from "./hooks/context/send-session-notification";
+import * as foldAuthorityStatus from "./shared/fold-authority-status";
 import * as logger from "./shared/logger";
 import * as rpcServer from "./shared/rpc-server";
 import {
@@ -173,6 +174,37 @@ describe("plugin factory with a config file that holds an unknown key", () => {
         expect(lines[0]).toEndWith(" Restart OpenCode after fixing the file.");
     });
 
+    test("an instance in a subdirectory goes by the file at the checkout's root, at its start and at each later read", async () => {
+        const sub = join(directory, "sub");
+        mkdirSync(join(directory, ".git"));
+        const atRoot = join(directory, ".eidnara", "eidnara.jsonc");
+        writeConfig(atRoot, { future_feature_flag: true });
+        writeConfig(join(sub, ".eidnara", "eidnara.jsonc"), {});
+        const server = await freshPluginServer();
+
+        expect(await server({ directory: sub, client: fakeClient().client })).toEqual({});
+        expect(refusalLogLines()).toEqual([expect.stringContaining(` in ${atRoot}. `)]);
+
+        writeConfig(atRoot, {});
+        const left = writeConfig(join(sub, ".eidnara", "eidnara.jsonc"), {
+            future_feature_flag: true,
+        });
+        const warned = spyOn(logger.log, "warn").mockImplementation(() => {});
+        const authority = spyOn(foldAuthorityStatus, "pluginFoldAuthority");
+        const started = await server({ directory: sub, client: fakeClient().client });
+        try {
+            expect(rpcStartSpy).toHaveBeenCalledTimes(1);
+            expect(authority.mock.results[0]?.value.readDisk().kind).toBe("native");
+            expect(warned.mock.calls.map(([message]) => String(message))).toContainEqual(
+                expect.stringContaining(`${left} is not the project's file`),
+            );
+        } finally {
+            warned.mockRestore();
+            authority.mockRestore();
+            await disposeInstance(started, sub);
+        }
+    });
+
     test("the timer recorder sees a timer that is set while it runs", async () => {
         const [, delays] = await withRecordedTimers(async () => void setTimeout(() => {}, 7));
         expect(delays).toEqual([7]);
@@ -222,7 +254,7 @@ describe("plugin factory with a config file that holds an unknown key", () => {
     });
 
     test("any other config load error still rejects the factory", async () => {
-        const loadSpy = spyOn(config, "loadPluginConfigDetailed").mockImplementation(() => {
+        const loadSpy = spyOn(config, "loadSessionConfigDetailed").mockImplementation(() => {
             throw new Error("config read exploded");
         });
         try {

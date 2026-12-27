@@ -181,6 +181,21 @@ describe("TUI entry with a config file that holds an unknown key", () => {
         expect(fake.accessed).toEqual(["state", "ui", "ui"]);
     });
 
+    test("a TUI in a subdirectory reads the file at the checkout's root, as the server does", async () => {
+        const configPath = writeProjectConfig(directory, { future_feature_flag: true });
+        const sub = join(directory, "sub");
+        mkdirSync(join(directory, ".git"));
+        writeProjectConfig(sub, {});
+        const fake = fakeApi({ directory: sub });
+
+        await plugin.tui(fake.api as never, undefined, undefined as never);
+
+        expect(fake.alerts.map(({ message }) => message)).toEqual([
+            fileNotice("future_feature_flag", configPath),
+        ]);
+        expect(liveEndpoint.mock.calls).toEqual([[sub]]);
+    });
+
     test("an admitted server that answers for the directory keeps the sidebar and commands", async () => {
         const configPath = writeProjectConfig(directory, { future_feature_flag: true });
         liveEndpoint.mockImplementation(async () => true);
@@ -336,6 +351,32 @@ describe("TUI entry config warnings", () => {
             expect(socketStart).toHaveBeenCalledTimes(1);
         } finally {
             fake.dispose();
+        }
+    });
+
+    test("a file left in a subdirectory of the checkout is named first, and a session with none there shows no toast", async () => {
+        writeProjectConfig(directory, { toast_duration_ms: 4000 });
+        mkdirSync(join(directory, ".git"));
+        for (const [name, shown] of [
+            ["with", 1],
+            ["without", 0],
+        ] as const) {
+            const sub = join(directory, name);
+            mkdirSync(sub);
+            const left = shown ? writeProjectConfig(sub, { memory: { enabled: false } }) : "";
+            const fake = fakeApi({ directory: sub });
+            await plugin.tui(fake.api as never, undefined, undefined as never);
+            try {
+                await fake.mountApp();
+
+                expect(fake.toast).toHaveBeenCalledTimes(shown);
+                const message = fake.toast.mock.calls[0]?.[0].message ?? "";
+                expect(message).toContain(
+                    shown ? `- [config] ${left} is not the project's file` : "",
+                );
+            } finally {
+                fake.dispose();
+            }
         }
     });
 

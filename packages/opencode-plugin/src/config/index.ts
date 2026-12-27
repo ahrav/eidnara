@@ -1,3 +1,7 @@
+import {
+    physicalIdentityPath,
+    resolveProjectRootDirectory,
+} from "../features/context/project-identity";
 import { isPrototypePollutionKey, parseConfigJsonc } from "../shared/jsonc-parser";
 import { setOutputReserveConfig } from "../shared/models-dev-cache";
 import type { PromptSurfaceConfig } from "../shared/prompt-surface";
@@ -497,6 +501,23 @@ export function loadPluginConfigDetailed(directory: string): LoadResultDetailed 
     const loaded = inspectPluginConfig(directory);
     setOutputReserveConfig(loaded.config.output_reserve);
     setWindowOverlayPath(loaded.config.models?.window_overlay_path);
+    return loaded;
+}
+
+/**
+ * What OpenCode's server and TUI load for a session in `directory`. The project's tier is that of the checkout's root, as
+ * in Pi and as the memory tools bind it. The daemon's routes for the session's folds, memory block and capture bind
+ * `directory` itself, so a file there that is not the root's still counts for them, and the first warning names it.
+ */
+export function loadSessionConfigDetailed(directory: string): LoadResultDetailed {
+    const root = resolveProjectRootDirectory(directory);
+    const loaded = loadPluginConfigDetailed(root);
+    const left = findTierFile(eidnaraProjectConfigBasePath(directory));
+    const [own, roots] = [directory, root].map((dir) => physicalIdentityPath(`${dir}/.eidnara`));
+    if (left !== undefined && own !== roots) {
+        const warning = `[config] ${shownFilePath(left)} is not the project's file: the plugin goes by the checkout's root, ${shownFilePath(root)}. Eidnara's daemon still goes by this one for the folds, the memory block and the capture of a session that starts there, and starts no new fold while it refuses the file.`;
+        loaded.config.configWarnings = [warning, ...(loaded.config.configWarnings ?? [])];
+    }
     return loaded;
 }
 

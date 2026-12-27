@@ -12,7 +12,7 @@ import { isAbsolute } from "node:path";
 import { useTerminalDimensions } from "opentui:runtime-module:%40opentui%2Fsolid";
 import { createMemo } from "opentui:runtime-module:solid-js";
 import packageJson from "../../package.json";
-import { loadPluginConfig } from "../config";
+import { loadSessionConfigDetailed } from "../config";
 import { isCompactionEnabled } from "../config/agent-disable";
 import { shownPlainText, UnknownConfigKeyError } from "../config/schema/eidnara";
 import { openCodeConfigFileNotice } from "../shared/config-refusal-notice";
@@ -1210,7 +1210,7 @@ const tui = async (api, _options, _meta) => {
   // `isCompactionEnabled` receives the loaded config to avoid deriving compaction mode from `directory` alone.
   let pluginConfig;
   try {
-    pluginConfig = loadPluginConfig(directory);
+    pluginConfig = loadSessionConfigDetailed(directory).config;
   } catch (error) {
     if (error instanceof UnknownConfigKeyError) {
       showConfigFileDialog(api, openCodeConfigFileNotice(error));
