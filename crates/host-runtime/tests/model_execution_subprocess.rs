@@ -1184,15 +1184,19 @@ fn fixture_closure_uncached(
 }
 
 fn fixture_snapshot(extra: &[(&str, &str)]) -> EnvSnapshot {
-    let controls = serde_json::to_string(&serde_json::json!({
-        "credential": CREDENTIAL_SENTINEL,
-        "vars": extra.iter().copied().collect::<BTreeMap<_, _>>(),
-    }))
-    .expect("fixture controls serialize");
+    // Each value names its row, so no provider's key equals another's.
+    let row = |name: &str| {
+        let controls = serde_json::json!({
+            "credential": CREDENTIAL_SENTINEL,
+            "vars": extra.iter().copied().collect::<BTreeMap<_, _>>(),
+            "row": name,
+        });
+        (os(name), os(&controls.to_string()))
+    };
     let vars = vec![
-        (os("ANTHROPIC_API_KEY"), os(&controls)),
-        (os("GEMINI_API_KEY"), os(&controls)),
-        (os("OPENAI_API_KEY"), os(&controls)),
+        row("ANTHROPIC_API_KEY"),
+        row("GEMINI_API_KEY"),
+        row("OPENAI_API_KEY"),
         (os("EIDNARA_MODULE_ID"), os("host-identity")),
         (os("EIDNARA_LAUNCH_NONCE"), os("host-nonce")),
     ];
