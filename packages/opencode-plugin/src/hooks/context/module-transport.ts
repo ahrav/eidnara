@@ -462,8 +462,8 @@ export function createLazyManagedDemandStart(
 ): ManagedDemandStart {
     let policy: ReturnType<typeof createManagedLifecyclePolicy> | undefined;
     const start: ManagedDemandStart = async (request): Promise<ManagedDemandResult> => {
-        // Start the caller deadline before synchronous policy preparation, which can block abort timers; `demandStart` rejects non-positive residuals before native startup.
-        const startedAt = performance.now();
+        // The caller's time runs from here. Preparation is synchronous and can outlast it, as where a busy disk syncs the launcher's copy; `demandStart` then begins the start and lets the caller go.
+        const cameAt = performance.now();
         const attempt =
             policy ??
             createManagedLifecyclePolicy({
@@ -473,7 +473,6 @@ export function createLazyManagedDemandStart(
                 startedEnvironment: options.startedEnvironment,
             });
         if (attempt.hasLaunchTarget) policy = attempt;
-        // Envelope construction is synchronous preparation, so it is measured before the residual is taken.
         let startupEnvelope: NativeStartupEnvelope;
         let started: Readonly<Record<string, string | undefined>>;
         try {
@@ -489,14 +488,7 @@ export function createLazyManagedDemandStart(
             if (typeof code === "string") options.onRefusal?.(code, null);
             throw error;
         }
-        const preparationMs = performance.now() - startedAt;
-        const deadlineMs =
-            request.deadlineMs === undefined ? undefined : request.deadlineMs - preparationMs;
-        const outcome = await attempt.demandStart({
-            ...request,
-            ...(deadlineMs === undefined ? {} : { deadlineMs }),
-            startupEnvelope,
-        });
+        const outcome = await attempt.demandStart({ ...request, cameAt, startupEnvelope });
         if (!outcome.result.ok) {
             options.onRefusal?.(
                 outcome.result.reason,

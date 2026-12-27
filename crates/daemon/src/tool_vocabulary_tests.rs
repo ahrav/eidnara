@@ -61,12 +61,17 @@ fn each_consumer_keeps_its_name_rule() {
 }
 
 /// Wire extraction and edit supersession read one path key order. For paths, the summary
-/// formatter reads `filePath` before `path` and truncates values to 60 characters.
+/// formatter reads `filePath` before `path` and shows the last 60 characters of a longer one,
+/// and the first 60 of a longer pattern or query.
 #[test]
 fn each_site_keeps_its_key_order() {
-    let long = "a/".repeat(40);
-    let long_shown = format!("{}…", &long[..60]);
-    let table: [(Value, Option<&str>, Option<&str>); 14] = [
+    let fits = format!("{}/notes.txt", "é".repeat(50));
+    assert_eq!(fits.chars().count(), 60);
+    let long = format!("x{fits}");
+    let long_shown = format!("…{fits}");
+    let text = "a/".repeat(40);
+    let text_shown = format!("{}…", &text[..60]);
+    let table: [(Value, Option<&str>, Option<&str>); 18] = [
         (
             json!({"path": "src/a.rs"}),
             Some("src/a.rs"),
@@ -91,10 +96,22 @@ fn each_site_keeps_its_key_order() {
         (json!({"module": "m"}), None, Some("m")),
         (json!({"action": "read"}), None, Some("read")),
         (
+            json!({"filePath": fits}),
+            Some(fits.as_str()),
+            Some(fits.as_str()),
+        ),
+        (
             json!({"filePath": long}),
             Some(long.as_str()),
             Some(long_shown.as_str()),
         ),
+        (
+            json!({"path": long}),
+            Some(long.as_str()),
+            Some(long_shown.as_str()),
+        ),
+        (json!({"pattern": text}), None, Some(text_shown.as_str())),
+        (json!({"query": text}), None, Some(text_shown.as_str())),
         (json!({"description": "d"}), None, None),
         (json!("str"), None, None),
     ];
@@ -134,7 +151,7 @@ fn an_unknown_tool_takes_every_default() {
     let input = json!({"filePath": "src/a.rs", "oldString": "a"});
     assert_eq!(classify("mcp_foo"), ToolClass::Unknown);
     assert_eq!(tier("mcp_foo"), Tier::T3);
-    assert_eq!(display_arg(&input), Some(DisplayArg::PathLike("src/a.rs")));
+    assert_eq!(display_arg(&input), Some(DisplayArg::Path("src/a.rs")));
     assert_eq!(
         exit_code(Harness::OpenCode, "mcp_foo", Some(&json!({"exit": 1}))),
         None
