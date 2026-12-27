@@ -1227,6 +1227,15 @@ impl CaptureWork {
         !waits.unwrap_or(true)
     }
 
+    /// Says in `answer` since when the oldest unread source of this queue waits. What waits elsewhere is kept for
+    /// longer.
+    fn date_what_waits(&self, answer: &mut Value) {
+        let queue = (self.store).unprepared_in_queue(&self.project(), &self.binding.harness);
+        if let Ok((_, Some(oldest))) = queue {
+            answer["oldest_unread_at_ms"] = json!(oldest);
+        }
+    }
+
     fn claim(&self, compact_references: bool) -> NextStep {
         match self.next_native_plan(compact_references) {
             Ok(Some((plan, prompt))) => NextStep::Work(Box::new(plan), prompt),
@@ -1244,10 +1253,8 @@ impl CaptureWork {
                         "pending":status.pending,"failed":status.failed,"completed":status.completed});
                     // Without a chain nobody reads what waits, and the store drops it by its age. A session whose models
                     // the user has taken out leaves it to the next one, and is no such case.
-                    if self.binding.config.model_chain.is_empty()
-                        && let Ok(Some(oldest)) = self.store.oldest_unprepared_memory_capture()
-                    {
-                        answer["oldest_unread_at_ms"] = json!(oldest);
+                    if self.binding.config.model_chain.is_empty() {
+                        self.date_what_waits(&mut answer);
                     }
                     answer
                 }
@@ -1319,12 +1326,8 @@ impl CaptureWork {
             }
             let mut answer = json!({"state":"pending"});
             // Such a failure abandons no source, so its text is kept and tried again until it expires.
-            if error == "provider_unavailable"
-                && let Ok((_, Some(oldest))) = self
-                    .store
-                    .unprepared_in_queue(&self.project(), &self.binding.harness)
-            {
-                answer["oldest_unread_at_ms"] = json!(oldest);
+            if error == "provider_unavailable" {
+                self.date_what_waits(&mut answer);
             }
             return respond(answer);
         }

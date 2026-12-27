@@ -1550,10 +1550,9 @@ the documented ceiling is refused by releasing the lease with `cancelled`.
 A `ready` reply, and a `pending` one that read the queue, hold the
 project-level counts `pending`, `failed`, and `completed`. Where the
 history-summarizer model chain is empty, such a reply also holds
-`oldest_unread_at_ms`: when the oldest source that can expire
-(`memory.capture`, above) was first queued. It is the oldest over all projects
-of the store, since the expiry runs over all of them, and it names none. It is
-absent where no such source waits. A plugin tells the user once in a process
+`oldest_unread_at_ms`: when the oldest source of this project and harness that
+can expire (`memory.capture`, above) was first queued. It is absent where no
+such source waits: what waits elsewhere is kept for 30 days. A plugin tells the user once in a process
 when that was four days ago or longer.
 
 `ready` and `pending` can carry `rejected_repeats`, an array of memory ids: the user of the calling session stated again,

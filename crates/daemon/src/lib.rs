@@ -27679,7 +27679,8 @@ mod tests {
         );
     }
 
-    /// Under a chain a source can wait for its next try, which is no reason to tell of its age.
+    /// Under a chain a source can wait for its next try, which is no reason to tell of its age. One in another project
+    /// is older, and is kept for longer than the notice says.
     #[tokio::test]
     async fn an_answer_dates_the_oldest_source_only_where_no_model_reads_it() {
         let state = Arc::new(ProducerState::default());
@@ -27691,6 +27692,15 @@ mod tests {
             handler.bind_route(test_route(7), binding);
         };
         let next = json!({"method":"memory.capture.next","session_id":"ses"});
+        let elsewhere = memory_store::memory_capture::CaptureSource {
+            project: "/other",
+            harness: "pi",
+            session_id: "other",
+            message_id: "older",
+            role: "user",
+            text: "A fact of another project.",
+        };
+        store.enqueue_memory_capture(elsewhere, 5).unwrap();
         bind(vec!["chain/model".to_owned()]);
         let source = json!({"method":"memory.capture","session_id":"ses","messages":[{"id":"u1","role":"user","text":"Use port 4321 for staging."}]});
         let taken = tool_body(handler.handle_memory_capture(test_route(7), &source).await);
@@ -27722,8 +27732,10 @@ mod tests {
                 .await,
         );
         assert_eq!(unread["state"], "pending", "{unread}");
-        let queued = store.oldest_unprepared_memory_capture().unwrap();
-        assert!(queued.is_some());
+        let (_, queued) = store
+            .unprepared_in_queue(&capture_key(&project), "pi")
+            .unwrap();
+        assert!(queued.is_some_and(|at| at > 5), "{queued:?}");
         assert_eq!(unread["oldest_unread_at_ms"].as_i64(), queued, "{unread}");
     }
 
