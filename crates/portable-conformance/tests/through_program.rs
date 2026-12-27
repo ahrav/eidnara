@@ -277,7 +277,14 @@ fn a_program_that_never_starts_its_gateway_command_fails_its_first_step_at_the_b
 /// The scripted provider, which fails every Find and Read, a Bind on the gateway [`UNBOUND`] and a close of the gateway
 /// [`UNCLOSED`] with [`FAILED`], waits its second field for a Bind's answer, lists in its third each Bind and each
 /// close it takes, and holds each Find, each Read and a Bind on the gateway [`HELD`] for its fourth before it answers.
-struct Failing(ScriptedProvider, Duration, Vec<&'static str>, Duration);
+/// It holds the first Find until its fifth, where one is given, takes a message.
+struct Failing(
+    ScriptedProvider,
+    Duration,
+    Vec<&'static str>,
+    Duration,
+    Option<std::sync::mpsc::Receiver<()>>,
+);
 
 /// A [`Failing`] with `bind_wait` that holds no call.
 fn failing(bind_wait: Duration) -> Failing {
@@ -286,6 +293,7 @@ fn failing(bind_wait: Duration) -> Failing {
         bind_wait,
         Vec::new(),
         Duration::ZERO,
+        None,
     )
 }
 
@@ -328,6 +336,8 @@ impl Provider for Failing {
 
     fn find(&mut self, _: &str, _: &Sent<FindRequest>) -> Result<FindAnswer, ProviderError> {
         std::thread::sleep(self.3);
+        let gate = self.4.take();
+        gate.map(|gate| gate.recv_timeout(Duration::from_secs(30)));
         Err(ProviderError(FAILED.to_owned()))
     }
 
@@ -594,7 +604,7 @@ fn calls(
     let failing = failing(Duration::from_secs(120));
     let mut provider = ThroughProgram::new(failing, program, env, scratch.clone());
     let report = run(&mut provider, cases, HOST_REVISION);
-    let Failing(_, _, calls, _) = provider.into_inner().expect("each program ends");
+    let Failing(_, _, calls, _, _) = provider.into_inner().expect("each program ends");
     std::fs::remove_dir_all(&scratch).expect("the scratch directory goes");
     let results = report.cases.into_iter().map(|case| case.result).collect();
     (results, calls)
@@ -941,6 +951,15 @@ fn a_bind() -> Sent<BindRequest> {
     }
 }
 
+/// The Find `f-1`, as a case sends it.
+fn a_find() -> Sent<FindRequest> {
+    let Request::Find(request) = find("f-1") else {
+        panic!("a Find");
+    };
+    let extra = serde_json::Map::new();
+    Sent { request, extra }
+}
+
 /// A program's guard joins its group while the program is unreaped, also where the program has exited by then. The
 /// program leaves a helper and exits at once: its Bind fails as that of a program with no relay, with no word of
 /// the guard, and no process of its group is left. A form whose guard could not join such a group names the guard.
@@ -1016,8 +1035,10 @@ fn a_bind_the_wrapped_provider_fails_fails_with_its_error() {
 /// program that ended well, a Bind it holds past its own wait, and a Find it fails behind the program's own answer, at
 /// the close, the next `open` or the take-apart that finds the program ended behind its gateway. Rejects a form that
 /// calls every failure of a close the program's, one that calls a late provider a silent program, and one that names
-/// the program's end with the provider's failure at hand. A program that ends while the provider holds its Bind is at
-/// fault itself: rejects a form that calls the provider late ahead of its wait.
+/// the program's end with the provider's failure at hand. A program that ends while the provider holds its Bind, one
+/// that hands its Bind on two thirds into the wait, and one that swallows the answer to a Find that the provider holds
+/// are at fault themselves: rejects a form that tells a late provider by its lock, or takes the rule for a Bind on a
+/// Find.
 #[test]
 fn a_failure_of_the_wrapped_provider_outside_a_step_s_answer_stays_the_provider_s() {
     let scratch = scratch("through-program-late-failure");
@@ -1047,33 +1068,46 @@ fn a_failure_of_the_wrapped_provider_outside_a_step_s_answer_stays_the_provider_
     let gone = r#"IFS= read -r line; { printf '%s\n' "$line"; exec sleep 30; } | "$@" > /dev/null & sleep 1; exit 1"#;
     let mut provider = of(&["sh", "-c", gone, "sh"].map(OsString::from), holding);
     let silent = "the program failed: the client's program wrote no answer line";
-    let bound = provider.bind(HELD, &a_bind()).err();
-    assert_eq!(bound, Some(ProviderError(silent.to_owned())));
+    let silent = Some(ProviderError(silent.to_owned()));
+    assert_eq!(provider.bind(HELD, &a_bind()).err(), silent);
 
-    // The program refuses the Find itself, hands it on all the same, and ends with 1 once its gateway's output ends.
+    let late = r#"IFS= read -r line; { sleep 2; printf '%s\n' "$line"; exec sleep 30; } | "$@" > /dev/null"#;
+    let mut holding = failing(Duration::from_secs(3));
+    holding.3 = Duration::from_secs(4);
+    let mut provider = of(&["sh", "-c", late, "sh"].map(OsString::from), holding);
+    assert_eq!(provider.bind(HELD, &a_bind()).err(), silent);
+
+    let mut holding = failing(Duration::from_secs(120));
+    holding.3 = Duration::from_secs(4);
+    let swallows = r#""$@" > /dev/null"#;
+    let mut provider = of(&["sh", "-c", swallows, "sh"].map(OsString::from), holding);
+    assert_eq!(provider.find("g", &a_find()).err(), silent);
+
+    // The program refuses the Find itself, hands it on all the same, and ends with its group once its gateway's output
+    // ends.
     let leaves = r#"IFS= read -r line; printf '%s\n' '{"request_id":"f-1","refusal":"malformed_request"}'
-        cat < <(exec "$@" < <(printf '%s\n' "$line"; exec sleep 30 > /dev/null)) > /dev/null; exit 1"#;
-    let leaves = ["bash", "-c", leaves, "bash"].map(OsString::from);
-    let Request::Find(request) = find("f-1") else {
-        panic!("a Find");
-    };
-    let extra = serde_json::Map::new();
-    let sent = Sent { request, extra };
-    let ends: [fn(ThroughProgram<Failing>) -> Option<ProviderError>; 3] = [
-        |mut provider| provider.close("g").err(),
-        |mut provider| provider.open(None).err(),
-        |provider| provider.into_inner().err(),
-    ];
+        { printf '%s\n' "$line"; exec sleep 30; } | "$@" | { cat > /dev/null; kill -9 0; }"#;
+    let leaves = ["sh", "-c", leaves, "sh"].map(OsString::from);
     let left = "the program of the gateway \"g\", which its case left open: ";
-    for (end, left) in ends.into_iter().zip(["", left, left]) {
+    type End = fn(ThroughProgram<Failing>) -> Option<ProviderError>;
+    let ends: [(End, _); 3] = [
+        (|mut provider| provider.close("g").err(), String::new()),
+        (|mut provider| provider.open(None).err(), left.to_owned()),
+        (
+            |provider| provider.into_inner().err(),
+            format!("the provider failed: {left}"),
+        ),
+    ];
+    for (end, left) in ends {
         let mut holding = failing(Duration::from_secs(120));
-        holding.3 = Duration::from_secs(1);
+        let (answered, gate) = std::sync::mpsc::channel();
+        holding.4 = Some(gate);
         let mut provider = of(&leaves, holding);
-        provider.find("g", &sent).expect("the program's own answer");
-        assert_eq!(
-            end(provider),
-            Some(ProviderError(format!("{left}{FAILED}")))
-        );
+        let answer = provider.find("g", &a_find());
+        answer.expect("the program's own answer");
+        answered.send(()).expect("the provider holds the Find");
+        let failure = end(provider);
+        assert_eq!(failure, Some(ProviderError(format!("{left}{FAILED}"))));
     }
     std::fs::remove_dir_all(&scratch).expect("the scratch directory goes");
 }

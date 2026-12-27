@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
-use std::sync::{Arc, Mutex, PoisonError, TryLockError};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
@@ -102,6 +102,29 @@ impl Drop for FarEnd {
     }
 }
 
+/// A side of the relay that keeps when the program last handed a line on that has no answer yet: a read of the requests
+/// sets the instant, and a write of an answer clears it.
+struct Timed<T>(T, Arc<Mutex<Option<Instant>>>);
+
+impl<T: Read> Read for Timed<T> {
+    fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+        let read = self.0.read(buffer)?;
+        *held(&self.1) = (read > 0).then(Instant::now);
+        Ok(read)
+    }
+}
+
+impl<T: Write> Write for Timed<T> {
+    fn write(&mut self, line: &[u8]) -> std::io::Result<usize> {
+        *held(&self.1) = None;
+        self.0.write(line)
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        self.0.flush()
+    }
+}
+
 /// One gateway's program and the far end behind its relay.
 struct Running {
     child: Child,
@@ -112,6 +135,8 @@ struct Running {
     /// Each answer line the program wrote; the sender leaves at the end of its output.
     answers: Receiver<Vec<u8>>,
     seen: Arc<Seen>,
+    /// When the program handed on the line that the wrapped provider has yet to answer.
+    handed_on: Arc<Mutex<Option<Instant>>>,
     /// Dropped behind the program's group, so the far end is released once no relay of it is left.
     far: FarEnd,
 }
@@ -181,8 +206,10 @@ impl Drop for Running {
 /// `capabilities[0].operations[2]`. Each other rule of these that the program breaks, at a step, a close, the next
 /// `open` or [`ThroughProgram::into_inner`], fails with the same opening. A failure of the wrapped provider opens
 /// "the provider failed: " in the suite's report, as it does with no program between, also where the program ended
-/// behind it and where the provider still holds a Bind at the end of its own [`Provider::bind_wait`] with the program
-/// waiting for it. So does what the form itself cannot do, such as a pipe it cannot make.
+/// behind it and where the provider has had a Bind for nine tenths of its own [`Provider::bind_wait`] or longer and no
+/// answer came. A Bind that the program hands on later than that, or not at all, fails as the program's. What the form
+/// itself cannot do, such as a pipe it cannot make, is the provider's too. A provider that never returns from a call
+/// holds the run, as it does with no program between.
 ///
 /// The form's limits:
 ///
@@ -269,7 +296,7 @@ impl<P: Provider + Send + 'static> ThroughProgram<P> {
     }
 
     /// Ends every program, one that its case left open as a `close` ends it, and returns the wrapped provider, or
-    /// the first failure of such an end.
+    /// the first failure of such an end in the words of the suite's report, its party first.
     ///
     /// # Panics
     ///
@@ -280,6 +307,7 @@ impl<P: Provider + Send + 'static> ThroughProgram<P> {
         let Self { inner, .. } = self;
         let inner = Arc::try_unwrap(inner).unwrap_or_else(|_| panic!("a far end still serves"));
         left.map(|()| inner.into_inner().unwrap_or_else(PoisonError::into_inner))
+            .map_err(|failure| ProviderError(crate::suite::failed(failure)))
     }
 
     /// Ends each program its case left open by the check of a `close`, kills its group, and returns the first
@@ -335,6 +363,8 @@ impl<P: Provider + Send + 'static> ThroughProgram<P> {
         let (name, far, vary) = (gateway.to_owned(), Arc::clone(&seen), self.vary.clone());
         let (read_from, write_to) = (pipes.requests(), pipes.answers());
         let (opens, opening) = mpsc::channel();
+        let handed_on = Arc::default();
+        let (reads, writes) = (Arc::clone(&handed_on), Arc::clone(&handed_on));
         let far_end = move || {
             // Each open waits for the relay's side of its pipe: its writer of requests, then its reader of answers.
             let Ok(read) = File::open(&read_from) else {
@@ -344,6 +374,7 @@ impl<P: Provider + Send + 'static> ThroughProgram<P> {
                 return;
             };
             let _ = opens.send(());
+            let (read, write) = (Timed(read, reads), Timed(write, writes));
             serve(&inner, &name, read, write, &far, &vary);
         };
         let spawned = thread::Builder::new().name("through-program".to_owned());
@@ -376,6 +407,7 @@ impl<P: Provider + Send + 'static> ThroughProgram<P> {
             spared: false,
             answers,
             seen,
+            handed_on,
             far,
         };
         let bound = u64::try_from(MAX_LINE_BYTES).unwrap_or(u64::MAX);
@@ -442,12 +474,12 @@ impl<P: Provider + Send + 'static> ThroughProgram<P> {
             return Err(by_program("the client's program took no line"));
         }
         running.started(start_wait)?;
-        (running.answers.recv_timeout(wait)).map_err(|end| {
-            // A client owes a Find or a Read its own `unavailable` at the deadline; a Bind has none, so there the
-            // provider is late where it still holds the call at the wait's end.
+        (running.answers.recv_timeout(wait)).map_err(|_| {
+            // A client owes a Find or a Read its own `unavailable` at the deadline. A Bind has none, so there the provider
+            // is late where it has had the program's line for nine tenths of the wait or more; the rest is the program's.
             let bind = matches!(decode_request(line), Ok(Request::Bind(_)));
-            let holds = matches!(self.inner.try_lock(), Err(TryLockError::WouldBlock));
-            if bind && holds && end == RecvTimeoutError::Timeout {
+            let held_for = held(&running.handed_on).map(|since| since.elapsed());
+            if bind && held_for.is_some_and(|held_for| held_for >= wait / 10 * 9) {
                 error(format!(
                     "the wrapped provider did not answer the Bind within {wait:?}"
                 ))

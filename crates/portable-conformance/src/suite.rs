@@ -235,7 +235,8 @@ struct Remembered {
     gone: bool,
 }
 
-fn failed(ProviderError(said): ProviderError) -> String {
+/// The words of the report for a provider's failure, with its party first.
+pub(crate) fn failed(ProviderError(said): ProviderError) -> String {
     if said.starts_with(PROGRAM_FAILED) {
         said
     } else {
