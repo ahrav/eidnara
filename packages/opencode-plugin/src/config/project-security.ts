@@ -683,9 +683,7 @@ export interface MemoryOptOutTier {
 /** A file that turns memory off. `shownPath` is for a text alone: `shownFilePath` has escaped and clipped it. */
 export type MemoryOffSource = Readonly<{ tier: MemoryOptOutTier["tier"]; shownPath: string }>;
 
-type MemorySwitch = (typeof PROJECT_TURN_OFF_ONLY_MEMORY_SWITCHES)[number] | "auto_capture";
-
-function tiersTurningOff(tiers: readonly MemoryOptOutTier[], leaf: MemorySwitch) {
+function tiersTurningOff(tiers: readonly MemoryOptOutTier[], leaf: keyof EidnaraConfig["memory"]) {
     return tiers.filter(({ raw }) => isPlainObject(raw.memory) && raw.memory[leaf] === false);
 }
 

@@ -947,15 +947,11 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     info("registered /eidnara-status");
     const paintMemoryNotice = registerStatusLine(pi, {
         projectIdentity,
-        memoryNotice: (ctx) => {
-            const { config: cfg } = resolveCurrentProjectDeps(ctx);
-            return (
-                memoryOffNotice(cfg) ??
-                memoryExtractionStatus(cfg) ??
-                (unreadProjectFileNotice(ctx.cwd) &&
-                    "A settings file in this directory is not read: see /eidnara-status.")
-            );
-        },
+        memoryNotice: (ctx) =>
+            memoryOffNotice(resolveCurrentProjectDeps(ctx).config) ??
+            memoryExtractionStatus(resolveCurrentProjectDeps(ctx).config) ??
+            (unreadProjectFileNotice(ctx.cwd) &&
+                "A settings file in this directory is not read: see /eidnara-status."),
     });
     const offNotice = summarizerOffNotice(config);
     if (offNotice !== undefined) warn(offNotice);
