@@ -1952,7 +1952,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             let marked = 0;
             for (const { file, size } of files) {
                 const entries = new Map<string, { parentId?: unknown }>();
-                let header: { id?: unknown; cwd?: unknown } | undefined;
+                let header: { id?: unknown; cwd?: unknown; parentSession?: unknown } | undefined;
                 let last: string | undefined;
                 const stored = readRegularFileSync(file, MAX_REDO_BYTES);
                 bytes += size;
@@ -1975,11 +1975,37 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                     }
                 }
                 if (typeof header?.id !== "string" || header.cwd !== ctx.cwd) continue;
+                // A fork or a clone holds its parent's entries under their own ids. Those are the parent's to offer, as a
+                // running fork starts past its fork point; a parent that cannot be read leaves no way to tell them, and
+                // the copy is passed over.
+                const inherited = new Set<string>();
+                if (typeof header.parentSession === "string" && header.parentSession) {
+                    try {
+                        for (const line of readRegularFileSync(
+                            header.parentSession,
+                            MAX_REDO_BYTES,
+                        ).split("\n")) {
+                            try {
+                                const entry = JSON.parse(line);
+                                if (typeof entry?.id === "string") inherited.add(entry.id);
+                            } catch {
+                                // A line that does not parse is no entry.
+                            }
+                        }
+                    } catch {
+                        continue;
+                    }
+                }
                 const branch: unknown[] = [];
-                for (let at = last; at !== undefined && branch.length < entries.size; ) {
+                // The walk ends with the file's entries at the latest, also where a parent names its own child.
+                for (
+                    let at = last, steps = 0;
+                    at !== undefined && steps < entries.size;
+                    steps += 1
+                ) {
                     const entry = entries.get(at);
                     if (!entry) break;
-                    branch.push(entry);
+                    if (!inherited.has(at)) branch.push(entry);
                     at = typeof entry.parentId === "string" ? entry.parentId : undefined;
                 }
                 const messages = [...piCaptureMessages(branch.reverse(), { notBefore })];

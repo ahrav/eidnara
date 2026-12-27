@@ -64,6 +64,7 @@ const SECOND_AT = Number(args.get("second-at") ?? "330");
  * `other-project`: the second session is one of another project. `deleted`: the first session is deleted ahead of
  * the second. `many`: the first session types `--count` messages, the three rules first. `erase`: the memory of
  * the first rule is erased with `eidnara-host workspace erase-record` in the second session, behind its first request.
+ * `clone` (Pi): the first session is cloned behind its third rule, so that two session files hold the rules.
  * `other-key` (Pi): a session of another project starts the daemon under the fixture key, nothing is held back, and
  * the first session then runs under another key, so that the daemon keeps none of its messages.
  */
@@ -244,6 +245,8 @@ interface Session {
     id(): Promise<string>;
     /** Deletes the session `id` as the person does in this harness, where a running harness is needed for it. */
     remove?(id: string): Promise<void>;
+    /** Makes a copy of the session under a new id, as Pi's clone does, and goes on in the copy. */
+    clone?(): Promise<void>;
 }
 
 const config = (extra: Record<string, unknown> = {}): Record<string, unknown> => ({
@@ -383,6 +386,10 @@ async function openPi(
         lines: () => proxyLines(proxyFrom),
         said: () => [...shown, ...logLines(logFile, from)],
         id: async () => String((await state()).sessionId),
+        clone: async () => {
+            const response = await rpc.sendCommand("clone");
+            note(`clone: ${JSON.stringify(response).slice(0, 160)}`);
+        },
     };
 }
 
@@ -669,6 +676,8 @@ async function main(): Promise<void> {
     };
     const released = up < CLOSE_AT ? until(up).then(release) : undefined;
     await Promise.race([typing, until(CLOSE_AT)]);
+    const parentId = await first.id().catch(() => "unknown");
+    if (VARIANT === "clone") await first.clone?.();
     await until(CLOSE_AT);
     const firstId = await first.id().catch(() => "unknown");
     note("closing the first session");
@@ -738,6 +747,7 @@ async function main(): Promise<void> {
         held: hold.seen(),
         rules_answered_s: answered,
         first_session: firstId,
+        parent_session: parentId,
         first_close_seconds: closeSeconds,
         rows_after_first_close: Array.isArray(afterFirst) ? afterFirst.length : afterFirst,
         /** The messages of the first session that have a row: 3 where each rule reached the queue. */
