@@ -11,6 +11,7 @@ import { memoryStateForKey } from "./kernel-client-testing/state-table";
 import {
     formatMemoryMarkConfirmation,
     formatMemoryMarkOutcome,
+    formatMemoryMarkUsage,
     formatVisibilityDelta,
     MEMORY_MARK_COMMAND,
     MEMORY_MARK_USAGE,
@@ -119,6 +120,39 @@ describe("parseMemoryMarkArgs", () => {
             message: MEMORY_MARK_USAGE,
         });
         expect(parseMemoryMarkArgs("mark_stale --force").ok).toBe(false);
+    });
+
+    test("answers help with the usage under a title of its own, and the usage says what each mark does", () => {
+        for (const line of ["help", " Help mark_stale"]) {
+            const parsed = parseMemoryMarkArgs(line);
+            if (parsed.ok) throw new Error("help is no mark");
+            expect(formatMemoryMarkUsage(parsed)).toBe(
+                `## Eidnara Memory: Help\n\n${MEMORY_MARK_USAGE}`,
+            );
+        }
+        const wrong = parseMemoryMarkArgs("stale mem_1");
+        if (wrong.ok) throw new Error("stale is no mark");
+        expect(formatMemoryMarkUsage(wrong)).toStartWith(
+            '## Eidnara Memory: Invalid Arguments\n\nUnknown event "stale".',
+        );
+        // A memory can have any word for its id.
+        expect(parseMemoryMarkArgs("mark_stale help")).toMatchObject({
+            args: { objectId: "help" },
+        });
+        const listed = "stays listed, and a search can still find it.";
+        const hidden = "No list and no search shows it";
+        for (const [mark, effect] of [
+            ["mark_stale", listed],
+            ["mark_disputed", listed],
+            ["explicit_reject", hidden],
+            ["contradict", hidden],
+            ["quarantine", hidden],
+        ] as const) {
+            const lines = MEMORY_MARK_USAGE.split("\n").filter((line) =>
+                line.startsWith(`${mark}: `),
+            );
+            expect(lines).toEqual([expect.stringContaining(effect)]);
+        }
     });
 });
 
@@ -423,6 +457,81 @@ describe("runMemoryMarkCommand", () => {
         expect(formatMemoryMarkOutcome(accepted, args("quarantine", "mem_verified"))).toContain(
             "Receipt #3.",
         );
+    });
+
+    test("reads the named memory for the question alone, and asks with the id where nothing is read", async () => {
+        const row = "- mem_verified\n  block: verified";
+        const asked = args("mark_stale", "mem_verified");
+        const mark = async (
+            input: MemoryMarkArgs,
+            listed: () => Promise<string | undefined>,
+            more: Partial<Parameters<typeof runMemoryMarkCommand>[0]> = {},
+        ) => {
+            const h = harness();
+            const outcome = await runMemoryMarkCommand({
+                client: h.client,
+                operationId: memoryMarkOperationId(SESSION, input),
+                actor: "user:test",
+                args: input,
+                listed,
+                ...more,
+            });
+            return { outcome, reply: formatMemoryMarkOutcome(outcome, input), kernel: h.kernel };
+        };
+        const { reply } = await mark(asked, async () => row);
+        expect(reply).toContain(`\n\nThe memory, as the list shows it:\n${row}\n\nmark_stale on `);
+        const { reply: byId } = await mark(asked, async () => undefined);
+        expect(byId).toBe(reply.replace(`The memory, as the list shows it:\n${row}\n\n`, ""));
+        expect(byId).toContain("mark_stale on mem_verified changes what is served");
+
+        const shown: (string | undefined)[] = [];
+        const declined = await mark(asked, async () => row, {
+            confirm: async (_preview, listed) => {
+                shown.push(listed);
+                return false;
+            },
+        });
+        expect(shown).toEqual([row]);
+        // Pi keeps the outcome of a command in the session, which is no place for the memory's text.
+        expect(JSON.stringify(declined.outcome)).not.toContain("block: verified");
+
+        const unread = async () => {
+            throw new Error("nothing is asked, so nothing is read");
+        };
+        expect((await mark(args("mark_stale", "mem_verified", true), unread)).outcome.kind).toBe(
+            "applied",
+        );
+        expect((await mark(args("mark_stale", "mem_labeled"), unread)).outcome.kind).toBe(
+            "applied",
+        );
+
+        // The session went while the memory was read.
+        let gone = false;
+        const late = await mark(
+            asked,
+            async () => {
+                gone = true;
+                return row;
+            },
+            { confirm: UNEXPECTED_CONFIRMATION, isCancelled: () => gone },
+        );
+        expect(late.outcome).toEqual({
+            kind: "refused",
+            step: "preview",
+            state: { kind: "cancelled" },
+        });
+        expect(late.kernel.receipts.size).toBe(0);
+    });
+
+    test("the reply to an applied mark_stale does not read as a refusal", async () => {
+        const h = harness();
+        const applied = await run(h, args("mark_stale", "mem_verified"), async () => true);
+        expect(applied).toMatchObject({ kind: "applied", result: { disposition: "stale" } });
+        const reply = formatMemoryMarkOutcome(applied, args("mark_stale", "mem_verified"));
+        expect(reply.split("\n")[0]).toBe("## Eidnara Memory: Applied");
+        // The Kernel's admission word for a stale memory is `deny`; under "Applied" a user reads it as the verdict on the command just confirmed.
+        expect(reply).not.toMatch(/\bdeny\b/i);
+        expect(reply).toContain("active -> stale, by mark_stale on mem_verified\nReceipt #");
     });
 
     test.each([

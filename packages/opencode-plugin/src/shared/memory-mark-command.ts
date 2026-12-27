@@ -48,9 +48,23 @@ const MEMORY_MARK_PATH_FLAG = "--path";
 /** The events that must cite evidence. */
 const DISPUTE_EVENTS: readonly DispositionEvent[] = ["mark_disputed", "contradict"];
 
+/** What each mark says of a memory and does to it. */
+const MARK_MEANINGS: Record<DispositionEvent, string> = {
+    mark_stale:
+        "it no longer holds. It leaves the block and stays listed, and a search can still find it.",
+    mark_disputed:
+        "evidence speaks against it. It leaves the block and stays listed, and a search can still find it.",
+    explicit_reject:
+        "you do not want it. No list and no search shows it, and a rule of yours is normally kept out when you state it again.",
+    contradict: "evidence shows that it is wrong. No list and no search shows it.",
+    quarantine:
+        "it should not be used at all. No list and no search shows it, and a rule of yours is normally kept out when you state it again.",
+};
+
 export const MEMORY_MARK_USAGE = [
     `Usage: /${MEMORY_MARK_COMMAND} list [<page>|<words>], or /${MEMORY_MARK_COMMAND} <${DISPOSITION_EVENTS.join("|")}> <object_id> [${MEMORY_MARK_EVIDENCE_FLAG} <id>] [${MEMORY_MARK_PATH_FLAG} <path>@<oid>] [${MEMORY_MARK_CONFIRM_FLAG}]`,
     `Or /${MEMORY_MARK_COMMAND} drop-waiting [all] [${MEMORY_MARK_CONFIRM_FLAG}]: it drops the messages of this project, or of all, that no model has read for memory yet.`,
+    ...DISPOSITION_EVENTS.map((event) => `${event}: ${MARK_MEANINGS[event]}`),
     `${DISPUTE_EVENTS.join(" and ")} cite evidence with ${MEMORY_MARK_EVIDENCE_FLAG}, ${MEMORY_MARK_PATH_FLAG}, or both; the other events take neither.`,
     `${MEMORY_MARK_EVIDENCE_FLAG} names a live evidence id of this project; ${MEMORY_MARK_PATH_FLAG} names a relative repository path without spaces and a 40- or 64-character lowercase hex git object id.`,
     "Refusals: invalid_input (missing or malformed evidence), not_found (unknown, retired, or foreign evidence or object), admission_policy (also where the daemon has memory off for this project), class_over_declared, operation_key_reused.",
@@ -99,7 +113,13 @@ export interface MemoryMarkArgs {
 
 export type ParsedMemoryMarkArgs =
     | { ok: true; args: MemoryMarkArgs }
-    | { ok: false; message: string };
+    /** `help` marks the usage that was asked for. */
+    | { ok: false; message: string; help?: true };
+
+/** The answer to a line that names no mark to make. */
+export function formatMemoryMarkUsage({ message, help }: { message: string; help?: true }): string {
+    return `## Eidnara Memory: ${help ? "Help" : "Invalid Arguments"}\n\n${message}`;
+}
 
 function isDispositionEvent(value: string): value is DispositionEvent {
     return (DISPOSITION_EVENTS as readonly string[]).includes(value);
@@ -128,6 +148,9 @@ export function parseMemoryMarkArgs(raw: string): ParsedMemoryMarkArgs {
         .trim()
         .split(/\s+/)
         .filter((word) => word.length > 0);
+    if (words[0]?.toLowerCase() === "help") {
+        return { ok: false, message: MEMORY_MARK_USAGE, help: true };
+    }
     let confirmed = false;
     const valued = new Map<string, string>();
     const positional: string[] = [];
@@ -203,7 +226,13 @@ function commandLine(args: MemoryMarkArgs): string {
 
 export type MemoryMarkOutcome =
     /** The preview reported a visibility change and the user has not confirmed. */
-    | { kind: "needs_confirmation"; preview: DispositionPreview; open?: "sent" }
+    | {
+          kind: "needs_confirmation";
+          preview: DispositionPreview;
+          /** The named memory as the list shows it. */
+          listed?: string | undefined;
+          open?: "sent";
+      }
     /** The user declined the confirmation; this command wrote nothing. */
     | { kind: "declined"; preview: DispositionPreview; open?: "sent" }
     /** A repeat that would leave the object as it stands; nothing was written. */
@@ -252,7 +281,9 @@ export interface MemoryMarkInput {
      * `args.confirmed` is false. A surface without a dialog leaves it out, and
      * the decision falls to the user's next invocation (`needs_confirmation`).
      */
-    confirm?: (preview: DispositionPreview) => Promise<boolean>;
+    confirm?: (preview: DispositionPreview, listed?: string) => Promise<boolean>;
+    /** Reads the named memory as the list shows it, ahead of the question alone. `undefined` leaves the question with the id. */
+    listed?: () => Promise<string | undefined>;
     /** Checked again before the commit, since the preview and any confirmation take time during which the session can end. */
     isCancelled?: () => boolean;
     /** The caller's abort signal, passed to the preview and the commit. */
@@ -402,8 +433,11 @@ export async function runMemoryMarkCommand(input: MemoryMarkInput): Promise<Memo
         }
         visibilityChanged = preview.visibility_changes;
         if (preview.visibility_changes && !args.confirmed) {
-            if (!input.confirm) return { kind: "needs_confirmation", preview, ...open };
-            if (!(await input.confirm(preview))) return { kind: "declined", preview, ...open };
+            const listed = await input.listed?.();
+            if (input.isCancelled?.()) return refused("preview", { kind: "cancelled" }, earlier);
+            if (!input.confirm) return { kind: "needs_confirmation", preview, listed, ...open };
+            if (!(await input.confirm(preview, listed)))
+                return { kind: "declined", preview, ...open };
         }
     }
     const recorded = earlier !== undefined && previewed.receipt !== undefined;
@@ -472,8 +506,10 @@ export function formatVisibilityDelta(preview: DispositionPreview): string {
         .join("\n");
 }
 
-export function formatMemoryMarkConfirmation(preview: DispositionPreview): string {
+/** `listed` is the named memory as the list shows it, where a read serves it. */
+export function formatMemoryMarkConfirmation(preview: DispositionPreview, listed?: string): string {
     return [
+        ...(listed === undefined ? [] : ["The memory, as the list shows it:", listed, ""]),
         `${preview.event} on ${markableId(preview.object_id)} changes what is served (${preview.previous_disposition} -> ${preview.disposition}):`,
         formatVisibilityDelta(preview),
     ].join("\n");
@@ -521,7 +557,7 @@ export function formatMemoryMarkOutcome(outcome: MemoryMarkOutcome, args: Memory
                 `${earlier ?? "Nothing was written."} To apply it, run:`,
                 `${commandLine(args)} ${MEMORY_MARK_CONFIRM_FLAG}`,
                 "",
-                formatMemoryMarkConfirmation(outcome.preview),
+                formatMemoryMarkConfirmation(outcome.preview, outcome.listed),
             ].join("\n");
         case "declined":
             return `${title}: Not Applied\n\n${args.event} on ${named} was declined. ${earlier ?? "Nothing was written."}`;
@@ -550,7 +586,7 @@ export function formatMemoryMarkOutcome(outcome: MemoryMarkOutcome, args: Memory
             return [
                 `${title}: ${outcome.replayed ? "Recorded Before" : "Applied"}`,
                 "",
-                `Outcome ${outcome.result.outcome}, disposition ${before} -> ${disposition}, by ${event} on ${named}`,
+                `Disposition ${before} -> ${disposition}, by ${event} on ${named}`,
                 ...takeBack(disposition, args.objectId),
                 `Receipt #${outcome.commitSeq}.${since}`,
             ].join("\n");

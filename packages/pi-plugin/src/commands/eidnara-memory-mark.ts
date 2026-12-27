@@ -10,10 +10,15 @@ import {
     type KernelClientResolver,
     stateKey,
 } from "@eidnara/opencode/shared/kernel-client";
-import { parseMemoryListArgs, renderMemoryList } from "@eidnara/opencode/shared/memory-list";
+import {
+    listedMemory,
+    parseMemoryListArgs,
+    renderMemoryList,
+} from "@eidnara/opencode/shared/memory-list";
 import {
     formatMemoryMarkConfirmation,
     formatMemoryMarkOutcome,
+    formatMemoryMarkUsage,
     MEMORY_MARK_COMMAND,
     MEMORY_MARK_DESCRIPTION,
     type MemoryMarkArgs,
@@ -54,6 +59,8 @@ export interface RegisterEidnaraMemoryMarkDeps {
     projectRoot: (ctx: ExtensionCommandContext) => string | undefined;
     /** Says why no message is being read for memories, when none is; an empty list shows it. */
     memoryNotice?: (ctx: ExtensionCommandContext) => string | undefined;
+    /** The `memory.auto_inject.enabled` that this plugin loaded. */
+    autoInject?: boolean;
     /** Whether Pi draws the entries that this plugin stores: what the registration of their renderer answered. */
     drawsEntries: boolean;
 }
@@ -149,6 +156,7 @@ export function registerEidnaraMemoryMarkCommand(
                         projectRoot,
                         request: listed,
                         memoryNotice: deps.memoryNotice?.(ctx),
+                        autoInject: deps.autoInject,
                         signal,
                     }),
                 );
@@ -169,26 +177,32 @@ export function registerEidnaraMemoryMarkCommand(
             }
             const parsed = drops?.ok === false ? drops : parseMemoryMarkArgs(args ?? "");
             if (!parsed.ok) {
-                const text = `## Eidnara Memory: Invalid Arguments\n\n${parsed.message}`;
-                answerCommand(host, ctx, { title, text, level: "error" }, "invalid arguments");
+                const text = formatMemoryMarkUsage(parsed);
+                const [level, logged] =
+                    "help" in parsed
+                        ? (["info", "help"] as const)
+                        : (["error", "invalid arguments"] as const);
+                answerCommand(host, ctx, { title, text, level }, logged);
                 return;
             }
             const outcome = await deps.lifetimes.run(sessionId, async (signal) => {
+                const client = deps.kernelClient({ sessionId, projectRoot });
                 const marked = await runMemoryMarkCommand({
-                    client: deps.kernelClient({ sessionId, projectRoot }),
+                    client,
                     operationId: memoryMarkOperationId(sessionId, parsed.args),
                     repeats: true,
                     actor: PI_MEMORY_MARK_ACTOR,
                     args: parsed.args,
                     isCancelled: () => signal.aborted || isCancelled(),
                     signal,
+                    listed: () => listedMemory(client, parsed.args.objectId, signal),
                     // Without a dialog the runner asks for the confirm flag instead.
                     ...(ctx.hasUI
                         ? {
-                              confirm: (preview: DispositionPreview) =>
+                              confirm: (preview: DispositionPreview, listed?: string) =>
                                   ctx.ui.confirm(
                                       `Apply ${preview.event} to ${markableId(preview.object_id)}`,
-                                      formatMemoryMarkConfirmation(preview),
+                                      formatMemoryMarkConfirmation(preview, listed),
                                   ),
                           }
                         : {}),

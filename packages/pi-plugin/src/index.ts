@@ -990,6 +990,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             return identity ? root : undefined;
         },
         memoryNotice: (ctx) => memoryExtractionNotice(resolveCurrentProjectDeps(ctx).config),
+        autoInject: bootProjectDeps.config.memory.auto_inject.enabled,
     });
     info("registered /eidnara-memory-mark");
 

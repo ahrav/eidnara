@@ -25,6 +25,7 @@ import {
     memoryStatusText,
 } from "../../shared/memory-capture";
 import {
+    listedMemory,
     MEMORY_LIST_UNAVAILABLE_TITLE,
     type MemoryList,
     type MemoryListRequest,
@@ -33,7 +34,9 @@ import {
 } from "../../shared/memory-list";
 import {
     formatMemoryMarkOutcome,
+    formatMemoryMarkUsage,
     MEMORY_MARK_COMMAND,
+    MEMORY_MARK_CONFIRM_FLAG,
     memoryMarkOperationId,
     parseMemoryMarkArgs,
     runMemoryMarkCommand,
@@ -42,6 +45,7 @@ import type { ModelLimits } from "../../shared/models-dev-cache";
 import type { UnservedAddresses } from "../../shared/moved-address";
 import { RECOMP_OFF } from "../../shared/recomp-command";
 import { answerSession, dropGivenBackPrompt, notifySession } from "../../shared/rpc-notifications";
+import { shellQuote } from "../../shared/shell-quote";
 import { awsCredentialsHealth, formatAwsCredentialsHealth } from "../../shared/source-health";
 import { summarizerNotice } from "../../shared/summarizer-failure";
 import {
@@ -460,6 +464,20 @@ async function executeAugmentation(
 /** OpenCode's command path has no dialog, so the confirmation is the reply itself: the user re-issues the command with the confirm flag. */
 export const MEMORY_MARK_ACTOR = "user:opencode";
 
+/** Behind a bare `--`, `opencode run` takes no word for an option of its own. */
+const RUN_FORM = `opencode run --command ${MEMORY_MARK_COMMAND} --`;
+/** Characters that a POSIX shell passes through unquoted. */
+const SHELL_WORD = /^[\w@%+=:,./-]+$/;
+
+/** Nothing in a request says that it came from `opencode run`, so each command with a flag has that form behind it. */
+function withRunForm(answer: string): string {
+    return answer.replace(/^\/\S+ (?:.* )?--.*$/gm, (line) => {
+        const [, ...words] = line.split(" ");
+        const quoted = words.map((word) => (SHELL_WORD.test(word) ? word : shellQuote(word)));
+        return `${line}\nOr, from a shell:\n${RUN_FORM} ${quoted.join(" ")}`;
+    });
+}
+
 async function executeMemoryMark(
     deps: {
         kernelClient?: KernelClientResolver;
@@ -472,7 +490,9 @@ async function executeMemoryMark(
     signal: AbortSignal,
 ): Promise<string> {
     const parsed = parseMemoryMarkArgs(rawArguments);
-    if (!parsed.ok) return `## Eidnara Memory: Invalid Arguments\n\n${parsed.message}`;
+    if (!parsed.ok) {
+        return `${formatMemoryMarkUsage(parsed)}\nFrom a shell: ${RUN_FORM} <mark> <object_id> ${MEMORY_MARK_CONFIRM_FLAG}`;
+    }
     if (!deps.kernelClient) {
         return formatMemoryMarkOutcome(
             { kind: "refused", step: "preview", state: { kind: "disabled" } },
@@ -482,18 +502,20 @@ async function executeMemoryMark(
     const projectRoot = (await deps.resolveProjectRoot?.(sessionId)) ?? process.cwd();
     const isSessionDeleted = () => signal.aborted || deps.isSessionDeleted?.(sessionId) === true;
     if (isSessionDeleted()) throwSentinel(MEMORY_MARK_COMMAND);
+    const client = deps.kernelClient({ sessionId, projectRoot });
     const outcome = await runMemoryMarkCommand({
-        client: deps.kernelClient({ sessionId, projectRoot }),
+        client,
         operationId: memoryMarkOperationId(sessionId, parsed.args),
         repeats: true,
         actor: MEMORY_MARK_ACTOR,
         args: parsed.args,
+        listed: () => listedMemory(client, parsed.args.objectId, signal),
         isCancelled: isSessionDeleted,
         signal,
     });
     // A session deleted mid-command gets no notification, which would recreate daemon state for it.
     if (isSessionDeleted()) throwSentinel(MEMORY_MARK_COMMAND);
-    return formatMemoryMarkOutcome(outcome, parsed.args);
+    return withRunForm(formatMemoryMarkOutcome(outcome, parsed.args));
 }
 
 function memoryListReply({ title, text }: MemoryList): string {
@@ -501,7 +523,7 @@ function memoryListReply({ title, text }: MemoryList): string {
 }
 
 async function executeMemoryList(
-    deps: Parameters<typeof executeMemoryMark>[0] & { memoryNotice?: string },
+    deps: Parameters<typeof executeMemoryMark>[0] & { memoryNotice?: string; autoInject?: boolean },
     sessionId: string,
     request: MemoryListRequest,
     signal: AbortSignal,
@@ -518,6 +540,7 @@ async function executeMemoryList(
         projectRoot,
         request,
         memoryNotice: deps.memoryNotice,
+        autoInject: deps.autoInject,
         pageRows: DIALOG_PAGE_ROWS,
         signal,
     });
@@ -533,6 +556,8 @@ interface CommandHandlerDeps extends ReplyDeps {
     /** This instance's model limits; without them the status names no window. */
     modelLimits?: ModelLimits;
     memoryNotice?: string;
+    /** The `memory.auto_inject.enabled` that this instance loaded. */
+    autoInject?: boolean;
     /** Whether this instance hands in what is said in its sessions, its subagents aside. */
     offersCapture?: () => boolean;
     /** The `session.wrapup` request carries no subagent flag, so the handler gates `/eidnara-wrapup` on this predicate. */

@@ -5993,6 +5993,55 @@ describe("eidnara hook", () => {
     });
 
     it.each([
+        [undefined, true],
+        [true, true],
+        [false, false],
+    ])("the list says of the loaded memory.auto_inject.enabled whether a session is given the block's rows: %s", async (enabled, given) => {
+        const connectionFile = join(useTempDataHome("hook-list-auto-inject-"), "host.json");
+        writeFileSync(connectionFile, "{}");
+        const kernel = new FakeKernel();
+        kernel.seedDecision({
+            object_id: "mem_rule",
+            decision_kind: "PROJECT_RULES",
+            summary: "User stated: Always run clippy.",
+            labeled: false,
+        });
+        const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(
+            async (request) => kernel.reply(request),
+        );
+        try {
+            const memory = {
+                enabled: true,
+                injection_budget_tokens: 4_000,
+                ...(enabled === undefined ? {} : { auto_inject: { enabled } }),
+            };
+            const hook = requireHook(
+                createEidnaraHook(
+                    createDeps({
+                        config: {
+                            protected_tags: 3,
+                            cache_ttl: "5m",
+                            host: { connection_file: connectionFile },
+                            memory,
+                        },
+                    }),
+                ),
+            );
+            const answer = await answerOf(
+                hook["command.execute.before"](
+                    { command: "eidnara-memory-mark", sessionID: "ses-list-inject", arguments: "" },
+                    { parts: [{ type: "text", text: "" }] },
+                ),
+            );
+            expect(answer).toContain("block: User stated: Always run clippy.");
+            expect(answer.includes("while memory.auto_inject.enabled is on.")).toBe(given);
+            expect(answer.includes("no session is given it now")).toBe(!given);
+        } finally {
+            call.mockRestore();
+        }
+    });
+
+    it.each([
         ["names the summarizer setup with no summarizer chain", {}, true],
         ["omits it under a summarizer chain", { history_summarizer: FOLDING_SUMMARIZER }, false],
     ] as const)("/eidnara-status %s", async (_name, chain, named) => {

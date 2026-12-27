@@ -5,6 +5,7 @@ import { createCommandLifetimes } from "../../shared/command-lifetimes";
 import { KernelClient } from "../../shared/kernel-client";
 import { FakeKernel, FakeKernelTransport } from "../../shared/kernel-client-testing/fake-kernel";
 import { openCodeCaptureMessages } from "../../shared/memory-capture";
+import { runMemoryMarkCommand } from "../../shared/memory-mark-command";
 import {
     __resetNotificationStateForTests,
     __setAnswerWaitForTests,
@@ -1098,7 +1099,7 @@ describe("createEidnaraCommandHandler", () => {
             ].join("\n");
             const asked = expect.stringMatching(
                 new RegExp(
-                    `^Nothing was written\\. To apply it, run:\\n/eidnara-memory-mark explicit_reject ${RULE} --yes\\n\\n`,
+                    `^Nothing was written\\. To apply it, run:\\n/eidnara-memory-mark explicit_reject ${RULE} --yes\\nOr, from a shell:\\nopencode run --command eidnara-memory-mark -- explicit_reject ${RULE} --yes\\n\\nThe memory, as the list shows it:\\n- ${RULE}\\n  block: User stated: Always run clippy\\.\\n\\nexplicit_reject on `,
                 ),
             );
             const back = expect.stringContaining(
@@ -1122,6 +1123,94 @@ describe("createEidnaraCommandHandler", () => {
             }
             expect(other).toEqual([]);
             expect(showToast).not.toHaveBeenCalled();
+        });
+
+        it("asks with the id alone where the memory is hidden when it is read, and where the read fails", async () => {
+            for (const [name, onRead] of [
+                [
+                    "rejected meanwhile",
+                    async (kernel: FakeKernel) => {
+                        const project = { sessionId: "ses-other", projectRoot: "/repo/project" };
+                        const { kind } = await runMemoryMarkCommand({
+                            client: kernelResolver(kernel)(project),
+                            operationId: "other",
+                            actor: "user:other",
+                            args: { event: "explicit_reject", objectId: RULE, confirmed: true },
+                        });
+                        expect(kind).toBe("applied");
+                    },
+                ],
+                [
+                    "a failed read",
+                    async (_kernel: FakeKernel, transport: FakeKernelTransport) => {
+                        transport.failWith = new Error("the daemon went");
+                    },
+                ],
+            ] as const) {
+                const kernel = new FakeKernel();
+                class Meanwhile extends FakeKernelTransport {
+                    override async call(args: Parameters<FakeKernelTransport["call"]>[0]) {
+                        if (args.method === "kernel.read") await onRead(kernel, this);
+                        return super.call(args);
+                    }
+                }
+                const transport = new Meanwhile(kernel);
+                kernel.seedDecision({
+                    object_id: RULE,
+                    decision_kind: "PROJECT_RULES",
+                    summary: "User stated: Always run clippy.",
+                    labeled: false,
+                });
+                const set = setup(undefined, {
+                    kernelClient: ({ sessionId, projectRoot }) =>
+                        new KernelClient({ transport, enabled: true, sessionId, projectRoot }),
+                    resolveProjectRoot: () => "/repo/project",
+                });
+                const asked = await answerOf(set.run(COMMAND, "ses-mark", `mark_stale ${RULE}`));
+                expect(asked, name).toStartWith("Eidnara Memory: Confirmation Needed\n\n");
+                expect(asked, name).toContain(`\n\nmark_stale on ${RULE} changes what is served`);
+                expect(asked, name).not.toContain("as the list shows it");
+                expect(asked, name).not.toContain("clippy");
+                expect(transport.methods(), name).toEqual(["kernel.commit", "kernel.read"]);
+            }
+        });
+
+        it("gives a command with a flag in the form of `opencode run` too, which parses to the same mark", async () => {
+            const OID = "0123456789abcdef0123456789abcdef01234567";
+            for (const args of [
+                `mark_stale ${RULE}`,
+                `mark_disputed ${RULE} --evidence ev:1`,
+                `contradict ${RULE} --path src/lib.rs@${OID}`,
+                // Each of these characters means something to a shell.
+                `contradict ${RULE} --evidence $(id);'x' --path a&b/*.rs@${OID}`,
+            ]) {
+                const lines = (await marked().answer(args)).split("\n");
+                const slash = lines.findIndex((line) => line.startsWith(`/${COMMAND} `));
+                expect(lines[slash]).toBe(`/${COMMAND} ${args} --yes`);
+                expect(lines[slash + 1]).toBe("Or, from a shell:");
+                // The words that a shell hands to `opencode`, which joins those behind `--` with spaces.
+                const { stdout } = Bun.spawnSync([
+                    "sh",
+                    "-c",
+                    `opencode() { printf '%s\\n' "$@"; }; ${lines[slash + 2]}`,
+                ]);
+                const words = stdout.toString().trimEnd().split("\n");
+                expect(words.splice(0, 4)).toEqual(["run", "--command", COMMAND, "--"]);
+                expect(words.join(" ")).toBe(`${args} --yes`);
+            }
+        });
+
+        it("answers help under its own title, and shows the form of `opencode run` with it", async () => {
+            for (const [args, title] of [
+                ["help", "Eidnara Memory: Help"],
+                ["stale", "Eidnara Memory: Invalid Arguments"],
+            ] as const) {
+                const text = await marked().answer(args);
+                expect(text).toStartWith(`${title}\n\n`);
+                expect(text).toEndWith(
+                    "\nFrom a shell: opencode run --command eidnara-memory-mark -- <mark> <object_id> --yes",
+                );
+            }
         });
 
         it("keeps a page of the list to three memories, for the pages and for a word alike", async () => {

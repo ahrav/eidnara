@@ -109,12 +109,37 @@ function listedRow(row: ReadRow, result: KernelMemorySearchResult): string {
     return `- ${markableId(row.object.object_id)}\n  ${state.join(", ")}: ${shown}`;
 }
 
+/** The named memory as the list shows it; `undefined` where the list's read serves no such memory, or fails. */
+export async function listedMemory(
+    client: KernelClient,
+    objectId: string,
+    signal?: AbortSignal,
+): Promise<string | undefined> {
+    const lifetime = signal ? { signal } : {};
+    const read = await client.read({
+        surface: "explicit_search",
+        gated: false,
+        cacheTokens: false,
+        objectIds: [objectId],
+        ...lifetime,
+    });
+    if (!isAvailable(read)) return undefined;
+    const row = read.rows.find((candidate) => candidate.object.object_id === objectId);
+    if (row === undefined || !isServedMemoryDecisionRow(row, Date.now())) return undefined;
+    const result = memoryResultFromRow(row, 0, "exact");
+    const asOf = read.known_as_of;
+    await resolveContests({ client, results: [result], rows: read.rows, asOf, ...lifetime });
+    return listedRow(row, result);
+}
+
 interface MemoryListInput {
     client: KernelClient;
     projectRoot: string;
     request: MemoryListRequest;
     /** Says why no message is being read for memories, when none is. */
     memoryNotice?: string;
+    /** The `memory.auto_inject.enabled` that the plugin loaded; on where it is left out. */
+    autoInject?: boolean;
     pageRows?: number;
     /** Ends the list between and inside its reads: one for a session that is gone would open its route again. */
     signal?: AbortSignal;
@@ -197,7 +222,9 @@ async function renderPage(input: MemoryListInput, read: ReadPayload): Promise<st
         ...shown.map((row, index) => listedRow(row, results[index] as KernelMemorySearchResult)),
         "",
         ...(paged && page < pages ? ["Next page:", `${command} ${LIST_WORD} ${page + 1}`] : []),
-        '"block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.',
+        input.autoInject === false
+            ? '"block": it can enter the block, but no session is given it now: memory.auto_inject.enabled was off when this plugin was loaded.'
+            : '"block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.',
         ...(contested
             ? [
                   '"contested": another stored statement says otherwise. To settle it, mark this one stale and state again what is right.',
