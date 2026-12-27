@@ -1538,6 +1538,9 @@ describe("taped verified prefix", () => {
             get remainingBytes() {
                 return inner.remainingBytes;
             },
+            get aloneBytes() {
+                return inner.aloneBytes;
+            },
             get freeBytes() {
                 return inner.freeBytes;
             },

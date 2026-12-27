@@ -41,6 +41,11 @@ impl<'a> Text<'a> {
         write(rest, None);
     }
 
+    /// Whether the string holds, decoded, at least the fewest and at most the most bytes given.
+    pub(crate) fn within(&self, (fewest, most): (usize, usize)) -> bool {
+        (fewest..=most).contains(&self.decoded)
+    }
+
     /// The string, in one allocation of its own size.
     pub(crate) fn into_string(self) -> String {
         if self.decoded == self.raw.len() {

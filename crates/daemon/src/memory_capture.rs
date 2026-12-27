@@ -6903,7 +6903,12 @@ fn restated(
             }
             Err(error) => return Err(error),
         };
-        if disposition == Some(kernel::Disposition::Rejected) {
+        // Both marks take the memory out of normal reads. A contradiction can come from the agent's memory tool, and a
+        // statement made after it is the user's newer word, so it holds nothing back.
+        if matches!(
+            disposition,
+            Some(kernel::Disposition::Rejected | kernel::Disposition::Quarantined)
+        ) {
             rejected = Some(head);
         }
     }
@@ -7536,7 +7541,7 @@ fn write_captured_memories(
         if let Some(row) = &rejected {
             kernel_routes::commit::reject_capture(envelope, id)?;
             notes.borrow_mut().push(format!(
-                "stored {id} rejected: it repeats rejected memory {row}"
+                "stored {id} rejected: it repeats {row}, a memory that was taken out"
             ));
         }
         if unread {
@@ -16045,7 +16050,7 @@ mod tests {
         assert_eq!(
             LOGGED_NOTES.with(|logged| logged.take()),
             [format!(
-                "stored {restated} rejected: it repeats rejected memory {rejected}"
+                "stored {restated} rejected: it repeats {rejected}, a memory that was taken out"
             )]
         );
         assert_eq!(
@@ -16075,6 +16080,55 @@ mod tests {
             .decisions_for_objects_as_of(std::slice::from_ref(&restated), tip)
             .unwrap();
         assert_eq!(stored[0].payload.summary, stated(rule));
+    }
+
+    /// A quarantine holds the words back as a rejection does. A contradiction does not: the agent can record one, and the
+    /// user's later statement is newer than its evidence.
+    #[test]
+    fn a_quarantined_statement_stays_out_when_stated_again_and_a_contradicted_one_does_not() {
+        use kernel::{Disposition, EventKind};
+        let rule = "Deploys go out on Thursdays.";
+        let delivered = vec![format!("{USER_STATED}: {rule}")];
+        for (kind, marked_as, again_as, block) in [
+            (
+                EventKind::Quarantine,
+                Disposition::Quarantined,
+                Disposition::Rejected,
+                vec![],
+            ),
+            (
+                EventKind::Contradict,
+                Disposition::Contradicted,
+                Disposition::Active,
+                delivered.clone(),
+            ),
+        ] {
+            let dir = tempfile::tempdir().unwrap();
+            let project = ProjectBinding::new(dir.path());
+            let kernel = kernel::KernelStore::open(dir.path().join("kernel")).unwrap();
+            let (first, plan) = stated_job("job-first", &[rule.to_string()]);
+            publish_plan(&kernel, &project, &first, &plan);
+            let marked = published_id(&first, 0);
+            assert_eq!(delivered_rows(&kernel, &project), delivered);
+            dispose(&kernel, &project, &marked, "mark", kind);
+            assert!(delivered_rows(&kernel, &project).is_empty(), "{kind:?}");
+
+            let (mut second, plan) = stated_job("job-second", &[rule.to_string()]);
+            second.session_id = "another-session".into();
+            LOGGED_NOTES.with(|logged| logged.borrow_mut().clear());
+            publish_plan(&kernel, &project, &second, &plan);
+            let again = published_id(&second, 0);
+            assert_eq!(
+                dispositions(&kernel, &[&marked, &again]),
+                [Some(marked_as), Some(again_as)]
+            );
+            let note = format!(
+                "stored {again} rejected: it repeats {marked}, a memory that was taken out"
+            );
+            let noted = LOGGED_NOTES.with(|logged| logged.take());
+            assert_eq!(noted.contains(&note), block.is_empty(), "{noted:?}");
+            assert_eq!(delivered_rows(&kernel, &project), block, "{kind:?}");
+        }
     }
 
     /// A stale memory is no rejected one, and a rejected memory of one
@@ -16341,7 +16395,7 @@ mod tests {
         assert_eq!(
             LOGGED_NOTES.with(|logged| logged.take()),
             [format!(
-                "stored {repeat} rejected: it repeats rejected memory {rejected}"
+                "stored {repeat} rejected: it repeats {rejected}, a memory that was taken out"
             )]
         );
     }
