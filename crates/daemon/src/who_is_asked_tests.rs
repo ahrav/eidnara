@@ -1,27 +1,30 @@
-//! Who is asked: one table of every file by which a user or a project keeps text from a model, against every caller of a
-//! model in the daemon. A cell says whether that caller asks its model behind the file.
+//! Who is asked: one table of every file by which a user or a project keeps text from a model, against every caller of
+//! a model in the daemon. A cell says whether that caller asks its model behind the file.
 //!
-//! Each row runs over the files on disk, through the daemon's own handlers, its reviewer's worker and a producer that only
-//! records. The daemon holds something for every caller when the no comes: statements with later evidence, a session that
-//! nobody has reviewed, a message that waits in the queue of capture, and a conversation that is due for a summary.
+//! Each row runs over the files on disk, through the daemon's own handlers, its reviewer's worker and a producer that
+//! only records. The daemon holds something for every caller when the no comes: statements with later evidence, a
+//! session that nobody has reviewed, a message that waits in the queue of capture, and a conversation that is due for a
+//! summary.
 //!
 //! No single function sends every request. There are four roads:
 //!
 //! 1. A producer of `HistorySummarizerProducerFactory`: `run_history_summarizer_firing` for a summary,
 //!    `block_order::judging` for the sorting, `HostExecution::complete_gated` for the first look and both reviews.
-//! 2. The answer to `memory.capture.next` (`handle_native_capture_next`): the harness asks the model of the reading, of the
-//!    question for changes and of the extraction. Here the work that the daemon hands out counts as asked.
+//! 2. The answer to `memory.capture.next` (`handle_native_capture_next`): the harness asks the model of the reading, of
+//!    the question for changes and of the extraction. Here the work that the daemon hands out counts as asked.
 //! 3. The answer to `memory.review.classify.next` (`handle_review_classify_next`): the harness asks the classifier.
-//! 4. `memory_reviewer::model_request` over HTTP, for the reviews that the owner's record of activation admits. No key of a
-//!    file opens it, so the table has no column for it.
+//! 4. `memory_reviewer::model_request` over HTTP, for the reviews that the owner's record of activation admits. No key
+//!    of a file opens it, so the table has no column for it.
 //!
-//! [`the_daemon_sends_a_request_from_these_places_alone`] holds that list. A caller that is added gets a column in
-//! [`Caller::ALL`], and then no row compiles until its cell is filled. A key that is added is sorted by [`keeps_text_back`],
-//! which compiles for no key that it does not name.
+//! [`a_road_to_a_model_opens_at_these_places_alone`] counts the places that open one. It does not see a further request
+//! over a producer that is connected already, so whoever adds one has to add its caller here. A caller that is added
+//! gets a column in [`Caller::ALL`], and then no row compiles until its cell is filled. A key that is added is sorted
+//! by [`keeps_text_back`], which compiles for no key that it does not name.
 //!
-//! Not in the table: the host's refusal of a provider whose key or address differs from the session's, which stands behind
-//! every caller and has its tests in `packages/e2e-tests`; `memory_classifier.run_task`, which takes its models from the
-//! request; and a no that comes between the first and the second model of one summary, which is under way then.
+//! Not in the table: the host's refusal of a provider whose key or address differs from the session's, which stands
+//! behind every caller and has its tests in `packages/e2e-tests`; `memory_classifier.run_task`, which takes its models
+//! from the request; and a no that comes between the first and the second model of one summary, which is under way
+//! then.
 
 use super::*;
 use crate::config::{ConfigCache, ConfigKey};
@@ -92,6 +95,22 @@ impl Caller {
             _ => panic!("the table has no column for who asks {model} this: {system}"),
         }
     }
+
+    /// The one model that this caller asks by `own`, the user's file. A reading and a review that have none of their
+    /// own ask the summarizer's first.
+    fn model(self, own: &Value) -> Option<&str> {
+        let named = |pointer| own.pointer(pointer).and_then(Value::as_str);
+        let first = named("/history_summarizer/model");
+        match self {
+            Self::Summary | Self::Extraction | Self::Sorting => first,
+            // Where the second model is the only one, it is the first.
+            Self::SecondSummary => named("/history_summarizer/fallback_models/0").or(first),
+            Self::Reading | Self::Changes => named("/memory/statement_reading/model").or(first),
+            Self::FirstLook => named("/memory_reviewer/stage1_model"),
+            Self::Classifier => named("/memory_reviewer/classifier"),
+            Self::MemoryReview | Self::SessionReview => named("/memory_reviewer/model").or(first),
+        }
+    }
 }
 
 /// Who was asked, each with the model that the request named.
@@ -159,7 +178,8 @@ const EVERYONE_ON: &str = r#"{
 }"#;
 
 /// The table. The columns: the summary by the first and by the second model; the reading, its question for changes, the
-/// extraction and the sorting of capture; the first look, the classifier and the review of a memory; the review of a session.
+/// extraction and the sorting of capture; the first look, the classifier and the review of a memory; the review of a
+/// session.
 #[rustfmt::skip]
 const TABLE: &[Row] = &[
     // Nothing is off. Every caller asks, so a cell that says no in another row is that row's own.
@@ -169,6 +189,9 @@ const TABLE: &[Row] = &[
     row(File::Own(r#"{"history_summarizer": {"disable": true}}"#), BOTH, [N, N,  N, N, N, N,  N, N, N,  N]),
     row(File::Own(r#"{"history_summarizer": {"model": null, "fallback_models": null}}"#), BOTH, [N, N,  N, N, N, N,  Y, Y, Y,  Y]),
     row(File::Own(r#"{"history_summarizer": {"model": "test/second-summarizer", "fallback_models": null}}"#), BOTH, [N, Y,  Y, Y, Y, Y,  Y, Y, Y,  Y]),
+    // A reading and a review without a model of their own ask the summarizer's.
+    row(File::Own(r#"{"memory": {"statement_reading": {"model": null}}}"#), BOTH, [Y, Y,  Y, Y, Y, Y,  Y, Y, Y,  Y]),
+    row(File::Own(r#"{"memory_reviewer": {"model": null}}"#), BOTH, [Y, Y,  Y, Y, Y, Y,  Y, Y, Y,  Y]),
     // Its switches. The plugins do not start behind `enabled`, but a gateway's session can.
     row(File::Own(r#"{"enabled": false}"#), BOTH, [N, N,  N, N, N, N,  N, N, N,  N]),
     row(File::Own(r#"{"compaction": {"enabled": false}}"#), BOTH, [N, N,  Y, Y, Y, Y,  Y, Y, Y,  Y]),
@@ -181,8 +204,9 @@ const TABLE: &[Row] = &[
     // A review takes both of these with it, so neither no holds beside one.
     row(File::Own(r#"{"source_capture": {"enabled": false}}"#), BOTH, [Y, Y,  Y, Y, Y, Y,  Y, Y, Y,  Y]),
     row(File::Own(r#"{"contradiction_candidates": {"enabled": false}}"#), BOTH, [Y, Y,  Y, Y, Y, Y,  Y, Y, Y,  Y]),
-    // A file that nobody can read, and keys that can be a misspelled no. The daemon has accepted a whole file before, and
-    // what that one names stands in where a file is refused. One that is started behind such a file asks less, not more.
+    // A file that nobody can read, and keys that can be a misspelled no. The daemon has accepted a whole file before,
+    // and what that one names stands in where a file is refused. One that is started behind such a file asks less, not
+    // more.
     row(File::OwnText("{"), BOTH, [N, N,  N, N, N, N,  N, N, N,  N]),
     row(File::Own(r#"{"history_summarizer": {"disabled": true}}"#), BOTH, [N, N,  N, N, N, N,  N, N, N,  N]),
     row(File::Own(r#"{"compaction": {"enable": false}}"#), BOTH, [N, N,  Y, Y, Y, Y,  N, N, N,  N]),
@@ -267,20 +291,6 @@ fn keeps_text_back(key: ConfigKey) -> bool {
     }
 }
 
-/// The models that `own`, a user's file, names for a caller.
-fn models_of(own: &Value) -> BTreeSet<&str> {
-    let named = [
-        "/history_summarizer/model",
-        "/history_summarizer/fallback_models/0",
-        "/memory/statement_reading/model",
-        "/memory_reviewer/model",
-        "/memory_reviewer/stage1_model",
-        "/memory_reviewer/classifier",
-    ];
-    let named = named.map(|pointer| own.pointer(pointer).and_then(Value::as_str));
-    named.into_iter().flatten().collect()
-}
-
 /// Lays `over` on `under`: an object key by key, anything else whole. A `null` takes its key out.
 fn lay(under: &mut Value, over: Value) {
     match (under, over) {
@@ -317,8 +327,8 @@ struct Desk {
 }
 
 impl Desk {
-    /// The sessions are open and everyone is on. Where a message `waits` for capture, no session is reviewed for half an
-    /// hour, so that review has a desk without one.
+    /// The sessions are open and everyone is on. Where a message `waits` for capture, no session is reviewed for half
+    /// an hour, so that review has a desk without one.
     async fn open(file: File, waits: bool) -> Self {
         let state = Arc::new(ProducerState::default());
         let (mut handler, store, dir, project) =
@@ -428,8 +438,8 @@ impl Desk {
         self.rig.call(offer).await
     }
 
-    /// Who is asked behind the no on a desk where a message waits, once each caller but the two of [`Self::asked_in_quiet`]
-    /// has had its turn.
+    /// Who is asked behind the no on a desk where a message waits, once each caller but the two of
+    /// [`Self::asked_in_quiet`] has had its turn.
     async fn asked(&self, moment: Moment) -> Asked {
         self.say_no("memory");
         if moment == Before {
@@ -454,8 +464,8 @@ impl Desk {
         asked
     }
 
-    /// Who has sent a request through a producer since the last call. It was the turn of `these` alone: another one here
-    /// would hide behind the cell of its own turn. Answers that nobody took are taken away.
+    /// Who has sent a request through a producer since the last call. It was the turn of `these` alone: another one
+    /// here would hide behind the cell of its own turn. Answers that nobody took are taken away.
     fn sent(&self, these: &[Caller]) -> Asked {
         let state = &self.rig.state;
         state.await_results.lock().unwrap().clear();
@@ -474,7 +484,8 @@ impl Desk {
         sent
     }
 
-    /// The callers whose work capture hands to the harness until its queue is empty or it says no. The answers state nothing.
+    /// The callers whose work capture hands to the harness until its queue is empty or it says no. The answers state
+    /// nothing.
     async fn handed_out(&self) -> Asked {
         let next = json!({"method": "memory.capture.next", "session_id": "s1", "model": "custom-native/model"});
         let mut asked = Asked::new();
@@ -499,20 +510,20 @@ impl Desk {
                     json!({"version": 1, "decisions": decisions})
                 }
             };
-            memory_auto_delivery_tests::submit_capture(
-                &self.rig.handler,
-                FIRST,
-                "s1",
-                &work,
-                output.to_string(),
-            )
-            .await;
+            let submitted = json!({
+                "method": "memory.capture.submit", "session_id": "s1",
+                "lease": work["lease"], "model": work["model"], "output": output.to_string(),
+            });
+            // Work whose answer is not taken was handed out all the same, and nothing comes behind it.
+            if self.rig.call(submitted).await["state"] != "processed" {
+                return asked;
+            }
         }
         panic!("capture hands out work without an end");
     }
 
-    /// Who is asked behind the no on a desk where no message waits: the typed classifier, which takes the first look away
-    /// from the small model once a harness has asked for work, and then the review of the sessions.
+    /// Who is asked behind the no on a desk where no message waits: the typed classifier, which takes the first look
+    /// away from the small model once a harness has asked for work, and then the review of the sessions.
     async fn asked_in_quiet(&self, moment: Moment) -> Asked {
         self.say_no("memory");
         if moment == Before {
@@ -545,7 +556,8 @@ impl Desk {
 }
 
 /// Runs each row of the table that `takes` its file and has `moment`, prints its cells as they are, and names every one
-/// that is not as the table has it, and every request to a model that the user's own file does not name.
+/// that is not as the table has it, and every request to another model than the one that the user's file has for its
+/// caller.
 async fn holds(moment: Moment, takes: fn(File) -> bool) {
     let mut wrong = Vec::new();
     for row in TABLE {
@@ -569,11 +581,11 @@ async fn holds(moment: Moment, takes: fn(File) -> bool) {
             }
         }
         let own = serde_json::from_str(&own_text(row.file)).unwrap_or_default();
-        let named = models_of(&own);
         for (caller, model) in &asked {
-            if !named.contains(model.as_str()) {
+            let named = caller.model(&own);
+            if named != Some(model.as_str()) {
                 wrong.push(format!(
-                    "{:?}, {moment:?}: {caller:?} asks {model}",
+                    "{:?}, {moment:?}: {caller:?} asks {model} and not {named:?}",
                     row.file
                 ));
             }
@@ -627,10 +639,11 @@ fn the_table_has_a_control_and_a_row_for_each_key_that_keeps_text_back() {
     assert!(missing.is_empty(), "no row for {missing:?}");
 }
 
-/// The roads of the first comment, by what opens each: the producer of a run, the work that a harness is handed, and a
-/// connection of the daemon's own. Whoever adds a place adds it here, and a column where it is another caller.
+/// The roads of the first comment, by the text that opens each: a producer that is connected, the work that a harness
+/// is handed, and a connection of the daemon's own. It counts these places and no requests. Whoever adds a place adds
+/// it here, and a column where it is another caller.
 #[test]
-fn the_daemon_sends_a_request_from_these_places_alone() {
+fn a_road_to_a_model_opens_at_these_places_alone() {
     let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
     let mut found = BTreeMap::new();
     let mut directories = vec![src.clone()];

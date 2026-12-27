@@ -241,7 +241,7 @@ async fn drain_read(
 }
 
 /// Submits `output` as the answer to the capture work item `work`.
-pub(super) async fn submit_capture(
+async fn submit_capture(
     handler: &Handler,
     channel: u16,
     session: &str,
