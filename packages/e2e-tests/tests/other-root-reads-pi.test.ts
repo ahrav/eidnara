@@ -29,6 +29,7 @@ const PI_REQUIRED = process.env.EIDNARA_E2E_REQUIRE_PI === "1";
 const active = rust.ok && pi.ok;
 const SESSION = "pi-first-root";
 const NOTE = "Check the zorblaquin rollout before the release.";
+const REFUSAL = { kind: "terminal", code: "session_unresolved", message: CROSS_ROOT };
 
 let binaries: Binaries;
 const roots: string[] = [];
@@ -40,15 +41,18 @@ async function firstRootWithNote() {
     const rootA = join(fixture.root, "a", "proj");
     const rootB = join(fixture.root, "b", "proj");
     mkdirSync(rootB, { recursive: true });
-    const { transport } = await pluginModules();
-    const client = transport.createHostModuleClient(fixture.stack.connectionFile);
-    const first = await openPiSession(fixture.root, fixture.stack, SESSION, rootA);
+    let first: Awaited<ReturnType<typeof openPiSession>> | undefined;
+    let disconnect = () => {};
     const close = async () => {
-        await first.close().catch(() => undefined);
-        client.disconnect();
+        await first?.close().catch(() => undefined);
+        disconnect();
         await fixture.stack.stop();
     };
     try {
+        const { transport } = await pluginModules();
+        const client = transport.createHostModuleClient(fixture.stack.connectionFile);
+        disconnect = () => client.disconnect();
+        first = await openPiSession(fixture.root, fixture.stack, SESSION, rootA);
         // The first pass forms the session's lineage on the first root.
         await first.harness.session.prompt("in the first project");
         await client.call({
@@ -59,8 +63,9 @@ async function firstRootWithNote() {
         });
         // The controls: the first root reads its note, and the facade refuses the session on the second root.
         expect(JSON.stringify(await noteCall(client, SESSION, rootA))).toContain(NOTE);
-        await expect(noteCall(client, SESSION, rootB)).rejects.toThrow(CROSS_ROOT);
-        return { stack: fixture.stack, rootA, rootB, close };
+        await expect(noteCall(client, SESSION, rootB)).rejects.toMatchObject(REFUSAL);
+        const note = async () => JSON.stringify(await noteCall(client, SESSION, rootA));
+        return { stack: fixture.stack, rootA, rootB, note, close };
     } catch (error) {
         await close();
         throw error;
@@ -89,20 +94,22 @@ describe.skipIf(!active)("a route of one project root and what another root hold
                 { project_root: rootA, harness: "pi", session: SESSION },
                 page,
             );
-            expect((own.history_segments as unknown[]).length).toBeGreaterThan(0);
+            expect(own.history_segments).toContainEqual(
+                expect.objectContaining({ sequence: 1, content: expect.any(String) }),
+            );
             await expect(
                 stack.contextRequest(
                     { project_root: rootB, harness: "pi", session: SESSION },
                     page,
                 ),
-            ).rejects.toThrow(CROSS_ROOT);
+            ).rejects.toMatchObject(REFUSAL);
         } finally {
             await close();
         }
     }, 300_000);
 
     it("deletes no session whose lineage is on the other root", async () => {
-        const { stack, rootA, rootB, close } = await firstRootWithNote();
+        const { stack, rootA, rootB, note, close } = await firstRootWithNote();
         try {
             const own = { project_root: rootA, harness: "pi", session: SESSION };
             const segments = async () =>
@@ -115,8 +122,9 @@ describe.skipIf(!active)("a route of one project root and what another root hold
                     { project_root: rootB, harness: "pi", session: SESSION },
                     { method: "session.delete", session_id: SESSION },
                 ),
-            ).rejects.toThrow(CROSS_ROOT);
+            ).rejects.toMatchObject(REFUSAL);
             expect(await segments()).toBe(before);
+            expect(await note()).toContain(NOTE);
         } finally {
             await close();
         }
