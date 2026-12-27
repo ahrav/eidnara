@@ -2049,9 +2049,9 @@ pub enum TransformError {
     ReductionConflict,
     #[error("{0}")]
     CoverageGap(String),
-    /// More rows landed above the folded sequence mid-pass than m1 reads, or one that ends outside the window, or the pass dropped rows whose end message had moved; retried like a CAS conflict.
+    /// More rows landed above the folded sequence mid-pass than m1 reads, or one that ends outside the window, or the pass removed folds that do not stand in its window any more or have a message that was edited; retried like a CAS conflict.
     #[error(
-        "history_segment set moved under the pass: more new rows than the m1 row cap, or rows that no longer stood in the window"
+        "history_segment set moved under the pass: more new rows than the m1 row cap, or rows that no longer stood in the window or had a message edited"
     )]
     HistorySegmentSetMoved,
     #[error("search: {0}")]
@@ -2062,10 +2062,6 @@ pub enum TransformError {
     DuplicateBlockId(String),
     #[error("synthetic todo anchor mid {0} is missing from the live tail")]
     SyntheticTodoAnchorMissing(String),
-    #[error("frozen reduction target vanished while its message is live: {0}")]
-    FrozenRedTargetVanish(String),
-    #[error("block identity changed for mid {0}, which a frozen unit targets")]
-    FrozenTargetDrift(String),
     #[error("minted boundary not present: {0}")]
     BoundaryNotPresent(String),
     /// The submitted window is not admissible: the answer is `invalid_params`.
@@ -2743,6 +2739,46 @@ pub(crate) fn folds_that_moved(
     let kept = first_moved.checked_sub(1);
     let keep = kept.map(|kept| folds[kept].sequence).or(rendered);
     Ok(is_ordered()?.then_some(keep))
+}
+
+/// The sequence to keep the folds of a session through, where a message was edited behind the making
+/// of a fold that no request has held yet. In use such a fold would tell of the old text and hide the
+/// new one, so it goes with the ones behind it, and the messages are summarized again.
+///
+/// The store holds the identity that the fold was made of until a pass adopts another: a publication
+/// compares the two in its transaction. So the pass that sees an edit first is the one that finds
+/// it here, whether it folds or not, and it adopts the new identity only behind the removal. An edit
+/// under a fold in use is not seen, since the message stands ahead of the window then. A fold is in use
+/// from the answer that rendered it, also where that answer was lost on its way and no request held it.
+fn newest_fold_below_an_edit(
+    store: &MemoryStore,
+    session_id: &str,
+    served_seq: i64,
+    projection: &wire::MessageProjection<'_>,
+    enforcement: &IdentityEnforcement,
+) -> Result<Option<i64>, TransformError> {
+    let edited = enforcement.edited();
+    if edited.is_empty() {
+        return Ok(None);
+    }
+    let ordinals: Vec<i64> = projection
+        .live_messages()
+        .filter(|message| edited.contains(message.mid.as_str()))
+        .filter_map(|message| i64::try_from(message.ordinal).ok())
+        .collect();
+    let Some(first) = ordinals.iter().min() else {
+        return Ok(None);
+    };
+    let folds = store.history_segment_edges(session_id, *first, usize::MAX)?;
+    Ok(folds
+        .iter()
+        .filter(|fold| fold.sequence > served_seq)
+        .find(|fold| {
+            ordinals
+                .iter()
+                .any(|ordinal| (fold.start_message..=fold.end_message).contains(ordinal))
+        })
+        .map(|fold| fold.sequence - 1))
 }
 
 /// The logged `history_segments` sequence range a reset deletes.
@@ -4446,12 +4482,35 @@ fn apply_once(
         &loaded.core,
         provisional_tail_mid,
         lineage_anchor_mid,
-    )?;
+    );
     timings.identity_enforce = elapsed_ms(identity_enforce_started_at);
+    // An edited message is found under a fold by its number, so the folds that moved go first.
     if authority.eidnara_folds
         && let Some(keep) = folds_that_moved(store, req)?
     {
         remove_moved_folds(store, &req.session_id, keep, coverage_row_version)?;
+        return Err(TransformError::HistorySegmentSetMoved);
+    }
+    // Ahead of the plan, so that the pass composes, compares and commits as if they had never been frozen.
+    let outdated_units = &identity_enforcement.outdated_units;
+    (loaded.core.frozen_units).retain(|unit| !outdated_units.contains(&unit.key));
+    if let Some(keep_through_seq) = newest_fold_below_an_edit(
+        store,
+        &req.session_id,
+        loaded.meta.served_history_segment_seq(),
+        &req.projection,
+        &identity_enforcement,
+    )? {
+        let cut = store.truncate_history_segments_for_revert(
+            &req.session_id,
+            keep_through_seq,
+            loaded.row_version,
+        )?;
+        reportln!(
+            "daemon: a message of {} was edited under a summary that no request has held; removed the history_segments above sequence {keep_through_seq}; epoch {}",
+            req.session_id,
+            cut.revert_epoch
+        );
         return Err(TransformError::HistorySegmentSetMoved);
     }
     let mut pending_overlays = PendingOverlayDecisions::default();
@@ -4682,14 +4741,7 @@ fn apply_once(
     } else {
         PassClass::Defer
     };
-    let tag_tokens_by_block: HashMap<&str, usize> = tag_rows
-        .iter()
-        .filter_map(|row| {
-            usize::try_from(row.token_count)
-                .ok()
-                .map(|tokens| (row.block_id.as_str(), tokens))
-        })
-        .collect();
+    let tag_tokens_by_block = tag_tokens_by_block(&projection, &tag_rows);
     let tail_for_selection =
         tail_sel_items(&live, loaded.meta.coverage_ordinal, &tag_tokens_by_block);
     // The newest to-do list, and the anchor of a frozen pair, can stand behind the window.
@@ -5061,7 +5113,7 @@ fn apply_once(
     } else {
         loaded.meta.terse_text_compression_age_basis_tag
     };
-    let new_terse_text_compression_units = new_terse_text_compression_units(
+    let mut new_terse_text_compression_units = new_terse_text_compression_units(
         &loaded.core,
         req,
         &tag_rows,
@@ -5070,6 +5122,13 @@ fn apply_once(
         is_bust_pass,
         terse_text_compression_age_basis_tag,
     );
+    // This pass serves an edited text as it is, so a later one shortens it anew.
+    new_terse_text_compression_units.retain(|unit| {
+        let target = frozen_key_target(&unit.key);
+        let mut let_go =
+            (identity_enforcement.outdated_units.iter()).filter_map(|key| frozen_key_target(key));
+        !let_go.any(|of| target.is_some_and(|(mid, block)| of == (mid, block) || of == (mid, None)))
+    });
     timings.terse_text_compression = elapsed_ms(terse_text_compression_started_at);
     if loaded.meta.soft_refresh_pending && is_bust_pass {
         meta.soft_refresh_pending = false;
@@ -6055,6 +6114,7 @@ fn apply_once(
     let state_changed = core != loaded.core
         || meta != loaded.meta
         || !window_identities.delta.is_empty()
+        || !identity_enforcement.outdated_units.is_empty()
         || !covered_system_delta.is_empty();
     if state_changed {
         meta.last_committed_pass_at_ms = ctx.now_ms;
@@ -6119,6 +6179,13 @@ fn apply_once(
             "daemon: identity re-adopted for tail mid {} old_hash={} new_hash={}",
             re_adoption.mid, re_adoption.old_hash_prefix, re_adoption.new_hash_prefix
         }
+    }
+    if !identity_enforcement.outdated_units.is_empty() {
+        reportln!(
+            "daemon: let go of {} frozen units of edited messages of {}",
+            identity_enforcement.outdated_units.len(),
+            req.session_id
+        );
     }
     if let Some(first_divergence) = &first_divergence {
         let detail = serde_json::to_string(first_divergence).expect("divergence is serializable");
@@ -6221,6 +6288,9 @@ pub(crate) fn provisional_tail_ordinal(req: &TransformRequest) -> Option<u64> {
 #[derive(Debug, Clone)]
 struct TailIdentityReAdoption {
     mid: String,
+    /// `false` where the message reads the same: but for a trailing blank that a frozen decision strips, or for parts
+    /// that no run of the summarizer reads ([`reads_the_same`]).
+    is_edit: bool,
     old_hash_prefix: String,
     new_hash_prefix: String,
 }
@@ -6228,8 +6298,25 @@ struct TailIdentityReAdoption {
 #[derive(Debug, Default)]
 struct IdentityEnforcement {
     tail_re_adoptions: Vec<TailIdentityReAdoption>,
+    /// The newest assistant message of a turn under way, where it reads other than the one whose identity is stored.
+    /// Nothing is adopted for it.
+    edited_provisional: Option<String>,
     /// `None` when enforcement did not run, so the stored basis stamp is left alone.
     basis_re_adoptions: Option<Vec<String>>,
+    /// The keys of the frozen units that were made of what a message held before it was edited.
+    outdated_units: HashSet<String>,
+}
+
+impl IdentityEnforcement {
+    /// The messages that a fold which no request has held yet would hide the new content of.
+    fn edited(&self) -> BTreeSet<&str> {
+        let re_adopted = self.tail_re_adoptions.iter().filter(|one| one.is_edit);
+        let provisional = self.edited_provisional.as_deref();
+        re_adopted
+            .map(|one| one.mid.as_str())
+            .chain(provisional)
+            .collect()
+    }
 }
 
 /// A fingerprint basis change never alters a vector's length or block tags.
@@ -6239,6 +6326,17 @@ fn same_block_tags(stored: &[BlockIdentity], vector: &[BlockIdentity]) -> bool {
             .iter()
             .zip(vector)
             .all(|(stored, vector)| stored.kind_tag == vector.kind_tag)
+}
+
+/// Whether what a run of the summarizer reads of the message is the same in both: its texts, its media and its tools. It
+/// reads no reasoning, and nothing of what a harness keeps in parts of its own, such as the numbers of a step. The data
+/// beside a text is in the fingerprint of the text, so a change of it alone counts as one of the text.
+fn reads_the_same(stored: &[BlockIdentity], vector: &[BlockIdentity]) -> bool {
+    fn read(blocks: &[BlockIdentity]) -> impl Iterator<Item = &BlockIdentity> {
+        const UNREAD: [&str; 3] = ["opaque", "reasoning", "redacted_reasoning"];
+        (blocks.iter()).filter(|block| !UNREAD.contains(&block.kind_tag.as_str()))
+    }
+    read(stored).eq(read(vector))
 }
 
 fn trailing_blank_identity_replays_stored(
@@ -6368,14 +6466,20 @@ fn enforce_block_identity(
     core: &CoreState,
     provisional_tail_mid: Option<&str>,
     lineage_anchor_mid: Option<&str>,
-) -> Result<IdentityEnforcement, TransformError> {
+) -> IdentityEnforcement {
+    let mut outdated_units = HashSet::new();
     let mut re_adoptions = Vec::new();
     let mut basis_re_adoptions = Vec::new();
     let replay_basis = meta.block_identity_basis == BlockIdentityBasis::Replay;
+    let mut edited_provisional = None;
     for (mid, vector) in &projection.identity_by_mid {
-        if provisional_tail_mid == Some(mid.as_str()) || lineage_anchor_mid == Some(mid.as_str()) {
+        if lineage_anchor_mid == Some(mid.as_str()) {
             continue;
         }
+        // No pass keeps the identity of the message that the turn can still be writing. One that is stored is of a pass
+        // that took the message as settled, so a fold or a frozen unit can have been made of it. This pass is the last
+        // that can compare the two: it takes the identity away.
+        let is_provisional = provisional_tail_mid == Some(mid.as_str());
         let Some(stored) = stored_identities.get(mid) else {
             continue;
         };
@@ -6383,12 +6487,15 @@ fn enforce_block_identity(
             continue;
         }
         if trailing_blank_identity_replays_stored(req, core, mid, stored) {
-            if latest_assistant_reasoning_mutation_exempt_mid(&req.projection) == Some(mid.as_str())
+            if !is_provisional
+                && latest_assistant_reasoning_mutation_exempt_mid(&req.projection)
+                    == Some(mid.as_str())
                 && frozen_trailing_blank_decision(core, mid)
                     == Some(FrozenTrailingBlankDecision::Strip)
             {
                 re_adoptions.push(TailIdentityReAdoption {
                     mid: mid.clone(),
+                    is_edit: false,
                     old_hash_prefix: block_identity_hash_prefix(stored),
                     new_hash_prefix: block_identity_hash_prefix(vector),
                 });
@@ -6396,18 +6503,37 @@ fn enforce_block_identity(
             continue;
         }
         // Replay and typed fingerprints can differ for identical block bytes.
-        // Matching tags on replay-basis rows indicate a basis change, not identity drift.
+        // Matching tags on replay-basis rows indicate a basis change, not identity drift. An edit that changes the
+        // text of such a row alone looks the same, so it is not seen.
         if replay_basis && same_block_tags(stored, vector) {
-            basis_re_adoptions.push(mid.clone());
+            if !is_provisional {
+                basis_re_adoptions.push(mid.clone());
+            }
             continue;
         }
         // A frozen payload is derived from its target's earlier content; rendering it over the
-        // changed message would serve that earlier content.
-        if frozen_unit_targets_mid(core, mid) && is_tail_mid(meta, req, mid) {
-            return Err(TransformError::FrozenTargetDrift(mid.clone()));
+        // changed target would serve that earlier content. The target goes out as it is now, and
+        // a later pass decides about it anew. A block that is the same still keeps what was made of
+        // it: OpenCode holds a call and its output in one message, and an edit of the output is none
+        // of the call.
+        if is_tail_mid(meta, req, mid) {
+            let is_outdated = |unit: &&FrozenUnit| {
+                frozen_key_target(&unit.key).is_some_and(|(unit_mid, block)| {
+                    unit_mid == mid
+                        && block.is_none_or(|index| stored.get(index) != vector.get(index))
+                })
+            };
+            let outdated = core.frozen_units.iter().filter(is_outdated);
+            outdated_units.extend(outdated.map(|unit| unit.key.clone()));
+        }
+        let is_edit = !reads_the_same(stored, vector);
+        if is_provisional {
+            edited_provisional = is_edit.then(|| mid.clone());
+            continue;
         }
         re_adoptions.push(TailIdentityReAdoption {
             mid: mid.clone(),
+            is_edit,
             old_hash_prefix: block_identity_hash_prefix(stored),
             new_hash_prefix: block_identity_hash_prefix(vector),
         });
@@ -6431,14 +6557,17 @@ fn enforce_block_identity(
         if provisional_tail_mid == Some(mid) || lineage_anchor_mid == Some(mid) {
             continue;
         }
+        // The block that this unit reduced is gone from its message, so nothing is left to reduce.
         if live_mids.contains(mid) && !live_ids.contains(target.as_str()) {
-            return Err(TransformError::FrozenRedTargetVanish(target));
+            outdated_units.insert(format!("{RED_KEY_PREFIX}{target}"));
         }
     }
-    Ok(IdentityEnforcement {
+    IdentityEnforcement {
         tail_re_adoptions: re_adoptions,
+        edited_provisional,
         basis_re_adoptions: Some(basis_re_adoptions),
-    })
+        outdated_units,
+    }
 }
 
 fn is_tail_mid(meta: &ModuleMeta, req: &TransformIngress<'_>, mid: &str) -> bool {
@@ -6448,21 +6577,15 @@ fn is_tail_mid(meta: &ModuleMeta, req: &TransformIngress<'_>, mid: &str) -> bool
         .is_some_and(|message| is_tail(message.ordinal, meta.coverage_ordinal))
 }
 
-fn frozen_unit_targets_mid(core: &CoreState, mid: &str) -> bool {
-    let strip_suffix = format!(":{mid}");
-    core.frozen_units.iter().any(|unit| {
-        let target = unit
-            .key
-            .strip_prefix(RED_KEY_PREFIX)
-            .or_else(|| unit.key.strip_prefix(CAV_KEY_PREFIX));
-        if target.is_some_and(|target| {
-            split_block_id(target).is_some_and(|(unit_mid, _)| unit_mid == mid)
-        }) {
-            return true;
-        }
-        unit.key
-            .strip_prefix("strip:")
-            .is_some_and(|key| key.ends_with(&strip_suffix))
+/// The message that the frozen unit of `key` reduces, compresses or strips, and the index of the block where it is one block of it.
+fn frozen_key_target(key: &str) -> Option<(&str, Option<usize>)> {
+    let strip = || key.strip_prefix("strip:")?.split_once(':');
+    let target = (key.strip_prefix(RED_KEY_PREFIX))
+        .or_else(|| key.strip_prefix(CAV_KEY_PREFIX))
+        .or_else(|| strip().map(|(_, target)| target))?;
+    Some(match split_block_id(target) {
+        Some((mid, index)) => (mid, Some(index)),
+        None => (target, None),
     })
 }
 
@@ -6528,6 +6651,7 @@ fn apply_ingress_identities(
     let mut ordinals = projection.blocks.iter().map(|block| block.ordinal);
     let head = retry.and_then(|retry| ordinals.find(|at| *at >= retry.chunk_start));
     // The chunk's first block counts also where it stands behind the counted range: a host's compaction message has no block and can take the whole range.
+    // So does another message in the place of the one that the count began with, also one that the session has held before: a user can go back to another branch.
     // A re-adopted message inside the counted chunk, or one the session has not held before, changes the bytes a retry would send; its failure count no longer describes those bytes. No pass keeps the identity of the message that the turn can still be writing, so that one says nothing here.
     if let Some(retry) = &meta.history_summarizer.chunk_retry
         && projection.blocks.iter().any(|block| {
@@ -6537,6 +6661,12 @@ fn apply_ingress_identities(
                     .tail_re_adoptions
                     .iter()
                     .any(|re_adoption| re_adoption.mid == block.mid)
+                    || (!block.synthetic
+                        && block.ordinal == retry.chunk_start
+                        && retry
+                            .chunk_head
+                            .as_ref()
+                            .is_some_and(|counted| *counted != block.mid))
                     || (!block.synthetic
                         && provisional_tail_mid != Some(block.mid.as_str())
                         && identities.get(&block.mid).is_none()))
@@ -6886,12 +7016,13 @@ fn apply_scheduler_meta(meta: &mut ModuleMeta, outcome: &scheduler::SchedulerOut
         .unwrap_or(0);
 }
 
-/// Behind a window that a suffix follows the newest assistant message is not in the window, and the
-/// consumer says whether its turn waits for a tool.
+/// Behind a window that a suffix follows the newest assistant message is not in the window. A call of
+/// it that waits for its result goes out as the harness made it, whatever the pass does to the window,
+/// so it holds no pass back. `mid_turn` says only that a turn is under way.
 fn scheduler_tail_state(req: &TransformRequest, live: &[&FlatBlock]) -> TailState {
     if req.suffix_follows {
         return TailState {
-            mid_tool_use: req.mid_turn,
+            mid_tool_use: false,
         };
     }
     tail_state_from_live(live)
@@ -7064,6 +7195,9 @@ fn new_terse_text_compression_units(
         .map(|row| (row.block_id.as_str(), row))
         .collect::<HashMap<_, _>>();
     let frozen_red = frozen_red_targets(core);
+    let min_chars = req.terse_text_compression_min_chars;
+    // The setting counts characters. No text has more of them than bytes, so most go by the number of these.
+    let is_long = |text: &str| text.len() >= min_chars && utf16_len(text) >= min_chars;
     let mut candidates = live
         .iter()
         .filter_map(|block| {
@@ -7071,21 +7205,19 @@ fn new_terse_text_compression_units(
                 || !is_tail(block.ordinal, coverage)
                 || frozen_red.contains(&block.id)
                 || !matches!(block.role.as_str(), "user" | "assistant")
-                || !matches!(block.wire.kind(), wire::BlockKind::Text { .. })
             {
                 return None;
             }
+            // The row gives the number alone. It keeps the text that the block had when it got it.
+            let wire::BlockKind::Text { text: source } = block.wire.kind() else {
+                return None;
+            };
             let row = tags_by_block.get(block.id.as_str())?;
             let tag_number = u64::try_from(row.tag_number).ok()?;
-            if tag_number > protected_cutoff
-                || row.source_bytes.len() < req.terse_text_compression_min_chars
-            {
+            if tag_number > protected_cutoff || source.is_empty() || !is_long(source) {
                 return None;
             }
-            let source = String::from_utf8(row.source_bytes.clone()).ok()?;
-            // The setting counts characters. No text has more of them than bytes, so most go by the length above.
-            (!source.is_empty() && utf16_len(&source) >= req.terse_text_compression_min_chars)
-                .then_some((tag_number, block.id.clone(), source))
+            Some((tag_number, block.id.clone(), source))
         })
         .collect::<Vec<_>>();
     candidates.sort_by(|left, right| left.0.cmp(&right.0).then_with(|| left.1.cmp(&right.1)));
@@ -7104,15 +7236,17 @@ fn new_terse_text_compression_units(
         }
         let level = terse_text_compression_level(target_depth)
             .expect("nonzero terse_text_compression depth has a level");
+        // The unit is stored, and the shortening can take away the words that show a secret for one. A text that
+        // cannot be scanned stays as it is.
+        let Some(source) = served_text::served_or_none(source) else {
+            continue;
+        };
         let compressed = crate::terse_text_compression::compress(&source, level);
         if compressed.is_empty() {
             continue;
         }
         let payload = if let Some(existing) = existing {
-            assert!(
-                compressed.len() <= existing.frozen_payload.len(),
-                "terse_text_compression deeper tier grew frozen payload for {block_id}"
-            );
+            // The frozen payload is the shorter one where an earlier build masked less of the text.
             if compressed.len() < existing.frozen_payload.len() {
                 compressed.as_str()
             } else {
@@ -7738,6 +7872,29 @@ fn sel_item_from_flat<'a>(
         token_count: tag_tokens_by_block.get(block.id.as_str()).copied(),
         arc_id: block.arc_id.clone(),
     }
+}
+
+/// The size of each block that has a number. Its row keeps the text and the size that the block had when it got the
+/// number, and an edit does not reach them, so a block with another text is counted anew.
+fn tag_tokens_by_block<'a>(
+    projection: &FlatProjection,
+    tag_rows: &'a [Arc<TagRow>],
+) -> HashMap<&'a str, usize> {
+    let sources: HashMap<&str, &str> = (projection.blocks.iter())
+        .filter_map(|block| Some((block.id.as_str(), taggable_source(block)?.1)))
+        .collect();
+    tag_rows
+        .iter()
+        .filter_map(|row| {
+            let tokens = match sources.get(row.block_id.as_str()) {
+                Some(source) if row.source_bytes != source.as_bytes() => {
+                    crate::token_cache::cached_estimate_tokens(source)
+                }
+                _ => usize::try_from(row.token_count).ok()?,
+            };
+            Some((row.block_id.as_str(), tokens))
+        })
+        .collect()
 }
 
 fn tail_sel_items<'a>(
@@ -9033,7 +9190,10 @@ fn compute_active_overlay_decisions(
         .iter()
         .map(|row| row.block_id.clone())
         .collect::<HashSet<_>>();
-    let authored_tail = eligible_authored_user_tail(req);
+    // The prompt that the pause ran up to stands behind a window that a suffix follows.
+    let authored_tail = (!req.suffix_follows)
+        .then(|| eligible_authored_user_tail(req))
+        .flatten();
     let mut previous_new_user_mint = None;
     let mut temporal_marks = Vec::new();
     for message in req.projection.live_messages().filter(|message| {
@@ -15466,6 +15626,46 @@ pub(crate) mod tests {
         serde_json::from_str(&marker.frozen_payload).unwrap()
     }
 
+    /// A turn is under way behind each prompt and each tool result, and only a call without its result
+    /// holds an ordinary pass back. Behind a window that a suffix follows no such call is touched.
+    #[test]
+    fn a_turn_under_way_holds_no_pass_back_whose_calls_are_answered_or_behind_the_window() {
+        let answered = || {
+            vec![
+                item("m1", 1, "a prompt"),
+                assistant_tool_call("m2", 2, "call"),
+                tool_result("m3", 3, "call", "output"),
+                item("m4", 4, "the next prompt"),
+            ]
+        };
+        for (case, suffix_follows) in [("whole", false), ("a suffix follows", true)] {
+            let dir = tempfile::tempdir().unwrap();
+            let store = store(dir.path());
+            let mut context = pctx("git:proj", "/nonexistent-docs", 101);
+            context.cache_ttl = "never".to_string();
+            for used in [10, 70] {
+                let mut request = with_usage(req("held-back", "cfg0", answered()), used, 100);
+                request.mid_turn = true;
+                request.suffix_follows = suffix_follows;
+                transform(&store, &request, &context).unwrap();
+                context.now_ms += 1;
+            }
+            let trace = store.load_pass_trace("held-back").unwrap().unwrap();
+            let last = trace.scheduler_history.last().unwrap();
+            assert_eq!(last.scheduler_decision, "Execute", "{case}");
+        }
+
+        // A test build refuses to serve a call without its result, so the tail itself is asked.
+        let mut open = req("held-back", "cfg0", answered()[..2].to_vec());
+        open.mid_turn = true;
+        let projection = project_messages(&open.messages).unwrap();
+        let live = projection.blocks.iter().collect::<Vec<_>>();
+        for (suffix_follows, holds) in [(false, true), (true, false)] {
+            open.suffix_follows = suffix_follows;
+            assert_eq!(scheduler_tail_state(&open, &live).mid_tool_use, holds);
+        }
+    }
+
     #[test]
     fn scheduler_trace_records_every_pass_and_preserves_variable_arm_state() {
         const SESSION: &str = "scheduler-trace";
@@ -16982,8 +17182,7 @@ pub(crate) mod tests {
             &before.core,
             None,
             None,
-        )
-        .unwrap();
+        );
         let mut speculative_meta = before.meta.clone();
         apply_ingress_identities(
             &mut speculative_meta,
@@ -17067,13 +17266,13 @@ pub(crate) mod tests {
             &before.core,
             None,
             None,
-        )
-        .unwrap();
+        );
         assert_eq!(enforcement.tail_re_adoptions.len(), 1);
         let retry = |chunk_start, chunk_end| {
             Some(memory_store::HistorySummarizerChunkRetry {
                 chunk_start,
                 chunk_end,
+                chunk_head: None,
                 failures: 8,
                 overruns: 0,
                 model_chain_digest: crate::history_summarizer::model_chain_digest(&[
@@ -17137,6 +17336,19 @@ pub(crate) mod tests {
         let longer = project_messages(&longer.map(Arc::new)).unwrap();
         apply_ingress_identities(&mut appended, &mut window(), &longer, None, None, &none);
         assert_eq!(appended.history_summarizer.chunk_retry, retry(1, 2));
+
+        // Both messages have been held before, so the name alone tells that the count is another one's.
+        for (counted, is_kept) in [("covered", true), ("in its place before", false)] {
+            let mut named = before.meta.clone();
+            let count = retry(1, 2).map(|retry| memory_store::HistorySummarizerChunkRetry {
+                chunk_head: Some(counted.to_string()),
+                ..retry
+            });
+            named.history_summarizer.chunk_retry = count.clone();
+            apply_ingress_identities(&mut named, &mut window(), &longer, None, None, &none);
+            let kept = count.filter(|_| is_kept);
+            assert_eq!(named.history_summarizer.chunk_retry, kept, "{counted}");
+        }
 
         // No pass of a turn under way keeps an identity of the message it can still be writing.
         let mut mid_turn = before.meta.clone();
@@ -17293,7 +17505,7 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn enforcement_rejects_duplicates_and_vanished_reduction_targets() {
+    fn enforcement_rejects_duplicates_and_lets_go_of_a_vanished_reduction_target() {
         let dir = tempfile::tempdir().unwrap();
         let s = store(dir.path());
         let dup = transform(
@@ -17332,47 +17544,35 @@ pub(crate) mod tests {
 
         let dir = tempfile::tempdir().unwrap();
         let s = store(dir.path());
-        let one_block = vec![item("live", 1, "only block")];
-        let projection = project_messages(
-            &one_block
-                .clone()
-                .into_iter()
-                .collect::<wire::IngressMessages>(),
-        )
-        .unwrap();
-        let core = CoreState {
-            frozen_units: vec![
-                synth_region("m0", "BASE".into()),
-                synth_region("m1", M1_PLACEHOLDER.into()),
-                red_unit("live#1", "drop", "[dropped 1]"),
-            ],
-            ..CoreState::empty()
+        let served = || {
+            let window = vec![
+                item("live", 1, "only block"),
+                item("reduced", 2, "what was dropped"),
+                item("next", 3, "what comes next"),
+            ];
+            let response = run(&s, &req("vanish", "cfg0", window), &spine());
+            assert_eq!(tail_bytes(&response, "live"), "only block");
+            let text = serde_json::to_string(&response.messages).unwrap();
+            let loaded = s.load("vanish").unwrap();
+            (text.contains("what was dropped"), loaded)
         };
-        let meta = ModuleMeta {
-            initialized: true,
-            ..Default::default()
-        };
-        s.commit_with_block_identities_for_test(
-            "vanish",
-            None,
-            &core,
-            &meta,
-            &BlockIdentityDelta {
-                upserts: projection.identity_by_mid,
-                ..BlockIdentityDelta::default()
-            },
-        )
-        .unwrap();
-        let vanished = transform(
-            &s,
-            &req("vanish", "cfg0", one_block),
-            &pctx("git:proj", "/nonexistent-docs", 0),
-        )
-        .unwrap_err();
-        assert!(matches!(
-            vanished,
-            TransformError::FrozenRedTargetVanish(id) if id == "live#1"
-        ));
+        let (_, first) = served();
+        let (_, again) = served();
+        assert_eq!(
+            again.row_version, first.row_version,
+            "enabling state: the same window again rebuilds and commits nothing"
+        );
+        // The first unit reduced a second block, which its message does not hold any more. Nothing that is served shows
+        // it, so it has to leave the row by itself. The other one stays as it is.
+        let units = ["live#1", "reduced#0"].map(|block| red_unit(block, "drop", "[dropped]"));
+        append_historical_frozen_reductions(&s, "vanish", &units);
+        let (is_whole, after) = served();
+        assert!(!is_whole, "enabling state: the pass keeps what was frozen");
+        let keys: Vec<_> = (after.core.frozen_units.iter())
+            .filter_map(|unit| unit.key.strip_prefix(RED_KEY_PREFIX))
+            .collect();
+        assert_eq!(keys, ["reduced#0"]);
+        assert_eq!(served().1.row_version, after.row_version);
     }
 
     #[test]
@@ -17708,25 +17908,28 @@ pub(crate) mod tests {
         .unwrap();
         let folded = ring(&s, "drift").len();
         assert!(folded > before);
-        // A frozen reduction whose target block is gone from a live message refuses the pass.
+        // A reduction that comes again with other bytes than the frozen ones refuses the pass.
         let loaded = s.load("drift").unwrap();
         let mut core = loaded.core.clone();
         core.frozen_units
-            .push(red_unit("tail#1", "drop", "[dropped]"));
+            .push(red_unit("tail#0", "drop", "[dropped]"));
         s.commit("drift", loaded.row_version, &core, &loaded.meta)
             .unwrap();
+        let mut conflicting = pctx("git:proj", "/nonexistent-docs", 0);
+        conflicting.injected_reductions =
+            with_reductions(vec![reduce("tail", "drop", "[dropped DIFFERENT]")]);
         let rejected = transform(
             &s,
             &req(
                 "drift",
                 "cfg0",
-                vec![item("anchor", 1, "stable"), item("tail", 2, "two")],
+                vec![item("anchor", 1, "stable"), item("tail", 2, "one")],
             ),
-            &ctx,
+            &conflicting,
         )
         .unwrap_err();
         assert!(
-            matches!(rejected, TransformError::FrozenRedTargetVanish(_)),
+            matches!(rejected, TransformError::ReductionConflict),
             "{rejected:?}"
         );
         assert_eq!(
@@ -17789,8 +17992,10 @@ pub(crate) mod tests {
         assert_eq!(after.meta.revert_epoch, before.meta.revert_epoch);
     }
 
+    /// A frozen unit holds what was made of a message. Where that message was edited since, the unit would hide the new
+    /// text, so the message goes out as it is now, on this pass and on each later one.
     #[test]
-    fn an_edited_tail_message_that_a_frozen_unit_targets_refuses_the_pass() {
+    fn an_edited_message_goes_out_as_it_is_and_not_as_a_frozen_unit_had_it() {
         let dir = tempfile::tempdir().unwrap();
         let s = store(dir.path());
         let ctx = pctx("git:proj", "/nonexistent-docs", 0);
@@ -17801,14 +18006,19 @@ pub(crate) mod tests {
                 terse_text_compression_unit("tail#0", 1, "compressed"),
             ),
             ("strip", strip_unit("placeholder", "tail", "[dropped]")),
+            (
+                "block-strip",
+                strip_unit("system_injected_block", "tail#0", "cleaned"),
+            ),
         ] {
-            let session = format!("frozen-tail-drift-{name}");
+            let session = format!("frozen-tail-edit-{name}");
             let request = |tail: &str| {
-                let mut request = req(
-                    &session,
-                    "cfg0",
-                    vec![item("anchor", 1, "stable"), item("tail", 2, tail)],
-                );
+                let window = vec![
+                    item("anchor", 1, "stable"),
+                    item("tail", 2, tail),
+                    item("next", 3, "what comes next"),
+                ];
+                let mut request = req(&session, "cfg0", window);
                 request.terse_text_compression_enabled = true;
                 request
             };
@@ -17822,37 +18032,125 @@ pub(crate) mod tests {
                 Some(1),
                 "enabling state: {name}"
             );
-            assert!(
-                s.all_block_identities_for_test(&session)
-                    .contains_key("tail"),
-                "enabling state: {name}"
-            );
-            let payload = frozen_unit.frozen_payload.clone();
+            let (key, payload) = (frozen_unit.key.clone(), frozen_unit.frozen_payload.clone());
             let mut core = loaded.core.clone();
             core.frozen_units.push(frozen_unit);
             s.commit(&session, loaded.row_version, &core, &loaded.meta)
                 .unwrap();
-            let committed = s.load(&session).unwrap();
 
-            let edited = transform(&s, &request("after the edit"), &ctx);
-            if let Ok(served) = &edited {
-                let texts: Vec<&str> = served
-                    .messages()
-                    .iter()
+            let served = |tail: &str| {
+                let response = transform(&s, &request(tail), &ctx).unwrap();
+                let texts = response.messages().iter();
+                let texts: Vec<_> = texts
                     .filter_map(|message| wire::text_from_message(message))
                     .collect();
-                assert!(
-                    !texts.contains(&payload.as_str()),
-                    "{name}: the frozen payload replaced the edited tail: {texts:?}"
-                );
+                texts.join("\n")
+            };
+            let is_frozen = || {
+                let units = s.load(&session).unwrap().core.frozen_units;
+                units.iter().any(|unit| unit.key == key)
+            };
+            let unedited = served("before the edit");
+            assert!(!unedited.contains("before the edit"), "{name}: {unedited}");
+            assert!(is_frozen(), "{name}");
+            for _ in 0..2 {
+                let edited = served("after the edit");
+                assert!(edited.contains("after the edit"), "{name}: {edited}");
+                assert!(!edited.contains(&payload), "{name}: {edited}");
+                assert!(!is_frozen(), "{name}");
             }
-            assert!(
-                matches!(edited, Err(TransformError::FrozenTargetDrift(ref mid)) if mid == "tail"),
-                "{name}: {edited:?}"
-            );
-            let after = s.load(&session).unwrap();
-            assert_eq!(after.row_version, committed.row_version, "{name}");
-            assert_eq!(after.core, committed.core, "{name}");
+        }
+    }
+
+    /// OpenCode keeps a call and its output in one message. What was frozen of a block goes where that block was edited
+    /// and stays where another block of the message was. The two of a call go out together, or neither does.
+    #[test]
+    fn an_edit_lets_go_of_what_was_made_of_the_edited_block_alone() {
+        let dir = tempfile::tempdir().unwrap();
+        let s = store(dir.path());
+        let answer = |(note, path, output): (&str, &str, &str)| {
+            let state =
+                json!({ "status": "completed", "input": { "path": path }, "output": output });
+            let native = json!({
+                "info": { "id": "answer", "role": "assistant" },
+                "parts": [
+                    { "type": "text", "text": note },
+                    { "type": "tool", "tool": "read", "callID": "call-1", "state": state },
+                ],
+            });
+            let decoded = crate::codec::decode_opencode(&[native]);
+            let mut message = decoded.messages.into_iter().next().unwrap();
+            message.ordinal = 2;
+            message
+        };
+        let before = ("a note", "old.txt", "old output");
+        for (after, kept, is_served) in [
+            (before, vec![1, 2], false),
+            (("another note", "old.txt", "old output"), vec![1, 2], false),
+            (("a note", "old.txt", "new output"), vec![1], false),
+            (("a note", "new.txt", "old output"), vec![2], false),
+            (("a note", "new.txt", "new output"), vec![], true),
+        ] {
+            let session = [after.0, after.1, after.2].join("-");
+            let request = |parts| {
+                let window = vec![
+                    item("ask", 1, "read it"),
+                    answer(parts),
+                    item("next", 3, "what comes next"),
+                ];
+                req(&session, "cfg0", window)
+            };
+            run(&s, &request(before), &spine());
+            let units =
+                [1, 2].map(|block| red_unit(&format!("answer#{block}"), "drop", "[dropped]"));
+            append_historical_frozen_reductions(&s, &session, &units);
+            for _ in 0..2 {
+                let response = run(&s, &request(after), &spine());
+                let served = serde_json::to_string(&response.messages).unwrap();
+                assert!(served.contains(after.0), "{after:?}: {served}");
+                for part in ["call-1", after.1, after.2] {
+                    assert_eq!(served.contains(part), is_served, "{after:?}: {served}");
+                }
+                let stored = s.load(&session).unwrap().core.frozen_units;
+                let has = |block: &usize| {
+                    let key = format!("red:answer#{block}");
+                    stored.iter().any(|unit| unit.key == key)
+                };
+                let left: Vec<usize> = [1, 2].into_iter().filter(has).collect();
+                assert_eq!(left, kept, "{after:?}");
+            }
+        }
+    }
+
+    /// A text that was cleaned of what a tool put into it stays cleaned where the text beside it was edited, since a pass
+    /// that rebuilds nothing would not clean it again. An edit of the text itself goes out.
+    #[test]
+    fn an_edit_beside_a_cleaned_text_leaves_that_one_cleaned() {
+        let dir = tempfile::tempdir().unwrap();
+        let s = store(dir.path());
+        for (first, beside, is_cleaned) in [
+            ("a reminder", "before", true),
+            ("a reminder", "after", true),
+            ("an edit", "before", false),
+        ] {
+            let session = format!("cleaned-{first}-{beside}");
+            let request = |first: &str, beside: &str| {
+                let window = vec![
+                    wire_item("user", "tail", 1, &[first, beside]),
+                    item("next", 2, "what comes next"),
+                ];
+                req(&session, "cfg0", window)
+            };
+            run(&s, &request("a reminder", "before"), &spine());
+            let unit = strip_unit("system_injected_block", "tail#0", "cleaned");
+            append_historical_frozen_reductions(&s, &session, &[unit]);
+            for _ in 0..2 {
+                let response = run(&s, &request(first, beside), &spine());
+                let served = serde_json::to_string(&response.messages).unwrap();
+                assert!(served.contains(beside), "{first} {beside}: {served}");
+                assert_eq!(served.contains("cleaned"), is_cleaned, "{served}");
+                assert_eq!(served.contains(first), !is_cleaned, "{served}");
+            }
         }
     }
 
@@ -20544,6 +20842,32 @@ pub(crate) mod tests {
             Some(FrozenTrailingBlankDecision::Strip)
         );
 
+        // The blank that comes late is no edit of the message, and new words in it are one.
+        let mut edited = assistant("target", 2, true);
+        let words = wire::BlockKind::Text {
+            text: "new words".to_string(),
+        };
+        edited.ck.content_mut().insert(0, WireBlock::bare(words));
+        for (target, is_edit) in [(assistant("target", 2, true), false), (edited, true)] {
+            let window = vec![item("user-0", 1, "start"), target, result("target", 3)];
+            let changed = request(newest_session, window);
+            let loaded = newest_store.load(newest_session).unwrap();
+            let stored = newest_store.all_block_identities_for_test(newest_session);
+            let enforcement = enforce_block_identity(
+                &loaded.meta,
+                &WindowIdentities::new(stored),
+                &normalize_synthetic_todo_ingress(&changed),
+                &project_messages(&changed.messages).unwrap(),
+                &loaded.core,
+                None,
+                None,
+            );
+            let found: Vec<_> = (enforcement.tail_re_adoptions.iter())
+                .map(|re_adoption| (re_adoption.mid.as_str(), re_adoption.is_edit))
+                .collect();
+            assert_eq!(found, [("target", is_edit)]);
+        }
+
         let still_newest = run(
             &newest_store,
             &request(
@@ -22729,6 +23053,263 @@ pub(crate) mod tests {
         assert_eq!(served.boundary_id, "a#0");
         assert_eq!(tail_ids(&served), vec!["k2", "k3"]);
         assert_eq!(s.load_history_segments("ses").unwrap().len(), 1);
+    }
+
+    /// The second fold is published and in no request yet when a message is edited under its id. One that it covers
+    /// stays in the request with the new text, and the fold goes. An edit under the first fold takes that away only
+    /// while it is not in use either. An edit behind both takes nothing.
+    #[test]
+    fn a_message_edited_under_a_fold_that_no_request_has_held_stays_in_the_request() {
+        const ALL: [&str; 5] = ["a", "b", "c", "d", "e"];
+        let live = |edited: Option<&str>| -> Vec<IngressMessage> {
+            let text = |mid| {
+                if edited == Some(mid) {
+                    "edited"
+                } else {
+                    "as sent"
+                }
+            };
+            (1..)
+                .zip(ALL)
+                .map(|(ordinal, mid)| item(mid, ordinal, text(mid)))
+                .collect()
+        };
+        let folds = [comp(1, 1, 1, "a", "S1"), comp(2, 2, 3, "c", "S2")];
+        for profile in [
+            SerializerProfile::Pi,
+            SerializerProfile::OpencodeAiSdk,
+            SerializerProfile::ClaudeCodeAnthropic,
+        ] {
+            for (in_use, defers, refolds) in [
+                (false, false, false),
+                (true, false, false),
+                (true, true, false),
+                (true, false, true),
+                (true, true, true),
+            ] {
+                for (edited, kept) in [
+                    (None, 2),
+                    (Some("a"), if in_use { 2 } else { 0 }),
+                    (Some("b"), 1),
+                    (Some("c"), 1),
+                    (Some("d"), 2),
+                ] {
+                    let label = format!("{profile:?} {in_use} {defers} {refolds} {edited:?}");
+                    let dir = tempfile::tempdir().unwrap();
+                    let s = store(dir.path());
+                    let pass = |cfg: &str, edited| {
+                        run(
+                            &s,
+                            &profile_req(profile, "ses", cfg, live(edited)),
+                            &spine(),
+                        )
+                    };
+                    if in_use {
+                        s.replace_history_segments("ses", &folds[..1]).unwrap();
+                    }
+                    let boot = pass("cfg0", None);
+                    assert_eq!(boot.boundary_id, if in_use { "a#0" } else { "" }, "{label}");
+                    let above = &folds[usize::from(in_use)..];
+                    s.append_history_segments("ses", above).unwrap();
+
+                    if defers {
+                        assert_eq!(pass("cfg0", edited).action, "SOFT+", "{label}");
+                        assert_eq!(
+                            s.load_history_segments("ses").unwrap().len(),
+                            kept,
+                            "{label}"
+                        );
+                    }
+                    if !refolds {
+                        s.arm_soft_refresh("ses").unwrap();
+                    }
+                    let served = pass(if refolds { "cfg1" } else { "cfg0" }, edited);
+
+                    let (boundary, covered) = [("", 0), ("a#0", 1), ("c#0", 3)][kept];
+                    assert_eq!(served.boundary_id, boundary, "{label}");
+                    assert_eq!(tail_ids(&served), ALL[covered..], "{label}");
+                    assert_eq!(
+                        s.load_history_segments("ses").unwrap().len(),
+                        kept,
+                        "{label}"
+                    );
+                    let is_told = served.messages().iter().any(|m| {
+                        !m.meta.synthetic
+                            && String::from_utf8_lossy(m.canonical_bytes()).contains("edited")
+                    });
+                    let is_live = edited.is_some_and(|mid| ALL[covered..].contains(&mid));
+                    assert_eq!(is_told, is_live, "{label}");
+                }
+            }
+        }
+    }
+
+    /// A pass keeps no identity of the newest answer of a turn under way. Where an earlier pass took it as settled, the
+    /// one of then is still there, and the first pass that finds it newest compares the two: a fold in no request yet
+    /// and what was frozen of the answer go where it was edited, and stay where it was not.
+    #[test]
+    fn the_newest_answer_is_compared_with_what_an_earlier_pass_took_for_settled() {
+        for answer in ["as sent", "edited"] {
+            for (has_fold, refreshes) in [(true, false), (true, true), (false, false)] {
+                let label = format!("{answer} {has_fold} {refreshes}");
+                let dir = tempfile::tempdir().unwrap();
+                let s = store(dir.path());
+                let window = |answer: &str| {
+                    vec![
+                        item("ask", 1, "a question"),
+                        wire_item("assistant", "answer", 2, &[answer]),
+                    ]
+                };
+                run(&s, &req("ses", "cfg0", window("as sent")), &spine());
+                let identities = s.all_block_identities_for_test("ses");
+                assert!(identities.contains_key("answer"), "enabling state: {label}");
+                if has_fold {
+                    s.append_history_segments("ses", &[comp(1, 1, 2, "answer", "S1")])
+                        .unwrap();
+                } else {
+                    let unit = red_unit("answer#0", "drop", "[dropped]");
+                    append_historical_frozen_reductions(&s, "ses", &[unit]);
+                }
+                if refreshes {
+                    s.arm_soft_refresh("ses").unwrap();
+                }
+
+                let mut messages = window(answer);
+                messages.push(item("next", 3, "what comes next"));
+                let mut request = req("ses", "cfg0", messages);
+                request.mid_turn = true;
+                let served = run(&s, &request, &spine());
+                let served = serde_json::to_string(&served.messages).unwrap();
+                let is_edited = answer == "edited";
+                assert_eq!(served.contains("edited"), is_edited, "{label}: {served}");
+                let is_left = if has_fold {
+                    !s.load_history_segments("ses").unwrap().is_empty()
+                } else {
+                    let units = s.load("ses").unwrap().core.frozen_units;
+                    units.iter().any(|unit| unit.key == "red:answer#0")
+                };
+                assert_eq!(is_left, !is_edited, "{label}");
+                if is_edited {
+                    let identities = s.all_block_identities_for_test("ses");
+                    assert!(!identities.contains_key("answer"), "{label}");
+                }
+            }
+        }
+    }
+
+    /// OpenCode keeps the numbers of a step in a part of its own beside the answer. No run of the summarizer reads it, so
+    /// a fold that no request has held yet stays where these alone are others, and goes where the text is.
+    #[test]
+    fn a_fold_stays_where_only_the_numbers_of_a_step_change() {
+        for (text, tokens, stays) in [
+            ("as sent", 1, true),
+            ("as sent", 2, true),
+            ("edited", 1, false),
+        ] {
+            let dir = tempfile::tempdir().unwrap();
+            let s = store(dir.path());
+            let window = |text: &str, tokens: u64| {
+                let native = json!({
+                    "info": { "id": "answer", "role": "assistant" },
+                    "parts": [
+                        { "type": "text", "text": text },
+                        { "type": "step-finish", "reason": "stop", "tokens": { "input": tokens } },
+                    ],
+                });
+                let decoded = crate::codec::decode_opencode(&[native]);
+                let mut answer = decoded.messages.into_iter().next().unwrap();
+                answer.ordinal = 2;
+                vec![
+                    item("ask", 1, "a question"),
+                    answer,
+                    item("next", 3, "what comes next"),
+                ]
+            };
+            run(&s, &req("ses", "cfg0", window("as sent", 1)), &spine());
+            let before = s.all_block_identities_for_test("ses");
+            s.append_history_segments("ses", &[comp(1, 1, 2, "answer", "S1")])
+                .unwrap();
+            let request = req("ses", "cfg0", window(text, tokens));
+            run(&s, &request, &spine());
+            let is_other = s.all_block_identities_for_test("ses") != before;
+            assert_eq!(is_other, (text, tokens) != ("as sent", 1), "enabling state");
+            assert_eq!(
+                !s.load_history_segments("ses").unwrap().is_empty(),
+                stays,
+                "{text} {tokens}"
+            );
+            s.arm_soft_refresh("ses").unwrap();
+            let served = run(&s, &request, &spine());
+            assert_eq!(
+                served.boundary_id,
+                if stays { "answer#0" } else { "" },
+                "{text} {tokens}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_message_reads_the_same_where_only_unread_blocks_differ() {
+        let blocks = |kinds: &[(&str, &str)]| -> Vec<BlockIdentity> {
+            let block = |&(kind, bytes): &(&str, &str)| BlockIdentity {
+                kind_tag: kind.to_string(),
+                byte_fingerprint: bytes.to_string(),
+            };
+            kinds.iter().map(block).collect()
+        };
+        let stored = blocks(&[("reasoning", "r"), ("text", "t"), ("opaque", "o")]);
+        for (now, same) in [
+            (
+                &[("reasoning", "r2"), ("text", "t"), ("opaque", "o2")][..],
+                true,
+            ),
+            (&[("text", "t"), ("redacted_reasoning", "d")][..], true),
+            (
+                &[("reasoning", "r"), ("text", "t2"), ("opaque", "o")][..],
+                false,
+            ),
+            // An ignored text is an opaque block.
+            (
+                &[("reasoning", "r"), ("opaque", "t"), ("opaque", "o")][..],
+                false,
+            ),
+            (&[("text", "t"), ("tool_call", "c")][..], false),
+        ] {
+            assert_eq!(reads_the_same(&stored, &blocks(now)), same, "{now:?}");
+        }
+    }
+
+    /// Two changes of a stored identity are no edits: a late blank that a frozen decision strips, and another basis of
+    /// the same bytes.
+    #[test]
+    fn a_fold_stays_where_only_the_stored_identity_of_its_message_changes() {
+        let dir = tempfile::tempdir().unwrap();
+        let s = store(dir.path());
+        let request = req(
+            "ses",
+            "cfg0",
+            vec![item("a", 1, "raw"), item("b", 2, "tail")],
+        );
+        run(&s, &request, &spine());
+        s.replace_history_segments("ses", &[comp(1, 1, 1, "a", "S1")])
+            .unwrap();
+        let keeps_through = |is_edit| {
+            let enforcement = IdentityEnforcement {
+                tail_re_adoptions: vec![TailIdentityReAdoption {
+                    mid: "a".to_string(),
+                    is_edit,
+                    old_hash_prefix: String::new(),
+                    new_hash_prefix: String::new(),
+                }],
+                edited_provisional: None,
+                basis_re_adoptions: Some(vec!["a".to_string()]),
+                outdated_units: HashSet::new(),
+            };
+            let window = window_projection(&request);
+            newest_fold_below_an_edit(&s, "ses", 0, &window, &enforcement).unwrap()
+        };
+        assert_eq!(keeps_through(false), None);
+        assert_eq!(keeps_through(true), Some(0));
     }
 
     #[test]
@@ -25647,6 +26228,35 @@ pub(crate) mod tests {
         });
     }
 
+    /// The message that ends a window which a suffix follows is not the prompt of this request.
+    #[test]
+    fn temporal_gap_marks_no_message_at_the_end_of_a_window_that_a_suffix_follows() {
+        run_active_surface_test(|| {
+            for (suffix_follows, served) in [
+                (false, "<!-- +12m -->\n§3§ question"),
+                (true, "§3§ question"),
+            ] {
+                let dir = tempfile::tempdir().unwrap();
+                let s = store(dir.path());
+                let context = |now_ms| pctx("git:proj", "/nonexistent-docs", now_ms);
+                let mut messages = vec![
+                    wire_item("user", "m1", 1, &["start"]),
+                    wire_item("assistant", "m2", 2, &["answer"]),
+                ];
+                let before = active_cc_req("temporal-cut", "cfg0", messages.clone());
+                transform(&s, &before, &context(1_000)).unwrap();
+                transform(&s, &before, &context(10_000)).unwrap();
+                messages.push(wire_item("user", "m3", 3, &["question"]));
+                let mut request = active_cc_req("temporal-cut", "cfg0", messages);
+                request.prev_response_completed_at_ms = Some(10_000);
+                request.request_observed_at_ms = Some(730_000);
+                request.suffix_follows = suffix_follows;
+                let response = transform(&s, &request, &context(7_930_000)).unwrap();
+                assert_eq!(tail_bytes(&response, "m3"), served);
+            }
+        });
+    }
+
     #[test]
     fn temporal_gap_trailing_transport_reminders_keep_authored_user_eligible() {
         run_active_surface_test(|| {
@@ -26253,21 +26863,24 @@ pub(crate) mod tests {
             let mut frozen_core = loaded.core.clone();
             frozen_core
                 .frozen_units
-                .push(red_unit("m1#1", "drop", "[dropped]"));
+                .push(red_unit("m1#0", "drop", "[dropped]"));
             store_c
                 .commit("reject", loaded.row_version, &frozen_core, &loaded.meta)
                 .unwrap();
+            let mut conflicting = pctx("git:proj", "/nonexistent-docs", 0);
+            conflicting.injected_reductions =
+                with_reductions(vec![reduce("m1", "drop", "[dropped DIFFERENT]")]);
             let err = transform(
                 &store_c,
                 &active_cc_req(
                     "reject",
                     "cfg0",
-                    vec![item("m1", 1, "changed identity"), item("m2", 2, "new")],
+                    vec![item("m1", 1, "old"), item("m2", 2, "new")],
                 ),
-                &pctx("git:proj", "/nonexistent-docs", 0),
+                &conflicting,
             )
             .unwrap_err();
-            assert!(matches!(err, TransformError::FrozenTargetDrift(ref mid) if mid == "m1"));
+            assert!(matches!(err, TransformError::ReductionConflict));
             let tags = store_c.load_tags_for_session("reject").unwrap();
             assert_eq!(
                 tags.iter()
@@ -28783,6 +29396,133 @@ pub(crate) mod tests {
             other => panic!("unexpected replay block: {other:?}"),
         };
         assert_eq!(replayed, &core.frozen_units[2].frozen_payload);
+    }
+
+    /// A row of the tags keeps the text that a block had when it got its number. An edit does not reach it, so what is
+    /// shortened behind the edit is the text of the request, and a text that is short by then is left alone. The pass that
+    /// lets go of the old unit serves the edit as it is, also where it freezes others.
+    #[test]
+    fn an_edited_text_is_shortened_anew_from_what_it_says_now() {
+        let long = terse_text_compression_test_source("the new words");
+        for (name, edit, on_a_bust) in [
+            ("quiet", long.as_str(), false),
+            ("bust", long.as_str(), true),
+            ("quiet-short", "the new words", false),
+            ("bust-short", "the new words", true),
+        ] {
+            let dir = tempfile::tempdir().unwrap();
+            let store = store(dir.path());
+            let session = format!("shortened-anew-{name}");
+            store
+                .replace_history_segments(&session, &[comp(1, 1, 1, "anchor", "covered")])
+                .unwrap();
+            let request = |edited: Option<&str>| {
+                let mut messages = vec![item("anchor", 1, "covered")];
+                messages.extend((2..=6).map(|ordinal| {
+                    let old = terse_text_compression_test_source(&format!("old-{ordinal}"));
+                    let text = edited.filter(|_| ordinal == 2).unwrap_or(&old);
+                    item(&format!("m{ordinal}"), ordinal, text)
+                }));
+                let mut request = req(&session, "cfg", messages);
+                request.terse_text_compression_enabled = true;
+                request.terse_text_compression_min_chars = 100;
+                request.protected_tags = 0;
+                request
+            };
+            let unit = || {
+                let units = stored_terse_text_compression_units(&store, &session);
+                units.into_iter().find(|unit| unit.key == "cav:m2#0")
+            };
+            run(&store, &request(None), &spine());
+            store.arm_soft_refresh(&session).unwrap();
+            let bust = run(&store, &request(None), &spine());
+            let old = unit().expect("enabling state: the old text is shortened");
+            assert_eq!(tail_bytes(&bust, "m2"), old.frozen_payload, "{name}");
+
+            if on_a_bust {
+                store.arm_soft_refresh(&session).unwrap();
+            }
+            for _ in 0..2 {
+                let response = run(&store, &request(Some(edit)), &spine());
+                assert_eq!(tail_bytes(&response, "m2"), edit, "{name}");
+                assert_eq!(unit(), None, "{name}");
+            }
+            store.arm_soft_refresh(&session).unwrap();
+            let later = run(&store, &request(Some(edit)), &spine());
+            let anew = (edit == long).then(|| {
+                let level = crate::terse_text_compression::TerseTextCompressionLevel::Ultra;
+                crate::terse_text_compression::compress(edit, level)
+            });
+            assert_eq!(unit().map(|unit| unit.frozen_payload), anew, "{name}");
+            assert_eq!(
+                tail_bytes(&later, "m2"),
+                anew.as_deref().unwrap_or(edit),
+                "{name}"
+            );
+        }
+    }
+
+    #[test]
+    fn an_edited_block_counts_by_the_size_that_it_has_now() {
+        let grown = terse_text_compression_test_source("a tool that says more now");
+        let window = vec![
+            assistant_tool_call("first", 1, "call-1"),
+            tool_result("same", 2, "call-1", "as it was"),
+            assistant_tool_call("second", 3, "call-2"),
+            tool_result("grown", 4, "call-2", &grown),
+        ];
+        let projection = project_messages(&req("sizes", "cfg", window).messages).unwrap();
+        let row = |(block_id, source): (&str, &str)| {
+            Arc::new(TagRow {
+                tag_number: 1,
+                block_id: block_id.to_string(),
+                kind: "tool_result".to_string(),
+                token_count: 7,
+                created_at_ms: 0,
+                source_bytes: source.as_bytes().to_vec(),
+            })
+        };
+        let rows = [
+            ("same#0", "as it was"),
+            ("grown#0", "as it was"),
+            ("gone#0", "as it was"),
+        ]
+        .map(row);
+        let now = tokenizer::estimate_tokens(&grown);
+        assert!(now > 7);
+        let expected = HashMap::from([("same#0", 7), ("grown#0", now), ("gone#0", 7)]);
+        assert_eq!(tag_tokens_by_block(&projection, &rows), expected);
+    }
+
+    /// What is shortened is stored. So the text is masked ahead of it, and one that no scan can judge is left alone.
+    #[test]
+    fn a_text_is_shortened_without_its_secrets() {
+        let (text, shown) = served_text::tests::older("the deployment");
+        let long = terse_text_compression_test_source("it");
+        let level = crate::terse_text_compression::TerseTextCompressionLevel::Ultra;
+        let masked = crate::terse_text_compression::compress(&format!("{long}{shown}"), level);
+        for (source, payload) in [
+            (format!("{long}{text}"), Some(masked)),
+            (served_text::tests::unscannable(), None),
+        ] {
+            let mut request = req("shortened-secret", "cfg", vec![item("m1", 1, &source)]);
+            request.terse_text_compression_enabled = true;
+            request.protected_tags = 0;
+            let projection = project_messages(&request.messages).unwrap();
+            let live = projection.blocks.iter().collect::<Vec<_>>();
+            let tags = [Arc::new(TagRow {
+                tag_number: 1,
+                block_id: "m1#0".to_string(),
+                kind: "message".to_string(),
+                token_count: 10,
+                created_at_ms: 0,
+                source_bytes: source.as_bytes().to_vec(),
+            })];
+            let core = CoreState::empty();
+            let mut units =
+                new_terse_text_compression_units(&core, &request, &tags, &live, None, true, 1);
+            assert_eq!(units.pop().map(|unit| unit.frozen_payload), payload);
+        }
     }
 
     /// A Cyrillic letter is one character and two bytes.

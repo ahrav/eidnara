@@ -490,7 +490,13 @@ export function createPiTransform(options: PiTransformOptions) {
         // If options.typedFor throws, the pass exits before admission.admit acquires the session lease.
         const typed = options.typedFor?.(inputs.sessionId);
         const admitted = admission.admit(inputs.sessionId);
-        if ("declined" in admitted) return { branchEntriesVisited, entriesAligned: 0 };
+        const alignment = new PiAlignment(inputs.messages, branch, inputs.reader);
+        if ("declined" in admitted) {
+            // Pi sends its own array, and the next pass has to know of it. A turn that is over sends none.
+            if (!inputs.routed && !inputs.turn?.aborted)
+                client.sentUnchanged(inputs.sessionId, alignment.idAt(hostLength - 1));
+            return { branchEntriesVisited, entriesAligned: alignment.entriesRead };
+        }
         // Pi waits for this pass before it goes back to the prompt, so a stop by the user ends the pass.
         // Ahead of the daemon's answer it then says nothing of the session: whether Pi's own compaction may go ahead
         // stays as it was. Behind the answer the pass counts for that as any other.
@@ -503,7 +509,6 @@ export function createPiTransform(options: PiTransformOptions) {
         declined.add(inputs.sessionId);
         turn?.addEventListener("abort", stop, { once: true });
         if (turn?.aborted) stop();
-        const alignment = new PiAlignment(inputs.messages, branch, inputs.reader);
         const slotRows = new Map<number, PiRow>();
         // An attempt compares its rows within its own allowance: the client calls `preflight`
         // once per attempt, before the attempt's first window read.

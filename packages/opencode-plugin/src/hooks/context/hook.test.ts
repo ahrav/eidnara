@@ -2827,9 +2827,9 @@ describe("eidnara hook", () => {
         expect(fake.calls.map((call) => call.method)).toEqual(["transform"]);
         expect(messages[0]).toBe(approved);
         // One window copy and one member slot at capture, then one window copy per recheck (wire
-        // build and publication); the source itself is taped once, and the newest slot is not
-        // measured for the end of the window.
-        expect(memberSlotDefinitions).toBe(4);
+        // build, the daemon's answer and publication); the source itself is taped once, and the
+        // newest slot is not measured for the end of the window.
+        expect(memberSlotDefinitions).toBe(5);
     });
 
     it("rejects source mutation during hook directory lookup before direct transform", async () => {

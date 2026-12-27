@@ -1547,6 +1547,7 @@ describe("taped verified prefix", () => {
             },
             reclaim: (bytes) => inner.reclaim(bytes),
             reserveReclaimable: (bytes, reclaim) => inner.reserveReclaimable(bytes, reclaim),
+            giveBack: (bytes) => inner.giveBack(bytes),
             refund: () => inner.refund(),
             requestCancel: (reason) => inner.requestCancel(reason),
             release: () => inner.release(),
