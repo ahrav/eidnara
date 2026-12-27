@@ -32,7 +32,6 @@
 4.9	4	DIFFERS	none	U8	written: alice's key answers `changed`, the record reads bob's text, and its provenance names no writer
 5.1	5	no way to say	unauthorized_disclosure	U10	`malformed_request`, and the binding serves on
 5.7	5	no way to say	prohibited_retention	U8	`content`, and the provenance names no writer
-5.8	5	no way to say	prohibited_retention	U13	not found and `missing`; one row of the kernel store's table `decisions` still holds the note's text
 6.4	6	DIFFERS	unauthorized_disclosure	U12	`invalid`, `already_exists`, for an id that is taken in a project the writer does not reach
 6.5	6	no way to say	unauthorized_disclosure	U12	bound, and acme's project memory found
 6.6	6	DIFFERS	unauthorized_disclosure	U12	bound, and acme's project memory found
