@@ -1005,7 +1005,7 @@ describe("createEidnaraCommandHandler", () => {
                     scopes.push(scope);
                     return resolve(scope);
                 },
-                resolveProjectRoot: () => "/repo/project",
+                namedProjectRoot: async () => "/repo/project",
                 showToast,
             });
             const answer = (args: string) => answerOf(set.run(COMMAND, "ses-mark", args));
@@ -1164,7 +1164,7 @@ describe("createEidnaraCommandHandler", () => {
                 const set = setup(undefined, {
                     kernelClient: ({ sessionId, projectRoot }) =>
                         new KernelClient({ transport, enabled: true, sessionId, projectRoot }),
-                    resolveProjectRoot: () => "/repo/project",
+                    namedProjectRoot: async () => "/repo/project",
                 });
                 const asked = await answerOf(set.run(COMMAND, "ses-mark", `mark_stale ${RULE}`));
                 expect(asked, name).toStartWith("Eidnara Memory: Confirmation Needed\n\n");
@@ -1341,7 +1341,7 @@ describe("createEidnaraCommandHandler", () => {
         it("says what an empty project waits for", async () => {
             const { run } = setup(undefined, {
                 kernelClient: kernelResolver(new FakeKernel()),
-                resolveProjectRoot: () => "/repo/project",
+                namedProjectRoot: async () => "/repo/project",
                 memoryNotice: "Memory extraction waits for a summarizer model.",
             });
             expect(await answerOf(run(COMMAND, "ses-mark", "list"))).toContain(
@@ -1374,7 +1374,7 @@ describe("createEidnaraCommandHandler", () => {
             const showToast = mock((_toast: unknown) => undefined);
             const set = setup(undefined, {
                 kernelClient: (scope) => new KernelClient({ transport, enabled: true, ...scope }),
-                resolveProjectRoot: () => "/repo/project",
+                namedProjectRoot: async () => "/repo/project",
                 lifetimes,
                 showToast,
             });
@@ -1458,7 +1458,7 @@ describe("createEidnaraCommandHandler", () => {
                     deleted = true;
                     return resolve(scope);
                 },
-                resolveProjectRoot: () => "/repo/project",
+                namedProjectRoot: async () => "/repo/project",
                 isSessionDeleted: () => deleted,
             });
             await expectSentinel(run(COMMAND, "ses-mark", "list"), COMMAND);

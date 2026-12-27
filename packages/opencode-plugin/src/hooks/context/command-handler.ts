@@ -478,11 +478,17 @@ function withRunForm(answer: string): string {
     });
 }
 
+/** A failed session lookup pins the launch directory as the root, which can be another project. */
+const NO_PROJECT: MemoryList = {
+    title: MEMORY_LIST_UNAVAILABLE_TITLE,
+    text: "OpenCode did not say for certain which project this session belongs to. Nothing was read or written. Start OpenCode again, open this session and run the command again.",
+};
+
 async function executeMemoryMark(
     deps: {
         kernelClient?: KernelClientResolver;
         isSessionDeleted?: (sessionId: string) => boolean;
-        resolveProjectRoot?: (sessionId: string) => Promise<string> | string;
+        namedProjectRoot?: (sessionId: string) => Promise<string | undefined>;
     },
     sessionId: string,
     rawArguments: string,
@@ -499,9 +505,10 @@ async function executeMemoryMark(
             parsed.args,
         );
     }
-    const projectRoot = (await deps.resolveProjectRoot?.(sessionId)) ?? process.cwd();
+    const projectRoot = await deps.namedProjectRoot?.(sessionId);
     const isSessionDeleted = () => signal.aborted || deps.isSessionDeleted?.(sessionId) === true;
     if (isSessionDeleted()) throwSentinel(MEMORY_MARK_COMMAND);
+    if (projectRoot === undefined) return memoryListReply(NO_PROJECT);
     const client = deps.kernelClient({ sessionId, projectRoot });
     const outcome = await runMemoryMarkCommand({
         client,
@@ -534,9 +541,10 @@ async function executeMemoryList(
         const text = renderToolStateText({ kind: "disabled" });
         return { title: MEMORY_LIST_UNAVAILABLE_TITLE, text };
     }
-    const projectRoot = (await deps.resolveProjectRoot?.(sessionId)) ?? process.cwd();
+    const projectRoot = await deps.namedProjectRoot?.(sessionId);
     const isSessionDeleted = () => signal.aborted || deps.isSessionDeleted?.(sessionId) === true;
     if (isSessionDeleted()) throwSentinel(MEMORY_MARK_COMMAND);
+    if (projectRoot === undefined) return NO_PROJECT;
     const list = await renderMemoryList({
         client: deps.kernelClient({ sessionId, projectRoot }),
         projectRoot,
