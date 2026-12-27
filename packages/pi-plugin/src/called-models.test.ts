@@ -1,6 +1,10 @@
 import { describe, expect, it } from "bun:test";
-import { movedAddresses, piAddresses } from "@eidnara/opencode/shared/provider-address";
-import { calledModels } from "./called-models";
+import {
+    movedAddresses,
+    piAddresses,
+    statedAddresses,
+} from "@eidnara/opencode/shared/provider-address";
+import { calledModels, piListing } from "./called-models";
 
 const PUBLIC = { provider: "anthropic", id: "a", baseUrl: "https://api.anthropic.com" };
 const GATEWAY = { ...PUBLIC, baseUrl: "https://gateway.example" };
@@ -46,5 +50,19 @@ describe("the models whose addresses count for a session of Pi", () => {
             },
         });
         expect(movedAddresses("/any", { current: moved })).toBeUndefined();
+    });
+
+    it("are stated by a Pi with a session, and by none that was started without its extensions", () => {
+        const { session, moved } = context();
+        const stated = (argv: string[], ctx: unknown = session) => {
+            const listing = piListing(() => ctx as Parameters<typeof calledModels>[0], argv);
+            return statedAddresses("/any", { current: moved, ...listing }, moved());
+        };
+        expect(stated(["node", "pi"])).toEqual({ anthropic: "not_moved" });
+        expect(stated(["node", "pi"], null)).toEqual({});
+        for (const flag of ["--no-extensions", "-ne"])
+            expect(stated(["node", "pi", flag, "--extension", "a"])).toEqual({});
+        session.model = { ...GATEWAY, id: "b" };
+        expect(stated(["node", "pi"])).toEqual({});
     });
 });

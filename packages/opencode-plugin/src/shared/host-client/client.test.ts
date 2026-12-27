@@ -333,6 +333,52 @@ describe("HostClient", () => {
         expect(claims).toEqual({ anthropic: MOVED_CLAIM, openai: own.openai as string });
     });
 
+    test("a route states where its harness calls each provider, and nothing outside the form of an entry", async () => {
+        const { client, daemon } = await connected({ credentialSource: {} });
+        const stated = async (provider_addresses?: BindIdentity["provider_addresses"]) => {
+            const identity = { ...IDENTITY, ...(provider_addresses ? { provider_addresses } : {}) };
+            const opening = client.routeOpen(MANAGED_TARGET, identity);
+            const request = await daemon.nextRequest();
+            channel += 1;
+            daemon.respond(request.header, {
+                op: "route.open",
+                route_channel: channel,
+                route_epoch: ROUTE_EPOCH,
+            });
+            await opening;
+            return (request.json as unknown as { identity: BindIdentity }).identity;
+        };
+        let channel = 10;
+        const bedrock = { "amazon-bedrock": "not_moved" };
+        expect(
+            await stated({ ...bedrock, openai: "https://gw.corp/v1", google: "https://GW.corp" }),
+        ).toHaveProperty("provider_addresses", { ...bedrock, openai: "https://gw.corp/v1" });
+        // The host takes no address for Bedrock, and an empty map would state nothing.
+        for (const nothing of [undefined, {}, { "amazon-bedrock": "https://gw.corp" }])
+            expect(await stated(nothing)).not.toHaveProperty("provider_addresses");
+    });
+
+    test("a managed call uses no route that stated something else", async () => {
+        const { client, daemon } = await connected({ credentialSource: {} });
+        const call = async (entry: string, channel: number, opens: boolean) => {
+            const identity = { ...IDENTITY, provider_addresses: { openai: entry } };
+            const calling = client.call("mod", "ping", undefined, { identity });
+            if (opens) {
+                const { header, json } = await daemon.nextRequest();
+                expect(json).toMatchObject({ op: "route.open", identity });
+                const handle = { route_channel: channel, route_epoch: ROUTE_EPOCH };
+                daemon.respond(header, { op: "route.open", ...handle });
+            }
+            const routed = await daemon.nextRequest();
+            expect(routed.header.channel).toBe(channel);
+            daemon.respond(routed.header, { ok: true });
+            await calling;
+        };
+        await call("not_moved", 21, true);
+        await call("not_moved", 21, false);
+        await call("https://gw.corp", 22, true);
+    });
+
     test("reopening after retirement derives credential_fingerprints from the current credential row", async () => {
         const credentialSource: Record<string, string | undefined> = {
             ANTHROPIC_API_KEY: "anthropic-secret",

@@ -64,6 +64,7 @@ function ownerKey(options: HostClientOptions): string {
                   identity.credential_fingerprints === undefined
                       ? null
                       : Object.entries(identity.credential_fingerprints).sort(),
+                  Object.entries(identity.provider_addresses ?? {}).sort(),
               ],
         referenceKey(options.credentialSource),
         referenceKey(options.awsSource),

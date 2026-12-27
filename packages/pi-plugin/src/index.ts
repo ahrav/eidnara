@@ -107,7 +107,7 @@ import {
 import { readRegularFileSync } from "@eidnara/opencode/shared/regular-file";
 import { resolveFallbackChain } from "@eidnara/opencode/shared/resolve-fallbacks";
 import { refusedModelNotices } from "@eidnara/opencode/shared/summarizer-failure";
-import { calledModels } from "./called-models";
+import { calledModels, piListing } from "./called-models";
 import { handlePiCloneSessionStart } from "./clone-inheritance";
 import type { DaemonSessionDeps } from "./commands/daemon-session-routes";
 import { type PiContextResearcherConfig, registerCtxAugCommand } from "./commands/eidnara-aug";
@@ -635,6 +635,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     const named = namedForDaemon(config, userFile);
     const addresses: AddressSource = {
         current: () => session && piAddresses(calledModels(session), environment, named()),
+        ...piListing(() => session),
         environment,
     };
     let unserved: (() => UnservedAddresses) | undefined;

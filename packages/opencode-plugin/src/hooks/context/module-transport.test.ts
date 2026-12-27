@@ -19,6 +19,7 @@ import { FLUSH_STATUS_TIMEOUT_MS } from "../../shared/flush-answer";
 import { _resetHarnessForTesting, setHarness } from "../../shared/harness";
 import {
     _resetProcessAwsSourceForTesting,
+    type BindIdentity,
     Deadline,
     HostCallError,
     HostClient,
@@ -3150,22 +3151,27 @@ describe("a provider whose address the harness moved", () => {
     function claiming(source: AddressSource) {
         const told: unknown[] = [];
         const moved: string[] = [];
+        const stated: unknown[] = [];
+        const words: unknown[] = [];
         const closed: RouteHandle[] = [];
         let onOpen = () => {};
         const credentialDifferences = { anthropic: "differs" };
+        const addressDifferences = { openai: "absent_on_route" };
         const client = {
             ...ownBuild,
             routeOpen: async (
                 _target: unknown,
-                _identity: unknown,
+                identity: BindIdentity,
                 options: { moved: readonly string[] },
             ) => {
                 moved.push(options.moved.join());
+                stated.push(identity.provider_addresses);
                 onOpen();
                 return {
                     channel: moved.length,
                     epoch: 1,
                     credentialDifferences,
+                    addressDifferences,
                 } as unknown as RouteHandle;
             },
             closeRoute: async (route: RouteHandle) => {
@@ -3176,8 +3182,10 @@ describe("a provider whose address the harness moved", () => {
             new HostModuleTransport({
                 connectionFile: "/tmp/unused-eidnara-host.json",
                 addresses: source,
-                onRouteAnswer: (answer, _daemon, addresses) =>
-                    told.push([Object.keys(answer.credentialDifferences ?? {}).join(), addresses]),
+                onRouteAnswer: (answer, _daemon, addresses) => {
+                    words.push(answer.addressDifferences);
+                    told.push([Object.keys(answer.credentialDifferences ?? {}).join(), addresses]);
+                },
             }),
         );
         transport.client = client;
@@ -3185,6 +3193,8 @@ describe("a provider whose address the harness moved", () => {
         return {
             told,
             moved,
+            stated,
+            words,
             closed,
             client,
             transport,
@@ -3233,6 +3243,43 @@ describe("a provider whose address the harness moved", () => {
         await open();
         expect(moved.slice(3)).toEqual([EVERY]);
         expect(told.at(-1)).toEqual(["anthropic", addresses]);
+    });
+
+    test("states what the instance knows at each bind, and opens anew once that is another thing", async () => {
+        const NOT_MOVED = "not_moved";
+        let listed: ("anthropic" | "google" | "openai")[] = [];
+        let addresses: Record<string, string> | undefined = {};
+        const { moved, stated, words, closed, open, meanwhile } = claiming({
+            current: () => addresses,
+            listed: () => listed,
+        });
+        await open();
+        listed = ["anthropic", "openai"];
+        await open();
+        await open();
+        expect(stated).toEqual([{}, { anthropic: NOT_MOVED, openai: NOT_MOVED }]);
+        // The claims are the same, and the route that stated less is closed.
+        expect(moved).toEqual(["", ""]);
+        expect(closed).toHaveLength(1);
+        expect(words).toEqual([{ openai: "absent_on_route" }, { openai: "absent_on_route" }]);
+        addresses = { openai: GATEWAY };
+        await open();
+        expect(stated.slice(2)).toEqual([{ anthropic: NOT_MOVED }]);
+        // While nothing is known every provider can be elsewhere, so the route states none, and its answer is about none.
+        addresses = undefined;
+        await open();
+        expect(stated.slice(3)).toEqual([{}]);
+        expect(words.at(-1)).toBeUndefined();
+        // A list that grows while the route opens has it opened again.
+        addresses = {};
+        meanwhile(() => {
+            listed = ["anthropic", "google", "openai"];
+        });
+        await open();
+        expect(stated.slice(4)).toEqual([
+            { anthropic: NOT_MOVED, openai: NOT_MOVED },
+            { anthropic: NOT_MOVED, google: NOT_MOVED, openai: NOT_MOVED },
+        ]);
     });
 
     test("are read behind the connection, and anew at each try of the bind", async () => {
@@ -3295,12 +3342,22 @@ describe("a provider whose address the harness moved", () => {
             });
             return { ...claims, asked };
         };
-        const pi = { current: () => ({}), environment };
+        const pi: AddressSource = {
+            current: () => ({}),
+            listed: () => ["openai", "amazon-bedrock"],
+            environment,
+        };
+        // What a route states: nothing of Bedrock while the daemon's address for it is another one, or is not read.
+        const [openai, both] = [
+            { openai: "not_moved" },
+            { openai: "not_moved", "amazon-bedrock": "not_moved" },
+        ];
         try {
             const without = at(() => status(), pi);
             await without.open();
             await without.open();
             expect(without.moved).toEqual(["amazon-bedrock"]);
+            expect(without.stated).toEqual([openai]);
             expect(without.told).toEqual([["anthropic", bedrock]]);
             // What a daemon has told holds for as long as it runs.
             expect(without.asked).toHaveLength(1);
@@ -3308,6 +3365,7 @@ describe("a provider whose address the harness moved", () => {
             const same = at(() => status("https://gw.corp"), pi);
             await same.open();
             expect(same.moved).toEqual([""]);
+            expect(same.stated).toEqual([both]);
 
             // One that has not measured its model calls yet is asked again.
             let metrics: Record<string, unknown> = {};
@@ -3316,6 +3374,7 @@ describe("a provider whose address the harness moved", () => {
             metrics = status("https://gw.corp");
             await young.open();
             expect(young.moved).toEqual(["amazon-bedrock", ""]);
+            expect(young.stated).toEqual([openai, both]);
 
             // The memory tools' transport serves every session of the process.
             const stop = watchAddresses(tmpdir(), pi);
@@ -3325,12 +3384,12 @@ describe("a provider whose address the harness moved", () => {
             expect(shared.moved).toEqual(["amazon-bedrock"]);
 
             // Models.json goes first, the public address of the region is none, and without a variable nobody is asked.
-            const both = at(() => status(), {
+            const inModels = at(() => status(), {
                 ...pi,
                 current: () => ({ "amazon-bedrock": GATEWAY }),
             });
-            await both.open();
-            expect(both.told).toEqual([["anthropic", { "amazon-bedrock": GATEWAY }]]);
+            await inModels.open();
+            expect(inModels.told).toEqual([["anthropic", { "amazon-bedrock": GATEWAY }]]);
             const own = "https://bedrock-runtime.eu-central-1.amazonaws.com";
             for (const [AWS_REGION, moved] of [
                 ["eu-central-1", ""],
@@ -3360,6 +3419,7 @@ describe("a provider whose address the harness moved", () => {
             const plain = at(() => status(), { ...pi, environment: {} });
             await plain.open();
             expect([plain.moved, plain.asked]).toEqual([[""], []]);
+            expect(plain.stated).toEqual([both]);
             // An extension of Pi's sets the variable behind the start, and Pi's client reads it at its next call.
             process.env.AWS_ENDPOINT_URL_BEDROCK_RUNTIME = "https://late.corp";
             await plain.open();

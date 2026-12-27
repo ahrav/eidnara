@@ -15,7 +15,11 @@ import {
     STORAGE_UNAVAILABLE_NOTICE,
 } from "@eidnara/opencode/shared/host-lifecycle/start-notice";
 import * as loggerModule from "@eidnara/opencode/shared/logger";
-import { movedAddresses, startedWith } from "@eidnara/opencode/shared/provider-address";
+import {
+    movedAddresses,
+    startedWith,
+    statedAddresses,
+} from "@eidnara/opencode/shared/provider-address";
 import type { default as IndexExtension, __test as IndexTest } from "./index";
 import { resetPiKernelClientsForTest } from "./kernel-client-pi";
 import { EIDNARA_PI_SUBAGENT_ENV } from "./subagent-runner";
@@ -169,6 +173,7 @@ describe("Pi start notice delivery order", () => {
         }
         // Whichever handler opens the first route finds the addresses there.
         expect(seen[0]).toEqual({});
+        expect(statedAddresses(project, own, own?.current())).toEqual({ openai: "not_moved" });
         // Pi's list can grow by a model that the user has not named for the daemon.
         models.push({ provider: "openai", id: "grown", baseUrl: "https://new.example" });
         expect(movedAddresses(project)).toEqual({});
@@ -221,15 +226,27 @@ describe("Pi start notice delivery order", () => {
         const { pi, handlers } = orderedPi();
         const { default: subagentExtension } = await import("./subagent-entry");
         subagentExtension(pi);
-        const models = [{ provider: "anthropic", id: "m", baseUrl: "https://gateway.example" }];
+        const models = [
+            { provider: "anthropic", id: "m", baseUrl: "https://gateway.example" },
+            { provider: "openai", id: "m", baseUrl: "https://api.openai.com/v1" },
+        ];
         const ctx = { cwd: process.cwd(), modelRegistry: { getAll: () => models } };
-        const exitCode = process.exitCode;
+        const { argv, exitCode } = process;
         try {
-            for (const handler of handlers.get("session_start") ?? [])
-                await Promise.resolve(handler({}, ctx)).catch(() => undefined);
-            expect(movedAddresses(project)).toEqual({ anthropic: "https://gateway.example" });
+            for (const [flags, stated] of [
+                [[], { openai: "not_moved" }],
+                [["--no-extensions"], {}],
+            ] as const) {
+                process.argv = [...argv, ...flags];
+                for (const handler of handlers.get("session_start") ?? [])
+                    await Promise.resolve(handler({}, ctx)).catch(() => undefined);
+                const moved = movedAddresses(project);
+                expect(moved).toEqual({ anthropic: "https://gateway.example" });
+                expect(statedAddresses(project, undefined, moved)).toEqual(stated);
+            }
             expect(startedWith(project)).toBeDefined();
         } finally {
+            process.argv = argv;
             process.exitCode = exitCode ?? 0;
         }
     });

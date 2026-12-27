@@ -28,6 +28,7 @@ import {
     MODEL_EXECUTION_PROVIDERS,
     Priority,
     type ProcessClientLease,
+    type ProviderAddresses,
     processAwsSource,
     type RouteAnswer,
     type RouteHandle,
@@ -73,6 +74,7 @@ import {
     movedAddresses,
     sourceFor,
     startedWith,
+    statedAddresses,
 } from "../../shared/provider-address";
 import { isRecord } from "../../shared/record-type-guard";
 import type { Withheld } from "../../shared/runner-notice";
@@ -171,16 +173,25 @@ let configuredManagedDemandStart: ManagedDemandStart | undefined;
 const movedProviders = (addresses: MovedAddresses | undefined): readonly string[] =>
     addresses === undefined ? MODEL_EXECUTION_PROVIDERS : Object.keys(addresses);
 
+/** What a route shows of the harness's addresses: those that its claims stand for, and what it states to the host. */
+interface ShownAddresses {
+    /** `undefined` while the harness has not said. */
+    readonly addresses: MovedAddresses | undefined;
+    readonly stated: ProviderAddresses;
+}
+
 /**
- * The version of what a route claims by `env` and `addresses`. While these are not known it claims as if each provider
- * were moved, and an answer that names all of them has a version of its own, or nobody would be told of it.
+ * The version of what a route claims by `env` and `addresses`, and of what it states. While the addresses are not known it
+ * claims as if each provider were moved, and an answer that names all of them has a version of its own, or nobody would be
+ * told of it.
  */
 function claimVersion(
     env: Record<string, string | undefined>,
-    addresses: MovedAddresses | undefined,
+    { addresses, stated }: ShownAddresses,
 ): string {
     const version = managedCredentialSourceVersion(env, movedProviders(addresses));
-    return addresses === undefined ? `unknown ${version}` : version;
+    const shown = [version, ...Object.entries(stated).flat()].join(" ");
+    return addresses === undefined ? `unknown ${shown}` : shown;
 }
 
 /** The address that each daemon took for Pi's calls to Bedrock at its start, by the daemon's id. It keeps that one. */
@@ -1582,10 +1593,11 @@ export class HostModuleTransport {
                   signal,
               )
             : undefined;
-        const addressesNow = (): MovedAddresses | undefined => {
+        const addressesNow = (): ShownAddresses => {
             const named = movedAddresses(projectRoot, source);
             const byVariable = environments().map((env) => bedrockByVariable(endpoint, env));
-            return named && Object.assign({}, ...byVariable, named);
+            const addresses = named && Object.assign({}, ...byVariable, named);
+            return { addresses, stated: statedAddresses(projectRoot, source, addresses) };
         };
         // Ahead of the route cache too: to a call that waited, the routes of a newer connection look outdated.
         this.assertGoesOn(generation, assertSessionOpen);
@@ -1650,20 +1662,21 @@ export class HostModuleTransport {
             let refused: HostCallError | undefined;
             let route: RouteHandle;
             let bindVersion: string;
-            let addresses: MovedAddresses | undefined;
+            let shown: ShownAddresses;
             for (;;) {
                 // One snapshot of the credentials and the addresses, so `bindVersion` identifies what `routeOpen` claims.
                 const credentialSource = snapshotCredentialSource(process.env);
-                addresses = addressesNow();
-                bindVersion = claimVersion(credentialSource, addresses);
+                shown = addressesNow();
+                bindVersion = claimVersion(credentialSource, shown);
                 routeOpening.credentialSourceVersion = bindVersion;
                 // The facade gives the connection up behind a try that it wrote and that is never answered.
-                const trying = client.routeOpen(target, identity, {
+                const showing = { ...identity, provider_addresses: shown.stated };
+                const trying = client.routeOpen(target, showing, {
                     ...checked,
                     sendBy: budget,
                     credentialSource,
                     awsSource: managedAwsSource(process.env),
-                    moved: movedProviders(addresses),
+                    moved: movedProviders(shown.addresses),
                 });
                 const last = refused;
                 try {
@@ -1718,7 +1731,7 @@ export class HostModuleTransport {
             }
             this.metDaemonId ??= client.authenticated?.daemonId;
             this.routes.set(routeKey, { route, generation, credentialSourceVersion: bindVersion });
-            this.reportAnswer(client, route, addresses);
+            this.reportAnswer(client, route, shown.addresses);
             return { ...connection, route, routeKey, projectRoot };
         })();
         this.routeOpenings.set(routeKey, routeOpening);

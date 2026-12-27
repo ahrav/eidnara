@@ -42,6 +42,7 @@ import {
     SocketTimeoutError,
 } from "./errors";
 import { bytesFrameBody, type DirectFrameBody, ReceiveLease, utf8FrameBody } from "./frame-channel";
+import { isProviderAddress } from "./provider-address-form";
 import { readRouteAnswer } from "./route-answer";
 import {
     belongsToConnection,
@@ -1630,6 +1631,10 @@ function routeOpenBody(
     identity: BindIdentity,
     consumerIdentity: ConsumerIdentity | undefined,
 ): string {
+    // A caller states nothing of an address outside the form, and the host would refuse the whole route for one.
+    const addresses = Object.entries(identity.provider_addresses ?? {}).filter((entry) =>
+        isProviderAddress(...entry),
+    );
     const canonicalTarget =
         target.kind === "internal_service"
             ? { kind: target.kind, module_id: target.module_id, service_id: target.service_id }
@@ -1641,6 +1646,7 @@ function routeOpenBody(
         ...(identity.credential_fingerprints === undefined
             ? {}
             : { credential_fingerprints: identity.credential_fingerprints }),
+        ...(addresses.length === 0 ? {} : { provider_addresses: Object.fromEntries(addresses) }),
     };
     return JSON.stringify(
         consumerIdentity
@@ -1920,9 +1926,9 @@ function toManagedCallError(error: unknown): HostCallError {
     );
 }
 
-function credentialFingerprintKey(identity: BindIdentity): string {
+function byProviderKey(entries: Readonly<Record<string, string>> = {}): string {
     return JSON.stringify(
-        Object.entries(identity.credential_fingerprints ?? {})
+        Object.entries(entries)
             // Sort with UTF-16 code-unit comparison so the key does not depend on runtime collation.
             .sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0)),
     );
@@ -1930,7 +1936,11 @@ function credentialFingerprintKey(identity: BindIdentity): string {
 
 /** A route bound with no identity never matches, so the caller reopens it. */
 function sameCredentialFingerprints(current: BindIdentity, bound: BindIdentity | null): boolean {
-    return bound !== null && credentialFingerprintKey(current) === credentialFingerprintKey(bound);
+    return (
+        bound !== null &&
+        byProviderKey(current.credential_fingerprints) ===
+            byProviderKey(bound.credential_fingerprints)
+    );
 }
 
 /**
@@ -1947,7 +1957,8 @@ function routeCacheKey(
         identity.project_root,
         identity.harness,
         identity.session,
-        credentialFingerprintKey(identity),
+        byProviderKey(identity.credential_fingerprints),
+        byProviderKey(identity.provider_addresses),
         consumerIdentity ? [consumerIdentity.module_id, consumerIdentity.launch_nonce] : null,
     ]);
 }

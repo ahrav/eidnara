@@ -34,7 +34,7 @@ import {
 import { setHarness } from "@eidnara/opencode/shared/harness";
 import { log } from "@eidnara/opencode/shared/logger";
 import { piAddresses, watchAddresses } from "@eidnara/opencode/shared/provider-address";
-import { calledModels } from "./called-models";
+import { calledModels, piListing } from "./called-models";
 import { loadPiConfig } from "./config";
 import { createPiKernelClientResolver } from "./kernel-client-pi";
 import { subagentNetworkEnvironment } from "./network-environment";
@@ -57,6 +57,7 @@ export default function eidnaraSubagentExtension(pi: ExtensionAPI): void {
         // The child is a process of its own, and its route counts for the project as any other.
         watchAddresses(resolveProjectRootDirectory(process.cwd()), {
             current: () => piAddresses(calledModels(ctx), started),
+            ...piListing(() => ctx),
             environment: started,
         });
         try {

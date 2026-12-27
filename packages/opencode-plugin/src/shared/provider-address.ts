@@ -3,7 +3,8 @@ import { sep } from "node:path";
 import { bedrockElsewhere, bedrockEndpoint, type ShownEndpoint } from "./bedrock";
 import { BoundedSessionMap } from "./bounded-session-map";
 import { MODEL_EXECUTION_PROVIDERS } from "./host-client/credential-fingerprint";
-import type { ModelExecutionProvider } from "./host-client/types";
+import { NOT_MOVED } from "./host-client/provider-address-form";
+import type { ModelExecutionProvider, ProviderAddresses } from "./host-client/types";
 import { type MovedAddresses, OTHER_LIBRARY, urlOf } from "./moved-address";
 
 type Environment = Readonly<Record<string, string | undefined>>;
@@ -162,6 +163,27 @@ export function openCodeAddresses(
 }
 
 /**
+ * The providers in OpenCode's answer to `config.providers()`, which can come ahead of a provider that is signed in to
+ * later.
+ */
+const listedInOpenCode = (providers: readonly unknown[]): readonly ModelExecutionProvider[] =>
+    MODEL_EXECUTION_PROVIDERS.filter((provider) =>
+        providers.some((entry) => member(entry, "id") === provider),
+    );
+
+/** The daemon's providers of which Pi's list has a model with an address. */
+export function listedInPi(models: readonly unknown[]): readonly ModelExecutionProvider[] {
+    const names = new Set(
+        models
+            .filter((model) => setting(member(model, "baseUrl")))
+            .map((model) => member(model, "provider")),
+    );
+    return MODEL_EXECUTION_PROVIDERS.filter((provider) =>
+        Object.entries(PI_PROVIDERS).some(([name, [own]]) => own === provider && names.has(name)),
+    );
+}
+
+/**
  * Of the models in Pi's list, those that `named` names, for each provider of the daemon's of which the list has all of
  * these, and else each one. Pi's list grows from the network as OpenCode's does ({@link configured}).
  */
@@ -221,6 +243,11 @@ export function bedrockByVariable(
 export interface AddressSource {
     /** `undefined` while the harness has not said. */
     readonly current: () => MovedAddresses | undefined;
+    /**
+     * The providers that the harness's list has. One that is on no list is not known to be called at its own address, and
+     * a source without this member knows it of none.
+     */
+    readonly listed?: () => readonly ModelExecutionProvider[];
     /** Settles once `current` can say it. */
     readonly known?: Promise<unknown>;
     /** Asks the harness once more, where it has not said and nobody asks it already. */
@@ -328,6 +355,27 @@ export function movedAddresses(directory: string, own?: AddressSource): MovedAdd
 }
 
 /**
+ * What a route of a session in `directory` states of where its harness calls each provider, by what it claims as `moved`:
+ * `not_moved` of one that is on the list of every source and that none calls elsewhere, and nothing of any other one. So
+ * it states nothing while `moved` is not known.
+ */
+export function statedAddresses(
+    directory: string,
+    own: AddressSource | undefined,
+    moved: MovedAddresses | undefined,
+): ProviderAddresses {
+    if (moved === undefined) return {};
+    const lists = sourcesFor(directory, own).map(({ listed }) => listed?.() ?? []);
+    const isOwn = (provider: ModelExecutionProvider) =>
+        lists.length > 0 &&
+        !Object.hasOwn(moved, provider) &&
+        lists.every((list) => list.includes(provider));
+    return Object.fromEntries(
+        MODEL_EXECUTION_PROVIDERS.filter(isOwn).map((provider) => [provider, NOT_MOVED]),
+    );
+}
+
+/**
  * Asks each harness that has not said its addresses, and answers with what the caller waits for: the first caller of an
  * instance waits up to two seconds, and the others only as long as that one does.
  */
@@ -398,6 +446,7 @@ export function openCodeAddressSource(
             byVariable = { ...byVariable, ...Object.fromEntries(others) };
             return { ...byVariable, ...moved };
         },
+        listed: (): readonly ModelExecutionProvider[] => listedInOpenCode(answer ?? []),
         known: first.promise,
     };
 }
