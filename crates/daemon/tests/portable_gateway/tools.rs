@@ -848,7 +848,8 @@ fn action(word: &str) -> &'static str {
 }
 
 /// The sentence of `word`: its row whole, with the two sentences of `complete` joined to one; of `denied` and
-/// `unavailable` the row less what a host does, written by hand here and held to the row's words.
+/// `unavailable` the row less what a host does, and of `malformed_request` the row less what it says of a `reach`, written
+/// by hand here and held to the row's words.
 fn sentence(word: &str) -> String {
     let row = action(word);
     match word {
@@ -862,6 +863,11 @@ fn sentence(word: &str) -> String {
                 row.starts_with(&format!("{kept} Bind this gateway first")),
                 "{row}"
             );
+            kept.to_owned()
+        }
+        "malformed_request" => {
+            let kept = "Fix the request; the same line is refused again.";
+            assert!(row.starts_with(&format!("{kept} For a `reach`")), "{row}");
             kept.to_owned()
         }
         "unavailable" => {

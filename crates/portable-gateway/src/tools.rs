@@ -388,8 +388,8 @@ fn result(answered: &Answered) -> io::Result<Value> {
 }
 
 /// What the caller does at an answer word: the word's row of "The caller's action for each word" in
-/// `docs/portable-contract.md` as one sentence, for `denied` and `unavailable` less the acts of a host. A word without a
-/// row reads as `unavailable`, as the table has it.
+/// `docs/portable-contract.md` as one sentence, for `denied` and `unavailable` less the acts of a host, and for
+/// `malformed_request` less what it says of a `reach`. A word without a row reads as `unavailable`, as the table has it.
 fn next_step(word: &str) -> &'static str {
     match word {
         "complete" => {
@@ -409,7 +409,8 @@ fn next_step(word: &str) -> &'static str {
             "Read again with the key and revision it names, within the client rules' bound on follows."
         }
         "missing" => {
-            "Drop the stored key; the record is gone, never was the binding's, or is hidden from it."
+            "Drop the key stored for that source; the record is gone, never was that source's, or is hidden from the \
+             binding."
         }
         "denied" => "Do not resend; the binding does not allow the request.",
         "malformed_request" => "Fix the request; the same line is refused again.",
