@@ -136,6 +136,8 @@ pub struct SwitchedReview {
     capture_consent: UserConsent<CaptureWord>,
     /// The review that the user's own file has on as it stands. A pass can last for minutes, and its projects and their settings are those of its start.
     pub(crate) review_reads: UserConsent<ReviewReads>,
+    /// Whether the files that decide for a root have memory on as they stand. While memory is off no stored one is reviewed.
+    pub(crate) memory_by_root: Option<MemoryByRoot>,
     /// Each review's stage-1 record until its proposal is applied, and each project's last stage-1 failure.
     stage_one: Arc<StageOneBook>,
     derived_defaults: Mutex<DerivedDefaults>,
@@ -160,6 +162,7 @@ impl SwitchedReview {
         producers: Arc<dyn HistorySummarizerProducerFactory>,
         capture_consent: UserConsent<CaptureWord>,
         review_reads: UserConsent<ReviewReads>,
+        memory_by_root: MemoryByRoot,
         claims_published: Option<Arc<dyn Fn() -> bool + Send + Sync>>,
         classifiers: Arc<ClassifierExchange>,
     ) -> Self {
@@ -167,11 +170,46 @@ impl SwitchedReview {
             producers: Some(producers),
             capture_consent,
             review_reads,
+            memory_by_root: Some(memory_by_root),
             claims_published,
             classifiers,
             ..Self::default()
         }
     }
+
+    /// Whether the stored memories of `root` may be reviewed now. It can wait for the user's file and for the root's.
+    fn reviews_memories_of(&self, root: &Path) -> bool {
+        self.review_reads.word() == ReviewReads::Memories
+            && (self.memory_by_root.as_ref()).is_some_and(|is_on| is_on(root))
+    }
+}
+
+/// Whether memory is on for a root.
+pub(crate) type MemoryByRoot = Arc<dyn Fn(&Path) -> bool + Send + Sync>;
+
+/// Asks `load`, a root's configuration by the user's file, the project's and the one at the root of its checkout. A
+/// directory that is away can hold a no that nobody reads, as on a disk that is not mounted, so it is no yes. A file
+/// system can hold a load for good, so each root has one at a time as the user's file has one look
+/// ([`UserConsent::of_user_tier`]), and one that does not answer is no yes.
+pub(crate) fn memory_by_root(
+    load: impl Fn(&Path) -> Arc<crate::config::DaemonConfig> + Send + Sync + 'static,
+) -> MemoryByRoot {
+    let load = Arc::new(load);
+    let roots = Mutex::new(BTreeMap::<PathBuf, UserConsent>::new());
+    Arc::new(move |root: &Path| {
+        let is_on = {
+            let mut roots = (roots.lock()).unwrap_or_else(std::sync::PoisonError::into_inner);
+            let of_root = roots.entry(root.to_path_buf()).or_insert_with(|| {
+                let (load, root) = (Arc::clone(&load), root.to_path_buf());
+                let asks = move |_: &mut (), _: Option<&str>, _: Option<&str>| {
+                    load(&root).memory_enabled && root.is_dir()
+                };
+                UserConsent::of_user_tier(|| (None, None), asks)
+            });
+            of_root.clone()
+        };
+        is_on.enabled()
+    })
 }
 
 /// How each derived stage-1 default has fared in this process. A default derived from the review model's name is a guess at the host's catalog: an answer proves it, and a failure before any answer is read as the host refusing it, after which the project's stage 1 goes to the review model.
@@ -748,6 +786,12 @@ impl Worker {
                 settled += usize::from(detected.covered);
                 continue;
             }
+            // Asked ahead of each review and not of each of its requests, so the one under way goes on behind a no. What is
+            // stored stays as it is, and its reviews wait.
+            let is_on = || self.switched.reviews_memories_of(&root.project_root);
+            if !tokio::task::block_in_place(is_on) {
+                continue;
+            }
             // A decider that failed a moment ago is given time: the project's jobs stay Ready for a later pass.
             let stage_one_failing = || self.switched.stage_one.failing(&root.project_digest);
             if stage_one_failing() {
@@ -869,8 +913,6 @@ impl Worker {
             // A selection numbers its jobs in its own order, the automatically delivered memories first and the newest evidence first among them; the jobs of one selection share a queue deadline, so its order decides which run first.
             ready.sort_by_key(|job| (job.queue_deadline_ms, job.producer.ordinal));
             let mut runs = 0;
-            // Asked ahead of each review and not of each of its requests, so the one under way goes on behind a no.
-            let is_on = || self.switched.review_reads.word() == ReviewReads::Memories;
             for job in ready {
                 if cancel.is_cancelled()
                     || runs == JOBS_PER_PASS.min(holds_left)

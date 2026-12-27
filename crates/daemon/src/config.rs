@@ -1043,6 +1043,17 @@ impl ConfigCache {
         read: &TierReader,
         project_root: &Path,
     ) -> Arc<DaemonConfig> {
+        let (effective, warnings) = Self::load_for_project(cache, read, project_root);
+        emit_warnings(warnings);
+        effective
+    }
+
+    /// [`Self::effective_for_project`] for a look that is taken again and again, also with no session open. It gives its warnings back and writes none: the load of each session does.
+    pub(crate) fn load_for_project(
+        cache: &Mutex<Self>,
+        read: &TierReader,
+        project_root: &Path,
+    ) -> (Arc<DaemonConfig>, Vec<String>) {
         let (mut load, mut held_user, mut held_project) =
             cache.lock().expect("config mutex").begin_load();
         // Whether the load's last read of a tier missed the file of a held opt-out, whether it missed that of an opt-out that the load or one beside it had read and given up, and the files of both kinds that an earlier read of this load missed or gave up.
@@ -1131,8 +1142,7 @@ impl ConfigCache {
         if missing {
             Arc::make_mut(&mut effective).opt_out_missing = true;
         }
-        emit_warnings(warnings);
-        effective
+        (effective, warnings)
     }
 
     /// Writes the line on the user's file that a daemon's start owes, unless a route's load wrote one first. It admits nothing: a document admitted at the start would stand in for a file that breaks ahead of the first route.
@@ -1744,6 +1754,10 @@ impl CaptureConsent {
     pub fn summaries(&self) -> SummaryWord {
         match &self.held.value {
             Some(tier) if !tier.is_object() => SummaryWord::Unread,
+            // The product's own switch, ahead of the ones for a part of it. Anything but a literal true is a no.
+            Some(tier) if tier.get("enabled").is_some_and(|enabled| enabled != true) => {
+                SummaryWord::EidnaraOff
+            }
             Some(tier) if turns_summarizer_off(tier) => SummaryWord::SummarizerOff,
             Some(tier) if turns_compaction_off(tier) => SummaryWord::CompactionOff,
             Some(tier) if !holds_known_keys(tier) || !holds_known_keys_in(tier, "compaction") => {
@@ -1763,6 +1777,8 @@ pub enum SummaryWord {
     /// wants. A later request asks again.
     #[default]
     Unread,
+    /// `enabled` at the top is no literal true.
+    EidnaraOff,
     /// `history_summarizer.disable` is no literal false.
     SummarizerOff,
     /// `compaction.enabled` is no literal true.
@@ -1775,6 +1791,7 @@ impl SummaryWord {
     pub(crate) fn no_fire(self) -> Option<&'static str> {
         match self {
             Self::Unread => Some("config_unread"),
+            Self::EidnaraOff => Some("eidnara_off"),
             Self::SummarizerOff => Some("no_models"),
             Self::CompactionOff => Some("compaction_off"),
             Self::Yes => None,
@@ -8990,7 +9007,7 @@ mod memory_switch {
     /// A misspelled no is no yes, and neither is a no under another name. A wrong value elsewhere says nothing of summaries.
     #[test]
     fn whether_a_new_summary_is_made_goes_by_the_users_file_as_it_stands() {
-        use SummaryWord::{CompactionOff, SummarizerOff, Unread, Yes};
+        use SummaryWord::{CompactionOff, EidnaraOff, SummarizerOff, Unread, Yes};
         for (document, word) in [
             ("{}", Yes),
             ("{", Unread),
@@ -9020,6 +9037,14 @@ mod memory_switch {
                 SummarizerOff,
             ),
             (r#"{ "history_summarizer": "off" }"#, SummarizerOff),
+            (r#"{ "enabled": false }"#, EidnaraOff),
+            (r#"{ "enabled": "false" }"#, EidnaraOff),
+            (
+                r#"{ "enabled": false, "compaction": { "enabled": false }, "nope": 1 }"#,
+                EidnaraOff,
+            ),
+            (r#"{ "Enabled": false }"#, Unread),
+            (r#"{ "memory": { "enabled": false } }"#, Yes),
             (r#"{ "compaction": { "enabled": true } }"#, Yes),
             (r#"{ "compaction": { "enable": false } }"#, Unread),
             (r#"{ "compaction": { "enabled": false } }"#, CompactionOff),
