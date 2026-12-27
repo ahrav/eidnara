@@ -1209,6 +1209,21 @@ async fn restart_answers_a_daemon_that_gives_the_handshake_no_answer_as_a_timeou
 #[cfg(all(target_arch = "x86_64", target_env = "gnu"))]
 #[test]
 fn a_start_whose_namespace_turned_insecure_behind_its_spawn_names_the_directory() {
+    a_start_names_the_directory_that_opened_at("EIDNARA_START_CONNECT_GATE");
+}
+
+/// The same for a directory that opened ahead of the spawn, where a start that says nothing answers the same word and
+/// leaves no daemon either. A gate holds the command behind the resolution of its generation.
+#[cfg(all(target_arch = "x86_64", target_env = "gnu"))]
+#[test]
+fn a_start_whose_namespace_turned_insecure_ahead_of_its_spawn_names_the_directory() {
+    a_start_names_the_directory_that_opened_at("EIDNARA_START_RESOLVED_GATE");
+}
+
+/// Holds a `start` at `gate`, opens `eidnara/lifecycle` to others there, and reads the answer `wedged`, the one line of
+/// standard error with that directory, and no publication.
+#[cfg(all(target_arch = "x86_64", target_env = "gnu"))]
+fn a_start_names_the_directory_that_opened_at(gate_name: &str) {
     use std::os::unix::fs::PermissionsExt;
 
     let root = tempfile::tempdir().expect("root");
@@ -1219,7 +1234,7 @@ fn a_start_whose_namespace_turned_insecure_behind_its_spawn_names_the_directory(
     let payload = payload_with_launcher(&root.path().join("real"), Path::new(BIN));
     let start = ["start", "--payload-dir", &payload];
     let gate = gate_in(root.path());
-    let gated = ("EIDNARA_START_CONNECT_GATE", gate.to_str().expect("gate"));
+    let gated = (gate_name, gate.to_str().expect("gate"));
     let cap = ("EIDNARA_HOST_TEST_PHASE_CAP_MS", "30000");
     let _started = Killed(|| {
         let file = host_runtime::read_connection_file(publication_at(&data));

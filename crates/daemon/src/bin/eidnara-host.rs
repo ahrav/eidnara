@@ -1580,6 +1580,9 @@ fn start_phase(
         },
     };
 
+    // A test's gate between the generation's resolution and the look at the namespace.
+    #[cfg(feature = "test-support")]
+    test_gate("EIDNARA_START_RESOLVED_GATE");
     if !left_as_seen(anchor) {
         return resolved_but_failed("wedged", "wedged");
     }
