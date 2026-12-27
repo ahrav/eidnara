@@ -2772,7 +2772,9 @@ fn a_retained_generation_of_another_inputs_lock_is_refused() {
         started.stdout, started.stderr
     );
     let first_id = daemon_id(&data);
-    {
+    // A whole generation whose launcher is `source` and whose recorded identity is the caller's, made the root's
+    // current one.
+    let stage = |source: &Path, target: &str, release_contract: &str, inputs_lock: &str| {
         let _transaction = host_runtime::LifecycleTransactionLock::acquire_exclusive(Some(&data))
             .expect("lifecycle transaction");
         let store = GenerationStore::open(Some(&data)).expect("generation store");
@@ -2784,22 +2786,28 @@ fn a_retained_generation_of_another_inputs_lock_is_refused() {
             .stage_and_promote(
                 &[SourceSpec {
                     rel_path: "payload/bin/eidnara-host".to_owned(),
-                    source: PathBuf::from(BIN),
+                    source: source.to_owned(),
                     executable: true,
                     expected_size: None,
                     expected_sha256: None,
                 }],
                 &StageMeta {
-                    target: "linux-x64-gnu".to_owned(),
-                    release_contract_sha256: daemon::release_contract::release_contract_sha256()
-                        .to_owned(),
-                    inputs_lock_sha256: "b".repeat(64),
+                    target: target.to_owned(),
+                    release_contract_sha256: release_contract.to_owned(),
+                    inputs_lock_sha256: inputs_lock.to_owned(),
                     source_payload_manifest_sha256: "c".repeat(64),
                 },
                 &protected,
             )
             .expect("stage another build's generation");
-    }
+    };
+    let own_contract = daemon::release_contract::release_contract_sha256();
+    stage(
+        Path::new(BIN),
+        "linux-x64-gnu",
+        own_contract,
+        &"b".repeat(64),
+    );
     let restarted = run(&data, &["restart"]);
     assert_eq!(
         restarted.code, 1,
@@ -2895,6 +2903,19 @@ fn a_retained_generation_of_another_inputs_lock_is_refused() {
                 && check["reason"] == "native_payload_missing"),
         "the refused start reports the failing generation check: {refused}"
     );
+    // A restart that finds no daemon shares the arm and the answer.
+    let restart = run(&data, &["restart"]);
+    let answer = restart.json();
+    assert_result(
+        &answer,
+        "restart",
+        false,
+        "stopped",
+        "native_payload_missing",
+    );
+    assert_eq!(answer["remediation"], "install_native_payload");
+    assert_eq!(effects(&answer), (false, false));
+    assert_eq!(cause_of(&restart, &store), another_build);
 
     // A start that names a digest names a payload, so it keeps the answer for one that does not fit.
     let named = run(
@@ -2920,6 +2941,28 @@ fn a_retained_generation_of_another_inputs_lock_is_refused() {
         let cause = invalid(&run(&data, &[command]), command);
         assert!(cause.contains("hash diverges"), "{command}: {cause}");
     }
+    // Each of the three comparisons with this build has a cause of its own: a line that named one of them for
+    // every generation of another build would print one cause here. The refusal stands ahead of the launcher's
+    // open, so a small file is the launcher of these two.
+    let own_lock = daemon::production_inputs::production_inputs_lock_sha256();
+    let small = payload.join("bin/tool");
+    let mut causes = BTreeSet::from([another_build]);
+    for (target, release_contract) in [
+        ("linux-arm64-gnu", own_contract),
+        ("linux-x64-gnu", &*"d".repeat(64)),
+    ] {
+        stage(&small, target, release_contract, own_lock);
+        let start = run(&data, &["start"]);
+        assert_result(
+            &start.json(),
+            "start",
+            false,
+            "stopped",
+            "native_payload_missing",
+        );
+        causes.insert(cause_of(&start, &store));
+    }
+    assert_eq!(causes.len(), 3, "{causes:?}");
     janitor.active = false;
     assert!(
         retained.0.validate(&retained.1).is_ok(),
@@ -3777,14 +3820,19 @@ fn a_look_that_stalls_withholds_no_refusal() {
     std::fs::create_dir_all(marked.join("eidnara")).expect("managed directory");
     std::fs::write(marked.join("eidnara/portable-seeding.marker"), b"").expect("marker");
     let statement = support::gateway_process::put("ws-stalled", "name", "summary");
+    let before = tree_snapshot(&marked);
     let (read, held) = ends(&marked, &["gateway", "--seed", &statement]);
     assert_eq!((read.lines().count(), held.lines().count()), (2, 1));
     assert_eq!(read.lines().next(), held.lines().next());
+    // The look behind the second line makes nothing and changes no mode under the root.
+    assert_eq!(tree_snapshot(&marked), before);
 }
 
 /// A standard error that is full and that nobody reads costs a command that answers an instance error neither its
 /// result nor its exit. `stop` maps this error with the lifecycle lock held, so a command that waited for the reader
 /// would keep every other one out, and one that gave the line the 2 s of a gateway's exit would hold the lock as long.
+/// A `start` writes the cause of a refused payload under the same lock, and is held to the same on the target that
+/// it stages a payload for.
 #[cfg(target_os = "linux")]
 #[test]
 fn a_full_standard_error_that_nobody_reads_withholds_no_result() {
@@ -3808,9 +3856,10 @@ fn a_full_standard_error_that_nobody_reads_withholds_no_result() {
     };
     assert_eq!(refused.kind(), std::io::ErrorKind::WouldBlock, "{refused}");
     fcntl_setfl(&writer, OFlags::empty()).expect("a writer that waits");
-    let stop = || {
+    let ends = |data: &Path, args: &[&str], read: &CliOutput| {
         let began = Instant::now();
-        let mut child = host_command(&data, &["stop"])
+        let mut child = host_command(data, args)
+            .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(writer.try_clone().expect("the full pipe"))
             .spawn()
@@ -3830,11 +3879,30 @@ fn a_full_standard_error_that_nobody_reads_withholds_no_result() {
         took
     };
     // A loaded host can slow a run, and a command that gives the line a second or more is never under one.
-    let took: Vec<Duration> = (0..3).map(|_| stop()).collect();
-    assert!(
-        took.iter().any(|took| *took < Duration::from_secs(1)),
-        "each of three commands took a second or more behind a full standard error: {took:?}"
-    );
+    let within_a_second = |data: &Path, args: &[&str], read: &CliOutput| {
+        let took: Vec<Duration> = (0..3).map(|_| ends(data, args, read)).collect();
+        assert!(
+            took.iter().any(|took| *took < Duration::from_secs(1)),
+            "each of three commands took a second or more behind a full standard error: {args:?} {took:?}"
+        );
+    };
+    within_a_second(&data, &["stop"], &read);
+    // On another target a `start` is refused for the platform, ahead of its payload and with no line.
+    if cfg!(all(target_arch = "x86_64", target_env = "gnu")) {
+        let fresh = root.path().join("fresh");
+        let named = [
+            "start",
+            "--payload-dir",
+            "/nonexistent-eidnara-host-payload",
+        ];
+        let invalid = run(&fresh, &named);
+        let answer = invalid.json();
+        assert_result(&answer, "start", false, "stopped", "native_payload_invalid");
+        let cause = "eidnara-host: native_payload_invalid: ";
+        assert!(invalid.stderr.starts_with(cause), "{}", invalid.stderr);
+        assert!(coordination_dir(&fresh).join("transaction.lock").exists());
+        within_a_second(&fresh, &named, &invalid);
+    }
 }
 
 /// A path of `bytes` bytes below `root`, which is not created.
@@ -4126,6 +4194,13 @@ fn a_data_root_the_rule_refuses_is_told_from_what_lies_beneath_it() {
     let link = root.path().join("link");
     std::os::unix::fs::symlink(&link, &link).expect("a link that leads nowhere");
     assert_insecure_root(&run(&link, &["status"]), "status", &link);
+    // The mode that the look reads holds the bits above the nine of the permissions.
+    let set_id = root.path().join("set-id");
+    make(&set_id, 0o4777);
+    let refused = run(&set_id, &["status"]);
+    assert_eq!(refused.json()["reason"], "data_dir_insecure");
+    let cause = cause_of(&refused, &set_id);
+    assert!(cause.ends_with(" 4777"), "{cause}");
 
     let beneath = root.path().join("beneath");
     let lifecycle = beneath.join("eidnara").join("lifecycle");
@@ -4782,11 +4857,26 @@ fn a_named_demand_reads_the_running_manifest_and_the_next_launch_refuses_a_chang
         "running",
         "native_payload_invalid",
     );
+    let told_of_running = cause_of(&running, store.root());
     assert_ne!(
-        cause_of(&running, store.root()),
+        told_of_running,
         cause_of(&stopped, store.root()),
         "the current payload is one cause and the running daemon's another"
     );
+    // A running daemon from under which the staged payloads went has a cause apart from that one.
+    let generations = store.root().join("generations");
+    let aside = root_path.join("aside");
+    std::fs::rename(&generations, &aside).expect("the staged payloads go");
+    let unstaged = run(&data, &another);
+    std::fs::rename(&aside, &generations).expect("the staged payloads are back");
+    assert_result(
+        &unstaged.json(),
+        "start",
+        false,
+        "running",
+        "native_payload_invalid",
+    );
+    assert_ne!(cause_of(&unstaged, store.root()), told_of_running);
     // Same size and mode, so the change is in content alone.
     std::fs::write(&notices, b"BOUND NOTICES").expect("change the staged notices in place");
     warm("after a staged file changed");
@@ -4918,6 +5008,10 @@ fn a_refused_payload_names_its_cause_and_repeats_nothing_of_the_manifest() {
             assert_eq!(&cause_with(member, canary.into()), group, "{member}");
         }
     }
+    // The build is compared ahead of the product and the package, so a manifest of another build that is of another
+    // product as well is told as another build's.
+    let of_both = serde_json::json!({"id": canary, "version": canary});
+    assert_eq!(&cause_with("release", of_both), another_build);
     let told = causes.join("\n");
     assert!(
         !told.contains(canary) && !told.contains("notices"),
@@ -5270,7 +5364,7 @@ fn file_snapshot(path: &Path) -> (Vec<u8>, u64, i64, i64) {
 /// Every entry under `root` with its size, modification time and mode, and a regular file's SHA-256, in path order.
 /// A directory's time moves when an entry is added to it or removed from it, so a file that was written and removed
 /// again shows too.
-#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[cfg(target_os = "linux")]
 fn tree_snapshot(root: &Path) -> Vec<(PathBuf, u64, i64, i64, u32, Option<String>)> {
     use std::os::unix::fs::MetadataExt as _;
     let mut entries = Vec::new();

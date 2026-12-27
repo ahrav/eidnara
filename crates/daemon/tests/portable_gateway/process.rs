@@ -447,6 +447,14 @@ async fn seeding_acts_only_with_its_flag_and_marker_and_writes_under_the_bound_s
         .path()
         .join("eidnara")
         .join("portable-seeding.marker");
+    // With no marker the refusal is the marker's, and no line speaks of a daemon, also where none runs.
+    let unmarked = run(elsewhere.path(), &["--seed", &statement], b"");
+    assert_eq!(unmarked.status.code(), Some(1), "{unmarked:?}");
+    let absent = absent.replace(
+        marker.to_str().expect("UTF-8"),
+        other_marker.to_str().expect("UTF-8"),
+    );
+    assert_eq!(String::from_utf8_lossy(&unmarked.stderr), absent);
     std::fs::write(other_marker, b"").expect("the other root's marker");
     let unpublished = run(elsewhere.path(), &["--seed", &statement], b"");
     assert_eq!(unpublished.status.code(), Some(1), "{unpublished:?}");
@@ -464,6 +472,15 @@ async fn seeding_acts_only_with_its_flag_and_marker_and_writes_under_the_bound_s
     let cause = cause.expect("the path last");
     assert!(cause.starts_with("eidnara-host gateway: no daemon runs"));
     assert!(!cause.contains("amber") && !cause.contains("first") && !cause.contains(workspace));
+    // A word that the client gives ahead of any connect keeps its one line, also where no daemon runs.
+    let predecessor = json!({"object_id": "o", "revision": 9_007_199_254_740_991_u64});
+    let correct = json!({"workspace": workspace,
+        "write": {"correct": {"predecessor": predecessor, "memory": text("mended")}}});
+    let ranged = run(elsewhere.path(), &["--seed", &correct.to_string()], b"");
+    assert_eq!(
+        String::from_utf8_lossy(&ranged.stderr),
+        "eidnara-host gateway: seeding rejected (revision_out_of_range); nothing was written\n"
+    );
     copy_publication(&daemon, elsewhere.path());
     daemon.await_live_connections(1).await;
     let misplaced = run(elsewhere.path(), &["--seed", &statement], b"");
@@ -1878,8 +1895,13 @@ async fn a_statement_refused_beside_a_connection_file_does_not_say_that_no_daemo
     let aside = root.join("aside");
     std::fs::rename(&publication, &aside).expect("the publication goes");
     let refused = seed();
+    // A runtime directory that its group may write gives the launcher's look no state of the root to read.
+    close(0o770);
+    let unread = seed();
+    close(0o700);
     std::fs::rename(&aside, &publication).expect("the publication is back");
     assert_eq!(refused, word, "gone");
+    assert_eq!(unread, word, "gone, and the root's state unread");
     daemon.fixture.kill();
     let killed = told(0o600);
     assert!(killed.contains("daemon_unreachable"), "{killed}");
