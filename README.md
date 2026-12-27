@@ -48,11 +48,18 @@ sessions, and a long session keeps working inside its context window.
   for the project, a few a page: each one's object id, whether it can enter the block, and how its text starts. A
   page number or words to look for may follow `list`. Both cover one read of the newest rows, which the daemon
   bounds: the list says when older rows were not read, and no page and no word reaches those. Rejected, contradicted
-  and quarantined memories and the named files are not listed. When a rule no longer applies, run
+  and quarantined memories and the named files are not listed. No mark and no tool takes a named file out: later
+  sessions can be given its path while the file exists, and again when it is back. With `memory.auto_inject.enabled`
+  set to `false` it stays out with the whole block, and the stored path goes only when all of the store is deleted.
+  When a rule no longer applies, run
   `/eidnara-memory-mark mark_stale <object_id>` with its id. For a rule that can enter the block the first answer
   only names the change, and nothing is written until you confirm it: in Pi's dialog, or by running the command that
   the answer gives, which ends in `--yes`. A stale rule leaves the block and stays listed, and stating it again can
-  store it as a new rule. After `explicit_reject` or `quarantine` no read shows the memory. If it is a rule of yours
+  store it as a new rule. Where memory takes a statement of yours as the correction of a stored rule, it replaces that
+  rule and is kept word for word, with the old value where you name it, so later blocks can hold that value again. To
+  have a value out of the block, mark the rule that holds it stale and state the new rule without the value. The text of
+  a replaced rule stays in the store.
+  After `explicit_reject` or `quarantine` no read shows the memory. If it is a rule of yours
   that capture had approved for the block, the same words stated again are normally kept out as well; a memory stored
   for search alone is only hidden. To take that back, run the command that the reply to it names, then state the rule
   again: it is normally stored as a new memory with its own id. That command is refused if the memory has no valid
@@ -147,10 +154,12 @@ sessions, and a long session keeps working inside its context window.
 - **One local store.** The daemon, `eidnara-host`, keeps everything under the user's data directory on the machine.
   Text is redacted for secrets before it is stored. Eidnara's model calls go through the harness's own provider and
   credentials. No command erases one saved statement or the memory of one project: a mark can take a memory out of the
-  block and of search and leaves its text in the store, and deleting a session keeps the statements saved from it. All of
-  it at once can be deleted, as [Removing what Eidnara stored](#removing-what-eidnara-stored) says. The harness's own
-  transcripts and any backup of yours are outside the store. An earlier version kept a second, redacted copy of what was
-  said beside each summary. This one keeps none, and deletes the old copies by itself in the background.
+  block and of search and leaves its text in the store, and deleting a session keeps the statements saved from it. A note
+  that the agent wrote with `eidnara_note` and dismissed stays in the Memory Store and can still be read with the
+  `dismissed` or `all` filter, but not by default. The text of a session's notes also stays when that session is
+  deleted. All of it at once can be deleted, as [Removing what Eidnara stored](#removing-what-eidnara-stored) says.
+  The harness's own transcripts and any backup of yours are outside the store. An earlier version kept a second, redacted
+  copy of what was said beside each summary. This one keeps none, and deletes the old copies by itself in the background.
   The store belongs to one account and tells no people apart: a rule saved to a project's memory can reach the sessions
   of everyone who works on that project in the account. Give each person an `XDG_DATA_HOME` of their own;
   [Supported harnesses and platform](#supported-harnesses-and-platform) says how, and what stays behind. Pi keeps
@@ -932,7 +941,9 @@ there. Then delete what follows. There is no way back, and none to do it for one
 Where `XDG_DATA_HOME` is set, the first two are in that directory and not in `~/.local/share`; where `TMPDIR` is set,
 the third are there and not in `/tmp`. The settings are apart, in `~/.config/eidnara`, or in `eidnara` under
 `$XDG_CONFIG_HOME`, and in the `.eidnara` directory of a project. What stays are the harness's own transcripts, which on
-Pi hold the folds too, and your backups. While the plugin is on, the next session begins to store again.
+Pi hold the folds too, and your backups. OpenCode's `opencode/opencode.db` and its `-wal` under the data home can keep
+Eidnara's extraction prompts, including your message and any memories it was compared with, even after the sessions and
+Eidnara's files are removed. While the plugin is on, the next session begins to store again.
 
 ## Configuration
 
