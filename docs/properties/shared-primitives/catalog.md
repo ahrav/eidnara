@@ -701,7 +701,9 @@ Required faults and enabling state: A callback that attempts DML, one that attem
 Confidence: high - [evidence](evidence/read-callbacks-cannot-write.md). `CallbackScope::read_only`, named here for setting `query_only` and installing `deny_scope_escapes` (`crates/storage/src/lib.rs#deny_scope_escapes`), is unresolved (the open question below). `GuardedConn` (`crates/storage/src/lib.rs:353-532`) omits the escapes; `unfenced_connection_rejects_writes` (`crates/storage/src/lib.rs#unfenced_connection_rejects_writes`), `a_read_callback_cannot_clear_the_read_only_guard` (`crates/storage/src/lib.rs#a_read_callback_cannot_clear_the_read_only_guard`), and `maintenance_statements_are_refused_in_read_callbacks_and_run_through_the_unfenced_path` (`crates/storage/src/lib.rs#maintenance_statements_are_refused_in_read_callbacks_and_run_through_the_unfenced_path`) pin the three denials; the last pins `VACUUM` refused by the read transaction (`cannot VACUUM from within a transaction`) and `PRAGMA incremental_vacuum` denied by the authorizer.
 Existing check: `unfenced_connection_rejects_writes`, `a_read_callback_cannot_clear_the_read_only_guard`, `maintenance_runs_through_the_unfenced_path`; audited at U2.
 Impact: A consumer mutation bypasses the fence and commits while a newer writer owns the database.
-Open questions: No source file defines `CallbackScope::read_only`, and `require_read_only` (`crates/storage/src/lib.rs#require_read_only`) refuses a read callback's write without `query_only`. Which of this record's `query_only` clauses still hold? (unresolved, needs a reading of the record against that check)
+Open questions:
+
+- No source file defines `CallbackScope::read_only`, and `require_read_only` (`crates/storage/src/lib.rs#require_read_only`) refuses a read callback's write without `query_only`. Which of this record's `query_only` clauses still hold? (unresolved, needs a reading of the record against that check)
 
 ### callback-scope-is-restored-after-unwind
 
