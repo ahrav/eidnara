@@ -151,9 +151,10 @@ sessions, and a long session keeps working inside its context window.
   the daemon was started with, and not for a session whose harness calls that provider elsewhere. No command erases one
   saved statement or the memory of one project: a mark can take a memory out of the block and of search and leaves its
   text in the store, and deleting a session keeps the statements saved from it. All of it at once can be deleted, as
-  [Removing what Eidnara stored](#removing-what-eidnara-stored) says. The harness's own transcripts and any backup of
-  yours are outside the store. An earlier version kept a second, redacted copy of what was said beside each summary.
-  This one keeps none, and deletes the old copies by itself in the background.
+  [Removing what Eidnara stored](#removing-what-eidnara-stored) says. A session that you delete in OpenCode while the
+  daemon cannot answer is deleted in Eidnara at the end of a later turn there. The harness's own transcripts and any
+  backup of yours are outside the store. An earlier version kept a second, redacted copy of what was said beside each
+  summary. This one keeps none, and deletes the old copies by itself in the background.
   The store belongs to one account and tells no people apart: a rule saved to a project's memory can reach the sessions
   of everyone who works on that project in the account. Give each person an `XDG_DATA_HOME` of their own;
   [Supported harnesses and platform](#supported-harnesses-and-platform) says how, and what stays behind. Pi keeps
