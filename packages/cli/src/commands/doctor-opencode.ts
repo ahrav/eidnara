@@ -2,7 +2,11 @@ import { execSync, spawnSync } from "node:child_process";
 import { existsSync, lstatSync } from "node:fs";
 import { createRequire } from "node:module";
 import { basename } from "node:path";
-import { type loadPluginConfigDetailed, loadSessionConfigDetailed } from "@eidnara/opencode/config";
+import {
+    type loadPluginConfigDetailed,
+    loadSessionConfigDetailed,
+    sessionConfigRoot,
+} from "@eidnara/opencode/config";
 import {
     eidnaraProjectConfigBasePath,
     eidnaraUserConfigBasePath,
@@ -17,7 +21,6 @@ import {
 } from "@eidnara/opencode/config/fold-authority";
 import { shownFilePath } from "@eidnara/opencode/config/schema/eidnara";
 import { substituteConfigVariables } from "@eidnara/opencode/config/variable";
-import { resolveProjectRootDirectory } from "@eidnara/opencode/features/context/project-identity";
 import {
     type ConflictResult,
     detectConflicts,
@@ -355,7 +358,7 @@ export async function runDoctor(
     }
 
     // Eidnara's own files are the plugin's, which it reads at the checkout's root; OpenCode's stand under `cwd`.
-    const root = resolveProjectRootDirectory(cwd);
+    const root = sessionConfigRoot(cwd);
     intro("Eidnara Doctor");
     const storage = await harnessStorageCheck(
         options.daemonStorage ?? observeDaemonStorage(),

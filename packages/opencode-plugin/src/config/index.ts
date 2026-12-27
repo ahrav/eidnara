@@ -1,3 +1,5 @@
+import { statSync } from "node:fs";
+
 import {
     physicalIdentityPath,
     resolveProjectRootDirectory,
@@ -512,6 +514,21 @@ export function loadPluginConfigDetailed(directory: string): LoadResultDetailed 
 }
 
 /**
+ * Whose file a session in `directory` takes for the project's: the checkout's root where the user who runs the session
+ * owns it, else `directory` itself. The root is the nearest directory above with any `.git` entry, which another user
+ * can make where both can write, and a project's file holds command templates.
+ */
+export function sessionConfigRoot(directory: string): string {
+    const root = resolveProjectRootDirectory(directory);
+    const user = process.getuid?.();
+    try {
+        return user === undefined || statSync(root).uid === user ? root : directory;
+    } catch {
+        return directory;
+    }
+}
+
+/**
  * What OpenCode's server and TUI load for a session in `directory`. The project's tier is that of the checkout's root, as
  * in Pi and as the memory tools bind it. The daemon's routes for the session's folds, memory block and capture bind
  * `directory` itself, so a file there that is not the root's still counts for them. The first warning names it, and
@@ -519,7 +536,7 @@ export function loadPluginConfigDetailed(directory: string): LoadResultDetailed 
  * physical path of their directory, since a link can lead to the root's. Two that have none compare as one.
  */
 export function loadSessionConfigDetailed(directory: string): LoadResultDetailed {
-    const root = resolveProjectRootDirectory(directory);
+    const root = sessionConfigRoot(directory);
     const loaded = loadPluginConfigDetailed(root);
     const left = findTierFile(eidnaraProjectConfigBasePath(directory));
     const [own, roots] = [directory, root].map((dir) => physicalIdentityPath(`${dir}/.eidnara`));
@@ -539,7 +556,7 @@ export function loadSessionConfigDetailed(directory: string): LoadResultDetailed
 
 /** Whether the plugin refuses the file at the checkout's root or, where that holds, the daemon the one of `directory`. */
 export function loadSessionAdmission(directory: string): ConfigAdmission {
-    const admission = loadProjectTierAdmission(resolveProjectRootDirectory(directory));
+    const admission = loadProjectTierAdmission(sessionConfigRoot(directory));
     return admission.status === "unresolved" ? admission : loadProjectTierAdmission(directory);
 }
 

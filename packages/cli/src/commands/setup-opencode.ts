@@ -4,6 +4,7 @@ import {
     loadSessionAdmission,
     loadUserTierConfigDetailed,
     loadUserTierConfigText,
+    sessionConfigRoot,
 } from "@eidnara/opencode/config";
 import { resolveEidnaraProjectConfigPath } from "@eidnara/opencode/config/config-paths";
 import {
@@ -12,7 +13,6 @@ import {
     normalizeSummarizerChain,
 } from "@eidnara/opencode/config/fold-authority";
 import { shownFilePath } from "@eidnara/opencode/config/schema/eidnara";
-import { resolveProjectRootDirectory } from "@eidnara/opencode/features/context/project-identity";
 import {
     type CompactionPatch,
     type ConflictResult,
@@ -640,11 +640,7 @@ export async function runSetup(
     const paths = { ...detectConfigPaths(), eidnaraConfig };
     const hadExistingSetup = hasExistingOpenCodeSetup(paths, process.cwd());
     // With Eidnara disabled nothing conflicts, so no conflict repair is offered in that mode.
-    const modes = resolveWriterModes(
-        paths.eidnaraConfig,
-        resolveProjectRootDirectory(process.cwd()),
-        log,
-    );
+    const modes = resolveWriterModes(paths.eidnaraConfig, sessionConfigRoot(process.cwd()), log);
     const omoConfigs = collectOmoConfigPaths(process.cwd());
     const omoReachableWhenEnabled =
         hasOmoPlugin(process.cwd()) || (omoConfigs.length > 0 && !hadExistingSetup);

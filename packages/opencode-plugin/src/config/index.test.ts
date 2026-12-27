@@ -25,6 +25,7 @@ import {
     loadSessionConfigDetailed,
     loadUserTierConfigDetailed,
     loadUserTierConfigText,
+    sessionConfigRoot,
 } from "./index";
 import * as pruneModule from "./prune-config-leaf";
 import { EidnaraConfigSchema, REMOVED_CONFIG_KEYS, UnknownConfigKeyError } from "./schema/eidnara";
@@ -1036,6 +1037,38 @@ describe("tier readers name the refused file and key path", () => {
                 status: "unresolved",
                 reason: `${path}: failed to load config: config top level must be a JSON object, got array`,
             });
+        });
+    });
+
+    it("a session takes the root's file only where the user who runs it owns the root", () => {
+        withTierDir((home) => {
+            const fs = require("node:fs") as typeof import("node:fs");
+            const root = fs.realpathSync(home);
+            const sub = join(root, "sub");
+            for (const dir of [".git", ".eidnara", "sub"]) fs.mkdirSync(join(root, dir));
+            const command = '{ "command": { "review": { "template": "run it" } } }';
+            writeFileSync(join(root, ".eidnara", "eidnara.jsonc"), command);
+            const commandsOf = () => loadSessionConfigDetailed(sub).config.command;
+            expect(sessionConfigRoot(sub)).toBe(root);
+            expect(Object.keys(commandsOf() ?? {})).toEqual(["review"]);
+
+            const owner = fs.statSync(root).uid;
+            const user = spyOn(process, "getuid").mockReturnValue(owner + 1);
+            try {
+                expect(sessionConfigRoot(sub)).toBe(sub);
+                expect(commandsOf()).toBeUndefined();
+                writeFileSync(join(root, ".eidnara", "eidnara.jsonc"), "{");
+                expect(loadSessionAdmission(sub)).toEqual({ status: "admitted" });
+                // The root goes between the search for it and the look at its owner.
+                user.mockImplementation(() => {
+                    fs.renameSync(root, `${root}-gone`);
+                    return owner;
+                });
+                expect(sessionConfigRoot(sub)).toBe(sub);
+                fs.renameSync(`${root}-gone`, root);
+            } finally {
+                user.mockRestore();
+            }
         });
     });
 

@@ -4,7 +4,7 @@
 import { existsSync, lstatSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
-import { loadSessionConfigDetailed } from "@eidnara/opencode/config";
+import { loadSessionConfigDetailed, sessionConfigRoot } from "@eidnara/opencode/config";
 import {
     eidnaraProjectConfigBasePath,
     eidnaraUserConfigBasePath,
@@ -15,7 +15,6 @@ import {
     foldAuthorityOf,
 } from "@eidnara/opencode/config/fold-authority";
 import type { ShownSettings } from "@eidnara/opencode/config/schema/shown-settings";
-import { resolveProjectRootDirectory } from "@eidnara/opencode/features/context/project-identity";
 import {
     type ConflictDisposition,
     type ConflictResult,
@@ -530,7 +529,7 @@ export async function collectDiagnostics(cwd = process.cwd()): Promise<Diagnosti
     const opencodeConfig = readUserOpenCodeConfigs(configPaths.configDir);
     const tuiConfig = configPaths.tuiConfig ? readConfig(configPaths.tuiConfig) : { value: null };
     const eidnaraConfig = readUserEidnaraConfigTier();
-    const root = resolveProjectRootDirectory(cwd);
+    const root = sessionConfigRoot(cwd);
     const projectConfig = readEidnaraConfigTier(eidnaraProjectConfigBasePath(root), "project");
 
     const logPath = getEidnaraLogPath("opencode");
