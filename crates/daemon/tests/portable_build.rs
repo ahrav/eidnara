@@ -1394,7 +1394,10 @@ fn a_directory_that_a_run_left_in_its_data_root_stays_and_refuses_the_next_provi
     provider.open(None).expect("the launcher starts");
     drop(provider);
     let left = data.join("portable-conformance");
-    assert!(left.is_dir(), "a failed stop took the provider's directory");
+    assert!(
+        left.join("cases/1").is_dir(),
+        "a failed stop took the provider's directory"
+    );
     std::fs::remove_dir_all(data.join("eidnara")).expect("the product's directory goes");
     let launch = Launch {
         launcher: BIN.into(),
@@ -1408,9 +1411,37 @@ fn a_directory_that_a_run_left_in_its_data_root_stays_and_refuses_the_next_provi
         "{refused:?}"
     );
     assert!(
-        left.is_dir(),
+        left.join("cases/1").is_dir(),
         "a refused provider took another run's directory"
     );
+}
+
+/// A caller stops its provider, removes the data root and makes it anew for the next run ahead of the first provider's
+/// drop, as a block that ends behind its clean-up does, also where that stop failed. Rejects a drop that removes what
+/// stands at its path, and one that stops the daemon there.
+#[test]
+fn a_stopped_provider_s_drop_leaves_the_next_run_s_directory() {
+    for stop in ["ok", "fail"] {
+        let recorded = Recorded::new();
+        let data = recorded.scratch.path().join("data");
+        let mut first = recorded.provider(&[("STOP", stop)]);
+        first.open(None).expect("the launcher starts");
+        assert_eq!(first.stop().is_ok(), stop == "ok");
+        std::fs::remove_dir_all(&data).expect("the first run's data root goes");
+        std::fs::create_dir(&data).expect("the next run's data root");
+        let mut next = recorded.provider(&[]);
+        let root = next.open(None).expect("the next run starts").root;
+        let calls = recorded.calls();
+        drop(first);
+        assert!(Path::new(&root).is_dir(), "the first drop took {root}");
+        assert_eq!(
+            recorded.calls(),
+            calls,
+            "the first drop stopped the next run"
+        );
+        drop(next);
+        assert!(!data.join("portable-conformance").exists());
+    }
 }
 
 /// A child's standard output is kept to its bound and read to its end: a status read past 1 MiB, or one whose output

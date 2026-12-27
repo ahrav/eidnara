@@ -405,6 +405,9 @@ impl BuildProvider {
             return Ok(());
         }
         self.ready = false;
+        if !self.scratch.root_stands() {
+            return Err(error("the data root is no longer the one of this run"));
+        }
         self.lifecycle(&["stop"], "stopped")?;
         self.running = false;
         Ok(())
@@ -1200,8 +1203,8 @@ pub(crate) fn usable_root(
 /// The provider's own directory, made in its data root behind the lock; the running user must then own it.
 struct Scratch {
     path: PathBuf,
-    /// The lock on the data root, which the drop lets go once the directory is gone.
-    _lease: std::fs::File,
+    /// The lock on the data root, which goes behind the directory. While it stands, the root's inode is no other's.
+    lease: std::fs::File,
 }
 
 impl Scratch {
@@ -1211,21 +1214,29 @@ impl Scratch {
         let what = format!("the provider's directory {}", path.display());
         let mut directory = std::fs::DirBuilder::new();
         (directory.mode(0o700).create(&path)).map_err(|cause| failed(&what, cause))?;
-        let made = std::fs::symlink_metadata(&path).map_err(|cause| failed(&what, cause))?;
+        let scratch = Self { path, lease };
+        let made = std::fs::symlink_metadata(&scratch.path);
+        let made = made.map_err(|cause| failed(&what, cause))?;
         if !(made.is_dir() && made.uid() == running_ids()?.0) {
-            let _ = std::fs::remove_dir(&path);
             return Err(error(format!("{what} is not the running user's own")));
         }
-        let scratch = Self {
-            path,
-            _lease: lease,
-        };
         Ok((data_root, scratch))
+    }
+
+    /// Whether the root's path still names the root that the lock holds. A caller can have removed the root behind a stop
+    /// and made it anew: what stands there then, and the daemon that runs there, are the next run's.
+    fn root_stands(&self) -> bool {
+        let named = |meta: std::fs::Metadata| (meta.dev(), meta.ino());
+        let locked = self.lease.metadata().map(named).ok();
+        let root = self.path.parent().map(std::fs::metadata);
+        locked.is_some() && root.and_then(Result::ok).map(named) == locked
     }
 }
 
 impl Drop for Scratch {
     fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.path);
+        if self.root_stands() {
+            let _ = std::fs::remove_dir_all(&self.path);
+        }
     }
 }
