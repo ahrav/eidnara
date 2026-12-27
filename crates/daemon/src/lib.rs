@@ -5243,8 +5243,9 @@ impl HandlerCore {
 
     /// The `memory_capture` block of the health report: the capture queue of every project as counts, ages and
     /// waits, read on the blocking pool. It holds no text, no error code and no name of a project, a session or a
-    /// message. `None` with no open store, where the read fails, and where it takes longer than
-    /// [`Self::CAPTURE_QUEUE_READ`]; such a read goes on alone, and no other one starts beside it.
+    /// message. `None` with no open store, behind the start of a shutdown, where the read fails, and where it
+    /// takes longer than [`Self::CAPTURE_QUEUE_READ`]; such a read goes on alone, the shutdown waits for it with
+    /// the handler's other tasks, and no other one starts beside it.
     async fn memory_capture_queue(&self) -> Option<serde_json::Value> {
         struct Out(Arc<AtomicBool>);
         impl Drop for Out {
@@ -5263,10 +5264,10 @@ impl HandlerCore {
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .leased_rows();
         let now = now_ms();
-        let read = kernel_routes::blocking(move || {
+        let read = self.admission().spawn_blocking(move || {
             let _out = out;
             store.memory_capture_overview(now, &leased)
-        });
+        })?;
         let queue = tokio::time::timeout(Self::CAPTURE_QUEUE_READ, read)
             .await
             .ok()?
