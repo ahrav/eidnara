@@ -1461,7 +1461,7 @@ pub fn read_statements(
 /// What a pass may write beside a change: whether capture's consent lets it record the user's sentence as a row of its own.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Writes {
-    /// Whether capture's consent holds for the root (`memory_enabled` and `auto_promote` in the user tier and in the root's own load, and the user tier's `memory_auto_capture`): the pass records a user's sentence as a row of its own only then.
+    /// Whether capture's consent holds for the root (`memory_enabled`, `auto_promote` and `memory_auto_capture`, each in the user tier and in the root's own load): the pass sends the user's messages, and records a sentence of them as a row of its own, only then.
     pub record_sentences: bool,
 }
 
@@ -1837,11 +1837,17 @@ pub async fn pass(
         }
     };
     // The session's messages come from source capture, which has a switch of its own. What the user said while capture was off is sent to no model and changes no statement, and the pass covers it. Where nobody knows what may be sent, nothing is, and the session stays to be read.
-    let consents = || match settings.consent.word() {
-        CaptureWord::Yes { read_from, .. } => Ok(Some(read_from)),
-        CaptureWord::No { .. } => Ok(None),
-        CaptureWord::Unanswered => Err("the user's configuration did not answer"),
-        CaptureWord::Failed => Err("the store does not say since when"),
+    // A project's file can turn capture off for its own root beside the user's. It leaves no mark, and that the pass covers these messages is what keeps them from a later one.
+    let consents = || {
+        if !settings.writes.record_sentences {
+            return Ok(None);
+        }
+        match settings.consent.word() {
+            CaptureWord::Yes { read_from, .. } => Ok(Some(read_from)),
+            CaptureWord::No { .. } => Ok(None),
+            CaptureWord::Unanswered => Err("the user's configuration did not answer"),
+            CaptureWord::Failed => Err("the store does not say since when"),
+        }
     };
     let read_from = match tokio::task::block_in_place(consents) {
         Ok(read_from) => read_from,

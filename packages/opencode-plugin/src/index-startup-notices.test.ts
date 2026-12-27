@@ -175,6 +175,7 @@ describe("automatic startup notices", () => {
         obstacle?: string,
     ) => void;
     let tellNetwork: (notice: string) => void;
+    let reportAbsentFile: (file: string) => void;
     const sockets: WebSocket[] = [];
 
     beforeEach(() => {
@@ -205,6 +206,7 @@ describe("automatic startup notices", () => {
             (options) => {
                 refuseStart = (...refusal) => options.onRefusal?.(...refusal);
                 tellNetwork = (notice) => options.onNetworkNotice?.(notice);
+                reportAbsentFile = (file) => options.onAbsentConnectionFile?.(file);
                 return async () => ({
                     ok: managedStartOk,
                     reason: managedStartOk ? "started" : "harness_unavailable",
@@ -685,9 +687,67 @@ describe("automatic startup notices", () => {
             // OpenCode has not said where it sends its calls, and the daemon makes none for such a route.
             answered({}, daemon, undefined);
             expect(await refused("ses_unsaid")).toContain("Type /compact there");
+
+            // No daemon came. A start that ran out of its time says nothing of the next one, and one that was refused does.
+            answered({ credentialDifferences: {} }, daemon, {});
+            refuseStart("startup_timeout", "wait_and_retry");
+            expect(await refused("ses_slow_start")).toContain("Eidnara tries to make room");
+            refuseStart("incompatible_daemon", "restart_daemon", undefined, "running");
+            expect(await refused("ses_no_daemon")).toContain("Type /compact there");
+            // The old daemon is stopped by now, and the new one is slow. No route has said that there is one.
+            refuseStart("startup_timeout", "wait_and_retry");
+            expect(await refused("ses_still_none")).toContain("Type /compact there");
+            answered({ credentialDifferences: {} }, daemon, {});
+            expect(await refused("ses_daemon_again")).toContain("Eidnara tries to make room");
+            reportAbsentFile("/srv/no-daemon.json");
+            expect(await refused("ses_no_file")).toContain("Type /compact there");
+            answered({ credentialDifferences: {} }, daemon, {});
+            expect(await refused("ses_file_again")).toContain("Eidnara tries to make room");
         } finally {
             clientSpy.mockRestore();
             await disposeInstance(hooks, directory);
+        }
+    });
+
+    test("a refused start says that Eidnara cannot make room, where it was to do it", async () => {
+        const said = "Eidnara cannot make room meanwhile: type /compact when a session is too long";
+        const model = "anthropic/claude-test";
+        for (const [config, unfolded] of [
+            [{ history_summarizer: { model } }, true],
+            [{ history_summarizer: { model }, compaction: { enabled: false } }, false],
+            [{}, false],
+        ] as const) {
+            writeFileSync(join(configHome, "eidnara", "eidnara.jsonc"), JSON.stringify(config));
+            const native = { auto: !unfolded, prune: !unfolded };
+            writeFileSync(join(directory, "opencode.json"), JSON.stringify({ compaction: native }));
+            const sent: RpcNotification[] = [];
+            const disconnect = registerNotificationSink({
+                sessionId: SESSION_ID,
+                protocol: 2,
+                send: (notice) => sent.push(notice),
+            });
+            const server = await freshPluginServer();
+            const hooks = await server({ directory, client: titledSessionClient().client });
+            try {
+                const isSlow = (reason: string) => {
+                    for (let start = 0; start < 3; start += 1)
+                        refuseStart(reason, "wait_and_retry");
+                };
+                isSlow("startup_timeout");
+                refuseStart("internal_error", "report_bug");
+                // The process has had no daemon since, and a start that only runs out of its time says nothing of that.
+                isSlow("native_probe_unavailable");
+                tellNetwork(
+                    "Eidnara's daemon was started with other network settings than this terminal: no proxy.",
+                );
+                reportAbsentFile("/srv/no-daemon.json");
+                const told = toasts(sent).map(({ message }) => String(message).includes(said));
+                // The fourth one is that of a start that a daemon came of.
+                expect([config, told]).toEqual([config, [false, unfolded, false, false, unfolded]]);
+            } finally {
+                disconnect();
+                await disposeInstance(hooks, directory);
+            }
         }
     });
 

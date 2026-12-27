@@ -217,7 +217,8 @@ export function managedStartNotice(
 /**
  * Each announcer delivers each persistent refusal reason once, and each retried timeout reason once it
  * has recurred `REPEATED_TIMEOUT_ANNOUNCE_COUNT` times. Refusals received before listener registration
- * are queued for the first listener. A listener takes the notice to show, and the one to log, which names no path.
+ * are queued for the first listener. A listener takes the notice to show, the one to log, which names no path, and whether
+ * it says that this process gets no daemon, as one about a start that only ran out of its time does not.
  */
 export function createStartRefusalAnnouncer(
     env: () => Readonly<Record<string, string | undefined>>,
@@ -225,23 +226,24 @@ export function createStartRefusalAnnouncer(
     const announced = new Set<string>();
     const timeouts = new Map<string, number>();
     const countedAttempts = new WeakSet<object>();
-    const pending: [string, string][] = [];
-    let deliver: ((notice: string, logged: string) => void) | undefined;
+    type Told = [notice: string, logged: string, isWithoutDaemon: boolean];
+    const pending: Told[] = [];
+    let deliver: ((...told: Told) => void) | undefined;
     // Apart from the start's reasons, which are strings of the daemon's.
     const told = new Set<string>();
     // A listener that throws or rejects costs its notice and nothing else: a rejection nobody catches
     // would end the harness, and a throw would fail the daemon demand that raised the notice.
-    const hand = (listener: NonNullable<typeof deliver>, notice: string, logged: string): void => {
-        void (async () => listener(notice, logged))().catch(() => undefined);
+    const hand = (listener: NonNullable<typeof deliver>, ...message: Told): void => {
+        void (async () => listener(...message))().catch(() => undefined);
     };
-    const emit = (notice: string, logged = notice): void => {
-        if (deliver) hand(deliver, notice, logged);
-        else pending.push([notice, logged]);
+    const emit = (...message: Told): void => {
+        if (deliver) hand(deliver, ...message);
+        else pending.push(message);
     };
-    const once = (key: string, notice: string, logged = notice): void => {
+    const once = (key: string, notice: string, isWithoutDaemon = false, logged = notice): void => {
         if (told.has(key)) return;
         told.add(key);
-        emit(notice, logged);
+        emit(notice, logged, isWithoutDaemon);
     };
     return {
         /** Refusals that share an `attempt` came from one native start or probe and count once. */
@@ -271,14 +273,15 @@ export function createStartRefusalAnnouncer(
             const notice = (known?: string): string =>
                 managedStartNotice(reason, advice, env(), attempts, state, known);
             const shown = obstacle && shownPlainText(obstacle, Number.POSITIVE_INFINITY);
-            emit(notice(shown), notice());
+            emit(notice(shown), notice(), isPersistentStartRefusal(reason));
         },
-        storageUnavailable: () => once("storage", STORAGE_UNAVAILABLE_NOTICE),
-        foreignDaemon: () => once("foreign daemon", NAMED_DAEMON_OF_ANOTHER_BUILD_NOTICE),
+        storageUnavailable: () => once("storage", STORAGE_UNAVAILABLE_NOTICE, true),
+        foreignDaemon: () => once("foreign daemon", NAMED_DAEMON_OF_ANOTHER_BUILD_NOTICE, true),
         connectionFileAbsent: (file: string) =>
             once(
                 "connection file",
                 `${CONNECTION_FILE_ABSENT_NOTICE} The file: ${shownFilePath(file)}`,
+                true,
                 CONNECTION_FILE_ABSENT_NOTICE,
             ),
         network: (notice: string) => once("network", notice),
@@ -286,7 +289,7 @@ export function createStartRefusalAnnouncer(
             once(`kernel ${refusal}`, KERNEL_NOTICES[refusal]),
         listen(listener: NonNullable<typeof deliver>): void {
             deliver = listener;
-            for (const [notice, logged] of pending.splice(0)) hand(listener, notice, logged);
+            for (const message of pending.splice(0)) hand(listener, ...message);
         },
     };
 }
