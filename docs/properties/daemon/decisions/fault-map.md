@@ -185,12 +185,13 @@ so a later change that drops a guard is visible.
 | codec-b-declared-missing-capture-classes-are-never-decoded | One OpenCode message with a `subtask` part; one Pi assistant entry with a `thinking` part carrying `redacted: true` (F5) | **Yes, and the blocker is that nobody added a case rather than that anyone cannot.** Both fixtures were read at `HEAD`: `opencode-golden.json` covers 11 of 12 required classes with `subtask` in `missing_capture_classes`, `pi-golden.json` covers 12 of 13 with `redacted_thinking`, and `assert_coverage_or_recorded_missing` (`codec/mod.rs:254-271`) passes on both because listing a required class clears it. Its own message, "codec golden neither covers nor records missing classes" (`:267-270`), is honest that it is a bookkeeping gate. **The two halves are not equally valuable**: deleting the `subtask` arm would not move the golden, since the part would fall to `:194-204` and still become an opaque block, whereas Pi's `:199-211` produces `BlockKind::RedactedReasoning` against `:212-217`'s `BlockKind::Reasoning` with a signature, and the two round-trip through different encoder arms (`:543-548` versus `:536-542`) |
 | codec-b-pi-encoder-can-return-a-shorter-array-than-it-was-given | For the `codec/pi.rs:371` drop, a message whose meta role is `toolResult` but whose wire content holds no `ToolResult` block, which the transform can produce by reducing a decoded tool-result message. For the `:396-397` drop, a wire message with empty `content` whose matched meta's raw is not a Pi message | **Yes via the `:371` drop; the `:396-397` half may be unreachable by construction.** The first drop is directly constructible and refutes `encode_pi(msgs, sidecar).len() == msgs.len()`, so the check is non-vacuous. The second may be unreachable, since only `decode_opaque_entry` produces such a raw and those messages carry exactly one opaque block; that half is recorded and not resolved. `codec/pi.rs:1469-1484` pins the cleared-content drop. **Reachability is the caveat, not constructibility**: there is no production caller, so the record exists because the function is a public export (`codec/mod.rs:10`, `lib.rs:12`) whose contract differs from its OpenCode twin, and 4e's lens already notes the Pi encode path is off-route |
 
-**Retained records: 27; active: 22; invalidated: 5, three of them config
+**Retained records: 27; active: 21; invalidated: 6, three of them config
 premises.** The rows carry 22 `Yes`, 2 `Partial`, and 3 `Invalidated premise`
 labels, counted directly rather than subtracting from the historical headline.
-The labels are row labels, separate from catalog statuses: two `Yes` rows
+The labels are row labels, separate from catalog statuses: three `Yes` rows
 describe the codec records the catalog marks invalidated,
-`codec-b-block-identity-stamp-is-caller-writable-and-the-fingerprint-is-not-an-identity`
+`codec-b-absolute-ordinal-is-harness-supplied-and-never-validated`,
+`codec-b-block-identity-stamp-is-caller-writable-and-the-fingerprint-is-not-an-identity`,
 and `codec-b-incremental-sidecar-slice-panics-behind-a-debug-assert`. The partial
 rows are commit-trigger configuration and decoder allocation observation. This is
 a label census, not a fresh adequacy verdict for unrelated records. The

@@ -1441,8 +1441,9 @@ Open questions:
 Three records that are only visible when two stages are read together. The
 decoder's output must satisfy the projector's precondition and neither codec checks
 that it does, so Part 1's "identity and schema rejection is one contract" becomes a
-composition property here. The absolute ordinal every later decision indexes on is
-harness-supplied and never validated. And the block-identity stamp is
+composition property here. The absolute ordinal every later decision indexes on was
+harness-supplied and never validated until `e592d01a4`; the daemon assigns it
+now. And the block-identity stamp is
 caller-writable while the fingerprint is computed over the typed projection only,
 so it is a change detector rather than an identity. All three live in or depend on
 `codec/sidecar.rs`, whose only direct tests cover greedy and linear alignment
@@ -1586,7 +1587,7 @@ Open questions:
   `absolute_ordinal`, so I could not conclude the fallback is unreachable.
 
 Invalidated: commit `e592d01a4` removed the decoder's read of
-`absolute_ordinal` and the three fixtures that supplied it, and the wire
+`absolute_ordinal` and every Rust fixture that supplied it, and the wire
 document lists the field among the former carriers that are ignored and never
 read (`docs/host-wire-protocol.md:3780`).
 
@@ -1768,9 +1769,9 @@ id that another message already emitted. The comment at `:749-757` says this
 arm exists because neither half matched a native index, which is the
 fresh-shell case.
 Confidence: high - [evidence](evidence/codec-b-wire-level-tool-use-uniqueness-guard-has-no-release-behaviour.md).
-`codec/opencode.rs:462-470` read at `HEAD`: the body is
-`let duplicates = ...; debug_assert!(duplicates.is_empty(), ...)` and nothing
-else, so in release the function computes a `Vec` and discards it. Compared
+`crates/daemon/src/codec/opencode.rs#assert_unique_tool_use_ids`: the whole
+body stands inside `if cfg!(debug_assertions)`, so in release the function does
+nothing. Compared
 against `transform.rs:12260-12277`, which `debug_assert!`s at `:12272` and then
 calls `drop_later_tool_uses` at `:12276`, which only a build without
 `debug_assertions` reaches with a duplicate. It drops the later duplicate, and
