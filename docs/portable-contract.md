@@ -207,7 +207,15 @@ host that will send it lists it in Bind's `operations`.
   provider reads no record for such a binding, so the time of an answer depends on nothing that the project or the
   store holds, and it may tell that memory is turned off. Here and wherever this document names
   the setting, a `memory.enabled` that is no boolean and a `memory` that is no object, `null` among them, count as
-  `memory.enabled` set to `false`. The configuration is read when the binding is made and at
+  `memory.enabled` set to `false`. In a build made from a revision that holds this sentence, a value that is
+  `false` or no boolean counts as `memory.enabled` set to `false`, also beside a `memory.enabled` that is
+  `true`, here and wherever this document names the setting, under each of these keys of the user's file or the
+  project's own: `enabled` at the top level, which is the product's own switch; `memory.enabled` written as one
+  key at the top level; and `enabled` inside a top-level `memory`. The names are compared without letter case,
+  and `enabled` with or without its last letter. A `true` sets nothing under any of them but the setting itself.
+  A top-level `memory` in other letters that holds anything but an object, `true` among them, counts as
+  `memory.enabled` set to `false` too. Of these the pinned build of release 1 follows the setting itself alone,
+  `enabled` inside `memory` in exactly these letters. The configuration is read when the binding is made and at
   no later time, and holds for the binding's life: a binding made while memory was on reaches the project's memory
   until it ends, also after memory is turned off, and a binding made while memory was off reaches none until it
   ends, also after memory is turned on. Where the daemon cannot read one of these files whole when the binding
@@ -781,8 +789,14 @@ Read gives:
   with the same key and the new revision, and content is answered only for the current pair.
 - **A merge or a fold** leaves one surviving record. Read of a merged key answers `changed` naming the
   survivor's key and revision, also when the revision numbers match; the survivor's own key does not change.
-- **A retirement** removes the record: Find leaves it out and Read of its key answers `missing`, before and after
-  any restart.
+- **A retirement** takes the record out of every answer and leaves its text in the store: Find leaves it out and
+  Read of its key answers `missing`, before and after any restart.
+- **An erase** is an operator's act, not an operation of this contract; see [Deployment](#deployment). It replaces
+  the stored summary and rationale of every revision of the record and retires the record. An erased record takes
+  no later correction, merge or fold. Under the usual Find and Read rules, Find leaves it out and Read of its key
+  answers `missing`, before and after a restart, unless an existing merge or fold leads to a survivor that Read
+  serves, in which case Read answers `changed` with that survivor's key and revision. Records directly merged or
+  folded into this record, and the record it was directly merged or folded into, keep their text.
 
 The key follows the stored link between a record and the record that replaced it, and only to a record the binding
 may see, as the section on Read gives. A writer that retires a memory
@@ -1428,7 +1442,31 @@ yields.
   and holds no whole version of it reaches none of its memory either, as the section on Bind states. A seeding run
   stands outside that switch: it is no operation of this contract, it writes only under a data root whose managed
   directory holds the seeding marker, and there it writes also into a project or a workspace whose memory is turned
-  off, where only a binding made while memory is on finds or reads what it wrote.
+  off, where only a binding made while memory is on finds or reads what it wrote. A host that is to have memory
+  although its user turned the product off by its switch `enabled` starts a daemon of its own, with a data root
+  of its own and an `XDG_CONFIG_HOME` of its own, each an absolute path: a daemon reads the user's configuration
+  of the environment it was started with, and one daemon serves a data root. That daemon holds none of the
+  memory stored under another data root, and a project's own file turns that project's memory off there too. The
+  pinned build of release 1 follows `memory.enabled` alone, and a host of it needs no such start.
+- On builds that support it, an operator uses `eidnara-host workspace erase-record`, as
+  [Erasing one memory](../README.md#erasing-one-memory) describes. It is not an operation of this contract and works
+  even where memory is turned off. Both `done` and `pending` mean the erase committed: it replaces the record's stored
+  summary and rationale in every revision and retires the record. `done` means that this call's checkpoint was not
+  held back, the Kernel's write-ahead log is empty, and every search projection family file under the data root
+  belongs to a family the daemon can tell was built from Kernel state at or after the erase commit, and no artifact
+  that the daemon published from the record still stands, unless other live evidence names the same bytes. An applied
+  erase that does not pass those checks answers `pending`, with `search_projection` if the projection check fails,
+  `claim_artifacts` if the artifact check fails, and `write_ahead_log` otherwise. A repeat of the same request under
+  the same operation key makes no further commit of the request and checks again.
+
+  Neither answer certifies that the text is absent from every file. The erase does not reach copies in store pages
+  freed by earlier builds or in gaps left by moved rows, the Memory Store's capture queue and write-ahead log, stored
+  histories or prompts of sessions that were shown the record, cited source messages, staged review facts, review
+  proposals that wrote no revision of the record, or host copies such as backups. The store keeps object ids, source
+  kind, source id, decision kind and links, and each commit's operation key, `request_digest`, `actor` and `cause`. A
+  party that holds the store's file or the daemon's key can confirm a guess of an erased text by that digest, where
+  the writer made it over the text, or by a write repeated under the operation key; the id of a captured memory is a
+  digest too, over the text it was taken from among other members.
 - A data root, with the daemon that serves it and that daemon's key, belongs to one organization: within one data root
   the contract keeps workspaces apart and knows no organization, so a host that serves two organizations gives each a
   data root of its own, served by a daemon that runs as a user of that organization alone.

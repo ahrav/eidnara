@@ -21,6 +21,16 @@ test("a host's word for a missing runner is read in the form of the contract's, 
         }),
     ).toEqual({
         credentialDifferences: { anthropic: "differs" },
+        keyless: ["google", "openai", "amazon-bedrock"],
         harnessUnavailable: "closure_incomplete",
     });
+});
+
+test("a provider that the route claims, or that the host has a word for, is not one that both lack a key for", () => {
+    const differences = { google: "absent_on_route", "amazon-bedrock": "a_later_word" };
+    const read = (answer: Record<string, unknown>) =>
+        readRouteAnswer(answer, { openai: "claim" }).keyless;
+    expect(read({ credential_differences: differences })).toEqual(["anthropic"]);
+    // A host that compares nothing says nothing of its keys.
+    expect(read({})).toBeUndefined();
 });

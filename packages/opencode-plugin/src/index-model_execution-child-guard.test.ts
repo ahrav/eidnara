@@ -18,7 +18,7 @@ describe("ModelExecution-child guard in the plugin entry", () => {
     beforeEach(() => {
         previousGuard = process.env.EIDNARA_MODEL_EXECUTION_CHILD;
         // The spy replaces the live ESM binding, so `index.ts` sees the sentinel; `mockRestore` keeps the real loader for other test files in the same process.
-        configLoadSpy = spyOn(config, "loadPluginConfigDetailed").mockImplementation(() => {
+        configLoadSpy = spyOn(config, "loadSessionConfigDetailed").mockImplementation(() => {
             throw new Error(CHILD_GUARD_SENTINEL);
         });
         rpcStartSpy = spyOn(rpcServer.EidnaraRpcServer.prototype, "start");

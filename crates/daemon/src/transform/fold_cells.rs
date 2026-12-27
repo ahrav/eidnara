@@ -183,7 +183,7 @@ async fn holding_as(
             .unwrap();
         drop(handler);
         drop(store);
-        let (handler, store) = reopened(&dir);
+        let (handler, store) = reopened(&dir).await;
         return (handler, store, dir);
     }
     let start = if state == Held::LaterWithGap { 6 } else { 5 };
@@ -624,7 +624,7 @@ async fn a_deferred_revert_names_only_the_boundary_that_still_stands() {
         // after a restart. A cached declaration above it must not clear the pending proof.
         drop(handler);
         drop(store);
-        let (handler, store) = reopened(&dir);
+        let (handler, store) = reopened(&dir).await;
         let page = crate::window_coverage::boundary_page(&store, session(), None).unwrap();
         let expected_page: Vec<Value> = survivor
             .iter()
@@ -1163,7 +1163,7 @@ async fn a_removal_whose_pass_is_interrupted_loses_no_message() {
             assert_eq!(answer["code"], "internal_error", "{id}: {answer}");
             drop(handler);
             drop(store);
-            (handler, store) = reopened(&dir);
+            (handler, store) = reopened(&dir).await;
             let mut boundary = Value::Null;
             if walks {
                 (from, boundary) = discovered(&handler, &array).await;

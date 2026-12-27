@@ -513,7 +513,7 @@ export function startObstacle(
     if (reason === "data_dir_insecure" && staging !== undefined)
         return `Eidnara cannot use ${shellQuote(staging.directory)}: ${staging.fault}.${cure} ${look(staging.directory)} It and each directory above it must be a directory and no link, ${owned(staging.directory)}`;
     if (reason === "data_dir_insecure")
-        return `Eidnara refuses its data root ${shellQuote(dataRoot)} or a directory above it. ${look(dataRoot)} Where a group may write one and must not, \`chmod g-w <directory>\` takes that away. Each must ${owned(dataRoot)} That does not hold for a directory with an access list of its own, which \`getfacl\` shows. A symbolic link among them is ${links}`;
+        return `Eidnara refuses its data root ${shellQuote(dataRoot)} or a directory above it. ${look(dataRoot)} Where a group may write one and must not, \`chmod g-w <directory>\` takes that away. You must be able to open each. Each must ${owned(dataRoot)} That does not hold for a directory with an access list of its own, which \`getfacl\` shows. A symbolic link among them is ${links}`;
     if (reason === "wedged") {
         const own = [coordinationDirPath, lifecycleDirPath, runtimeDirPath];
         const three = own.map((at) => at(dataRoot));

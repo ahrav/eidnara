@@ -1570,10 +1570,16 @@ fn opencode_argv_env_stdin_contract() {
         !private_dir.exists(),
         "the private dir must be cleaned up after the run"
     );
-    // No project config is read, and no config may publish the run's session.
-    for name in ["OPENCODE_DISABLE_PROJECT_CONFIG", "OPENCODE_DISABLE_SHARE"] {
+    // The settings against a project's config, a published session, the fetch of the model list and
+    // the question to the npm registry.
+    for (name, expected) in [
+        ("OPENCODE_DISABLE_PROJECT_CONFIG", "1"),
+        ("OPENCODE_DISABLE_SHARE", "1"),
+        ("OPENCODE_DISABLE_MODELS_FETCH", "1"),
+        ("npm_config_offline", "true"),
+    ] {
         let value = env.get(name).map(String::as_str);
-        assert_eq!(value, Some("1"), "{name}");
+        assert_eq!(value, Some(expected), "{name}");
     }
     assert_eq!(
         env.get(EIDNARA_MODEL_EXECUTION_CHILD_ENV)

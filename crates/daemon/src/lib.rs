@@ -3037,6 +3037,17 @@ struct LoadAnswer {
 pub type ConnectionKeyHook =
     Box<dyn FnOnce([u8; 32], u128) -> Result<(), &'static str> + Send + 'static>;
 
+#[cfg(test)]
+type BeforeCaptureEnqueue = Arc<Mutex<Option<Box<dyn FnOnce() + Send>>>>;
+
+/// Moves a paused clock on by `time` from code that cannot wait, as if that code took so long.
+#[cfg(test)]
+fn pass_paused_time(time: Duration) {
+    let passes = std::pin::pin!(tokio::time::advance(time));
+    let mut context = std::task::Context::from_waker(std::task::Waker::noop());
+    let _ = passes.poll(&mut context);
+}
+
 /// The daemon's state and behavior. [`Handler`] owns one behind an `Arc` and derefs to it.
 /// Every field is behind a `Mutex`, an `Arc`, or an atomic and no method takes `&mut self`, so
 /// the state is shared through the `Arc` rather than borrowed; `Handler` has no `DerefMut`, so
@@ -3076,6 +3087,10 @@ pub struct HandlerCore {
     native_capture: Arc<Mutex<memory_capture::NativeCaptureState>>,
     block_order: Arc<block_order::Judging>,
     capture_commit_gate: Arc<memory_capture::CommitGate>,
+    #[cfg(test)]
+    capture_request_wait_polls: Arc<std::sync::atomic::AtomicUsize>,
+    #[cfg(test)]
+    capture_request_before_enqueue: BeforeCaptureEnqueue,
     capture_memo: Arc<Mutex<memory_capture::CaptureCheckpointMemo>>,
     named_files: Arc<named_files::NamedFiles>,
     /// The tool calls each session's failure recorder has judged, and the
@@ -3094,6 +3109,8 @@ pub struct HandlerCore {
     fixed_config: Option<DaemonConfig>,
     /// The user's consent to capture, beside the copy of it that a route keeps, with the models that the user's file names now. The workers of capture ask for it ahead of what they store or hand out, and nothing of a pass waits for it.
     capture_consent: memory_capture::UserConsent<memory_capture::switch::CaptureWord>,
+    /// Whether the user's file lets a new summary be made, by the looks that `capture_consent` makes.
+    summary_consent: memory_capture::UserConsent<config::SummaryWord>,
     /// What `capture_consent` has found so far, as the one mark that the store keeps of it.
     capture_switch: Arc<memory_capture::switch::CaptureSwitch>,
     /// The user's `memory.pasted_text.enabled`, read when capture freezes and publishes.
@@ -3103,6 +3120,9 @@ pub struct HandlerCore {
     /// How often `capture_consent` says yes from now on, in a handler built with a fixed configuration.
     #[cfg(test)]
     capture_yeses: Arc<std::sync::atomic::AtomicUsize>,
+    /// How many milliseconds of a paused clock each look of `capture_consent` takes in such a handler.
+    #[cfg(test)]
+    capture_look_ms: Arc<std::sync::atomic::AtomicU64>,
     /// The change time of the file that `capture_consent` says yes by, in such a handler.
     #[cfg(test)]
     capture_changed_ms: Arc<std::sync::atomic::AtomicI64>,
@@ -3596,6 +3616,8 @@ enum PreparedWrapupAction {
     Nothing(String),
     FireReady(Box<HistorySummarizerFiringTask>),
     Failed(String),
+    /// The `no_fire` of a summary that the user's file does not let be made.
+    NoSummary(&'static str),
 }
 
 struct TerminalWrapupResponse {
@@ -3635,6 +3657,34 @@ impl RetryableWrapupReason {
             Self::SnapshotStale => "snapshot_stale",
             Self::BudgetExhausted => "budget_exhausted",
         }
+    }
+}
+
+/// The `no_fire` of a summary that waits for a user's file that can be read.
+const CONFIG_UNREAD: &str = "config_unread";
+
+/// What `session.wrapup` tells the user of a `no_fire` that their file gives.
+fn no_summary_in_words(no_fire: &str) -> &'static str {
+    match no_fire {
+        "compaction_off" => {
+            "compaction.enabled is off in your eidnara.jsonc, so no new summary is made"
+        }
+        CONFIG_UNREAD => {
+            "your eidnara.jsonc cannot be read or holds a key that Eidnara does not know, so no new summary is made until it is right"
+        }
+        _ => {
+            "no summarizer model is configured, or history_summarizer.disable turns the summarizer off"
+        }
+    }
+}
+
+/// How the fold authority of `session.status` names a `no_fire` that lasts until the user's file is another one.
+fn stalled_by(no_fire: Option<&str>) -> Option<&'static str> {
+    match no_fire? {
+        "no_models" => Some("no models"),
+        "compaction_off" => Some("compaction off"),
+        CONFIG_UNREAD => Some("configuration unread"),
+        _ => None,
     }
 }
 
@@ -4232,6 +4282,7 @@ impl Handler {
         let kernel = Arc::new(kernel_routes::KernelOpenCoordinator::new());
         let store = Arc::new(Mutex::new(None));
         let capture_switch = memory_capture::switch::CaptureSwitch::new(Arc::clone(&store));
+        let user_file = memory_capture::UserConsent::of_user_file(config_home, &capture_switch);
         let core = HandlerCore {
             connection_key_hook: Mutex::new(None),
             connection_key_hook_failure: Mutex::new(None),
@@ -4262,6 +4313,10 @@ impl Handler {
             native_capture: Arc::new(Mutex::new(memory_capture::NativeCaptureState::default())),
             block_order: Arc::default(),
             capture_commit_gate: Arc::default(),
+            #[cfg(test)]
+            capture_request_wait_polls: Arc::default(),
+            #[cfg(test)]
+            capture_request_before_enqueue: Arc::default(),
             source_capture: Arc::default(),
             use_outcome_writes: Arc::default(),
             use_outcome_lifecycle: Arc::default(),
@@ -4277,7 +4332,8 @@ impl Handler {
             open_load_bound: OPEN_LOAD_BOUND,
             #[cfg(test)]
             fixed_config: None,
-            capture_consent: memory_capture::UserConsent::of_capture(config_home, &capture_switch),
+            capture_consent: user_file.of_capture(),
+            summary_consent: user_file.of_summaries(),
             capture_switch,
             pasted_text: memory_capture::UserConsent::of_user_tier(
                 config_home,
@@ -4289,6 +4345,8 @@ impl Handler {
             ),
             #[cfg(test)]
             capture_yeses: Arc::default(),
+            #[cfg(test)]
+            capture_look_ms: Arc::default(),
             #[cfg(test)]
             named_models: Arc::default(),
             #[cfg(test)]
@@ -4867,6 +4925,7 @@ impl Handler {
     ) -> Self {
         let kernel = Arc::new(kernel_routes::KernelOpenCoordinator::new());
         let capture_yeses = Arc::new(std::sync::atomic::AtomicUsize::new(usize::MAX));
+        let capture_look_ms = Arc::<std::sync::atomic::AtomicU64>::default();
         let named_models = Arc::new(Mutex::new(std::collections::VecDeque::from([
             config::CaptureModels::Any,
         ])));
@@ -4906,6 +4965,8 @@ impl Handler {
             native_capture: Arc::new(Mutex::new(memory_capture::NativeCaptureState::for_test())),
             block_order: Arc::default(),
             capture_commit_gate: Arc::default(),
+            capture_request_wait_polls: Arc::default(),
+            capture_request_before_enqueue: Arc::default(),
             source_capture: Arc::default(),
             use_outcome_writes: Arc::default(),
             use_outcome_lifecycle: Arc::default(),
@@ -4922,11 +4983,16 @@ impl Handler {
             capture_consent: {
                 use std::sync::atomic::Ordering::SeqCst;
                 let left = Arc::clone(&capture_yeses);
+                let takes_ms = Arc::clone(&capture_look_ms);
                 let changed = Arc::clone(&capture_changed_ms);
                 let named = Arc::clone(&named_models);
                 let switch = Arc::clone(&capture_switch);
                 memory_capture::UserConsent::of(move || {
                     switch.look(|| {
+                        match takes_ms.load(SeqCst) {
+                            0 => {}
+                            takes => pass_paused_time(Duration::from_millis(takes)),
+                        }
                         let is_yes = left
                             .try_update(SeqCst, SeqCst, |yeses| yeses.checked_sub(1))
                             .is_ok();
@@ -4951,8 +5017,10 @@ impl Handler {
                     })
                 })
             },
+            summary_consent: memory_capture::UserConsent::of(|| config::SummaryWord::Yes),
             capture_switch,
             capture_yeses,
+            capture_look_ms,
             named_models,
             capture_changed_ms,
             pasted_text: memory_capture::UserConsent::of_switch(Arc::clone(&pasted_text_switch)),
@@ -6824,11 +6892,11 @@ impl HandlerCore {
             });
         }
         let trigger_reason = trigger.reason.map(|r| r.as_str().to_string());
-        if cfg.model_chain.is_empty() {
-            self.record_no_fire(&store, &parsed.session_id, &loaded, "no_models");
+        if let Some(no_fire) = self.no_summary_now(&cfg) {
+            self.record_no_fire(&store, &parsed.session_id, &loaded, no_fire);
             return PreparedHistorySummarizerAction::Complete(HistorySummarizerDiagnostics {
                 reason: trigger_reason,
-                no_fire: Some("no_models".to_string()),
+                no_fire: Some(no_fire.to_string()),
                 ..not_fired
             });
         }
@@ -7074,6 +7142,15 @@ impl HandlerCore {
         })
     }
 
+    /// Why no new summary is made now, as `no_fire` names it: no model is named, or the user's own file says no or cannot
+    /// be read. It can wait for that file ([`memory_capture::UserConsent`]).
+    fn no_summary_now(&self, cfg: &DaemonConfig) -> Option<&'static str> {
+        if cfg.model_chain.is_empty() {
+            return Some("no_models");
+        }
+        self.summary_consent.word().no_fire()
+    }
+
     fn prepare_wrapup_fire(
         &self,
         store: Arc<MemoryStore>,
@@ -7123,10 +7200,8 @@ impl HandlerCore {
         }
 
         let cfg = self.effective_config(binding);
-        if cfg.model_chain.is_empty() {
-            return PreparedWrapupAction::Failed(
-                "no history_summarizer models are configured".to_string(),
-            );
+        if let Some(reason) = block_order::off_the_workers(|| self.no_summary_now(&cfg)) {
+            return PreparedWrapupAction::NoSummary(reason);
         }
         let live = projection
             .blocks
@@ -7306,7 +7381,6 @@ impl HandlerCore {
                 request.retired = Some(&retired);
                 request.memory_reviewer_handoff = memory_reviewer_handoff.as_ref();
                 request.producer_started = Some(&producer_started);
-                request.credentials = Some(&credential_fingerprints);
                 request.summarizer_run = Some(&summarizer_run);
                 tokio::select! { biased;
                     () = cancel.cancelled() => Err(history_summarizer::HistorySummarizerDriveError::Cancelled),
@@ -8101,7 +8175,8 @@ impl HandlerCore {
                         message: error.to_string(),
                     })?;
                 // The gate keeps the id, so a `memory.capture` request that waits behind this delete, or comes after it, stores nothing.
-                fence.session_deleted();
+                // The number is the one that the epoch has behind the advance below, so a pass that begins until then is fenced.
+                fence.session_deleted(core.source_capture.epoch() + 1);
                 // No panic may stand between the store's delete and the two advances below: it would leave the gate to later holders, and one queued ahead of this delete would write for the deleted session. So the memos are taken past their poison. Their other users still report it, but for the release of a pin or a lease and this delete's purge.
                 // The statements a reading named for the session's messages
                 // are released with them; an answer that arrives later finds
@@ -8119,7 +8194,7 @@ impl HandlerCore {
                 core.named_files.delete_session(&session_id);
                 // A source capture handed off before this delete rechecks its ticket under the same gate and publishes nothing. The advance stands behind the waits above, so a pass that took its ticket during one is fenced too.
                 // A lineage lookup compares the epoch as well: the advance stays behind the store's delete and ahead of the purge below.
-                core.source_capture.invalidate_sessions();
+                core.source_capture.count_deletion();
                 deleted
             };
             core.cancel_history_summarizer_work(&session_id);
@@ -8171,8 +8246,8 @@ impl HandlerCore {
         };
         let plan = fold_authority::plan(record, intent);
         let applied = match record.applied {
-            Some(true) if summarizer.last_no_fire.as_deref() == Some("no_models") => {
-                "eidnara, summarizer stalled (no models at the last pass)".to_string()
+            Some(true) if let Some(why) = stalled_by(summarizer.last_no_fire.as_deref()) => {
+                format!("eidnara, summarizer stalled ({why} at the last pass)")
             }
             Some(applied) => fold_authority::authority_name(applied).to_string(),
             None => format!(
@@ -9094,11 +9169,17 @@ impl HandlerCore {
                     ));
                     break;
                 }
-                PreparedWrapupAction::Failed(reason) => {
-                    if reason == "no history_summarizer models are configured" {
-                        terminal_failure = Some(("no_models", reason));
-                        break;
+                PreparedWrapupAction::NoSummary(reason) => {
+                    let words = no_summary_in_words(reason).to_string();
+                    // A file that is right again needs no other command.
+                    if reason == CONFIG_UNREAD {
+                        failure = Some((RetryableWrapupReason::SnapshotUnavailable, words));
+                    } else {
+                        terminal_failure = Some((reason, words));
                     }
+                    break;
+                }
+                PreparedWrapupAction::Failed(reason) => {
                     let retry_reason = if reason.contains("backoff") {
                         RetryableWrapupReason::BackoffActive
                     } else {
@@ -9210,6 +9291,11 @@ impl HandlerCore {
                 || !wrapup_has_remaining_messages(&parsed.messages, final_end, target)
         );
         if let Some((reason, detail)) = terminal_failure {
+            // The harness shows the summary and not the detail, and what the user's file says they can mend.
+            let stopped = match reason {
+                "no_models" | "compaction_off" => detail.as_str(),
+                _ => "wrapup stopped permanently",
+            };
             return self.terminal_wrapup_response(
                 &store,
                 &session_id,
@@ -9220,7 +9306,7 @@ impl HandlerCore {
                     disposition: "failed",
                     rounds,
                     summary: format!(
-                        "compacted {compacted_messages} messages into {history_segments_created} history_segments; wrapup stopped permanently"
+                        "compacted {compacted_messages} messages into {history_segments_created} history_segments; {stopped}"
                     ),
                     reason: Some(reason),
                     detail: Some(detail),
@@ -13009,12 +13095,13 @@ impl MemoryClassifierRuntime {
                 Ok(started) => started,
                 Err(_) => Err(HistorySummarizerProducerError::TimedOut),
             };
-            // Only a start error carries proof that the request never reached the
-            // model runtime; an error from the await path follows a run that
-            // already started.
+            // Only a start error carries proof that no model ran: the request
+            // was not sent, or the host refused it for the provider's credential.
+            // An error from the await path follows a run that already started.
             let start_not_sent = matches!(
                 &started,
                 Err(error) if error.send_outcome() == Some(HistorySummarizerSendOutcome::NotSent)
+                    || error.is_credential_refusal()
             );
             // The run handle is the dispatch marker a later incarnation resolves
             // against the runtime; a dispatched run the ledger cannot follow
@@ -13165,14 +13252,14 @@ impl MemoryClassifierRuntime {
                         };
                     }
                     let purge_result = producer.purge_session(&child_session).await;
-                    let purge_failed = purge_result.is_err();
+                    let is_last = primary.is_credential_refusal() || purge_result.is_err();
                     last_error = history_summarizer_producer::attach_cleanup(
                         primary,
                         purge_result,
                         "session.delete",
                     )
                     .to_string();
-                    if purge_failed {
+                    if is_last {
                         break;
                     }
                 }
@@ -15960,8 +16047,13 @@ impl HandlerCore {
                     self.handle_native_capture_submit(channel, &request).await
                 }
                 "memory.capture" => {
-                    self.handle_memory_capture_on(channel, &request, entry.meter.reserve())
-                        .await
+                    self.handle_memory_capture_on(
+                        channel,
+                        &request,
+                        entry.runner,
+                        entry.meter.reserve(),
+                    )
+                    .await
                 }
                 memory_reviewer::classifier_wire::NEXT => {
                     self.handle_review_classify_next(channel, &request)
@@ -16027,7 +16119,10 @@ impl HandlerCore {
                 "session.wrapup" => self.handle_session_wrapup_value(channel, &request).await,
                 "kernel.read" => self.handle_kernel_read(entry, request).await,
                 "kernel.chain" => self.handle_kernel_chain(entry, request).await,
-                "kernel.commit" => self.handle_kernel_commit(channel, request).await,
+                "kernel.commit" => {
+                    self.handle_kernel_commit(channel, request, entry.runner)
+                        .await
+                }
                 "kernel.eligibility.batch" => {
                     self.handle_kernel_eligibility_batch(channel, request).await
                 }
@@ -16036,7 +16131,8 @@ impl HandlerCore {
                     self.handle_kernel_ingest_begin(channel, request).await
                 }
                 "kernel.artifact.ingest.page" => {
-                    self.handle_kernel_ingest_page(channel, request).await
+                    self.handle_kernel_ingest_page(channel, request, entry.runner)
+                        .await
                 }
                 "kernel.artifact.ingest.finish" => {
                     self.handle_kernel_ingest_finish(channel, request).await
@@ -26459,6 +26555,8 @@ mod tests {
         block_connect: std::sync::atomic::AtomicBool,
         /// `start` waits on `notify` while `block_start` is set, after counting the start.
         block_start: std::sync::atomic::AtomicBool,
+        /// A gated start waits on `notify` ahead of its gate while `block_route` is set, as the real producer does until its route is open.
+        block_route: std::sync::atomic::AtomicBool,
         close_attempts: AtomicUsize,
         block_close_attempt: std::sync::atomic::AtomicBool,
         cancels: Mutex<Vec<String>>,
@@ -26558,6 +26656,9 @@ mod tests {
             max_output_tokens: u32,
             gate: &(dyn Fn() -> bool + Sync),
         ) -> Result<RunHandle, HistorySummarizerProducerError> {
+            while self.state.block_route.load(Ordering::SeqCst) {
+                self.state.notify.notified().await;
+            }
             let mut ended = history_summarizer_producer::send_refused();
             for is_repeat in [false, true] {
                 if !gate() {
@@ -29320,8 +29421,9 @@ mod tests {
 
         // A pool without room for them refuses the request, which can come again.
         let held = pool.hold(room - copies);
+        let runner = crate::transform_unit::DetachedRunner::default();
         let refused = handler
-            .handle_memory_capture_on(test_route(7), &request, &pool)
+            .handle_memory_capture_on(test_route(7), &request, &runner, &pool)
             .await;
         assert!(matches!(refused, PreparedOutcome::Error { code, .. } if code == "queue_full"));
         drop(held);
@@ -29329,7 +29431,7 @@ mod tests {
         {
             let _deletion = handler.capture_commit_gate.lock().unwrap();
             let mut capture =
-                Box::pin(handler.handle_memory_capture_on(test_route(7), &request, &pool));
+                Box::pin(handler.handle_memory_capture_on(test_route(7), &request, &runner, &pool));
             let mut context = std::task::Context::from_waker(std::task::Waker::noop());
             assert!(capture.as_mut().poll(&mut context).is_pending());
             drop(capture);
@@ -38051,7 +38153,7 @@ mod tests {
                 note_write(),
             ));
             assert!(poll_behind_a_held_pool(&mut beside, &wakes).is_pending());
-            handler.source_capture.invalidate_sessions();
+            handler.source_capture.count_deletion();
             let again = poll_behind_a_held_pool(&mut beside, &wakes);
             assert!(again.is_pending(), "the store is asked again");
             assert_eq!(
@@ -38109,7 +38211,7 @@ mod tests {
                     polled.is_pending(),
                     "question {question} waits for the store"
                 );
-                handler.source_capture.invalidate_sessions();
+                handler.source_capture.count_deletion();
             }
             let std::task::Poll::Ready(ended) = poll_behind_a_held_pool(&mut call, &wakes) else {
                 panic!("the call asks the store a further time");
@@ -38133,7 +38235,7 @@ mod tests {
             ));
             let wakes = Arc::new(Wakes(Default::default()));
             assert!(poll_behind_a_held_pool(&mut call, &wakes).is_pending());
-            handler.source_capture.invalidate_sessions();
+            handler.source_capture.count_deletion();
 
             let (holds, held) = std::sync::mpsc::channel::<()>();
             let (returned, poll_returned) = std::sync::mpsc::channel::<()>();
@@ -41954,6 +42056,41 @@ mod tests {
                 .unwrap(),
             1
         );
+    }
+
+    /// The host refuses the first model for its provider's credential. The memories go to no other provider that the chain
+    /// names, and since no model ran, the project's attempts are charged with none.
+    #[tokio::test(flavor = "current_thread")]
+    async fn memory_classifier_run_task_ends_its_chain_at_a_refused_credential() {
+        let ids = [test_memory_id(1)];
+        let producer = Arc::new(ProducerState::default());
+        producer.start_errors.lock().unwrap().push_back(Err(
+            history_summarizer_producer::host_terminal_for_test("credential_unavailable"),
+        ));
+        let answer = ProducerOutput {
+            text: classify_manifest(&ids),
+            length_capped: false,
+            model: None,
+        };
+        producer.await_results.lock().unwrap().push_back(Ok(answer));
+        let harness = MemoryClassifierHarness::start(&producer).await;
+        let mut payload = classify_payload(&ids, TEST_CLASSIFY_TIMEOUT_MS);
+        payload["model_chain"] = json!(["test/first", "other/second"]);
+        let outcome = harness.classify(payload, "refused").await;
+        assert_eq!(error_code_of(&outcome), "memory_classifier_run_failed");
+        assert_eq!(producer.starts.load(Ordering::SeqCst), 1);
+        let ended: Vec<_> = harness
+            .attempts("refused")
+            .into_iter()
+            .map(|attempt| (attempt.model, attempt.terminal_kind))
+            .collect();
+        let not_sent =
+            memory_store::memory_classifier_ledger::MemoryClassifierTerminalKind::NotSent;
+        assert_eq!(ended, [("test/first".to_owned(), Some(not_sent))]);
+        let charged = harness
+            .store
+            .count_memory_classifier_attempts("git:identity", 0);
+        assert_eq!(charged.unwrap(), 0);
     }
 
     /// A failure-path write that does not land fails the request closed and
@@ -47058,6 +47195,19 @@ mod tests {
         panic!("history_summarizer did not return to idle");
     }
 
+    /// The title of the first segment, once a run has stored it. A spawned firing persists nothing before the answer that
+    /// says `fired`, so an idle state behind that answer can still be the one ahead of its run.
+    async fn first_segment_title(store: &MemoryStore) -> String {
+        let deadline = std::time::Instant::now() + TEST_WAIT_BUDGET;
+        while std::time::Instant::now() < deadline {
+            if let Some(first) = store.load_history_segments("ses").unwrap().first() {
+                return first.title.clone();
+            }
+            tokio::time::sleep(TEST_WAIT_POLL).await;
+        }
+        panic!("no run stored a history_segment");
+    }
+
     /// `cache_state_scalar_runs` is one handle's lifetime run count, so a count read across
     /// an eviction undercounts; a test that pins the count requires this function to return
     /// zero.
@@ -48699,7 +48849,7 @@ mod tests {
             response["detail"]
                 .as_str()
                 .unwrap()
-                .contains("no history_summarizer models")
+                .contains("no summarizer model is configured")
         );
         let row = store
             .load_wrapup_command("ses", "no-models")
@@ -53812,21 +53962,8 @@ mod tests {
 
         let at_wall = call_transform_request(&handler, with_limits(95_000)).await;
         assert_eq!(at_wall["history_summarizer"]["fired"], true, "{at_wall}");
-        wait_for_history_summarizer_state(&store, |state| {
-            state.state == HistorySummarizerPhase::Idle
-        })
-        .await;
-        let title = store
-            .load_history_segments("ses")
-            .unwrap()
-            .first()
-            .map(|note| note.title.clone());
-        assert!(
-            title
-                .as_deref()
-                .is_some_and(|title| title.starts_with("Unsummarized messages 1-")),
-            "{title:?}"
-        );
+        let title = first_segment_title(&store).await;
+        assert!(title.starts_with("Unsummarized messages 1-"), "{title}");
         assert_eq!(calls(), tries, "the note at the hard wall calls no model");
     }
 
@@ -53861,21 +53998,8 @@ mod tests {
         );
         let noted = call_transform_request(&handler, uncounted()).await;
         assert_eq!(noted["history_summarizer"]["fired"], true, "{noted}");
-        wait_for_history_summarizer_state(&store, |state| {
-            state.state == HistorySummarizerPhase::Idle
-        })
-        .await;
-        let title = store
-            .load_history_segments("ses")
-            .unwrap()
-            .first()
-            .map(|note| note.title.clone());
-        assert!(
-            title
-                .as_deref()
-                .is_some_and(|title| title.starts_with("Unsummarized messages 1-")),
-            "{title:?}"
-        );
+        let title = first_segment_title(&store).await;
+        assert!(title.starts_with("Unsummarized messages 1-"), "{title}");
         assert_eq!(calls(), tries, "the note calls no model");
     }
 
@@ -54028,23 +54152,15 @@ mod tests {
         );
     }
 
-    /// The host refuses a send without its reason; the credentials that the session presented tell a missing one.
+    /// The host refuses a send for its credential without saying why. The user is told of a key, also where the session has
+    /// one, which is another than the daemon's then, and never of a harness to install.
     #[tokio::test(flavor = "current_thread")]
-    async fn a_refused_send_is_told_by_the_credentials_that_the_session_presented() {
+    async fn a_send_refused_for_its_credential_is_told_as_one() {
         use memory_store::summarizer_timeline::ModelFailureCause;
-        for (presented, expected) in [
-            (None, ModelFailureCause::CredentialMissing),
-            (Some("fingerprint"), ModelFailureCause::HarnessUnavailable),
-        ] {
+        for presented in [None, Some("fingerprint")] {
             let producer = Arc::new(ProducerState::default());
             producer.start_errors.lock().unwrap().push_back(Err(
-                HistorySummarizerProducerError::Call(
-                    history_summarizer_producer::HistorySummarizerCallFailure::untagged(
-                        history_summarizer_producer::HistorySummarizerSendOutcome::Terminal,
-                        "host.harness_unavailable",
-                        "host returned a terminal error (message redacted)",
-                    ),
-                ),
+                history_summarizer_producer::host_terminal_for_test("credential_unavailable"),
             ));
             let config = DaemonConfig {
                 model_chain: vec!["openai/a".to_string()],
@@ -54065,7 +54181,8 @@ mod tests {
             fire_and_settle(&handler, &store, &big_messages()).await;
             let state = store.load("ses").unwrap().meta.history_summarizer;
             let failures = state.model_failures.expect("the send was refused");
-            assert_eq!(failures.models[0].cause, expected, "{presented:?}");
+            let cause = failures.models[0].cause;
+            assert_eq!(cause, ModelFailureCause::CredentialMissing, "{presented:?}");
         }
     }
 

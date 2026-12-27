@@ -2,9 +2,9 @@
 //! `kernel.read` of the explicit-search surface and a chain lookup through `kernel.chain`, and nothing else; and
 //! [`Wire`], the seam over the internal client.
 //!
-//! The serving path reaches the daemon through the seam alone. The seeding function, which no request of the
-//! contract reaches, sends its commit through a [`Route`] of its own: one of [`Wire`], or in the seeding mode one
-//! of a client whose single discovery the mode's latch checks.
+//! The serving path reaches the daemon through the seam alone. The seeding function and an operator's erase, which no
+//! request of the contract reaches, each send their commit through a [`Route`] of their own: one of [`Wire`], or in the
+//! seeding mode one of a client whose single discovery the mode's latch checks.
 
 use std::future::Future;
 use std::path::{Path, PathBuf};

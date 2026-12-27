@@ -207,7 +207,7 @@ async fn a_file_that_the_no_had_hidden_counts_from_the_look_and_not_from_its_edi
         let starts = move || {
             let base = base.clone();
             let switch = CaptureSwitch::new(Arc::clone(&slot));
-            UserConsent::of_capture(move || (base.clone(), None), &switch)
+            UserConsent::of_user_file(move || (base.clone(), None), &switch).of_capture()
         };
         let daemon = Arc::new(Mutex::new(starts()));
         let asked = Arc::clone(&daemon);
@@ -337,7 +337,7 @@ fn asks_the_file_under(handler: &mut Handler, home: &Path) {
     let core = Arc::get_mut(&mut handler.core).expect("the handler is not shared yet");
     let base = move || (base.clone(), None);
     core.capture_consent =
-        crate::memory_capture::UserConsent::of_capture(base, &core.capture_switch);
+        crate::memory_capture::UserConsent::of_user_file(base, &core.capture_switch).of_capture();
 }
 
 /// A typing error in the user's file stops capture as their no does, also one in the name of a key. The answer to each call says which of the two it is.
@@ -372,6 +372,47 @@ async fn an_answer_tells_a_file_that_does_not_read_from_the_users_no() {
         ] {
             assert_eq!(answer(&handler, method, fields).await, no, "{method}");
         }
+    }
+}
+
+/// The user turns the summarizer off while a session is open that has a model of its own for the statement reading, and
+/// another for the review. The reading that was handed out is not kept, and nobody is asked from then on. With the key at
+/// `false` the reading's own model is asked.
+#[tokio::test]
+async fn nobody_reads_a_message_once_the_users_file_turns_the_summarizer_off() {
+    for off in [false, true] {
+        let (mut handler, _store, _dir, project) = capturing().await;
+        let home = tempfile::tempdir().unwrap();
+        let file = home.path().join("eidnara/eidnara.jsonc");
+        std::fs::create_dir(file.parent().unwrap()).unwrap();
+        asks_the_file_under(&mut handler, home.path());
+        let write = |off: bool| {
+            let document = json!({
+                "history_summarizer": { "model": "test/model", "disable": off },
+                "memory": { "statement_reading": { "enabled": true, "model": "own/reader" } },
+                "memory_reviewer": { "enabled": true, "model": "own/reviewer" }
+            });
+            std::fs::write(&file, document.to_string()).unwrap();
+        };
+        write(false);
+        let mut binding = capture_binding(&project, "pi");
+        binding.config.statement_reading.enabled = true;
+        binding.config.statement_reading.model = Some("own/reader".into());
+        handler.bind_route(test_route(7), binding);
+        answer(&handler, "memory.capture", rule()).await;
+        let first = answer(&handler, "memory.capture.next", json!({})).await;
+        assert_eq!(first["model"], "own/reader", "{first}");
+
+        write(off);
+        let submission = json!({"lease": first["lease"], "model": first["model"], "output": "{}"});
+        answer(&handler, "memory.capture.submit", submission).await;
+        let next = answer(&handler, "memory.capture.next", json!({})).await;
+        assert_eq!(
+            next["state"],
+            if off { "pending" } else { "work" },
+            "{next}"
+        );
+        assert_eq!(next["model"].is_null(), off, "{next}");
     }
 }
 
@@ -482,7 +523,7 @@ async fn a_yes_older_than_the_no_counts_from_the_look_that_found_it() {
 }
 
 /// Returns once every job that `handler` has started is over.
-async fn settled(handler: &HandlerCore) {
+pub(super) async fn settled(handler: &HandlerCore) {
     handler.tasks.close();
     tokio::time::timeout(Duration::from_secs(10), handler.tasks.wait())
         .await

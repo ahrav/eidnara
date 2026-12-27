@@ -72,6 +72,11 @@ describe("doctor's line on pasted blocks", () => {
         [SWITCHES, {}, { auto_promote: false }],
         [SWITCHES, {}, { auto_capture: false }],
         ["no summarizer model is configured", { history_summarizer: {} }, {}],
+        [
+            "history_summarizer.disable is true",
+            { history_summarizer: { model: "anthropic/claude-haiku-4-5", disable: true } },
+            {},
+        ],
         // The daemon asks the first model alone, so a good one behind it does not count.
         [
             NO_REFERENCE,
@@ -188,7 +193,7 @@ describe("setup's question on pasted blocks", () => {
             "Where Pi ran with `--mode json`, the answer with that list stands in the session's file, and goes along when that session is shared or exported",
             "If you turn on memory review, its model can read one as well",
             "/eidnara/context. Your answer holds for all projects, in OpenCode and in Pi",
-            "without an end, also when its session is deleted, and no command erases a single one",
+            "without an end, also when its session is deleted; Eidnara's README says what you can erase and how, under Erasing one memory.",
             "where every paste had a fence, about 8 of 10 questions",
         ];
         const places = facts.map((fact) => said.indexOf(fact));

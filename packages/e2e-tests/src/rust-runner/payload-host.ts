@@ -3,13 +3,13 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { HostClient } from "@eidnara/opencode/shared/host-client";
 import {
     connectionFilePath,
     coordinationDirPath,
 } from "@eidnara/opencode/shared/host-lifecycle/paths";
 import type { HarnessHost } from "../rust-harness";
 import { SEARCH_ADMISSION_RECORDS } from "./daemon-examples";
+import { dialDaemon } from "./dial";
 import { buildDaemonExample } from "./hermetic-host";
 
 export const PAYLOAD_DIR_ENV = "EIDNARA_E2E_PAYLOAD_DIR";
@@ -54,7 +54,7 @@ async function contextRequest(
         harness: "opencode",
         session: sessionId,
     };
-    const client = await HostClient.connect({
+    const client = await dialDaemon({
         connectionFile,
         identity,
         targetKind: "tool_provider",

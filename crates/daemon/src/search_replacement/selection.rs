@@ -1509,4 +1509,14 @@ mod tests {
             assert!(!damages_family(&refused), "{refused:?}");
         }
     }
+
+    /// The README's list of what to delete names the two directories beside the managed one that hold search files.
+    #[test]
+    fn the_readme_lists_the_directories_of_the_search_files() {
+        use crate::projection_lifecycle::CONTROL_DIR;
+        let listed = format!(
+            "\n- `~/.local/share/{FAMILIES}` and `~/.local/share/{CONTROL_DIR}`, where they stand: "
+        );
+        assert!(include_str!("../../../../README.md").contains(&listed));
+    }
 }

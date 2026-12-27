@@ -1,3 +1,6 @@
+#[path = "write_cancel_tests.rs"]
+mod write_cancel_tests;
+
 use super::*;
 use host_runtime::{
     Client, ClientRoute, HostConfig, HostError, HostHandler, HostInit, RequestOptions,
@@ -102,6 +105,14 @@ impl HostHandler for ObservedHandler {
     }
 }
 
+#[derive(Debug, PartialEq, Eq)]
+struct PublishedError {
+    route: RouteHandle,
+    correlation: u64,
+    transform_permits: usize,
+    page_permits: (usize, usize),
+}
+
 struct DaemonHost {
     core: Arc<HandlerCore>,
     store: Arc<MemoryStore>,
@@ -110,7 +121,7 @@ struct DaemonHost {
     probe: RequestCtx,
     request_seen: oneshot::Receiver<(CancelSignal, usize)>,
     gone: oneshot::Receiver<(RouteHandle, usize)>,
-    error_published: oneshot::Receiver<(u16, usize)>,
+    error_published: oneshot::Receiver<PublishedError>,
     settle_gate: Arc<Mutex<Option<SettleGate>>>,
     join: tokio::task::JoinHandle<Result<(), HostError>>,
     stop_on_drop: tokio_util::sync::DropGuard,
@@ -131,6 +142,7 @@ impl DaemonHost {
     ) -> Self {
         let (handler, store, dir, project) =
             handler_with_store(Arc::new(ProducerState::default()), config);
+        handler.disable_kernel_sampler_for_test();
         if kernel {
             handler
                 .kernel
@@ -177,13 +189,21 @@ impl DaemonHost {
         let (error_tx, error_published) = oneshot::channel();
         let error_tx = Mutex::new(Some(error_tx));
         let publish_core = Arc::clone(&core);
-        let publish_hook = Arc::new(move |kind, channel| {
+        let (page_jobs, page_bytes) = core.kernel.page_decode_semaphores_for_test();
+        let publish_hook = Arc::new(move |kind, channel, epoch, correlation| {
             if kind == host_runtime::wire::FrameType::Error
                 && channel != 0
                 && let Some(send) = error_tx.lock().unwrap().take()
             {
-                let permits = publish_core.transform_units.available_permits();
-                let _ = send.send((channel, permits));
+                let _ = send.send(PublishedError {
+                    route: RouteHandle { channel, epoch },
+                    correlation,
+                    transform_permits: publish_core.transform_units.available_permits(),
+                    page_permits: (
+                        page_jobs.available_permits(),
+                        page_bytes.available_permits(),
+                    ),
+                });
             }
         });
         let mut join = tokio::spawn(host_runtime::run_with_publish_hook(
@@ -352,11 +372,10 @@ async fn interrupt_held_transform(interruption: Interruption) {
     drop(gate);
     if matches!(interruption, Interruption::RequestCancel) {
         // ResponseStream::cancel settles its receiver locally. The publication hook proves a server Error was emitted, but does not expose the error code.
-        assert_eq!(
-            watchdog(&mut host.error_published).await.unwrap(),
-            (host.route.handle().channel, TRANSFORM_UNITS_AT_ONCE),
-            "server Error publication must follow transform unit completion"
-        );
+        let published = watchdog(&mut host.error_published).await.unwrap();
+        assert_eq!(published.route, host.route.handle());
+        assert_eq!(published.correlation, response.correlation());
+        assert_eq!(published.transform_permits, TRANSFORM_UNITS_AT_ONCE);
         assert_eq!(ingress_available(), ingress_baseline);
         assert_eq!(
             host.core.transform_units.available_permits(),
@@ -522,11 +541,10 @@ async fn transform_panic_child() {
     assert_eq!(terminal.code(), "host.internal_error");
     assert_eq!(terminal.outcome(), SendOutcome::Terminal);
     assert_eq!(ingress_available(), ingress_baseline);
-    assert_eq!(
-        watchdog(&mut host.error_published).await.unwrap(),
-        (host.route.handle().channel, TRANSFORM_UNITS_AT_ONCE),
-        "server Error publication must follow transform unit completion"
-    );
+    let published = watchdog(&mut host.error_published).await.unwrap();
+    assert_eq!(published.route, host.route.handle());
+    assert_eq!(published.correlation, response.correlation());
+    assert_eq!(published.transform_permits, TRANSFORM_UNITS_AT_ONCE);
     assert!(
         host.store.load("ses").unwrap().row_version.is_some(),
         "panic hook must follow the real commit"
