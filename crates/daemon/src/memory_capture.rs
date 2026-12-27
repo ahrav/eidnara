@@ -3235,7 +3235,11 @@ impl CaptureWork {
                 .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         }
         let mut reasons = Vec::new();
-        let (receipt, repeated) = match publish_captured_memories(
+        let time = PublicationTime {
+            deadline,
+            statement_scan: self.statement_scan,
+        };
+        let committed = publish_captured_memories(
             &kernel,
             &self.binding.kernel_project,
             job,
@@ -3243,12 +3247,23 @@ impl CaptureWork {
             prepared,
             settlement,
             self.pasted_text.enabled(),
-            PublicationTime {
-                deadline,
-                statement_scan: self.statement_scan,
-            },
+            time,
             &mut reasons,
-        ) {
+        );
+        if matches!(committed, Err(kernel::KernelError::Conflict))
+            && let Some(tip) =
+                taken_in_before(&kernel, &self.binding.kernel_project, job, prepared, time)
+        {
+            if self.store.complete_memory_capture(job.row(), tip).is_err() {
+                return Err((Unpublished::Retained, Some(frozen)));
+            }
+            self.native
+                .lock()
+                .expect("native capture leases mutex")
+                .forget_reading(job.rowid);
+            return Ok(Published::Recovered);
+        }
+        let (receipt, repeated) = match committed {
             Ok(published) => published,
             Err(error) => return Err((unpublished(error), Some(frozen))),
         };
@@ -3280,10 +3295,10 @@ impl CaptureWork {
     /// A rejected kernel transaction wrote nothing (one the Kernel committed
     /// whose completion the queue refused is kept to replay), and each recovery acts
     /// on the freeze of the plan the commit read. A conflict means a target moved under the
-    /// frozen plan, the Kernel holds another receipt for the job, or a
-    /// correction's successor id already holds a row: the plan
+    /// frozen plan, or a correction's successor id already holds a row: the plan
     /// is released and the source is extracted again after the dispatch
-    /// backoff, or abandoned where it has nine dispatches or more. A refusal of
+    /// backoff, or abandoned where it has nine dispatches or more. Where the Kernel holds
+    /// another receipt for the job, the source is completed instead ([`taken_in_before`]). A refusal of
     /// the plan as frozen counts as a dispatch, so its backoff doubles and the
     /// source is abandoned where that count comes to nine or more. Any other
     /// failure keeps the plan and retries on the dispatch backoff. A failure
@@ -3347,6 +3362,23 @@ impl CaptureWork {
     }
 }
 
+/// The Kernel's tip, where the Kernel took `job` in by another plan than `frozen`; `None` where it did not, or cannot
+/// say in time. The queue has lost the source's row since, as behind a store that was begun anew, so the message was
+/// offered and extracted once more. No plan of it can commit, and each further extraction would be paid for nothing.
+fn taken_in_before(
+    kernel: &kernel::KernelStore,
+    project: &ProjectBinding,
+    job: &CaptureJob,
+    frozen: &str,
+    time: PublicationTime,
+) -> Option<i64> {
+    let intent = capture_intent(project, job, frozen).ok()?;
+    let (tip, receipt) = kernel
+        .preview_within_budget(&time.budget(), |preview| Ok(preview.stored_receipt(intent)))
+        .ok()?;
+    matches!(receipt, Err(kernel::KernelError::Conflict)).then_some(tip)
+}
+
 /// How one publication left its source.
 pub(super) enum Published {
     /// The Kernel committed the plan at its receipt's commit sequence, a replayed
@@ -3357,7 +3389,7 @@ pub(super) enum Published {
     /// publication was not tried.
     Held,
     /// Nothing committed: the plan was released, refused or kept on a
-    /// backoff, or the queue held none.
+    /// backoff, the queue held none, or the Kernel had the source already.
     Recovered,
 }
 
@@ -3387,8 +3419,8 @@ enum Unpublished {
 }
 
 /// The recovery for each Kernel error a capture commit can return. A conflict
-/// names a moved target, another receipt for the job, or a correction whose
-/// successor id already holds a row. A policy, input, or
+/// names a moved target, or a correction whose successor id already holds a
+/// row; another receipt for the job is told apart ahead of this. A policy, input, or
 /// missing-object error judges the plan as frozen. Every other error reports
 /// the store's availability or integrity and leaves the plan unjudged.
 fn unpublished(error: kernel::KernelError) -> Unpublished {
@@ -7396,6 +7428,24 @@ fn live_successor(
     Ok(Successor::Exhausted)
 }
 
+/// The commit of `job` by the plan `frozen`: one source has one key, whatever the plan is, and the digest is the plan's.
+fn capture_intent(
+    project: &ProjectBinding,
+    job: &CaptureJob,
+    frozen: &str,
+) -> Result<kernel::CommitIntent, kernel::KernelError> {
+    use sha2::{Digest, Sha256};
+    Ok(kernel::CommitIntent {
+        producer: "memory_capture".into(),
+        operation_key: project
+            .operation_key("memory_capture", &job.job_id)
+            .ok_or(kernel::KernelError::InvalidInput)?,
+        request_digest: format!("{:x}", Sha256::digest(frozen.as_bytes())),
+        actor: "agent:memory_capture".into(),
+        cause: "automatic project memory capture".into(),
+    })
+}
+
 /// Commits one source's frozen plan. `reasons` receives one citation reason
 /// and one anchor reason per capture decision the commit writes; a statement
 /// record has its own lineage and no anchor and adds neither. A replayed
@@ -7428,18 +7478,7 @@ fn publish_captured_memories(
     time: PublicationTime,
     reasons: &mut Vec<crate::source_capture::Count>,
 ) -> Result<(kernel::CommitReceipt, Vec<String>), kernel::KernelError> {
-    use sha2::{Digest, Sha256};
-    let intent = || -> Result<kernel::CommitIntent, kernel::KernelError> {
-        Ok(kernel::CommitIntent {
-            producer: "memory_capture".into(),
-            operation_key: project
-                .operation_key("memory_capture", &job.job_id)
-                .ok_or(kernel::KernelError::InvalidInput)?,
-            request_digest: format!("{:x}", Sha256::digest(frozen.as_bytes())),
-            actor: "agent:memory_capture".into(),
-            cause: "automatic project memory capture".into(),
-        })
-    };
+    let intent = || capture_intent(project, job, frozen);
     // Ahead of the scan of the records, which a replay does not need. A plan that scans none is
     // left to the commit, which replays its receipt, so that it waits for no reader.
     if !checked_texts(&output).is_empty()

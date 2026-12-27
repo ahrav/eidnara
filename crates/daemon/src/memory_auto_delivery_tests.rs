@@ -13660,13 +13660,13 @@ async fn a_row_pi_derived_is_extracted_as_an_assistant_source() {
     assert!(live_statement_records(&handler, &project).is_empty());
 }
 
-/// A source commits, its queue row is pruned, and the same message is
-/// captured again with another extraction. The Kernel holds the first
-/// receipt for the source, so every new plan conflicts. Each conflict
-/// releases the plan and waits out the dispatch backoff, the ninth dispatch
-/// abandons the source, and a later source is extracted.
+/// A source commits, and its queue row is gone, as behind a store that was
+/// begun anew. The same message is captured again with another extraction. The
+/// Kernel holds the first receipt for the source, so no plan of it can commit:
+/// the source is complete behind this one extraction, what the first one wrote
+/// stays, and a later source is extracted.
 #[tokio::test]
-async fn a_conflict_that_planning_again_cannot_clear_ends_at_the_dispatch_cap() {
+async fn a_source_that_the_kernel_took_in_before_is_extracted_once_more_and_not_again() {
     let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
     let digest = kernel_routes::ProjectBinding::new(&project)
         .digest()
@@ -13715,42 +13715,19 @@ async fn a_conflict_that_planning_again_cannot_clear_ends_at_the_dispatch_cap() 
             .to_string()
     };
 
-    let before = now_ms();
     assert_eq!(dispatch().await, "processed");
-    let (attempts, retry_at, error, abandoned, text, frozen) = queue_row(&store, job);
-    assert_eq!(
-        (attempts, error.as_deref(), abandoned, frozen),
-        (1, Some("reconciliation_conflict"), None, None),
-        "the conflicting plan is released"
-    );
-    assert_eq!(text, THURSDAY);
-    assert!(
-        retry_at >= before + 2_000,
-        "the source waits out the dispatch backoff: {retry_at} from {before}"
-    );
-    assert_eq!(
-        dispatch().await,
-        "pending",
-        "the waiting source is not issued"
-    );
-
-    for expected in 2..=9 {
-        store
-            .execute_tag_sql_for_test("UPDATE memory_capture_jobs SET retry_at_ms=0")
-            .unwrap();
-        assert_eq!(dispatch().await, "processed", "dispatch {expected}");
-        assert_eq!(queue_row(&store, job).0, expected);
-    }
-    let (_, _, error, abandoned, text, _) = queue_row(&store, job);
-    assert!(
-        abandoned.is_some(),
-        "the ninth dispatch abandons the source"
-    );
-    assert_eq!(error.as_deref(), Some("reconciliation_conflict"));
-    assert_eq!(text, "", "the abandoned source releases its text");
-    assert_eq!(dispatch().await, "ready", "no tenth dispatch is issued");
+    let (attempts, _, error, abandoned, text, frozen) = queue_row(&store, job);
+    assert_eq!((attempts, error, abandoned, frozen), (1, None, None, None));
+    assert_eq!(text, "", "a completed source releases its text");
+    assert_eq!(dispatch().await, "ready", "no second dispatch is issued");
     let status = store.memory_capture_status(&digest).unwrap();
-    assert_eq!((status.pending, status.failed), (0, 1));
+    assert_eq!((status.pending, status.failed), (0, 0));
+    let rows = explicit_search(&handler, (SECOND, "s2"), &project).await;
+    assert_eq!(
+        rows.len(),
+        1,
+        "what the first extraction wrote stays: {rows:?}"
+    );
 
     capture(
         &handler,

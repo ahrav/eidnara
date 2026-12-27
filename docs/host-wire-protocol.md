@@ -2137,8 +2137,9 @@ refuses on admission policy, invalid input, or a missing object, and a frozen
 plan the host cannot decode, records one dispatch per refused publication: the
 retry delay doubles with the count, and the refusal that brings the count to
 nine or more abandons the source with the error `kernel_write_refused` or
-`invalid_preparation`. A Kernel conflict, which means a target moved under the
-plan, the Kernel holds another receipt for the source, or a successor id the
+`invalid_preparation`. Where the Kernel holds a receipt for the source under another plan, as behind a Memory Store
+that was begun anew, no plan of the source can commit: the source is completed and what the first plan wrote stays. Any
+other Kernel conflict, which means a target moved under the plan or a successor id the
 commit derives already holds a row, releases the plan
 with the error `reconciliation_conflict`; unless it expires first (`memory.capture`, above), the source is extracted again after
 the delay of its count, and a conflict met at nine dispatches or more abandons
@@ -2631,7 +2632,7 @@ A plan of another version meets the recoveries above in publication's
 order: frozen bytes that do not decode are `invalid_preparation`; a decoded
 plan whose receipt the Kernel holds for the same source and the same frozen
 bytes replays it, which completes its source; a receipt for the source
-under other bytes is `reconciliation_conflict`; and a decoded plan with no
+under other bytes completes it too and writes nothing; and a decoded plan with no
 receipt is refused as invalid input (`kernel_write_refused`), so a class an
 earlier build froze, and a statement an earlier build would approve by a rule that read its quotation marks, is never written under these rules. A captured fact's rationale
 holds the class under `lifetime` when its proposal carried one. When proposals of
