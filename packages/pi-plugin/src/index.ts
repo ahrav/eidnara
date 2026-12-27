@@ -108,6 +108,11 @@ import { registerCtxStatusCommand } from "./commands/eidnara-status";
 import { registerCtxWrapupCommand } from "./commands/eidnara-wrapup";
 import { registerCtxStatusEntryRenderer } from "./commands/pi-command-utils";
 import { type LoadPiConfigResult, loadPiConfig } from "./config";
+import {
+    forgetServedMemoryBlock,
+    rememberServedMemoryBlock,
+    serveParentsMemoryBlock,
+} from "./in-process-subagent";
 import { createPiKernelClientResolver, forgetPiSessionKernelTokens } from "./kernel-client-pi";
 import { isVirtualModel, piMemoryCaptureExecutor } from "./memory-capture-native";
 import { piHasReviewClassifier, piReviewClassifierExecutor } from "./memory-review-classifier";
@@ -318,6 +323,7 @@ function markPiEidnaraActive(): void {
 
 function clearPiEidnaraActive(): void {
     startNoticeContext = undefined;
+    forgetServedMemoryBlock();
     try {
         delete (globalThis as Record<symbol, unknown>)[PI_ACTIVE_LATCH];
     } catch {
@@ -578,6 +584,7 @@ export default async function (pi: ExtensionAPI): Promise<void> {
         log(
             `${PREFIX} in-process re-init detected (Eidnara already active in this process); skipping full extension registration`,
         );
+        serveParentsMemoryBlock(pi);
         return;
     }
     configureManagedDemandStart(managedDemandStart);
@@ -1154,6 +1161,9 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 startRefusals.kernelRefused(result.outcome.kernelStoreRefused);
             if (sent.tool_present === true && piTransform.nativeAuthority(sessionId) !== true)
                 taggedSessions.add(sessionId);
+            // A subagent that runs as a session inside this process starts with this block.
+            if (result.outcome?.kind === "applied")
+                rememberServedMemoryBlock(deps.projectDir, result.messages);
             return { messages: result.messages as unknown as typeof event.messages };
         } catch (error) {
             warnFailed(sessionId, "context transform declined:", error);

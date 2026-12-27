@@ -294,6 +294,12 @@ function withoutMemoryBlock(m0: string): string | undefined {
     return m0.startsWith("<project-memory>\n") ? "" : undefined;
 }
 
+/** The `<project-memory>` block that ends an m0 text, by the rule of {@link withoutMemoryBlock}, or `undefined` where it holds none. */
+export function memoryBlockOf(m0: string): string | undefined {
+    const ahead = withoutMemoryBlock(m0);
+    return ahead === undefined || ahead === m0 ? undefined : m0.slice(ahead.length).trimStart();
+}
+
 /**
  * An m0 text without the `<user-profile>` block, or `undefined` where the block or the documents
  * ahead of it do not end. The wire document gives the block its place: at the start, or right behind

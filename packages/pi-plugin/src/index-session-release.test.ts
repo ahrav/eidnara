@@ -5611,19 +5611,21 @@ describe("Pi daemon transport across runtime teardown", () => {
             await leaseProcessHostClient({
                 connectionFile: join(tmpdir(), `eidnara-host-${crypto.randomUUID()}.json`),
             }).client;
-            const reload = async (): Promise<number> => {
+            // A factory run inside a process whose runtime stands registers the one handler of a
+            // subagent's session and no runtime: only a runtime handles `session_shutdown`.
+            const reload = async (): Promise<boolean> => {
                 const next = createCountingPi();
                 await eidnaraPiExtension(next.pi);
-                return next.handlers.size;
+                return next.handlers.has("session_shutdown");
             };
             const ending = shutdown({ reason: "reload" }, contextFor("ses-reload"));
             while (closeAsync.mock.calls.length === 0) await Bun.sleep(1);
             await Bun.sleep(5);
-            expect(await reload()).toBe(0);
+            expect(await reload()).toBe(false);
             // A close that fails ends the wait as well.
             closing.reject(new Error("the daemon went first"));
             await ending;
-            expect(await reload()).toBeGreaterThan(0);
+            expect(await reload()).toBe(true);
         } finally {
             connect.mockRestore();
         }

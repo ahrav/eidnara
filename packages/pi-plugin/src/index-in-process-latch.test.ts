@@ -58,7 +58,8 @@ describe("Pi in-process re-init latch (#247)", () => {
         const second = createCountingPi();
         await eidnaraPiExtension(second.pi);
 
-        expect(second.events).toEqual([]);
+        // The one handler of a session inside the process: it gives a subagent the project's memory.
+        expect(second.events).toEqual(["context"]);
         expect(second.tools).toEqual([]);
         expect(second.flags).toEqual([]);
         expect(second.commands).toEqual([]);
