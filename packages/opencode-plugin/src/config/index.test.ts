@@ -1165,6 +1165,8 @@ describe("loadPluginConfig — user-only settings", () => {
         ["a token with no value", '{"principal": "{env:EIDNARA_TEST_UNSET}"}'],
         ["a name that lost a token", '{"principal": "team-{env:EIDNARA_TEST_UNSET}"}'],
         ["a file that does not parse", '{"principal": "alice", "memory": {'],
+        ["a name with no colon", '{"principal" "alice"}'],
+        ["a name behind a comment that nothing closes", '{ /* me "principal": "alice" }'],
     ])("refuses a user file with %s, and setup's reading of it is unresolved", (_title, text) => {
         expect(() => loadWithUserConfig(text)).toThrow(UnusablePrincipalError);
         const { admission } = loadUserTierConfigText("/home/user/eidnara.jsonc", text);
@@ -1175,9 +1177,11 @@ describe("loadPluginConfig — user-only settings", () => {
     });
 
     it("keeps a user file that does not parse and names nobody as it was", () => {
-        const loaded = loadWithUserConfig('{"memory": {');
-        expect(loaded.enabled).toBe(true);
-        expect(loaded.principal).toBeUndefined();
+        for (const text of ['{"memory": {', '{ // "principal": "alice",\n "memory": {']) {
+            const loaded = loadWithUserConfig(text);
+            expect(loaded.enabled).toBe(true);
+            expect(loaded.principal).toBeUndefined();
+        }
     });
 
     it("keeps history_summarizer model selection user-owned when project config tries to override it", () => {
@@ -1619,6 +1623,7 @@ describe("loadPluginConfigDetailed: project memory switches", () => {
     it("keeps a user file's memory false when its own command fails recovery, and rejects a project true against it", () => {
         const userFile = {
             "eidnara.jsonc": JSON.stringify({
+                principal: "alice",
                 memory: switches(false, false),
                 command: { review: { template: 7 } },
             }),
@@ -1626,6 +1631,7 @@ describe("loadPluginConfigDetailed: project memory switches", () => {
         const userKept = bothLeaves.map((leaf) => kept("[user config]", leaf, "user"));
         const load = (projectFiles: Record<string, string>) => {
             const result = loadDetailedWithTierFiles(userFile, projectFiles);
+            expect(result.config.principal).toBe("alice");
             return {
                 switches: switches(result.config.memory.enabled, result.config.memory.auto_promote),
                 rejected: switchWarnings(result.config.configWarnings),

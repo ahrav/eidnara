@@ -31,12 +31,14 @@ import {
     type EidnaraConfig,
     type EidnaraConfigParse,
     EidnaraConfigSchema,
+    keepPrincipal,
+    lostPrincipalToken,
     parseEidnaraConfig,
     RefusedConfigError,
     refuseUnusablePrincipal,
     shownFilePath,
     unknownConfigKeyGroups,
-    writesUnreadPrincipal,
+    writesPrincipal,
 } from "./schema/eidnara";
 import {
     describeRejectedKeyPath,
@@ -163,8 +165,7 @@ function loadConfigTextDetailed(
             );
         }
         const config: Record<string, unknown> = parsed;
-        if (source === "user" && writesUnreadPrincipal(substituted.failures))
-            config.principal = null;
+        if (source === "user" && lostPrincipalToken(substituted.failures)) config.principal = null;
         const prefix = (warning: string) => `${configPath}: ${warning}`;
         const substitutionWarnings = substituted.warnings.map(prefix);
         const substitutionFailures = substituted.failures.map((failure) => ({
@@ -208,7 +209,7 @@ function loadConfigTextDetailed(
             `${configPath}: failed to load config: ${[...refusals, failure].join("; ")}`,
             "project-file-parse-error",
         );
-        if (source === "user" && writesUnreadPrincipal(rawText)) failed.config.principal = null;
+        if (source === "user" && writesPrincipal(rawText)) failed.config.principal = null;
         return failed;
     }
 }
@@ -300,7 +301,7 @@ function parsePluginConfig(
 ): EidnaraPluginConfig & { configWarnings?: string[] } {
     const preMigrationWarnings: string[] = dropRemovedConfigKeys(rawConfig);
     const parsed = assertKnownConfigKeys(rawConfig, source ?? undefined);
-    refuseUnusablePrincipal(parsed, source?.path);
+    if (source) refuseUnusablePrincipal(parsed, source.path);
     return pluginConfigFromParse(rawConfig, parsed, recoveries, preMigrationWarnings, retryFailure);
 }
 
@@ -434,6 +435,7 @@ function pluginConfigFromParse(
     warnings.push(
         ...keepMemorySwitchOptOuts(defaults, [{ tier: retryFailure.tier, raw: rawConfig }]),
     );
+    keepPrincipal(defaults, rawConfig);
     return {
         ...defaults,
         disabled_hooks: disabledHooks,

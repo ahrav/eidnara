@@ -2,7 +2,7 @@ import { homedir } from "node:os";
 import { z } from "zod";
 import { isValidLanguageCode } from "../../agents/language-directive";
 import { DEFAULT_PROTECTED_TAGS } from "../../features/context/defaults";
-import { parseConfigJsonc } from "../../shared/jsonc-parser";
+import { parseConfigJsonc, stripJsoncComments } from "../../shared/jsonc-parser";
 import { PROMPT_SURFACE_MODEL_KEY_PATTERN } from "../../shared/prompt-surface";
 import { isRecord } from "../../shared/record-type-guard";
 import { DISPLAY_UNSAFE } from "../../shared/shell-quote";
@@ -1020,10 +1020,9 @@ export class RefusedConfigError extends Error {}
 
 /** The user file sets a `principal` that no route takes. With the name left out, the statements would be the project's. */
 export class UnusablePrincipalError extends RefusedConfigError {
-    constructor(configPath: string | undefined) {
-        const file = configPath === undefined ? "the user config" : shownFilePath(configPath);
+    constructor(configPath: string) {
         super(
-            `The "principal" in ${file} cannot be read as a name of 1 to 256 bytes. ` +
+            `The "principal" in ${shownFilePath(configPath)} cannot be read as a name of 1 to 256 bytes, or the file does not parse. ` +
                 "Without the name, your statements would be stored as the project's. " +
                 "Correct the file, or take the name out.",
         );
@@ -1032,17 +1031,29 @@ export class UnusablePrincipalError extends RefusedConfigError {
 }
 
 /**
- * Whether a user file writes a `principal` whose value did not come through its load: a file that does not parse, by its
- * text, or one whose value lost a token that was to be replaced, by the failures. The loaders set the name to `null` then,
- * which {@link refuseUnusablePrincipal} refuses.
+ * Whether the text of a user file that does not parse writes a `principal`. The loaders set the name to `null` then,
+ * which {@link refuseUnusablePrincipal} refuses. A comment that nothing closes counts as text, since it can have
+ * swallowed the name.
  */
-export function writesUnreadPrincipal(read: string | readonly SubstituteFailure[]): boolean {
-    if (typeof read === "string") return /["']?\bprincipal\b["']?\s*:/.test(read);
-    return read.some(({ path }) => path?.[0] === "principal");
+export function writesPrincipal(text: string): boolean {
+    const unclosed = text.lastIndexOf("/*") > text.lastIndexOf("*/");
+    return /["']principal["']|\bprincipal\b\s*[:=]/.test(
+        unclosed ? text : stripJsoncComments(text),
+    );
 }
 
-/** Throws where `parse`, of a user file or of what it is merged into, holds a `principal` that no route takes. */
-export function refuseUnusablePrincipal(parse: EidnaraConfigParse, configPath?: string): void {
+/** Whether the value of a user file's `principal` lost a token that was to be replaced. It is then set to `null` as well. */
+export function lostPrincipalToken(failures: readonly SubstituteFailure[]): boolean {
+    return failures.some(({ path }) => path?.[0] === "principal");
+}
+
+/** Keeps the name of `raw` in the defaults that stand for it, since without one the statements would be the project's. */
+export function keepPrincipal(defaults: EidnaraConfig, raw: Record<string, unknown>): void {
+    if (typeof raw.principal === "string") defaults.principal = raw.principal;
+}
+
+/** Throws where `parse`, of the user file at `configPath`, holds a `principal` that no route takes. */
+export function refuseUnusablePrincipal(parse: EidnaraConfigParse, configPath: string): void {
     if (!parse.success && parse.error.issues.some(({ path }) => path[0] === "principal"))
         throw new UnusablePrincipalError(configPath);
 }

@@ -680,6 +680,7 @@ describe("loadPiConfig", () => {
             '{"principal": null}',
             '{"principal": "team-{env:EIDNARA_TEST_UNSET}"}',
             '{"principal": "alice", "memory": {',
+            '{"principal" "alice"}',
         ]) {
             writeUserConfig(home, text);
             expect(() => loadPiConfig({ cwd })).toThrow(UnusablePrincipalError);
@@ -1132,9 +1133,14 @@ describe("loadPiConfig", () => {
         });
 
         it("keeps a USER file's memory false when its own command fails recovery, and rejects a PROJECT true against it", () => {
-            const user = { memory: switches(false, false), command: { review: { template: 7 } } };
+            const user = {
+                principal: "alice",
+                memory: switches(false, false),
+                command: { review: { template: 7 } },
+            };
             const row = (project: Record<string, unknown> | undefined) => {
                 const result = load(user, project);
+                expect(result.config.principal).toBe("alice");
                 const { memory } = result.config;
                 return {
                     switches: switches(memory.enabled, memory.auto_promote),

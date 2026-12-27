@@ -191,7 +191,9 @@ const server: Plugin = async (ctx) => {
         heldRefusal = showTuiToast(toast) ? undefined : { toast, managedStartsOk: refusedAt };
     });
     const pluginConfig = loadedPluginConfig.config;
-    configurePrincipal(pluginConfig.principal);
+    // A user file that is there and cannot be read says nothing of the name, which instances that run may have read.
+    if (loadedPluginConfig.sources.userConfig !== "project-file-io-error")
+        configurePrincipal(pluginConfig.principal);
     logConfiguration(loadedPluginConfig, pluginConfig.configWarnings?.length ?? 0);
     const foldAuthority = pluginFoldAuthority(
         ctx.directory,
