@@ -56,7 +56,6 @@ import { pluginFoldAuthority, publishOnChange } from "./shared/fold-authority-st
 import { closeProcessHostClients } from "./shared/host-client/owner";
 import {
     createStartRefusalAnnouncer,
-    NAMED_DAEMON_OF_ANOTHER_BUILD_NOTICE,
     OTHER_INSTALL_REMEDY,
     START_NOTICE_REMEDY,
 } from "./shared/host-lifecycle/start-notice";
@@ -77,6 +76,7 @@ const lazyDemandStart = createLazyManagedDemandStart({
     onRefusal: startRefusals.refused,
     onStorageUnavailable: () => startRefusals.storageUnavailable(),
     onForeignDaemon: () => startRefusals.foreignDaemon(),
+    onAbsentConnectionFile: (file) => startRefusals.connectionFileAbsent(file),
     onNetworkNotice: (notice) => startRefusals.network(notice),
 });
 const managedDemandStart: ManagedDemandStart = async (request) => {
@@ -84,8 +84,7 @@ const managedDemandStart: ManagedDemandStart = async (request) => {
     if (result.ok && result.storage !== "unavailable") managedStartsOk += 1;
     return result;
 };
-managedDemandStart.reportRefusedRoot = (obstacle) => lazyDemandStart.reportRefusedRoot?.(obstacle);
-managedDemandStart.reportForeignDaemon = () => lazyDemandStart.reportForeignDaemon?.();
+Object.assign(managedDemandStart, lazyDemandStart);
 
 /**
  * How many instances OpenCode runs in this process, one a directory. They share the daemon
@@ -111,7 +110,7 @@ function startRefusalToast(notice: string): TuiToast {
     const detail = at < 0 ? notice : notice.slice(0, at) + notice.slice(at + 1 + remedy.length);
     const shown = shownPlainText(detail, MAX_SHOWN_START_NOTICE_CHARS);
     // `eidnara doctor` checks no daemon that `host.connection_file` names.
-    const leads = notice !== NAMED_DAEMON_OF_ANOTHER_BUILD_NOTICE;
+    const leads = !notice.includes("host.connection_file");
     return {
         title: `⚠️ ${networkNoticeTitle(notice) ?? "Eidnara is off"}`,
         message: leads ? `${remedy}\n${shown}` : shown,

@@ -5,6 +5,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSyn
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { HostCallError, HostClient } from "../../shared/host-client";
+import * as hostLifecycle from "../../shared/host-lifecycle";
 import { connectionFilePath } from "../../shared/host-lifecycle/paths";
 import {
     ConnectionIdentityChangedError,
@@ -15,6 +16,8 @@ import {
     TokenCache,
 } from "../../shared/kernel-client";
 import { FakeKernelTransport } from "../../shared/kernel-client-testing/fake-kernel";
+import { renderMemoryList } from "../../shared/memory-list";
+import { executeEidnaraSearch } from "../../tools/eidnara-search/execute";
 import {
     closeKernelSession,
     createKernelClient,
@@ -28,6 +31,7 @@ import {
 import {
     __moduleTransportTest,
     configureManagedDemandStart,
+    createLazyManagedDemandStart,
     HostModuleTransport,
     type ManagedDemandStart,
 } from "./module-transport";
@@ -292,6 +296,83 @@ describe("createKernelTransport store lifecycle translation", () => {
             surface: "auto_inject",
         });
         expect(result.state).toEqual({ kind: "unavailable", reason: "store_unavailable" });
+    });
+});
+
+describe("a start that a running daemon refused", () => {
+    // Written by hand from the start notice that the user reads.
+    const SENTENCE =
+        "The daemon that runs is not confirmed as this install's. It can be from before an upgrade. " +
+        "Close every harness, run `eidnara daemon stop` with the HOME and XDG_DATA_HOME that the harness has, and open the " +
+        "harness again. If this comes back and you use two harnesses, install the same release for both.";
+
+    test.each([
+        ["running", "native_payload_invalid", true],
+        ["running", "incompatible_daemon", true],
+        ["running", "authentication_failed", false],
+        ["stopped", "native_payload_invalid", false],
+        ["stopped", "incompatible_daemon", false],
+    ] as const)("is told by its cause to a caller, the list and a search: %s, %s", async (state, reason, isUnconfirmed) => {
+        let asked = 0;
+        const policy = spyOn(hostLifecycle, "createManagedLifecyclePolicy").mockReturnValue({
+            hasLaunchTarget: true,
+            demandStart: async () => {
+                asked += 1;
+                return { result: { ok: false, state, reason, remediation: null }, storage: null };
+            },
+            obstacle: () => undefined,
+        } as never);
+        try {
+            const module = new HostModuleTransport({
+                demandStart: createLazyManagedDemandStart({
+                    declaringModuleUrl: import.meta.url,
+                    parentPackageName: "@eidnara/opencode",
+                }),
+            });
+            const failed = () =>
+                module
+                    .call({
+                        sessionId: SESSION,
+                        projectRoot: "/tmp",
+                        method: "session.status",
+                        body: { method: "session.status" },
+                    })
+                    .then(String, ({ code, message }) => [code, message]);
+            const refused = isUnconfirmed ? SENTENCE : `managed daemon demand failed: ${reason}`;
+            expect(await failed()).toEqual([reason, refused]);
+            // The second call meets the pause that the first one began.
+            const [code, paused] = await failed();
+            expect(code).toBe("EIDNARA_HOST_CONNECTION_BACKOFF");
+            if (isUnconfirmed) expect(paused).toBe(SENTENCE);
+            else expect(paused).toStartWith("daemon connection backoff active for another ");
+            expect(asked).toBe(1);
+
+            const kernel = client(createKernelTransport(module));
+            const read = async () => (await kernel.read({ surface: "explicit_search" })).state;
+            const unconfirmed = { kind: "unavailable", reason: "daemon_unconfirmed" } as const;
+            const absent = { kind: "unavailable", reason: "daemon_absent" } as const;
+            expect(await read()).toEqual(isUnconfirmed ? unconfirmed : absent);
+            module.endBackoff();
+            expect(await read()).toEqual(
+                isUnconfirmed ? unconfirmed : { kind: "invalid", reason: "internal" },
+            );
+            expect(asked).toBe(2);
+            if (!isUnconfirmed) return;
+            const list = await renderMemoryList({
+                client: kernel,
+                projectRoot: PROJECT,
+                request: { page: 1, words: [] },
+            });
+            expect(list?.text).toBe(`${SENTENCE} (unavailable:daemon_unconfirmed)`);
+            const found = await executeEidnaraSearch(
+                { kernelClient: () => kernel, resolveProjectPath: () => PROJECT },
+                { query: "tabs", sources: ["memory"] },
+                { sessionID: SESSION, directory: "/tmp" },
+            );
+            expect(found).toEqual({ status: "invalid", text: `Error: ${SENTENCE}` });
+        } finally {
+            policy.mockRestore();
+        }
     });
 });
 

@@ -185,7 +185,7 @@ describe("managed start notice", () => {
         );
     });
 
-    it("names the stop ahead of the advice where a daemon that is not confirmed as ours runs", () => {
+    it("names the stop and no other fix where a daemon that is not confirmed as ours runs", () => {
         const seen: string[] = [];
         for (const [state, reason, remediation, said] of [
             ["running", "native_payload_invalid", "reinstall_eidnara", true],
@@ -203,8 +203,7 @@ describe("managed start notice", () => {
                     `Eidnara is off in this process (${reason}). The daemon that runs is not confirmed as this install's. ` +
                         "It can be from before an upgrade. Close every harness, run `eidnara daemon stop` " +
                         "with the HOME and XDG_DATA_HOME that the harness has, and open the harness again. If this comes back " +
-                        "and you use two harnesses, install the same release for both. " +
-                        `Suggested fix: ${remediation.replaceAll("_", " ")}.`,
+                        "and you use two harnesses, install the same release for both.",
                 );
             } else {
                 expect(notice).toContain(`Suggested fix: ${remediation.replaceAll("_", " ")}.`);

@@ -178,6 +178,10 @@ const managedDemandStart = createLazyManagedDemandStart({
         startRefusals.foreignDaemon();
         showCurrentStartNotices();
     },
+    onAbsentConnectionFile: (file) => {
+        startRefusals.connectionFileAbsent(file);
+        showCurrentStartNotices();
+    },
     onNetworkNotice: (notice) => {
         startRefusals.network(notice);
         showCurrentStartNotices();

@@ -1955,6 +1955,49 @@ describe("the connection of one process", () => {
         }
     });
 
+    test("reports the user's connection file that is not there, and no other file that fails", async () => {
+        const directory = mkdtempSync(join(realpathSync(tmpdir()), "eidnara-named-file-"));
+        const file = (name: string, content?: string, mode = 0o600): string => {
+            const path = join(directory, name);
+            if (content !== undefined) writeFileSync(path, content, { mode });
+            return path;
+        };
+        const publication = JSON.stringify({
+            setup_socket: join(directory, "gone.sock"),
+            key: Array.from({ length: 32 }, () => 7),
+            daemon_id: Array.from({ length: 16 }, () => 9),
+            pid: 4_242,
+            daemon_ver: "eidnara-host/0.1.0",
+        });
+        const cases: [string, string, boolean][] = [
+            ["absent", file("absent.json"), true],
+            ["in a directory that is absent", join(directory, "none", "host.json"), true],
+            ["of a daemon that is gone", file("gone.json", publication), false],
+            ["refused for its mode", file("open.json", publication, 0o644), false],
+            ["no publication", file("empty.json", "{}"), false],
+        ];
+        try {
+            for (const [name, connectionFile, isAbsent] of cases) {
+                const reported: string[] = [];
+                const check = startCheck().demandStart;
+                const demandStart = Object.assign(check, {
+                    reportAbsentConnectionFile: (path: string) => reported.push(path),
+                });
+                const named = internals(new HostModuleTransport({ connectionFile, demandStart }));
+                await expect(status(named)).rejects.toThrow();
+                expect([name, reported]).toEqual([name, isAbsent ? [connectionFile] : []]);
+
+                const managed = internals(new HostModuleTransport({ demandStart }));
+                managed.connectionFile = connectionFile;
+                await expect(status(managed)).rejects.toThrow();
+                expect([name, reported.length]).toEqual([name, isAbsent ? 1 : 0]);
+            }
+        } finally {
+            closeProcessHostClients();
+            rmSync(directory, { recursive: true, force: true });
+        }
+    });
+
     test("asks for no route where the question for the build fails, and names no other build", async () => {
         await overOneFile(async ({ transport, bring }) => {
             const routeOpen = mock(async () => new RouteHandle(7, 1));

@@ -15,6 +15,7 @@ import { getEidnaraStorageDir } from "./shared/data-path";
 import { HostClient } from "./shared/host-client";
 import * as hostLifecycle from "./shared/host-lifecycle";
 import {
+    CONNECTION_FILE_ABSENT_NOTICE,
     NAMED_DAEMON_OF_ANOTHER_BUILD_NOTICE,
     STORAGE_UNAVAILABLE_NOTICE,
 } from "./shared/host-lifecycle/start-notice";
@@ -302,7 +303,7 @@ describe("automatic startup notices", () => {
             refuseStart("startup_timeout", "wait_and_retry", attempt);
         expect(toasts(sent)).toEqual([refusal]);
 
-        // The toast begins with how to stop the other daemon and ends with the result's remediation.
+        // The toast begins with how to stop the other daemon and names no other fix.
         refuseStart("native_payload_invalid", "reinstall_eidnara", undefined, "running");
         const stop = {
             ...refusal,
@@ -312,7 +313,7 @@ describe("automatic startup notices", () => {
                 "If this comes back and you use two harnesses, install the same release for both.\n" +
                 "Eidnara is off in this process (native_payload_invalid). " +
                 "The daemon that runs is not confirmed as this install's. " +
-                "It can be from before an upgrade. Suggested fix: reinstall eidnara.",
+                "It can be from before an upgrade.",
         };
         expect(toasts(sent)).toEqual([refusal, stop]);
 
@@ -666,6 +667,14 @@ describe("automatic startup notices", () => {
         return demandStart;
     }
 
+    const status = (transport: moduleTransport.HostModuleTransport): Promise<unknown> =>
+        transport.call({
+            sessionId: SESSION_ID,
+            projectRoot: directory,
+            method: "session.status",
+            body: { method: "session.status" },
+        });
+
     const STARTED = { ok: true, reason: "started", remediation: null, checks: [] };
     const STORAGE_TOAST = {
         sessionId: undefined,
@@ -764,6 +773,22 @@ describe("automatic startup notices", () => {
             expect(toasts(sent).slice(2)).toEqual([
                 { ...STORAGE_TOAST, message: NAMED_DAEMON_OF_ANOTHER_BUILD_NOTICE },
             ]);
+
+            const connectionFile = join(dataHome, "no-daemon.json");
+            for (let made = 0; made < 2; made++) {
+                const transport = new moduleTransport.HostModuleTransport({
+                    connectionFile,
+                    demandStart,
+                });
+                for (let call = 0; call < 2; call++)
+                    await expect(status(transport)).rejects.toThrow();
+            }
+            const message = `${CONNECTION_FILE_ABSENT_NOTICE} The file: ${connectionFile}`;
+            expect(toasts(sent).slice(3)).toEqual([{ ...STORAGE_TOAST, message }]);
+            expect(logLines(logErrorSpy, "host.connection_file names is not there")).toHaveLength(
+                1,
+            );
+            expect(logLines(logErrorSpy, "no-daemon.json")).toEqual([]);
         } finally {
             policySpy.mockRestore();
             await disposeInstance(hooks, directory);

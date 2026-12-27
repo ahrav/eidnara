@@ -7,6 +7,8 @@
  * without guidance is a compile error.
  */
 
+import { UNCONFIRMED_DAEMON } from "../host-lifecycle/unconfirmed-daemon";
+
 export const UNAVAILABLE_REASONS = [
     "store_starting",
     "store_unavailable",
@@ -43,8 +45,12 @@ export const INVALID_REASONS = [
 ] as const;
 export type DaemonInvalidReason = (typeof INVALID_REASONS)[number];
 
-/** `daemon_absent` and `outcome_unknown` are minted by the client; the daemon cannot report its own absence or a response the transport lost after the request was sent. */
-export type UnavailableReason = DaemonUnavailableReason | "daemon_absent" | "outcome_unknown";
+/** `daemon_absent`, `daemon_unconfirmed` and `outcome_unknown` are minted by the client; the daemon cannot report its own absence, a start that it refused, or a response the transport lost after the request was sent. */
+export type UnavailableReason =
+    | DaemonUnavailableReason
+    | "daemon_absent"
+    | "daemon_unconfirmed"
+    | "outcome_unknown";
 /** `unrecognized_state` is minted by the client for a `state` it cannot classify. */
 export type InvalidReason = DaemonInvalidReason | "unrecognized_state";
 
@@ -114,6 +120,9 @@ export const MEMORY_STATE_GUIDANCE = {
     },
     "unavailable:daemon_absent": {
         tool: "Memory is unavailable because the daemon is not running.",
+    },
+    "unavailable:daemon_unconfirmed": {
+        tool: UNCONFIRMED_DAEMON,
     },
     "unavailable:outcome_unknown": {
         tool: "The memory request was interrupted after it was sent and may have been applied; read the memory back to see whether it took effect.",
