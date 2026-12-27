@@ -31833,6 +31833,16 @@ mod tests {
             let last = &series[1];
             assert_eq!(send(memory_off, last).await, mismatch(), "{profile}");
             assert_eq!(send(completing, last).await, Ok(first.clone()), "{profile}");
+            // Another generation or page count is another attempt, on the completing route as well.
+            for (generation, index, total) in [(2, 1, 2), (1, 2, 3)] {
+                let mut other = last.clone();
+                other["transform_generation"] = json!(generation);
+                other["transform_page_index"] = json!(index);
+                other["transform_page_total"] = json!(total);
+                let again = send(completing, &other).await;
+                assert_eq!(again, mismatch(), "{profile} {generation} {total}");
+            }
+            assert_eq!(send(completing, last).await, Ok(first.clone()), "{profile}");
             // The sibling route keeps the session bound while the consumer reconnects.
             handler.unbind_route(completing);
             handler.bind_route(reconnected, binding(project.to_str().unwrap(), "ses"));
