@@ -39,6 +39,7 @@ use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 use crate::canonical_memory::{CanonicalMemory, Capped, read_caps};
 use crate::kernel_routes::read::RowSelection;
 use crate::kernel_routes::{self, KernelOpenCoordinator, ProjectBinding};
+use crate::memory_capture::switch::CaptureWord;
 use crate::memory_render::NAMED_FILES_SECTION;
 use crate::tool_vocabulary::{self, PiOperand};
 use crate::{HandlerCore, SessionBinding};
@@ -187,6 +188,8 @@ impl Default for NamedFiles {
 #[derive(Debug)]
 pub(crate) struct Observed {
     paths: Vec<String>,
+    /// When the user's message was said, as its harness has it, or typed, where the plugin sent it later.
+    said_at_ms: Option<i64>,
     /// The memo's deletion count before the window was read.
     deletes: u64,
 }
@@ -879,7 +882,12 @@ impl HandlerCore {
             return None;
         }
         let paths = used_by_calls(project.root(), calls, &native[opener + 1..], &named);
-        (!paths.is_empty()).then_some(Observed { paths, deletes })
+        let made_at_ms = request.messages[opener].ck.meta.created_at_ms;
+        (!paths.is_empty()).then_some(Observed {
+            paths,
+            said_at_ms: said_at(&native[opener], made_at_ms),
+            deletes,
+        })
     }
 
     /// Starts the write of what an admitted pass showed, as a tracked job on
@@ -901,9 +909,33 @@ impl HandlerCore {
         let kernel = Arc::clone(&self.kernel);
         let gate = Arc::clone(&self.capture_commit_gate);
         let files = Arc::clone(&self.named_files);
+        let consent = self.capture_consent.clone();
+        let said_at_ms = observed.said_at_ms;
         let _ = self
             .admission()
-            .spawn_blocking(move || record.write(&kernel, &gate, &files));
+            .spawn_blocking(move || match consent.word() {
+                CaptureWord::Yes { read_from, .. } if read_from.takes(said_at_ms) => {
+                    record.write(&kernel, &gate, &files)
+                }
+                _ => 0,
+            });
+    }
+}
+
+/// When the message of the Pi user row `row`, which Pi stamped `made_at_ms`, was
+/// said, and `None` where nothing sure says it. Pi stamps a prompt behind its
+/// input, so the plugin sends the input's time where it is the earlier one. A
+/// row without its entry's `type` was changed, or its entry could not be read,
+/// and brings no such time. Neither does one whose text the plugin does not
+/// offer as the user's and could not lay to an input. A `typedAt` that is no
+/// time says nothing either.
+fn said_at(row: &Value, made_at_ms: Option<i64>) -> Option<i64> {
+    if !crate::memory_capture::is_entry_row(row) {
+        return None;
+    }
+    match crate::harness_sources::pi_typed_at(row, "user").ok()? {
+        None if row.get("userTyped").is_some() => None,
+        typed_at_ms => typed_at_ms.into_iter().chain(made_at_ms).min(),
     }
 }
 
@@ -1985,7 +2017,8 @@ mod bounds_tests {
                     &secret,
                     &Observed {
                         paths: names.clone(),
-                        deletes: 0
+                        said_at_ms: None,
+                        deletes: 0,
                     },
                     7
                 )
@@ -1994,7 +2027,11 @@ mod bounds_tests {
         );
         let mut paths = vec!["docs/absent.md".to_owned(), secret];
         paths.extend(names.iter().cloned());
-        let observed = Observed { paths, deletes: 0 };
+        let observed = Observed {
+            paths,
+            said_at_ms: None,
+            deletes: 0,
+        };
         let taken: Vec<_> = (0..4)
             .map(|_| Arc::clone(&files.slots).try_acquire_owned().unwrap())
             .collect();

@@ -2642,7 +2642,31 @@ pub struct ModuleMeta {
     /// native compaction does. Only the epoch-fenced authority reset changes an adopted value.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub eidnara_folds: Option<bool>,
+    /// The user's switch of capture, in the one row that is no session's ([`MemoryStore::capture_mark`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub capture_mark: Option<CaptureMark>,
 }
+
+/// What the store remembers of the user's switch of capture, once for every session. The times are those of the clock,
+/// in milliseconds.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CaptureMark {
+    /// When capture was last seen off, where it was not seen on since.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub off_ms: Option<i64>,
+    /// Whether that was by `eidnara.jsonc`, beside which nobody reads an `eidnara.json`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub off_by_jsonc: bool,
+    /// When it came on again behind the last time that it was off. What was said up to then is passed over.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub on_since_ms: Option<i64>,
+}
+
+/// The row of [`CaptureMark`]. The baseline has no table for it, and a build that knows nothing of it reads each
+/// session's row as before. No session has this key: the host refuses an identity that holds a NUL.
+const CAPTURE_MARK_ROW: &str = "eidnara\0capture-mark";
+const CAPTURE_MARK_SELECT: &str =
+    "SELECT json_extract(meta, '$.capture_mark') FROM cache_state WHERE session_id = ?1";
 
 /// Maximum disjoint runs of certified history identities kept in one session's metadata.
 pub const MAX_HISTORY_IDENTITY_RUNS: usize = 128;
@@ -11475,6 +11499,45 @@ impl MemoryStore {
         Err(last_conflict.unwrap_or_else(|| {
             MemoryStoreError::Serde("soft refresh arm exceeded CAS retry limit".to_string())
         }))
+    }
+
+    /// The mark that stands. The read leaves the memo of the last session's row as it is.
+    pub fn capture_mark(&self) -> Result<CaptureMark, MemoryStoreError> {
+        let mark: Option<String> = self
+            .inner
+            .with_conn(|conn| {
+                conn.prepare_cached(CAPTURE_MARK_SELECT)?
+                    .query_row(params![CAPTURE_MARK_ROW], |row| row.get(0))
+                    .optional()
+            })?
+            .flatten();
+        match mark {
+            None => Ok(CaptureMark::default()),
+            Some(mark) => serde_json::from_str(&mark)
+                .map_err(|error| MemoryStoreError::Serde(error.to_string())),
+        }
+    }
+
+    /// Puts `mark` in the place of the one that stands. The row names no activity: an open checks its clock by the newest
+    /// one of all rows, and this row never goes.
+    pub fn keep_capture_mark(&self, mark: CaptureMark) -> Result<(), MemoryStoreError> {
+        let serde = |error: serde_json::Error| MemoryStoreError::Serde(error.to_string());
+        let core = serde_json::to_string(&CoreState::empty()).map_err(serde)?;
+        let meta = ModuleMeta {
+            capture_mark: Some(mark),
+            ..ModuleMeta::default()
+        };
+        let meta = serde_json::to_string(&meta).map_err(serde)?;
+        self.inner.with_conn_fenced(|tx| {
+            tx.execute(
+                "INSERT INTO cache_state (session_id, row_version, core_state, meta)
+                 VALUES (?1, 1, ?2, ?3)
+                 ON CONFLICT(session_id) DO UPDATE SET
+                     row_version = row_version + 1, meta = excluded.meta",
+                params![CAPTURE_MARK_ROW, core, meta],
+            )
+        })?;
+        Ok(())
     }
 
     pub fn load_recomp_command(
@@ -37517,6 +37580,51 @@ mod lineage_descent_tests {
             reset.history_summarizer.memory_reviewer_nonadmission,
             meta.history_summarizer.memory_reviewer_nonadmission
         );
+    }
+
+    /// The mark has a row of its own and no table, so a build of before opens the store, and reads the row of each session
+    /// as it stood. The last assertion is what such a build meets where it reads a row with a member that it does not know.
+    #[test]
+    fn the_mark_of_the_capture_switch_changes_no_row_of_a_session() {
+        let dir = tempfile::tempdir().unwrap();
+        let first = store(dir.path());
+        seed_lineage(&first, "A", 10);
+        let before = first.load("A").unwrap();
+        assert_eq!(first.capture_mark().unwrap(), CaptureMark::default());
+        for at in [7, 9] {
+            let mark = CaptureMark {
+                off_ms: Some(at),
+                ..CaptureMark::default()
+            };
+            first.keep_capture_mark(mark).unwrap();
+            first.load_meta("A").unwrap();
+            assert_eq!(first.capture_mark().unwrap(), mark);
+            assert_eq!(first.lock_row_memo().session_id, "A");
+        }
+        let on = CaptureMark {
+            on_since_ms: Some(11),
+            ..CaptureMark::default()
+        };
+        first.keep_capture_mark(on).unwrap();
+        drop(first);
+
+        let again = store(dir.path());
+        assert_eq!(again.capture_mark().unwrap(), on);
+        let after = again.load("A").unwrap();
+        assert_eq!(after.row_version, before.row_version);
+        assert_eq!((after.core, after.meta), (before.core, before.meta));
+        let active = again.with_conn_for_test(|conn| {
+            conn.query_row(
+                "SELECT last_activity_at FROM cache_state WHERE session_id = ?1",
+                params![CAPTURE_MARK_ROW],
+                |row| row.get::<_, i64>(0),
+            )
+        });
+        assert_eq!(active.unwrap(), 0, "an open would check its clock by it");
+        let mut unknown = serde_json::to_value(ModuleMeta::default()).unwrap();
+        unknown["a_later_member"] = serde_json::json!({ "off_ms": 7 });
+        let read: ModuleMeta = serde_json::from_value(unknown).unwrap();
+        assert_eq!(read, ModuleMeta::default());
     }
 
     #[test]

@@ -1,4 +1,7 @@
 import { describe, expect, it } from "bun:test";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { shownFilePath } from "../config/schema/eidnara";
 import {
     CAPTURE_MAX_AGE_MS,
     type CaptureMessage,
@@ -13,6 +16,8 @@ import {
     openCodeLastFinalMessageId,
     openCodeMessagesSince,
     piCaptureMessages,
+    piUserOffer,
+    tellingOfUnreadConfiguration,
 } from "./memory-capture";
 
 const message: CaptureMessage = {
@@ -30,6 +35,103 @@ describe("memory auto-capture gate", () => {
         expect(memoryAutoCaptureEnabled({ memory: { enabled: false } })).toBe(false);
         expect(memoryAutoCaptureEnabled({ memory: { auto_promote: false } })).toBe(false);
         expect(memoryAutoCaptureEnabled({ memory: { auto_capture: false } })).toBe(false);
+    });
+});
+
+describe("a configuration file that the daemon cannot read", () => {
+    const unread = { state: "disabled", unread: true };
+    const request = {
+        sessionId: "session",
+        projectRoot: "/project",
+        method: "memory.capture",
+        body: {},
+    } as const;
+    /** How many notices were shown behind each of `answers`, what they said, and which of the tries was a first one.
+     * `tries` says what comes of the first of them. */
+    async function told(
+        answers: unknown[],
+        connectionFile?: string,
+        tries: (() => boolean | Promise<boolean>)[] = [],
+    ) {
+        const shown: string[] = [];
+        const firsts: boolean[] = [];
+        const queue = [...answers];
+        const client = tellingOfUnreadConfiguration(
+            { call: async () => queue.shift() },
+            connectionFile,
+            async (notice, isFirst) => {
+                firsts.push(isFirst);
+                const isShown = (await tries.shift()?.()) ?? true;
+                if (isShown) shown.push(notice);
+                return isShown;
+            },
+        );
+        const counts: number[] = [];
+        for (const answer of answers) {
+            expect(await client.call(request)).toBe(answer);
+            await Bun.sleep(0);
+            counts.push(shown.length);
+        }
+        return { counts, shown, firsts };
+    }
+
+    it("is told once, and once more where the file was read in between", async () => {
+        const { counts, shown } = await told([
+            { state: "disabled" },
+            unread,
+            unread,
+            { state: "pending" },
+            unread,
+            { state: "accepted" },
+            unread,
+            { state: "disabled" },
+            unread,
+        ]);
+        // The last `disabled` does not say that the file was read.
+        expect(counts).toEqual([0, 1, 1, 1, 1, 1, 2, 2, 2]);
+        expect(shown[0]).toContain("Run `eidnara doctor`");
+    });
+
+    it("names the likely file, and says where another one can be", async () => {
+        const was = process.env.XDG_CONFIG_HOME;
+        process.env.XDG_CONFIG_HOME = join(tmpdir(), "a\u0007b");
+        try {
+            const { shown } = await told([unread]);
+            const file = shownFilePath(join(tmpdir(), "a\u0007b", "eidnara", "eidnara.jsonc"));
+            expect(file).not.toContain("\u0007");
+            expect(shown[0]).toContain(`your configuration file (most likely ${file})`);
+            expect(shown[0]).toContain("another `XDG_CONFIG_HOME` or `HOME`");
+        } finally {
+            if (was === undefined) delete process.env.XDG_CONFIG_HOME;
+            else process.env.XDG_CONFIG_HOME = was;
+        }
+    });
+
+    it("is told behind the next answer where nobody was shown it, and is another daemon's own", async () => {
+        const gone = () => {
+            throw new Error("the interface is gone");
+        };
+        const answers = [unread, unread, unread, unread];
+        const { counts, shown, firsts } = await told(answers, "/run/host.json", [
+            gone,
+            () => false,
+        ]);
+        expect(counts).toEqual([0, 0, 1, 1]);
+        expect(firsts).toEqual([true, false, false]);
+        expect(shown[0]).toContain("of the daemon that `host.connection_file` names");
+        expect(shown[0]).toContain("`HOME` of that daemon");
+        expect(shown[0]).not.toContain("your configuration file");
+    });
+
+    it("is not told twice at a time, and an answer to an earlier one takes nothing from a later one", async () => {
+        const slow = Promise.withResolvers<boolean>();
+        const answers = [unread, unread, { state: "ready" }, unread, unread];
+        const settling = told(answers, undefined, [() => slow.promise]);
+        const { counts, firsts } = await settling;
+        expect(counts).toEqual([0, 0, 0, 1, 1]);
+        slow.resolve(false);
+        await Bun.sleep(0);
+        expect(firsts).toEqual([true, true]);
     });
 });
 
@@ -310,7 +412,7 @@ describe("capture native source adapters", () => {
         };
         const summary = { ...answer, info: { ...answer.info, id: "s", summary: true } };
         expect([...openCodeCaptureMessages([summary, answer])]).toEqual([
-            { id: "a", role: "assistant", text: "A decision" },
+            { id: "a", role: "assistant", text: "A decision", created_at_ms: 1 },
         ]);
     });
 
@@ -407,6 +509,100 @@ describe("capture native source adapters", () => {
         expect(CAPTURE_MAX_AGE_MS).toBe(48 * 60 * 60 * 1000);
     });
 
+    it("dates each message by its start, and leaves a time that the daemon refuses out", () => {
+        const at = Date.parse("2026-09-20T12:00:00.000Z");
+        const pi = (timestamp: unknown, message: Record<string, unknown> = {}) =>
+            [
+                ...piCaptureMessages([
+                    {
+                        type: "message",
+                        id: "m",
+                        timestamp,
+                        message: { role: "assistant", content: "Done.", ...message },
+                    },
+                ]),
+            ].map((message) => message.created_at_ms);
+        // Pi writes the entry of an answer at its end, and its message holds the start.
+        expect(pi(new Date(at + 60_000).toISOString(), { timestamp: at })).toEqual([at]);
+        expect(pi(new Date(at).toISOString())).toEqual([at]);
+        const openCode = (time: Record<string, unknown>) =>
+            [
+                ...openCodeCaptureMessages([
+                    {
+                        info: { id: "m", role: "assistant", time },
+                        parts: [{ type: "text", text: "Done." }],
+                    },
+                ]),
+            ].map((message) => message.created_at_ms);
+        expect(openCode({ created: at, completed: at + 60_000 })).toEqual([at]);
+        for (const refused of [-1, 1.5, 2 ** 53, "soon", null]) {
+            expect(pi(undefined, { timestamp: refused }), String(refused)).toEqual([undefined]);
+            expect(openCode({ created: refused, completed: at })).toEqual([undefined]);
+        }
+        const large = { ...message, text: "abc\n".repeat(20_000), created_at_ms: at };
+        const dates = [...captureFragments(large)].map((fragment) => fragment.created_at_ms);
+        expect(dates.length).toBeGreaterThan(1);
+        expect(new Set(dates)).toEqual(new Set([at]));
+    });
+
+    it("dates a message of more parts than a call takes arguments", () => {
+        const part = (at: number) => ({
+            type: "text",
+            text: "",
+            metadata: { "eidnara-typed-at": at },
+        });
+        const parts = new Array(1_200_000).fill(part(4_000));
+        parts.push(part(0), { type: "text", text: "Go." });
+        const info = (id: string) => ({ id, role: "user", time: { created: 5_000 } });
+        const next = { info: info("next"), parts: [{ type: "text", text: "And test." }] };
+        const offered = [...openCodeCaptureMessages([{ info: info("m"), parts }, next])];
+        expect(offered.map((message) => message.created_at_ms)).toEqual([0, 5_000]);
+
+        const records = new Array(1_200_000).fill({ text: "Go.", at: 4_000 });
+        records.push({ text: "Go.", at: 0 });
+        expect(piUserOffer("Go.", undefined, records)).toEqual({ text: "Go.", at: 0 });
+    });
+
+    it("dates what /eidnara-aug sent by the time at which it was typed", () => {
+        const made = 5_000;
+        const openCode = (at: unknown, role = "user") =>
+            [
+                ...openCodeCaptureMessages([
+                    {
+                        info: { id: "m", role, time: { created: made, completed: made } },
+                        parts: [
+                            { type: "text", text: "Go.", metadata: { "eidnara-typed-at": at } },
+                        ],
+                    },
+                ]),
+            ].map((message) => message.created_at_ms);
+        const pi = (at: unknown, paired?: number) =>
+            [
+                ...piCaptureMessages(
+                    [
+                        {
+                            type: "message",
+                            id: "m",
+                            message: { role: "user", content: "Go.", timestamp: made },
+                        },
+                        {
+                            type: "custom",
+                            customType: "eidnara-typed",
+                            data: { entry: "m", text: "Go.", at },
+                        },
+                    ],
+                    paired === undefined ? {} : { typed: () => ({ text: "Go.", at: paired }) },
+                ),
+            ].map((message) => message.created_at_ms);
+        expect([openCode(4_000), pi(4_000), pi(undefined, 4_000), pi(4_500, 4_000)]).toEqual(
+            Array.from({ length: 4 }, () => [4_000]),
+        );
+        // A later time, and a value that is no time, leave the message its own.
+        for (const other of [6_000, -1, 1.5, "4000", null, undefined])
+            expect([openCode(other), pi(other)], String(other)).toEqual([[made], [made]]);
+        expect(openCode(4_000, "assistant")).toEqual([made]);
+    });
+
     it("offers a Pi user entry's pairing, else its record, else its stored text", () => {
         const user = (id: string) => ({
             type: "message",
@@ -449,7 +645,11 @@ describe("capture native source adapters", () => {
             },
         ];
         const typed = (id: string) =>
-            id === "paired-none" ? null : id === "paired-text" ? "/release v3" : undefined;
+            id === "paired-none"
+                ? { text: null }
+                : id === "paired-text"
+                  ? { text: "/release v3" }
+                  : undefined;
         expect([...piCaptureMessages(entries, { typed })]).toEqual([
             { id: "paired-text", role: "user", text: "/release v3" },
             { id: "recorded", role: "user", text: "/release v2" },

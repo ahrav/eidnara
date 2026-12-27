@@ -284,6 +284,24 @@ struct ToolBlock<'a> {
 /// The key of the OpenCode plugin's record on a text part's `metadata`.
 const TYPED_RECORD: &str = "eidnara-typed";
 
+/// The key of the time beside it at which the user typed the prompt that the plugin's `/eidnara-aug` sent as this part later.
+const TYPED_AT: &str = "eidnara-typed-at";
+
+/// `value` as a time of a plugin's: an integer from 0 that JavaScript holds exactly.
+fn plugin_time(value: &Value) -> Option<i64> {
+    let in_range = |at: &i64| (0..=crate::window_coverage::MAX_SAFE_INTEGER).contains(at);
+    value.as_i64().filter(in_range)
+}
+
+/// The revision of a text whose message is of `stamp`: the time at which the user typed it, where that is known and earlier.
+fn typed_revision(stamp: String, typed_at: Option<i64>) -> String {
+    let is_earlier = |typed: &i64| stamp.parse::<i64>().is_ok_and(|made| *typed < made);
+    match typed_at.filter(is_earlier) {
+        Some(typed) => typed.to_string(),
+        None => stamp,
+    }
+}
+
 /// Whether an OpenCode part is text of the message's own: a text part whose `ignored` and `synthetic` are each absent or `false`, as the plugin's reader counts it. A flag of any other value marks the part, and a synthetic part is injected context.
 pub(crate) fn own_text(part: &Value) -> bool {
     let unflagged = |flag| {
@@ -319,6 +337,26 @@ pub(crate) fn opencode_not_typed(role: &str, parts: &[Value]) -> bool {
     role == "user" && parts.iter().any(marked)
 }
 
+/// When the user typed the OpenCode message of `role` that holds `parts`, where one of its own text parts says so: the earliest such time. Any client can write the member, so a value of another shape is none.
+fn opencode_typed_at(role: &str, parts: &[Value]) -> Option<i64> {
+    parts
+        .iter()
+        .filter(|part| role == "user" && own_text(part))
+        .filter_map(|part| plugin_time(part.get("metadata")?.get(TYPED_AT)?))
+        .min()
+}
+
+/// When Pi took the input that a user message's row was made from, where the adapter says so in `typedAt`: Pi stamps the message later, behind a compaction too, and `/eidnara-aug` sends one later. Any value but a time, or the member beside another role, is refused.
+pub(crate) fn pi_typed_at(row: &Value, role: &str) -> Result<Option<i64>, AdapterRefusal> {
+    match row.get("typedAt") {
+        None => Ok(None),
+        Some(value) => plugin_time(value)
+            .filter(|_| role == "user")
+            .map(Some)
+            .ok_or(AdapterRefusal::UnsupportedShape("typedAt")),
+    }
+}
+
 /// Whether the adapter's record beside a Pi row's message says the plugin does not offer the text as the user's, whether or not the user typed it: `false` on a user message's row. Absent, the adapter holds no record. Any other value, or the member beside another role, is refused.
 pub(crate) fn pi_not_typed(row: &Value, role: &str) -> Result<bool, AdapterRefusal> {
     match row.get("userTyped") {
@@ -337,7 +375,7 @@ pub(crate) fn pi_typed_line(row: &Value, not_typed: bool) -> Result<Option<&str>
     }
 }
 
-/// Units of one OpenCode `MessageV2` record: user text at `time.created`, assistant text at `time.completed`, and settled tool parts at `state.time.end`. Text block indices are part positions; a tool's output block index is 0, its one exact output or error string. Text that is not the message's own, a text part whose `ignored` or `synthetic` is present and not `false`, and other part kinds contribute nothing. Every text unit of a user message one of whose own text parts carries the plugin's record that nobody typed it, `false` or a command line under `metadata.eidnara-typed`, is [`SourceUnit::not_typed`].
+/// Units of one OpenCode `MessageV2` record: user text at `time.created`, or at the earlier time that the plugin's `metadata.eidnara-typed-at` on an own text part names, assistant text at `time.completed`, and settled tool parts at `state.time.end`. Text block indices are part positions; a tool's output block index is 0, its one exact output or error string. Text that is not the message's own, a text part whose `ignored` or `synthetic` is present and not `false`, and other part kinds contribute nothing. Every text unit of a user message one of whose own text parts carries the plugin's record that nobody typed it, `false` or a command line under `metadata.eidnara-typed`, is [`SourceUnit::not_typed`].
 ///
 /// Assistant text without a completion timestamp is deferred. A valid completion timestamp makes non-ignored, non-synthetic text eligible even when `info.error` is present. Settled tools contribute independently, except a call the turn's abort interrupted (`state.metadata.interrupted`), which waits for the completion timestamp so its outcome reads the abort's final error. The adapter uses no separate edit revision for user text or completed assistant text; changing bytes at the same native identity and timestamp conflicts at publication.
 ///
@@ -388,6 +426,7 @@ pub fn opencode_units_within(
         .get("parts")
         .and_then(Value::as_array)
         .ok_or(AdapterRefusal::UnsupportedShape("parts"))?;
+    let message_revision = typed_revision(message_revision, opencode_typed_at(role, parts));
     let mut kept = Kept::new(admit);
     let not_typed = opencode_not_typed(role, parts);
     for (index, part) in parts.iter().enumerate() {
@@ -449,11 +488,11 @@ pub fn opencode_units_within(
     Ok(Some(kept.units))
 }
 
-/// Units of one Pi transform row, which carries its session entry's `type` and `parentId`, and on a user message's row MAY carry the adapter's `userTyped: false`, and beside that a `typedLine`, beside its `id` and `message`: for a user or assistant message, every text content item in position order (a bare string is one block); for a tool result, every text content item as its own block under the call it answers. Every unit of a row with `userTyped: false` is [`SourceUnit::not_typed`], and no unit takes text from its `typedLine`. `tool_call_id` is the entry's `toolCallId` verbatim, including a provider's composite `call|item` spelling; the wire codec's canonical call id is a different value and is not an identity here.
+/// Units of one Pi transform row, which carries its session entry's `type` and `parentId`, and on a user message's row MAY carry the adapter's `userTyped: false`, and beside that a `typedLine`, and a `typedAt`, beside its `id` and `message`: for a user or assistant message, every text content item in position order (a bare string is one block); for a tool result, every text content item as its own block under the call it answers. Every unit of a row with `userTyped: false` is [`SourceUnit::not_typed`], and no unit takes text from its `typedLine`. The units of a user message are of its `timestamp`, or of an earlier `typedAt`. `tool_call_id` is the entry's `toolCallId` verbatim, including a provider's composite `call|item` spelling; the wire codec's canonical call id is a different value and is not an identity here.
 ///
 /// # Errors
 ///
-/// The Pi adapter refuses a non-Pi binding, non-object entries or messages, a row with a missing, null, or empty `type` (`MissingIdentity("type")`) or whose `type` is not `"message"` (`UnsupportedShape("type")`), missing identities or timestamps, invalid timestamps, unsupported roles, a `userTyped` that is not `false` or stands beside a message that is not a user message (`UnsupportedShape("userTyped")`), a `typedLine` that is not a nonempty string or stands beside no `userTyped: false` (`UnsupportedShape("typedLine")`), malformed content containers or text items, and tool results without a call, parent, boolean `isError`, or string `toolName` (`UnsupportedShape("message.toolName")`), or with non-text content.
+/// The Pi adapter refuses a non-Pi binding, non-object entries or messages, a row with a missing, null, or empty `type` (`MissingIdentity("type")`) or whose `type` is not `"message"` (`UnsupportedShape("type")`), missing identities or timestamps, invalid timestamps, unsupported roles, a `userTyped` that is not `false` or stands beside a message that is not a user message (`UnsupportedShape("userTyped")`), a `typedLine` that is not a nonempty string or stands beside no `userTyped: false` (`UnsupportedShape("typedLine")`), a `typedAt` that is no integer from 0 to 2^53 - 1 or stands beside a message that is not a user message (`UnsupportedShape("typedAt")`), malformed content containers or text items, and tool results without a call, parent, boolean `isError`, or string `toolName` (`UnsupportedShape("message.toolName")`), or with non-text content.
 pub fn pi_units(
     session: &SessionIdentity,
     entry: &Value,
@@ -502,7 +541,8 @@ pub fn pi_units_within(
     }
     let not_typed = pi_not_typed(entry, role)?;
     pi_typed_line(entry, not_typed)?;
-    let stamp = revision(message.timestamp, "timestamp")?;
+    let typed_at = pi_typed_at(entry, role)?;
+    let stamp = typed_revision(revision(message.timestamp, "timestamp")?, typed_at);
     let mut kept = Kept::new(admit);
     if role == "toolResult" {
         let tool = ToolBlock {
