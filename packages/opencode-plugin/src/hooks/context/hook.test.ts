@@ -4829,8 +4829,12 @@ describe("eidnara hook", () => {
         const client = createClientMock();
         const answers = [() => ({ error: "no TUI" })];
         client.tui.showToast = mock(async () => answers.shift()?.() ?? { data: true }) as never;
+        const liveSessionState = createLiveSessionState();
+        liveSessionState.subagentSessions.add("ses-child");
         const hook = requireHook(
-            createEidnaraHook(createDeps({ client, rustModeModuleClient: fake.client })),
+            createEidnaraHook(
+                createDeps({ client, rustModeModuleClient: fake.client, liveSessionState }),
+            ),
         );
         const pass = async (sessionId: string): Promise<number> => {
             const messages = installOneRawMessage(sessionId);
@@ -4843,6 +4847,9 @@ describe("eidnara hook", () => {
         // The host refuses the first toast, so the session's next pass sends it again.
         expect([await pass("ses-a"), await pass("ses-a"), await pass("ses-a")]).toEqual([1, 2, 2]);
         expect([await pass("ses-b"), await pass("ses-b")]).toEqual([3, 3]);
+        expect([await pass("ses-child"), await pass("ses-child")]).toEqual([3, 3]);
+        for (let other = 0; other < MAX_LIVE_USAGE_SESSIONS; other += 1) await pass(`ses-${other}`);
+        expect(await pass("ses-a")).toBe(3 + MAX_LIVE_USAGE_SESSIONS);
         expect(client.tui.showToast).toHaveBeenLastCalledWith({
             body: {
                 title: "Eidnara memory",

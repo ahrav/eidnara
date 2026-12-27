@@ -811,7 +811,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
 
     const overLimitNoticed = new BoundedSessionMap<true>(MAX_LIVE_USAGE_SESSIONS);
     const bareNoticed = new BoundedSessionMap<true>(MAX_LIVE_USAGE_SESSIONS);
-    const stateNoticed = new BoundedSessionMap<true>(MAX_LIVE_USAGE_SESSIONS);
+    const stateNoticed = new BoundedSessionMap<true>(MAX_TRACKED_SESSIONS);
     const noHistoryNoticed = new BoundedSessionMap<true>(MAX_LIVE_USAGE_SESSIONS);
     const noHistoryNoticedElsewhere = new BoundedSessionMap<true>(MAX_LIVE_USAGE_SESSIONS);
     /** The end of the history at the latest request without it. */

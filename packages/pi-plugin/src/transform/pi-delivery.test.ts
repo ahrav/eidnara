@@ -691,31 +691,35 @@ describe("Pi context handler in compaction-off mode", () => {
         }
     });
 
-    it("queues one notice for a session whose stored state the daemon does not know, and none for another failure", async () => {
+    it("shows one notice in each session whose stored state the daemon does not know, and none for another failure", async () => {
         writeUserConfig(CHAIN);
         let code = "transform_failed";
         const { call } = daemon(() => {
             throw new HostCallError("terminal", "refused", code);
         });
-        const shown = (): string[] => {
-            const notices: string[] = [];
-            const ui = { notify: (notice: string) => notices.push(notice) };
-            showPendingStartNotices({ hasUI: true, ui } as never);
-            return notices.filter((notice) => notice.includes("session_state_unsupported"));
-        };
+        const elsewhere: string[] = [];
+        const other = { hasUI: true, ui: { notify: (notice: string) => elsewhere.push(notice) } };
+        const told = (notices: string[]): string[] =>
+            notices.filter((notice) => notice.includes("session_state_unsupported"));
         try {
-            harness = await createTestAgentSession({
-                cwd: root,
-                extensionFactories: [eidnaraPiExtension],
-            });
-            await harness.session.prompt("the pass fails");
-            expect(shown()).toEqual([]);
-            code = "session_state_unsupported";
-            await harness.session.prompt("the state is refused");
-            await harness.session.prompt("and stays so");
-            expect(shown()).toEqual([SESSION_STATE_UNSUPPORTED_NOTICE]);
-            await harness.session.prompt("once is enough");
-            expect(shown()).toEqual([]);
+            for (const [passes, pass, expected] of [
+                [1, "transform_failed", []],
+                [3, "session_state_unsupported", [SESSION_STATE_UNSUPPORTED_NOTICE]],
+                [2, "session_state_unsupported", [SESSION_STATE_UNSUPPORTED_NOTICE]],
+            ] as const) {
+                code = pass;
+                const notices: string[] = [];
+                harness = await createTestAgentSession({
+                    cwd: root,
+                    extensionFactories: [eidnaraPiExtension],
+                    ui: { notify: (message) => void notices.push(message) },
+                });
+                for (let go = 0; go < passes; go += 1) await harness.session.prompt("go on");
+                expect(told(notices)).toEqual([...expected]);
+                await disposeHarness();
+            }
+            showPendingStartNotices(other as never);
+            expect(told(elsewhere)).toEqual([]);
         } finally {
             call.mockRestore();
         }
