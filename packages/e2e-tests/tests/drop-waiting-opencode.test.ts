@@ -21,7 +21,8 @@ const PLUGIN_CONFIG = {
 };
 /** With a model of its own the review of sessions needs no summarizer. */
 const REVIEWS = { memory_reviewer: { enabled: true, model: "fixture/deterministic" } };
-const REVIEW_READS_ON = "The review of sessions can still read them.";
+const REVIEW_READS_ON =
+    "The review of sessions can still send them to its model and change a memory by them.";
 const FIRST = "Use port 4321 for the staging deploys of this project.";
 const SECOND = "Keep the export job's retries at three.";
 const BEHIND_THE_QUESTION = "Release branches are cut on Tuesdays.";

@@ -82,7 +82,7 @@ describe("drop-waiting", () => {
         const asked = await answerTo("drop-waiting", { call });
         expect(asked).toEqual({
             kind: "needs_confirmation",
-            text: '## Eidnara Memory: Confirmation Needed\n\nDrop 3 messages of this project in Pi ("/work/a") that wait to be read for memory? A long one counts as several. No memory is made of them, also when a session of theirs is opened again within 30 days. A fork that you made of it can offer them again.\n\nNothing was dropped. To drop them, run:\n/eidnara-memory-mark drop-waiting up-to-812-9f3c5a7e1b2d4068 --yes',
+            text: '## Eidnara Memory: Confirmation Needed\n\nDrop 3 messages of this project in Pi ("/work/a") that wait to be read for memory? A long one counts as several. One that a model gives back before you answer is dropped as well. Capture makes no memory of them, also when a session of theirs is opened again within 30 days. A fork that you made of it can offer them again, and so can the session itself where you delete it and bring it back.\n\nNothing was dropped. To drop them, run:\n/eidnara-memory-mark drop-waiting up-to-812-9f3c5a7e1b2d4068 --yes',
         });
         const everywhere = await answerTo("drop-waiting all", { call });
         expect(everywhere?.text).toContain("Drop 8 messages of all your projects in Pi that wait");
@@ -104,11 +104,11 @@ describe("drop-waiting", () => {
         const dropped = await answerTo("drop-waiting", { call, confirm });
         expect(questions).toEqual([
             "Drop 1 message",
-            'Drop 1 message of this project in Pi ("/work/a") that waits to be read for memory? It can be a part of a longer one. No memory is made of it, also when its session is opened again within 30 days. A fork that you made of that session can offer it again.',
+            'Drop 1 message of this project in Pi ("/work/a") that waits to be read for memory? It can be a part of a longer one. One that a model gives back before you answer is dropped as well. Capture makes no memory of it, also when its session is opened again within 30 days. A fork that you made of that session can offer it again, and so can the session itself where you delete it and bring it back.',
         ]);
         expect(dropped).toEqual({
             kind: "dropped",
-            text: '## Eidnara Memory: Dropped\n\n1 message of this project in Pi ("/work/a") dropped. It can be a part of a longer one. No memory is made of it, also when its session is opened again within 30 days. A fork that you made of that session can offer it again.\n\n2 more wait in other projects. To drop these too, run:\n/eidnara-memory-mark drop-waiting all\n\nPi still has its sessions: one that you open again sends its history to the model that you then use.',
+            text: '## Eidnara Memory: Dropped\n\n1 message of this project in Pi ("/work/a") dropped. It can be a part of a longer one. Capture makes no memory of it, also when its session is opened again within 30 days. A fork that you made of that session can offer it again, and so can the session itself where you delete it and bring it back.\n\n2 more wait in other projects. To drop these too, run:\n/eidnara-memory-mark drop-waiting all\n\nPi still has its sessions: one that you open again sends its history to the model that you then use.',
         });
         expect(sent).toEqual([
             { all: false, preview: true },
@@ -131,10 +131,11 @@ describe("drop-waiting", () => {
             [1, "it"],
             [2, "them"],
         ] as const) {
-            const unanswered = ` Eidnara could not tell whether a review is on. One that is on can still read ${them}.`;
+            const reads = `can still send ${them} to its model and change a memory by ${them}.`;
+            const unanswered = ` Eidnara could not tell whether a review is on. One that is on ${reads}`;
             for (const [reviewOf, sentence] of [
-                ["sessions", ` The review of sessions can still read ${them}.`],
-                ["memories", ` The review of memories can still read ${them}.`],
+                ["sessions", ` The review of sessions ${reads}`],
+                ["memories", ` The review of memories ${reads}`],
                 ["unanswered", unanswered],
                 ["files", undefined],
                 [undefined, undefined],
@@ -151,7 +152,8 @@ describe("drop-waiting", () => {
                 });
                 expect(answer?.kind).toBe("dropped");
                 for (const text of [question, answer?.text ?? ""]) {
-                    expect(text).toContain(`No memory is made of ${them}, `);
+                    expect(text).toContain(`Capture makes no memory of ${them}, `);
+                    expect(text).not.toContain("No memory");
                     if (sentence === undefined) expect(text).not.toContain("review");
                     else expect(text).toContain(sentence);
                 }

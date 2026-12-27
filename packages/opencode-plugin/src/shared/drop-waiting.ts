@@ -2,7 +2,8 @@
  * `/eidnara-memory-mark drop-waiting [all] [up-to-…] [--yes]`, which OpenCode and Pi share: it drops what the user typed and no
  * model has read for memory yet, for a user who is about to change a key or a sign-in. The daemon drops it by the write
  * that its seven days make, so the message is not queued anew where its own session offers it again within 30 days. A fork
- * has another id, and what it offers is new to the daemon. The yes to a question covers what
+ * has another id, and what it offers is new to the daemon. The deletion of the session takes that memory of a drop away as
+ * well. The yes to a question covers what
  * the question counted: the daemon says up to where it counted, and the dialog or the line that is a yes names that.
  */
 
@@ -108,20 +109,22 @@ function promise({ count, reviewOf }: Waiting): string {
     const [kept, them] =
         count === 1
             ? [
-                  "No memory is made of it, also when its session is opened again within 30 days. A fork that you made of that session can offer it again.",
+                  "Capture makes no memory of it, also when its session is opened again within 30 days. A fork that you made of that session can offer it again, and so can the session itself where you delete it and bring it back.",
                   "it",
               ]
             : [
-                  "No memory is made of them, also when a session of theirs is opened again within 30 days. A fork that you made of it can offer them again.",
+                  "Capture makes no memory of them, also when a session of theirs is opened again within 30 days. A fork that you made of it can offer them again, and so can the session itself where you delete it and bring it back.",
                   "them",
               ];
+    // A drop leaves the store of sources as it is, which the reviews read.
+    const reads = `can still send ${them} to its model and change a memory by ${them}`;
     switch (reviewOf) {
         case undefined:
             return kept;
         case "unanswered":
-            return `${kept} Eidnara could not tell whether a review is on. One that is on can still read ${them}.`;
+            return `${kept} Eidnara could not tell whether a review is on. One that is on ${reads}.`;
         default:
-            return `${kept} The review of ${reviewOf} can still read ${them}.`;
+            return `${kept} The review of ${reviewOf} ${reads}.`;
     }
 }
 
@@ -221,7 +224,7 @@ export async function dropWaitingMessages(
         if (waiting.count === 0) return nothingWaits(waiting);
         const [wait, them] = waiting.count === 1 ? ["waits", "it"] : ["wait", "them"];
         const title = `Drop ${messages(waiting.count)}`;
-        const question = `${title} of ${ofWhich} that ${wait} to be read for memory?${countsParts(waiting.count)} ${promise(waiting)}`;
+        const question = `${title} of ${ofWhich} that ${wait} to be read for memory?${countsParts(waiting.count)} One that a model gives back before you answer is dropped as well. ${promise(waiting)}`;
         if (input.confirm === undefined) {
             const words = [again, `up-to-${waiting.through}`, MEMORY_MARK_CONFIRM_FLAG];
             return {
