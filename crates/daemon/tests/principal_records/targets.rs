@@ -276,5 +276,13 @@ async fn a_new_row_cites_no_evidence_and_no_anchor_of_another_reader() {
     let hers = cites("hers", alone(row("cites-hers", 1, "hers")));
     none.committed("cites", vec![own, free]).await;
     alice.committed("cites", vec![hers]).await;
+    // An anchor that an observation of the route alone still names stays the route's to name.
+    let seen = citing("anchor_id", "anchor-own", ways[2].clone());
+    none.committed("seen", vec![seen]).await;
+    let retired = ["own-citer", "cites-own"].map(retire_decision).to_vec();
+    none.committed("retired", retired).await;
+    let named = insert(row("names-own", 1, "own"));
+    let named = citing("anchor_id", "anchor-own", named);
+    none.committed("names-own", vec![named]).await;
     daemon.shutdown().await;
 }
