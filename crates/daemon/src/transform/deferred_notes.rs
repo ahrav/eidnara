@@ -263,7 +263,8 @@ fn a_native_deferred_pass_serves_no_note_of_another_spelling_of_its_directory() 
     });
 }
 
-/// A revert that a switched request brings holds the pass back, whatever the context pressure and whatever changed.
+/// A revert that a switched request brings holds the pass back, whatever the context pressure and whatever changed,
+/// also for a route whose memory is off.
 #[test]
 fn a_deferral_forced_by_a_revert_serves_no_note_of_another_project_root() {
     for profile in PROFILES {
@@ -272,11 +273,43 @@ fn a_deferral_forced_by_a_revert_serves_no_note_of_another_project_root() {
         let mut request = switched(s.request(EXECUTE));
         request.messages.truncate(1);
         request.messages.push(item("u4", 2, "a new turn"));
-        for (root, served) in [(&s.a, ALPHA_M1), (&s.b, M1_PLACEHOLDER)] {
+        for (root, memory, served) in [
+            (&s.a, true, ALPHA_M1),
+            (&s.b, true, M1_PLACEHOLDER),
+            (&s.b, false, M1_PLACEHOLDER),
+        ] {
             let mut ctx = s.ctx(root);
+            ctx.memory_enabled = memory;
             ctx.project_memory = canonical_read(9, &[("mem", "PROJECT_RULES", "A new rule.")]);
             let deferred = s.deferred(&request, &ctx);
             assert!(deferred.reconcile_pending, "{profile:?}");
+            assert_eq!(m1_bytes(&deferred), served, "{profile:?}: memory {memory}");
+        }
+    }
+}
+
+/// The rule does not ask whether the route's memory is on: where it is off for both roots, the second is still served no
+/// note of the first, and the first its own.
+#[test]
+fn a_deferred_pass_of_a_route_with_memory_off_serves_no_note_of_another_project_root() {
+    for (profile, folds) in [
+        (SerializerProfile::OwnedLlmRunner, true),
+        (SerializerProfile::Pi, false),
+    ] {
+        let s = Roots::new(profile, folds);
+        let off = |root| {
+            let mut ctx = s.ctx(root);
+            ctx.memory_enabled = false;
+            ctx
+        };
+        let first = transform(&s.store, &s.request(DEFER), &off(&s.a)).unwrap();
+        assert_eq!(
+            (first.action.as_str(), m1_bytes(&first)),
+            ("HARD", ALPHA_M1),
+            "{profile:?}"
+        );
+        for (root, served) in [(&s.b, M1_PLACEHOLDER), (&s.a, ALPHA_M1)] {
+            let deferred = s.deferred(&s.request(DEFER), &off(root));
             assert_eq!(m1_bytes(&deferred), served, "{profile:?}");
         }
     }
@@ -374,6 +407,8 @@ fn the_delivery_read_does_not_grow_with_the_deliveries_of_the_store() {
     assert!(0 < steps[0] && steps[1] < 2 * steps[0], "{steps:?}");
 }
 
+/// The deliveries are read for a primary session whose stored m1 holds a note block, and for no other pass: with the
+/// table gone, such a pass fails, and a subagent's pass and one over an m1 with no notes are served.
 #[test]
 fn a_failed_delivery_read_fails_the_pass() {
     for (profile, folds) in [
@@ -391,6 +426,21 @@ fn a_failed_delivery_read_fails_the_pass() {
             matches!(answer, Err(TransformError::Store(_))),
             "{profile:?}"
         );
+        if folds {
+            let mut request = s.request(DEFER);
+            request.is_subagent = true;
+            let served = transform(&s.store, &request, &s.ctx(&s.b)).unwrap();
+            assert_eq!(served.action, "SOFT+", "{profile:?}");
+            assert!(!served_bytes(&served).contains("alpha-only note text"));
+        }
+        let no_notes = since("<new-user-profile>\n- Speaks Danish.\n</new-user-profile>");
+        s.store_m1(&no_notes);
+        let served = transform(&s.store, &s.request(DEFER), &s.ctx(&s.b)).unwrap();
+        assert_eq!(
+            (served.action.as_str(), m1_bytes(&served)),
+            ("SOFT+", no_notes.as_str()),
+            "{profile:?}"
+        );
     }
 }
 
@@ -402,10 +452,25 @@ fn the_notes_project_of_a_route_decides_and_not_its_root() {
     ] {
         let s = Roots::new(profile, folds);
         s.pass(&s.a, DEFER);
-        for (root, project, served) in [(&s.b, &s.a, ALPHA_M1), (&s.a, &s.b, M1_PLACEHOLDER)] {
+        // The two names are compared as they stand: a directory in the project, the directory above it, its path with a
+        // slash behind it and its path in capitals are other projects.
+        let within = format!("{}/within", s.a);
+        let above = s.dir.path().to_str().unwrap().to_string();
+        let slash = format!("{}/", s.a);
+        let capitals = s.a.to_uppercase();
+        assert_ne!(capitals, s.a);
+        for (root, project, served) in [
+            (&s.b, &s.a, ALPHA_M1),
+            (&s.a, &s.b, M1_PLACEHOLDER),
+            (&s.a, &within, M1_PLACEHOLDER),
+            (&s.a, &above, M1_PLACEHOLDER),
+            (&s.a, &slash, M1_PLACEHOLDER),
+            (&s.a, &capitals, M1_PLACEHOLDER),
+        ] {
             let mut ctx = s.ctx(root);
             ctx.note_project_path = project;
-            assert_eq!(m1_bytes(&s.deferred(&s.request(DEFER), &ctx)), served);
+            let deferred = s.deferred(&s.request(DEFER), &ctx);
+            assert_eq!(m1_bytes(&deferred), served, "{profile:?}: {project}");
         }
     }
 }
@@ -420,6 +485,7 @@ fn the_note_block_of_an_m1_is_its_last_block_and_begins_at_its_own_place() {
     for ahead in [
         "<new-user-profile>\n- Speaks Danish.\n</new-user-profile>",
         "<new-user-profile>\n- Writes\n<new-notes>\n- #7: on a line.\n</new-notes>\n</new-user-profile>",
+        "<new-user-profile>\n- Writes\n<session-history-since>\n<new-notes>\n- #7: an m1.\n</new-user-profile>",
         "<memory-updates>\nLater entries win.\n- key: value\n</memory-updates>",
         &summaries("2026-01-02"),
         &summaries("<new-notes>\n- #7: a date"),
@@ -438,10 +504,12 @@ fn the_note_block_of_an_m1_is_its_last_block_and_begins_at_its_own_place() {
     ));
     let left = "<new-history_segments>\n## 1-2 · \n</new-user-profile>";
     assert_eq!(cut(&dated), Some(since(left)));
+    // A text that does not begin as an m1 begins keeps nothing, a mask in it or none.
     for alone in [
         notes,
         &since(notes),
         "<new-notes>\r\n- #1: x\r\n</new-notes>\r",
+        "<new-notes>\r\n- #1: x <REDACTED:token>\r\n</new-notes>\r",
     ] {
         assert_eq!(cut(alone).as_deref(), Some(M1_PLACEHOLDER));
     }
@@ -487,6 +555,19 @@ fn a_deferred_answer_keeps_the_summaries_that_a_pass_rendered_beside_the_notes()
     assert_eq!(m1_bytes(&s.defer(&s.a)), m1_bytes(&rendered));
     assert!(summaries.contains("S2"));
     assert_eq!(m1_bytes(&s.defer(&s.b)), summaries);
+
+    // An older build can have frozen a value in the summary that this one masks. The other route's answer ends at the
+    // mask, the notes' own route is served the mask and its notes, and the stored m1 keeps both as they were.
+    let unmasked = ["password=", "hunter-two"].concat();
+    s.sql(&format!(
+        "UPDATE cache_state SET core_state = replace(core_state, 'S2', '{unmasked}')"
+    ));
+    assert!(s.stored().concat().contains(&unmasked));
+    let (kept, _) = summaries.split_once("S2").unwrap();
+    let up_to_the_mask = format!("{kept}password=\n</session-history-since>");
+    assert_eq!(m1_bytes(&s.defer(&s.b)), up_to_the_mask);
+    let masked = m1_bytes(&rendered).replace("S2", "password=<REDACTED:password>");
+    assert_eq!(m1_bytes(&s.defer(&s.a)), masked);
 }
 
 /// A session of one root, whose rows all name its project, is served the bytes that its first pass was served.
@@ -534,6 +615,61 @@ fn a_note_block_that_lost_its_opening_line_to_a_mask_is_left_out_from_the_mask_o
             }
         }
     }
+}
+
+/// The note block that a deferred answer leaves out goes into no report of the daemon either. A child holds the test, so
+/// the parent reads what the passes report: the line that the child reports last, and no word of a note.
+#[test]
+fn a_deferred_pass_reports_no_note() {
+    const CHILD: &str = "EIDNARA_DEFERRED_NOTES_REPORT_TEST_CHILD";
+    const END: &str = "end of the child's reports";
+    if std::env::var_os(CHILD).is_some() {
+        // The bound of the child: its parent reads until the last report below or the end of the child.
+        std::thread::spawn(|| {
+            std::thread::sleep(std::time::Duration::from_secs(20));
+            std::process::exit(1);
+        });
+        for (profile, folds) in [
+            (SerializerProfile::OwnedLlmRunner, true),
+            (SerializerProfile::Pi, false),
+        ] {
+            let s = Roots::new(profile, folds);
+            s.pass(&s.a, DEFER);
+            assert_eq!(m1_bytes(&s.defer(&s.b)), M1_PLACEHOLDER, "{profile:?}");
+            assert_eq!(m1_bytes(&s.defer(&s.a)), ALPHA_M1, "{profile:?}");
+        }
+        // The process stays until the parent has read this line: an exit drops what is still queued.
+        reportln!("{END}");
+        std::io::stdin().read_line(&mut String::new()).unwrap();
+        return;
+    }
+    // libtest names tests without the crate segment that `module_path!` includes.
+    let (_, module) = module_path!().split_once("::").unwrap();
+    let name = stringify!(a_deferred_pass_reports_no_note);
+    let mut child = std::process::Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", &format!("{module}::{name}"), "--nocapture"])
+        .env(CHILD, "1")
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut log = std::io::BufReader::new(child.stderr.take().unwrap());
+    let mut logged = String::new();
+    while !logged.ends_with(&format!("{END}\n")) {
+        if std::io::BufRead::read_line(&mut log, &mut logged).unwrap() == 0 {
+            break;
+        }
+    }
+    // `wait_with_output` closes the child's standard input first.
+    let child = child.wait_with_output().unwrap();
+    let stdout = String::from_utf8_lossy(&child.stdout);
+    assert!(
+        child.status.success() && stdout.contains("1 passed"),
+        "{stdout}\n{logged}"
+    );
+    assert!(logged.ends_with(&format!("{END}\n")), "{logged}");
+    assert!(!logged.contains("note text"), "{logged}");
 }
 
 /// An older build can have frozen a value that this one masks. The answers hold the mask, and a pass that commits nothing

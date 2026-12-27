@@ -2210,16 +2210,27 @@ async fn a_pi_session_is_told_which_configured_models_pi_does_not_have() {
 }
 
 /// Under Eidnara's fold authority a session is served at a second root. Its first root's note is not, and that root
-/// still is served it, also by the handler behind a restart.
+/// still is served it, also by the handler behind a restart. A third root that a notes authority binds to the first
+/// root's notes project is served the note as well: the handler asks with the project that the authority names.
 #[tokio::test(flavor = "current_thread")]
 async fn a_route_at_another_root_is_admitted_and_served_no_note_of_the_first() {
     const LOW: (u64, u64) = (1_000, 200_000);
     assert!(default_test_config().eidnara_folds());
     let (mut handler, mut store, dir, project) =
         handler_with_store(Arc::new(ProducerState::default()), default_test_config());
-    let other = dir.path().join("other");
-    std::fs::create_dir(&other).unwrap();
-    crate::transform::deferred_notes::ready_note(&store, project.to_str().unwrap(), "alpha note");
+    let [other, bound] = ["other", "bound"].map(|name| dir.path().join(name));
+    for root in [&other, &bound] {
+        std::fs::create_dir(root).unwrap();
+    }
+    let notes_project = project.to_str().unwrap();
+    activate_module_authority(
+        &store,
+        "ctx",
+        notes_project,
+        bound.to_str().unwrap(),
+        "notes",
+    );
+    crate::transform::deferred_notes::ready_note(&store, notes_project, "alpha note");
     let rows = pi_rows(&[ck("m1", 1, "hello"), ck("m2", 2, "again")]);
     let first = serve(&handler, &rows, LOW.0, LOW.1).await;
     assert_eq!(first["action"], "HARD", "{first}");
@@ -2234,14 +2245,17 @@ async fn a_route_at_another_root_is_admitted_and_served_no_note_of_the_first() {
             bind_with(&handler, &project, 7, default_test_config());
         }
         bind_with(&handler, &other, 8, default_test_config());
+        bind_with(&handler, &bound, 9, default_test_config());
         let own = serve(&handler, &rows, LOW.0, LOW.1).await;
         let second = serve_on(&handler, 8, &rows, LOW).await;
-        for response in [&own, &second] {
+        let third = serve_on(&handler, 9, &rows, LOW).await;
+        for response in [&own, &second, &third] {
             assert_eq!(response["action"], "SOFT+", "{response}");
         }
         assert_eq!(own["native_messages"], first["native_messages"]);
         let native = &second["native_messages"];
         assert_eq!(synthetic_texts(native)[1], memory_render::M1_PLACEHOLDER);
         assert!(!second.to_string().contains("alpha note"), "{second}");
+        assert_eq!(&synthetic_texts(&third["native_messages"])[1], notes);
     }
 }
