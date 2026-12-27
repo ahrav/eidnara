@@ -58,7 +58,7 @@ import {
 import { namedForDaemon, userFileMark } from "@eidnara/opencode/shared/asked-models";
 import { BoundedSessionMap } from "@eidnara/opencode/shared/bounded-session-map";
 import { createCommandLifetimes } from "@eidnara/opencode/shared/command-lifetimes";
-import { createRouteNotices } from "@eidnara/opencode/shared/credential-notice";
+import { createRouteNotices, unservedByAnswer } from "@eidnara/opencode/shared/credential-notice";
 import { setHarness } from "@eidnara/opencode/shared/harness";
 import { piModelRefToCanonical } from "@eidnara/opencode/shared/harness-provider-map";
 import { closeProcessHostClients } from "@eidnara/opencode/shared/host-client/owner";
@@ -94,7 +94,7 @@ import {
     createReviewClassifierPump,
     type ReviewClassifierPump,
 } from "@eidnara/opencode/shared/memory-review-classifier";
-import { type UnservedAddresses, unservedAddresses } from "@eidnara/opencode/shared/moved-address";
+import type { UnservedAddresses } from "@eidnara/opencode/shared/moved-address";
 import {
     createPromptSurfaceRuntime,
     promptSurfaceWireFields,
@@ -637,12 +637,12 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         current: () => session && piAddresses(calledModels(session), environment, named()),
         environment,
     };
-    let unserved: UnservedAddresses | undefined;
+    let unserved: (() => UnservedAddresses) | undefined;
     // The connection file is user-tier configuration, so one daemon client serves every project in this process.
     const moduleClient: HostModuleClient = createHostModuleClient(
         config.host?.connection_file,
         (answer, daemonId, moved) => {
-            unserved = unservedAddresses(moved, answer.credentialDifferences);
+            unserved = unservedByAnswer(config, answer, moved, named);
             const notice = routeNotices.answered(config, answer, daemonId, moved);
             if (notice !== undefined) log(`[eidnara] ${notice}`);
             showCurrentStartNotices();
@@ -654,7 +654,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     const daemonSessionDeps: DaemonSessionDeps = {
         moduleClient,
         compactionOff,
-        unservedAddresses: () => unserved,
+        unservedAddresses: () => unserved?.(),
         isNamedDaemon: config.host?.connection_file !== undefined,
     };
 

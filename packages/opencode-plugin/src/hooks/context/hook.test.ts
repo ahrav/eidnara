@@ -42,7 +42,12 @@ import {
     clearToolPermissionDenied,
     peekToolPermissionDeniedForTest,
 } from "./eidnara-reduce-availability";
-import { REFUSED_ELSEWHERE_NOTICE, REFUSED_FOR_LENGTH_NOTICE } from "./event-handler";
+import {
+    REFUSED_ELSEWHERE_NOTICE,
+    REFUSED_FOR_LENGTH_NOTICE,
+    REFUSED_UNFOLDED_ELSEWHERE_NOTICE,
+    REFUSED_UNFOLDED_NOTICE,
+} from "./event-handler";
 import * as eventResolvers from "./event-resolvers";
 import { __nameWaitForTest, createEidnaraHook, type EidnaraDeps } from "./hook";
 import {
@@ -4045,6 +4050,40 @@ describe("eidnara hook", () => {
             expect(toasts).toHaveBeenCalledTimes(1);
             await refuse("ses-refused-too", "m-1");
             expect(toasts).toHaveBeenCalledTimes(2);
+        });
+
+        it("is answered with OpenCode's own compaction where the daemon can make no summary", async () => {
+            const { toasts, refuse, flush, liveSessionState } = refusing();
+            liveSessionState.foldsNothing = true;
+            const received: unknown[] = [];
+            const disconnect = registerNotificationSink({
+                sessionId: "ses-unfolded-shown",
+                protocol: 2,
+                send: ({ payload }) => received.push(payload),
+            });
+            try {
+                await refuse("ses-unfolded-shown", "m-1");
+                await refuse("ses-unfolded-shown", "m-2");
+            } finally {
+                disconnect();
+            }
+            expect(received).toEqual([{ ...TOAST.body, message: REFUSED_UNFOLDED_NOTICE }]);
+            await refuse("ses-unfolded-hidden", "m-1");
+            const elsewhere = { ...TOAST.body, message: REFUSED_UNFOLDED_ELSEWHERE_NOTICE };
+            expect(toasts.mock.calls).toEqual([[{ body: elsewhere }]]);
+            for (const notice of [REFUSED_UNFOLDED_NOTICE, REFUSED_UNFOLDED_ELSEWHERE_NOTICE]) {
+                expect(notice).toContain("Type /compact");
+                expect(notice).not.toContain("Eidnara tries to make room");
+            }
+            expect(await flush("ses-unfolded-shown")).toContain(
+                "Type /compact, and OpenCode makes",
+            );
+
+            // The daemon has the session's credential again.
+            liveSessionState.foldsNothing = false;
+            await refuse("ses-folded-again", "m-1");
+            expect(toasts.mock.calls.at(-1) as unknown).toEqual([TOAST]);
+            expect(await flush("ses-folded-again")).toContain("Eidnara tries to make room");
         });
 
         it("is said at the next refusal where OpenCode did not take the notice", async () => {

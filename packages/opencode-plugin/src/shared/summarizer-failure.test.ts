@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import causes from "../../../../crates/daemon/assets/summarizer-causes.json";
 import shapes from "../../../../crates/daemon/assets/summarizer-failures.json";
-import { OTHER_LIBRARY } from "./moved-address";
+import { NO_KEY, OTHER_LIBRARY } from "./moved-address";
 import {
     parseFailedRuns,
     refusedModelNotices,
@@ -187,6 +187,30 @@ describe("summarizerNotice", () => {
             "unless you turned that off in its own settings. Or name only models of providers that you call at their own address, which get the text.",
         );
         expect(pi).not.toContain("Eidnara tries again by itself");
+    });
+
+    it("says ahead of the first try that neither side has a key for the first model's provider", () => {
+        const moved = { anthropic: NO_KEY };
+        const untried = summarizerNotice({}, "OpenCode", undefined, moved);
+        expect(untried).toEqual({
+            short: "No summaries: the daemon has no key for anthropic",
+            text:
+                "Eidnara's daemon has no ANTHROPIC_API_KEY, this session shows none, and a sign-in inside OpenCode does not " +
+                "serve for its calls, so this session gets no summaries. When the conversation is too long for the model, " +
+                "type /compact. Put a summarizer model first whose provider the daemon has a key for, which then gets this " +
+                "session's text. Or set ANTHROPIC_API_KEY where OpenCode starts, close every harness, run `eidnara daemon " +
+                "stop`, and start again.",
+            first: untried?.text as string,
+            unasked: true,
+        });
+        // A try that failed for it changes nothing in what the user can do.
+        const tried = failed(["anthropic/a", "credential_missing"]);
+        expect(summarizerNotice(tried, "OpenCode", undefined, moved)).toEqual(untried);
+        const pi = summarizerNotice({}, "Pi", undefined, moved, true)?.text;
+        expect(pi).toContain("a sign-in inside Pi does not");
+        expect(pi).not.toContain("/compact");
+        expect(pi).toEndWith("names again where it was started, with the same variable.");
+        expect(summarizerNotice({}, "OpenCode")).toBeUndefined();
     });
 
     it("names each model of the chain and says a shared step once", () => {

@@ -1,9 +1,12 @@
 import { createHash } from "node:crypto";
 import { piModelRefToCanonical } from "./harness-provider-map";
 import {
+    keylessCause,
+    keylessRemedy,
     type MovedAddresses,
     movedCause,
     movedRemedy,
+    NO_KEY,
     OTHER_LIBRARY,
     TYPE_COMPACT,
     UNKNOWN_ADDRESS,
@@ -19,6 +22,8 @@ export interface SummarizerNotice {
     readonly text: string;
     /** `text` for a place that cannot scroll: what to do for the first model alone, and one short phrase for each other. */
     readonly first: string;
+    /** Whether the daemon asks no model for the session, whatever the last try gave, if there was one. */
+    readonly unasked?: true;
 }
 
 /** The configured models that Pi does not have, each with the model Pi would have used in its place. */
@@ -308,7 +313,8 @@ function byPlace(position: number, cause: string): NamedFailure {
  * `refused`, of which {@link refusedModelNotices} says more. A `gave_way` of `true` says that the last try asked no
  * model, so a failure beside it is of one before it. `moved` has the addresses that the harness calls providers at
  * and that the daemon has answered it does not call. While these are not known the daemon asks no model for the
- * session, whatever the last try gave. `isNamedDaemon` says that `host.connection_file` names the daemon.
+ * session, whatever the last try gave, and neither does it where the first model's provider is there as {@link NO_KEY}.
+ * `isNamedDaemon` says that `host.connection_file` names the daemon.
  */
 export function summarizerNotice(
     status: unknown,
@@ -326,7 +332,18 @@ export function summarizerNotice(
             short: `No summaries: ${host} has not named its providers yet`,
             text,
             first: text,
+            unasked: true,
         };
+    }
+    const keyless = Object.keys(moved).find((provider) => moved[provider] === NO_KEY);
+    if (keyless !== undefined) {
+        const text = [
+            `${keylessCause(keyless, host)}, so this session gets no summaries.`,
+            ...(host === "Pi" ? [] : [TYPE_COMPACT]),
+            keylessRemedy(keyless, host, isNamedDaemon),
+        ].join(" ");
+        const short = `No summaries: the daemon has no key for ${keyless}`;
+        return { short, text, first: text, unasked: true };
     }
     const { model_failures, gave_way } =
         typeof status === "object" && status !== null

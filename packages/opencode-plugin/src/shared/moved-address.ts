@@ -11,6 +11,9 @@ export const UNKNOWN_ADDRESS = "unknown";
 /** Stands for the address that a client library brings of its own, which the harness does not name. */
 export const OTHER_LIBRARY = "another client library";
 
+/** Stands for the address of a provider that neither the session nor the daemon has a credential for. */
+export const NO_KEY = "no key on either side";
+
 /** The addresses that the daemon does not call for a session, for a text about it. */
 export type UnservedAddresses = MovedAddresses | typeof UNKNOWN_ADDRESS;
 
@@ -27,6 +30,32 @@ export function unservedAddresses(
         Object.entries(addresses).filter(([provider]) => Object.hasOwn(differences, provider)),
     );
 }
+
+/** By the providers that the daemon calls. This module imports nothing, since the installed TUI's types reach it. */
+const CREDENTIALS: Readonly<Record<string, string>> = {
+    anthropic: "ANTHROPIC_API_KEY",
+    google: "GEMINI_API_KEY",
+    openai: "OPENAI_API_KEY",
+    "amazon-bedrock": "AWS credentials",
+};
+
+/** What holds the credential of `provider`, for the middle of a sentence. */
+export const credentialName = (provider: string): string =>
+    (Object.hasOwn(CREDENTIALS, provider) ? CREDENTIALS[provider] : undefined) ??
+    `credential for ${provider}`;
+
+/**
+ * Why the daemon makes no call of `provider` for a session where neither has a credential for it, without a period. Who
+ * is signed in inside the harness would wonder.
+ */
+export const keylessCause = (provider: string, host: string): string =>
+    `Eidnara's daemon has no ${credentialName(provider)}, this session shows none, and a sign-in inside ${host} does not ` +
+    "serve for its calls";
+
+/** What helps there. The one way says who gets the text by it. */
+export const keylessRemedy = (provider: string, host: string, isNamedDaemon: boolean): string =>
+    "Put a summarizer model first whose provider the daemon has a key for, which then gets this session's text. " +
+    `Or set ${credentialName(provider)} where ${host} starts, ${restartStep(isNamedDaemon)}.`;
 
 export function urlOf(address: string): URL | undefined {
     try {

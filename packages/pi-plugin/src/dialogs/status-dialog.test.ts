@@ -7,6 +7,7 @@ import {
     renderAntiMemoryContent,
 } from "@eidnara/opencode/shared/kernel-client/anti-memory";
 import { MEMORY_EXTRACTION_WAITS_NOTICE } from "@eidnara/opencode/shared/memory-capture";
+import { NO_KEY } from "@eidnara/opencode/shared/moved-address";
 import { refusedModelNotices } from "@eidnara/opencode/shared/summarizer-failure";
 import { fakeContext, fakeKernelResolver } from "../__tests__/test-utils";
 import { buildPiStatusDetail, showStatusDialog } from "./status-dialog";
@@ -214,6 +215,19 @@ describe("Pi status dialog", () => {
             );
             expect(text()).toContain(line);
             expect(text()).not.toContain("canary");
+        }
+    });
+
+    it("says ahead of the first try that neither side has a key for the first model's provider", async () => {
+        const status = { ...DAEMON_STATUS, wrapup_active: false, history_summarizer: {} };
+        for (const [unserved, words] of [
+            [{ anthropic: NO_KEY }, "HistorySummarizer: no summaries Eidnara's daemon has no"],
+            [{}, "HistorySummarizer: idle Pending drops"],
+        ] as const) {
+            const { ctx, text } = renderingContext(`ses-status-untried-${words.length}`, 78);
+            const keyless = { ...deps(), unservedAddresses: () => unserved };
+            await showStatusDialog(fakePi, ctx as never, keyless, daemonSource(status));
+            expect(text().replace(/[\s│]+/g, " ")).toContain(words);
         }
     });
 
