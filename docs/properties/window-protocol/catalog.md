@@ -2050,3 +2050,31 @@ The clause of WP-P02 that made a declared row newer than rendered
 invalidated: another consumer's reset can give the sequence away, and both are
 `Unknown` (`crates/daemon/src/window_coverage.rs#resolve`). A window that does
 not start at the declared mid stays `invalid_params`.
+
+## Dated note (2026-12-25, D78, edits of the array)
+
+Dated note, 2026-12-25, the change that asks each window whether its history
+segments still stand (D78 in `docs/DECISIONS.md`). A revert folds in the pass
+that sees it: the removal, the epoch and the pending reconcile are one write,
+and the pass resolves anew behind it. Every clause of WP-E01, WP-E02 and WP-P06
+that has a revert answered by a `SOFT+` with `reconcile_pending` true, and a
+`HARD` in the next pass, is invalidated, except for a revert that
+carries `lineage_switched`, or whose lineage anchor fails its check: that one
+removes nothing and waits a pass. WP-E01's core predicate is unchanged; what
+gates it is that the window is counted from the row that the core names.
+WP-P02: a rendered row whose message is in the window under another number, or
+behind a message that the session has never held, gives `Revert` through the
+newest row that stands, also for a null window, which no longer cuts at an older
+row while the rendered one stays. A pair that the anchor pages do not list gives
+`Unknown`, so a declared row newer than the rendered one is no `invalid_params`
+any more. A window that a suffix follows gives `Revert` where the window itself
+speaks against the row, and `boundary_unknown` only where nothing in it does.
+WP-P06: a run under way is withdrawn as well where a message that it does not
+read stands under a number of its range
+(`crates/daemon/src/transform.rs#withdraw_selection_outside_window`), and a
+publication that commits first goes again in the pass whose window lacks its
+last message. In [fault-map.md](fault-map.md), the marker of WP-FM01 is no
+`SOFT+` with `reconcile_pending` true any more: the pass that meets the revert
+answers `HARD`, with `revert_epoch` one higher and the later segments gone. The
+checks are listed in the note of the same name in
+[existing-checks.md](existing-checks.md).

@@ -392,7 +392,7 @@ publishes.
   the parser's fallback.
 - The first m1 request pins the capability surface
   (`src/compression-fidelity/capabilities.ts`): the four Eidnara tools,
-  `eidnara_search` sources `["memory"]`, no exact-expansion tool, and
+  `eidnara_search` sources `["memory", "session"]`, no exact-expansion tool, and
   `PI_TRANSFORM_AVAILABLE`. Its unit test shows an added expansion tool, a
   widened source enum, a missing tool, and a disabled Pi transform each
   report drift.
@@ -570,12 +570,14 @@ history summarizer system prompt states once that the primary agent's
 tells the summarizer: "Do not assume it can search summarized history or
 restore the original transcript." Its importance rubric and P4 guidance make
 no search-recovery promise: P4 detail survives only in the tier text the
-summarizer writes. Separately, the current OpenCode registry exposes only the
-project-memory source through `eidnara_search`; `advertises only the memory
-source in both the full and light descriptions` in
-`packages/opencode-plugin/src/tools/eidnara-search/tools.test.ts` pins that
-scope. A tool contract that exposes other sources changes the second fact and
-leaves the prompt's wording correct.
+summarizer writes. Separately, the tool that the OpenCode and Pi plugins
+register has two sources: the project's memories, and the summaries that the
+daemon stores of the session, for which it sends the daemon's `eidnara_search`
+facade a request by words. A project in which Eidnara does not fold has none of
+the second kind. `names the memory and the session source in both the full and light descriptions` in
+`packages/opencode-plugin/src/tools/eidnara-search/tools.test.ts` pins what the
+descriptions say. A summary is what a model wrote and not the original
+transcript, so the prompt's wording stays correct.
 `the_summarizer_prompt_keeps_its_recovery_limit_and_the_removed_search_promises_out` in
 `history_summarizer_prompt.rs` keeps the limit and rejects the removed phrases.
 
@@ -651,8 +653,9 @@ runs the whole loop through OpenCode against an in-process provider double.
 ## What is unsupported
 
 - **Consumer exact expansion.** No registered tool returns native source
-  bytes. `eidnara_search` searches project memory; it can surface a decision
-  or rationale but not exact transcript bytes. C6's exact read is an internal
+  bytes. `eidnara_search` searches project memory and the session's summaries;
+  it can surface a decision or rationale but not exact transcript bytes. C6's
+  exact read is an internal
   daemon witness, and the consumer disposition for exact bytes is
   `unavailable` in every C6 scenario.
 - **Pi decay tiers.** The Pi delivery test covers C1 at P1 in m1 and m0. No
@@ -697,7 +700,7 @@ eval:compression-fidelity --baseline <dir> --candidate <dir> --reviews <dir>
   (`eidnara.compression-fidelity-arm/v1`). `arm.json` names the arm's label,
   the SHA-256 of its history summarizer system prompt as 64 lowercase hex
   digits, its model, provider, version, settings, and limits, each identifier
-  a non-blank string and `settings` carrying a numeric `temperature` and a
+  a non-blank string and `settings` carrying a
   positive integer `max_output_tokens`, and whether its generation origin is
   `scripted` or `real`.
 - `--reviews`: two review records.
@@ -842,8 +845,9 @@ In an arm labeled `real`:
   text, nonempty `published_rows` of titled rows with integer `start` and
   `end`, and an `attempt_count` equal to its retained attempts, the state the
   capture writer publishes;
-- `arm.json` `settings` declare a finite `temperature` and a positive
-  whole-number `max_output_tokens`, and each attempt of a published real
+- `arm.json` `settings` declare a positive
+  whole-number `max_output_tokens` and, for a run of a daemon that asked for
+  one, a finite `temperature`, and each attempt of a published real
   capture records those values and its system and user prompts as text;
 - every serving observation, one that records `detail.served_tier` or
   `detail.tier`, must name, in `detail.generation_capture_sha256`, the file

@@ -12,9 +12,9 @@ use std::time::Instant;
 use rusqlite::{TransactionBehavior, params};
 use rustix::fs::{self as rfs, AtFlags};
 
-use super::ingest::is_dot_entry;
+use super::ingest::{artifact_is_reclaiming, is_dot_entry};
 use super::is_artifact_digest;
-use crate::durable_fs::StorageError;
+use crate::durable_fs::{StorageError, sync_directory};
 use crate::envelope::check_fence;
 use crate::open::AcquireLimit;
 use crate::{KernelError, KernelStore};
@@ -253,6 +253,12 @@ impl KernelStore {
     /// was not free by `deadline`. A temporary entry ends with its ingest or with the next open of the store.
     ///
     /// `now` is Unix epoch milliseconds.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`KernelError::InvalidInput`] for a malformed digest and [`KernelError::Io`] when the store or a
+    /// directory cannot be read or the removal failed; a removal that failed for another reason than the disk's space
+    /// refuses every later ingest until the store is opened again, as in a collection.
     pub fn reclaim_artifact(
         &self,
         digest: &str,
@@ -262,13 +268,16 @@ impl KernelStore {
         if !is_artifact_digest(digest) {
             return Err(KernelError::InvalidInput);
         }
-        if self.artifact_object_is_present(digest) {
+        // A call that failed behind its unlink left the digest `Reclaiming`: the bytes are refused until that ends.
+        let owed = artifact_is_reclaiming(&*self.lock_reader()?, digest)?;
+        if owed || self.artifact_object_is_present(digest) {
             let candidate = Candidate {
                 digest: digest.to_owned(),
                 modified_at: None,
                 asked_until: Some(deadline),
             };
             match self.reclaim_candidate(&candidate, now, GcFaults::default()) {
+                Err(KernelError::Deadline) if owed => return Ok(false),
                 Ok(_) | Err(KernelError::Deadline) => {}
                 Err(error) => return Err(error),
             }
@@ -503,7 +512,11 @@ impl KernelStore {
         };
         let stat = match rfs::statat(&shard, &digest[2..], AtFlags::SYMLINK_NOFOLLOW) {
             Ok(stat) => stat,
-            Err(rustix::io::Errno::NOENT) => return Ok((false, 0)),
+            Err(rustix::io::Errno::NOENT) => {
+                // An earlier call can have failed between the unlink and its sync.
+                sync_directory(&shard).map_err(|error| self.map_gc_storage_error(error))?;
+                return Ok((false, 0));
+            }
             Err(_) => return Err(self.latch_gc_failure()),
         };
         if !rfs::FileType::from_raw_mode(stat.st_mode).is_file() {

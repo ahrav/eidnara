@@ -1112,11 +1112,15 @@ pub struct SweepReport {
 }
 
 fn certificate_bytes(home: &Path) -> Result<Vec<u8>, BuildError> {
+    owner_only_bytes(&home.join(CERTIFICATE))
+}
+
+fn owner_only_bytes(record: &Path) -> Result<Vec<u8>, BuildError> {
     let mut bytes = Vec::new();
     let manifest = OpenOptions::new()
         .read(true)
         .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
-        .open(home.join(CERTIFICATE))?;
+        .open(record)?;
     let metadata = manifest.metadata()?;
     if !metadata.is_file()
         || metadata.nlink() != 1

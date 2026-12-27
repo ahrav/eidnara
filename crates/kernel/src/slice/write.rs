@@ -28,7 +28,7 @@ pub const DECISION_CORRECT_KIND: &str = "decision_correct";
 pub const DECISION_RETIRE_KIND: &str = "decision_retire";
 /// Emitted on an `adr_accepted` decision's registry row when its approval is revoked, which invalidates the decision.
 pub const APPROVAL_REVOKE_KIND: &str = "approval_revoke";
-/// A stored text of the row was overwritten with [`crate::OPERATOR_REDACTION_PLACEHOLDER`]; the row keeps its identity and its liveness.
+/// A remediation of the row's stored text with [`crate::OPERATOR_REDACTION_PLACEHOLDER`]; the row keeps its identity and its liveness. A domain's name adds one also where it held the placeholder already, a decision's payload only where it changed.
 pub const OPERATOR_REMEDIATION_KIND: &str = "operator_remediation";
 
 /// The change kinds the slice and admission writers and a text remediation emit on decision registry rows.

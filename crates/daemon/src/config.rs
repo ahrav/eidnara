@@ -476,6 +476,15 @@ impl DaemonConfig {
             .and(self.memory_reviewer.classifier.as_deref())
     }
 
+    /// The `provider/model` references that the configuration names for the daemon's own model calls. A stage-1 model derived from the review model's name is none of them.
+    pub fn named_models(&self) -> impl Iterator<Item = &str> {
+        self.model_chain
+            .iter()
+            .map(String::as_str)
+            .chain(self.memory_reviewer_model())
+            .chain(self.memory_reviewer.stage1_model.as_deref())
+    }
+
     pub fn eidnara_folds(&self) -> bool {
         self.admission == ConfigAdmission::Admitted
             && self.compaction_enabled
@@ -2139,9 +2148,11 @@ fn apply_key(
                 // A reading work item names this model, so the model meets the bounds capture applies to every model a work item names.
                 match model_reference(model) {
                     Ok(model)
-                        if model.is_none_or(crate::memory_capture::valid_capture_model) =>
+                        if model
+                            .as_deref()
+                            .is_none_or(crate::memory_capture::valid_capture_model) =>
                     {
-                        cfg.statement_reading.model = model.map(ToOwned::to_owned);
+                        cfg.statement_reading.model = model;
                     }
                     _ => warnings.push(format!(
                         "ignoring {pointer}: expected a literal provider/model of at most 512 bytes without control characters or {{env:}} or {{file:}} references; a reading names the model that an extraction issued in its place would name"
@@ -2153,7 +2164,7 @@ fn apply_key(
             if let Some(model) = tier.pointer(pointer).and_then(Value::as_str) {
                 // The host's model execution takes a canonical `provider/model`; any other spelling leaves the History Summarizer's model in place.
                 match model_reference(model) {
-                    Ok(model) => cfg.memory_reviewer.model = model.map(ToOwned::to_owned),
+                    Ok(model) => cfg.memory_reviewer.model = model,
                     Err(()) => warnings.push(format!(
                         "ignoring {pointer}: expected a literal provider/model without {{env:}} or {{file:}} references; reviews use the history summarizer's model"
                     )),
@@ -2163,7 +2174,7 @@ fn apply_key(
         ConfigKey::MemoryReviewerStage1Model => {
             if let Some(model) = tier.pointer(pointer).and_then(Value::as_str) {
                 match model_reference(model) {
-                    Ok(model) => cfg.memory_reviewer.stage1_model = model.map(ToOwned::to_owned),
+                    Ok(model) => cfg.memory_reviewer.stage1_model = model,
                     Err(()) => warnings.push(format!(
                         "ignoring {pointer}: expected a literal provider/model without {{env:}} or {{file:}} references; stage 1 uses the default derived from the review model"
                     )),
@@ -2199,7 +2210,7 @@ fn apply_key(
                         if classifier.len() <= MAX_CLASSIFIER_REF_BYTES
                             && !classifier.chars().any(char::is_control) =>
                     {
-                        cfg.memory_reviewer.classifier = Some(classifier.to_string());
+                        cfg.memory_reviewer.classifier = Some(classifier);
                     }
                     _ => warnings.push(format!(
                         "ignoring {pointer}: expected a literal provider/model of at most {MAX_CLASSIFIER_REF_BYTES} bytes without control characters or {{env:}} or {{file:}} references; the stage-1 chat model decides each review"
@@ -2310,21 +2321,36 @@ fn dedup_preserving_order(chain: &mut Vec<String>) {
     chain.retain(|model| seen.insert(model.clone()));
 }
 
-fn literal_chain_model(value: &str) -> Option<&str> {
+/// The model that `value` names, without the white space around it and around its provider. Pi takes `anthropic/ claude`
+/// for `anthropic/claude`, so a name is compared, sent and shown in the one spelling. `literalChainModel` in the plugin's
+/// `config/fold-authority.ts` reads the chain the same way.
+fn model_name(value: &str) -> String {
     let value = value.trim_matches(is_ecmascript_whitespace);
-    (!value.is_empty() && !has_variable_reference(value)).then_some(value)
+    match value.split_once('/') {
+        Some((provider, model)) => format!(
+            "{}/{}",
+            provider.trim_end_matches(is_ecmascript_whitespace),
+            model.trim_start_matches(is_ecmascript_whitespace)
+        ),
+        None => value.to_owned(),
+    }
+}
+
+fn literal_chain_model(value: &str) -> Option<String> {
+    let value = model_name(value);
+    (!value.is_empty() && !has_variable_reference(&value)).then_some(value)
 }
 
 /// A `provider/model` reference a `memory_reviewer` key names: `Ok(None)` for a blank value, which leaves the key unset, and `Err` for a value outside the canonical form or one that holds an `{env:}` or `{file:}` reference. The daemon reads the key as written and resolves no reference, so a reference would name no model.
-fn model_reference(value: &str) -> Result<Option<&str>, ()> {
-    let value = value.trim_matches(is_ecmascript_whitespace);
+fn model_reference(value: &str) -> Result<Option<String>, ()> {
+    let value = model_name(value);
     if value.is_empty() {
         return Ok(None);
     }
     let canonical = value
         .split_once('/')
         .is_some_and(|(provider, model)| !provider.is_empty() && !model.is_empty());
-    if canonical && !has_variable_reference(value) {
+    if canonical && !has_variable_reference(&value) {
         Ok(Some(value))
     } else {
         Err(())
@@ -2355,7 +2381,7 @@ fn chain_models(tier: &Value, pointer: &str, warnings: &mut Vec<String>) -> Vec<
                     "ignoring a {pointer} value: summarizer chain keys take a literal, non-blank model id without {{env:}} or {{file:}} references"
                 ));
             }
-            model.map(ToOwned::to_owned)
+            model
         })
         .collect()
 }
@@ -5110,6 +5136,46 @@ mod tests {
         }
     }
 
+    /// Each key that names a model reads `anthropic/ claude` as Pi does, in the one spelling that every later comparison
+    /// takes. The spaces inside a name are part of it. The chain's own reading is in the parity fixture as well.
+    #[test]
+    fn the_white_space_around_a_models_provider_is_no_part_of_its_name() {
+        let user = serde_json::json!({
+            "history_summarizer": {
+                "model": " anthropic / claude-opus ",
+                "fallback_models": ["anthropic/claude-opus", "org/ team/ model", "bare "]
+            },
+            "memory_reviewer": {
+                "model": "anthropic/\tclaude-review",
+                "stage1_model": "anthropic /claude-stage",
+                "classifier": "anthropic/ claude-class"
+            },
+            "memory": { "statement_reading": { "enabled": true, "model": "anthropic/ claude-read" } }
+        });
+        let (cfg, warnings) = merge_tiers_with_warnings(Some(&user), None);
+        assert_eq!(
+            cfg.model_chain,
+            ["anthropic/claude-opus", "org/team/ model", "bare"]
+        );
+        let reviewer = &cfg.memory_reviewer;
+        assert_eq!(
+            [
+                &reviewer.model,
+                &reviewer.stage1_model,
+                &reviewer.classifier,
+                &cfg.statement_reading.model
+            ]
+            .map(Option::as_deref),
+            [
+                Some("anthropic/claude-review"),
+                Some("anthropic/claude-stage"),
+                Some("anthropic/claude-class"),
+                Some("anthropic/claude-read")
+            ]
+        );
+        assert!(warnings.is_empty(), "{warnings:?}");
+    }
+
     #[test]
     fn model_chain_drops_repeats_anywhere_and_keeps_first_occurrence_order() {
         let user = serde_json::json!({
@@ -6077,7 +6143,7 @@ mod memory_switch {
     }
 
     /// The daemon's reader, with the user's tier at `user`.
-    fn reader_of(
+    pub(super) fn reader_of(
         user: PathBuf,
     ) -> impl Fn(Option<&Path>, &Arc<TierConfig>) -> Option<TierRead> + Send + Sync {
         move |project_root, held| match project_root {
@@ -9847,5 +9913,193 @@ mod interleaved_loads {
                 );
             }
         }
+    }
+}
+
+/// The daemon's side of `memory-switch-cases.json`, the table of configuration file states that each reader's tests read. The table states no reading. This loader owns the rule, so what it reads of each state is recorded from here, in `memory-switch-daemon.json`, and held to it here.
+#[cfg(test)]
+mod memory_switch_cases {
+    use super::memory_switch::reader_of;
+    use super::*;
+    use std::collections::{BTreeMap, BTreeSet};
+    use std::os::unix::fs::{PermissionsExt, symlink};
+
+    const TABLE: &str = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../packages/opencode-plugin/src/config/__fixtures__/memory-switch-cases.json"
+    );
+    const RECORD: &str = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../packages/opencode-plugin/src/config/__fixtures__/memory-switch-daemon.json"
+    );
+
+    /// The table. Its top level is closed as a row is, so nothing beside the rows states a reading either.
+    #[derive(serde::Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Table {
+        #[serde(rename = "description")]
+        _description: String,
+        #[serde(rename = "contract")]
+        _contract: Vec<String>,
+        rows: Vec<Row>,
+    }
+
+    /// A row of the table. A member that the table's contract does not name fails the parse, so no row states a reading and none misspells its `then`.
+    #[derive(serde::Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Row {
+        name: String,
+        user: Files,
+        project: Files,
+        then: Option<State>,
+    }
+
+    #[derive(serde::Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct State {
+        user: Files,
+        project: Files,
+    }
+
+    type Files = BTreeMap<String, FileSpec>;
+
+    #[derive(serde::Deserialize)]
+    #[serde(untagged, deny_unknown_fields)]
+    enum FileSpec {
+        Text { text: String, mode: Option<String> },
+        Hex { hex: String },
+        Link { link: String },
+        Dir { dir: bool },
+    }
+
+    /// Leaves `files` as all that stands in `dir`.
+    fn place(dir: &Path, files: &Files) {
+        if dir.exists() {
+            fs::remove_dir_all(dir).unwrap();
+        }
+        for (name, spec) in files {
+            fs::create_dir_all(dir).unwrap();
+            let path = dir.join(name);
+            match spec {
+                FileSpec::Text { text, mode } => {
+                    fs::write(&path, text).unwrap();
+                    if let Some(mode) = mode {
+                        let mode = u32::from_str_radix(mode, 8).unwrap();
+                        fs::set_permissions(&path, fs::Permissions::from_mode(mode)).unwrap();
+                    }
+                }
+                FileSpec::Hex { hex } => fs::write(&path, bytes_of(hex)).unwrap(),
+                FileSpec::Link { link } => symlink(link, &path).unwrap(),
+                FileSpec::Dir { dir } => {
+                    assert!(dir, "{name}: a directory is written as true");
+                    fs::create_dir(&path).unwrap();
+                }
+            }
+        }
+    }
+
+    /// The record's line for what the load of a route's open reads of `row` where the cache holds nothing, and behind it the line for the row's `then` state, read through the same cache.
+    fn read_row(row: &Row) -> Vec<String> {
+        let home = tempfile::tempdir().unwrap();
+        let project = tempfile::tempdir().unwrap();
+        let read = reader_of(home.path().join("eidnara/eidnara"));
+        let cache = Mutex::new(ConfigCache::default());
+        let load = |user: &Files, files: &Files, suffix: &str| {
+            // The contract's second sentence. Without its tier's key a whole object reads as one whose keys were dropped, whatever a loader does with them.
+            let user_unset = objects_without(user, "smart_drops", true);
+            let project_unset = objects_without(files, "temporal_awareness", false);
+            assert!(
+                user_unset.is_empty() && project_unset.is_empty(),
+                "{}{suffix}: a whole object without its tier's key, the user's in {user_unset:?}, the project's in {project_unset:?}",
+                row.name
+            );
+            place(&home.path().join("eidnara"), user);
+            place(&project.path().join(".eidnara"), files);
+            let config = ConfigCache::effective_for_project(&cache, &read, project.path());
+            line(&format!("{}{suffix}", row.name), &config)
+        };
+        let mut lines = vec![load(&row.user, &row.project, "")];
+        let then = row.then.as_ref();
+        lines.extend(then.map(|then| load(&then.user, &then.project, ", second load")));
+        lines
+    }
+
+    fn line(name: &str, config: &DaemonConfig) -> String {
+        let switch = |on| if on { "on" } else { "off" };
+        let admission = match config.admission {
+            ConfigAdmission::Admitted => "admitted",
+            ConfigAdmission::Unresolved { .. } => "unresolved",
+        };
+        format!(
+            r#"{{"name":{},"memory":"{}","auto_promote":"{}","admission":"{admission}","user_keys":{},"project_keys":{}}}"#,
+            Value::from(name),
+            switch(config.memory_enabled),
+            switch(config.auto_promote),
+            config.smart_drops,
+            !config.temporal_awareness,
+        )
+    }
+
+    fn bytes_of(hex: &str) -> Vec<u8> {
+        let byte = |at| u8::from_str_radix(&hex[at..at + 2], 16).unwrap();
+        (0..hex.len()).step_by(2).map(byte).collect()
+    }
+
+    /// The files of `files` that hold a whole object which does not set `key` to `set`. A file is read as a loader may read it: as JSONC, and bytes that are no UTF-8 with a replacement character, as the plugins decode them.
+    fn objects_without<'a>(files: &'a Files, key: &str, set: bool) -> Vec<&'a String> {
+        let set = Value::Bool(set);
+        let lacks = |spec: &FileSpec| {
+            let text = match spec {
+                FileSpec::Text { text, .. } => text.clone(),
+                FileSpec::Hex { hex } => String::from_utf8_lossy(&bytes_of(hex)).into_owned(),
+                FileSpec::Link { .. } | FileSpec::Dir { .. } => return false,
+            };
+            serde_json::from_str::<serde_json::Map<String, Value>>(&strip_jsonc(&text))
+                .is_ok_and(|object| object.get(key) != Some(&set))
+        };
+        let files = files.iter().filter(|(_, spec)| lacks(spec));
+        files.map(|(name, _)| name).collect()
+    }
+
+    fn rows_of(text: &str) -> BTreeSet<&str> {
+        text.lines()
+            .map(|line| line.trim_end_matches(','))
+            .collect()
+    }
+
+    /// `EIDNARA_RECORD_MEMORY_SWITCH=1` writes the record anew from the loader. Without it, a loader that reads a state otherwise fails here, and so does a record edited by hand. As root this test does neither, since root reads the files to which the table gives mode 000.
+    #[test]
+    fn the_record_is_what_the_loader_reads_of_every_state() {
+        if rustix::process::geteuid().is_root() {
+            return;
+        }
+        let table = fs::read(TABLE).unwrap();
+        let table: Table = serde_json::from_slice(&table).unwrap();
+        let lines: Vec<String> = table.rows.iter().flat_map(read_row).collect();
+        let reading = format!("[\n    {}\n]\n", lines.join(",\n    "));
+
+        if std::env::var_os("EIDNARA_RECORD_MEMORY_SWITCH").is_some_and(|value| value == "1") {
+            fs::write(RECORD, &reading).unwrap();
+        }
+        let record = fs::read_to_string(RECORD).unwrap_or_else(|error| panic!("{RECORD}: {error}"));
+
+        // A line begins with the row's name, so the set's order puts what is recorded of a row beside what is read of it.
+        let recorded = rows_of(&record);
+        let side = |line| {
+            if recorded.contains(line) {
+                "recorded"
+            } else {
+                "read"
+            }
+        };
+        let differ: Vec<String> = recorded
+            .symmetric_difference(&rows_of(&reading))
+            .map(|line| format!("{line} {}", side(line)))
+            .collect();
+        assert!(
+            record == reading,
+            "{RECORD} is not what the loader reads; EIDNARA_RECORD_MEMORY_SWITCH=1 writes it anew. Rows that differ (none where the order, a repeated line or the line ends alone do):\n{}",
+            differ.join("\n")
+        );
     }
 }

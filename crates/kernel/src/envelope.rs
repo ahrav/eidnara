@@ -538,7 +538,8 @@ impl Envelope<'_> {
     /// # Errors
     ///
     /// - Returns [`KernelError::InvalidInput`] when `operator_id` is empty, `remediated_at` is negative, or the object is not of the kind the target names.
-    /// - Returns [`KernelError::NotFound`] when no object carries the id.
+    /// - Returns [`KernelError::NotFound`] when no object carries the id, or its own row is missing.
+    /// - Returns [`KernelError::Io`] when a decision's creating commit holds a settlement that does not decode or names another decision.
     pub fn remediate_text(
         &mut self,
         target: RemediationTarget,
@@ -592,18 +593,26 @@ impl Envelope<'_> {
                     rationale: String::new(),
                 })
                 .map_err(|_| KernelError::InvalidInput)?;
-                let rewritten = self
+                let stored: Vec<u8> = self
                     .tx
+                    .query_row_cached(
+                        "SELECT decision_payload FROM decisions WHERE object_id=?1",
+                        [&object_id],
+                        |row| row.get(0),
+                    )
+                    .optional()
+                    .map_err(map_sqlite)?
+                    .ok_or(KernelError::NotFound)?;
+                super::review_acceptance::overwrite_accepted_text(self.tx, &object_id)?;
+                if stored == marker {
+                    return Ok(());
+                }
+                self.tx
                     .execute_cached(
-                        "UPDATE decisions SET decision_payload=?1
-                         WHERE object_id=?2 AND decision_payload<>?1",
+                        "UPDATE decisions SET decision_payload=?1 WHERE object_id=?2",
                         params![marker, object_id],
                     )
                     .map_err(map_sqlite)?;
-                super::review_acceptance::overwrite_accepted_text(self.tx, &object_id)?;
-                if rewritten == 0 {
-                    return Ok(());
-                }
                 (object, "decision_payload", object_id)
             }
         };
@@ -628,6 +637,18 @@ impl Envelope<'_> {
     /// that follows it observe one state.
     pub fn object_state(&self, object_id: &str) -> Result<Option<ObjectState>, KernelError> {
         load_object_state(self.tx, object_id)
+    }
+
+    /// The commit that the decision `object_id`, live or retired, is anchored to as reachable; `None` for a decision
+    /// with no such anchor.
+    pub fn anchored_commit(&self, object_id: &str) -> Result<Option<String>, KernelError> {
+        let oid = self.tx.query_row_cached(
+            "SELECT a.reachable_from_oid FROM decisions d JOIN anchors a ON a.anchor_id=d.anchor_id
+             WHERE d.object_id=?1",
+            [object_id],
+            |row| row.get(0),
+        );
+        Ok(oid.optional().map_err(map_sqlite)?.flatten())
     }
 
     /// Whether `object_id` names a decision or an observation of the scope `scope_id`, asked of the two tables'

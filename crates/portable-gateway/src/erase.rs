@@ -1,6 +1,6 @@
 //! The erase of one memory: an operator's `kernel.commit` of one `erase_decision`, for the workspace or the existing
 //! project a Bind names. It is no operation of the contract. `docs/host-wire-protocol.md` states the operation and
-//! its answers in Section 7.15.
+//! its answers in Section 7.16.
 
 use portable_contract::{BindRequest, CONTRACT_VERSION, Refusal};
 use serde_json::{Value, json};

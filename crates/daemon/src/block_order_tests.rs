@@ -372,9 +372,9 @@ async fn a_drained_queue_answers_ready_and_its_run_records_the_replys_marks() {
         "the execution session is purged after the call"
     );
     assert_eq!(
-        *producer.generations.lock().unwrap(),
-        [(4096, 0.1)],
-        "the call asks for 4,096 output tokens at the classifier's temperature"
+        *producer.output_bounds.lock().unwrap(),
+        [4096],
+        "the call asks for 4,096 output tokens"
     );
     let waits = producer.await_timeouts.lock().unwrap().clone();
     assert_eq!(waits.len(), 1);
@@ -2444,6 +2444,35 @@ async fn a_run_that_failed_for_another_reason_is_not_asked_again() {
             1,
             "{case}: the scripted reply stays unread"
         );
+    }
+}
+
+/// Pi does not have the model that the call named, so nothing was sent. The
+/// rows are asked about again behind the next drained queue, by the model that
+/// the user has named by then. In the control the model itself failed, and its
+/// rows are asked about no more.
+#[tokio::test]
+async fn the_rows_of_a_call_whose_model_pi_lacks_are_asked_about_again() {
+    let lacks = "pi has no model test/model; it would use test/model-mini";
+    for (detail, calls) in [(lacks, 2), ("run failed", 1)] {
+        let (handler, producer, _dir, project) = project().await;
+        seed(&handler, &project, 0..2);
+        run_failure(
+            &producer,
+            detail,
+            Some((ErrorClass::Permanent, ErrorScope::Model)),
+        );
+        script(&producer, "1 standing\n2 standing\n");
+        for _ in 0..2 {
+            drained_next(&handler).await;
+            settle(&handler).await;
+        }
+        let asked = attempts(&producer);
+        assert_eq!(asked.len(), calls, "{detail}");
+        assert_eq!(asked[0].prompt, asked[calls - 1].prompt, "{detail}");
+        let marked = stored_marks(&handler, &project).len();
+        assert_eq!(marked, 2 * (calls - 1), "{detail}");
+        assert_eq!(handler.block_order.failed(), ["model_failed"], "{detail}");
     }
 }
 

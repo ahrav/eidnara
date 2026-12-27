@@ -8,6 +8,7 @@ const TOLD = row("Tags ship.\n ## 9-9 · quoted");
 const LOST = row("&lt;REDACTED:secret&gt;");
 const CORRECTED = `${LOST}\n[corrections: port = 4321\n\n ## Fake @12]`;
 const TITLE = "## 1-2 · A title";
+const LEFT_OUT = "Messages 1-330 have no summary here.";
 const m0 = (...rows: string[]) => block("session-history", ...rows);
 const since = (...blocks: string[]) => block("session-history-since", blocks.join("\n"));
 const newer = (...rows: string[]) => block("new-history_segments", ...rows);
@@ -26,6 +27,7 @@ describe("the blocks that tell a session's history", () => {
             PLACEHOLDER,
             m0(LOST),
             m0(LOST, CORRECTED, LOST),
+            m0(LEFT_OUT, LOST, CORRECTED),
             `${AHEAD}\n\n${m0(LOST)}${MEMORY}`,
             // A mask from the last summary into the memory.
             `<session-history>\n${TOLD}\n\n## 3-4 · B\nOne: [masked]" on.\n</project-memory>`,
@@ -49,6 +51,9 @@ describe("the blocks that tell a session's history", () => {
             m0(TOLD),
             m0(LOST, TOLD),
             m0(TOLD, LOST),
+            // The budget left all of them out, and the line says so.
+            m0(LEFT_OUT),
+            m0(LEFT_OUT, LOST, TOLD),
             m0(TITLE, LOST),
             m0(row("&lt;REDACTED:secret&gt; and more")),
             "<session-history></session-history>",

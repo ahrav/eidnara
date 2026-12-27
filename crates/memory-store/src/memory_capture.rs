@@ -90,6 +90,9 @@ enum PendingWindow {
     Sources,
     /// [`Self::Sources`] without those up to rowid `?5` that are of another session than `?4`.
     SourcesOfSession,
+    /// Those of the sources behind rowid `?6`. With no session in `?4` they are [`Self::Sources`], and else
+    /// [`Self::SourcesOfSession`].
+    SourcesBehind,
 }
 
 /// The first 32 jobs of a window.
@@ -119,11 +122,15 @@ fn pending_window_sql(window: PendingWindow) -> String {
         PendingWindow::SourcesOfSession => {
             format!("prepared_json IS NULL AND (+session_id=?4 OR +rowid>?5) AND {pause_ended}")
         }
+        PendingWindow::SourcesBehind => format!(
+            "prepared_json IS NULL AND +rowid>?6 AND (?4 IS NULL OR +session_id=?4 OR +rowid>?5) AND {pause_ended}"
+        ),
     };
     format!(
         "SELECT job_id,project,harness,session_id,message_id,role,text,prepared_json,attempts,failures,rowid FROM memory_capture_jobs WHERE rowid IN ({QUEUED_ROWIDS_SQL}) AND +project=?1 AND +harness=?2 AND +commit_seq IS NULL AND +abandoned_at_ms IS NULL AND {kind} AND {retry_ended} ORDER BY rowid LIMIT {MAX_CAPTURE_BATCH_JOBS}"
     )
 }
+const GOT_NO_ANSWER_SQL: &str = "SELECT EXISTS(SELECT 1 FROM memory_capture_jobs WHERE project=?1 AND job_id=?2 AND rowid=?3 AND commit_seq IS NULL AND abandoned_at_ms IS NULL AND prepared_json IS NULL AND last_error='provider_unavailable')";
 const AWAITS_EXTRACTION_SQL: &str = "SELECT EXISTS(SELECT 1 FROM memory_capture_jobs WHERE project=?1 AND job_id=?2 AND rowid=?3 AND commit_seq IS NULL AND abandoned_at_ms IS NULL AND prepared_json IS NULL)";
 const QUEUED_ROWIDS_SQL: &str = "SELECT rowid FROM memory_capture_jobs INDEXED BY idx_memory_capture_pending WHERE project=?1 AND harness=?2 AND commit_seq IS NULL AND abandoned_at_ms IS NULL";
 /// Without statistics the planner prefers the covering project index, which
@@ -634,10 +641,32 @@ impl MemoryStore {
             Some(_) => (PendingWindow::SourcesOfSession, &bound[..]),
             None => (PendingWindow::Sources, &bound[..3]),
         };
+        self.read_pending_windows(&[(PendingWindow::Plans, &bound[..3]), sources])
+    }
+
+    /// The next window of sources behind the row `behind`, by the same bounds and in the same order as
+    /// [`Self::pending_memory_captures_for`], and without a frozen plan.
+    pub fn pending_memory_capture_sources_behind(
+        &self,
+        project: &str,
+        harness: &str,
+        now_ms: i64,
+        session: Option<&str>,
+        behind: i64,
+    ) -> Result<Vec<CaptureJob>, MemoryStoreError> {
+        let at_open = self.memory_capture_rowid_at_open.load(Ordering::Relaxed);
+        let bound: [&dyn ToSql; 6] = [&project, &harness, &now_ms, &session, &at_open, &behind];
+        self.read_pending_windows(&[(PendingWindow::SourcesBehind, &bound[..])])
+    }
+
+    fn read_pending_windows(
+        &self,
+        windows: &[(PendingWindow, &[&dyn ToSql])],
+    ) -> Result<Vec<CaptureJob>, MemoryStoreError> {
         self.inner
             .with_conn(|conn| {
                 let mut jobs = Vec::new();
-                for (window, bound) in [(PendingWindow::Plans, &bound[..3]), sources] {
+                for &(window, bound) in windows {
                     let prepared = window == PendingWindow::Plans;
                     let mut statement = conn.prepare_cached(&pending_window_sql(window))?;
                     let rows = statement.query_map(bound, |row| {
@@ -897,6 +926,48 @@ impl MemoryStore {
                 // rather than until the next open, so a long-lived writer recovers.
                 tx.execute("UPDATE memory_capture_jobs SET paused_until_ms=?3 WHERE project=?1 AND job_id=?2 AND commit_seq IS NULL AND abandoned_at_ms IS NULL AND prepared_json IS NULL AND failures%?4=0",params![row.project,row.job_id,now_ms.saturating_add(CAPTURE_FAILURE_PAUSE_MS),MAX_CAPTURE_FAILURES])?;
             }
+            Ok(WriteDisposition::Applied(()))
+        })
+    }
+
+    /// Whether the last extraction of a source that awaits another one ended with no answer.
+    pub fn last_extraction_got_no_answer(
+        &self,
+        row: CaptureRow<'_>,
+    ) -> Result<bool, MemoryStoreError> {
+        self.inner
+            .with_conn(|conn| {
+                conn.prepare_cached(GOT_NO_ANSWER_SQL)?
+                    .query_row(params![row.project, row.job_id, row.rowid], |row| {
+                        row.get(0)
+                    })
+            })
+            .map_err(Into::into)
+    }
+
+    /// Holds a source back until `until_ms`, at most [`CAPTURE_FAILURE_PAUSE_MS`] ahead, as every third recorded failure
+    /// does, and records none. One that holds a frozen plan or has left the queue stays as it is, and a new owner of the
+    /// store ends this pause as any other.
+    pub fn pause_memory_capture(
+        &self,
+        row: CaptureRow<'_>,
+        until_ms: i64,
+    ) -> Result<(), MemoryStoreError> {
+        prepared_write(row, row.job_id)?.execute(&self.inner, |tx| {
+            tx.tx().execute("UPDATE memory_capture_jobs SET paused_until_ms=?4 WHERE project=?1 AND job_id=?2 AND rowid=?3 AND commit_seq IS NULL AND abandoned_at_ms IS NULL AND prepared_json IS NULL",params![row.project,row.job_id,row.rowid,until_ms])?;
+            Ok(WriteDisposition::Applied(()))
+        })
+    }
+
+    /// Ends the pause that [`Self::pause_memory_capture`] has written until `until_ms`. One that a recorded failure has
+    /// written since stays.
+    pub fn end_memory_capture_pause(
+        &self,
+        row: CaptureRow<'_>,
+        until_ms: i64,
+    ) -> Result<(), MemoryStoreError> {
+        prepared_write(row, row.job_id)?.execute(&self.inner, |tx| {
+            tx.tx().execute("UPDATE memory_capture_jobs SET paused_until_ms=0 WHERE project=?1 AND job_id=?2 AND rowid=?3 AND paused_until_ms=?4",params![row.project,row.job_id,row.rowid,until_ms])?;
             Ok(WriteDisposition::Applied(()))
         })
     }
@@ -2104,6 +2175,80 @@ mod tests {
         );
     }
 
+    /// The window behind a row goes on where the one ahead ended, here at its 64 KiB of text, and offers what that one
+    /// would: no source that rests, that waits behind its dispatch or that holds a frozen plan, and none of another
+    /// session that was queued before the store was opened, where the reader keeps to its own.
+    #[test]
+    fn a_window_behind_a_row_goes_on_where_the_one_ahead_ended() {
+        const NOW: i64 = 1_700_000_000_000;
+        let dir = tempfile::tempdir().unwrap();
+        let descriptor = MemoryStore::test_descriptor(dir.path(), "capture");
+        let store = MemoryStore::open(&descriptor).unwrap();
+        let long = "source text ".repeat(16 * 1024 / 12);
+        assert!(4 * long.len() <= MAX_CAPTURE_SOURCE_BYTES);
+        assert!(5 * long.len() > MAX_CAPTURE_SOURCE_BYTES);
+        let queue = |store: &MemoryStore, session_id: &str, message_id: &str, text: &str| {
+            let queued = CaptureSource {
+                session_id,
+                message_id,
+                ..source(text)
+            };
+            accepted(store.enqueue_memory_capture(queued, NOW).unwrap())
+        };
+        for message_id in ["first", "second", "third", "fourth", "fifth"] {
+            queue(&store, "session", message_id, &long);
+        }
+        let short = "A short fact.";
+        queue(&store, "other", "elsewhere", short);
+        let resting = queue(&store, "session", "resting", short);
+        let waiting = queue(&store, "session", "waiting", short);
+        let frozen = queue(&store, "session", "frozen", short);
+        queue(&store, "session", "short", short);
+        let row = store.capture_row_for_test("/project", &waiting);
+        assert!(
+            store
+                .begin_memory_capture_attempt(row, NOW + 1_000)
+                .unwrap()
+        );
+        let row = store.capture_row_for_test("/project", &frozen);
+        assert!(store.begin_memory_capture_attempt(row, 0).unwrap());
+        assert!(store.prepare_memory_capture(row, "[]").unwrap().is_some());
+
+        drop(store);
+        let store = MemoryStore::open(&descriptor).unwrap();
+        // An open ends each pause, so this one is written behind it.
+        let row = store.capture_row_for_test("/project", &resting);
+        store.pause_memory_capture(row, NOW + 1_800_000).unwrap();
+        queue(&store, "other", "since", short);
+
+        let messages = |jobs: &[CaptureJob]| -> Vec<String> {
+            jobs.iter().map(|job| job.message_id.clone()).collect()
+        };
+        for (session, further) in [
+            (None, &["fifth", "elsewhere", "short", "since"][..]),
+            (Some("session"), &["fifth", "short", "since"]),
+        ] {
+            let behind = |row: &CaptureJob| {
+                store
+                    .pending_memory_capture_sources_behind(
+                        "/project", "pi", NOW, session, row.rowid,
+                    )
+                    .unwrap()
+            };
+            let ahead = store
+                .pending_memory_captures_for("/project", "pi", NOW, session)
+                .unwrap();
+            assert_eq!(
+                messages(&ahead),
+                ["frozen", "first", "second", "third", "fourth"],
+                "{session:?}"
+            );
+            let next = behind(ahead.last().unwrap());
+            assert_eq!(messages(&next), further, "{session:?}");
+            assert!(behind(next.last().unwrap()).is_empty(), "{session:?}");
+        }
+    }
+
     /// Each window holds 1 MiB of retained bytes of its own, and the 64 KiB
     /// source-text bound applies to the extraction window alone. A window ends at
     /// the first row that overruns a bound: a short row behind that one would fit and
@@ -2705,6 +2850,14 @@ mod tests {
             ),
             steps_of(PendingWindow::Sources, &["", "pi", "0"]),
             "what is left out for a session is left out of the same walk"
+        );
+        assert_eq!(
+            steps_of(
+                PendingWindow::SourcesBehind,
+                &["", "pi", "0", "ses", "0", "0"]
+            ),
+            steps_of(PendingWindow::Sources, &["", "pi", "0"]),
+            "and so is what stands ahead of a row"
         );
         for window in [PendingWindow::Plans, PendingWindow::Sources] {
             let steps = steps_of(window, &["", "pi", "0"]);

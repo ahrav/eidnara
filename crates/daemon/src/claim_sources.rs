@@ -2,7 +2,7 @@
 //!
 //! Identity is the decision's object id and canonical source revision. The memory domain is selected by its stable id, never its name.
 //!
-//! The materializer consumes the kernel commit log as a registered outbox consumer: the next episode resumes from the durable checkpoint, publication replays by receipt, and retiring an already-retired descriptor is a no-op. Correction, retirement, and approval revocation retire the predecessor's descriptors in the commit that publishes any successor's, or an earlier one, so no snapshot serves both revisions; the retirements reach the projection as tombstones through the shared export. The checkpoint advances only after every decision of a page has been published or retired.
+//! The materializer consumes the kernel commit log as a registered outbox consumer: the next episode resumes from the durable checkpoint, publication replays by receipt, and retiring an already-retired descriptor is a no-op. Correction, retirement, approval revocation, and an erase of the text retire the predecessor's descriptors in the commit that publishes any successor's, or an earlier one, so no snapshot serves both revisions; the retirements reach the projection as tombstones through the shared export. The checkpoint advances only after every decision of a page has been published or retired.
 //!
 //! A descriptor's admission records the decision's admission classes as they stood in the publishing transaction, with the decision as `trigger_object_id`. The materializer consumes decision registry rows only; an admission-only disposition of the decision (quarantine, rejection, contradiction, staleness) is recorded on the decision and not on its descriptors, so a reader that must honor it resolves eligibility through the decision the descriptor names.
 
@@ -201,8 +201,8 @@ fn descriptor_ids(subject: &ClaimSubject) -> Result<Vec<String>, OccurrenceRefus
 }
 
 /// The object ids of every descriptor and of every evidence object that a materializer can have published from `decisions`, whether or not each exists. They rest on the registry rows alone, so they are found behind an erase of the text. A decision whose id the encoding refuses published nothing.
-pub(crate) fn published_ids(
-    decisions: &[ObjectRow],
+pub(crate) fn published_ids<'r>(
+    decisions: impl Iterator<Item = &'r ObjectRow>,
 ) -> Result<(Vec<String>, Vec<String>), KernelError> {
     let (mut descriptors, mut evidence) = (Vec::new(), Vec::new());
     for object in decisions {

@@ -91,9 +91,11 @@ pub struct Needles {
     pieces: Vec<String>,
 }
 
-/// The needles of each text that the decisions `ids` store now.
+/// The needles of each text that the decisions `ids` store now. The scan of the store's rows finds each piece in its
+/// decision, so that it could find one where a later scan must find none.
 pub fn needles(root: &Path, ids: &[&str]) -> Vec<Needles> {
     const PIECE: usize = 40;
+    let store = kernel(root);
     let mut needles = Vec::new();
     for id in ids {
         let payload = payload(root, id);
@@ -104,6 +106,11 @@ pub fn needles(root: &Path, ids: &[&str]) -> Vec<Needles> {
                 .step_by(step)
                 .map(|at| text[at..at + PIECE].to_owned())
                 .collect();
+            for piece in &pieces {
+                let held = rows_holding(&store, piece);
+                let stored = held.iter().any(|(table, _)| table == "decisions");
+                assert!(stored, "{id}.{member} in {held:?}");
+            }
             if !pieces.is_empty() {
                 let of = format!("{id}.{member}");
                 needles.push(Needles { of, pieces });

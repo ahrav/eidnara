@@ -138,6 +138,11 @@ producer.
 | hv-publish-accepts-unvalidated-validated-chunk | **None in the current tree.** The record documents that the type system does not enforce the invariant: `history_summarizer.rs:444` is `pub fn` in a `pub mod` (`lib.rs:19`), `ValidatedChunk` derives `Default` with eight `pub` fields, and four existing tests (`history_summarizer.rs:4221`, `:4376`, `:4462`, `:4543`) already call `publish_validated_chunk` with hand-built input, which demonstrates the bypass. The enabling change is a second production call site added later | **Yes** — as a coverage check over the current call graph |
 | hv-validation-rejection-retry-has-no-attempt-bound | A producer that returns a well-formed document the gate rejects on every attempt, for every model in the chain, across N firing opportunities. Each opportunity is gated by the cooldown at `lib.rs:5042-5047`, which compares the durable `failure_backoff_at_ms` against a caller-supplied `now`, so the helper `expire_history_summarizer_backoff` (`lib.rs:29784-29791`) supplies the next opportunity at zero wall-clock cost (H8) | **Yes** — was `Partial`; the bounded-attempt oracle is no longer blocked, because expiring the durable field replaces advancing the clock |
 
+Update, 2026-12-26: `ReattachSnapshotPublicationFence` is gone, since a run that
+was taken up is stored by the direct call. Of the two publication fences that the
+row of `hv-tierless-stored-row-arm-must-stay-unreachable` names,
+`crates/daemon/src/lib.rs#WrapupSnapshotPublicationFence` is left.
+
 **Totals: 22 non-vacuous today, 2 partial, 1 no.** Previously 19/4/1 over 24
 records; the change is the atomicity split (one `No` becomes one `Yes` plus one
 `No`) and the two H8 records moving from `Partial` to `Yes`.
