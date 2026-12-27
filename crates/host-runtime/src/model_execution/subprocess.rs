@@ -4098,7 +4098,7 @@ mod tests {
         const BOUND: Duration = Duration::from_secs(3);
         /// The grace of a run that holds the spawner. It is longer than the fixed waits of any case, about 6 s at the most, and its handshake ends within `run_marking`'s 10 s.
         const HELD: Duration = Duration::from_secs(9);
-        /// How long a case waits for a state that a correct run always reaches. It is no part of what a case asserts, so a slow host has all of it.
+        /// How long a case waits for a state that each correct run reaches. No case asserts on it, so it is long.
         const PATIENCE: Duration = Duration::from_secs(10);
 
         /// Hold a registrar ahead of its record's write, or behind it and ahead of its last look at the abort and at the run deadline. The job says that it came, and goes on when the case drops its end.
@@ -4257,6 +4257,28 @@ mod tests {
             mut run: std::pin::Pin<&mut impl Future<Output = io::Result<SubprocessResult>>>,
         ) -> bool {
             std::future::poll_fn(|context| Poll::Ready(run.as_mut().poll(context).is_ready())).await
+        }
+
+        /// Takes a cancelled run past the first of its two waits, on a clock that the case moves: no time that the host takes falls into either wait. The run has signalled its leader then and waits for the reply again. It reads a reply that has come by its next poll, however late that poll is.
+        async fn past_its_first_grace(
+            mut run: std::pin::Pin<&mut impl Future<Output = io::Result<SubprocessResult>>>,
+        ) {
+            tokio::time::pause();
+            let early = ends_in_a_poll(run.as_mut()).await;
+            tokio::time::advance(LATE).await;
+            let ended = early || ends_in_a_poll(run).await;
+            tokio::time::resume();
+            assert!(!ended, "the run ended ahead of its reply");
+        }
+
+        /// Drives `run` to its end and measures how long it waits, on a clock that stands still while a task or a blocking job runs and goes on to the next timer where all wait. A slow host adds nothing to that time, so a bound on it can lie close. Whatever else the run waits for has to have happened ahead of the call.
+        async fn on_a_still_clock<T>(run: impl Future<Output = T>) -> (T, Duration) {
+            tokio::time::pause();
+            let started = tokio::time::Instant::now();
+            let ended = run.await;
+            let took = started.elapsed();
+            tokio::time::resume();
+            (ended, took)
         }
 
         /// Waits until the spawner has sent the reply of each run that was queued ahead of this call. It takes its jobs in turn, so its answer to a command that it cannot start comes behind them.
@@ -5401,18 +5423,31 @@ mod tests {
             );
         }
 
-        /// Cancels a run whose fork comes behind its first grace, and has the spawner answer it with `own`. No slot is free for a scan. Returns the child, the run's end, and the time from the held run's cancellation to that end.
+        /// Kills a child of the case's own when the case leaves its scope, by a panic too.
+        struct Killed(Pid);
+
+        impl Drop for Killed {
+            fn drop(&mut self) {
+                if is_a_child(self.0, WaitIdOptions::EXITED) == Some(false) {
+                    let _ = rustix::process::kill_process(self.0, Signal::KILL);
+                }
+            }
+        }
+
+        /// Cancels a run whose fork comes behind its first grace, and has the spawner answer it with `own`. No slot is free for a scan. The run ends with `expected`: `Cancelled` where `own` exits by itself. Returns how long the run waited behind that answer; `own` is killed by then.
         fn answered_late_with(
             runtime: &Runtime,
             data: &Path,
             own: &mut tokio::process::Command,
-        ) -> (Pid, SubprocessEnd, Duration) {
+            expected: SubprocessEnd,
+        ) -> Duration {
             let mut answered = None;
             behind_a_held_spawner(runtime, data, |held| {
                 let _rest = take_the_rest();
                 let number = answer_the_late_run_with(runtime, own);
+                let _killed = Killed(number);
                 let cancel = CancellationToken::new();
-                let ended = runtime.block_on(async {
+                let (ended, took) = runtime.block_on(async {
                     let mut next = std::pin::pin!(blocking_slots().acquire());
                     let queued = timeout(Duration::ZERO, &mut next).await;
                     assert!(queued.is_err(), "the held run has no slot");
@@ -5420,14 +5455,18 @@ mod tests {
                     let pending = timeout(SHORT, &mut late).await;
                     assert!(pending.is_err(), "the fork was not late");
                     cancel.cancel();
-                    let pending = timeout(LATE, &mut late).await;
-                    assert!(pending.is_err(), "the run ended ahead of its fork");
+                    past_its_first_grace(late.as_mut()).await;
                     held.cancel();
-                    let answered = std::time::Instant::now();
-                    (late.await, answered.elapsed())
+                    until_replied().await;
+                    if expected == SubprocessEnd::Cancelled {
+                        let exited = || is_a_child(number, WaitIdOptions::EXITED) == Some(true);
+                        until_within(PATIENCE, exited, "the case's own child runs on").await;
+                    }
+                    on_a_still_clock(late).await
                 });
-                let result = ended.0.expect("a cancelled run is a result");
-                answered = Some((number, result.end, ended.1));
+                let result = ended.expect("a cancelled run is a result");
+                assert_eq!(result.end, expected);
+                answered = Some(took);
             });
             assert_eq!(executions(data), 0, "the cancelled run executed");
             answered.expect("the case ran")
@@ -5451,19 +5490,17 @@ mod tests {
             number
         }
 
-        /// Rejects a run that ends unconfirmed on a child in its late reply without waiting for it, and one that takes the handle alone for the proof. The second child runs on: it is in the test's own process group, so no signal to a group of its number reaches it, and the run waits for it for one grace: a run that looks at the child once ends sooner, and one that waits two graces later.
+        /// Rejects a run that ends unconfirmed on a child in its late reply without waiting for it, and one that takes the handle alone for the proof. The second child runs on: it is in the test's own process group, so no signal to a group of its number reaches it, and the run waits for it for one grace. The lower bound rejects a run that looks at the child once, and the upper one a run that waits two graces: it reads the clock of `on_a_still_clock`, where a correct run takes one grace however slow the host is.
         #[test]
         fn a_child_in_a_late_reply_is_waited_for() {
             in_a_child_of("a_child_in_a_late_reply_is_waited_for", |runtime, data| {
                 let mut ended = tokio::process::Command::new("/bin/true");
-                let (_, end, _) = answered_late_with(runtime, data, &mut ended);
-                assert_eq!(end, SubprocessEnd::Cancelled);
+                answered_late_with(runtime, data, &mut ended, SubprocessEnd::Cancelled);
 
                 let mut running = tokio::process::Command::new("/bin/sleep");
-                let (child, end, took) = answered_late_with(runtime, data, running.arg("30"));
-                assert_eq!(end, SubprocessEnd::TeardownUnconfirmed);
+                let unproven = SubprocessEnd::TeardownUnconfirmed;
+                let took = answered_late_with(runtime, data, running.arg("30"), unproven);
                 assert!(GRACE <= took && took < GRACE * 3 / 2, "{took:?}");
-                signal(child, Signal::KILL);
             });
         }
 
