@@ -3037,6 +3037,17 @@ struct LoadAnswer {
 pub type ConnectionKeyHook =
     Box<dyn FnOnce([u8; 32], u128) -> Result<(), &'static str> + Send + 'static>;
 
+#[cfg(test)]
+type BeforeCaptureEnqueue = Arc<Mutex<Option<Box<dyn FnOnce() + Send>>>>;
+
+/// Moves a paused clock on by `time` from code that cannot wait, as if that code took so long.
+#[cfg(test)]
+fn pass_paused_time(time: Duration) {
+    let passes = std::pin::pin!(tokio::time::advance(time));
+    let mut context = std::task::Context::from_waker(std::task::Waker::noop());
+    let _ = passes.poll(&mut context);
+}
+
 /// The daemon's state and behavior. [`Handler`] owns one behind an `Arc` and derefs to it.
 /// Every field is behind a `Mutex`, an `Arc`, or an atomic and no method takes `&mut self`, so
 /// the state is shared through the `Arc` rather than borrowed; `Handler` has no `DerefMut`, so
@@ -3076,6 +3087,10 @@ pub struct HandlerCore {
     native_capture: Arc<Mutex<memory_capture::NativeCaptureState>>,
     block_order: Arc<block_order::Judging>,
     capture_commit_gate: Arc<memory_capture::CommitGate>,
+    #[cfg(test)]
+    capture_request_wait_polls: Arc<std::sync::atomic::AtomicUsize>,
+    #[cfg(test)]
+    capture_request_before_enqueue: BeforeCaptureEnqueue,
     capture_memo: Arc<Mutex<memory_capture::CaptureCheckpointMemo>>,
     named_files: Arc<named_files::NamedFiles>,
     /// The tool calls each session's failure recorder has judged, and the
@@ -3103,6 +3118,9 @@ pub struct HandlerCore {
     /// How often `capture_consent` says yes from now on, in a handler built with a fixed configuration.
     #[cfg(test)]
     capture_yeses: Arc<std::sync::atomic::AtomicUsize>,
+    /// How many milliseconds of a paused clock each look of `capture_consent` takes in such a handler.
+    #[cfg(test)]
+    capture_look_ms: Arc<std::sync::atomic::AtomicU64>,
     /// The change time of the file that `capture_consent` says yes by, in such a handler.
     #[cfg(test)]
     capture_changed_ms: Arc<std::sync::atomic::AtomicI64>,
@@ -4262,6 +4280,10 @@ impl Handler {
             native_capture: Arc::new(Mutex::new(memory_capture::NativeCaptureState::default())),
             block_order: Arc::default(),
             capture_commit_gate: Arc::default(),
+            #[cfg(test)]
+            capture_request_wait_polls: Arc::default(),
+            #[cfg(test)]
+            capture_request_before_enqueue: Arc::default(),
             source_capture: Arc::default(),
             use_outcome_writes: Arc::default(),
             use_outcome_lifecycle: Arc::default(),
@@ -4289,6 +4311,8 @@ impl Handler {
             ),
             #[cfg(test)]
             capture_yeses: Arc::default(),
+            #[cfg(test)]
+            capture_look_ms: Arc::default(),
             #[cfg(test)]
             named_models: Arc::default(),
             #[cfg(test)]
@@ -4867,6 +4891,7 @@ impl Handler {
     ) -> Self {
         let kernel = Arc::new(kernel_routes::KernelOpenCoordinator::new());
         let capture_yeses = Arc::new(std::sync::atomic::AtomicUsize::new(usize::MAX));
+        let capture_look_ms = Arc::<std::sync::atomic::AtomicU64>::default();
         let named_models = Arc::new(Mutex::new(std::collections::VecDeque::from([
             config::CaptureModels::Any,
         ])));
@@ -4906,6 +4931,8 @@ impl Handler {
             native_capture: Arc::new(Mutex::new(memory_capture::NativeCaptureState::for_test())),
             block_order: Arc::default(),
             capture_commit_gate: Arc::default(),
+            capture_request_wait_polls: Arc::default(),
+            capture_request_before_enqueue: Arc::default(),
             source_capture: Arc::default(),
             use_outcome_writes: Arc::default(),
             use_outcome_lifecycle: Arc::default(),
@@ -4922,11 +4949,16 @@ impl Handler {
             capture_consent: {
                 use std::sync::atomic::Ordering::SeqCst;
                 let left = Arc::clone(&capture_yeses);
+                let takes_ms = Arc::clone(&capture_look_ms);
                 let changed = Arc::clone(&capture_changed_ms);
                 let named = Arc::clone(&named_models);
                 let switch = Arc::clone(&capture_switch);
                 memory_capture::UserConsent::of(move || {
                     switch.look(|| {
+                        match takes_ms.load(SeqCst) {
+                            0 => {}
+                            takes => pass_paused_time(Duration::from_millis(takes)),
+                        }
                         let is_yes = left
                             .try_update(SeqCst, SeqCst, |yeses| yeses.checked_sub(1))
                             .is_ok();
@@ -4953,6 +4985,7 @@ impl Handler {
             },
             capture_switch,
             capture_yeses,
+            capture_look_ms,
             named_models,
             capture_changed_ms,
             pasted_text: memory_capture::UserConsent::of_switch(Arc::clone(&pasted_text_switch)),
@@ -7306,7 +7339,6 @@ impl HandlerCore {
                 request.retired = Some(&retired);
                 request.memory_reviewer_handoff = memory_reviewer_handoff.as_ref();
                 request.producer_started = Some(&producer_started);
-                request.credentials = Some(&credential_fingerprints);
                 request.summarizer_run = Some(&summarizer_run);
                 tokio::select! { biased;
                     () = cancel.cancelled() => Err(history_summarizer::HistorySummarizerDriveError::Cancelled),
@@ -13010,12 +13042,13 @@ impl MemoryClassifierRuntime {
                 Ok(started) => started,
                 Err(_) => Err(HistorySummarizerProducerError::TimedOut),
             };
-            // Only a start error carries proof that the request never reached the
-            // model runtime; an error from the await path follows a run that
-            // already started.
+            // Only a start error carries proof that no model ran: the request
+            // was not sent, or the host refused it for the provider's credential.
+            // An error from the await path follows a run that already started.
             let start_not_sent = matches!(
                 &started,
                 Err(error) if error.send_outcome() == Some(HistorySummarizerSendOutcome::NotSent)
+                    || error.is_credential_refusal()
             );
             // The run handle is the dispatch marker a later incarnation resolves
             // against the runtime; a dispatched run the ledger cannot follow
@@ -13166,14 +13199,14 @@ impl MemoryClassifierRuntime {
                         };
                     }
                     let purge_result = producer.purge_session(&child_session).await;
-                    let purge_failed = purge_result.is_err();
+                    let is_last = primary.is_credential_refusal() || purge_result.is_err();
                     last_error = history_summarizer_producer::attach_cleanup(
                         primary,
                         purge_result,
                         "session.delete",
                     )
                     .to_string();
-                    if purge_failed {
+                    if is_last {
                         break;
                     }
                 }
@@ -15961,8 +15994,13 @@ impl HandlerCore {
                     self.handle_native_capture_submit(channel, &request).await
                 }
                 "memory.capture" => {
-                    self.handle_memory_capture_on(channel, &request, entry.meter.reserve())
-                        .await
+                    self.handle_memory_capture_on(
+                        channel,
+                        &request,
+                        entry.runner,
+                        entry.meter.reserve(),
+                    )
+                    .await
                 }
                 memory_reviewer::classifier_wire::NEXT => {
                     self.handle_review_classify_next(channel, &request)
@@ -16028,7 +16066,10 @@ impl HandlerCore {
                 "session.wrapup" => self.handle_session_wrapup_value(channel, &request).await,
                 "kernel.read" => self.handle_kernel_read(entry, request).await,
                 "kernel.chain" => self.handle_kernel_chain(entry, request).await,
-                "kernel.commit" => self.handle_kernel_commit(channel, request).await,
+                "kernel.commit" => {
+                    self.handle_kernel_commit(channel, request, entry.runner)
+                        .await
+                }
                 "kernel.eligibility.batch" => {
                     self.handle_kernel_eligibility_batch(channel, request).await
                 }
@@ -16037,7 +16078,8 @@ impl HandlerCore {
                     self.handle_kernel_ingest_begin(channel, request).await
                 }
                 "kernel.artifact.ingest.page" => {
-                    self.handle_kernel_ingest_page(channel, request).await
+                    self.handle_kernel_ingest_page(channel, request, entry.runner)
+                        .await
                 }
                 "kernel.artifact.ingest.finish" => {
                     self.handle_kernel_ingest_finish(channel, request).await
@@ -26460,6 +26502,8 @@ mod tests {
         block_connect: std::sync::atomic::AtomicBool,
         /// `start` waits on `notify` while `block_start` is set, after counting the start.
         block_start: std::sync::atomic::AtomicBool,
+        /// A gated start waits on `notify` ahead of its gate while `block_route` is set, as the real producer does until its route is open.
+        block_route: std::sync::atomic::AtomicBool,
         close_attempts: AtomicUsize,
         block_close_attempt: std::sync::atomic::AtomicBool,
         cancels: Mutex<Vec<String>>,
@@ -26559,6 +26603,9 @@ mod tests {
             max_output_tokens: u32,
             gate: &(dyn Fn() -> bool + Sync),
         ) -> Result<RunHandle, HistorySummarizerProducerError> {
+            while self.state.block_route.load(Ordering::SeqCst) {
+                self.state.notify.notified().await;
+            }
             let mut ended = history_summarizer_producer::send_refused();
             for is_repeat in [false, true] {
                 if !gate() {
@@ -29321,8 +29368,9 @@ mod tests {
 
         // A pool without room for them refuses the request, which can come again.
         let held = pool.hold(room - copies);
+        let runner = crate::transform_unit::DetachedRunner::default();
         let refused = handler
-            .handle_memory_capture_on(test_route(7), &request, &pool)
+            .handle_memory_capture_on(test_route(7), &request, &runner, &pool)
             .await;
         assert!(matches!(refused, PreparedOutcome::Error { code, .. } if code == "queue_full"));
         drop(held);
@@ -29330,7 +29378,7 @@ mod tests {
         {
             let _deletion = handler.capture_commit_gate.lock().unwrap();
             let mut capture =
-                Box::pin(handler.handle_memory_capture_on(test_route(7), &request, &pool));
+                Box::pin(handler.handle_memory_capture_on(test_route(7), &request, &runner, &pool));
             let mut context = std::task::Context::from_waker(std::task::Waker::noop());
             assert!(capture.as_mut().poll(&mut context).is_pending());
             drop(capture);
@@ -41957,6 +42005,41 @@ mod tests {
         );
     }
 
+    /// The host refuses the first model for its provider's credential. The memories go to no other provider that the chain
+    /// names, and since no model ran, the project's attempts are charged with none.
+    #[tokio::test(flavor = "current_thread")]
+    async fn memory_classifier_run_task_ends_its_chain_at_a_refused_credential() {
+        let ids = [test_memory_id(1)];
+        let producer = Arc::new(ProducerState::default());
+        producer.start_errors.lock().unwrap().push_back(Err(
+            history_summarizer_producer::host_terminal_for_test("credential_unavailable"),
+        ));
+        let answer = ProducerOutput {
+            text: classify_manifest(&ids),
+            length_capped: false,
+            model: None,
+        };
+        producer.await_results.lock().unwrap().push_back(Ok(answer));
+        let harness = MemoryClassifierHarness::start(&producer).await;
+        let mut payload = classify_payload(&ids, TEST_CLASSIFY_TIMEOUT_MS);
+        payload["model_chain"] = json!(["test/first", "other/second"]);
+        let outcome = harness.classify(payload, "refused").await;
+        assert_eq!(error_code_of(&outcome), "memory_classifier_run_failed");
+        assert_eq!(producer.starts.load(Ordering::SeqCst), 1);
+        let ended: Vec<_> = harness
+            .attempts("refused")
+            .into_iter()
+            .map(|attempt| (attempt.model, attempt.terminal_kind))
+            .collect();
+        let not_sent =
+            memory_store::memory_classifier_ledger::MemoryClassifierTerminalKind::NotSent;
+        assert_eq!(ended, [("test/first".to_owned(), Some(not_sent))]);
+        let charged = harness
+            .store
+            .count_memory_classifier_attempts("git:identity", 0);
+        assert_eq!(charged.unwrap(), 0);
+    }
+
     /// A failure-path write that does not land fails the request closed and
     /// leaves the receipt in progress; a retry finds an attempt that ended
     /// under an earlier run, settles the receipt as unknown, and dispatches
@@ -47057,6 +47140,19 @@ mod tests {
             tokio::time::sleep(TEST_WAIT_POLL).await;
         }
         panic!("history_summarizer did not return to idle");
+    }
+
+    /// The title of the first segment, once a run has stored it. A spawned firing persists nothing before the answer that
+    /// says `fired`, so an idle state behind that answer can still be the one ahead of its run.
+    async fn first_segment_title(store: &MemoryStore) -> String {
+        let deadline = std::time::Instant::now() + TEST_WAIT_BUDGET;
+        while std::time::Instant::now() < deadline {
+            if let Some(first) = store.load_history_segments("ses").unwrap().first() {
+                return first.title.clone();
+            }
+            tokio::time::sleep(TEST_WAIT_POLL).await;
+        }
+        panic!("no run stored a history_segment");
     }
 
     /// `cache_state_scalar_runs` is one handle's lifetime run count, so a count read across
@@ -53813,21 +53909,8 @@ mod tests {
 
         let at_wall = call_transform_request(&handler, with_limits(95_000)).await;
         assert_eq!(at_wall["history_summarizer"]["fired"], true, "{at_wall}");
-        wait_for_history_summarizer_state(&store, |state| {
-            state.state == HistorySummarizerPhase::Idle
-        })
-        .await;
-        let title = store
-            .load_history_segments("ses")
-            .unwrap()
-            .first()
-            .map(|note| note.title.clone());
-        assert!(
-            title
-                .as_deref()
-                .is_some_and(|title| title.starts_with("Unsummarized messages 1-")),
-            "{title:?}"
-        );
+        let title = first_segment_title(&store).await;
+        assert!(title.starts_with("Unsummarized messages 1-"), "{title}");
         assert_eq!(calls(), tries, "the note at the hard wall calls no model");
     }
 
@@ -53862,21 +53945,8 @@ mod tests {
         );
         let noted = call_transform_request(&handler, uncounted()).await;
         assert_eq!(noted["history_summarizer"]["fired"], true, "{noted}");
-        wait_for_history_summarizer_state(&store, |state| {
-            state.state == HistorySummarizerPhase::Idle
-        })
-        .await;
-        let title = store
-            .load_history_segments("ses")
-            .unwrap()
-            .first()
-            .map(|note| note.title.clone());
-        assert!(
-            title
-                .as_deref()
-                .is_some_and(|title| title.starts_with("Unsummarized messages 1-")),
-            "{title:?}"
-        );
+        let title = first_segment_title(&store).await;
+        assert!(title.starts_with("Unsummarized messages 1-"), "{title}");
         assert_eq!(calls(), tries, "the note calls no model");
     }
 
@@ -54029,23 +54099,15 @@ mod tests {
         );
     }
 
-    /// The host refuses a send without its reason; the credentials that the session presented tell a missing one.
+    /// The host refuses a send for its credential without saying why. The user is told of a key, also where the session has
+    /// one, which is another than the daemon's then, and never of a harness to install.
     #[tokio::test(flavor = "current_thread")]
-    async fn a_refused_send_is_told_by_the_credentials_that_the_session_presented() {
+    async fn a_send_refused_for_its_credential_is_told_as_one() {
         use memory_store::summarizer_timeline::ModelFailureCause;
-        for (presented, expected) in [
-            (None, ModelFailureCause::CredentialMissing),
-            (Some("fingerprint"), ModelFailureCause::HarnessUnavailable),
-        ] {
+        for presented in [None, Some("fingerprint")] {
             let producer = Arc::new(ProducerState::default());
             producer.start_errors.lock().unwrap().push_back(Err(
-                HistorySummarizerProducerError::Call(
-                    history_summarizer_producer::HistorySummarizerCallFailure::untagged(
-                        history_summarizer_producer::HistorySummarizerSendOutcome::Terminal,
-                        "host.harness_unavailable",
-                        "host returned a terminal error (message redacted)",
-                    ),
-                ),
+                history_summarizer_producer::host_terminal_for_test("credential_unavailable"),
             ));
             let config = DaemonConfig {
                 model_chain: vec!["openai/a".to_string()],
@@ -54066,7 +54128,8 @@ mod tests {
             fire_and_settle(&handler, &store, &big_messages()).await;
             let state = store.load("ses").unwrap().meta.history_summarizer;
             let failures = state.model_failures.expect("the send was refused");
-            assert_eq!(failures.models[0].cause, expected, "{presented:?}");
+            let cause = failures.models[0].cause;
+            assert_eq!(cause, ModelFailureCause::CredentialMissing, "{presented:?}");
         }
     }
 

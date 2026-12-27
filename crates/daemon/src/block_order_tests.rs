@@ -8,6 +8,7 @@ use crate::block_order::{self, Mark};
 use crate::canonical_memory::CanonicalMemory;
 use crate::history_summarizer_producer::{
     ErrorClass, ErrorClassification, HistorySummarizerCallFailure, HistorySummarizerSendOutcome,
+    host_terminal_for_test,
 };
 use host_runtime::model_execution::protocol::ErrorScope;
 
@@ -1015,6 +1016,90 @@ async fn a_run_names_the_chain_model_and_a_route_with_no_chain_starts_none() {
         .map(|(_, _, rationale)| rationale["model"].clone())
         .collect();
     assert_eq!(models, [json!(CHAIN_MODEL)]);
+}
+
+/// The host refuses the first model for its provider's credential, or the call's 90 seconds end before its request left. The
+/// statements go to no other provider that the chain names, no model has seen them, and the next drain asks about them. A
+/// request that had left can have arrived, so its statements stay out of later calls, also where the end of the wait held
+/// back its repeat.
+#[tokio::test]
+async fn a_call_that_no_model_has_seen_leaves_its_rows_to_a_later_run() {
+    let lost = || {
+        HistorySummarizerProducerError::Call(HistorySummarizerCallFailure::untagged(
+            HistorySummarizerSendOutcome::OutcomeUnknown,
+            "connection_lost",
+            "the connection ended behind the send",
+        ))
+    };
+    let beyond_the_wait = Duration::from_secs(91);
+    for (case, class, sent, is_asked_again) in [
+        ("the credential is refused", "model_failed", 1, true),
+        ("the route is not open", "timed_out", 0, true),
+        (
+            "the look at the file outlasts the wait",
+            "timed_out",
+            0,
+            true,
+        ),
+        ("the request is out", "timed_out", 1, false),
+        ("the repeat is due", "timed_out", 1, false),
+    ] {
+        let (handler, producer, _dir, project) = project().await;
+        seed(&handler, &project, 0..1);
+        let config = DaemonConfig {
+            model_chain: ["test/model", "other/model"].map(str::to_owned).to_vec(),
+            ..capture_config()
+        };
+        bind(&handler, NO_CHAIN, &project, "chain", config);
+        let answers = |answer| producer.start_errors.lock().unwrap().push_back(Err(answer));
+        let look_ms = &handler.capture_look_ms;
+        match case {
+            "the credential is refused" => {
+                answers(host_terminal_for_test("credential_unavailable"));
+            }
+            "the route is not open" => producer.block_route.store(true, Ordering::SeqCst),
+            "the look at the file outlasts the wait" => {
+                look_ms.store(beyond_the_wait.as_millis() as u64, Ordering::SeqCst);
+            }
+            "the request is out" => producer.block_start.store(true, Ordering::SeqCst),
+            _ => {
+                producer.repeats_unknown.store(true, Ordering::SeqCst);
+                answers(lost());
+                let passes = move || crate::pass_paused_time(beyond_the_wait);
+                *producer.on_start.lock().unwrap() = Some(Box::new(passes));
+            }
+        }
+        tokio::time::pause();
+        let reply = next(&handler, NO_CHAIN, "chain").await;
+        assert_eq!(reply["state"], "ready", "{case}: {reply}");
+        handler.tasks.close();
+        tokio::time::timeout(Duration::from_secs(900), handler.tasks.wait())
+            .await
+            .expect("the run ends");
+        handler.tasks.reopen();
+        look_ms.store(0, Ordering::SeqCst);
+        tokio::time::resume();
+        assert_eq!(handler.block_order.failed(), [class], "{case}");
+        assert_eq!(attempts(&producer).len(), sent, "{case}");
+        assert_eq!(producer.purges.lock().unwrap().len(), 1, "{case}");
+        assert!(stored_marks(&handler, &project).is_empty(), "{case}");
+
+        for held in [&producer.block_route, &producer.block_start] {
+            held.store(false, Ordering::SeqCst);
+        }
+        script(&producer, "1 standing\n");
+        let reply = next(&handler, NO_CHAIN, "chain").await;
+        assert_eq!(reply["state"], "ready", "{case}: {reply}");
+        settle(&handler).await;
+        let again = usize::from(is_asked_again);
+        assert_eq!(attempts(&producer).len(), sent + again, "{case}");
+        assert!(
+            attempts(&producer)
+                .iter()
+                .all(|call| call.model == "test/model")
+        );
+        assert_eq!(stored_marks(&handler, &project).len(), again, "{case}");
+    }
 }
 
 #[tokio::test]

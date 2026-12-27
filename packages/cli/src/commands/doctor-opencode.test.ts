@@ -8,7 +8,9 @@ import {
     mkdtempSync,
     readdirSync,
     readFileSync,
+    realpathSync,
     rmSync,
+    statSync,
     writeFileSync,
 } from "node:fs";
 import os, { tmpdir } from "node:os";
@@ -50,7 +52,7 @@ const originalEnv = new Map<string, string | undefined>();
 const originalFetch = globalThis.fetch;
 
 function makeTempDir(prefix = "eidnara-doctor-"): string {
-    const dir = mkdtempSync(join(tmpdir(), prefix));
+    const dir = realpathSync(mkdtempSync(join(tmpdir(), prefix)));
     tempDirs.push(dir);
     return dir;
 }
@@ -1128,6 +1130,68 @@ describe("doctor OpenCode read-only checks", () => {
             expect(code).toBe(1);
             expect(errors.join("\n")).toContain("Unknown Eidnara configuration key");
         } finally {
+            warnSpy.mockRestore();
+            restore();
+        }
+    });
+
+    it("goes by the project's file at the checkout's root from a subdirectory, as the plugin does", async () => {
+        const { configDir, opencodeConfigPath } = installIsolatedHome();
+        writeJsonc(opencodeConfigPath, REGISTERED_PLUGIN);
+        writeJsonc(join(configDir, "tui.jsonc"), REGISTERED_TUI);
+        const checkout = makeTempDir("eidnara-doctor-project-");
+        const sub = join(checkout, "sub");
+        for (const dir of [".git", ".eidnara", "sub"]) mkdirSync(join(checkout, dir));
+        const atRoot = join(checkout, ".eidnara", "eidnara.jsonc");
+        writeJsonc(atRoot, { no_such_key: 1 });
+        const told: string[] = [];
+        const infoSpy = spyOn(log, "info").mockImplementation((message: string) => {
+            told.push(message);
+        });
+        const warnSpy = spyOn(log, "warn").mockImplementation((message: string) => {
+            told.push(message);
+        });
+        const { errors, successes, restore } = captureDoctorLog();
+
+        try {
+            expect(await runDoctor({ cwd: sub })).toBe(1);
+
+            const unknown = `Unknown Eidnara configuration key "no_such_key" in ${atRoot}.`;
+            expect(successes).toContain(`Eidnara project config: ${atRoot}`);
+            expect(errors.join("\n")).toContain(`Could not load Eidnara config: ${unknown}`);
+            expect(told.join("\n")).toContain(`Fold authority: unresolved (${unknown}`);
+
+            // The daemon still goes by a file in the subdirectory for the session's folds.
+            writeJsonc(atRoot, {});
+            mkdirSync(join(sub, ".eidnara"));
+            const left = join(sub, ".eidnara", "eidnara.jsonc");
+            writeJsonc(left, { no_such_key: 1 });
+            await runDoctor({ cwd: sub });
+            expect(told.join("\n")).toContain(`${left} is not the project's file`);
+
+            // While the daemon refuses it nobody folds there, so no repair turns OpenCode's own compaction off.
+            writeJsonc(opencodeConfigPath, CONFLICTING_PLUGIN);
+            const before = readFileSync(opencodeConfigPath, "utf-8");
+            await runDoctor({ cwd: sub, force: true });
+            expect(readFileSync(opencodeConfigPath, "utf-8")).toBe(before);
+            writeJsonc(left, {});
+            await runDoctor({ cwd: sub, force: true });
+            expect(readFileSync(opencodeConfigPath, "utf-8")).not.toBe(before);
+
+            // Under another user's root the plugin keeps the session's own directory, and so does the listing.
+            const user = spyOn(process, "getuid").mockReturnValue(statSync(checkout).uid + 1);
+            try {
+                successes.length = 0;
+                await runDoctor({ cwd: sub });
+                const listed = successes.filter((line) =>
+                    line.startsWith("Eidnara project config:"),
+                );
+                expect(listed).toEqual([`Eidnara project config: ${left}`]);
+            } finally {
+                user.mockRestore();
+            }
+        } finally {
+            infoSpy.mockRestore();
             warnSpy.mockRestore();
             restore();
         }

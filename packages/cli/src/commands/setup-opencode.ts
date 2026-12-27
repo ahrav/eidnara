@@ -1,9 +1,10 @@
 import { existsSync, mkdirSync } from "node:fs";
 import { basename, dirname } from "node:path";
 import {
-    loadProjectTierAdmission,
+    loadSessionAdmission,
     loadUserTierConfigDetailed,
     loadUserTierConfigText,
+    sessionConfigRoot,
 } from "@eidnara/opencode/config";
 import { resolveEidnaraProjectConfigPath } from "@eidnara/opencode/config/config-paths";
 import {
@@ -640,7 +641,7 @@ export async function runSetup(
     const paths = { ...detectConfigPaths(), eidnaraConfig };
     const hadExistingSetup = hasExistingOpenCodeSetup(paths, process.cwd());
     // With Eidnara disabled nothing conflicts, so no conflict repair is offered in that mode.
-    const modes = resolveWriterModes(paths.eidnaraConfig, process.cwd(), log);
+    const modes = resolveWriterModes(paths.eidnaraConfig, sessionConfigRoot(process.cwd()), log);
     const omoConfigs = collectOmoConfigPaths(process.cwd());
     const omoReachableWhenEnabled =
         hasOmoPlugin(process.cwd()) || (omoConfigs.length > 0 && !hadExistingSetup);
@@ -720,7 +721,7 @@ export async function runSetup(
     const firstTimeOmoRepair = enabled && omoConfigs.length > 0 && !hadExistingSetup;
     const omoRepairReachable = enabled && omoReachableWhenEnabled;
     log.info(`Fold authority: ${describeFoldAuthority(authority)}`);
-    const projectAdmission = loadProjectTierAdmission(process.cwd());
+    const projectAdmission = loadSessionAdmission(process.cwd());
     // The text was parsed above without the look at its size that the loaders take at a file.
     const rejection =
         oversizeOf(paths.eidnaraConfig, proposal) ??
@@ -846,9 +847,7 @@ export async function runSetup(
             return 1;
         }
     }
-    const finalProjectAdmission = dryRun
-        ? projectAdmission
-        : loadProjectTierAdmission(process.cwd());
+    const finalProjectAdmission = dryRun ? projectAdmission : loadSessionAdmission(process.cwd());
     if (finalProjectAdmission.status === "unresolved") {
         log.error(
             `Setup edits no host setting because the project Eidnara config does not load: ${finalProjectAdmission.reason}`,

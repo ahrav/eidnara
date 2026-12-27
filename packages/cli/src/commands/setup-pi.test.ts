@@ -807,7 +807,10 @@ describe("runSetup", () => {
         }
     });
 
-    it("reports a project memory opt-out and not a project-level disable", async () => {
+    it.each([
+        ".",
+        "sub",
+    ])("reports a project memory opt-out and not a project-level disable, started in %s of the checkout", async (start) => {
         const root = makeTempRoot();
         const agentDir = join(root, ".pi", "agent");
         setConfigEnv(root, agentDir);
@@ -820,7 +823,9 @@ describe("runSetup", () => {
             JSON.stringify({ enabled: false, memory: { enabled: false } }),
         );
         const originalCwd = process.cwd();
-        process.chdir(project);
+        mkdirSync(join(project, ".git"));
+        mkdirSync(join(project, start), { recursive: true });
+        process.chdir(join(project, start));
 
         try {
             const env: SetupEnvironment = {
@@ -1138,6 +1143,7 @@ describe("runSetup", () => {
         ["on without a level that Copilot asks for", { model: COPILOT, thinking_level: undefined }],
         ["off", { disable: true }],
         ["off in the old spelling", { enabled: false }],
+        ["off in a wrong form", { disable: "true" }],
     ])("a run by Enter leaves the file of a chain and a researcher that is %s", async (_state, own, more = {}) => {
         const root = makeTempRoot();
         const agentDir = join(root, ".pi", "agent");
@@ -1192,8 +1198,8 @@ describe("runSetup", () => {
         const says = picks.mock.calls.some(([question]) => question.includes(NO_ANTIGRAVITY));
         expect(says).toBe(standing.startsWith("google-antigravity/"));
         const written = readFileSync(configPath, "utf-8");
-        if ("enabled" in own) {
-            // Setup takes the old key out, and the no stays.
+        if ("enabled" in own || own.disable === "true") {
+            // Setup takes the old key out and writes the value in its right form, and the no stays.
             const { enabled: _old, ...rest } = { enabled: false, ...saved.context_researcher };
             const context_researcher = { ...rest, disable: true };
             const values = JSON.parse(JSON.stringify(parseJsonc(written)));
@@ -1392,7 +1398,14 @@ describe("runSetup", () => {
             mkdirSync(own);
             writeFileSync(join(own, "eidnara.jsonc"), '{ "compaction": { "bogus": true } }');
             expect(await run(elsewhere)).toBe(false);
+            // From a subdirectory both go by the file at the checkout's root.
+            const sub = join(project, "sub");
+            for (const dir of [join(project, ".git"), sub]) mkdirSync(dir);
+            process.chdir(sub);
+            expect(await run({})).toBe(false);
             rmSync(own, { recursive: true });
+            expect(await run({})).toBe(true);
+            process.chdir(project);
             // Setup takes the old key out. Any other unknown key stays, and the file does not load.
             expect(await run({ eidnara: { context_researcher: { enabled: false } } })).toBe(true);
             expect(await run({ eidnara: { future_option: 1 } })).toBe(false);

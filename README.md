@@ -192,9 +192,14 @@ sessions, and a long session keeps working inside its context window.
 |---|---|---|
 | Pi 1.8.0 or a later 1.x (`@earendil-works/pi-coding-agent`); CI tests 1.10.0 | `@eidnara/pi` | supported |
 | OpenCode 1.19.6 | `@eidnara/opencode` | supported |
+| Claude Code (`@anthropic-ai/claude-code`); run once, headless, on `2.1.358` | none: the [tool mode](#the-gateways-tool-mode) of `eidnara-host` | tool access alone: Find and Read |
 
-The native payload targets Linux x64 with glibc 2.28 or newer and kernel 4.18 or newer. Node.js 24.15 or newer is
-required.
+With tool access alone the agent searches and reads the memory of the one workspace that the server's launch names, when
+it calls the two tools, and that is all: nothing of its sessions is captured, no `<project-memory>` block opens a
+session, no history is folded, and the agent writes and marks no memory.
+
+The native payload targets Linux x64 with glibc 2.28 or newer and kernel 4.18 or newer. The plugins and the `eidnara`
+command require Node.js 24.15 or newer.
 
 The daemon serves sixteen terminals at once, and several sessions in one OpenCode count as one. A seventeenth runs
 without Eidnara and says so.
@@ -398,11 +403,14 @@ configuration asks a Bedrock model, a session opened behind the renewal folds no
 to be learned from, until the daemon is started with the new ones. In place of keys that expire set `AWS_PROFILE` to an
 SSO or a role profile, which the daemon renews, and leave `AWS_REGION` set. It takes none with `credential_process`.
 
-The daemon reads `memory.enabled` when a gateway binds, from the user configuration of the environment the daemon was
-started with and from the project's own, so a gateway bound before the key was set to `false` serves the project's
-memory until it ends: when its host closes its input or, once the daemon is stopped, at its next Find or Read that
-calls the daemon. A gateway bound while the daemon cannot read an existing configuration file whole and holds no whole
-version of it serves none of the project's memory until it ends, also where the file never turned memory off, as the
+When a gateway binds, the daemon reads whether memory is on, from the user configuration of the environment the daemon
+was started with and from the project's own: by `memory.enabled`, by the product's switch `enabled`, and by either in
+another spelling that the section [Configuration](#configuration) gives. A gateway bound while one of them turns memory
+off reaches none of the project's memory. One bound before that serves it until it ends: when its host closes its input
+or, once the daemon is stopped, at its next Find or Read that calls the daemon. The
+[pinned build](#the-contract-releases-pinned-build) of release 1 follows `memory.enabled` alone. A gateway bound while
+the daemon cannot read an existing configuration file whole and holds no whole version of it serves none of the
+project's memory until it ends, also where the file never turned memory off, as the
 [contract's section on Bind](docs/portable-contract.md#bind) gives.
 
 The daemon crate's test target [`portable_isolation`](crates/daemon/tests/portable_isolation.rs), whose head says how to
@@ -908,6 +916,24 @@ eidnara-host gateway --tools '{"request_id":"launch","versions":[1],"workspace":
 
 - **What this release gives.** A harness with tool access alone gets retrieval, through Find and Read. Explicit memory waits for the contract's writes.
 
+**In Claude Code.** From the root of the project in which you will run it, register the server once:
+
+```bash
+claude mcp add eidnara --scope local --env XDG_DATA_HOME="<data root>" -- "<eidnara-host>" gateway --tools '<bind>'
+```
+
+`<data root>` is the absolute path of the data root that your daemon runs under, `<eidnara-host>` is the absolute path of the program from the same build as that daemon, and `<bind>` is the object described above. Give each project a `workspace` of its own: two registrations that name one workspace share its memory. The command writes the launch into the file `.claude.json` in your home directory, or in `CLAUDE_CONFIG_DIR` where that is set, for this project alone. Do not take `--scope user`: it offers this one workspace's memory in every project you open, and a server named `eidnara` in a repository's `.mcp.json` takes its place. Do not take `--scope project`, and put no such launch into a `.mcp.json`: that file travels with the repository, and `claude -p` connects the servers in it "even in a folder you've never trusted", with no prompt.
+
+Start the daemon, check the registration with `claude mcp get eidnara`, and run Claude Code from the same directory:
+
+```bash
+claude -p "<prompt>" --allowedTools "mcp__eidnara__memory_find,mcp__eidnara__memory_read"
+```
+
+These are the names that the model sees; a headless run denies a call that needs approval and has none. Where the server cannot bind, the run goes on without the two tools, and `claude mcp get eidnara` shows the failure. A headless run waits only briefly for a server that is slow to come up: on Claude Code 2.1.358 its first turn began after about 2 seconds without the two tools, and they joined a later turn of the same run once the server was up. `CLAUDE_CODE_MCP_STARTUP_WAIT_MS` lengthens that wait: with 20000, a server that took 6 seconds was connected ahead of the first turn. `claude mcp get eidnara` waits up to 30 seconds for the connection. A run with `--bare` does not load this registration. By default, Claude Code saves a result of more than 50,000 characters or 25,000 tokens, which a Read of a very long memory can give, to a file, and hands the model the file's path.
+
+**Removing it.** `claude mcp remove eidnara --scope local`, from the same directory.
+
 ## Turning Eidnara off
 
 In OpenCode, run `/compact` first, while Eidnara is still on, in each long session that you want to go on with. Without
@@ -924,7 +950,12 @@ session file holds the summaries.
    new session is folded, and memory is off for new sessions where the running daemon accepted no earlier version of
    the file, but where it did, that version stands in with its own switches. Once the setting loads,
    `eidnara doctor --harness opencode` prints `Eidnara is disabled (enabled: false)`; for Pi, `eidnara doctor` reports
-   whether the user config parses and loads.
+   whether the user config parses and loads. The daemon reads this switch too. Every route opened behind it, a gateway's
+   as a plugin's, reaches no memory, and a gateway bound before it keeps the project's memory until it ends, so end it
+   as well. The pinned build of the contract's release 1 does not read this switch: for its gateways set
+   `"memory": { "enabled": false }`. A host that is to have memory while the plugins are off needs a daemon of its own,
+   started with an `XDG_CONFIG_HOME` and an `XDG_DATA_HOME` of its own, each an absolute path. It holds none of the
+   memory that the plugins stored.
 3. Restore the native settings you want back, as described below.
 4. Start the harness processes again and check what each host resolves.
 
@@ -1072,6 +1103,22 @@ change:
 
 Keys marked user-only in the schema are read from the user file alone.
 
+The daemon also turns memory off for a switch in another spelling or place, where its value is `false` or no boolean:
+`enabled` at the top level, `memory.enabled` written as one key there, and `enabled` inside `memory`, each name in any
+letter case and `enabled` also without its last letter. Your own file does so in every project, a project's file in that
+project. A `true` sets nothing under such a key, unless it is `memory.enabled` as the table has it. A top-level `memory`
+in other letters, such as `Memory`, turns memory off in the same way where it holds anything but an object, `true`
+included. Where it holds an object, the daemon reads the switch alone in it, also beside a block `memory`, and an off in
+either holds. `memory.auto_promote` written as one key at the top level turns promotion off where it is `false`. A
+`config warning` line in the daemon's log names the file, the key and the place where it belongs; your own
+`"enabled": false` gets none, since it is written as it should be. Any other key at the top level or inside `memory`
+that the schema does not hold is named there too, and changes nothing at the daemon, but in your own file can turn
+capture off. Both plugins refuse to start over a key that the schema does not hold, and name it and the file; the
+removed `transform_mode` alone they drop with a warning. They follow your own `enabled`, and read one that is no
+boolean as `true` with a warning. They ignore a project's `enabled` with a warning and go on, while the daemon keeps
+that project's memory off unless the value is `true`. The pinned build of the contract's release 1 follows
+`memory.enabled` alone and gives no such line.
+
 A configuration file that is there and gives no JSON object, your own or a project's, turns memory off for every
 session that starts before it reads, since nobody can tell whether it says `"enabled": false`. Your own file does so
 in every project. An earlier version that the running daemon accepted stands in for the file, with its own switches.
@@ -1167,7 +1214,9 @@ longer. A compaction or fold comes earlier by the size of that addition. With th
 summarizer for Eidnara, nothing makes room, and a session meets the end of the window earlier by that size.
 
 If a short message is refused as too long as well in OpenCode, send it again: Eidnara tries to make room ahead of your
-next message, and a long session can need a second try. `/eidnara-flush` says what is waiting for that message.
+next message, and a long session can need a second try. `/eidnara-flush` says what is waiting for that message. Where
+the daemon can make no summary for the session, as with another key or address than yours, type `/compact` instead:
+OpenCode then makes room with a summary of its own. The notice at the refusal says which of the two helps.
 
 ## Model calls Eidnara adds
 

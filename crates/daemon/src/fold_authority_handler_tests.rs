@@ -440,8 +440,11 @@ async fn an_ordinary_recomp_reset_preserves_the_adopted_authority() {
 #[tokio::test(flavor = "current_thread")]
 async fn legacy_rows_adopt_by_their_fold_artifacts() {
     let producer = Arc::new(ProducerState::default());
-    let (handler, store, _dir, project) = handler_with_store(producer, default_test_config());
+    let (handler, store, _dir, project) =
+        handler_with_store(Arc::clone(&producer), default_test_config());
     let _ = call_transform(&handler, big_messages()).await;
+    // Idle ahead of the run's start is the state of before it.
+    wait_for_count(&producer.starts, 1).await;
     wait_for_idle(&store).await;
     let _ = quiet_transform(&handler, big_messages()).await;
     let folded = store.load("ses").unwrap();
