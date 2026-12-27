@@ -8,8 +8,8 @@
  * `loadPiConfig()` uses schema defaults when neither config file exists.
  */
 
-import { statSync } from "node:fs";
-import { resolve } from "node:path";
+import { readdirSync, statSync } from "node:fs";
+import { join, resolve } from "node:path";
 import { getCurrentSystemPrompt } from "@earendil-works/pi-ai";
 import type {
     BuildSystemPromptOptions,
@@ -19,7 +19,10 @@ import type {
     SessionMessageEntry,
 } from "@earendil-works/pi-coding-agent";
 import { isCompactionEnabled } from "@eidnara/opencode/config/agent-disable";
-import { resolveEidnaraUserConfigPath } from "@eidnara/opencode/config/config-paths";
+import {
+    resolveEidnaraProjectConfigPath,
+    resolveEidnaraUserConfigPath,
+} from "@eidnara/opencode/config/config-paths";
 import {
     type ConfigAdmission,
     emptyChainCause,
@@ -1291,6 +1294,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         // A session that is open answers classifier work from its start, before its first prompt.
         answerReviewClassifierFor(ctx);
         drainMemoryAfterOpening(ctx);
+        redoEarlierSessions(ctx);
         if (event.reason !== "fork") return;
         const sessionId = ctx.sessionManager.getSessionId();
         const leaf = ctx.sessionManager.getLeafId();
@@ -1854,6 +1858,130 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             warnFailed(readableSessionId(ctx), "memory review classifier not started:", error);
         }
     }
+    /** How many earlier sessions of the directory the redo reads, the newest first, and how large a file it reads. */
+    const REDO_SESSIONS = 8;
+    const MAX_REDO_BYTES = 32 * 1024 * 1024;
+    /**
+     * When a file that can turn capture off was last changed, 0 where none stands. The redo reads nothing typed ahead
+     * of it: the daemon holds the user's switch only from its own looks, and it had none while it was not running.
+     */
+    function lastSwitchChange(projectRoot: string): number {
+        const files = [
+            resolveEidnaraUserConfigPath(),
+            resolveEidnaraProjectConfigPath(projectRoot),
+        ];
+        return Math.max(
+            0,
+            ...files.map((file) => {
+                try {
+                    return file === undefined ? 0 : statSync(file).mtimeMs;
+                } catch {
+                    return 0;
+                }
+            }),
+        );
+    }
+    /**
+     * The redo: what the earlier sessions of this directory said in the last 48 hours is offered again from Pi's own
+     * session files, which held it before the daemon ran. It runs once a runtime, at a session's start and, where the
+     * daemon gave no yes then, behind the first checkpoint that it accepts. The daemon replays a message that it holds
+     * as no new row, so only what it never took makes one. Each file is read and never written; the entries offered are
+     * those of the branch that the file ends on, by the one rule of the checkpoint ({@link piCaptureMessages}). A file
+     * that was deleted is not there to read, and one whose header names another directory is passed over.
+     */
+    let isRedone = false;
+    function redoEarlierSessions(ctx: ExtensionContext): void {
+        if (isEnding || isRedone) return;
+        isRedone = true;
+        void (async () => {
+            const scope = captureScope(ctx);
+            const directory = ctx.sessionManager.getSessionDir();
+            if (!scope || !directory) {
+                isRedone = false;
+                return;
+            }
+            const began = Date.now();
+            const floor =
+                process.env.EIDNARA_REDO_FLOOR === "none" ? 0 : lastSwitchChange(scope.projectRoot);
+            const notBefore = Math.max(began - CAPTURE_MAX_AGE_MS, floor);
+            const current = ctx.sessionManager.getSessionFile();
+            // Pi makes the directory with the first session that it writes there.
+            const names = (() => {
+                try {
+                    return readdirSync(directory);
+                } catch (error) {
+                    if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
+                    throw error;
+                }
+            })();
+            const files = names
+                .filter((name) => name.endsWith(".jsonl"))
+                .map((name) => join(directory, name))
+                .filter((file) => file !== current)
+                .flatMap((file) => {
+                    try {
+                        const { mtimeMs, size } = statSync(file);
+                        return mtimeMs >= notBefore && size <= MAX_REDO_BYTES
+                            ? [{ file, mtimeMs, size }]
+                            : [];
+                    } catch {
+                        return [];
+                    }
+                })
+                .sort((left, right) => right.mtimeMs - left.mtimeMs)
+                .slice(0, REDO_SESSIONS);
+            let offered = 0;
+            let bytes = 0;
+            for (const { file, size } of files) {
+                const entries = new Map<string, { parentId?: unknown }>();
+                let header: { id?: unknown; cwd?: unknown } | undefined;
+                let last: string | undefined;
+                for (const line of readRegularFileSync(file, MAX_REDO_BYTES).split("\n")) {
+                    try {
+                        const entry = JSON.parse(line);
+                        if (entry?.type === "session") header = entry;
+                        else if (typeof entry?.id === "string") {
+                            entries.set(entry.id, entry);
+                            last = entry.id;
+                        }
+                    } catch {
+                        // A line that does not parse is no entry.
+                    }
+                }
+                bytes += size;
+                if (typeof header?.id !== "string" || header.cwd !== ctx.cwd) continue;
+                const branch: unknown[] = [];
+                for (let at = last; at !== undefined && branch.length < entries.size; ) {
+                    const entry = entries.get(at);
+                    if (!entry) break;
+                    branch.push(entry);
+                    at = typeof entry.parentId === "string" ? entry.parentId : undefined;
+                }
+                const messages = [...piCaptureMessages(branch.reverse(), { notBefore })];
+                if (messages.length === 0) continue;
+                offered += messages.length;
+                await captureCheckpoint({ ...scope, sessionId: header.id, messages });
+            }
+            info(
+                `memory capture redo: ${offered} message(s) of ${files.length} earlier session file(s), ${bytes} bytes, ${Date.now() - began} ms`,
+            );
+            logFact(
+                "capture",
+                {
+                    event: "redo",
+                    sessions: files.length,
+                    messages: offered,
+                    bytes,
+                    elapsed_ms: Date.now() - began,
+                },
+                scope.sessionId,
+            );
+            if (offered > 0) scheduleMemoryDrain(ctx, scope);
+        })().catch((error) => {
+            isRedone = false;
+            warnFailed(readableSessionId(ctx), "memory capture redo pending:", error);
+        });
+    }
     /** Resolves after bounded daemon calls. Returns the scope whenever capture applies, even when
      * the daemon refused the checkpoint: draining is what frees a full queue. */
     async function checkpointMemory(
@@ -1888,6 +2016,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             if (accepted === "accepted") {
                 if (leaf) checkpointedLeafBySession.set(scope.sessionId, leaf);
                 unconfirmedCheckpoints.delete(scope.projectRoot);
+                redoEarlierSessions(ctx);
             }
         } catch (error) {
             warnFailed(sessionId, "memory capture checkpoint pending:", error);

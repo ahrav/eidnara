@@ -1,6 +1,11 @@
 import { randomUUID } from "node:crypto";
+import { statSync } from "node:fs";
 import { setTimeout as delay } from "node:timers/promises";
 import { isCompactionEnabled, isContextResearcherRunnable } from "../../config/agent-disable";
+import {
+    resolveEidnaraProjectConfigPath,
+    resolveEidnaraUserConfigPath,
+} from "../../config/config-paths";
 import { emptyChainCause } from "../../config/fold-authority";
 import type { ContextResearcherConfig, HistorySummarizerConfig } from "../../config/schema/eidnara";
 import {
@@ -441,6 +446,12 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     const CAPTURE_WAITS = 2;
     /** Messages read back per later checkpoint before falling back to the whole transcript. */
     const CAPTURE_TAIL_MESSAGES = 32;
+    /** Sessions with typed text that no accepted checkpoint has read past: the close offers them once. */
+    const unaccepted = new Set<string>();
+    /** How long a close waits for that offer. OpenCode's terminal ends the process five seconds into a quit. */
+    const CLOSE_OFFER_MS = 2_000;
+    /** How many earlier sessions of the project the redo reads, the newest first. */
+    const REDO_SESSIONS = 8;
     const captureDisabled = (): boolean =>
         !memoryAutoCaptureEnabled(deps.config) ||
         // The private capture project is configured through its own `opencode.json`; without
@@ -653,6 +664,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
                 ),
             ];
             if (messages.length === 0) return;
+            addBoundedSession(unaccepted, sessionId);
             void offerUserMessages(sessionId, messages).catch((error) => {
                 log(`memory capture user checkpoint pending: ${failureMessage(error)}`);
                 logFact("capture", { event: "pending", ...errorFields(error) }, sessionId);
@@ -662,7 +674,85 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             logFact("capture", { event: "lost", ...errorFields(error) }, sessionId);
         }
     };
-    const checkpointMemory = async (sessionId: string): Promise<void> => {
+    /**
+     * When a file that can turn capture off was last changed, 0 where none stands. The redo reads nothing typed ahead
+     * of it: the daemon holds the user's switch only from its own looks, and it had none while it was not running.
+     */
+    const lastSwitchChange = (projectRoot: string): number => {
+        const files = [
+            resolveEidnaraUserConfigPath(),
+            resolveEidnaraProjectConfigPath(projectRoot),
+        ];
+        return Math.max(
+            0,
+            ...files.map((file) => {
+                try {
+                    return file === undefined ? 0 : statSync(file).mtimeMs;
+                } catch {
+                    return 0;
+                }
+            }),
+        );
+    };
+    /**
+     * The redo: once this process has a yes of the daemon, what the earlier sessions of the project said in the last
+     * 48 hours is offered again from OpenCode's own store, which held it before the daemon ran. The daemon replays a
+     * message that it holds as no new row, so only what it never took makes one. A deleted session is not listed, and
+     * a child session and one of another directory are passed over.
+     */
+    let isRedone = false;
+    const redoEarlierSessions = (current: string, projectRoot: string): void => {
+        if (isRedone) return;
+        isRedone = true;
+        void (async () => {
+            const began = Date.now();
+            const floor =
+                process.env.EIDNARA_REDO_FLOOR === "none" ? 0 : lastSwitchChange(projectRoot);
+            const listed = normalizeSDKResponse(
+                await withTimeout(
+                    Promise.resolve(
+                        deps.client.session.list({ query: { directory: projectRoot } } as never),
+                    ),
+                    HOST_SDK_READ_TIMEOUT_MS,
+                    "memory capture session list timed out",
+                ),
+                [] as unknown[],
+                { preferResponseOnMissingData: true },
+            );
+            const since = Math.max(Date.now() - CAPTURE_MAX_AGE_MS, floor);
+            const earlier = listed
+                .flatMap((value) => {
+                    const id = readOwnDataProperty(value, "id");
+                    const updated = readOwnDataProperty(
+                        readOwnDataProperty(value, "time"),
+                        "updated",
+                    );
+                    return typeof id === "string" &&
+                        id !== current &&
+                        typeof updated === "number" &&
+                        updated >= since &&
+                        typeof readOwnDataProperty(value, "parentID") !== "string" &&
+                        readOwnDataProperty(value, "directory") === projectRoot
+                        ? [{ id, updated }]
+                        : [];
+                })
+                .sort((left, right) => right.updated - left.updated)
+                .slice(0, REDO_SESSIONS);
+            for (const { id } of earlier) await checkpointMemory(id, floor);
+            log(
+                `memory capture redo: ${earlier.length} earlier session(s) of ${listed.length} listed, ${Date.now() - began} ms`,
+            );
+            logFact(
+                "capture",
+                { event: "redo", sessions: earlier.length, elapsed_ms: Date.now() - began },
+                current,
+            );
+        })().catch((error) => {
+            isRedone = false;
+            log(`memory capture redo pending: ${failureMessage(error)}`);
+        });
+    };
+    const checkpointMemory = async (sessionId: string, floor = 0): Promise<void> => {
         if (captureClosed || captureDisabled() || excludedFromCapture(sessionId)) return;
         const until = Date.now() + nameWait.forMs;
         const guard = guardCheckpoint(sessionId);
@@ -743,7 +833,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
                     // A fork holds copies of the messages of the session that it came from, dated as
                     // they were and with no parent to tell an agent's prompt by, so nothing older than
                     // the session itself is offered.
-                    notBefore: Math.max(Date.now() - CAPTURE_MAX_AGE_MS, createdAt),
+                    notBefore: Math.max(Date.now() - CAPTURE_MAX_AGE_MS, createdAt, floor),
                     commands: knownCommands,
                     unknown: (id) => {
                         unknownCommand ??= id;
@@ -758,6 +848,8 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             // The daemon can still refuse what is in hand, and a message that the store did not hold yet
             // can come to stand ahead of others that it did. So the next read begins where this one did.
             if (stillInHand.size > 0) return;
+            unaccepted.delete(sessionId);
+            redoEarlierSessions(sessionId, projectRoot);
             // An accepted checkpoint read every message, so `unknownCommand` is the first one.
             // Behind a failed listing the watermark stays at the last final message ahead of it,
             // so the next checkpoint reads that command again.
@@ -795,6 +887,12 @@ export function createEidnaraHook(deps: EidnaraDeps) {
      * the drain cancels its batch in flight. A call of the drain that waits in the transport is not
      * stopped: it is sent in its turn. */
     const closeMemoryCapture = async (): Promise<void> => {
+        // One offer of what was typed and has no yes of the daemon, where the daemon answers in time.
+        if (unaccepted.size > 0)
+            await Promise.race([
+                Promise.all([...unaccepted].map((sessionId) => checkpointMemory(sessionId))),
+                delay(CLOSE_OFFER_MS),
+            ]);
         captureClosed = true;
         // OpenCode's terminal ends the process five seconds into a quit, which the waits below can
         // outlast, so what is lost is said and written first.
