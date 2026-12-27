@@ -298,6 +298,9 @@ fn the_pinned_build_binds_and_refuses_as_the_contract_says() {
     ];
     const COUNTED: &str = " connections for all of the daemon's clients together";
     const EXCEPTION: &str = "The group's write bit alone is no reason to refuse";
+    // Words of three items on a later build. Each stands once and under that build's heading, so neither section on
+    // the pinned build holds these words beside the tag's.
+    const LATER: [&str; 3] = [EXCEPTION, "waits for one that is given back", "62 seconds"];
 
     let root = repository();
     let manifest = manifest(&root);
@@ -305,7 +308,7 @@ fn the_pinned_build_binds_and_refuses_as_the_contract_says() {
     let contract = std::fs::read_to_string(contract).expect("the contract is text");
     // On one line, so that no phrase hides behind a line's end.
     let line = |text: &str| text.split_whitespace().collect::<Vec<_>>().join(" ");
-    for phrase in [COUNTED, EXCEPTION] {
+    for phrase in [COUNTED].into_iter().chain(LATER) {
         assert_eq!(line(&contract).matches(phrase).count(), 1, "{phrase:?}");
     }
     let section = |heading: &str| {
@@ -391,6 +394,9 @@ fn the_pinned_build_binds_and_refuses_as_the_contract_says() {
     // A host that stops its daemon by command keeps one of the connections free.
     let gateways = NUMBERS[bound - 1];
     assert!(served.contains(&format!("binds at most {gateways} gateways at a time")));
+    // Once, so that no second number of gateways stands behind the tag's.
+    let stated = served.matches(" gateways at a time").count();
+    assert_eq!(stated, 1, "numbers of gateways in the section");
     let deployment = section("Deployment");
     let free = "keeps one connection free where it stops the daemon by command, and two where it restarts it by command";
     assert!(deployment.contains(free));
@@ -399,7 +405,13 @@ fn the_pinned_build_binds_and_refuses_as_the_contract_says() {
         !deployment.contains(EXCEPTION),
         "the pinned build knows no private group"
     );
-    assert!(section("What the default branch's build serves").contains(EXCEPTION));
+    let later = section("What the default branch's build serves");
+    for phrase in LATER {
+        assert!(
+            later.contains(phrase),
+            "{phrase:?} under the later build's heading"
+        );
+    }
 }
 
 /// `from_release` starts no build file but the pinned one. The planted file is no archive, so a provider that unpacked
