@@ -1,0 +1,26 @@
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+/** What the memory surfaces say of a root whose `.git` entry is a file, word for word. */
+export const OWN_PROJECT_SENTENCE =
+    "This is a linked worktree or a submodule of another checkout. To Eidnara it is a project of its own: nothing stated in that checkout is given or listed here.";
+
+/**
+ * Directories as git lays them out: `first` holds a `.git` directory, `linked` a `.git` file, `below` and
+ * `belowLinked` lie inside them, and `plain` is in no checkout. The test removes the tree.
+ */
+export function checkoutTree() {
+    const base = realpathSync(mkdtempSync(join(tmpdir(), "checkout-tree-")));
+    const first = join(base, "first");
+    const linked = join(base, "linked");
+    const below = join(first, "services", "api");
+    const belowLinked = join(linked, "services");
+    const plain = join(base, "plain");
+    for (const directory of [join(first, ".git"), below, belowLinked, plain]) {
+        mkdirSync(directory, { recursive: true });
+    }
+    writeFileSync(join(linked, ".git"), `gitdir: ${join(first, ".git", "worktrees", "linked")}\n`);
+    const remove = () => rmSync(base, { recursive: true, force: true });
+    return { base, first, linked, below, belowLinked, plain, remove };
+}
