@@ -103,7 +103,7 @@ const MAX_TOKENS: usize = 1024;
 /// each one is validated and inserted inside the same writer transaction.
 pub const MAX_DEPENDENCIES: usize = 1024;
 /// The longest `operator_id` of an erase, in bytes.
-const MAX_OPERATOR_ID_BYTES: usize = 512;
+pub const MAX_OPERATOR_ID_BYTES: usize = 512;
 /// Reason recorded on the admission decision of every route-written object.
 const ADMISSION_REASON: &str = "kernel.commit";
 const CAPTURE_ADMISSION_REASON: &str = "memory_capture";

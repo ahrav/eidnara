@@ -156,12 +156,13 @@ sessions, and a long session keeps working inside its context window.
   Text is redacted for secrets before it is stored. Your harness reads the memories out of your messages, at the address
   and with the sign-in that it has itself. Every other model call of Eidnara's, as for a summary, is the daemon's: it
   goes to the provider's own address, or for Bedrock to the one that your AWS variables name, with the credentials that
-  the daemon was started with, and not for a session whose harness calls that provider elsewhere. No command erases one
-  saved statement or the memory of one project: a mark can take a memory out of the block and of search and leaves its
-  text in the store, and deleting a session keeps the statements saved from it. A note that the agent wrote with
-  `eidnara_note` and dismissed stays in the Memory Store and can still be read with the `dismissed` or `all` filter, but
-  not by default. The text of a session's notes also stays when that session is deleted. All of it at once can be
-  deleted, as [Removing what Eidnara stored](#removing-what-eidnara-stored) says. A session that you delete in OpenCode while the
+  the daemon was started with, and not for a session whose harness calls that provider elsewhere. One memory can be
+  erased by its object id, as [Erasing one memory](#erasing-one-memory) says; no command erases the memory of one
+  project. A mark can take a memory out of the block and of search and leaves its text in the store, and deleting a
+  session keeps the statements saved from it. A note that the agent wrote with `eidnara_note` and dismissed stays in
+  the Memory Store and can still be read with the `dismissed` or `all` filter, but not by default. The text of a
+  session's notes also stays when that session is deleted. All of it at once can be deleted, as
+  [Removing what Eidnara stored](#removing-what-eidnara-stored) says. A session that you delete in OpenCode while the
   daemon cannot answer is deleted in Eidnara at the end of a later turn there. The harness's own transcripts and any
   backup of yours are outside the store. An earlier version kept a second, redacted copy of what was said beside each
   summary. This one keeps none, and deletes the old copies by itself in the background.
@@ -499,6 +500,9 @@ What a fresh install does:
   `eidnara daemon doctor` names the settings of the daemon and this terminal, never a value. A proxy's password goes
   to the proxy as it does from your harness, in the clear where its address begins with `http://`.
   Write the scheme on a proxy address that holds a login. One without it is refused, and no call is made.
+  The OpenCode that the daemon starts for a model run asks the provider, and the hosts that `instructions` in a
+  machine-wide OpenCode configuration (`/etc/opencode`) name. It does not fetch OpenCode's list of models, and it asks
+  the npm registry only where an npm configuration above the data root is one that npm itself refuses.
 - Where your configuration sends the calls to a provider to another address, as to the gateway of a company, Eidnara's
   daemon does not follow it there, and it calls that provider for no such session. That goes for Anthropic, OpenAI,
   Google and Bedrock. In OpenCode it is a `baseURL` or `endpoint` in any of its configurations, `ANTHROPIC_BASE_URL` or
@@ -960,24 +964,82 @@ started runs on from its own copy until then, and nothing starts it again.
 
 ### Removing what Eidnara stored
 
-Turning Eidnara off deletes nothing. To delete all that it stored, close every harness, run `eidnara daemon stop` with
-the `HOME` and `XDG_DATA_HOME` that the harness has, and wait until it says that the daemon stopped. Then run
-`eidnara daemon status` with the same two, and go on only when it says `stopped (not_running)`: a daemon that still
-runs writes on. A daemon that `host.connection_file` names is stopped where it was started, and what it stored is
-there. Then delete what follows. There is no way back, and none to do it for one project.
+Turning Eidnara off deletes nothing. One memory is erased while the daemon runs, as
+[Erasing one memory](#erasing-one-memory) says. To delete all that it stored, close every harness, run
+`eidnara daemon stop` with the `HOME` and `XDG_DATA_HOME` that the harness has, and wait until it says that the
+daemon stopped. Then run `eidnara daemon status` with the same two, and go on only when it says
+`stopped (not_running)`: a daemon that still runs writes on. A daemon that `host.connection_file` names is stopped
+where it was started, and what it stored is there. Then delete what follows. There is no way back, and none to do it
+for one project.
 
 - `~/.local/share/eidnara`: the memory and the history of every project, and the daemon's own files.
+- `~/.local/share/search-families` and `~/.local/share/search-lifecycle`, where they stand: the search files built from
+  that memory.
 - `~/.local/share/.eidnara-coordination`: the daemon's log, `eidnara.log`, and the full one before it, `eidnara.log.1`.
 - In `/tmp` each file and directory of yours whose name begins with `eidnara-`: the logs of the plugins, for each harness
   an `eidnara.log` and at most one full `eidnara.log.1`, the reports of `eidnara doctor --issue`, and what a run that was
   cut off left there.
 
-Where `XDG_DATA_HOME` is set, the first two are in that directory and not in `~/.local/share`; where `TMPDIR` is set,
-the third are there and not in `/tmp`. The settings are apart, in `~/.config/eidnara`, or in `eidnara` under
+Where `XDG_DATA_HOME` is set, the first three are in that directory and not in `~/.local/share`; where `TMPDIR` is set,
+the fourth are there and not in `/tmp`. The settings are apart, in `~/.config/eidnara`, or in `eidnara` under
 `$XDG_CONFIG_HOME`, and in the `.eidnara` directory of a project. What stays are the harness's own transcripts, which on
 Pi hold the folds too, and your backups. OpenCode's `opencode/opencode.db` and its `-wal` under the data home can keep
 Eidnara's extraction prompts, including your message and any memories it was compared with, even after the sessions and
 Eidnara's files are removed. While the plugin is on, the next session begins to store again.
+
+### Erasing one memory
+
+`eidnara-host workspace erase-record --workspace <id> --key <key> --operator <id>` erases one memory while the
+daemon runs: in one commit it replaces the memory's text in every revision in the store and retires the memory.
+There is no way back. `eidnara-host` is `payload/bin/eidnara-host` in the installed package
+`@eidnara/host-linux-x64-gnu`; run it with the `HOME` and `XDG_DATA_HOME` that the daemon was started with. The
+contract release's pinned build does not have the command. `--key` is the memory's object id, or the object id of
+any correction of it. The harness's `/eidnara-memory-mark list` shows object ids for the records it lists; the list
+is not exhaustive; one that it shows as `--id=` stands behind that prefix percent-encoded, and `--key` takes it
+without the prefix, decoded, as one quoted argument. For a memory of a project that a harness works in, add
+`--directory` with a directory of that project and give any id for `--workspace`: the directory alone then names the
+project, as in a Bind with `existing_project` set to `true`, so a project that has moved is named by a directory at
+its old path. The project is the Git worktree root that holds the directory, or the directory itself outside a
+repository. So the command does not reach what OpenCode captured in a session started below a checkout's root, or
+the memory of a home directory. `--operator` names who ordered the erase, in 1 to 512 bytes; it is stored with the
+erase, nothing checks it and no erase removes it, so put no text of the memory there.
+
+Where the erase is applied, the command prints one JSON line on standard output, and behind it one line on standard
+error that says what an erase leaves; that line is no error. The command exits 0 for `"state":"done"` alone, which
+says that the store's log was written back behind this run, that the log's file is empty, and that no search file
+stands that may have been built before the erase, and that no copy made for search stands, unless something else in
+the store holds the same words. With `"state":"pending"` it exits 1:
+
+- The memory's text is replaced in the store, and with the cause `write_ahead_log` the store's log may still hold
+  it. Run the same command again.
+- The memory's text is replaced in the store, and with the cause `search_projection` a search file that may have
+  been built before the erase still stands. Run `eidnara-host search rebuild`, run `eidnara-host search status`
+  until its `record` has the state `current`, and run the same command again. Where the rebuild answers
+  `not_current` or `unavailable`, see [Disable and recovery](docs/search-projection.md#disable-and-recovery).
+- The memory's text is replaced in the store, and with the cause `claim_artifacts` a copy made for search may still
+  stand. Run the same command again after a few seconds; where it keeps answering so, `eidnara-host search status`
+  shows whether search is blocked or was disabled.
+
+Any other cause means that the text is replaced, and the same command is run again.
+
+The same command, with the same `--key` and `--operator`, does not erase a second time and answers anew. `joined`
+lists the object ids of the memories that this one was merged into and that were merged into it. Each is another
+memory, and this erase left its text as it was.
+
+Where the command prints nothing on standard output, standard error says why. A line that says `nothing was written`
+is a refusal of this run, and settles nothing of an earlier run whose outcome was unknown. A line that says that the
+erase was applied and not printed, or `outcome unknown`, asks for the same command again. Status 2 is for arguments
+that the command does not take.
+
+An erase does not reach the stored history and prompt text of the sessions that were shown the memory, a source
+message that the memory cites, which is stored only where source capture or memory review was turned on, or a page
+that an earlier build freed in the store's file; the contract's section
+[Deployment](docs/portable-contract.md#deployment) says what else the store keeps. A session that typed the text or
+was shown it keeps it in its stored history; on OpenCode deleting that session removes that history; on Pi no
+command removes it short of deleting the store. Deleting all, as
+[Removing what Eidnara stored](#removing-what-eidnara-stored) says, removes these too. The harness's own transcripts
+and your backups are outside the store. The same words stated again are stored as a new memory, also where you had
+rejected the erased one.
 
 ## Configuration
 
@@ -1160,10 +1222,10 @@ summarizer configured (`eidnara setup` asks for one), and `memory.enabled`, `mem
 with the paragraph before it, up to 1,024 bytes in all, for `eidnara_search`. A block with no paragraph
 before it is not saved. Nor is a pasted block saved from a message that the plugins split because it
 exceeds 16 KiB. It takes out the secrets that it recognizes;
-one that it does not know stays. A saved block is not put into a request by itself. It has no end date, it
-stays when its session is deleted, and no command erases a single one; setting the key to false stops
-new ones, and a save that is under way then can still finish. The 11% is for fenced pastes, which is all that these
-sets hold.
+one that it does not know stays. A saved block is not put into a request by itself. It has no end date
+and stays when its session is deleted. One can be erased by its object id, as
+[Erasing one memory](#erasing-one-memory) says. Setting the key to false stops new ones, and a save that
+is under way then can still finish. The 11% is for fenced pastes, which is all that these sets hold.
 
 `docs/ROADMAP.md` ranks the remaining losses.
 

@@ -21,9 +21,9 @@ use crate::{ANOTHER_BUILD, AVAILABLE, Daemon, GatewayConfig, MEMORY_DOMAIN, MEMO
 /// The producer of every seeded commit, as the plugins' kernel client writes.
 const PRODUCER: &str = "plugin";
 
-/// The source kind of a seeded retirement, and of every memory [`SeedMemory::tool`] names, as the memory tool
-/// writes.
-const SOURCE_KIND: &str = "assistant";
+/// The source kind of a seeded retirement, of every memory [`SeedMemory::tool`] names, as the memory tool writes, and
+/// of an erase.
+pub(crate) const SOURCE_KIND: &str = "assistant";
 
 /// The lineage every memory the tool writes names.
 const LINEAGE: &str = "eidnara_memory";
@@ -209,16 +209,20 @@ async fn seed_on(
             Some(Cause::AnotherBuild) => SeedError::Rejected(ANOTHER_BUILD.to_owned()),
             _ => SeedError::Refused(refusal),
         })?;
-    let commit = commit_of(
+    let write = commit_of(
         &route.project_root().to_string_lossy(),
         route.session(),
         statement,
     );
-    let answer = send(&route, &commit, writer_of(statement))
-        .await
-        .map(|()| commit.written);
+    let intent = Intent {
+        producer: PRODUCER,
+        operation_key: &write.key,
+        actor: writer_of(statement),
+        cause: CAUSE,
+    };
+    let answer = commit(&route, &intent, write.source_kind, write.operation).await;
     route.close().await;
-    answer
+    outcome_of(answer, &write.written.object_id).map(|()| write.written)
 }
 
 /// The writer a statement names.
@@ -336,22 +340,65 @@ fn request_digest(writer: &str, source_kind: &str, operations: &Value) -> String
     format!("{:x}", Sha256::digest(fingerprint.to_string().as_bytes()))
 }
 
-/// Sends `commit` through the route's `kernel.commit` with `writer` as its actor.
-async fn send(route: &Route, commit: &Commit<'_>, writer: &str) -> Result<(), SeedError> {
-    let operations = json!([commit.operation]);
-    let request_digest = request_digest(writer, commit.source_kind, &operations);
+/// The members of a commit's intent that its writer chooses.
+pub(crate) struct Intent<'a> {
+    pub producer: &'a str,
+    pub operation_key: &'a str,
+    pub actor: &'a str,
+    pub cause: &'a str,
+}
+
+/// Sends `operation`, alone and with no token, through the route's `kernel.commit`.
+pub(crate) async fn commit(
+    route: &Route,
+    intent: &Intent<'_>,
+    source_kind: &str,
+    operation: Value,
+) -> Result<Value, Failure> {
+    let operations = Value::Array(vec![operation]);
     let mut body = route.body("kernel.commit");
     body["intent"] = json!({
-        "producer": PRODUCER,
-        "operation_key": commit.key,
-        "request_digest": request_digest,
-        "actor": writer,
-        "cause": CAUSE,
+        "producer": intent.producer,
+        "operation_key": intent.operation_key,
+        "request_digest": request_digest(intent.actor, source_kind, &operations),
+        "actor": intent.actor,
+        "cause": intent.cause,
     });
     body["tokens"] = json!([]);
     body["operations"] = operations;
-    body["source_kind"] = json!(commit.source_kind);
-    outcome_of(route.request(&body).await, &commit.written.object_id)
+    body["source_kind"] = json!(source_kind);
+    route.request(&body).await
+}
+
+/// The sequence of the commit that an answer's receipt names, where the receipt is whole: `commit_seq` a `u64`,
+/// `replayed` a boolean, the answer's `known_as_of` that same sequence, and its `tokens` and `merged` arrays, as the
+/// daemon answers a commit and its replay.
+pub(crate) fn committed(answer: &Value) -> Option<u64> {
+    let receipt = &answer["receipt"];
+    let sequence = receipt["commit_seq"].as_u64();
+    let whole = receipt["replayed"].is_boolean()
+        && answer["known_as_of"].as_u64() == sequence
+        && answer["tokens"].is_array()
+        && answer["merged"].is_array();
+    sequence.filter(|_| whole)
+}
+
+/// The kind and the reason of an answer that rejected the commit, which the daemon decides before it writes: the state
+/// `conflict` or `invalid` with a reason that is a non-empty string other than `internal`, where the answer carries
+/// nothing a commit's answer carries: no `receipt`, `known_as_of`, `tokens`, `merged` or `erase` with a value.
+pub(crate) fn rejection(answer: &Value) -> Option<(&str, &str)> {
+    let state = &answer["state"];
+    let bare = ["receipt", "known_as_of", "tokens", "merged", "erase"]
+        .iter()
+        .all(|member| answer[*member].is_null());
+    match (state["kind"].as_str(), state["reason"].as_str()) {
+        (Some(kind @ ("conflict" | "invalid")), Some(reason))
+            if !reason.is_empty() && reason != "internal" && bare =>
+        {
+            Some((kind, reason))
+        }
+        _ => None,
+    }
 }
 
 /// An `available` state confirms the commit only where the answer establishes it: `receipt.commit_seq` is a `u64`,
@@ -365,8 +412,7 @@ async fn send(route: &Route, commit: &Commit<'_>, writer: &str) -> Result<(), Se
 /// predecessor into a live decision (`merged` a filled array, or a member that is no array) kept that decision's
 /// content and not the statement's, and an answer with no `merged` member does not say whether it did: only an
 /// empty array shows no fold, so the outcome of each is unknown. A `conflict` or
-/// `invalid` state is a rejection only where its reason is a non-empty string other than `internal` and the answer
-/// carries no `receipt`, `known_as_of`, `tokens` or `merged` member with a value; the reason is the daemon's,
+/// `invalid` state is a rejection only as [`rejection`] says; the reason is the daemon's,
 /// kept as a diagnostic and compared with no list of the gateway's. An
 /// `unavailable` state leaves the outcome unknown, since a repeated statement can find the first commit's receipt
 /// and then fail to read it, and so does every other answer. A reason, and a failed call's code, is kept where it
@@ -377,11 +423,8 @@ fn outcome_of(answer: Result<Value, Failure>, object_id: &str) -> Result<(), See
         Failure::Unknown(code) => SeedError::Unknown(worded(&code)),
     })?;
     let state = &answer["state"];
-    let sequence = answer["receipt"]["commit_seq"].as_u64();
-    let replayed = answer["receipt"]["replayed"].as_bool();
+    let sequence = committed(&answer);
     let confirmed = sequence.is_some()
-        && replayed.is_some()
-        && answer["known_as_of"].as_u64() == sequence
         && answer["tokens"].as_array().is_some_and(|tokens| {
             tokens.iter().all(|token| {
                 token["known_as_of"].as_u64() == sequence
@@ -395,20 +438,14 @@ fn outcome_of(answer: Result<Value, Failure>, object_id: &str) -> Result<(), See
         Value::Array(merged) => Some(!merged.is_empty()),
         _ => Some(true),
     };
-    // A rejection carries nothing a commit's answer carries.
-    let bare = ["receipt", "known_as_of", "tokens", "merged"]
-        .iter()
-        .all(|member| answer[*member].is_null());
+    if let Some((kind, reason)) = rejection(&answer) {
+        return Err(SeedError::Rejected(format!("{kind}: {}", worded(reason))));
+    }
     match (state["kind"].as_str(), state["reason"].as_str()) {
         (Some(AVAILABLE), _) if folded == Some(true) => {
             Err(SeedError::Unknown("merged".to_owned()))
         }
         (Some(AVAILABLE), _) if confirmed && folded == Some(false) => Ok(()),
-        (Some(kind @ ("conflict" | "invalid")), Some(reason))
-            if !reason.is_empty() && reason != "internal" && bare =>
-        {
-            Err(SeedError::Rejected(format!("{kind}: {}", worded(reason))))
-        }
         (Some("unavailable"), Some(reason)) => Err(SeedError::Unknown(format!(
             "unavailable: {}",
             worded(reason)
@@ -418,14 +455,18 @@ fn outcome_of(answer: Result<Value, Failure>, object_id: &str) -> Result<(), See
 }
 
 /// `text` where it is a word: 1 to 64 bytes of ASCII lower-case letters, digits, `_`, `.` and `-`. Any other text,
-/// which the daemon may have written free-form, is `reason_withheld`, so a seeding outcome prints none of it.
-fn worded(text: &str) -> String {
+/// which the daemon may have written free-form, is `reason_withheld`, so the outcome of a seeding or an erase prints
+/// none of it.
+pub(crate) fn worded(text: &str) -> String {
     let word = (1..=64).contains(&text.len())
         && text
             .bytes()
             .all(|byte| matches!(byte, b'a'..=b'z' | b'0'..=b'9' | b'_' | b'.' | b'-'));
-    if word { text } else { "reason_withheld" }.to_owned()
+    if word { text } else { WITHHELD }.to_owned()
 }
+
+/// What stands in the place of a reason that is not printed.
+pub(crate) const WITHHELD: &str = "reason_withheld";
 
 // The module stays here, between the seeding function it tests and the seeding mode, so neither block moves.
 #[allow(clippy::items_after_test_module)]
