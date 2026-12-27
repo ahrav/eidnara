@@ -1909,3 +1909,37 @@ describe("doctor OpenCode with OPENCODE_CONFIG_DIR", () => {
         }
     });
 });
+
+describe("doctor OpenCode below a checkout's root", () => {
+    // Rejects a line for the user's file and the root's alone.
+    it("the_doctor_says_the_switches_of_a_sessions_own_file", async () => {
+        const { configDir, opencodeConfigPath } = installIsolatedHome();
+        writeJsonc(opencodeConfigPath, REGISTERED_PLUGIN);
+        writeJsonc(join(configDir, "tui.jsonc"), REGISTERED_TUI);
+        const repo = join(makeTempDir("eidnara-doctor-checkout-"), "repo");
+        const sub = join(repo, "sub");
+        mkdirSync(join(repo, ".git"), { recursive: true });
+        mkdirSync(join(sub, ".eidnara"), { recursive: true });
+        const file = join(sub, ".eidnara", "eidnara.jsonc");
+        writeFileSync(file, '{"memory":{"enabled":false}}');
+        const warnings: string[] = [];
+        const warnSpy = spyOn(log, "warn").mockImplementation((message: string) => {
+            warnings.push(message);
+        });
+        const switches = async (cwd: string) =>
+            (await toldBy(cwd)).told.filter((line) => line.startsWith("Memory switches"));
+        const line = `Memory switches: ${file} holds memory.enabled: false.`;
+        try {
+            expect(await switches(sub)).toEqual([line]);
+            expect(warnings[0]).toStartWith(
+                `[config] ${file} is not the project's file: the plugin goes by the checkout's root, ${repo}. Eidnara's daemon still goes by this one, and by what the root's turns off,`,
+            );
+            // At the root the file is no session's own, and with no user file beside it the line stands as well.
+            expect(await switches(repo)).toEqual([]);
+            rmSync(join(configDir, "..", "eidnara"), { recursive: true });
+            expect(await switches(sub)).toEqual([line]);
+        } finally {
+            warnSpy.mockRestore();
+        }
+    });
+});

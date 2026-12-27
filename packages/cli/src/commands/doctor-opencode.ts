@@ -6,6 +6,7 @@ import {
     type loadPluginConfigDetailed,
     loadSessionConfigDetailed,
     sessionConfigRoot,
+    sessionOwnFile,
 } from "@eidnara/opencode/config";
 import {
     eidnaraProjectConfigBasePath,
@@ -584,6 +585,10 @@ export async function runDoctor(
         const off = describeSwitchesOff(tier.path, tier.label);
         if (off !== undefined) log.info(off);
     }
+    // The daemon still goes by a session's own file below the root, as the loader's warning says.
+    const ownFile = sessionOwnFile(cwd, root);
+    const ownOff = ownFile === undefined ? undefined : describeSwitchesOff(ownFile, "project");
+    if (ownOff !== undefined) log.info(ownOff);
     if (eidnaraConfigTiers.length > 0) {
         try {
             const result = loadSessionConfigDetailed(cwd).config;
