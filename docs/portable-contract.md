@@ -1164,7 +1164,7 @@ says so.
 - A longer bound for the second of the two cases to which the section above gives up to 30 seconds: where the budget
   for the bytes of the answers is held by an answer that the daemon has not yet begun to send, an answer waits up to
   62 seconds, the longest that an answer waits for its bytes before the daemon closes the connection that waits. The
-  first case keeps its 30 seconds. A gateway's own requests end sooner: a Find or a Read at its deadline, and a Bind,
+  first case no longer waits longer. A gateway's own requests end sooner: a Find or a Read at its deadline, and a Bind,
   which then answers `daemon_unreachable`, once the opening of its route has taken 30 seconds.
 - Sixteen connections for the daemon's clients, in place of the five of the section above, so a host that stops its
   daemon by command keeps one connection free for that and binds at most fifteen gateways at a time, in place of four.
