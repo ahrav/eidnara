@@ -990,7 +990,7 @@ async fn a_drop_and_a_deletion_wait_for_the_claim_that_is_about_to_issue_its_wor
         };
         tokio::task::block_in_place(|| asked_last.recv().unwrap());
         for _ in 0..200 {
-            if handler.capture_commit_gate.try_lock().is_err() {
+            if store.unread_captures_are_held_for_test() {
                 break;
             }
             tokio::time::sleep(Duration::from_millis(5)).await;

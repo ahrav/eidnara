@@ -541,9 +541,10 @@ impl HandlerCore {
             let is_permitted =
                 (word.models()).is_some_and(|named| plan.kind.permits(named, &plan.model));
             let unissued = {
-                // Each of the three takes a source out under this gate. It is held from the question to the queue until the
-                // work is issued, so one of them has come ahead of both, or it comes behind both and cannot call it back.
-                let _issuing = (work.commit_gate.lock()).unwrap_or_else(PoisonError::into_inner);
+                // Each of the three takes a source out under this lock. It is held from the question to the queue until
+                // the work is issued, so one of them has come ahead of both, or it comes behind both and cannot call it
+                // back. The capture commit gate would do that too, but a publication or a deletion can hold it long.
+                let _issuing = work.store.hold_unread_captures();
                 let is_due = is_permitted
                     && work.awaits_extraction(&plan.jobs).unwrap_or(false)
                     && asked.elapsed() <= WORD_HOLDS;

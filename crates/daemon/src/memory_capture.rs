@@ -2715,7 +2715,6 @@ impl HandlerCore {
             return store_unavailable_error();
         };
         let review_reads = self.review_reads.clone();
-        let gate = Arc::clone(&self.capture_commit_gate);
         kernel_routes::blocking(move || {
             // It takes what the user said from the store of sources, which a drop leaves as it is.
             let reads = review_reads.word();
@@ -2733,8 +2732,6 @@ impl HandlerCore {
                 })
             } else {
                 let through = through.map(|bound| bound.row);
-                // A claim holds the gate from its last question to the queue until it has handed the work out.
-                let _gate = gate.lock().unwrap_or_else(PoisonError::into_inner);
                 let dropped =
                     store.drop_unprepared_captures(&project, &harness, all, through, now_ms());
                 dropped.map(|dropped| {
