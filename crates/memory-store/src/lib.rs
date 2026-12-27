@@ -13766,8 +13766,9 @@ impl MemoryStore {
                 Ok(meta) => meta,
                 Err(error) => return Ok(LineageDescentTxnOutcome::Serde(error.to_string())),
             };
-            // The row that the descent rewrites; the source is another one behind two edges. A core
-            // that does not decode is of no known shape.
+            let knows_shape = request.knows_shape;
+            // The row that the descent rewrites; the source is another one behind two edges. Where
+            // this one's core does not decode, its shape is not known.
             let fenced = tx
                 .query_row(CACHE_STATE_FULL_SELECT, params![request.prior_key], |row| {
                     Ok((
@@ -13778,20 +13779,18 @@ impl MemoryStore {
                 })
                 .optional()?
                 .map(|(version, core, meta)| {
-                    let core = serde_json::from_str::<CoreState>(&core).ok();
                     let meta: ModuleMeta = serde_json::from_str(&meta)?;
-                    Ok::<_, serde_json::Error>((version, core, meta))
+                    let is_known =
+                        serde_json::from_str(&core).is_ok_and(|core| knows_shape(&core, &meta));
+                    Ok::<_, serde_json::Error>((version, meta, is_known))
                 })
                 .transpose();
             let fenced = match fenced {
                 Ok(fenced) => fenced,
                 Err(error) => return Ok(LineageDescentTxnOutcome::Serde(error.to_string())),
             };
-            let knows_shape = request.knows_shape;
             let is_known = knows_shape(&source_core, &source_meta)
-                && fenced.as_ref().is_none_or(|(_, core, meta)| {
-                    core.as_ref().is_some_and(|core| knows_shape(core, meta))
-                });
+                && fenced.as_ref().is_none_or(|(_, _, is_known)| *is_known);
             let prior_last = source_meta.newest_live_ordinal;
             if prior_last == 0 || !is_known {
                 target_meta.lineage_descent_target_key = request.target_key.to_string();
@@ -13890,7 +13889,7 @@ impl MemoryStore {
             // Prepare every fallible blob mutation before the first row copy. From this point
             // onward any SQL failure unwinds the fenced transaction instead of returning a
             // success-shaped validation outcome that could commit a partial adoption.
-            let Some((prior_version, _, mut prior_meta)) = fenced else {
+            let Some((prior_version, mut prior_meta, _)) = fenced else {
                 return Ok(LineageDescentTxnOutcome::Invalid(
                     "root prior lineage has no cache state for the publish fence".to_string(),
                 ));

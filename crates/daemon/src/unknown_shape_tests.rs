@@ -382,18 +382,18 @@ async fn a_descent_from_a_conversation_of_an_unknown_shape_is_left_for_a_build_t
     let known = (false, "lineage");
     let undecodable = (false, "of-a-newer-build");
     let foreign = (true, "lineage");
-    for (prior, between) in [
+    for ((prior_is_foreign, durability), between) in [
         (foreign, None),
         (foreign, Some(false)),
         (undecodable, Some(false)),
         (known, Some(true)),
     ] {
-        let case = format!("prior: {prior:?}, between: {between:?}");
+        let case = format!("prior: {prior_is_foreign} {durability}, between: {between:?}");
         let (handler, store, _dir, mut body) = descending(false);
-        plant_conversation(&store, "prior", prior.0, json!({}));
-        rewrite_core(&store, "prior", r#""lineage""#, &format!("{:?}", prior.1));
-        if let Some(foreign) = between {
-            plant_between(&store, foreign, &mut body);
+        plant_conversation(&store, "prior", prior_is_foreign, json!({}));
+        rewrite_core(&store, "prior", r#""lineage""#, &format!("{durability:?}"));
+        if let Some(between_is_foreign) = between {
+            plant_between(&store, between_is_foreign, &mut body);
         }
         let conversations = || {
             let rows = cache_rows(&store);
