@@ -1094,22 +1094,27 @@ function flushOutcome(state: string | undefined): MemoryCaptureFlushResult | "wo
 /** What the user is told of messages that the daemon gave up. The count takes a part of a long
  * message for one. `unopened` of them waited for their own session, which the daemon did not see ask for them. It does
  * not see each one, so the notice says nothing of what the user opened. `elsewhere` others waited in another project or
- * for the other harness, and the notice names no path, since it can reach any terminal. A model is missing, or gives no
- * answer, only where some waited for neither. With `isTurnedOff` the user has one, and has turned it off. */
+ * for the other harness, and the notice names no path, since it can reach any terminal. A model gave no answer where some
+ * waited for neither, and none reads anything where `cause` ({@link emptyChainCause}) says why the user's file has none. */
 export function givenUpNotice(
     count: number,
     unopened = 0,
     elsewhere = 0,
-    isTurnedOff = false,
+    cause?: string | undefined,
 ): string {
+    const isRead =
+        cause === undefined
+            ? "What still waits there is read once you open that project in that harness and send a message. "
+            : "";
     const inAnother =
         elsewhere > 0
-            ? `${elsewhere} of ${count} waited thirty days in another project or for the other harness. What still waits there is read once you open that project in that harness and send a message. `
+            ? `${elsewhere} of ${count} waited thirty days in another project or for the other harness. ${isRead}`
             : "";
-    const reader = isTurnedOff
-        ? ` No model reads them, because ${SUMMARIZER_DISABLED} in your eidnara.jsonc. Take that key out, and what you say next is read.`
-        : " Run `eidnara setup` to choose the model that reads them.";
-    const step = count > unopened + elsewhere ? reader : "";
+    const reader =
+        cause === SUMMARIZER_DISABLED
+            ? ` No model reads them, because ${SUMMARIZER_DISABLED} in your eidnara.jsonc. Take that key out, and what you say next is read.`
+            : " Run `eidnara setup` to choose the model that reads them.";
+    const step = cause !== undefined || count > unopened + elsewhere ? reader : "";
     const waited =
         unopened > 0
             ? `${unopened} of ${count} waited for ${unopened === 1 ? "its" : "their"} own session, since another one that asked ${OTHER_KEY}. `

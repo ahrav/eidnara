@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { emptyChainCause } from "../config/fold-authority";
 import { shownFilePath } from "../config/schema/eidnara";
 import {
     CAPTURE_MAX_AGE_MS,
@@ -451,20 +452,27 @@ describe("what is told of messages that were given up", () => {
             [2, 0],
             [1, 1],
         ] as const) {
-            for (const isTurnedOff of [false, true]) {
-                const notice = givenUpNotice(2, unopened, others, isTurnedOff);
-                expect(notice).not.toContain(setup);
-                expect(notice).toEndWith("Capture saved no memory from them.");
-            }
+            const notice = givenUpNotice(2, unopened, others);
+            expect(notice).not.toContain(setup);
+            expect(notice).toEndWith("Capture saved no memory from them.");
         }
     });
 
-    it("names the key that turns the summarizer off, and no setup, where it is what kept them unread", () => {
-        const notice = givenUpNotice(2, 0, 1, true);
-        expect(notice).not.toContain("eidnara setup");
-        expect(notice).toEndWith(
-            " No model reads them, because history_summarizer.disable is true in your eidnara.jsonc. Take that key out, and what you say next is read.",
-        );
+    it("says what has a model read them where the user's file has none, and not that the rest is read", () => {
+        for (const [history_summarizer, step] of [
+            [
+                { model: "provider/summarizer", disable: true },
+                " No model reads them, because history_summarizer.disable is true in your eidnara.jsonc. Take that key out, and what you say next is read.",
+            ],
+            [undefined, " Run `eidnara setup` to choose the model that reads them."],
+        ] as const) {
+            const cause = emptyChainCause(history_summarizer);
+            for (const elsewhere of [0, 1, 2]) {
+                const notice = givenUpNotice(2, 0, elsewhere, cause);
+                expect(notice).toEndWith(step);
+                expect(notice).not.toContain("What still waits there is read");
+            }
+        }
     });
 });
 

@@ -5,7 +5,7 @@ import {
     isCompactionEnabled,
     isContextResearcherRunnable,
 } from "../../config/agent-disable";
-import { compactionOffText } from "../../config/fold-authority";
+import { compactionOffText, emptyChainCause } from "../../config/fold-authority";
 import type { ContextResearcherConfig, HistorySummarizerConfig } from "../../config/schema/eidnara";
 import {
     clearHookInitFailure,
@@ -480,8 +480,8 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             );
         },
         onGivenUp: (scope, count, unopened, elsewhere) => {
-            const isTurnedOff = isSummarizerTurnedOff(deps.config);
-            const notice = givenUpNotice(count, unopened, elsewhere, isTurnedOff);
+            const cause = emptyChainCause(deps.config.history_summarizer);
+            const notice = givenUpNotice(count, unopened, elsewhere, cause);
             sessionLog.warn(scope.sessionId, `memory capture: ${notice}`);
             // It comes once and no status shows it again, so it stays long enough for its length.
             void showCaptureWarning(notice, lossToast.forMs);

@@ -26,6 +26,7 @@ import { resolveEidnaraUserConfigPath } from "@eidnara/opencode/config/config-pa
 import {
     type ConfigAdmission,
     compactionOffText,
+    emptyChainCause,
     foldAuthorityOf,
     unresolvedConfigurationWarning,
 } from "@eidnara/opencode/config/fold-authority";
@@ -1832,8 +1833,8 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 },
                 onGivenUp: (_scope, count, unopened, elsewhere) => {
                     const { config } = resolveCurrentProjectDeps(latest.ctx);
-                    const isTurnedOff = isSummarizerTurnedOff(config);
-                    const notice = givenUpNotice(count, unopened, elsewhere, isTurnedOff);
+                    const cause = emptyChainCause(config.history_summarizer);
+                    const notice = givenUpNotice(count, unopened, elsewhere, cause);
                     warn(`memory capture: ${notice}`);
                     const { hasUI, mode } = latest.ctx;
                     if (hasUI) latest.ctx.ui.notify(notice, "warning");
