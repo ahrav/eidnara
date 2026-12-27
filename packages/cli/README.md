@@ -222,9 +222,26 @@ summaries, and a summary that was being written begins anew a minute later and
 is paid for again. Nothing that is stored is lost, and open sessions connect
 again by themselves.
 
-A `start` that meets a daemon which is not confirmed as this install's, as
-behind an upgrade, names `eidnara daemon stop` in its text output. Run it with
-the `HOME` and `XDG_DATA_HOME` that the harness has.
+A `start`, a `status` or a `doctor` that meets a daemon which is not confirmed as
+this install's, as behind an upgrade, fails and names two commands in its text
+output. Close every harness first. After an update of Eidnara alone run
+`eidnara daemon restart` with the `HOME`, `XDG_DATA_HOME`, `XDG_CONFIG_HOME`, API
+keys, AWS variables and proxy and certificate variables that the harness has; it
+keeps the harness release that the daemon was started with. After an update of Pi or
+OpenCode, or where the restart answers `harness_unavailable`, run
+`eidnara daemon stop` instead, with the same `HOME` and `XDG_DATA_HOME`. Then open
+the harness.
+
+A build that has not started or stopped a daemon there yet cannot look: its
+`status` and `doctor` say so and name the stop alone, which holds after each update.
+The JSON object has the state `wedged` and the reason `native_probe_unavailable`
+then.
+
+The first `start` of a release copies the daemon's files. It answers after a minute
+at the latest. Where the copy is not done by then, as on a slow disk, it answers
+`startup_timeout`, the text output says that the copy is not finished, and it goes
+on for up to ten minutes. A `start` behind it finds the files. Meanwhile `status`
+reads `starting`, and another `start` can answer `lifecycle_busy`.
 
 Where one of Eidnara's directories keeps the daemon from starting, the text
 output names the directory, how it is right and a command that shows how it is.

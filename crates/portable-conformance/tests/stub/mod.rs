@@ -10,10 +10,10 @@ use portable_conformance::{
     Stored, UNWRITTEN_KEY,
 };
 use portable_contract::{
-    BindAnswer, BindBody, BindRequest, BindingScope, Candidate, Capability, Coverage, FindAnswer,
-    FindBody, FindRequest, FindResult, Freshness, Gap, Label, MAX_REVISION, Malformed,
-    MemoryContent, Operation, Provenance, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal,
-    SERVED_VERSIONS, Scope, SourceReport, choose_version, decode_request,
+    BindAnswer, BindBody, BindRequest, BindingScope, CONTRACT_VERSION, Candidate, Capability,
+    Coverage, FindAnswer, FindBody, FindRequest, FindResult, Freshness, Gap, Label, MAX_REVISION,
+    Malformed, MemoryContent, Operation, Provenance, ReadAnswer, ReadBody, ReadOutcome,
+    ReadRequest, Refusal, Scope, SourceReport, choose_version, decode_request,
 };
 
 pub const BUILD: &str = "stub-build-1";
@@ -257,7 +257,7 @@ impl Stub {
             fails: None,
             fault: None,
             root: "/stub/root".into(),
-            served: SERVED_VERSIONS.to_vec(),
+            served: vec![CONTRACT_VERSION],
             unwritten_keys: false,
             issued_keys: Vec::new(),
             issued_handles: Vec::new(),

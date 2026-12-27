@@ -4,6 +4,7 @@ import {
     flushMemoryCapture,
     type MemoryCaptureScope,
     NativeCaptureError,
+    rejectedRepeatNotice,
 } from "./memory-capture";
 
 const scope = { sessionId: "s", projectRoot: "/project", model: "custom/model" };
@@ -450,6 +451,26 @@ describe("native capture exchange", () => {
         expect(calls[1]).toMatchObject({ error: "output_limit" });
         expect(JSON.stringify(calls).length).toBeLessThan(1000);
     });
+
+    it("hands what the user can change to its caller, and the code alone to the daemon", async () => {
+        const calls: unknown[] = [];
+        const obstacle = "Pi has no model custom/model";
+        const flushed = flushMemoryCapture(
+            {
+                call: async ({ body }) => {
+                    calls.push(body);
+                    return work;
+                },
+            },
+            scope,
+            async () => {
+                throw new NativeCaptureError("provider_unavailable", obstacle);
+            },
+        );
+        await expect(flushed).rejects.toMatchObject({ code: "provider_unavailable", obstacle });
+        expect(calls[1]).toMatchObject({ error: "provider_unavailable" });
+        expect(JSON.stringify(calls)).not.toContain("no model");
+    });
 });
 
 interface Deferred {
@@ -486,6 +507,41 @@ async function tick(): Promise<void> {
 }
 
 describe("memory capture drain", () => {
+    it("hands the rejected memories a drain's end names to the hook, with the session that asked", async () => {
+        const [first, second] = ["a", "b"].map((digit) => `mem_${digit.repeat(32)}`);
+        const answers = [
+            { state: "ready", rejected_repeats: [first, "mem_short", 7, second, first] },
+            { state: "pending", rejected_repeats: [second] },
+            { state: "disabled", rejected_repeats: [first] },
+            { state: "ready", rejected_repeats: first },
+            { state: "ready", rejected_repeats: [] },
+            { state: "stale", rejected_repeats: [first] },
+        ];
+        const repeats: unknown[] = [];
+        const failed: unknown[] = [];
+        const drain = createMemoryCaptureDrain({ call: async () => answers.shift() }, noExecutor, {
+            onSettled: () => undefined,
+            onFailed: (_scope, error) => failed.push(error),
+            onGivenUp: () => undefined,
+            onRepeats: (asked, memories) => repeats.push([asked.sessionId, memories]),
+        });
+        for (const sessionId of ["first", "second", "third", "fourth", "fifth", "sixth"]) {
+            drain.schedule({ ...scope, sessionId });
+            await drain.settle();
+        }
+        expect(failed).toEqual([]);
+        expect(repeats).toEqual([
+            ["first", [first, second]],
+            ["second", [second]],
+        ]);
+        expect(rejectedRepeatNotice([first])).toBe(
+            `You took this rule out of memory before, so it stays out. To bring it back, try this and then state it again:\n/eidnara-memory-mark mark_stale ${first}`,
+        );
+        expect(rejectedRepeatNotice([first, second])).toBe(
+            `You took these rules out of memory before, so they stay out. To bring one back, try this with its id in place of ID and then state it again:\n/eidnara-memory-mark mark_stale ID\n${first}\n${second}`,
+        );
+    });
+
     it("coalesces schedules for one project into a single rerun", async () => {
         const daemon = controlledDaemon();
         const settled: Array<[MemoryCaptureScope, string]> = [];
@@ -719,17 +775,20 @@ describe("memory capture drain", () => {
                 onSettled: (_scope, result) => told.push(result),
                 onFailed: () => told.push("failed"),
                 onUnread: () => told.push("waits"),
-                onGivenUp: (_scope, count, unopened) => {
-                    told.push(`${count} given up, ${unopened} unopened`);
+                onGivenUp: (_scope, count, unopened, elsewhere) => {
+                    told.push(`${count} given up, ${unopened} unopened, ${elsewhere} elsewhere`);
                     throw new Error("the context has ended");
                 },
             },
         );
         drain.schedule(scope);
         const closed = drain.close();
-        next.resolve({ ...work, given_up: 2, given_up_unopened: 1 });
+        next.resolve({ ...work, given_up: 4, given_up_unopened: 1, given_up_elsewhere: 2 });
         await closed;
-        expect(told).toEqual(["2 given up, 1 unopened", "1 given up, 0 unopened"]);
+        expect(told).toEqual([
+            "4 given up, 1 unopened, 2 elsewhere",
+            "1 given up, 0 unopened, 0 elsewhere",
+        ]);
         expect(submitted).toEqual(["cancelled"]);
     });
 

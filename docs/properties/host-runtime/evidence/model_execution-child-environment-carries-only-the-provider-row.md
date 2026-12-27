@@ -38,11 +38,14 @@ Composition. Both adapters start `child_env` from the row
 `provider_row`'s row, or, for `amazon-bedrock` under an AWS profile source, the
 leased access key, secret key, session token, and region. They append
 only adapter-owned variables. OpenCode
-(`crates/host-runtime/src/model_execution/opencode.rs:252-263`, `:309-343`)
+(`crates/host-runtime/src/model_execution/opencode.rs:252-263`, `:309-348`)
 adds `OPENCODE_DB`, `OPENCODE_CONFIG_CONTENT`,
 `OPENCODE_DISABLE_PROJECT_CONFIG`, `OPENCODE_DISABLE_SHARE`,
 `OPENCODE_DISABLE_MODELS_FETCH`, `npm_config_offline`,
-`EIDNARA_MODEL_EXECUTION_CHILD`, and `HOME`. Pi
+`EIDNARA_MODEL_EXECUTION_CHILD`, `HOME`, and, for a run whose row is `google`'s,
+`GOOGLE_GENERATIVE_AI_API_KEY`: the row's `GEMINI_API_KEY` value again, under the
+name that the Google client of OpenCode 1.19.6 reads. That name is measured for
+a release: no test asks a real OpenCode for it. Pi
 (`pi.rs:390-401`, `:522-539`) adds `EIDNARA_PI_SUBAGENT`,
 `EIDNARA_MODEL_EXECUTION_MAX_OUTPUT_TOKENS`, `HOME`, and, for a request that asks for its system text as written, `EIDNARA_MODEL_EXECUTION_PLAIN_SYSTEM` (`crates/host-runtime/src/model_execution/pi.rs:485-490`).
 The `OPENCODE_CONFIG_CONTENT` value is bounded before spawn by
@@ -61,8 +64,8 @@ Existing checks, verified. Three are unit-level against `EnvSnapshot`:
 - `env_snapshot_admission_charges_per_entry_overhead`
   (`crates/host-runtime/tests/model_execution_subprocess.rs#env_snapshot_admission_charges_per_entry_overhead`): 16,384
   one-byte variables are under the cap on string bytes alone
-  (`crates/host-runtime/tests/model_execution_subprocess.rs:4586-4596`)
-  yet rejected (`:4597-4601`); 100 ordinary variables admit (`:4603-4607`).
+  (`crates/host-runtime/tests/model_execution_subprocess.rs:4894-4904`)
+  yet rejected (`:4905-4909`); 100 ordinary variables admit (`:4911-4915`).
 - `provider_rows_exclude_ambient_credentials_and_enforce_caps`
   (`crates/host-runtime/tests/model_execution_subprocess.rs#provider_rows_exclude_ambient_credentials_and_enforce_caps`): from a snapshot holding two credentials plus `AWS`, proxy,
   `PATH`, and `LD_PRELOAD` entries, the OpenCode anthropic row is exactly one
@@ -71,17 +74,27 @@ Existing checks, verified. Three are unit-level against `EnvSnapshot`:
   `credential_value_too_large`, and the source claim equals the pinned
   `anthropic env` vector.
 
-Two more exercise a real spawn. The fixture design is itself evidence: the
+Five more exercise a real spawn. The fixture design is itself evidence: the
 fixture binary receives its test controls only through the credential value
 (`crates/host-runtime/tests/model_execution_subprocess.rs#fixture_snapshot` encodes them as JSON inside all three
 credential variables; `crates/host-runtime/tests/model_execution_subprocess.rs#install_fixture_controls` decodes the
-first one present and panics if none arrived). Every fixture test therefore
-proves the credential row is the only channel from snapshot to child.
+first one present and panics if none arrived). A fixture run that completes
+therefore proves that a usable credential row reached the child, and not that no
+other credential did.
 
 - `opencode_argv_env_stdin_contract` (`crates/host-runtime/tests/model_execution_subprocess.rs#opencode_argv_env_stdin_contract`) reads the child's
   `env.json` and asserts the adapter variables, `ANTHROPIC_API_KEY`
   equal to the sentinel, and the absence of both identity names.
 - `pi_argv_privacy_contract` (`crates/host-runtime/tests/model_execution_subprocess.rs#pi_argv_privacy_contract`) does the same for Pi.
+- `opencode_google_child_gets_the_key_by_its_clients_name` (`crates/host-runtime/tests/model_execution_subprocess.rs#opencode_google_child_gets_the_key_by_its_clients_name`)
+  asserts for a `google` run that `GEMINI_API_KEY` reads as the fixture records
+  it and that `GOOGLE_GENERATIVE_AI_API_KEY` holds the snapshot's value.
+  `opencode_argv_env_stdin_contract` asserts that an `anthropic` run has no
+  variable of that name, and `pi_provider_alias_mapping` that a Pi run of `google`
+  has none.
+- `profile_rows_reach_each_child_alone_and_rotate_through_one_owner` (`crates/host-runtime/tests/model_execution_subprocess.rs#profile_rows_reach_each_child_alone_and_rotate_through_one_owner`)
+  asserts that a Bedrock child of each harness has the leased row, no other
+  `AWS_` name, and no `ANTHROPIC_API_KEY`.
 
 `crates/host-runtime/tests/model_execution_protocol.rs#credential_snapshot_must_match_before_backend_spawn`
 covers the send-time check in
@@ -106,32 +119,36 @@ Two distinct leaks, both closed by `env_clear` plus single-row selection:
 None. The environment is fixed before `spawn` at `subprocess.rs:1199`, and
 `env_clear` makes the daemon's later environment changes irrelevant.
 
-The record's `Check` line says "no entry over the per-value cap". Only a
-credential value is capped per-value (`subprocess.rs:219-221`).
+The record's `Check` line puts "the 16 KiB per-value credential cap" on the
+values of the credential row: only a credential value is capped per-value
+(`crates/host-runtime/src/model_execution/subprocess.rs:240-242`).
 `OPENCODE_CONFIG_CONTENT` has its own cap at
-`crates/host-runtime/src/model_execution/opencode.rs:215`; the other
-adapter values are short constants or paths. A row holds at most four
+`crates/host-runtime/src/model_execution/opencode.rs:215`; the
+value of `GOOGLE_GENERATIVE_AI_API_KEY` is the row's, within the credential cap.
+A row holds at most four
 variables (`subprocess.rs:118-149`), each within the 16 KiB value cap.
 
 ## What a test must construct
 
-The fixture tests assert presence of the selected credential but not the
-absence of the unselected ones in the spawned child. `pi_argv_privacy_contract`
-runs with all three credential names in the snapshot and selects OpenAI; an
-assertion that `env.json` lacks `ANTHROPIC_API_KEY` and `GEMINI_API_KEY`
-would pin "exactly one provider variable" at the spawn boundary rather than at
-the `provider_row` unit boundary. `install_fixture_controls` iterates its
-credential names in order and returns on the first hit
-(`crates/host-runtime/tests/model_execution_subprocess.rs#install_fixture_controls`), so today a
-leaked `ANTHROPIC_API_KEY` in the Pi run would silently become the decoded
-control channel and the test would still pass.
+The spawn tests assert presence of the selected credential but not the absence of
+every unselected one. `install_fixture_controls` decodes the first credential name
+present, in the order `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, `OPENAI_API_KEY`,
+`AWS_SECRET_ACCESS_KEY`, and writes the sentinel over that name alone
+(`crates/host-runtime/tests/model_execution_subprocess.rs#install_fixture_controls`). A
+leaked name ahead of the selected one therefore fails a test that asserts the
+sentinel under the selected name, as `pi_argv_privacy_contract` does for OpenAI.
+A leaked name behind it passes: `OPENAI_API_KEY` in
+`opencode_argv_env_stdin_contract` and in
+`opencode_google_child_gets_the_key_by_its_clients_name`. An assertion that
+`env.json` holds no name of an unselected row would pin "exactly one provider's
+row" at the spawn boundary rather than at the `provider_row` unit boundary.
 
 ## Investigation log
 
 ### Q: Does the child receive the snapshot, or only the provider row?
 
 - Sources examined: `subprocess.rs:200-233`, `:391`, `:517-519`;
-  `crates/host-runtime/src/model_execution/opencode.rs:252-263`, `:309-343`;
+  `crates/host-runtime/src/model_execution/opencode.rs:252-263`, `:309-348`;
   `pi.rs:390-401`, `:522-544`; the record's
   `Guarantee` line.
 - Findings: only the provider row plus adapter-owned variables. The record's
@@ -139,7 +156,8 @@ control channel and the test would still pass.
   one provider credential row" reads as though the rest of the snapshot is
   forwarded. It is not; the snapshot exists to be selected from, and
   `from_vars` stripping is defence in depth behind `provider_row`. The
-  `Check` line ("exactly the selected provider variable") matches the code.
+  `Check` line ("exactly the variables of the selected provider's row") matches the
+  code.
 - Missing evidence: none for the mechanism.
 - Conclusion: resolved with answer: the child environment is the provider row
   plus adapter-owned variables, and the record's `Guarantee` now says exactly

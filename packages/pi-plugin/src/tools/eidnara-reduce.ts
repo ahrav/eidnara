@@ -1,6 +1,7 @@
 import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { resolveProjectRootDirectory } from "@eidnara/opencode/features/context/project-identity";
 import { getErrorMessage } from "@eidnara/opencode/shared/error-message";
+import { acknowledgeReduce } from "@eidnara/opencode/tools/eidnara-reduce/acknowledgement";
 import { EIDNARA_REDUCE_DESCRIPTION } from "@eidnara/opencode/tools/eidnara-reduce/constants";
 import { unwrapImitatedReducedArgs } from "@eidnara/opencode/tools/unwrap-imitated-reduced-args";
 import { type Static, Type } from "typebox";
@@ -30,17 +31,6 @@ function err(text: string) {
         details: undefined,
         isError: true,
     };
-}
-
-function formatRawDropForAck(rawDrop: string): string {
-    return rawDrop
-        .trim()
-        .split(",")
-        .map((token) => {
-            const trimmed = token.trim();
-            return /^\d+$/.test(trimmed) ? `§${trimmed}§` : trimmed;
-        })
-        .join(", ");
 }
 
 export interface EidnaraReduceToolDeps {
@@ -114,13 +104,7 @@ export function createEidnaraReduceTool(
                             : "module rejected agent_drops.append");
                     return err(`Error: Failed to queue eidnara_reduce operations. ${message}`);
                 }
-                const queued = typeof record.queued === "number" ? record.queued : 0;
-                if (queued <= 0) {
-                    return ok(
-                        "All requested tags were already queued or processed. No new action is needed.",
-                    );
-                }
-                return ok(`Queued: drop ${formatRawDropForAck(params.drop)}.`);
+                return ok(acknowledgeReduce(record, params.drop));
             } catch (error) {
                 return err(
                     `Error: Failed to queue eidnara_reduce operations. ${getErrorMessage(error)}`,

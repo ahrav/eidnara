@@ -733,6 +733,62 @@ async fn a_native_pi_pass_serves_m0_m1_then_every_row_and_starts_no_summarizer()
     assert!(pressured, "one arm runs at or above 95 percent pressure");
 }
 
+/// Pi's own compaction takes messages out of the array as an undo does, and the codec shows its row as a message of the
+/// user, whose id says no more than that the row is of Pi's own. The to-do list whose call it took stays, also where the
+/// compaction left nothing beside its row. The next prompt alone is what an undo of the first turn leaves.
+#[tokio::test(flavor = "current_thread")]
+async fn a_to_do_list_stays_behind_a_compaction_of_pi_s_own() {
+    let user = |id: &str, text: &str| json!({ "id": id, "message": { "role": "user", "content": text, "timestamp": 1 } });
+    let compaction = json!({ "id": "eidnara:c0ffee00", "message": {
+        "role": "compactionSummary", "summary": "earlier", "tokensBefore": 10, "timestamp": 4
+    } });
+    let next = user("4d5e6f70", "go on");
+    for (behind, stays) in [
+        (vec![compaction.clone(), next.clone()], true),
+        (vec![compaction], true),
+        (vec![next], false),
+    ] {
+        let producer = Arc::new(ProducerState::default());
+        let (handler, store, _dir, _bound) = pi_handler(&producer, default_test_config()).await;
+        let list_behind = async |rows: &[Value]| {
+            let shared: Vec<Arc<Value>> = rows.iter().cloned().map(Arc::new).collect();
+            let ck = ingress(codec::pi::decode_pi_rows(&shared).unwrap());
+            let mut request = native_request("pi", ck, rows.to_vec());
+            request["usage"] = json!(ModuleUsage {
+                current_total_input_tokens: 5_000,
+                context_limit_tokens: 50_000,
+                ..ModuleUsage::default()
+            });
+            request["todo_tool_present"] = json!(true);
+            request.as_object_mut().unwrap().remove("base_revision");
+            let response = call_transform_request_on_channel(&handler, 7, request).await;
+            assert_eq!(response["status"], "ok", "{response}");
+            store.load("ses").unwrap().meta.last_todo_state
+        };
+        let todos = json!([
+            { "content": "Replace the parser", "status": "in_progress", "priority": "high" }
+        ]);
+        let kept = list_behind(&[
+        user("1a2b3c4d", "a prompt"),
+        json!({ "id": "2b3c4d5e", "message": {
+            "role": "assistant",
+            "content": [{
+                "type": "toolCall", "id": "call-1", "name": "todowrite", "arguments": { "todos": todos }
+            }],
+            "usage": {}, "stopReason": "toolUse", "timestamp": 2
+        } }),
+        json!({ "id": "3c4d5e6f", "message": {
+            "role": "toolResult", "toolCallId": "call-1", "toolName": "todowrite",
+            "content": [{ "type": "text", "text": "saved" }], "isError": false, "timestamp": 3
+        } }),
+    ])
+    .await;
+        assert!(kept.is_some());
+        let list = list_behind(&behind).await;
+        assert_eq!(list, kept.filter(|_| stays), "{behind:?}");
+    }
+}
+
 #[tokio::test(flavor = "current_thread")]
 async fn the_same_pi_windows_differ_by_binding_alone() {
     let closed_roles = every_closed_role_rows();

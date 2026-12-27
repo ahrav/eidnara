@@ -16,6 +16,12 @@ export const OTHER_LIBRARY = "another client library";
 /** Stands for the address of a provider that neither the session nor the daemon has a credential for. */
 export const NO_KEY = "no key on either side";
 
+/**
+ * Stands for the address of a Pi's variable while the daemon has not told its own. The session claims the provider as
+ * moved then, since nobody can say that the two are the same, and no text says that they differ.
+ */
+export const NOT_TOLD = "not told by the daemon";
+
 /** The addresses that the daemon does not call for a session, for a text about it. */
 export type UnservedAddresses = MovedAddresses | typeof UNKNOWN_ADDRESS;
 
