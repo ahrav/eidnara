@@ -1337,8 +1337,6 @@ fn a_deferred_answer_with_memory_off_is_masked_and_the_stored_pair_keeps_its_sum
 // The note of added memories: a held folding pass tells the rows another session stored since
 // the block was frozen, once, in the durable hint of the newest user message.
 
-const THIRD: (&str, &str, &str) = ("mem_third", "PROJECT_RULES", "Third rule.");
-
 /// How often the messages `response` serves hold `text`.
 fn told(response: &TransformResponse, text: &str) -> usize {
     served(response).matches(text).count()
@@ -1403,29 +1401,41 @@ fn a_held_pass_tells_an_added_memory_once_beside_the_newest_user_message() {
     }
 }
 
-/// Red on a note that counts a row as told by its id in a stored hint and lists it in no
-/// inventory: the hold then stands across the retirement and the note keeps serving the row.
-/// Red on a rebuild that leaves the note in its message: the corrected row would stand beside
-/// its earlier text.
+/// A told row that is retired or corrected leaves with its note, and the block stays. Red on a
+/// note that counts a row as told by its id in a stored hint and lists it in no inventory: the
+/// hold then stands across the retirement and the note keeps serving the row. Red on a forget
+/// that leaves the note in its message: the corrected row would stand beside its earlier
+/// text. A line of the block that the read no longer shows still rebuilds the block.
 #[test]
-fn a_withdrawn_or_corrected_added_memory_rebuilds_the_block_without_its_note() {
+fn a_withdrawn_or_corrected_added_memory_leaves_with_its_note_and_the_block_stays() {
     for profile in NATIVE {
         let (mut s, _) = noted(profile);
         s.ctx.project_memory = canonical_read(11, &[FIRST]);
-        let rebuilt = s.pass_over(&["u1", "u2", "u3"], 1_000, false);
-        assert_eq!(outcome(&rebuilt), HARD_EPOCH, "{profile}");
+        let retired = s.pass_over(&["u1", "u2", "u3"], 1_000, false);
+        assert_eq!(outcome(&retired), HELD, "{profile}");
         let steady = s.pass_over(&["u1", "u2", "u3"], 1_000, false);
-        for pass in [&rebuilt, &steady] {
+        for pass in [&retired, &steady] {
+            assert_eq!(m0_bytes(pass), m0_bytes(&s.first), "{profile}");
             assert_eq!(told(pass, "Second rule."), 0, "{profile}");
             assert_eq!(told(pass, "project-memory-added"), 0, "{profile}");
         }
+        let inventory = s.inventory().unwrap();
+        let listed = (inventory.lines.len(), inventory.added, inventory.forgotten);
+        assert_eq!(listed, (1, 0, 1), "{profile}");
 
         let (mut s, _) = noted(profile);
         let corrected = ("mem_second", "PROJECT_RULES", "Second rule, as corrected.");
         s.ctx.project_memory = canonical_read(11, &[FIRST, corrected]);
-        let rebuilt = s.pass_over(&["u1", "u2", "u3"], 1_000, false);
+        let told_anew = s.pass_over(&["u1", "u2", "u3"], 1_000, false);
+        assert_eq!(outcome(&told_anew), HELD, "{profile}");
+        assert_eq!(m0_bytes(&told_anew), m0_bytes(&s.first), "{profile}");
+        assert_eq!(told(&told_anew, "Second rule."), 0, "{profile}");
+        assert_eq!(told(&told_anew, corrected.2), 1, "{profile}");
+
+        s.ctx.project_memory = canonical_read(13, &[corrected]);
+        let rebuilt = s.pass_over(&["u1", "u2", "u3", "u4"], 1_000, false);
         assert_eq!(outcome(&rebuilt), HARD_EPOCH, "{profile}");
-        assert_eq!(told(&rebuilt, "Second rule."), 0, "{profile}");
+        assert_eq!(told(&rebuilt, "First rule."), 0, "{profile}");
         assert_eq!(told(&rebuilt, corrected.2), 1, "{profile}");
         assert!(m0_bytes(&rebuilt).contains(corrected.2), "{profile}");
     }
@@ -1446,17 +1456,19 @@ fn a_rebuild_of_another_cause_composes_the_added_memory_into_its_block_once() {
     }
 }
 
-/// Red on a note that a pass serves whatever block it stands beside.
+/// Red on a note that a pass serves whatever block it stands beside, and on a mark that
+/// leaves the project out: the other project's block is read at the same commit and holds the
+/// same rule, so the project alone tells the two blocks apart.
 #[test]
 fn a_session_that_moved_to_another_project_serves_no_note_of_the_block_it_left() {
     for profile in NATIVE {
         let (mut s, _) = noted(profile);
         s.ctx.memory_project = "another-project";
-        s.ctx.project_memory = canonical_read(5, &[THIRD]);
+        s.ctx.project_memory = canonical_read(5, &[FIRST]);
         let moved = s.pass_over(&["u1", "u2", "u3"], 1_000, false);
         assert_eq!(outcome(&moved), HARD_EPOCH, "{profile}");
-        let counts = ["First rule.", "Second rule.", "Third rule."].map(|text| told(&moved, text));
-        assert_eq!(counts, [0, 0, 1], "{profile}");
+        let counts = ["First rule.", "Second rule."].map(|text| told(&moved, text));
+        assert_eq!(counts, [1, 0], "{profile}");
     }
 }
 

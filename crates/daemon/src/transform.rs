@@ -842,18 +842,37 @@ fn list_told_lines(core: &mut CoreState, block_id: &str, told: &[u64], bytes: us
 }
 
 /// Takes the told lines out of `core`'s m0 inventory under a new mark, for a SOFT, which can
-/// cover the message that carries a note, and for a pass whose window lost such a message: the
-/// pass serves no note of the mark it found, and the rows that the read still shows are told
-/// again beside a message that stays.
+/// cover the message that carries a note, for a pass whose window lost such a message, and for
+/// one whose read no longer shows a told line: the pass serves no note of the mark it found,
+/// and the rows that the read still shows are told again beside a message that stays.
 fn forget_told_lines(core: &mut CoreState) {
     rewrite_inventory(core, |inventory| {
-        let own = inventory.lines.len().saturating_sub(inventory.added);
-        inventory.lines.truncate(own);
-        inventory.added = 0;
-        inventory.added_bytes = 0;
-        inventory.note_blocks.clear();
-        inventory.forgotten += 1;
+        *inventory = without_told_lines(inventory.clone())
     });
+}
+
+/// `inventory` as a forget leaves it: the block's own lines under its next mark.
+fn without_told_lines(mut inventory: MemoryInventory) -> MemoryInventory {
+    let own = inventory.lines.len().saturating_sub(inventory.added);
+    inventory.lines.truncate(own);
+    inventory.added = 0;
+    inventory.added_bytes = 0;
+    inventory.note_blocks.clear();
+    inventory.forgotten += 1;
+    inventory
+}
+
+/// Whether the pass's read shows every line of the block that `inventory` lists and no longer
+/// each line that notes told: a told row was retired or corrected. The notes leave their
+/// messages and the block stays; a line of the block that the read does not show rebuilds it.
+fn told_line_withdrawn(ctx: &ProducerContext<'_>, inventory: &MemoryInventory) -> bool {
+    let Some(CanonicalMemoryRead::Available(read)) = ctx.injected_memory() else {
+        return false;
+    };
+    inventory.added > 0
+        && !inventory.oversized
+        && !read.shows(inventory)
+        && read.shows(&without_told_lines(inventory.clone()))
 }
 
 fn rewrite_inventory(core: &mut CoreState, edit: impl FnOnce(&mut MemoryInventory)) {
@@ -4638,8 +4657,20 @@ fn apply_once(
     } else {
         Vec::new()
     };
-    // A note of added memories is served beside the block it adds to alone.
-    let loaded_block = frozen_block_mark(&loaded.meta, ctx, m0_inventory(&loaded.core).as_ref());
+    // A note of added memories is served beside the block it adds to alone. Where the read no
+    // longer shows a line that a note told, while it shows every line of the block, the pass
+    // holds the inventory without the told lines under its next mark: no path of the pass
+    // serves a note of the mark it found, and the block stays.
+    let inventory = m0_inventory(&loaded.core);
+    let told_withdrawn = inventory
+        .as_ref()
+        .is_some_and(|listed| told_line_withdrawn(ctx, listed));
+    let inventory = if told_withdrawn {
+        inventory.map(without_told_lines)
+    } else {
+        inventory
+    };
+    let loaded_block = frozen_block_mark(&loaded.meta, ctx, inventory.as_ref());
     for row in &mut user_hints {
         without_other_blocks_notes(&mut row.hint_text, loaded_block.as_deref());
     }
@@ -4994,7 +5025,6 @@ fn apply_once(
     // whose last HARD froze an inventory beside m0 keeps m0 across a project-memory epoch while
     // the pass's own read shows every line of it. Its m1 digest hashes the revision m0 was frozen
     // with, as there, so a held epoch latches no m1 refresh.
-    let inventory = m0_inventory(&loaded.core);
     let holds_inventory = !req.is_subagent
         && serializer_profile.is_some_and(SerializerProfile::serves_native)
         && inventory
@@ -5533,17 +5563,18 @@ fn apply_once(
         PassPlan::Hard | PassPlan::MigrateHard | PassPlan::Soft
     );
     let is_bust_pass = !req.is_subagent && is_provider_prefix_mutation_pass;
-    // A SOFT can cover the message that carries a note, and a revert takes one out of the
-    // window. Such a pass serves no note of the mark it found and tells the rows that its read
-    // still shows again, beside a message that stays.
-    let told_before = inventory.as_ref().is_some_and(|listed| listed.added > 0);
+    // A SOFT can cover the message that carries a note, a revert takes one out of the window,
+    // and a told line can be withdrawn. Such a pass serves no note of the mark it found and
+    // tells the rows that its read still shows again, beside a message that stays.
+    let told_before = m0_inventory(&loaded.core).is_some_and(|listed| listed.added > 0);
     let note_left = inventory.as_ref().is_some_and(|listed| {
         let stays = |id: &String| projection.blocks.iter().any(|block| block.id == *id);
         !listed.note_blocks.iter().all(stays)
     });
     let added = if holds_inventory
         && told_before
-        && (matches!(plan, PassPlan::Soft) || (note_left && matches!(plan, PassPlan::Defer)))
+        && (matches!(plan, PassPlan::Soft)
+            || ((note_left || told_withdrawn) && matches!(plan, PassPlan::Defer)))
     {
         forget_told_lines(&mut core);
         added_memories(&loaded.meta, ctx, m0_inventory(&core).as_ref())
