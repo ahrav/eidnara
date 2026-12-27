@@ -21,14 +21,19 @@ function hasVariableReference(text: string): boolean {
 }
 
 /** The daemon's `model_name` in `crates/daemon/src/config.rs` takes the same white space away. */
-function literalChainModel(value: unknown): string | undefined {
+export function literalChainModel(value: unknown): string | undefined {
     if (typeof value !== "string") return undefined;
     const model = value.trim().replace(/^([^/]*?)\s*\/\s*/, "$1/");
     return model === "" || hasVariableReference(model) ? undefined : model;
 }
 
+/** The user's own word against the summarizer, as every notice of it names the key. */
+export const SUMMARIZER_DISABLED = "history_summarizer.disable is true";
+export const SUMMARIZER_DISABLED_NOTICE = `${SUMMARIZER_DISABLED}: no history is folded, and no memory is taken from new messages. The harness's own compaction may be off as well.`;
+
+/** The models that a loaded `history_summarizer` names; none where its `disable` is true. */
 export function normalizeSummarizerChain(block: unknown): string[] {
-    if (!isRecord(block)) return [];
+    if (!isRecord(block) || block.disable === true) return [];
     const moduleSelected = literalChainModel(block.module_model) !== undefined;
     const primary = moduleSelected ? block.module_model : block.model;
     const fallbacks = moduleSelected ? block.module_fallback_models : block.fallback_models;
@@ -37,6 +42,14 @@ export function normalizeSummarizerChain(block: unknown): string[] {
         .map(literalChainModel)
         .filter((model): model is string => model !== undefined);
     return [...new Set(chain)];
+}
+
+/** Why `block` leaves the chain empty; `undefined` where it names a model. */
+export function emptyChainCause(block: unknown): string | undefined {
+    if (normalizeSummarizerChain(block).length > 0) return undefined;
+    return isRecord(block) && block.disable === true
+        ? SUMMARIZER_DISABLED
+        : "no summarizer model is configured";
 }
 
 function writtenTierRejections(written: unknown): string[] {
@@ -64,6 +77,9 @@ function writtenTierRejections(written: unknown): string[] {
     }
     const summarizer = written.history_summarizer;
     if (!isRecord(summarizer)) return rejections;
+    if ("disable" in summarizer && typeof summarizer.disable !== "boolean") {
+        rejections.push("history_summarizer.disable is not a literal boolean");
+    }
     for (const key of CHAIN_MODEL_KEYS) {
         if (key in summarizer && typeof summarizer[key] !== "string") {
             rejections.push(`history_summarizer.${key} is not a string`);
@@ -238,8 +254,8 @@ export function withoutAuthorityBlocks(written: Record<string, unknown>): Record
  */
 export function unresolvedConfigurationWarning(reason: string): string {
     return (
-        "configuration unresolved. While it is refused, Eidnara folds no new session, and one that it already folds can " +
-        "go on; its daemon can go by older settings or by the defaults. If the file gives no JSON object and the daemon " +
+        "configuration unresolved. While it is refused, Eidnara folds no new session, and a folded one may get no new " +
+        "summary; its daemon can go by older settings or the defaults. If the file gives no JSON object and the daemon " +
         `holds no earlier version of it, memory is off for new sessions. (${reason})`
     );
 }
@@ -269,13 +285,19 @@ export function foldAuthorityOf(load: {
     if (load.config.enabled === false) {
         return { kind: "native", reason: "Eidnara is disabled (`enabled: false`)", disabled: true };
     }
-    const chain = normalizeSummarizerChain(load.config.history_summarizer);
-    if (chain.length === 0) {
-        return { kind: "native", reason: "no summarizer model is configured" };
+    const cause = emptyChainCause(load.config.history_summarizer);
+    if (cause === SUMMARIZER_DISABLED) {
+        return {
+            kind: "native",
+            reason: `${cause}: no memory is taken from new messages either, and OpenCode's own compaction may be off as well`,
+            disabled: true,
+        };
     }
+    if (cause !== undefined) return { kind: "native", reason: cause };
     if (isRecord(load.config.compaction) && load.config.compaction.enabled === false) {
         return { kind: "native", reason: "Eidnara compaction is turned off" };
     }
+    const chain = normalizeSummarizerChain(load.config.history_summarizer);
     return { kind: "eidnara", reason: `summarizer chain: ${chain.join(", ")}` };
 }
 

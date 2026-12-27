@@ -27,7 +27,8 @@ import { FakeKernel } from "@eidnara/opencode/shared/kernel-client-testing/fake-
 import * as loggerModule from "@eidnara/opencode/shared/logger";
 import {
     type CaptureMessage,
-    MEMORY_EXTRACTION_WAITS_NOTICE,
+    MEMORY_EXTRACTION_OFF_STATUS,
+    MEMORY_EXTRACTION_WAITS_STATUS,
     piCaptureMessages,
 } from "@eidnara/opencode/shared/memory-capture";
 import { createCountingPi } from "./__tests__/test-utils";
@@ -331,13 +332,22 @@ describe("Pi daemon transport across runtime teardown", () => {
     });
 
     it.each([
-        ["names the summarizer setup with no summarizer chain", undefined, true],
         [
-            "clears the key under a summarizer chain",
-            { history_summarizer: { model: "provider/summarizer" } },
-            false,
+            "names the summarizer setup with no summarizer chain",
+            undefined,
+            MEMORY_EXTRACTION_WAITS_STATUS,
         ],
-    ] as const)("the footer's memory key at session start %s", async (_name, userConfig, named) => {
+        [
+            "names the key that turns the summarizer off",
+            { history_summarizer: { model: "provider/summarizer", disable: true } },
+            MEMORY_EXTRACTION_OFF_STATUS,
+        ],
+        [
+            "is cleared under a summarizer chain",
+            { history_summarizer: { model: "provider/summarizer" } },
+            undefined,
+        ],
+    ] as const)("the footer's memory key at session start %s", async (_name, userConfig, line) => {
         const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(async () => ({
             state: "disabled",
         }));
@@ -352,7 +362,7 @@ describe("Pi daemon transport across runtime teardown", () => {
                 await (handler as SessionHandler)({ reason: "startup" }, ctx);
             }
             expect(setStatus.mock.calls.filter(([key]) => key === MEMORY_STATUS_KEY)).toEqual([
-                [MEMORY_STATUS_KEY, named ? MEMORY_EXTRACTION_WAITS_NOTICE : undefined],
+                [MEMORY_STATUS_KEY, line],
             ]);
             await shutdown({ reason: "quit" }, ctx);
         } finally {
@@ -853,6 +863,39 @@ describe("Pi daemon transport across runtime teardown", () => {
         }
     });
 
+    it("tells of the messages that the daemon gave up, on stderr where Pi has no interface", async () => {
+        const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(
+            async (input) =>
+                input.method === "memory.capture.next"
+                    ? { state: "ready", given_up: 2 }
+                    : { state: "accepted" },
+        );
+        try {
+            const { agentEnd } = await agentEndHandler();
+            const model = { provider: "openai", id: "test" };
+            const stderr = spyOn(console, "error").mockImplementation(() => undefined);
+            const headless = { ...captureContext({ model }), hasUI: false, mode: "print" };
+            try {
+                await agentEnd({}, headless);
+                await __test.settleMemoryCapture();
+                expect(headless.ui.notify).not.toHaveBeenCalled();
+                expect(stderr.mock.calls as unknown[]).toEqual([
+                    [expect.stringContaining("[eidnara] Eidnara gave up on 2 messages")],
+                ]);
+            } finally {
+                stderr.mockRestore();
+            }
+            const ctx = captureContext({ model });
+            await agentEnd({}, ctx);
+            await __test.settleMemoryCapture();
+            expect(ctx.ui.notify.mock.calls as unknown[]).toEqual([
+                [expect.stringContaining("Eidnara gave up on 2 messages"), "warning"],
+            ]);
+        } finally {
+            call.mockRestore();
+        }
+    });
+
     it("marks capture unconfirmed when the drain fails", async () => {
         const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(
             async (input) => ({
@@ -870,6 +913,39 @@ describe("Pi daemon transport across runtime teardown", () => {
                 "Memory capture: unconfirmed",
             );
         } finally {
+            call.mockRestore();
+        }
+    });
+
+    it.each([
+        ["shows it where Pi has a screen", true, 1],
+        ["keeps it where Pi has none", false, 0],
+    ] as const)("the notice that no model reads what waits: %s", async (_name, hasUI, times) => {
+        const shown = globalThis as Record<symbol, unknown>;
+        const UNREAD_NOTICE_SHOWN = Symbol.for("eidnara.unread-notice-shown");
+        delete shown[UNREAD_NOTICE_SHOWN];
+        const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(
+            async (input) =>
+                input.method === "memory.capture"
+                    ? { state: "accepted" }
+                    : {
+                          state: "pending",
+                          pending: 1,
+                          oldest_unread_at_ms: Date.now() - 5 * DAY_MS,
+                      },
+        );
+        try {
+            const { agentEnd } = await agentEndHandler();
+            const ctx = { ...captureContext({}), hasUI };
+            await agentEnd({}, ctx);
+            await __test.settleMemoryCapture();
+            const said = (ctx.ui.notify.mock.calls as unknown[][]).filter(([text]) =>
+                String(text).includes("The oldest message has waited 5 days"),
+            );
+            expect(said).toHaveLength(times);
+            expect(shown[UNREAD_NOTICE_SHOWN] === true).toBe(hasUI);
+        } finally {
+            delete shown[UNREAD_NOTICE_SHOWN];
             call.mockRestore();
         }
     });

@@ -5,8 +5,10 @@
 //!
 //! The daemon renders and splices; `context-core` classifies; `cache-stability` freezes supplied units.
 //!
-//! Bust passes render byte-complete units; all other passes replay them verbatim.
-//! On defer, replay units verbatim. A pure defer with a boundary and no delta writes nothing.
+//! Bust passes render byte-complete units, and all other passes replay them. On defer, the units are replayed verbatim,
+//! except that the answer leaves the note block of m1 out unless the session's note deliveries show it to be of the
+//! route's own notes project, and that a route whose memory is off can be served an m0 without memory and the notes of
+//! m1 alone. A pass that defers claims no delivery, changes no note and stores no new m0 or m1.
 //! Synthetic items are stripped before boundary detection.
 //! The `eidnara_*` ID namespace is reserved so synthetic blocks cannot masquerade as the real boundary.
 
@@ -26,8 +28,8 @@ use crate::injection::{
 };
 use crate::m0_compose::{compose_m0, scannable_m0, trim_user_profile_to_budget};
 use crate::m1_compose::{
-    M1RevisionReadTimings, M1RevisionSignal, claim_and_render_notes, compose_m1,
-    m1_revision_signal_timed,
+    M1RevisionReadTimings, M1RevisionSignal, claim_and_render_notes, compose_m1, m1_ahead_of_notes,
+    m1_revision_signal_timed, note_block,
 };
 use crate::memory_render::{
     M0Inputs, M1_PLACEHOLDER, render_delivered_memory_block_with, render_m0,
@@ -55,9 +57,9 @@ use context_core::redaction::without_redaction_tokens;
 use context_core::{ClassifierInput, PassPlan, PersistedShape, classify};
 use memory_store::{
     BlockIdentity, BlockIdentityBasis, BlockIdentityDelta, Channel1AppendRow, CoveredSystemMessage,
-    CoveredSystemMessageDelta, DeferredExecuteState, LineageAnchor, LineageConstituent,
-    LineageDescentDisposition, LineageDescentRequest, MaterializeReason, MemoryStore,
-    MemoryStoreError, ModuleMeta, ModuleUsage, NoteDelivery, PassAction, PassRecord,
+    CoveredSystemMessageDelta, DeferredExecuteState, FrozenSetOutline, LineageAnchor,
+    LineageConstituent, LineageDescentDisposition, LineageDescentRequest, MaterializeReason,
+    MemoryStore, MemoryStoreError, ModuleMeta, ModuleUsage, NoteDelivery, PassAction, PassRecord,
     PassSchedulerObservation, PendingAgentDrop, PendingChannel2Directive, PendingRewriteState,
     ProjectMemoryComposition, ServedBlockFingerprint, StablePassDivergence, TagMintInput, TagRow,
     TailHygieneBaseline, TemporalMarkInput, TemporalMarkRow, TransformCommit,
@@ -2071,8 +2073,9 @@ pub enum TransformError {
     /// A set that this build knows and that a pass without folds cannot serve. The answer is `transform_failed`.
     #[error("a pass without folds cannot serve the stored frozen set: {0}")]
     UnknownShape(&'static str),
-    /// The session's row holds what this build cannot read, as a newer build can write it: the pass is refused and the
-    /// stored set stays as it is. It has a code of its own, `session_state_unsupported`, in the answer.
+    /// The session's stored frozen set has a shape that this build does not know, as a newer build can write it. The pass
+    /// is refused and leaves the session's stored state as it is, but for its receipt and its trace row. The answer is
+    /// `session_state_unsupported`.
     #[error("the session's stored frozen set has a shape this build does not know")]
     SessionStateUnsupported,
     #[error("decider re-supplied an already-frozen reduction target with different bytes")]
@@ -2422,6 +2425,13 @@ fn apply_once_with_estimator(
                     found: record.row_version.unwrap_or_default(),
                 }));
             }
+            // A reset reads the metadata alone. The row can be another than the one whose window was
+            // resolved, so it is judged again, and a core that this build cannot decode fails here as
+            // it does on the roads that do not reset. The reset takes no later version than this one.
+            let replaced = store.load(&req.session_id)?;
+            if persisted_shape(&replaced.core, &replaced.meta) == PersistedShape::Unknown {
+                return Err(TransformError::SessionStateUnsupported);
+            }
             #[cfg(test)]
             run_transform_attempt_hook(&req.session_id);
             let reset = ctx.sibling_fence.without_sibling(&mut || {
@@ -2485,6 +2495,10 @@ fn apply_once_with_estimator(
                     found: coverage_row_version.unwrap_or_default(),
                 }));
             }
+            #[cfg(test)]
+            run_transform_attempt_hook(&format!("coverage_reset:{}", req.session_id));
+            // This version's shape is judged; a core that does not decode fails here too.
+            store.load(&req.session_id)?;
             require_ordered_history_for_removal(store, &req.session_id)?;
             match reset_coverage(store, &req.session_id, coverage_row_version, cause) {
                 Ok(row_version) => {
@@ -2974,7 +2988,8 @@ pub(crate) fn removed_sequence_range(
 
 /// Resolves `req`'s submitted window against one coverage snapshot (spec D2, D10, D11): refuses
 /// a mid that appears twice in the window, applies the cut, and gives every remaining message
-/// its daemon-derived ordinal. An unknown anchor is `TransformError::BoundaryUnknown`. Writes
+/// its daemon-derived ordinal. An unknown anchor is `TransformError::BoundaryUnknown`, and a
+/// stored frozen set of an unknown shape is `TransformError::SessionStateUnsupported`. Writes
 /// nothing, and an error leaves `req` as it was.
 pub(crate) fn resolve_window(
     store: &MemoryStore,
@@ -3077,6 +3092,11 @@ fn resolve_coverage(
         })
         .collect();
     let snapshot = coverage::read_snapshot(store, &req.session_id, declared, &window)?;
+    // Every pass resolves its window ahead of its first write to the session's stored state, and
+    // each attempt does so again, so a set of an unknown shape is refused here on every road.
+    if outlined_shape(&snapshot.frozen_set) == PersistedShape::Unknown {
+        return Err(TransformError::SessionStateUnsupported);
+    }
     let resolved =
         coverage::resolve(&snapshot, declared, &window).map_err(TransformError::InvalidWindow)?;
     if resolved.resolution == Resolution::Unknown {
@@ -3816,10 +3836,7 @@ fn apply_additive_only(
     let m1_revision_changed =
         m1_revision != loaded.meta.m1_revision || loaded.meta.soft_refresh_pending;
     let plan = classify(&ClassifierInput {
-        shape: persisted_shape(
-            &loaded.core,
-            loaded.meta.initialized && !loaded.meta.bootstrap_seed_fold_pending,
-        ),
+        shape: persisted_shape(&loaded.core, &loaded.meta),
         render_config_changed,
         hard_fold_requested,
         // When compaction is off, `m1` refreshes cannot trim at a stored coverage boundary or require a boundary anchor.
@@ -4006,7 +4023,11 @@ fn apply_additive_only(
     timings.compose_m0m1 = elapsed_ms(compose_started_at);
 
     let build_started_at = Instant::now();
-    let composed = swap_in_stored_payloads(&mut core);
+    let mut composed = swap_in_stored_payloads(&mut core);
+    if plan == PassPlan::Defer {
+        let project = ctx.note_project_path;
+        leave_out_other_notes(store, project, &req.session_id, &mut core, &mut composed)?;
+    }
     let m0 = core
         .frozen_units
         .iter()
@@ -4239,6 +4260,8 @@ fn apply_once(
                 ctx.now_ms,
             ));
         }
+        #[cfg(test)]
+        run_transform_attempt_hook(&format!("lineage_descent:{}", ingress_req.session_id));
         let initial_state = store.load(&ingress_req.session_id)?;
         let anchor = continuation_summary_anchor(ingress_req, &initial_projection);
         let constituents = ingress_req
@@ -4252,7 +4275,7 @@ fn apply_once(
             .collect::<Vec<_>>();
         let outcome = store.descend_lineage(LineageDescentRequest {
             target_key: &ingress_req.session_id,
-            expected_target_row_version: initial_state.row_version,
+            expected_target_row_version: coverage_row_version,
             edge_id: ingress_req.descent_edge_id,
             prior_key: &ingress_req.prior_conversation_key,
             prior_epoch: ingress_req.prior_epoch,
@@ -4261,6 +4284,7 @@ fn apply_once(
             compaction_observed: ingress_req.compaction_observed,
             anchor: anchor.as_ref(),
             now_ms: ctx.now_ms,
+            knows_shape: &|outline| outlined_shape(outline) != PersistedShape::Unknown,
         })?;
         if outcome.disposition == LineageDescentDisposition::PendingBuildSkew {
             reportln! {
@@ -5122,10 +5146,7 @@ fn apply_once(
             || pass_already_busting;
     let bust_opportunity = independent_bust_opportunity || reductions_pending_now;
     let mut plan = classify(&ClassifierInput {
-        shape: persisted_shape(
-            &loaded.core,
-            loaded.meta.initialized && !loaded.meta.bootstrap_seed_fold_pending,
-        ),
+        shape: persisted_shape(&loaded.core, &loaded.meta),
         render_config_changed,
         hard_fold_requested,
         boundary_present,
@@ -6185,10 +6206,16 @@ fn apply_once(
         TagOverlayState::default()
     };
 
-    // During response construction the units hold the payloads that the response serves.
+    // From here to the end of the answer the units hold what is served, and the hygiene walk measures that. It is what
+    // the commit will store, except that a pass that defers can leave the stored notes out, and that a route whose memory
+    // is off can be served an m0 and an m1 of its own. A subagent is served no m1.
     let mut composed = swap_in_stored_payloads(&mut core);
-    // When `memory_disable_due` holds and `m0_settled` is false, the response serves a memory-free m0 and the
-    // stored m1 notes. `put_back_payloads` restores the stored pair.
+    if plan == PassPlan::Defer && !req.is_subagent {
+        let project = ctx.note_project_path;
+        leave_out_other_notes(store, project, &req.session_id, &mut core, &mut composed)?;
+    }
+    // When `memory_disable_due` holds and `m0_settled` is false, the response serves a memory-free m0 and, of m1, the
+    // notes that are not left out above. `put_back_payloads` restores the stored pair.
     let m0_settled = req.is_subagent || matches!(plan, PassPlan::Hard | PassPlan::MigrateHard);
     if memory_disable_due(&loaded.meta, ctx) && !m0_settled {
         let compose_started_at = Instant::now();
@@ -7309,7 +7336,8 @@ fn scheduler_config(execute_threshold_percentage: f64) -> SchedulerConfig {
 }
 
 /// Gives the frozen units the payloads that this build gives out, and returns what they held. The commit redacts each
-/// frozen payload in a copy of its own and every later pass serves the stored bytes, while the answer of this pass is
+/// frozen payload in a copy of its own and every later pass serves the stored bytes, a pass that defers at times without
+/// the notes ([`leave_out_other_notes`]), while the answer of this pass is
 /// built from `core` before that copy is made. A unit that stood in the store already was redacted by the build that
 /// froze it, whose scanner can have known less, so each unit is asked about on each pass, and one that a scan left as
 /// it is, is scanned once. The scan gives the same bytes each time, so behind an upgrade the text changes once.
@@ -7345,6 +7373,37 @@ fn put_back_payloads(core: &mut CoreState, composed: Vec<(String, String)>) {
             unit.frozen_payload = payload;
         }
     }
+}
+
+/// Takes the note block out of the answer of a pass that defers, unless the session has recorded note deliveries, each is
+/// of the route's own notes project, and one is of the first note of the block. A claim records one for each note that it
+/// hands to a render, all of one project, and they go only with their session. So where every one of them, settled or not,
+/// names one project, no render of the session put a note of another into m1. The first note tells an m1 that none of
+/// them rendered: one that a descent copied from the parent, or one that stands behind a claim whose render stopped
+/// ahead of its commit. The daemon writes the id of that note itself. Where a mask took the opening line of the block, the
+/// id is gone with it, and nothing shows whose notes they are. A note that quotes the end of a block with a note block
+/// behind it can then pass for the opening, since the same text stands in an m1 whose mask is in a summary.
+///
+/// The stored m1 keeps the block. This runs behind [`swap_in_stored_payloads`], and [`put_back_payloads`] undoes both.
+fn leave_out_other_notes(
+    store: &MemoryStore,
+    note_project_path: &str,
+    session_id: &str,
+    core: &mut CoreState,
+    composed: &mut Vec<(String, String)>,
+) -> Result<(), TransformError> {
+    if let Some(m1) = core.frozen_units.iter_mut().find(|unit| unit.key == "m1")
+        && let Some((end, first_note)) = note_block(&m1.frozen_payload)
+        && !store.note_deliveries_show_notes_of(note_project_path, session_id, first_note)?
+    {
+        let answer = m1_ahead_of_notes(&m1.frozen_payload[..end]);
+        let stored = std::mem::replace(&mut m1.frozen_payload, answer);
+        // Where the swap has put the stored text aside, this one is the mask of it.
+        if composed.iter().all(|(key, _)| *key != m1.key) {
+            composed.push((m1.key.clone(), stored));
+        }
+    }
+    Ok(())
 }
 
 fn producer_gate(pass: scheduler::PassDecision, hard_advisory: bool) -> bool {
@@ -7496,63 +7555,84 @@ fn tail_state_from_live(live: &[&FlatBlock]) -> TailState {
     TailState { mid_tool_use }
 }
 
-/// The persisted frozen-set shape the classifier branches on. `initialized`
-/// is false for a fresh session or one whose bootstrap seed fold is still
-/// pending. The recognized shapes are tested in classifier precedence order,
-/// so a legacy baseline wins over a missing `m1`, which wins over a valid set.
-fn persisted_shape(core: &CoreState, initialized: bool) -> PersistedShape {
+/// The persisted frozen-set shape the classifier branches on. A session that no fold has
+/// initialized, or whose bootstrap seed fold is still pending, is fresh, unless its set holds a
+/// unit that this build does not know: a subagent's session is never initialized and has units.
+fn persisted_shape(core: &CoreState, meta: &ModuleMeta) -> PersistedShape {
+    core_shape(core, meta.initialized && !meta.bootstrap_seed_fold_pending)
+}
+
+fn core_shape(core: &CoreState, initialized: bool) -> PersistedShape {
+    fn keys(units: &[FrozenUnit]) -> impl Iterator<Item = &str> {
+        units.iter().map(|unit| unit.key.as_str())
+    }
+    frozen_set_shape(
+        keys(&core.frozen_units),
+        keys(&core.pending_changes),
+        initialized,
+    )
+}
+
+fn outlined_shape(outline: &FrozenSetOutline) -> PersistedShape {
+    frozen_set_shape(
+        outline.unit_keys.iter().map(String::as_str),
+        outline.pending_keys.iter().map(String::as_str),
+        outline.initialized && !outline.bootstrap_seed_fold_pending,
+    )
+}
+
+fn is_known_unit(key: &str) -> bool {
+    matches!(
+        key,
+        "m0" | "m1"
+            | "baseline"
+            | M0_INVENTORY_KEY
+            | LEGACY_TRANSITION_CONSUMED_KEY
+            | TRANSITION_CONSUMED_KEY
+    ) || [RED_KEY_PREFIX, "strip:", CAV_KEY_PREFIX]
+        .iter()
+        .any(|prefix| key.starts_with(prefix))
+}
+
+fn frozen_set_shape<'a>(
+    units: impl Iterator<Item = &'a str>,
+    pending: impl Iterator<Item = &'a str>,
+    initialized: bool,
+) -> PersistedShape {
+    let mut has_pending = false;
+    for key in pending {
+        if !is_known_unit(key) {
+            return PersistedShape::Unknown;
+        }
+        has_pending = true;
+    }
+    let (mut m0, mut m1, mut baseline, mut others) = (0, 0, 0, 0);
+    for key in units {
+        match key {
+            "m0" => m0 += 1,
+            "m1" => m1 += 1,
+            "baseline" => baseline += 1,
+            key if is_known_unit(key) => others += 1,
+            _ => return PersistedShape::Unknown,
+        }
+    }
     if !initialized {
-        PersistedShape::Fresh
-    } else if is_legacy_baseline(core) {
-        PersistedShape::LegacyBaseline
-    } else if cached_m1_missing(core) {
-        PersistedShape::CachedM1Missing
-    } else if valid_m0m1_shape(core) {
-        PersistedShape::ValidM0M1
-    } else {
-        PersistedShape::Unknown
+        return PersistedShape::Fresh;
+    }
+    match (m0, m1, baseline) {
+        (0, 0, 1) if others == 0 && !has_pending => PersistedShape::LegacyBaseline,
+        (1, 0, 0) => PersistedShape::CachedM1Missing,
+        (1, 1, 0) => PersistedShape::ValidM0M1,
+        _ => PersistedShape::Unknown,
     }
 }
 
 fn is_legacy_baseline(core: &CoreState) -> bool {
-    core.frozen_units.len() == 1
-        && core.frozen_units[0].key == "baseline"
-        && core.pending_changes.is_empty()
+    core_shape(core, true) == PersistedShape::LegacyBaseline
 }
 
 fn cached_m1_missing(core: &CoreState) -> bool {
-    let m0 = core.frozen_units.iter().filter(|u| u.key == "m0").count();
-    let m1 = core.frozen_units.iter().filter(|u| u.key == "m1").count();
-    let rest_ok = core.frozen_units.iter().all(|u| {
-        u.key == "m0"
-            || u.key == M0_INVENTORY_KEY
-            || u.key.starts_with(RED_KEY_PREFIX)
-            || u.key.starts_with("strip:")
-            || u.key.starts_with(CAV_KEY_PREFIX)
-            || matches!(
-                u.key.as_str(),
-                LEGACY_TRANSITION_CONSUMED_KEY | TRANSITION_CONSUMED_KEY
-            )
-    });
-    m0 == 1 && m1 == 0 && rest_ok
-}
-
-fn valid_m0m1_shape(core: &CoreState) -> bool {
-    let m0 = core.frozen_units.iter().filter(|u| u.key == "m0").count();
-    let m1 = core.frozen_units.iter().filter(|u| u.key == "m1").count();
-    let rest_ok = core.frozen_units.iter().all(|u| {
-        u.key == "m0"
-            || u.key == "m1"
-            || u.key == M0_INVENTORY_KEY
-            || u.key.starts_with(RED_KEY_PREFIX)
-            || u.key.starts_with("strip:")
-            || u.key.starts_with(CAV_KEY_PREFIX)
-            || matches!(
-                u.key.as_str(),
-                LEGACY_TRANSITION_CONSUMED_KEY | TRANSITION_CONSUMED_KEY
-            )
-    });
-    m0 == 1 && m1 == 1 && rest_ok
+    core_shape(core, true) == PersistedShape::CachedM1Missing
 }
 
 fn terse_text_compression_depth(unit: &FrozenUnit) -> u8 {
@@ -14072,6 +14152,9 @@ mod must_not_wait;
 mod memory_epoch;
 
 #[cfg(test)]
+pub(crate) mod deferred_notes;
+
+#[cfg(test)]
 pub(crate) mod tests {
     use super::*;
     use storage::{Isolation, StorageBackend, StorageDescriptor};
@@ -17555,7 +17638,7 @@ pub(crate) mod tests {
     pub(crate) fn m0_bytes(r: &TransformResponse) -> &str {
         synthetic_text(r, 0)
     }
-    fn m1_bytes(r: &TransformResponse) -> &str {
+    pub(crate) fn m1_bytes(r: &TransformResponse) -> &str {
         synthetic_text(r, 1)
     }
     fn tail_ids(r: &TransformResponse) -> Vec<&str> {
@@ -25585,6 +25668,133 @@ pub(crate) mod tests {
         // Rejection preserves the durable `junk` unit.
         let reloaded = s.load("ses").unwrap();
         assert_eq!(reloaded.core.frozen_units[0].key, "junk");
+    }
+
+    #[test]
+    fn a_row_that_turns_unknown_behind_the_window_is_kept() {
+        for (stage, native) in [
+            ("fold_authority", true),
+            ("lineage_descent", false),
+            ("coverage_reset", false),
+        ] {
+            let session = format!("{stage}-behind-the-window");
+            let dir = tempfile::tempdir().unwrap();
+            let s = Arc::new(store(dir.path()));
+            // The reset of the coverage needs a rendered fold that ends at no message of the window.
+            let covered = stage == "coverage_reset";
+            let boundary = covered.then(|| flat_id("m1"));
+            let core = |second: &str| CoreState {
+                boundary_id: boundary.clone().unwrap_or_default(),
+                frozen_units: ["m0", second]
+                    .map(|key| synth_region(key, "text".into()))
+                    .to_vec(),
+                ..CoreState::empty()
+            };
+            let meta = ModuleMeta {
+                initialized: true,
+                eidnara_folds: Some(true),
+                coverage_ordinal: covered.then_some(1),
+                ..Default::default()
+            };
+            let version = s.commit(&session, None, &core("m1"), &meta).unwrap();
+            if covered {
+                let fold = comp(1, 1, 1, "m1", "text");
+                s.replace_history_segments(&session, &[fold]).unwrap();
+            }
+            let (other, foreign, name) = (Arc::clone(&s), core("m2"), session.clone());
+            let left = meta.clone();
+            install_transform_attempt_hook(&format!("{stage}:{session}"), move || {
+                other.commit(&name, Some(version), &foreign, &left).unwrap();
+            });
+            let mut ctx = pctx("git:proj", "/nonexistent-docs", 0);
+            ctx.fold_authority.eidnara_folds = !native;
+            let mut request = req(&session, "cfg0", vec![item("a", 1, "X")]);
+            if stage == "lineage_descent" {
+                request = switched(request);
+            }
+            let err = transform(&s, &request, &ctx).unwrap_err();
+            assert!(
+                matches!(err, TransformError::SessionStateUnsupported),
+                "{stage}: {err}"
+            );
+            let kept = s.load(&session).unwrap();
+            assert_eq!(
+                (kept.row_version, kept.core),
+                (Some(version + 1), core("m2")),
+                "{stage}"
+            );
+            assert_eq!(kept.meta, meta, "{stage}");
+        }
+    }
+
+    #[test]
+    fn the_outline_of_a_stored_row_has_the_shape_of_the_row() {
+        let known = "m0 m1 m0-inventory red:a strip:text:a cav:a migration:renderer-transition-v1 migration:renderer-transition-v2";
+        let (used, seeded, unused) = ((true, false), (true, true), (false, false));
+        for (keys, pending, (initialized, seed_fold_pending), shape) in [
+            (known, "", used, PersistedShape::ValidM0M1),
+            ("m0 red:a", "red:b", used, PersistedShape::CachedM1Missing),
+            ("m0 m1", "m0 m1", used, PersistedShape::ValidM0M1),
+            ("m0 m1", "m2", used, PersistedShape::Unknown),
+            ("red:a", "m2", unused, PersistedShape::Unknown),
+            ("baseline", "", used, PersistedShape::LegacyBaseline),
+            ("baseline", "red:a", used, PersistedShape::Unknown),
+            ("baseline red:a", "", used, PersistedShape::Unknown),
+            ("m0 m1 baseline", "", used, PersistedShape::Unknown),
+            ("m0 m0 m1", "", used, PersistedShape::Unknown),
+            ("m0 m1 m1", "", used, PersistedShape::Unknown),
+            ("m0 m0", "", used, PersistedShape::Unknown),
+            ("m1", "", used, PersistedShape::Unknown),
+            ("m0 m1 m2", "", used, PersistedShape::Unknown),
+            ("m0 m1 m0-inventory-v2", "", used, PersistedShape::Unknown),
+            ("m0 m1 m1-v2", "", used, PersistedShape::Unknown),
+            ("m0 m1 baseline-v2", "", used, PersistedShape::Unknown),
+            (
+                "m0 m1 migration:renderer-transition-v10",
+                "",
+                used,
+                PersistedShape::Unknown,
+            ),
+            (
+                "m0 m1 migration:renderer-transition-v20",
+                "",
+                used,
+                PersistedShape::Unknown,
+            ),
+            ("", "", used, PersistedShape::Unknown),
+            ("red:a cav:a", "", seeded, PersistedShape::Fresh),
+            ("red:a m2", "", seeded, PersistedShape::Unknown),
+            ("red:a", "", unused, PersistedShape::Fresh),
+            ("red:a m2", "", unused, PersistedShape::Unknown),
+            ("", "", unused, PersistedShape::Fresh),
+        ] {
+            let units = |keys: &str| {
+                let keys = keys.split_whitespace();
+                keys.map(|key| synth_region(key, "text".into())).collect()
+            };
+            let core = CoreState {
+                frozen_units: units(keys),
+                pending_changes: units(pending),
+                ..CoreState::empty()
+            };
+            let meta = ModuleMeta {
+                initialized,
+                bootstrap_seed_fold_pending: seed_fold_pending,
+                ..Default::default()
+            };
+            assert_eq!(persisted_shape(&core, &meta), shape, "{keys} + {pending}");
+            let dir = tempfile::tempdir().unwrap();
+            let s = store(dir.path());
+            let fresh = s.coverage_snapshot("ses", None, &[]).unwrap();
+            assert_eq!(outlined_shape(&fresh.frozen_set), PersistedShape::Fresh);
+            s.commit("ses", None, &core, &meta).unwrap();
+            let stored = s.coverage_snapshot("ses", None, &[]).unwrap();
+            assert_eq!(
+                outlined_shape(&stored.frozen_set),
+                shape,
+                "{keys} + {pending}"
+            );
+        }
     }
 
     #[test]
@@ -34525,6 +34735,70 @@ pub(crate) mod tests {
         format!(
             "{CONTINUATION_SUMMARY_PREFIX}.\n\nSummary:\nDurable summary {label}\n\nFull transcript: /tmp/session.jsonl"
         )
+    }
+
+    /// A pass that descended stopped ahead of its render, so the target holds the parent's m1. Its own delivery names the
+    /// same project and another note, and a pass that defers serves the parent's notes to no one.
+    #[test]
+    fn a_deferred_pass_of_a_descent_target_leaves_out_the_notes_of_its_parent() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = store(dir.path());
+        super::deferred_notes::ready_note(&store, "git:proj", "the target's note");
+        let own = store.claim_note_delivery("git:proj", "B", "earlier", "earlier", 5);
+        assert_eq!(own.unwrap().len(), 1);
+        super::deferred_notes::ready_note(&store, "git:proj", "the parent's note");
+        seed_fake_compaction_prior(&store, "A");
+        let summary = continuation_summary("alpha");
+        let messages = fake_compaction_messages("2026-08-06", &summary);
+        let request = fake_compaction_request("B", "A", 2, 101, true, messages);
+        let ingress = normalize_synthetic_todo_ingress(&request);
+        let anchor = continuation_summary_anchor(&ingress, &ingress.projection.project().unwrap());
+        store
+            .descend_lineage(LineageDescentRequest {
+                target_key: "B",
+                expected_target_row_version: None,
+                edge_id: 101,
+                prior_key: "A",
+                prior_epoch: 1,
+                new_epoch: 2,
+                constituents: &[LineageConstituent {
+                    prior_key: "A".to_string(),
+                    new_key: "B".to_string(),
+                    epoch: 2,
+                }],
+                compaction_observed: true,
+                anchor: anchor.as_ref(),
+                now_ms: 6,
+                knows_shape: &|_| true,
+            })
+            .unwrap();
+        let stored = |session: &str| {
+            let units = store.load(session).unwrap().core.frozen_units;
+            let m1 = units.into_iter().find(|unit| unit.key == "m1");
+            m1.unwrap().frozen_payload
+        };
+        let parents = stored("A");
+        assert!(parents.starts_with("<new-notes>\n- #2: the parent's note\n"));
+        assert_eq!(stored("B"), parents);
+
+        let mut edited = request.clone();
+        *Arc::make_mut(&mut edited.messages[0]).ck.content_mut()[1].kind_mut() =
+            wire::BlockKind::Text {
+                text: continuation_summary("EDITED"),
+            };
+        let deferred = run(&store, &edited, &spine());
+        assert_eq!(deferred.action, "SOFT+");
+        assert_eq!(m1_bytes(&deferred), M1_PLACEHOLDER);
+        assert_eq!(stored("B"), parents);
+        let rendered = run(&store, &request, &spine());
+        assert_eq!(
+            (rendered.action.as_str(), rendered.committed),
+            ("HARD", true)
+        );
+        assert!(m1_bytes(&rendered).contains("the parent's note"));
+        let deferred = run(&store, &request, &spine());
+        assert_eq!(deferred.action, "SOFT+");
+        assert_eq!(m1_bytes(&deferred), m1_bytes(&rendered));
     }
 
     #[test]

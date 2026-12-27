@@ -1442,6 +1442,77 @@ async fn restart_answers_a_daemon_that_gives_the_handshake_no_answer_as_a_timeou
     assert_resumed_and_running(&mut host);
 }
 
+/// A `start` behind whose spawn a directory of the namespace opened to others ends what it started, answers `wedged` and
+/// says on standard error which directory it was. A gate holds the command between its spawn and its first connect.
+#[cfg(all(target_arch = "x86_64", target_env = "gnu"))]
+#[test]
+fn a_start_whose_namespace_turned_insecure_behind_its_spawn_names_the_directory() {
+    a_start_names_the_directory_that_opened_at("EIDNARA_START_CONNECT_GATE", true);
+}
+
+/// The same for a directory that opened ahead of the spawn, where a start that says nothing answers the same word and
+/// leaves no daemon either. A gate holds the command behind the resolution of its generation.
+#[cfg(all(target_arch = "x86_64", target_env = "gnu"))]
+#[test]
+fn a_start_whose_namespace_turned_insecure_ahead_of_its_spawn_names_the_directory() {
+    a_start_names_the_directory_that_opened_at("EIDNARA_START_RESOLVED_GATE", false);
+}
+
+/// Holds a `start` at `gate`, opens `eidnara/lifecycle` to others there, and reads the answer `wedged`, the one line of
+/// standard error with that directory, and no publication. The answer names a daemon's version where the start
+/// `spawned` one, so a start without its look ahead of the spawn, which the look behind it would answer for, fails.
+#[cfg(all(target_arch = "x86_64", target_env = "gnu"))]
+fn a_start_names_the_directory_that_opened_at(gate_name: &str, spawned: bool) {
+    use std::os::unix::fs::PermissionsExt;
+
+    let root = tempfile::tempdir().expect("root");
+    let data = root.path().join("data");
+    if !cfg!(debug_assertions) {
+        panic!("a payload unbound by a manifest stages in a debug build alone");
+    }
+    let payload = payload_with_launcher(&root.path().join("real"), Path::new(BIN));
+    let start = ["start", "--payload-dir", &payload];
+    let gate = gate_in(root.path());
+    let gated = (gate_name, gate.to_str().expect("gate"));
+    let cap = ("EIDNARA_HOST_TEST_PHASE_CAP_MS", "30000");
+    let _started = Killed(&data, || {
+        let file = host_runtime::read_connection_file(publication_at(&data));
+        Some(file.ok()?.pid)
+    });
+    // The first start makes `eidnara/lifecycle`, which the next one then sees ahead of its spawn.
+    assert_eq!(run_with(&data, &start, &[cap]).0, 0);
+    assert_eq!(run_with(&data, &["stop"], &[]).0, 0);
+    let lifecycle = data.join("eidnara/lifecycle");
+
+    let mut command = host_command(&data, &start, &[cap, gated])
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("start starts");
+    let held = hold_at(&gate, &mut command);
+    std::fs::set_permissions(&lifecycle, std::fs::Permissions::from_mode(0o755)).expect("mode");
+    drop(held);
+    let output = command.wait_with_output().expect("start ends");
+    let result: Value = serde_json::from_slice(&output.stdout).expect("one JSON line");
+    assert_eq!(
+        (&result["state"], &result["reason"]),
+        (&Value::from("wedged"), &Value::from("wedged"))
+    );
+    assert_eq!(
+        result["versions"]["daemon"].is_string(),
+        spawned,
+        "{result}"
+    );
+    let cause = String::from_utf8(output.stderr).expect("stderr is UTF-8");
+    assert!(
+        cause.starts_with("eidnara-host: wedged: ")
+            && cause.contains(lifecycle.to_str().expect("path"))
+            && cause.lines().count() == 1,
+        "{cause:?}"
+    );
+    assert!(!publication_at(&data).exists(), "the daemon was left");
+}
+
 /// Stages `launcher` as the launcher of a payload under `dir`: the tree the command stages, unbound by a manifest.
 #[cfg(all(target_arch = "x86_64", target_env = "gnu"))]
 fn payload_with_launcher(dir: &Path, launcher: &Path) -> String {
@@ -1754,10 +1825,13 @@ async fn a_root_that_turns_insecure_ahead_of_the_namespace_check_is_refused_in_i
             assert_no_effects(&result);
         }
         let told = String::from_utf8(output.stderr).expect("standard error is UTF-8");
-        assert!(
-            told.contains(&format!(" at {}: ", directory.display())) && told.lines().count() == 1,
-            "{args:?}: {told:?}"
-        );
+        let named = if directory == &root {
+            told.starts_with("eidnara-host: data_dir_insecure: ")
+                && told.ends_with(&format!(": {}\n", root.display()))
+        } else {
+            told.contains(&format!(" at {}: ", directory.display()))
+        };
+        assert!(named && told.lines().count() == 1, "{args:?}: {told:?}");
     }
     assert_resumed_and_running(&mut host);
 }

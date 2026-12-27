@@ -74,6 +74,49 @@ fn part(root: &Path, named: &Value) -> Result<PathBuf, String> {
     holds.then_some(real).ok_or("holds no file".to_owned())
 }
 
+/// Holds `named`, `<file>#<anchor>`, to a file inside `root` with a heading outside its code fences whose anchor on the
+/// page is that one.
+fn install(root: &Path, named: &Value) -> Result<(), String> {
+    let named = named.as_str().ok_or("names no path")?;
+    let (path, anchor) = named.split_once('#').ok_or("names no anchor")?;
+    let text = std::fs::read_to_string(part(root, &json!(path))?)
+        .map_err(|cause| format!("gives {:?}", cause.kind()))?;
+    // A fence is closed by a line of its own sign alone, at least as long as the one that opened it.
+    let mut fence = None::<(char, usize)>;
+    let heads = text.lines().any(|line| {
+        let text = line.trim_start();
+        let sign = text.chars().next().filter(|sign| matches!(sign, '`' | '~'));
+        let behind = sign.map_or(text, |sign| text.trim_start_matches(sign));
+        let (sign, signs) = (sign.unwrap_or(' '), text.len() - behind.len());
+        match fence {
+            None if signs >= 3 => fence = Some((sign, signs)),
+            Some((opened, least)) => {
+                if sign == opened && signs >= least && behind.trim().is_empty() {
+                    fence = None;
+                }
+                return false;
+            }
+            None => {}
+        }
+        let title = line.trim_start_matches('#');
+        let level = line.len() - title.len();
+        fence.is_none()
+            && (1..=6).contains(&level)
+            && title.starts_with(' ')
+            && anchor_of(title) == anchor
+    });
+    heads.then_some(()).ok_or("names no heading".to_owned())
+}
+
+/// The anchor GitHub gives a heading: its letters in lower case, a hyphen for each space, and no other punctuation than
+/// `-` and `_`.
+fn anchor_of(title: &str) -> String {
+    (title.trim().to_lowercase().chars())
+        .filter(|letter| letter.is_alphanumeric() || matches!(letter, ' ' | '-' | '_'))
+        .map(|letter| if letter == ' ' { '-' } else { letter })
+        .collect()
+}
+
 /// What the manifest of the checkout at `root` gets wrong, a line for each fault. The cases a build that lists
 /// `memory` alone leaves unserved are read from a run of the scripted provider that lists the same.
 fn faults(root: &Path) -> Vec<String> {
@@ -91,6 +134,9 @@ fn faults(root: &Path) -> Vec<String> {
         if let Err(fault) = part(root, &manifest[name]) {
             faults.push(format!("{name} {fault}"));
         }
+    }
+    if let Err(fault) = install(root, &manifest["install"]) {
+        faults.push(format!("install {fault}"));
     }
     match part(root, &manifest["build"]["path"]) {
         Err(fault) => faults.push(format!("build {fault}")),
@@ -133,6 +179,8 @@ fn the_release_manifest_names_what_the_checkout_holds() {
         let path = path.canonicalize().map_err(|cause| cause.to_string());
         assert_eq!(part(&root, &manifest[name]), path, "{name}");
     }
+    let install = "README.md#the-contract-releases-pinned-build";
+    assert_eq!(manifest["install"], install);
 }
 
 /// Each planted fault of a manifest over a small checkout is named, and the checkout without one has none.
@@ -152,6 +200,8 @@ fn a_manifest_with_one_fault_fails_the_check() {
         std::fs::copy(case.path(), copy).expect("a case file's copy");
     }
     std::fs::write(root.join("build.b32"), b"MFRGG").expect("a build file");
+    let guide = "# A guide\n\n```bash\n# a comment\n```\n\n````\n```\n# A long fence\n````\n\n~~~\n# A tilde fence\n~~~\n\n```\n~~~\n# A mixed fence\n```\n\n## The build's start\n";
+    std::fs::write(root.join("guide.md"), guide).expect("the install text");
     // `printf MFRGG | sha256sum`
     let pin = "d6ec0367e3b311a901d60c8fb99c3ce7397ba348eb1fff51e88db0f5ee9910e9";
     #[cfg(unix)]
@@ -164,6 +214,7 @@ fn a_manifest_with_one_fault_fails_the_check() {
         "fixtures": "fixtures",
         "reference_client": "build.b32",
         "conformance_tests": "fixtures",
+        "install": "guide.md#the-builds-start",
         "not_served": manifest(&repository())["not_served"],
         "build": {"path": "build.b32", "sha256": pin, "launcher": "build/launcher", "payload_dir": "build"},
     });
@@ -219,6 +270,42 @@ fn a_manifest_with_one_fault_fails_the_check() {
             "conformance_tests holds no file",
         ),
         ("/fixtures", json!("missing"), "fixtures gives NotFound"),
+        ("/install", json!("guide.md"), "install names no anchor"),
+        (
+            "/install",
+            json!("guide.md#the-start"),
+            "install names no heading",
+        ),
+        (
+            "/install",
+            json!("guide.md#a-comment"),
+            "install names no heading",
+        ),
+        (
+            "/install",
+            json!("guide.md#a-long-fence"),
+            "install names no heading",
+        ),
+        (
+            "/install",
+            json!("guide.md#a-tilde-fence"),
+            "install names no heading",
+        ),
+        (
+            "/install",
+            json!("guide.md#a-mixed-fence"),
+            "install names no heading",
+        ),
+        (
+            "/install",
+            json!("missing.md#the-builds-start"),
+            "install gives NotFound",
+        ),
+        (
+            "/install",
+            json!("../outside#the-builds-start"),
+            "install leaves its root",
+        ),
         ("/build/path", json!("../outside"), "build leaves its root"),
         ("/build/path", json!(own), "build leaves its root"),
         ("/build/path", json!("fixtures"), "build is no file"),
@@ -249,6 +336,13 @@ fn a_manifest_with_one_fault_fails_the_check() {
             "{pointer} {value}: {named:?}"
         );
     }
+    let mut without = sound.clone();
+    without
+        .as_object_mut()
+        .expect("a manifest")
+        .remove("install");
+    std::fs::write(root.join(MANIFEST), without.to_string()).expect("the manifest");
+    assert_eq!(faults(&root), ["install names no path"]);
     std::fs::write(root.join("build.b32"), b"MFRGH").expect("a changed byte");
     assert_eq!(
         with("/contract_version", json!("1")),
@@ -415,7 +509,10 @@ fn the_pinned_build_binds_and_refuses_as_the_contract_says() {
 }
 
 /// `from_release` starts no build file but the pinned one. The planted file is no archive, so a provider that unpacked
-/// it ahead of the check would name the unpacking.
+/// it ahead of the check would name the unpacking. With no manifest at all the error says what `repository` is to be,
+/// and no other error does, that of a manifest that stands and is no JSON among them: one that names the missing file
+/// alone leaves a reader with nothing to pass. A manifest of 1 MiB to the byte is read to its end, and one byte more is
+/// refused.
 #[cfg(target_os = "linux")]
 #[test]
 fn a_release_whose_build_file_has_another_sum_gives_no_provider() {
@@ -427,6 +524,42 @@ fn a_release_whose_build_file_has_another_sum_gives_no_provider() {
         std::fs::write(file, b"changed").expect("a build file");
     }
     std::os::unix::fs::symlink(&outside, root.join("link")).expect("a link that leaves");
+    let said = || {
+        let made = portable_conformance::BuildProvider::from_release(&root, &scratch.0);
+        made.err().expect("no provider").to_string()
+    };
+    let way_on = "pass the root of a checkout of the release's tag as `repository`";
+    let missing = said();
+    assert!(
+        missing.contains(MANIFEST) && missing.ends_with(way_on),
+        "{missing}"
+    );
+    let nowhere = portable_conformance::BuildProvider::from_release(&outside, &scratch.0);
+    let nowhere = nowhere.err().expect("no provider").to_string();
+    assert!(nowhere.ends_with(way_on), "{nowhere}");
+    let long = || std::fs::write(root.join(MANIFEST), vec![b' '; (1 << 20) + 1]);
+    // At the bound itself the manifest is read to its end, where a JSON reader finds no value.
+    let full = || std::fs::write(root.join(MANIFEST), vec![b' '; 1 << 20]);
+    let fifo = || {
+        let mut made = std::process::Command::new("mkfifo");
+        made.arg(root.join(MANIFEST)).status().map(drop)
+    };
+    for (plant, fault) in [
+        (
+            &fifo as &dyn Fn() -> std::io::Result<()>,
+            "it is not a regular file",
+        ),
+        (&long, "it is over 1 MiB"),
+        (&full, "at line 1 column 1048576"),
+    ] {
+        plant().expect("a file in the manifest's place");
+        let unread = said();
+        assert!(
+            unread.contains(MANIFEST) && unread.ends_with(fault) && !unread.contains(way_on),
+            "{unread}"
+        );
+        std::fs::remove_file(root.join(MANIFEST)).expect("the file goes");
+    }
     let sum = sha256(&outside).expect("a digest");
     let absolute = outside.to_str().expect("a UTF-8 path");
     for (path, sum, fault) in [
@@ -440,8 +573,10 @@ fn a_release_whose_build_file_has_another_sum_gives_no_provider() {
         let build = json!({"path": path, "sha256": sum, "launcher": "l", "payload_dir": "p"});
         std::fs::write(root.join(MANIFEST), json!({"build": build}).to_string())
             .expect("the manifest");
-        let made = portable_conformance::BuildProvider::from_release(&root, &scratch.0);
-        let said = made.err().expect("no provider").to_string();
-        assert!(said.contains(fault), "{path}: {said}");
+        let said = said();
+        assert!(
+            said.contains(fault) && !said.contains(way_on),
+            "{path}: {said}"
+        );
     }
 }

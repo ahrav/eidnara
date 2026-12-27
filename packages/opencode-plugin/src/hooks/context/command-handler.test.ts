@@ -630,7 +630,7 @@ describe("createEidnaraCommandHandler", () => {
                 {
                     method: "session.status",
                     projectRoot: process.cwd(),
-                    body: { method: "session.status", session_id: "ses-status" },
+                    body: { method: "session.status", session_id: "ses-status", looks: true },
                     timeoutMs: undefined,
                 },
             ]);
@@ -669,6 +669,45 @@ describe("createEidnaraCommandHandler", () => {
                 "- ⚠ HistorySummarizer: The last try to summarize this session failed. The call to `openai/gpt-6` was not authorized",
             );
             expect(text).not.toContain("publish health");
+        });
+
+        it("says how many messages wait for a model, and since when", async () => {
+            const { run } = setup(() => ({
+                ...STATUS_RESPONSE,
+                waiting_messages: { count: 2, oldest_at_ms: Date.now() - 60_000 },
+            }));
+
+            const text = await answerOf(run("eidnara-status", "ses-status-waiting"));
+
+            expect(text).toContain("2 messages wait to be read for memory, the oldest since");
+        });
+
+        it("says that capture is on with nothing that waits, and not in a subagent's session", async () => {
+            for (const isSubagent of [false, true]) {
+                const { run } = setup(() => ({ ...STATUS_RESPONSE, capture: "on" }), {
+                    offersCapture: () => true,
+                    isSubagentSession: () => isSubagent,
+                });
+                const text = await answerOf(run("eidnara-status", `ses-capture-${isSubagent}`));
+                expect(text.includes("**Memory:** Capture is on: ")).toBe(!isSubagent);
+            }
+        });
+
+        it("says of a provider at another address that the daemon does not call it", async () => {
+            const { run } = setup(
+                () => ({
+                    ...STATUS_RESPONSE,
+                    history_summarizer: {
+                        model_failures: [{ model: "openai/gpt-6", cause: "harness_unavailable" }],
+                    },
+                }),
+                { unservedAddresses: () => ({ openai: "https://gateway.example" }) },
+            );
+            const text = await answerOf(run("eidnara-status", "ses-status-moved"));
+            expect(text).toContain(
+                "Your configuration sends the calls to openai to gateway.example",
+            );
+            expect(text).not.toContain("verified copy");
         });
 
         it("renders pending work, a running wrapup, degraded publish health, and the last reject", async () => {
@@ -1122,12 +1161,38 @@ describe("createEidnaraCommandHandler", () => {
             expect(kernel.objects.get(RULE)?.disposition).toBe("quarantined");
         });
 
+        it.each([
+            "explicit_reject",
+            "quarantine",
+        ])("says after %s that the text is kept, and shows none of it", async (event) => {
+            const { answer } = marked();
+            expect(await answer("list")).toContain("Always run clippy");
+            for (const title of ["Applied", "Unchanged"]) {
+                const reply = await answer(`${event} ${RULE} --yes`);
+                expect(reply).toStartWith(`Eidnara Memory: ${title}\n\n`);
+                expect(reply).toContain("The memory's text stays in the store");
+                expect(reply).not.toContain("clippy");
+            }
+        });
+
         it("reports usage for malformed arguments and disabled when no kernel client is wired", async () => {
             const { run } = setup();
             const answer = (args: string) => answerOf(run(COMMAND, "ses-mark", args));
             expect(await answer("stale")).toContain("Invalid Arguments");
             expect(await answer("mark_stale mem_rule")).toContain("disabled");
             expect(await answer("list")).toContain("disabled");
+        });
+
+        it("answers a named file's id, plain and confirmed, and asks the daemon nothing", async () => {
+            const { answer, scopes } = marked();
+            const hex = "58543811d6f363858f368626007af796";
+            for (const args of [`explicit_reject nfu_${hex}`, `mark_stale dnf_${hex} --yes`])
+                expect(await answer(args)).toContain(
+                    "No mark and no tool takes a named file out: later sessions can be given its path while the file exists, and again when it is back.",
+                );
+            expect(scopes).toEqual([]);
+            // An encoded id goes to the daemon as before.
+            expect(await answer(`explicit_reject --id=nfu_${hex}`)).toContain("Preview Refused");
         });
 
         it("lists the stored memories for the bare command, with ids the mark form takes", async () => {
@@ -1152,6 +1217,44 @@ describe("createEidnaraCommandHandler", () => {
             );
         });
 
+        it("drops what waits for a model behind --yes, on the route of the session", async () => {
+            const { run, calls } = setup(
+                ({ body }) => ({
+                    state: body.preview ? "waiting" : "dropped",
+                    count: 2,
+                    elsewhere: 1,
+                    ...(body.preview ? { through: "812-9f3c5a7e1b2d4068" } : { since: 0 }),
+                }),
+                {
+                    resolveProjectRoot: () => "/launch",
+                    namedProjectRoot: async () => "/repo/project",
+                },
+            );
+            const asked = await answerOf(run(COMMAND, "ses-drop", "drop-waiting"));
+            expect(asked).toContain("Confirmation Needed");
+            const yes = "drop-waiting up-to-812-9f3c5a7e1b2d4068 --yes";
+            expect(asked).toContain(`/eidnara-memory-mark ${yes}`);
+            const dropped = await answerOf(run(COMMAND, "ses-drop", yes));
+            expect(dropped).toContain(
+                '2 messages of this project in OpenCode ("/repo/project") dropped.',
+            );
+            expect(dropped).toContain("/eidnara-memory-mark drop-waiting all");
+            const wrong = await answerOf(run(COMMAND, "ses-drop", "drop-waiting --all"));
+            expect(wrong).toContain("Usage: /eidnara-memory-mark drop-waiting [all] [--yes]");
+            const sent = (preview: boolean) => ({
+                method: "memory.capture.drop",
+                projectRoot: "/repo/project",
+                body: {
+                    method: "memory.capture.drop",
+                    session_id: "ses-drop",
+                    all: false,
+                    preview,
+                    ...(preview ? {} : { through: "812-9f3c5a7e1b2d4068" }),
+                },
+            });
+            expect(calls).toMatchObject([sent(true), sent(false)]);
+        });
+
         it("says what an empty project waits for", async () => {
             const { run } = setup(undefined, {
                 kernelClient: kernelResolver(new FakeKernel()),
@@ -1159,7 +1262,7 @@ describe("createEidnaraCommandHandler", () => {
                 memoryNotice: "Memory extraction waits for a summarizer model.",
             });
             expect(await answerOf(run(COMMAND, "ses-mark", "list"))).toContain(
-                "/repo/project has no memory to list. A rejected memory is not listed.\nMemory extraction waits for a summarizer model.\nTo store a rule",
+                "/repo/project has no memory to list. A rejected memory is not listed, and files that a session named are no part of this list.\nMemory extraction waits for a summarizer model.\nTo store a rule",
             );
         });
 

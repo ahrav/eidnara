@@ -29,7 +29,9 @@ pub(crate) use native::NativeCaptureState;
 pub use reading::{STATEMENT_CHANGE_SYSTEM_PROMPT, STATEMENT_READING_SYSTEM_PROMPT};
 use switch::CaptureWord;
 
+use std::collections::hash_map::RandomState;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
+use std::hash::BuildHasher;
 use std::ops::Range;
 use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use std::time::{Duration, Instant};
@@ -44,11 +46,13 @@ use memory_store::memory_capture::{BesideFragment, CaptureEnqueue, CaptureJob, C
 use serde_json::{Value, json};
 use tokio_util::sync::CancellationToken;
 
+use crate::config::ReviewReads;
 use crate::dispatch::PreparedOutcome;
 use crate::kernel_routes::{self, KernelOpenCoordinator, ProjectBinding};
 use crate::metered_decode::ResidentReserve;
 use crate::served_text::served;
 use crate::source_capture::SettlementOutcome;
+use crate::transform_unit::UnitRunner;
 use crate::{
     HandlerCore, SessionBinding, invalid_params_error, now_ms, respond, store_unavailable_error,
 };
@@ -84,6 +88,47 @@ pub(crate) const RETAINED_BYTES_BOUND: u64 = MAX_CAPTURE_WORKERS as u64 * WORKER
     + failures::RETAINED_BYTES_BOUND
     + reading::RETAINED_BYTES_BOUND
     + native::RETAINED_BYTES_BOUND;
+
+/// The `through` of a count of what waits: the highest row that it holds, and signs of that row and of the question that
+/// was counted for. Within one process a later message always stands above it.
+struct CountedThrough {
+    row: i64,
+    signs: u64,
+}
+
+impl CountedThrough {
+    /// The count of what waits from `harness` in `project`, or in every project without one. The signs differ from one
+    /// process to the next, which can give the number of a row out again, from one row to another, and from one question to
+    /// another: a yes covers what its own question counted, also where the user takes its line into another project or
+    /// changes it.
+    fn new(row: i64, harness: &str, project: Option<&str>) -> Self {
+        static KEYED: std::sync::LazyLock<RandomState> = std::sync::LazyLock::new(RandomState::new);
+        Self {
+            row,
+            signs: KEYED.hash_one((harness, project, row)),
+        }
+    }
+
+    /// Takes a text that this type writes, and no other spelling of the same numbers.
+    fn parse(text: &str) -> Option<Self> {
+        let (row, signs) = text.split_once('-')?;
+        let read = Self {
+            row: row.parse().ok()?,
+            signs: u64::from_str_radix(signs, 16).ok()?,
+        };
+        (read.row > 0 && read.to_string() == text).then_some(read)
+    }
+
+    fn answers(&self, harness: &str, project: Option<&str>) -> bool {
+        self.signs == Self::new(self.row, harness, project).signs
+    }
+}
+
+impl std::fmt::Display for CountedThrough {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(formatter, "{}-{:016x}", self.row, self.signs)
+    }
+}
 
 /// Text roles admitted to extraction. Tool output and reasoning are not memory
 /// instructions and must not be relabeled as user messages by an adapter.
@@ -2177,8 +2222,14 @@ impl PendingFragment {
 /// The user-only consent gate shared by checkpointing and draining. Both sides
 /// must agree, or sources accumulate with no drainer, or drain without consent.
 /// The failure recorder reads it beside the source capture consent.
+///
+/// A session that is held for its keys passes: the look at the user's file
+/// that follows says no to it for as long as the models named there are asked
+/// under other keys ([`UserConsent::for_session`]).
 pub(crate) fn capture_enabled(binding: &SessionBinding) -> bool {
-    binding.memory_on() && binding.config.auto_promote && binding.config.memory_auto_capture
+    let config = &binding.config;
+    let consents = config.memory_auto_capture || config.session_keys.held;
+    binding.memory_on() && config.auto_promote && consents
 }
 
 /// The source and memory consent a capture citation needs. With it off, no
@@ -2255,11 +2306,14 @@ impl CaptureCheckpoint {
                 ..
             } = &pin;
             let (memo, session, epoch) = (Arc::clone(memo), session.clone(), *epoch);
-            let _gate = commit_gate.lock().unwrap_or_else(PoisonError::into_inner);
-            if !memo
-                .lock()
-                .expect("capture memo mutex")
-                .matches(&session, epoch)
+            let deleted = commit_gate.lock().unwrap_or_else(PoisonError::into_inner);
+            // The epoch ends what was handed off ahead of a deletion, and the id what a session that stayed open sends
+            // behind it. Its passes offer the same again, at the price of their copies.
+            if deleted.contains(&session)
+                || !memo
+                    .lock()
+                    .expect("capture memo mutex")
+                    .matches(&session, epoch)
             {
                 return 0;
             }
@@ -2424,7 +2478,9 @@ impl HandlerCore {
             memo.epoch(&binding.session)
         };
         Some(CaptureCheckpoint {
-            consent: self.capture_consent.clone(),
+            consent: self
+                .capture_consent
+                .for_session(&binding.config.session_keys),
             store,
             commit_gate: Arc::clone(&self.capture_commit_gate),
             project: project.clone(),
@@ -2463,8 +2519,13 @@ impl HandlerCore {
         request: &Value,
     ) -> PreparedOutcome {
         let reserve = crate::metered_decode::unbounded_reserve();
-        self.handle_memory_capture_on(channel, request, &reserve)
-            .await
+        self.handle_memory_capture_on(
+            channel,
+            request,
+            &crate::transform_unit::DetachedRunner::default(),
+            &reserve,
+        )
+        .await
     }
 
     /// The route owns project/session identity. The payload supplies completed
@@ -2477,6 +2538,7 @@ impl HandlerCore {
         &self,
         channel: RouteHandle,
         request: &Value,
+        runner: &dyn UnitRunner,
         reserve: &dyn ResidentReserve,
     ) -> PreparedOutcome {
         let (session, binding) = match self.memory_capture_binding(
@@ -2538,16 +2600,36 @@ impl HandlerCore {
         let project = capture_project(&binding);
         let harness = binding.harness.clone();
         let gate = Arc::clone(&self.capture_commit_gate);
-        // Session deletion sweeps under the same gate and leaves the session's id there. So none
-        // comes between two messages of a batch, and a batch behind one stores nothing.
-        let consent = self.capture_consent.clone();
-        kernel_routes::blocking(move || {
+        let consent = self
+            .capture_consent
+            .for_session(&binding.config.session_keys);
+        #[cfg(test)]
+        let gate_wait_polls = Arc::clone(&self.capture_request_wait_polls);
+        #[cfg(test)]
+        let before_enqueue = Arc::clone(&self.capture_request_before_enqueue);
+        let cancel = runner.cancel_signal();
+        // The same gate keeps session deletion out from between the messages. A batch behind
+        // a deletion sees its marker; a batch stopped behind the gate never takes it to write.
+        kernel_routes::write_unit(runner, move || {
             // The first local is dropped last, behind the copies that the charge is for.
             let _charge = charge;
             let offered = messages.into_iter().zip(beside);
-            // A look can last, so it stands ahead of the gate that a deletion waits for.
+            if cancel.is_cancelled() {
+                return kernel_routes::stopped_write();
+            }
+            // A look can last, so it stands ahead of the gate that a deletion waits for. A stop does not end it.
             let word = consent.word();
-            let deleted = gate.lock().unwrap_or_else(PoisonError::into_inner);
+            let Some(deleted) = kernel_routes::wait_write_gate(&cancel, || match gate.try_lock() {
+                Ok(guard) => Some(guard),
+                Err(std::sync::TryLockError::Poisoned(error)) => Some(error.into_inner()),
+                Err(std::sync::TryLockError::WouldBlock) => {
+                    #[cfg(test)]
+                    gate_wait_polls.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                    None
+                }
+            }) else {
+                return kernel_routes::stopped_write();
+            };
             if deleted.contains(&session) {
                 return respond(json!({"state":"accepted","jobs":[]}));
             }
@@ -2558,12 +2640,24 @@ impl HandlerCore {
                 }
                 _ => return word.refusal(),
             };
+            // One backstop for the admission of every message of the batch.
+            let deadline = Instant::now() + Duration::from_secs(60 * 60);
+            #[cfg(test)]
+            {
+                let before = before_enqueue.lock().unwrap().take();
+                if let Some(before) = before {
+                    before();
+                }
+            }
             let mut accepted = Vec::new();
             for (message, beside) in offered {
+                if cancel.is_cancelled() {
+                    return kernel_routes::stopped_write();
+                }
                 if !read_from.takes(beside.said_at_ms) {
                     continue;
                 }
-                match store.enqueue_memory_capture_fragment(
+                match store.enqueue_memory_capture_fragment_until(
                     CaptureSource {
                         project: &project,
                         harness: &harness,
@@ -2580,6 +2674,8 @@ impl HandlerCore {
                         tail: &beside.tail,
                     },
                     now_ms(),
+                    deadline,
+                    || cancel.is_cancelled(),
                 ) {
                     Ok(CaptureEnqueue::Accepted { job_id, .. }) => accepted.push(job_id),
                     Ok(CaptureEnqueue::Full) => {
@@ -2588,6 +2684,7 @@ impl HandlerCore {
                     Ok(CaptureEnqueue::ProjectMismatch) => {
                         return respond(json!({"state":"project_mismatch","accepted":accepted}));
                     }
+                    Err(_) if cancel.is_cancelled() => return kernel_routes::stopped_write(),
                     Err(_) => {
                         return respond(json!({"state":"store_failed","accepted":accepted}));
                     }
@@ -2623,6 +2720,150 @@ impl HandlerCore {
             ),
             Err(_) => respond(json!({"state":"store_failed"})),
         }
+    }
+
+    /// Drops what waits for a model, or counts it, as the user asked with `/eidnara-memory-mark drop-waiting`. A count
+    /// says through which row it goes, and the drop of a user who was asked takes none above it. No tool of a model
+    /// reaches this.
+    pub(crate) async fn handle_memory_capture_drop(
+        &self,
+        channel: RouteHandle,
+        request: &Value,
+    ) -> PreparedOutcome {
+        let (_, binding) = match self.memory_capture_binding(
+            channel,
+            request,
+            "memory.capture.drop",
+            &["all", "preview", "through"],
+        ) {
+            Ok(value) => value,
+            Err(error) => return error,
+        };
+        let flag = |name: &str| request.get(name).and_then(Value::as_bool);
+        let (Some(all), Some(preview)) = (flag("all"), flag("preview")) else {
+            return invalid_params_error(
+                "memory.capture.drop requires the booleans all and preview",
+            );
+        };
+        let through = match request.get("through") {
+            None => None,
+            Some(bound) => match bound.as_str().and_then(CountedThrough::parse) {
+                Some(bound) if !preview => Some(bound),
+                _ => {
+                    return invalid_params_error(
+                        "memory.capture.drop takes the through of a count, for a drop alone",
+                    );
+                }
+            },
+        };
+        let (project, harness) = (capture_project(&binding), binding.harness);
+        let scope = (!all).then_some(project.as_str());
+        if (through.as_ref()).is_some_and(|bound| !bound.answers(&harness, scope)) {
+            return respond(json!({"state":"outdated"}));
+        }
+        let Some(store) = self.store() else {
+            return store_unavailable_error();
+        };
+        let review_reads = self.review_reads.clone();
+        kernel_routes::blocking(move || {
+            // It takes what the user said from the store of sources, which a drop leaves as it is.
+            let reads = review_reads.word();
+            let answer = if preview {
+                let waiting = store.unprepared_by_project(&project, &harness, all);
+                waiting.map(|waiting| {
+                    let mut answer = json!({"state":"waiting","count":waiting.count,
+                        "elsewhere":waiting.elsewhere});
+                    if let Some(row) = waiting.through {
+                        let scope = (!all).then_some(project.as_str());
+                        let through = CountedThrough::new(row, &harness, scope);
+                        answer["through"] = json!(through.to_string());
+                    }
+                    answer
+                })
+            } else {
+                let through = through.map(|bound| bound.row);
+                let dropped =
+                    store.drop_unprepared_captures(&project, &harness, all, through, now_ms());
+                dropped.map(|dropped| {
+                    json!({"state":"dropped","count":dropped.count,"since":dropped.since,
+                        "elsewhere":dropped.elsewhere})
+                })
+            };
+            let Ok(mut answer) = answer else {
+                return respond(json!({"state":"store_failed"}));
+            };
+            match reads {
+                ReviewReads::Nothing => {}
+                ReviewReads::Unanswered => answer["review_of"] = json!("unanswered"),
+                ReviewReads::Sessions => answer["review_of"] = json!("sessions"),
+                ReviewReads::Memories => answer["review_of"] = json!("memories"),
+            }
+            respond(answer)
+        })
+        .await
+        .unwrap_or_else(|_| respond(json!({"state":"store_failed"})))
+    }
+
+    /// What the user's file says of capture now, for a status that they asked for. Capture takes nothing of a session that
+    /// was deleted, whatever the file says, so there is no word then. The look can wait for a disk, and the gate for a
+    /// writer, so both run off the workers.
+    pub(crate) async fn look_for_a_status(&self, request: &Value) -> Option<CaptureWord> {
+        let session = request.get("session_id").and_then(Value::as_str);
+        let session = session.unwrap_or_default().to_owned();
+        let consent = self.capture_consent.clone();
+        let gate = Arc::clone(&self.capture_commit_gate);
+        let look = move || {
+            let looked = consent.word();
+            let deleted = gate.lock().unwrap_or_else(PoisonError::into_inner);
+            (!deleted.contains(&session)).then_some(looked)
+        };
+        let looked = kernel_routes::blocking(look).await;
+        looked.unwrap_or(Some(CaptureWord::Unanswered))
+    }
+
+    /// `capture` of `session.status`. It is `"off"` where capture takes nothing of this session at the wish of the user: by
+    /// the last look at the user's own file, which each call of capture takes and each status that a user asks for, or by
+    /// what the bind turned off. A project's file that says no behind the bind stops none of these calls. It is `"on"` where
+    /// `looked`, the look of this status, has found a yes, and `"unanswered"` where the file gave none in time. A status that
+    /// took no look says neither, and neither does one of a deleted session. A session with other keys than the daemon's has
+    /// capture off by no wish of anybody, and the others read what waits, so nothing is said of it. Which one that is hangs
+    /// on the models that `looked` has found, as in each call of capture.
+    pub(crate) fn capture_says(
+        looked: Option<CaptureWord>,
+        store: &MemoryStore,
+        binding: &SessionBinding,
+    ) -> Option<&'static str> {
+        let config = &binding.config;
+        let is_off = matches!(looked, Some(CaptureWord::No { .. }))
+            || store.capture_mark().is_ok_and(|mark| mark.off_ms.is_some())
+            || !(config.memory_enabled && config.auto_promote);
+        if is_off {
+            return Some("off");
+        }
+        match looked? {
+            CaptureWord::Yes { models, .. } if capture_enabled(binding) => {
+                (!models.hold_back(&config.session_keys)).then_some("on")
+            }
+            CaptureWord::Unanswered if config.memory_auto_capture => Some("unanswered"),
+            _ => None,
+        }
+    }
+
+    /// `waiting_messages` of `session.status`: what a session of this project and harness sends to a model once it asks
+    /// for work, under the key that it has then. `None` where nothing waits so.
+    pub(crate) fn waiting_messages(
+        &self,
+        store: &MemoryStore,
+        binding: &SessionBinding,
+    ) -> Option<Value> {
+        let keeps_to = (binding.config.capture_keeps_to_session).then_some(&*binding.session);
+        let queue = store.unprepared_for(&capture_project(binding), &binding.harness, keeps_to);
+        let (count, oldest, others) = queue.ok()?;
+        let mut waiting = json!({"count": count, "oldest_at_ms": oldest?});
+        if others > 0 {
+            waiting["in_other_sessions"] = json!(others);
+        }
+        Some(waiting)
     }
 
     fn memory_capture_binding(
@@ -2687,6 +2928,8 @@ struct CaptureWork {
     commit_wait: Duration,
     /// How long one publication scans the project's statement records.
     statement_scan: Duration,
+    /// How long the word of the user's file holds behind the look.
+    word_holds: Duration,
     judging: crate::block_order::Starter,
     pasted_text: UserConsent,
     capture_consent: UserConsent<CaptureWord>,
@@ -3791,15 +4034,24 @@ fn retire_statement(
     envelope: &mut kernel::Envelope<'_>,
     memory_id: &str,
 ) -> Result<(), kernel::KernelError> {
-    let Some((_, Some(approval))) = envelope.subject_admission(memory_id)? else {
-        return Ok(());
-    };
-    if envelope.object_state(&approval)?.is_some_and(|state| {
-        state.object.invalidated_commit_seq.is_none() && is_statement_record(&state.object)
-    }) {
-        envelope.retire_decision(&approval)?;
+    if let Some(statement) = approving_statement(envelope, memory_id)?
+        && statement.invalidated_commit_seq.is_none()
+    {
+        envelope.retire_decision(&statement.object_id)?;
     }
     Ok(())
+}
+
+/// The statement record, live or retired, on whose approval the memory `memory_id` was admitted.
+pub(crate) fn approving_statement(
+    envelope: &kernel::Envelope<'_>,
+    memory_id: &str,
+) -> Result<Option<kernel::ObjectRow>, kernel::KernelError> {
+    let Some((_, Some(approval))) = envelope.subject_admission(memory_id)? else {
+        return Ok(None);
+    };
+    let state = envelope.object_state(&approval)?;
+    Ok(state.map(|state| state.object).filter(is_statement_record))
 }
 
 /// Whether `quote` is one or more whole sentences of a plain-prose paragraph
@@ -21100,7 +21352,8 @@ mod tests {
         );
         let lines: Vec<&str> = logged
             .lines()
-            .filter(|line| line.starts_with("daemon:"))
+            .filter_map(|line| line.split_once("Z daemon:"))
+            .map(|(_, text)| text)
             .collect();
         assert_eq!(lines.len(), 1, "{logged}");
         let digits: String = lines[0].chars().filter(char::is_ascii_digit).collect();

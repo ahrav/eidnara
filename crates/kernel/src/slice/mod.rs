@@ -13,10 +13,12 @@ pub use read::{
 };
 pub use write::{
     APPROVAL_REVOKE_KIND, DECISION_CHANGE_KINDS, DECISION_CORRECT_KIND, DECISION_EVENT_APPEND_KIND,
-    DECISION_INSERT_KIND, DECISION_RETIRE_KIND,
+    DECISION_INSERT_KIND, DECISION_RETIRE_KIND, EvidenceStanding, OPERATOR_REMEDIATION_KIND,
 };
 
-pub(crate) use alignment::{rebuild_alignment_tx, rebuild_alignment_with_writer};
+pub(crate) use alignment::{
+    rebuild_alignment_after_begin, rebuild_alignment_tx, rebuild_alignment_with_writer,
+};
 pub(crate) use read::{load_observation_for_object, snapshot_tip};
 pub(crate) use write::{EVIDENCE_CITED_SQL, MAX_DECISION_LINEAGE_BYTES, require_live};
 

@@ -171,9 +171,10 @@ pub use slice::{
     AlignmentSnapshot, DECISION_CHANGE_KINDS, DECISION_CORRECT_KIND, DECISION_EVENT_APPEND_KIND,
     DECISION_INSERT_KIND, DECISION_RETIRE_KIND, DecisionEventOutcome, DecisionEventPayload,
     DecisionEventSpec, DecisionPage, DecisionPayload, DecisionRow, DecisionSpec,
-    DecisionWriteOutcome, LINKED_EVENT_WINDOW, LinkedEvidence, ObservationDependencySpec,
-    ObservationPayload, ObservationRow, ObservationSpec, ObservationWriteOutcome, PagedDecision,
-    PayloadScan, RetirementOutcome, SliceSnapshot,
+    DecisionWriteOutcome, EvidenceStanding, LINKED_EVENT_WINDOW, LinkedEvidence,
+    OPERATOR_REMEDIATION_KIND, ObservationDependencySpec, ObservationPayload, ObservationRow,
+    ObservationSpec, ObservationWriteOutcome, PagedDecision, PayloadScan, RetirementOutcome,
+    SliceSnapshot,
 };
 pub use snapshot_read::SnapshotRead;
 pub use source_descriptor::{

@@ -1,5 +1,5 @@
 import type { RouteAnswer } from "./route-answer";
-import type { CredentialDifferences } from "./types";
+import type { CredentialDifferences, ModelExecutionProvider } from "./types";
 
 const connectionToken = new WeakMap<RouteHandle, object>();
 
@@ -11,6 +11,8 @@ export class RouteHandle implements RouteAnswer {
     readonly epoch: number;
     /** The host's comparison of the route's credentials with its own; absent if the host compared none. */
     readonly credentialDifferences?: CredentialDifferences;
+    /** The providers that neither the route nor the host has a credential for; absent if the host compared none. */
+    readonly keyless?: readonly ModelExecutionProvider[];
     /** Why the host has no runner for the route's harness; absent where it said nothing of that. */
     readonly harnessUnavailable?: string;
 
@@ -23,8 +25,9 @@ export class RouteHandle implements RouteAnswer {
         }
         this.channel = channel;
         this.epoch = epoch;
-        const { credentialDifferences, harnessUnavailable } = answer;
+        const { credentialDifferences, keyless, harnessUnavailable } = answer;
         if (credentialDifferences) this.credentialDifferences = credentialDifferences;
+        if (keyless) this.keyless = keyless;
         if (harnessUnavailable) this.harnessUnavailable = harnessUnavailable;
         Object.freeze(this);
     }

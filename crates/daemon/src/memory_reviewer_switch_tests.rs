@@ -12,7 +12,7 @@ use memory_store::memory_reviewer_ledger::{
 };
 
 use super::*;
-use crate::config::{MemoryReviewerConfig, ReviewApply};
+use crate::config::{MemoryReviewerConfig, ReviewApply, ReviewReads};
 use crate::memory_reviewer::classifier::CLASSIFY_WAIT;
 use crate::memory_reviewer::classifier_wire::{NEXT, SUBMIT};
 use crate::memory_reviewer::coordinator::InvestigationPermits;
@@ -513,6 +513,7 @@ fn new_worker(
                 state: Arc::clone(state),
             }),
             handler.capture_consent.clone(),
+            handler.review_reads.clone(),
             // As the daemon builds it: the coordinator says whether a search lifecycle owner runs the claim consumer.
             Some(Arc::new(move || claims.claims_feed_search())),
             Arc::clone(&handler.review_classifiers),
@@ -5767,6 +5768,60 @@ async fn a_review_neither_sends_nor_writes_once_the_user_turned_capture_off() {
         assert!(block.contains(&stated(THURSDAY)), "{yeses}: {block}");
         assert!(searched(&rig, later).await.is_empty(), "{yeses}");
     }
+}
+
+/// The user turns the review off while a pass is under way and leaves capture on. The review asks their file ahead of its request and ahead of what it writes, and takes no answer of the file for a no. The session stays to be read, so its correction counts once the review is on again.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_review_neither_sends_nor_writes_once_the_user_turned_it_off() {
+    let later = "Branches are cut on Tuesdays from now on.";
+    for off in [ReviewReads::Nothing, ReviewReads::Unanswered] {
+        for (yeses, requests) in [(0, 0), (1, 1), (2, 1)] {
+            let case = format!("{off:?} behind {yeses}");
+            let rig = thursday_stated().await;
+            rig.publish_later("later-1", 1_700_000_000_000, later).await;
+            rig.settle_capture().await;
+            let replaced = change("s1", "replaced", "m1", later, "user", "high");
+            rig.answers(&[&replaced, &replaced]);
+            let mut worker = rig.restarted();
+            let left = std::sync::atomic::AtomicUsize::new(yeses);
+            let switch = crate::memory_capture::UserConsent::of(move || {
+                let is_on = left
+                    .try_update(Ordering::SeqCst, Ordering::SeqCst, |yeses| {
+                        yeses.checked_sub(1)
+                    })
+                    .is_ok();
+                if is_on { ReviewReads::Sessions } else { off }
+            });
+            Arc::get_mut(&mut worker).unwrap().switched.review_reads = switch;
+            worker.drain(&CancellationToken::new()).await;
+            assert_eq!(detection_attempts(&rig).len(), 1 + requests, "{case}");
+            let block = rig.block().await;
+            assert_eq!(
+                block.contains(&stated(THURSDAY)),
+                yeses < 2,
+                "{case}: {block}"
+            );
+            rig.drain().await;
+            let block = rig.block().await;
+            assert!(!block.contains(&stated(THURSDAY)), "{case}: {block}");
+        }
+    }
+}
+
+/// The review of single memories asks the user's file ahead of each review of a pass.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn no_memory_is_reviewed_behind_the_users_no_to_reviews() {
+    let rig = Rig::open(ReviewApply::Propose).await;
+    rig.state_rules(&[THURSDAY, LINTER]).await;
+    rig.user_says_later("later-1", 1_700_000_000_000, TUESDAY)
+        .await;
+    rig.flagged(&[RETIRE_CITING_LATER]);
+    let mut worker = rig.restarted();
+    Arc::get_mut(&mut worker).unwrap().switched.review_reads =
+        crate::memory_capture::UserConsent::of(|| ReviewReads::Nothing);
+    assert_eq!(worker.drain(&CancellationToken::new()).await, 0);
+    assert!(rig.attempts().is_empty());
+    assert_eq!(rig.drain().await, 1, "it waits for a review that is on");
 }
 
 /// Where the store does not say since when capture is on, the review sends nothing and does not take the session for read, so its correction counts once the store answers.

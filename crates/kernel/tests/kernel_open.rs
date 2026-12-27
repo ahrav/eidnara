@@ -565,6 +565,55 @@ fn log_transactions(log: &[u8]) -> Vec<std::ops::Range<usize>> {
     transactions
 }
 
+/// A truncating checkpoint empties the log file, says so, and says that it was held back while a read transaction
+/// stands on an earlier snapshot, and while another connection writes, also where the log file is empty. A deadline
+/// that has passed runs none. Its answer reads the file that stands under the log's name: one that is not empty is no
+/// empty log, though the checkpoint was held back by no one.
+#[cfg(feature = "test-support")]
+#[test]
+fn a_truncating_checkpoint_says_whether_it_left_an_empty_log() {
+    use std::time::{Duration, Instant};
+    let root = tempfile::tempdir().unwrap();
+    let store = KernelStore::open(root.path()).unwrap();
+    let log = || fs::metadata(wal_path(root.path())).unwrap().len();
+    commit_domain(&store, "a").unwrap();
+    let reader = Connection::open(core_path(root.path())).unwrap();
+    reader.execute_batch("BEGIN").unwrap();
+    let tip = |row: &rusqlite::Row<'_>| row.get::<_, i64>(0);
+    let commits = "SELECT COUNT(*) FROM commit_log";
+    reader.query_row(commits, [], tip).unwrap();
+    commit_domain(&store, "b").unwrap();
+
+    let later = || Instant::now() + Duration::from_secs(5);
+    assert_eq!(store.checkpoint_truncate(later()), Ok(false));
+    assert!(log() > 0);
+    reader.execute_batch("COMMIT").unwrap();
+    assert_eq!(
+        store.checkpoint_truncate(Instant::now()),
+        Err(KernelError::Deadline)
+    );
+    assert!(log() > 0);
+    assert_eq!(store.checkpoint_truncate(later()), Ok(true));
+    assert_eq!(log(), 0);
+    reader.execute_batch("BEGIN IMMEDIATE").unwrap();
+    assert_eq!(store.checkpoint_truncate(later()), Ok(false));
+    assert_eq!(log(), 0);
+    reader.execute_batch("COMMIT").unwrap();
+    // Another entry under the log's name is not the file that was truncated.
+    let moved = root.path().join("moved");
+    fs::rename(wal_path(root.path()), &moved).unwrap();
+    assert_eq!(store.checkpoint_truncate(later()), Err(KernelError::Io));
+    // A regular file there is read for its length: the answer says that no empty log stands under the name.
+    fs::write(wal_path(root.path()), b"frames").unwrap();
+    assert_eq!(store.checkpoint_truncate(later()), Ok(false));
+    fs::remove_file(wal_path(root.path())).unwrap();
+    let fifo = std::process::Command::new("mkfifo")
+        .arg(wal_path(root.path()))
+        .status();
+    assert!(fifo.unwrap().success());
+    assert_eq!(store.checkpoint_truncate(later()), Err(KernelError::Io));
+}
+
 /// A2 and A3: behind a writer that ended with no close, a store that lost an acknowledged commit with a part of its
 /// log is refused and left as it is, and the store with its log whole opens. Once on a store whose log was never
 /// checkpointed, and once on one whose log started over behind a checkpoint, so that frames of the log before stand

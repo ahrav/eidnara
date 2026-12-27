@@ -38,11 +38,10 @@ use crate::wire::{ByteBudget, MAX_CONTROL_BODY_LEN};
 /// Current pool profile accepted by every process in one release.
 pub const RING_PROFILE: &str = shm_transport::profile::HOST_PAYLOAD_POOL_PROFILE;
 
-/// Test-only observer invoked after each successful frame publication with
-/// the published frame's type and channel. It receives no descriptors,
-/// payloads, or provider data.
+/// Test-only observer invoked after each successful frame publication with the type, channel,
+/// epoch, and correlation. It receives no descriptors, payloads, or provider data.
 #[doc(hidden)]
-pub type PublishHook = Arc<dyn Fn(FrameType, u16) + Send + Sync>;
+pub type PublishHook = Arc<dyn Fn(FrameType, u16, u32, u64) + Send + Sync>;
 
 /// What one endpoint's publisher reports to: the publish hook and the transport-wide count of
 /// direct frames whose body failed to serialize.
@@ -1807,7 +1806,7 @@ impl Publisher {
             *slot = credit;
         }
         if let (Some(hook), Some(header)) = (self.hook.as_ref(), decoded) {
-            hook(header.ty, header.channel);
+            hook(header.ty, header.channel, header.epoch, header.corr);
         }
         if let Some(written) = written {
             written(Instant::now());
@@ -3602,6 +3601,7 @@ mod tests {
         let mut lines = Vec::new();
         for line in std::io::BufReader::new(child.stderr.take().unwrap()).lines() {
             let line = line.expect("the child's standard error reads to its last report");
+            let line = (line.split_once("Z ")).map_or(line.clone(), |(_, text)| text.to_owned());
             lines.push(line);
             if lines
                 .last()
@@ -3807,7 +3807,7 @@ mod tests {
         assert!(PEER.with(|peer| peer.set(consumer).is_ok()));
         let pings = Arc::new(AtomicU64::new(0));
         let published = Arc::clone(&pings);
-        let hook: PublishHook = Arc::new(move |ty, _| {
+        let hook: PublishHook = Arc::new(move |ty, _, _, _| {
             assert_eq!(ty, FrameType::Ping, "the held frame stays unpublished");
             let landed = published.fetch_add(1, Ordering::SeqCst) + 1;
             let ping = PEER.with(|peer| peer.get().unwrap().try_receive().unwrap());
@@ -4020,7 +4020,7 @@ mod tests {
         let mut held = exhaust_smallest_class(&rings.first, &consumer);
         let published = Arc::new(Mutex::new(Vec::new()));
         let observed = Arc::clone(&published);
-        let hook: PublishHook = Arc::new(move |ty, channel| {
+        let hook: PublishHook = Arc::new(move |ty, channel, _, _| {
             observed.lock().unwrap().push((ty, channel));
         });
         // The publisher is full with one blocked ordinary ticket, so no queued frame can
@@ -4809,7 +4809,7 @@ mod tests {
     #[tokio::test]
     async fn endpoint_panic_is_reported_while_the_inbound_queue_is_full() {
         let transport = RingTransport::for_ring_profile(per_connection_limits());
-        transport.set_publish_hook(Arc::new(|_, _| panic!("completion hook panics")));
+        transport.set_publish_hook(Arc::new(|_, _, _, _| panic!("completion hook panics")));
         let PreparedRing {
             descriptor,
             descriptors,
@@ -5951,7 +5951,7 @@ mod tests {
         let held = exhaust_smallest_class(&rings.first, &consumer);
         let published = Arc::new(Mutex::new(Vec::new()));
         let observed = Arc::clone(&published);
-        let hook: PublishHook = Arc::new(move |ty, channel| {
+        let hook: PublishHook = Arc::new(move |ty, channel, _, _| {
             observed.lock().unwrap().push((ty, channel));
         });
         let mut publisher = Publisher::new(
@@ -6230,7 +6230,7 @@ mod tests {
         let hook_commands = command_tx.clone();
         let hook_done = Arc::new(Mutex::new(done_rx));
         let hook_wait = Arc::clone(&hook_done);
-        let hook: PublishHook = Arc::new(move |_, _| {
+        let hook: PublishHook = Arc::new(move |_, _, _, _| {
             let command = if hook_publications.fetch_add(1, Ordering::SeqCst) == 0 {
                 Peer::ReceiveAndRelease
             } else {
@@ -6486,7 +6486,7 @@ mod tests {
         drop(open);
         let transport = RingTransport::for_ring_profile(per_connection_limits());
         let (publishing, published) = std::sync::mpsc::channel();
-        transport.set_publish_hook(Arc::new(move |_, _| {
+        transport.set_publish_hook(Arc::new(move |_, _, _, _| {
             let _ = publishing.send(());
         }));
         for spare in 0..64 {

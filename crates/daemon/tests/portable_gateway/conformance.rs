@@ -6,6 +6,7 @@
 //! call from a second set of gateways beside the writes, and end a call's budget at a reading of the gateways' clock.
 
 use std::collections::{HashMap, HashSet};
+use std::os::unix::process::ExitStatusExt as _;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -16,9 +17,9 @@ use portable_conformance::{
     load_cases, run, run_dir,
 };
 use portable_contract::{
-    BindAnswer, BindBody, BindRequest, DEADLINE_MS, FindAnswer, FindBody, FindRequest, Malformed,
-    MemoryContent, Operation, ReachAnswer, ReachBody, ReachRequest, ReadAnswer, ReadBody,
-    ReadOutcome, ReadRequest, Refusal, Request, decode_request,
+    BindAnswer, BindBody, BindRequest, CONTRACT_VERSION, DEADLINE_MS, FindAnswer, FindBody,
+    FindRequest, Malformed, MemoryContent, Operation, ReachAnswer, ReachBody, ReachRequest,
+    ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal, Request, decode_request,
 };
 use portable_gateway::{
     Gateway, GatewayConfig, Received, SeedError, SeedMemory, SeedStatement, Written, seed,
@@ -33,6 +34,9 @@ use super::{Daemon, bind_request, commit_answer, open_stores, route_on};
 /// The principal and host session every seeded statement binds as. Every principal of a workspace reads the
 /// workspace's whole memory, so the cases' principals read what these write.
 const SEEDER: (&str, &str) = ("conformance-seeder", "conformance-seed");
+
+/// The host revision the run of the case files passes in, which its report names.
+const HOST_REVISION: &str = "gateway-library-conformance-test";
 
 /// What the provider remembers of a workspace a case states.
 struct Workspace {
@@ -223,7 +227,7 @@ impl Library {
     }
 
     /// Ends every gateway of the open store and kills its daemon, and starts another daemon on the state it left.
-    /// The store is one that no statement made unavailable.
+    /// The store is one that no statement made unavailable, and its daemon has not ended by itself.
     pub(super) fn restart(&mut self) {
         let (runtime, store) = self.standing();
         let held = store.daemon.as_mut().expect("the store's daemon");
@@ -232,7 +236,8 @@ impl Library {
             for (_, gateway) in gateways {
                 gateway.close().await;
             }
-            held.fixture.kill();
+            let ended = held.fixture.kill();
+            assert_eq!(ended.signal(), Some(9), "the daemon ended by itself");
             held.fixture = open_stores(held.state.path(), held.scratch.path()).await.0;
         });
     }
@@ -492,6 +497,10 @@ impl Provider for Library {
                 }
                 Ok(())
             }
+            StoreState::Restarted => {
+                self.restart();
+                Ok(())
+            }
             StoreState::Behind { .. } => Err(ProviderError(
                 "the library serves no derived state".to_owned(),
             )),
@@ -683,7 +692,9 @@ fn every_case_file_runs_through_the_library() {
             .or_else(|| marked.contains(name).then(|| cautioned.clone()))
     };
     let mut library = Library::new();
-    let report = run(&mut library, &cases, "gateway-library");
+    let report = run(&mut library, &cases, HOST_REVISION);
+    assert_eq!(report.contract_version, CONTRACT_VERSION);
+    assert_eq!(report.host_revision, HOST_REVISION);
     let loaded: Vec<&str> = cases.iter().map(|case| case.name.as_str()).collect();
     let ran: Vec<&str> = (report.cases.iter())
         .map(|case| case.name.as_str())
@@ -720,6 +731,17 @@ fn every_case_of_version_2_passes_through_the_library() {
     for case in &report.cases {
         assert_eq!(case.result, CaseResult::Pass, "{}", case.name);
     }
+}
+
+/// A case's restart of the store starts another daemon in place of the first. Rejects a provider that takes the step and
+/// leaves its daemon in place, which passes every case file.
+#[test]
+fn a_restart_of_the_store_starts_another_daemon() {
+    let mut library = Library::new();
+    library.open(None).expect("a store opens");
+    let ended = library.daemon_pid();
+    (library.set_store(&StoreState::Restarted)).expect("the store comes back");
+    assert_ne!(library.daemon_pid(), ended);
 }
 
 /// A store a case states unavailable twice stays unavailable: before the statements a bound gateway reads a stored

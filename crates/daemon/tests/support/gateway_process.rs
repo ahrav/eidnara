@@ -1,5 +1,5 @@
-//! An `eidnara-host gateway` process under a data root, driven by lines on its standard input, and the request
-//! lines the gateway tests send it.
+//! An `eidnara-host gateway` process under a data root, driven by lines on its standard input, the request lines the
+//! gateway tests send it, and a run of the host's erase command.
 
 use std::io::{BufRead, BufReader, Read as _, Seek as _, SeekFrom, Write as _};
 use std::path::Path;
@@ -127,14 +127,18 @@ impl GatewayProcess {
     /// `answer` parses the next line as JSON. On timeout, channel closure, or a line that [`Self::taken`] refuses,
     /// `answer` panics with the standard-error tail.
     pub fn answer(&self) -> Value {
-        let line = match self.answers.recv_timeout(WAIT) {
+        serde_json::from_str(&self.answer_line()).expect("an answer line is JSON")
+    }
+
+    /// The next line as it was written, with [`Self::answer`]'s panics.
+    pub fn answer_line(&self) -> String {
+        match self.answers.recv_timeout(WAIT) {
             Ok(line) => self.taken(line),
             Err(_) => panic!(
                 "no answer line arrived; standard error: {}",
                 self.stderr_text()
             ),
-        };
-        serde_json::from_str(&line).expect("an answer line is JSON")
+        }
     }
 
     pub fn exchange(&mut self, request: &Value) -> Value {
@@ -277,6 +281,27 @@ pub fn gateway_command(data_root: &Path, args: &[&str]) -> Command {
         .env_clear()
         .env("XDG_DATA_HOME", data_root);
     command
+}
+
+/// `eidnara-host workspace erase-record` with `args` under `data_root`, in an environment that holds nothing else.
+pub fn erase_command(data_root: &Path, args: &[&str]) -> Command {
+    let mut command = Command::new(BIN);
+    command
+        .args(["workspace", "erase-record"])
+        .args(args)
+        .env_clear()
+        .env("XDG_DATA_HOME", data_root);
+    command
+}
+
+/// Runs `command` to its end with no input: its status, standard output and standard error.
+pub fn ended(mut command: Command) -> (i32, String, String) {
+    let output = command.stdin(Stdio::null()).output();
+    let output = output.expect("eidnara-host runs");
+    let status = output.status.code();
+    let status = status.unwrap_or_else(|| panic!("{command:?}: {output:?}"));
+    let text = |bytes| String::from_utf8(bytes).expect("UTF-8 output");
+    (status, text(output.stdout), text(output.stderr))
 }
 
 /// A temporary directory that is closed to other users from its creation on, as discovery asks.

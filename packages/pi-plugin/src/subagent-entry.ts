@@ -23,13 +23,18 @@
  */
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { resolveProjectIdentityForSession } from "@eidnara/opencode/features/context/project-identity";
+import {
+    resolveProjectIdentityForSession,
+    resolveProjectRootDirectory,
+} from "@eidnara/opencode/features/context/project-identity";
 import {
     configureManagedDemandStart,
     createLazyManagedDemandStart,
 } from "@eidnara/opencode/hooks/context/module-transport";
 import { setHarness } from "@eidnara/opencode/shared/harness";
 import { log } from "@eidnara/opencode/shared/logger";
+import { piAddresses, watchAddresses } from "@eidnara/opencode/shared/provider-address";
+import { calledModels } from "./called-models";
 import { loadPiConfig } from "./config";
 import { createPiKernelClientResolver } from "./kernel-client-pi";
 import { subagentNetworkEnvironment } from "./network-environment";
@@ -48,10 +53,15 @@ export default function eidnaraSubagentExtension(pi: ExtensionAPI): void {
     // Shared-core session writes tag rows with `harness='pi'`.
     setHarness("pi");
 
-    pi.on("session_start", async () => {
+    pi.on("session_start", async (_event, ctx) => {
+        // The child is a process of its own, and its route counts for the project as any other.
+        watchAddresses(resolveProjectRootDirectory(process.cwd()), {
+            current: () => piAddresses(calledModels(ctx), started),
+            environment: started,
+        });
         try {
             const { config: cfg, registrationPromptSurface } = loadPiConfig({
-                cwd: process.cwd(),
+                cwd: resolveProjectRootDirectory(process.cwd()),
             });
 
             registerEidnaraTools(pi, {

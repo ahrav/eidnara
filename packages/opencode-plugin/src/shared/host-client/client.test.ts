@@ -34,7 +34,7 @@ import type { ByteBudget } from "./frame-channel";
 import { FrameType } from "./protocol";
 import type { RouteHandle } from "./route-handle";
 import { serializedJsonText, serializeJsonBody } from "./serialized-json-body";
-import { sourceClaims } from "./source-claim";
+import { MOVED_CLAIM, sourceClaims } from "./source-claim";
 import { AdmissionClass, type BindIdentity } from "./types";
 
 async function waitUntil(check: () => boolean, timeoutMs = 3_000): Promise<void> {
@@ -144,6 +144,22 @@ describe("HostClient", () => {
                 14,
             ),
         ).toEqual({ anthropic: "differs", google: "absent_on_host", openai: "absent_on_route" });
+    });
+
+    test("a route handle names the providers that its route claims no key for and the host has none for", async () => {
+        const { client, daemon } = await connected();
+        const opening = client.routeOpen(MANAGED_TARGET, IDENTITY, {
+            credentialSource: { OPENAI_API_KEY: "sk" },
+            awsSource: { mode: "environment" },
+        });
+        const request = await daemon.nextRequest();
+        daemon.respond(request.header, {
+            op: "route.open",
+            route_channel: 11,
+            route_epoch: ROUTE_EPOCH,
+            credential_differences: { google: "absent_on_route" },
+        });
+        expect((await opening).keyless).toEqual(["anthropic", "amazon-bedrock"]);
     });
 
     test("plain Pi-style objects cannot collide with the serialized body identity", async () => {
@@ -301,6 +317,20 @@ describe("HostClient", () => {
         });
         expect(await second).toEqual({ ok: true });
         expect(client.cachedManagedRouteCount).toBe(1);
+    });
+
+    test("a route claims a provider that the harness calls elsewhere by no credential", async () => {
+        const credentialSource = { ANTHROPIC_API_KEY: "secret", OPENAI_API_KEY: "secret" };
+        const { client, daemon } = await connected({ credentialSource });
+        const target = { kind: "tool_provider", module_id: "mod" } as const;
+        const identity = { project_root: "/project", harness: "opencode", session: "s" };
+        const opening = client.routeOpen(target, identity, { moved: ["anthropic"] });
+        const opened = await daemon.acceptRouteOpen();
+        await opening;
+        const claims = (opened.identity as { credential_fingerprints?: Record<string, string> })
+            .credential_fingerprints;
+        const own = sourceClaims(KEY, "opencode", credentialSource, selectAwsSource({}));
+        expect(claims).toEqual({ anthropic: MOVED_CLAIM, openai: own.openai as string });
     });
 
     test("reopening after retirement derives credential_fingerprints from the current credential row", async () => {

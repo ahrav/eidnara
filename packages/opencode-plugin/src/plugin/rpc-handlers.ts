@@ -43,6 +43,7 @@ import {
     summarizeCompactionTiming,
     summarizerRunning,
 } from "../shared/compaction-timing";
+import { projectConfigDisabled } from "../shared/conflict-detector";
 import {
     type FoldAuthorityStatus,
     foldAuthorityStatus,
@@ -60,7 +61,12 @@ import {
     stateKey,
 } from "../shared/kernel-client";
 import { getLoggerDiagnostics, sessionLog } from "../shared/logger";
-import { memoryExtractionNotice } from "../shared/memory-capture";
+import {
+    captureStatusText,
+    memoryAutoCaptureEnabled,
+    memoryExtractionNotice,
+    memoryStatusText,
+} from "../shared/memory-capture";
 import type { EidnaraRpcServer } from "../shared/rpc-server";
 import type { SidebarSnapshot, StatusDetail } from "../shared/rpc-types";
 import { awsCredentialsHealth, formatAwsCredentialsHealth } from "../shared/source-health";
@@ -121,10 +127,12 @@ interface SessionOwner {
     /** The loaded settings, read by key. */
     config: Record<string, unknown>;
     memoryNotice: string | undefined;
+    /** Whether this instance hands in what is said in its sessions, its subagents aside. */
+    offersCapture: boolean;
     ownership: CompactionOwnership;
     foldAuthority?: PluginFoldAuthority;
     /** What the daemon of this instance says of the session; it throws where the daemon does not answer. */
-    ask: (sessionId: string, directory: string) => Promise<DaemonAnswers>;
+    ask: (sessionId: string, directory: string, looks: boolean) => Promise<DaemonAnswers>;
 }
 
 /** The instances of this process that answer polls, each by the real path of its directory. */
@@ -244,6 +252,8 @@ export interface RustSessionStatus {
     pass_trace?: { last_reject_error?: string | null; scheduler_history?: unknown } | null;
     history_summarizer?: Record<string, unknown>;
     aws_credentials?: unknown;
+    waiting_messages?: unknown;
+    capture?: unknown;
     refused_models?: unknown;
     search_admission?: unknown;
     summary?: string;
@@ -296,10 +306,12 @@ async function loadRustSessionStatus(
     sessionId: string,
     directory: string,
     owner: number,
+    looks: boolean,
 ): Promise<RustSessionStatus | undefined> {
     if (!client) return undefined;
-    return rustStatusCache.getOrLoad(pollCacheKey(sessionId, directory, owner), () =>
-        fetchRustSessionStatus(client, sessionId, directory),
+    const key = pollCacheKey(sessionId, directory, owner);
+    return rustStatusCache.getOrLoad(looks ? `${key}\u001flooks` : key, () =>
+        fetchRustSessionStatus(client, sessionId, directory, looks),
     );
 }
 
@@ -307,12 +319,13 @@ async function fetchRustSessionStatus(
     client: RustModeModuleClient,
     sessionId: string,
     directory: string,
+    looks: boolean,
 ): Promise<RustSessionStatus> {
     const response = await client.call({
         sessionId,
         projectRoot: directory,
         method: "session.status",
-        body: { method: "session.status", session_id: sessionId },
+        body: { method: "session.status", session_id: sessionId, ...(looks ? { looks } : {}) },
     });
     const raw =
         response && typeof response === "object" ? (response as Record<string, unknown>) : {};
@@ -561,7 +574,13 @@ export function buildSidebarSnapshot(
 
         const calibration = resolveModelCalibration(activeProviderID, activeModelID);
         const tailHygiene = resolveTailHygieneStatus(moduleStatus?.tail_hygiene);
-        const notice = summarizerNotice(moduleStatus?.history_summarizer, "OpenCode");
+        const notice = summarizerNotice(
+            moduleStatus?.history_summarizer,
+            "OpenCode",
+            undefined,
+            liveSessionState?.unservedAddresses?.(),
+            liveSessionState?.isNamedDaemon,
+        );
         const lastRejectError = moduleStatus?.pass_trace?.last_reject_error;
         const lastTransformError =
             typeof lastRejectError === "string" && lastRejectError !== "" ? lastRejectError : null;
@@ -838,10 +857,13 @@ export function registerRpcHandlers(
     const { directory, config, liveSessionState, rustModeModuleClient } = args;
     registrations += 1;
     const registration = registrations;
-    /** Reads the daemon with this instance's clients. `memoryOff` is the switch of the session's own directory. */
+    /**
+     * Reads the daemon with this instance's clients. `memoryOff` is the switch of the session's own directory. With `looks`
+     * the daemon looks at the user's settings file for its answer, as for a user who asks.
+     */
     const askWith =
         (kernelClient: ReturnType<typeof kernelClientResolver>, memoryOff: boolean) =>
-        async (sessionId: string, dir: string): Promise<DaemonAnswers> => {
+        async (sessionId: string, dir: string, looks: boolean): Promise<DaemonAnswers> => {
             // The status surface reports what an explicit search would see, lag included,
             // so the sidebar shows `stale` when the projector is behind.
             const readMemory = async (): Promise<KernelMemorySnapshot> => {
@@ -858,7 +880,7 @@ export function registerRpcHandlers(
                 );
             };
             const [moduleStatus, memory] = await Promise.all([
-                loadRustSessionStatus(rustModeModuleClient, sessionId, dir, registration),
+                loadRustSessionStatus(rustModeModuleClient, sessionId, dir, registration, looks),
                 readMemory(),
             ]);
             return { moduleStatus, memory };
@@ -870,6 +892,7 @@ export function registerRpcHandlers(
         liveSessionState,
         config: rawConfig,
         memoryNotice: memoryExtractionNotice(config),
+        offersCapture: memoryAutoCaptureEnabled(config) && !projectConfigDisabled(),
         ownership: {
             enabled: isCompactionEnabled(config),
             nativeActive: args.nativeCompaction?.auto,
@@ -940,7 +963,7 @@ export function registerRpcHandlers(
         publish: boolean,
     ): Promise<(DaemonAnswers & { ownership: CompactionOwnership }) | undefined> => {
         try {
-            const answers = await (owner?.ask ?? askWithoutOwner)(sessionId, dir);
+            const answers = await (owner?.ask ?? askWithoutOwner)(sessionId, dir, !publish);
             const summary = answers.moduleStatus?.summary;
             if (!owner) {
                 const enabled = parseDaemonFoldAuthority(summary).applied !== "native";
@@ -1001,7 +1024,11 @@ export function registerRpcHandlers(
         );
         // The read that named the directory also recorded, for this instance, whether the session is a child.
         detail.isSubagent ||= liveSessionState.subagentSessions.has(sessionId);
-        if (owner?.memoryNotice !== undefined) detail.memoryNotice = owner.memoryNotice;
+        const memory = memoryStatusText(inputs.moduleStatus, owner?.memoryNotice);
+        if (memory !== undefined) detail.memoryNotice = memory;
+        const offers = owner?.offersCapture === true && !detail.isSubagent;
+        const capture = captureStatusText(inputs.moduleStatus, offers);
+        if (capture !== undefined) detail.captureStatus = capture;
         // SAFETY: same JSON-serializable status-detail record as the snapshot above.
         return detail as unknown as Record<string, unknown>;
     });

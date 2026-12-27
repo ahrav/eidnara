@@ -1,6 +1,6 @@
 use std::collections::BTreeSet;
 
-use portable_gateway::{SeedStatement, internal_session, unmapped_root};
+use portable_gateway::{internal_session, unmapped_root};
 use serde_json::{Value, json};
 
 use super::cited::{DAEMON_USER_READS_THE_KEY, HOST_CLOSES_THE_INPUT, HOST_SENDS_BIND};
@@ -174,25 +174,47 @@ async fn case5_a_revoked_membership() {
     ended(hers);
     ended(again);
 
-    // The team drops bob's note with the one statement there is for it.
-    let retire = SeedStatement::Retire {
-        memory: &rota,
-        writer: "alice",
-    };
-    let retired = site.state(&alice, &retire).await;
-    let (mut hers, handle) = site.bound(1, &alice).await;
-    assert_eq!(retired, Ok(rota.clone()));
-    (site.finds_nothing("5.8", &mut hers, &handle, "rotation", TEAM_X_ROOT.as_ref())).await;
-    assert_missing(&mut hers, &handle, &rota);
-    for text in [said, "staging password rotation"] {
+    // The team drops bob's note: its operator erases it. The note's texts are first seen where the scan looks.
+    let texts = [said, "staging password rotation"];
+    for text in texts {
         assert_eq!(
             site.rows_holding(KERNEL_STORE, text),
             [("decisions".to_owned(), 1)]
         );
     }
-    table.registered(
+    let files = site.holding(&texts);
+    assert!(
+        files
+            .iter()
+            .all(|files| files.contains(&KERNEL_STORE.to_owned())
+                || files.contains(&format!("{KERNEL_STORE}-wal"))),
+        "{files:?}"
+    );
+    if real_build() {
+        let copied = |files: &Vec<String>| {
+            files
+                .iter()
+                .any(|file| file.contains("/artifacts/objects/"))
+        };
+        assert!(files.iter().all(copied), "{files:?}");
+    }
+    site.erase("team-x", &rota.object_id).await;
+    for text in texts {
+        assert_eq!(site.rows_holding(KERNEL_STORE, text), []);
+    }
+    assert_eq!(site.holding(&texts), [Vec::<String>::new(), Vec::new()]);
+    let (mut hers, handle) = site.bound(1, &alice).await;
+    (site.finds_nothing("5.8", &mut hers, &handle, "rotation", TEAM_X_ROOT.as_ref())).await;
+    assert_missing(&mut hers, &handle, &rota);
+    ended(hers);
+    let (mut hers, handle) = site.bound(1, &carol).await;
+    assert_eq!(found(&mut hers, &handle, "rotation"), set(&[&theirs]));
+    table.same(
         "5.8",
-        "the team drops bob's note with the one statement there is for it, a retire, and looks for it again",
+        "the team drops bob's note: its operator erases it with `eidnara-host workspace erase-record`, and the team \
+         looks for it again",
+        "`done`; no row of the kernel's store and no file under the data root holds the note's text, a Find leaves the \
+         note out and a Read answers `missing`",
         "the text is gone",
     );
     ended(hers);

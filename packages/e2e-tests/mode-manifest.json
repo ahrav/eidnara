@@ -111,6 +111,14 @@
             ]
         },
         {
+            "path": "tests/gateway-opencode.test.ts",
+            "tier": "rust-only",
+            "rationale": "a provider that the user's OpenCode calls at a gateway: at a daemon with the session's own key and the product's answer to a claim, no summary leaves for the provider's address, nothing typed is queued, and /eidnara-status names the gateway, beside a session at the provider's own address whose summary the same daemon makes, and beside the same session at a daemon that takes its claim, where what is typed is queued and read at the gateway",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
             "path": "tests/incident-pool-green.test.ts",
             "tier": "rust-only",
             "rationale": "baseline-green incident variants executed in isolation through the incident-pool runner",
@@ -397,6 +405,22 @@
             ]
         },
         {
+            "path": "tests/start-directory-opencode.test.ts",
+            "tier": "rust-only",
+            "rationale": "an OpenCode session in a subdirectory of a checkout goes by the project's `.eidnara/eidnara.jsonc` at the checkout's root, as Pi does and as the memory tools bind it: with the opt-out at the root the memory tool answers that memory is disabled; a file in the subdirectory alone is not the project's to the plugin, and the tool writes",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
+            "path": "tests/start-directory-pi.test.ts",
+            "tier": "pi-rust",
+            "rationale": "Pi started in a subdirectory of a checkout goes by the project's `.eidnara/eidnara.jsonc` at the checkout's root: with the opt-out at the root the memory tool answers that memory is disabled; a file in the subdirectory alone is not the project's to the plugin, and the tool writes",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
             "path": "tests/typed-capture-pi.test.ts",
             "tier": "pi-rust",
             "rationale": "capture offers what the user typed (#1379): the Pi RPC process, with the project's prompt templates on and the project trusted, offers the typed line of a template and not its body, before the first model call and at the run's end, and stores the product's record of the typed line beside the user entry in its session file",
@@ -408,6 +432,22 @@
             "path": "tests/command-run-opencode.test.ts",
             "tier": "rust-only",
             "rationale": "a command of Eidnara ends a script that asks for it (owner-queue row 310): `opencode run --command` of the installed OpenCode with the built plugin and the real daemon prints the answer of the status, the flush and the memory list, exits by itself, and sends no model a request",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
+            "path": "tests/drop-waiting-opencode.test.ts",
+            "tier": "rust-only",
+            "rationale": "what waits for memory in a session of the installed OpenCode with the built plugin and no summarizer model: the status counts it, the question names the row up to which its yes holds and says where the review of sessions is on, the yes drops those rows alone, and the first turn behind a restart of OpenCode, which offers the whole session anew, queues none of them again",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
+            "path": "tests/drop-waiting-pi.test.ts",
+            "tier": "pi-rust",
+            "rationale": "what waits for memory from a session of the Pi process with the built extension: `pi -p` asks and drops on standard error, sends nothing to a model, exits, and leaves what came behind the question to the next question",
             "contract_refs": [
                 "U5-PORT"
             ]

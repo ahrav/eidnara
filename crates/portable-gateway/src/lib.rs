@@ -1,13 +1,14 @@
 //! The gateway of the portable contract: it connects to a daemon that already runs, answers Bind with a binding
 //! of one workspace or with one refusal word, gives a binding of version 2 the memory of further workspaces by one
 //! `reach`, answers Find and Read over the memory the binding reaches and Find over the records its host sends with it,
-//! and seeds test
-//! memory through the daemon's commit. [`serve`] frames the four as a process does, one line in and one line out;
-//! [`serve_arrivals`] does the same over the lines an [`Ingress`] reads ahead, and sheds a line its client gave up.
+//! and seeds test memory and erases one memory for an operator through the daemon's commit. [`serve`] frames the four as
+//! a process does, one line in and one line out; [`serve_arrivals`] does the same over the lines an [`Ingress`] reads
+//! ahead, and sheds a line its client gave up. [`serve_tools`] binds once from its launch and serves Find and Read as
+//! two tools of the Model Context Protocol.
 //!
 //! The gateway is trusted code. It reaches the daemon through the internal client, which holds the daemon's key;
 //! no value this crate returns carries that key, and the crate writes no log of its own.
-//! [`serve`] and [`serve_arrivals`] send diagnostics to the caller's writer.
+//! [`serve`], [`serve_arrivals`] and [`serve_tools`] send diagnostics to the caller's writer.
 //! It never starts a daemon and sends no start request: it connects to the connection file its caller names, and
 //! every route it opens is on the module `context` with harness `cli`, which takes no part in the daemon's
 //! background work.
@@ -87,7 +88,8 @@
 //!
 //! # Runtime and connections
 //!
-//! A Bind or a [`seed`] call that goes on to the connection, and a [`Gateway::close`] of a bound gateway, run on a
+//! What this section says of a [`seed`] call holds for a [`RecordErase::send`] too. A Bind or a [`seed`] call that goes
+//! on to the connection, and a [`Gateway::close`] of a bound gateway, run on a
 //! Tokio runtime with its I/O and time drivers enabled, and panic outside one. The connect needs the runtime from
 //! its first step, which waits under a deadline, so this holds also where no connection file stands and the call
 //! ends in `daemon_unreachable`. A refusal decided before the connection, and closing an unbound
@@ -152,8 +154,9 @@
 //! file system at `/proc`, where something appears at `/proc/eidnara-workspace` between the gateway's probe and
 //! the daemon's own resolution, or a process with mount rights in the daemon's namespace that covers `/proc`.
 //! The gateway probes before the open and again behind it, so only a path that comes and goes inside the window
-//! escapes; the same holds for every [`seed`] call, and for each entry of a `reach`, whose roots are all resolved ahead
-//! of its first open and each once more behind its own. The probe speaks for the daemon only where both processes see
+//! escapes; the same holds for every [`seed`] and [`RecordErase::send`] call, and for each entry of a `reach`, whose
+//! roots are all resolved ahead of its first open and each once more behind its own. The probe speaks for the daemon only
+//! where both processes see
 //! one filesystem. The cure for the mapped residual, which a later release may take, is the daemon pinning the
 //! identity it admitted, carried in the route's admission facts.
 
@@ -167,12 +170,14 @@
     clippy::disallowed_methods
 )]
 
+mod erase;
 mod find;
 mod identity;
 mod read;
 mod route;
 mod seed;
 mod serve;
+mod tools;
 
 use std::fmt;
 use std::path::{Path, PathBuf};
@@ -187,6 +192,7 @@ use portable_contract::{
 };
 use subtle::ConstantTimeEq as _;
 
+pub use erase::RecordErase;
 pub use find::{DEFAULT_SCAN_BOUND, Received, said};
 pub use identity::{RESERVED_PATH, internal_session, unmapped_root};
 #[cfg(feature = "test-support")]
@@ -196,9 +202,11 @@ pub use route::{
     Wire,
 };
 pub use seed::{
-    NO_MARKER, SEEDING_MARKER, SeedError, SeedLine, SeedMemory, SeedStatement, Written, seed,
+    FOREIGN_PUBLICATION, NO_MARKER, SEEDING_MARKER, SeedError, SeedLine, SeedMemory, SeedStatement,
+    Written, seed,
 };
 pub use serve::{ANOTHER_BUILD, Arrival, Ingress, Served, serve, serve_arrivals};
+pub use tools::{ToolLaunch, serve_tools};
 
 use find::{Clock, Met, Source};
 use identity::Identity;
@@ -728,6 +736,14 @@ impl<D: Daemon> Gateway<D> {
     /// Whether the log is to name the daemon's other build now: at the first call behind the mark, and never again.
     pub(crate) fn take_another_build(&mut self) -> bool {
         *self.met.another_build.get_mut() && !std::mem::replace(&mut self.named_another_build, true)
+    }
+
+    /// The instant a request is taken up: on the gateway's clock, and as wall time.
+    pub(crate) fn received(&self) -> Received {
+        Received {
+            at: (self.clock)(),
+            ..Received::now()
+        }
     }
 
     /// Whether a call found the connection, or Bind's own route, ended; the end of an alias's route is no loss of the

@@ -7,7 +7,7 @@
 #![cfg(feature = "test-support")]
 
 use std::fs::{self, File, FileTimes};
-use std::os::unix::fs::PermissionsExt;
+use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::time::{Duration, UNIX_EPOCH};
 
 use kernel::{
@@ -16,6 +16,8 @@ use kernel::{
 };
 use rusqlite::{Connection, params};
 use sha2::{Digest, Sha256};
+
+mod source_fixture;
 
 const HOUR_MS: i64 = 60 * 60 * 1_000;
 const DAY_MS: i64 = 24 * HOUR_MS;
@@ -941,6 +943,206 @@ fn ordinary_reclaim_leaves_a_concurrent_ingest_staging_alone() {
         staged.exists(),
         "ordinary reclaim swept a concurrent ingest's staged bytes"
     );
+}
+
+fn reclaimed(store: &KernelStore, digest: &str, now: i64) -> Result<bool, KernelError> {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    store.reclaim_artifact(digest, now, deadline)
+}
+
+/// The one-artifact reclaim waits for neither grace clock, and keeps an artifact under each hold a collection keeps
+/// it under: it is asked once under the hold and once behind it. The clock does not move between the two but where
+/// the hold is a time, and a collection at that time still keeps the artifact.
+#[test]
+fn a_named_artifact_is_reclaimed_ahead_of_its_grace_and_under_no_hold() {
+    let root = tempfile::tempdir().unwrap();
+    let store = KernelStore::open(root.path()).unwrap();
+    seed_domain(&store);
+    let now = now_ms();
+    let held = |digest: &str| {
+        assert_eq!(reclaimed(&store, digest, now), Ok(false));
+        assert!(object_path(root.path(), digest).exists());
+    };
+    let lifted = |digest: &str, at: i64| {
+        let collected = store.run_staging_maintenance(at).unwrap().artifact_gc;
+        assert_eq!(
+            collected.reclaimed_objects, 0,
+            "a collection keeps the grace"
+        );
+        assert_eq!(reclaimed(&store, digest, at), Ok(true));
+        assert!(!object_path(root.path(), digest).exists());
+    };
+
+    let live = store.ingest_artifact(request("live", b"live")).unwrap();
+    held(&live.digest);
+    invalidate(root.path(), &live.evidence_id, now);
+    let soon = || std::time::Instant::now() + std::time::Duration::from_millis(50);
+    let under_a_writer = store.commit(intent("writer", b"writer"), |_| {
+        let waited = store.reclaim_artifact(&live.digest, now, soon());
+        assert_eq!(waited, Ok(false), "the wait for the writer ends");
+        Ok(String::new())
+    });
+    under_a_writer.unwrap();
+    lifted(&live.digest, now);
+    let gone = store.reclaim_artifact(&live.digest, now, std::time::Instant::now());
+    assert_eq!(gone, Ok(true), "a passed deadline hides no absence");
+
+    let mut dated = request("dated", b"dated");
+    dated.retain_until = Some(now + HOUR_MS);
+    let dated = store.ingest_artifact(dated).unwrap();
+    invalidate(root.path(), &dated.evidence_id, now);
+    held(&dated.digest);
+    lifted(&dated.digest, now + HOUR_MS);
+
+    let pinned = store.ingest_artifact(request("pinned", b"pinned")).unwrap();
+    invalidate(root.path(), &pinned.evidence_id, now);
+    let evidence = [pinned.evidence_id];
+    insert_backup_pin(root.path(), &store, "pin", now + DAY_MS, &evidence);
+    held(&pinned.digest);
+    store.release_capture_pin("pin", now).unwrap();
+    lifted(&pinned.digest, now);
+
+    let reserved = store
+        .ingest_artifact(request("reserved", b"reserved"))
+        .unwrap();
+    invalidate(root.path(), &reserved.evidence_id, now);
+    let reservations = Connection::open(root.path().join("kernel.sqlite")).unwrap();
+    let epoch = i64::try_from(store.lease_epoch()).unwrap();
+    let digest = &reserved.digest;
+    reservations
+        .execute(
+            "INSERT INTO artifact_ingestion_reservations(reservation_id,artifact_digest,artifact_reference,state,writer_epoch,created_at,heartbeat_at,lease_expires_at)
+             VALUES ('ingest',?1,?2,'Live',?3,0,0,?4)",
+            params![digest, format!("objects/{}/{}", &digest[..2], &digest[2..]), epoch, now + HOUR_MS],
+        )
+        .unwrap();
+    held(digest);
+    reservations
+        .execute("DELETE FROM artifact_ingestion_reservations", [])
+        .unwrap();
+    lifted(digest, now);
+
+    let orphan = format!("{:x}", Sha256::digest(b"orphan"));
+    write_object(root.path(), &orphan, b"orphan");
+    lifted(&orphan, now);
+    assert_eq!(
+        reclaimed(&store, "no digest", now),
+        Err(KernelError::InvalidInput)
+    );
+}
+
+/// The consumers' horizon stands: an artifact that a source descriptor cited stays until each registered consumer has
+/// passed the descriptor, and while none is registered.
+#[test]
+fn a_named_artifact_waits_for_the_consumers_of_its_descriptor() {
+    use source_fixture::{CONSUMER, Fixture, intent, wall_ms};
+    let mut fixture = Fixture::open();
+    let mut unreferenced = |key: &str| {
+        let descriptor = fixture.publish("canonical_claims", key, 1, key);
+        fixture.retire(&descriptor);
+        let evidence = format!("evidence-object-canonical_claims-{key}-1");
+        fixture
+            .store
+            .commit(intent(&format!("retire-{evidence}")), |envelope| {
+                envelope.retire_evidence(&evidence)?;
+                Ok(String::new())
+            })
+            .unwrap();
+        fixture.ledger[&descriptor].digest.clone()
+    };
+    let (behind, unasked) = (unreferenced("behind"), unreferenced("unasked"));
+    let store = &fixture.store;
+    let acknowledge = || {
+        let tip = store.tip().unwrap();
+        store.acknowledge_outbox(CONSUMER, tip, 1).unwrap();
+    };
+    let change = |key: &str, change: fn(&mut kernel::Envelope<'_>) -> Result<(), KernelError>| {
+        let change = |envelope: &mut kernel::Envelope<'_>| change(envelope).map(|()| String::new());
+        store.commit(intent(key), change).unwrap();
+    };
+
+    assert_eq!(reclaimed(store, &behind, wall_ms()), Ok(false));
+    acknowledge();
+    assert_eq!(reclaimed(store, &behind, wall_ms()), Ok(true));
+    change("leave", |envelope| {
+        envelope.deregister_outbox_consumer(CONSUMER, 1)
+    });
+    assert_eq!(reclaimed(store, &unasked, wall_ms()), Ok(false));
+    change("join", |envelope| {
+        envelope.register_outbox_consumer(CONSUMER, 1).map(drop)
+    });
+    acknowledge();
+    assert_eq!(reclaimed(store, &unasked, wall_ms()), Ok(true));
+}
+
+/// A store whose fence another opener raised removes nothing.
+#[test]
+fn a_named_artifact_stays_behind_a_lost_fence() {
+    let root = tempfile::tempdir().unwrap();
+    let store = KernelStore::open(root.path()).unwrap();
+    seed_domain(&store);
+    let old = store.ingest_artifact(request("old", b"old")).unwrap();
+    invalidate(root.path(), &old.evidence_id, 0);
+    store.invalidate_writer_fence_for_test().unwrap();
+    assert_eq!(
+        reclaimed(&store, &old.digest, now_ms()),
+        Err(KernelError::FenceLost)
+    );
+    assert!(object_path(root.path(), &old.digest).exists());
+}
+
+/// The one-artifact reclaim leaves a temporary entry of the digest and says that the store still holds it, and it
+/// writes no tombstone: the same bytes are published again. A purge would refuse them.
+#[test]
+fn a_named_artifact_leaves_its_staged_bytes_and_can_be_published_again() {
+    let root = tempfile::tempdir().unwrap();
+    let store = KernelStore::open(root.path()).unwrap();
+    seed_domain(&store);
+    let first = store.ingest_artifact(request("first", b"bytes")).unwrap();
+    invalidate(root.path(), &first.evidence_id, 0);
+    let staged = root
+        .path()
+        .join("artifacts/tmp")
+        .join(format!(".artifact-{}-99.tmp", first.digest));
+    fs::write(&staged, b"bytes").unwrap();
+
+    assert_eq!(reclaimed(&store, &first.digest, now_ms()), Ok(false));
+    assert!(!object_path(root.path(), &first.digest).exists());
+    assert!(staged.exists());
+    fs::remove_file(&staged).unwrap();
+    assert_eq!(reclaimed(&store, &first.digest, now_ms()), Ok(true));
+
+    let again = store.ingest_artifact(request("again", b"bytes")).unwrap();
+    assert_eq!(again.digest, first.digest);
+    assert_eq!(store.read_artifact(&again).unwrap(), b"bytes");
+}
+
+/// A reclaim that failed behind its unlink left the digest `Reclaiming`, which refuses the same bytes. The next one
+/// ends that, though the file is gone, and says that the artifact is not settled where the writer is not free.
+#[test]
+fn a_named_reclaim_ends_what_a_failed_one_left() {
+    let root = tempfile::tempdir().unwrap();
+    let store = KernelStore::open(root.path()).unwrap();
+    seed_domain(&store);
+    let first = store.ingest_artifact(request("first", b"bytes")).unwrap();
+    invalidate(root.path(), &first.evidence_id, 0);
+    store.on_storage_step_for_test(kernel::ArtifactStorageStep::UnlinkSync, || {
+        Some(rustix::io::Errno::NOSPC.raw_os_error())
+    });
+    assert_eq!(
+        reclaimed(&store, &first.digest, now_ms()),
+        Err(KernelError::Io)
+    );
+    assert!(!object_path(root.path(), &first.digest).exists());
+    store.on_storage_step_for_test(kernel::ArtifactStorageStep::UnlinkSync, || None);
+    let late = store.reclaim_artifact(&first.digest, now_ms(), std::time::Instant::now());
+    assert_eq!(late, Ok(false));
+    assert_eq!(reclaimed(&store, &first.digest, now_ms()), Ok(true));
+    let shard = object_path(root.path(), &first.digest);
+    let shard = fs::metadata(shard.parent().unwrap()).unwrap();
+    let synced = kernel::last_synced_directory_for_test();
+    assert_eq!(synced, Some((shard.dev(), shard.ino())));
+    store.ingest_artifact(request("again", b"bytes")).unwrap();
 }
 
 fn insert_backup_pin(

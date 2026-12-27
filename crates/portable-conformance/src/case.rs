@@ -1777,6 +1777,16 @@ impl Case {
                 declared.record(&hide.memory);
             }
             Step::Store(StoreState::Unavailable) => declared.unavailable = true,
+            Step::Store(StoreState::Restarted) if declared.unavailable => {
+                return Err("no restart follows the loss of the store".into());
+            }
+            Step::Store(StoreState::Restarted) if !declared.bound.is_empty() => {
+                return Err(
+                    "a restart ends every binding, so a case closes each bound gateway ahead of it"
+                        .into(),
+                );
+            }
+            Step::Store(StoreState::Restarted) => {}
             Step::Store(StoreState::Behind { source }) => {
                 declared.behind.push((declared.step, source.clone()));
                 let needed = Needed {

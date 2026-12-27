@@ -9,7 +9,7 @@
 //! memory under a name of its own, and writes them only once it holds the instance. A file that
 //! another daemon left, also one that cannot be removed, is named to no child of this one.
 
-use std::io::{Read, Write};
+use std::io::Read;
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -124,10 +124,9 @@ pub fn place_copy(own: Option<&PrivateCopy>, closure_root: &Path) {
     if let Err(reason) =
         serve::promote_private_file(closure_root, &own.name, own.certificates.as_bytes(), false)
     {
-        let _ = writeln!(
-            std::io::stderr(),
-            "eidnara-host serve: the copy of the user's certificates: {reason}"
-        );
+        serve::log_line(&format_args!(
+            "the copy of the user's certificates: {reason}"
+        ));
     }
 }
 

@@ -1,4 +1,18 @@
 import { createHash } from "node:crypto";
+import { piModelRefToCanonical } from "./harness-provider-map";
+import {
+    keylessCause,
+    keylessRemedy,
+    type MovedAddresses,
+    movedCause,
+    movedRemedy,
+    NO_KEY,
+    OTHER_LIBRARY,
+    TYPE_COMPACT,
+    UNKNOWN_ADDRESS,
+    type UnservedAddresses,
+} from "./moved-address";
+import { CHOOSE_MODEL_ANSWER } from "./setup-answers";
 
 export type SummarizerHost = "OpenCode" | "Pi";
 
@@ -9,6 +23,8 @@ export interface SummarizerNotice {
     readonly text: string;
     /** `text` for a place that cannot scroll: what to do for the first model alone, and one short phrase for each other. */
     readonly first: string;
+    /** Whether the daemon asks no model for the session, whatever the last try gave, if there was one. */
+    readonly unasked?: true;
 }
 
 /** The configured models that Pi does not have, each with the model Pi would have used in its place. */
@@ -46,6 +62,9 @@ const KEY_VARIABLES: Readonly<Record<string, string>> = {
 const RESTART = ", close every harness, run `eidnara daemon stop`, and start again";
 const SETUP = "`eidnara setup`";
 const OTHER_MODEL = `Or choose another model with ${SETUP}.`;
+const FIRST_MODEL =
+    "Or put a model first whose provider the daemon has a key for, which then gets the session's text. A later one " +
+    "does not step in.";
 const TRIES_AGAIN = "Eidnara tries again by itself";
 const GAVE_WAY =
     "The last try to summarize this session gave way to a newer request before it asked a model, so nothing failed. " +
@@ -56,13 +75,10 @@ interface Words {
     readonly fact: (model: string, host: SummarizerHost) => string;
     /** What the user can do, without the last period. */
     readonly step: (host: SummarizerHost, variable: string) => string;
-    /**
-     * Whether the daemon has to start anew: behind the step, or only where it was started with other credentials than
-     * the session has.
-     */
-    readonly restart?: "behind the step" | "for other credentials";
-    /** Whether another model is a way out. */
-    readonly otherModel: boolean;
+    /** Whether the daemon has to start anew behind the step. */
+    readonly restart?: true;
+    /** Whether another model is a way out, and one that stands behind this one in the chain only once it is `first`. */
+    readonly otherModel: boolean | "first";
 }
 
 const UNKNOWN_CAUSE: Words = {
@@ -77,10 +93,10 @@ const WORDS: Readonly<Record<string, Words>> = {
     credential_missing: {
         short: (model) => `no credential for ${model}`,
         fact: (model, host) =>
-            `The daemon could not call ${model}, and the session gave it no credential for the provider. A login of ${host} does not serve for summaries.`,
+            `The daemon could not call ${model}: it has no credential for the provider, or another one than this session. A login of ${host} does not serve for summaries.`,
         step: (host, variable) => `Set ${variable} in the environment that ${host} starts from`,
-        restart: "behind the step",
-        otherModel: true,
+        restart: true,
+        otherModel: "first",
     },
     credential_refused: {
         short: (model) => `the call to ${model} was not authorized`,
@@ -88,7 +104,7 @@ const WORDS: Readonly<Record<string, Words>> = {
             `The call to ${model} was not authorized: the provider does not accept the credential, or gives it no access to this model.`,
         step: (_host, variable) =>
             `Give the credential access to the model, or put ${variable} right`,
-        restart: "behind the step",
+        restart: true,
         otherModel: true,
     },
     aws_login: {
@@ -101,7 +117,7 @@ const WORDS: Readonly<Record<string, Words>> = {
         short: (model) => `no AWS credentials for ${model}`,
         fact: (model) => `The daemon got no AWS credentials for ${model} from your profile.`,
         step: () => `${TRIES_AGAIN}. If this stays, correct the profile or the proxy setting`,
-        restart: "behind the step",
+        restart: true,
         otherModel: true,
     },
     provider_unsupported: {
@@ -129,10 +145,9 @@ const WORDS: Readonly<Record<string, Words>> = {
     harness_unavailable: {
         short: (model) => `the daemon could not call ${model}`,
         fact: (model, host) =>
-            `The daemon could not call ${model}. It can lack a verified copy of ${host}, or have been started with other credentials.`,
+            `The daemon could not call ${model}. It can lack a verified copy of ${host}.`,
         step: (host) =>
             `Install the release of ${host} that Eidnara's README names, and open ${host} again`,
-        restart: "for other credentials",
         otherModel: false,
     },
     too_long: {
@@ -162,7 +177,7 @@ const CODEX_WORDS: Readonly<Record<string, Words>> = {
         ...CODEX,
         step: (host) =>
             `Write the model as \`openai/...\` in eidnara.jsonc, set \`OPENAI_API_KEY\` in the environment that ${host} starts from`,
-        restart: "behind the step",
+        restart: true,
     },
     credential_refused: {
         ...CODEX,
@@ -175,7 +190,7 @@ const CODEX_WORDS: Readonly<Record<string, Words>> = {
 export const FAILURE_CAUSES: readonly string[] = Object.keys(WORDS);
 
 /** The value of `table` under `key`, where `key` is one of its own and not of every object. */
-function own<T>(table: Readonly<Record<string, T>>, key: string): T | undefined {
+function own<T>(table: Readonly<Partial<Record<string, T>>>, key: string): T | undefined {
     return Object.hasOwn(table, key) ? table[key] : undefined;
 }
 
@@ -244,8 +259,42 @@ const wordsOf = (cause: string) => own(WORDS, cause) ?? UNKNOWN_CAUSE;
 /** A model's name for a sentence that holds it between backticks. */
 const shownName = (model: string) => model.replace(/[\p{Cc}\p{Cf}`]/gu, " ").trim();
 
-function byName({ model, cause }: Failure): NamedFailure {
+/**
+ * The words for a model whose provider the harness calls at `address`. The daemon does not call it for the session, so
+ * neither a copy of the harness nor another start helps, whatever cause the last try had.
+ */
+function movedWords(provider: string, address: string, isNamedDaemon: boolean): Words {
+    const why = movedCause(provider, address);
+    return {
+        short: (model) =>
+            address === OTHER_LIBRARY
+                ? `OpenCode calls ${model} through another client library`
+                : `the daemon does not call ${model} at your address`,
+        fact: (model) => `${why}, so it does not call ${model}.`,
+        step: (host) =>
+            movedRemedy(provider, address, host === "Pi", isNamedDaemon) +
+            (host === "Pi" ? "" : `. ${TYPE_COMPACT.slice(0, -1)}`),
+        otherModel: false,
+    };
+}
+
+function byName(
+    { model, cause }: Failure,
+    moved: MovedAddresses,
+    host: SummarizerHost,
+    isNamedDaemon = false,
+): NamedFailure {
     const name = shownName(model);
+    const called = (host === "Pi" ? piModelRefToCanonical(name) : name).split("/", 1)[0] ?? "";
+    const address = own(moved, called);
+    if (address !== undefined) {
+        return {
+            name,
+            quoted: `\`${name}\``,
+            variable: "the key",
+            words: movedWords(called, address, isNamedDaemon),
+        };
+    }
     const provider = name.split("/", 1)[0] ?? "";
     const variable = own(KEY_VARIABLES, provider) ?? "the key";
     const codex = provider === "openai-codex" ? own(CODEX_WORDS, cause) : undefined;
@@ -263,13 +312,40 @@ function byPlace(position: number, cause: string): NamedFailure {
  * The daemon reports the failures of a session's last run until a model gives a usable answer or a pass reads another
  * model chain. The next try can be under way by then, so the text speaks of the last one. It leaves out each model of
  * `refused`, of which {@link refusedModelNotices} says more. A `gave_way` of `true` says that the last try asked no
- * model, so a failure beside it is of one before it.
+ * model, so a failure beside it is of one before it. `moved` has the addresses that the harness calls providers at
+ * and that the daemon has answered it does not call. While these are not known the daemon asks no model for the
+ * session, whatever the last try gave, and neither does it where the first model's provider is there as {@link NO_KEY}.
+ * `isNamedDaemon` says that `host.connection_file` names the daemon.
  */
 export function summarizerNotice(
     status: unknown,
     host: SummarizerHost,
     refused?: RefusedModels,
+    moved: UnservedAddresses = {},
+    isNamedDaemon = false,
 ): SummarizerNotice | undefined {
+    if (moved === UNKNOWN_ADDRESS) {
+        const text =
+            `${host} has not said yet at which address it calls each provider, so Eidnara's daemon calls no model for this ` +
+            "session: it gets no summaries, and nothing that you type in it becomes a memory by itself. Eidnara asks again " +
+            `with each request. If this stays, start ${host} again.`;
+        return {
+            short: `No summaries: ${host} has not named its providers yet`,
+            text,
+            first: text,
+            unasked: true,
+        };
+    }
+    const keyless = Object.keys(moved).find((provider) => moved[provider] === NO_KEY);
+    if (keyless !== undefined) {
+        const text = [
+            `${keylessCause(keyless, host)}, so this session gets no summaries.`,
+            ...(host === "Pi" ? [] : [TYPE_COMPACT]),
+            keylessRemedy(keyless, host, isNamedDaemon),
+        ].join(" ");
+        const short = `No summaries: the daemon has no key for ${keyless}`;
+        return { short, text, first: text, unasked: true };
+    }
     const { model_failures, gave_way } =
         typeof status === "object" && status !== null
             ? (status as { model_failures?: unknown; gave_way?: unknown })
@@ -278,7 +354,7 @@ export function summarizerNotice(
     const failed = notice(
         parseFailures(model_failures)
             .filter(({ model }) => !refused?.models.some(({ named }) => named === model))
-            .map(byName),
+            .map((failure) => byName(failure, moved, host, isNamedDaemon)),
         host,
         `The last try to summarize this session${asked} failed.`,
     );
@@ -323,7 +399,7 @@ export function refusedModelNotices(refused: RefusedModels): { named: string; te
         text:
             `Pi has no model \`${shownName(named)}\`. It would use \`${shownName(taken)}\` instead, which is another model, ` +
             "so Eidnara did not send your text to it. To use that one, write the whole name in " +
-            "eidnara.jsonc. `eidnara setup` shows the models Pi has and changes the summarizer's." +
+            `eidnara.jsonc. \`eidnara setup\` shows the models Pi has behind \`${CHOOSE_MODEL_ANSWER}\`.` +
             until,
     }));
 }
@@ -333,7 +409,8 @@ export function refusedModelNotices(refused: RefusedModels): { named: string; te
  * place, and `chain`, the one that the doctor reads in the configuration, has their names where the run was of the same
  * chain. After an edit it is another, and a name from it could send the user to the wrong key. It is `undefined` where
  * the configuration cannot be read, and empty where it names no model: Eidnara summarizes nothing then, and nothing is
- * said.
+ * said. The doctor runs beside the harness and cannot ask it for its addresses. So it names one that was moved as a
+ * possible cause where the daemon refused the credential, and the command that knows.
  */
 export function summarizerDoctorText(
     failed: FailedRuns | undefined,
@@ -348,21 +425,27 @@ export function summarizerDoctorText(
         chain === undefined
             ? "Your configuration cannot be read, so its models are not named here."
             : "That run had another model chain than your configuration has now, so its models are not named here.";
-    return notice(
+    const text = notice(
         run.models.map(({ position, cause }) => {
             const model = names[position - 1];
-            return model === undefined ? byPlace(position, cause) : byName({ model, cause });
+            return model === undefined
+                ? byPlace(position, cause)
+                : byName({ model, cause }, {}, host);
         }),
         host,
         names === chain ? lead : `${lead} ${unnamed}`,
     )?.text;
+    // The cause of a session with another credential, or another address, than the daemon's.
+    return run.models.some(({ cause }) => cause === "credential_missing")
+        ? `${text} Or ${host} calls that provider at an address that you moved, which the daemon does not use: \`/eidnara-status\` in that session names it then.`
+        : text;
 }
 
 /** What the user can do about `failures`, each sentence once and the restart behind the last step that needs it. */
 function stepsFor(failures: readonly NamedFailure[], host: SummarizerHost): string[] {
     const steps = failures.map(({ variable, words }) => ({
         text: words.step(host, variable),
-        restart: words.restart === "behind the step",
+        restart: words.restart === true,
     }));
     // One step can begin with the whole of another.
     const said = steps.filter(
@@ -373,9 +456,8 @@ function stepsFor(failures: readonly NamedFailure[], host: SummarizerHost): stri
     );
     const lastRestart = said.filter(({ restart }) => restart).at(-1);
     const sentences = said.map((step) => `${step.text}${step === lastRestart ? RESTART : ""}.`);
-    const ifOthers = failures.some(({ words }) => words.restart === "for other credentials");
-    if (ifOthers && lastRestart === undefined)
-        sentences.push(`If the daemon was started with other credentials${RESTART}.`);
+    if (failures.some(({ words }) => words.otherModel === "first"))
+        return [...sentences, FIRST_MODEL];
     const offers = failures.some(({ words }) => words.otherModel);
     return offers && !sentences.some((sentence) => sentence.includes(SETUP))
         ? [...sentences, OTHER_MODEL]

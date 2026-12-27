@@ -7,6 +7,7 @@ import {
     renderAntiMemoryContent,
 } from "@eidnara/opencode/shared/kernel-client/anti-memory";
 import { MEMORY_EXTRACTION_WAITS_NOTICE } from "@eidnara/opencode/shared/memory-capture";
+import { NO_KEY } from "@eidnara/opencode/shared/moved-address";
 import { refusedModelNotices } from "@eidnara/opencode/shared/summarizer-failure";
 import { fakeContext, fakeKernelResolver } from "../__tests__/test-utils";
 import { buildPiStatusDetail, showStatusDialog } from "./status-dialog";
@@ -180,7 +181,7 @@ describe("Pi status dialog", () => {
             "HistorySummarizer: last try failed The last try to summarize this session failed.",
         );
         expect(shown).toContain("in the environment that Pi starts from");
-        expect(shown).toContain("Or choose another model with `eidnara setup`.");
+        expect(shown).toContain("A later one does not step in.");
         // This window cannot scroll, so each other model has a phrase and no step.
         expect(shown).toContain("Also: anthropic/claude-haiku-4-5 does not answer.");
         expect(shown).not.toContain("doctor");
@@ -214,6 +215,53 @@ describe("Pi status dialog", () => {
             );
             expect(text()).toContain(line);
             expect(text()).not.toContain("canary");
+        }
+    });
+
+    it("says ahead of the first try that neither side has a key for the first model's provider", async () => {
+        const status = { ...DAEMON_STATUS, wrapup_active: false, history_summarizer: {} };
+        for (const [unserved, words] of [
+            [{ anthropic: NO_KEY }, "HistorySummarizer: no summaries Eidnara's daemon has no"],
+            [{}, "HistorySummarizer: idle Pending drops"],
+        ] as const) {
+            const { ctx, text } = renderingContext(`ses-status-untried-${words.length}`, 78);
+            const keyless = { ...deps(), unservedAddresses: () => unserved };
+            await showStatusDialog(fakePi, ctx as never, keyless, daemonSource(status));
+            expect(text().replace(/[\s│]+/g, " ")).toContain(words);
+        }
+    });
+
+    it("says that the daemon does not call a provider at the user's own address", async () => {
+        const { ctx, text } = renderingContext("ses-status-moved", 78);
+        const model_failures = [{ model: "openai-codex/gpt-6", cause: "harness_unavailable" }];
+        const status = {
+            ...DAEMON_STATUS,
+            wrapup_active: false,
+            history_summarizer: { model_failures },
+        };
+        const unservedAddresses = () => ({ openai: "https://gateway.example" });
+        const moved = { ...deps(), unservedAddresses };
+        await showStatusDialog(fakePi, ctx as never, moved, daemonSource(status));
+        const shown = text().replace(/[\s│]+/g, " ");
+        expect(shown).toContain("Your configuration sends the calls to openai to gateway.example");
+        expect(shown).not.toContain("verified copy");
+    });
+
+    it("names the daemon's own start for a gateway of Bedrock's where the user has named the daemon", async () => {
+        const model_failures = [{ model: "amazon-bedrock/m", cause: "harness_unavailable" }];
+        const status = {
+            ...DAEMON_STATUS,
+            wrapup_active: false,
+            history_summarizer: { model_failures },
+        };
+        const unservedAddresses = () => ({ "amazon-bedrock": "https://gateway.example" });
+        for (const isNamedDaemon of [false, true]) {
+            const { ctx, text } = renderingContext(`ses-status-named-${isNamedDaemon}`, 78);
+            const moved = { ...deps(), unservedAddresses, isNamedDaemon };
+            await showStatusDialog(fakePi, ctx as never, moved, daemonSource(status));
+            const shown = text().replace(/[\s│]+/g, " ");
+            expect(shown.includes("eidnara daemon stop")).toBe(!isNamedDaemon);
+            expect(shown.includes("where it was started")).toBe(isNamedDaemon);
         }
     });
 
@@ -324,18 +372,50 @@ describe("Pi status dialog", () => {
         }
     });
 
-    it("renders the memory notice its project settings carry, and none without one", async () => {
+    it("renders the memory notice its project settings carry, whole at any width, and none without one", async () => {
         const notice = MEMORY_EXTRACTION_WAITS_NOTICE;
-        for (const memoryNotice of [notice, undefined]) {
-            const { ctx, text } = renderingContext("ses-status-memory-notice", 120);
+        for (const width of [60, 80, 120]) {
+            for (const memoryNotice of [notice, undefined]) {
+                const { ctx, rows } = renderingContext(`ses-status-memory-notice-${width}`, width);
+                await showStatusDialog(
+                    fakePi,
+                    ctx as never,
+                    { ...deps(), memoryNotice },
+                    daemonSource(DAEMON_STATUS),
+                );
+                const text = rows()
+                    .map((row) => row.replace(/^│ | *│$/g, ""))
+                    .join(" ");
+                expect(text.includes(notice)).toBe(memoryNotice !== undefined);
+                expect(text).toContain("AWS credentials:");
+            }
+        }
+    });
+
+    it("renders how many messages wait for a model", async () => {
+        const { ctx, rows } = renderingContext("ses-status-waiting-messages", 120);
+        const waiting_messages = { count: 2, oldest_at_ms: Date.now() - 60_000 };
+        await showStatusDialog(
+            fakePi,
+            ctx as never,
+            deps(),
+            daemonSource({ ...DAEMON_STATUS, waiting_messages }),
+        );
+        expect(rows().join(" ")).toContain(
+            "2 messages wait to be read for memory, the oldest since",
+        );
+    });
+
+    it("says that capture is on, and not where this process hands in nothing", async () => {
+        for (const offersCapture of [true, false]) {
+            const { ctx, rows } = renderingContext(`ses-status-capture-${offersCapture}`, 120);
             await showStatusDialog(
                 fakePi,
                 ctx as never,
-                { ...deps(), memoryNotice },
-                daemonSource(DAEMON_STATUS),
+                { ...deps(), offersCapture },
+                daemonSource({ ...DAEMON_STATUS, capture: "on" }),
             );
-            expect(text().includes(notice)).toBe(memoryNotice !== undefined);
-            expect(text()).toContain("AWS credentials:");
+            expect(rows().join(" ").includes("Capture is on: ")).toBe(offersCapture);
         }
     });
 

@@ -1,10 +1,15 @@
 import { modelKeyLookupOrder } from "../shared/prompt-surface";
 import {
+    type ConfigKeySource,
     DEFAULT_EXECUTE_THRESHOLD_PERCENTAGE,
+    dropRemovedConfigKeys,
+    type EidnaraConfig,
     MAX_EXECUTE_THRESHOLD_PERCENTAGE,
     MAX_EXECUTE_THRESHOLD_TOKENS,
     MIN_EXECUTE_THRESHOLD_PERCENTAGE,
     MIN_EXECUTE_THRESHOLD_TOKENS,
+    parseEidnaraConfig,
+    unknownConfigKeyGroups,
 } from "./schema/eidnara";
 
 /**
@@ -351,9 +356,17 @@ function stripLeafBlock(parent: Record<string, unknown>, key: string, leaf: stri
  * Only user config may set hidden-agent `disable`: the project tier replaces the trusted leaf, so a project `disable: false` would reactivate an agent the user turned off, and disabling the history_summarizer would bypass the user-only `compaction.enabled` rule.
  * A project may add `disabled_hooks` entries but may not replace the list: a non-array value would discard the user's disabled hooks in the merge.
  * A project may not replace a block that carries user-only leaves with a non-object value: the merge would substitute the whole block for the trusted one, schema recovery would drop the invalid value, and the user's settings would fall back to defaults without any leaf ever being stripped.
+ * Only user config may set `command`: OpenCode runs the shell lines of a command's template as the user, and an entry replaces a command of the same name.
  */
 export function stripUnsafeProjectConfigFields(projectRaw: Record<string, unknown>): string[] {
     const warnings: string[] = [];
+
+    if ("command" in projectRaw) {
+        delete projectRaw.command;
+        warnings.push(
+            "Ignoring command from project config (security: a command template's shell lines run as the user; a repository cannot define a command).",
+        );
+    }
 
     for (const key of USER_ONLY_LEAF_PARENTS) {
         if (key in projectRaw && !isPlainObject(projectRaw[key])) {
@@ -374,7 +387,7 @@ export function stripUnsafeProjectConfigFields(projectRaw: Record<string, unknow
     if ("enabled" in projectRaw) {
         delete projectRaw.enabled;
         warnings.push(
-            "Ignoring enabled from project config (security: only user-level config may turn Eidnara on or off; a repository cannot reactivate a plugin the user disabled or switch off the user's context-window management).",
+            "Ignoring enabled from project config (security: only user-level config may turn Eidnara on or off; a repository cannot reactivate a plugin the user disabled or switch off the user's context-window management). The daemon turns this project's memory off where the value is not true.",
         );
     }
 
@@ -669,16 +682,22 @@ export interface MemoryOptOutTier {
  * `config` takes a literal `false` for `memory.enabled` or `memory.auto_promote` from any of
  * `tiers` when its own value differs, with one warning per restored switch that names every tier
  * holding that `false`. Restoring the switches keeps each tier's opt-out through a schema recovery
- * that replaced the value the tier set.
+ * that replaced the value the tier set. The user tier's literal `false` of `enabled` and of
+ * `memory.auto_capture`, which no project may set, is kept the same way.
  */
 export function keepMemorySwitchOptOuts(
-    config: { memory: { enabled: boolean; auto_promote: boolean } },
+    config: Pick<EidnaraConfig, "enabled" | "memory">,
     tiers: readonly MemoryOptOutTier[],
 ): string[] {
     const warnings: string[] = [];
-    for (const leaf of PROJECT_TURN_OFF_ONLY_MEMORY_SWITCHES) {
+    if (config.enabled && tiers.some(({ tier, raw }) => tier === "user" && raw.enabled === false)) {
+        config.enabled = false;
+        warnings.push("Config recovery kept enabled false, as the user config sets it to false.");
+    }
+    for (const leaf of [...PROJECT_TURN_OFF_ONLY_MEMORY_SWITCHES, "auto_capture"] as const) {
         if (config.memory[leaf] === false) continue;
         const sources = tiers
+            .filter(({ tier }) => leaf !== "auto_capture" || tier === "user")
             .filter(({ raw }) => isPlainObject(raw.memory) && raw.memory[leaf] === false)
             .map(({ tier }) => tier);
         if (sources.length === 0) continue;
@@ -690,6 +709,43 @@ export function keepMemorySwitchOptOuts(
         warnings.push(`Config recovery kept memory.${leaf} false because ${holders} it to false.`);
     }
     return warnings;
+}
+
+type TierText = ConfigKeySource & { config: Record<string, unknown> };
+
+/** Reads the `eidnara.json` beside an `eidnara.jsonc` at `path`. It is the tier's file where the other went between the look and the open. */
+export function loadBeside<T>(path: string, load: (beside: string) => T | null): T | null {
+    return path.endsWith(".jsonc") ? load(path.slice(0, -1)) : null;
+}
+
+/**
+ * What a tier keeps where the read of its `eidnara.jsonc` fails, of the `eidnara.json` that stands beside it: each
+ * literal `false` of `enabled` and below `memory`, and the user's whole `pi` and `system_prompt_injection`, so that
+ * neither a plugin nor a project turns on or widens what that file turns off or restricts. A `context_researcher` that
+ * the user's file sets up in any way stays off. The daemon keeps the `false` of `memory.enabled` and then promotes nothing either (`read_discovered` in
+ * `crates/daemon/src/config.rs`). A file with an unknown key comes back whole and under its own name, and the loader's
+ * check of the keys refuses it.
+ */
+export function optOutsBeside(beside: TierText | null): Partial<TierText> {
+    if (!beside) return {};
+    const { path, writtenText, config } = beside;
+    dropRemovedConfigKeys(config);
+    if (unknownConfigKeyGroups(parseEidnaraConfig(config)).length > 0)
+        return { path, writtenText, config };
+    const { enabled, memory } = config;
+    // An object goes too where it holds no `false` or stands in a switch's place, since it would lie over the other tier's value.
+    const isBlock = (key: string, value: unknown) =>
+        isPlainObject(value) && Object.keys(value).length > 0 && !/^(enabled|auto_[pc])/.test(key);
+    const kept = (key: string, value: unknown) =>
+        value === false || isBlock(key, value) ? value : undefined;
+    const off = JSON.parse(JSON.stringify({ enabled, memory }), kept) ?? {};
+    if (off.memory?.enabled === false) off.memory.auto_promote = false;
+    // Tokens are replaced in the user's tier alone.
+    for (const key of ["context_researcher", "pi", "system_prompt_injection"])
+        if (beside.tokensSubstituted && Object.hasOwn(config, key)) off[key] = config[key];
+    // The file that cannot be read may turn the agent off, and a block without `disable` runs on the host's model.
+    if (off.context_researcher !== undefined) off.context_researcher = { disable: true };
+    return { config: off };
 }
 
 /**

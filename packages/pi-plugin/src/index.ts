@@ -22,6 +22,7 @@ import { isCompactionEnabled } from "@eidnara/opencode/config/agent-disable";
 import { resolveEidnaraUserConfigPath } from "@eidnara/opencode/config/config-paths";
 import {
     type ConfigAdmission,
+    emptyChainCause,
     unresolvedConfigurationWarning,
 } from "@eidnara/opencode/config/fold-authority";
 import { logConfiguration } from "@eidnara/opencode/config/log-configuration";
@@ -55,9 +56,10 @@ import {
     BARE_NOTICE,
     OVER_LIMIT_NOTICE,
 } from "@eidnara/opencode/hooks/context/transform-session-client";
+import { namedForDaemon, userFileMark } from "@eidnara/opencode/shared/asked-models";
 import { BoundedSessionMap } from "@eidnara/opencode/shared/bounded-session-map";
 import { createCommandLifetimes } from "@eidnara/opencode/shared/command-lifetimes";
-import { createRouteNotices } from "@eidnara/opencode/shared/credential-notice";
+import { createRouteNotices, unservedByAnswer } from "@eidnara/opencode/shared/credential-notice";
 import { setHarness } from "@eidnara/opencode/shared/harness";
 import { piModelRefToCanonical } from "@eidnara/opencode/shared/harness-provider-map";
 import { closeProcessHostClients } from "@eidnara/opencode/shared/host-client/owner";
@@ -72,11 +74,15 @@ import {
     CAPTURE_MAX_AGE_MS,
     createMemoryCaptureCheckpoint,
     createMemoryCaptureDrain,
+    givenUpNotice,
+    isSummarizerTurnedOff,
     type MemoryCaptureDrain,
     type MemoryCaptureFlushResult,
     type MemoryCaptureScope,
     memoryAutoCaptureEnabled,
     memoryExtractionNotice,
+    memoryExtractionStatus,
+    noticeUnreadText,
     type PiTyped,
     type PiTypedRecordData,
     piCaptureMessages,
@@ -90,14 +96,24 @@ import {
     createReviewClassifierPump,
     type ReviewClassifierPump,
 } from "@eidnara/opencode/shared/memory-review-classifier";
+import type { UnservedAddresses } from "@eidnara/opencode/shared/moved-address";
 import {
     createPromptSurfaceRuntime,
     promptSurfaceWireFields,
 } from "@eidnara/opencode/shared/prompt-surface-runtime";
+import {
+    type AddressSource,
+    piAddresses,
+    watchAddresses,
+} from "@eidnara/opencode/shared/provider-address";
 import { readRegularFileSync } from "@eidnara/opencode/shared/regular-file";
 import { resolveFallbackChain } from "@eidnara/opencode/shared/resolve-fallbacks";
 import { refusedModelNotices } from "@eidnara/opencode/shared/summarizer-failure";
-
+import {
+    summarizerOffNotice,
+    tellSummarizerOff,
+} from "@eidnara/opencode/shared/summarizer-off-notice";
+import { calledModels } from "./called-models";
 import { handlePiCloneSessionStart } from "./clone-inheritance";
 import type { DaemonSessionDeps } from "./commands/daemon-session-routes";
 import { type PiContextResearcherConfig, registerCtxAugCommand } from "./commands/eidnara-aug";
@@ -581,6 +597,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     // Invalid config fields use defaults per key.
     //
     // `warn()` surfaces invalid-config warnings to users.
+    const userFile = userFileMark();
     let loaded: LoadPiConfigResult;
     try {
         loaded = loadPiConfig({ cwd: projectDir });
@@ -615,20 +632,36 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         return false;
     }
 
+    // Ahead of every other handler, so that no route opens before Pi's models are known.
+    let session: ExtensionContext | undefined;
+    pi.on("session_start", (_event, ctx) => {
+        session = ctx;
+    });
+    const environment = piNetworkEnvironment();
+    const named = namedForDaemon(config, userFile);
+    const addresses: AddressSource = {
+        current: () => session && piAddresses(calledModels(session), environment, named()),
+        environment,
+    };
+    let unserved: (() => UnservedAddresses) | undefined;
     // The connection file is user-tier configuration, so one daemon client serves every project in this process.
     const moduleClient: HostModuleClient = createHostModuleClient(
         config.host?.connection_file,
-        (answer, daemonId) => {
-            const notice = routeNotices.answered(config, answer, daemonId);
+        (answer, daemonId, moved) => {
+            unserved = unservedByAnswer(config, answer, moved, named);
+            const notice = routeNotices.answered(config, answer, daemonId, moved);
             if (notice !== undefined) log(`[eidnara] ${notice}`);
             showCurrentStartNotices();
         },
+        addresses,
     );
     const rustToolBackends = createPiRustToolBackends(moduleClient);
     // Each command routes on its own `ctx.cwd`, so the deps carry no project root.
     const daemonSessionDeps: DaemonSessionDeps = {
         moduleClient,
         compactionOff,
+        unservedAddresses: () => unserved?.(),
+        isNamedDaemon: config.host?.connection_file !== undefined,
     };
 
     type ResolvedPiProjectDeps = {
@@ -647,6 +680,8 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     // project root it is asked about, so a `/cd` into another project dials with
     // that project's settings.
     const lifetime = new AbortController();
+    const unwatch = watchAddresses(projectDir, addresses);
+    lifetime.signal.addEventListener("abort", unwatch, { once: true });
     const kernelClient = createPiKernelClientResolver(
         (projectRoot) => resolveProjectDepsForDir(projectRoot).config,
         lifetime.signal,
@@ -887,6 +922,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
 
     registerCtxStatusCommand(pi, {
         ...daemonSessionDeps,
+        compactionOffCause: emptyChainCause(config.history_summarizer),
         kernelClient,
         resolveProjectSettings: (ctx) => {
             const { projectIdentity: identity, config: cfg } = resolveCurrentProjectDeps(ctx);
@@ -897,17 +933,29 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 historyBudgetPercentage: cfg.history_budget_percentage,
                 executeThresholdTokens: cfg.execute_threshold_tokens,
                 memoryNotice: memoryExtractionNotice(cfg),
+                offersCapture: Boolean(identity) && memoryAutoCaptureEnabled(cfg),
             };
         },
     });
     info("registered /eidnara-status");
     registerStatusLine(pi, {
         projectIdentity,
-        memoryNotice: (ctx) => memoryExtractionNotice(resolveCurrentProjectDeps(ctx).config),
+        memoryNotice: (ctx) => memoryExtractionStatus(resolveCurrentProjectDeps(ctx).config),
     });
+    const offNotice = summarizerOffNotice(config);
+    if (offNotice !== undefined) warn(offNotice);
     pi.on("session_start", (_event, ctx) => {
         startNoticeContext = ctx;
         showCurrentStartNotices();
+        try {
+            if (!ctx.hasUI) return;
+            tellSummarizerOff(offNotice, (notice) => {
+                ctx.ui.notify(notice, "warning");
+                return true;
+            });
+        } catch (error) {
+            warnFailed(readableSessionId(ctx), "summarizer notice not shown:", error);
+        }
     });
     info("registered eidnara status line");
     pi.on("session_start", (_event, ctx) => {
@@ -952,6 +1000,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         drawsEntries: statusEntryRendererAvailable,
         kernelClient,
         lifetimes: commandLifetimes,
+        daemon: daemonSessionDeps,
         projectRoot: (ctx) => {
             const { projectDir: root, projectIdentity: identity } = resolveCurrentProjectDeps(ctx);
             return identity ? root : undefined;
@@ -1683,6 +1732,23 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 onFailed: ({ sessionId }, error) => {
                     warnFailed(sessionId, "memory capture remains pending:", error);
                     setCaptureStatus(latest.ctx, "Memory capture: unconfirmed");
+                },
+                onUnread: (_scope, unread) => {
+                    const { config } = resolveCurrentProjectDeps(latest.ctx);
+                    const isTurnedOff = isSummarizerTurnedOff(config);
+                    noticeUnreadText({ ...unread, isTurnedOff }, (notice) => {
+                        if (latest.ctx.hasUI) latest.ctx.ui.notify(notice, "warning");
+                        return latest.ctx.hasUI;
+                    });
+                },
+                onGivenUp: (_scope, count, unopened) => {
+                    const notice = givenUpNotice(count, unopened);
+                    warn(`memory capture: ${notice}`);
+                    const { hasUI, mode } = latest.ctx;
+                    if (hasUI) latest.ctx.ui.notify(notice, "warning");
+                    // The daemon gives each number once, so no terminal beside this run hears of it.
+                    else if (mode === "print" || mode === "json")
+                        console.error(`[eidnara] ${notice}`);
                 },
             },
         );

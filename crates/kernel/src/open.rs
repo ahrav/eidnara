@@ -157,6 +157,8 @@ pub struct KernelStore {
     writer: Mutex<Connection>,
     pub(super) commit_record: Mutex<CommitRecord>,
     pub(super) purge_intent_log: Mutex<File>,
+    #[cfg(feature = "test-support")]
+    writer_wait_polls: AtomicUsize,
     /// What the writer's slot and each reader's slot remember between hand-outs: `reader_slots[i]` is that of
     /// `readers[i]`.
     writer_slot: Mutex<SlotState>,
@@ -525,6 +527,8 @@ impl KernelStore {
             writer: Mutex::new(writer),
             commit_record: Mutex::new(commit_record),
             purge_intent_log: Mutex::new(purge_intent_log),
+            #[cfg(feature = "test-support")]
+            writer_wait_polls: AtomicUsize::new(0),
             writer_slot: Mutex::default(),
             reader_slots: readers.iter().map(|_| Mutex::default()).collect(),
             store_file: Mutex::new(regular_entry_identity(
@@ -618,7 +622,7 @@ impl KernelStore {
     /// later write. Dropping a rusqlite `Transaction` rolls it back, so the
     /// recovered connection has no in-flight statement.
     pub(super) fn lock_writer(&self) -> Result<PooledConnection<'_>, KernelError> {
-        self.hand_out_writer(self.lock_writer_as_it_stands()?, None)
+        self.hand_out_writer(self.lock_writer_as_it_stands()?, None, None)
     }
 
     /// The writer as it stands, for a restore, which installs new connections itself: a replacement here would
@@ -659,16 +663,42 @@ impl KernelStore {
         self.writer.try_lock().is_ok()
     }
 
+    /// Failed acquisitions of the writer mutex or the cancellable SQLite BEGIN, before retrying.
+    #[cfg(feature = "test-support")]
+    pub fn writer_wait_polls_for_test(&self) -> usize {
+        self.writer_wait_polls.load(Ordering::SeqCst)
+    }
+
+    fn note_writer_wait(&self) {
+        #[cfg(feature = "test-support")]
+        self.writer_wait_polls.fetch_add(1, Ordering::SeqCst);
+    }
+
     /// `Mutex::lock` has no timeout, so a bounded caller polls instead of
     /// blocking behind an operation that may outlive its own budget.
     pub(crate) fn lock_writer_within(
         &self,
         limit: &AcquireLimit,
     ) -> Result<PooledConnection<'_>, KernelError> {
-        let (_, writer) = self.acquire_within(std::slice::from_ref(&self.writer), 0, limit)?;
-        let writer = self.hand_out_writer(writer, Some(limit));
-        // A replacement runs outside the limit's polls, so the limit is asked behind it, whatever it answered.
-        limit.check()?;
+        self.lock_writer_with_stop(limit, None)
+    }
+
+    pub(super) fn lock_writer_with_stop(
+        &self,
+        limit: &AcquireLimit,
+        stopped: Option<&dyn Fn() -> bool>,
+    ) -> Result<PooledConnection<'_>, KernelError> {
+        let check = || {
+            limit.check()?;
+            check_direct_stop(stopped)
+        };
+        let (_, writer) =
+            self.acquire_within(std::slice::from_ref(&self.writer), 0, check, || {
+                self.note_writer_wait();
+            })?;
+        let writer = self.hand_out_writer(writer, Some(limit), stopped);
+        // Check again after replacement, whatever it answered.
+        check()?;
         writer
     }
 
@@ -692,7 +722,7 @@ impl KernelStore {
         self.plain_reader_acquisitions
             .fetch_add(1, Ordering::SeqCst);
         let start = self.next_reader.fetch_add(1, Ordering::Relaxed);
-        let (index, reader) = self.acquire_within(&self.readers, start, limit)?;
+        let (index, reader) = self.acquire_within(&self.readers, start, || limit.check(), || {})?;
         let reader = self.hand_out_reader(index, reader);
         limit.check()?;
         reader
@@ -704,8 +734,9 @@ impl KernelStore {
         &'a self,
         writer: std::sync::MutexGuard<'a, Connection>,
         limit: Option<&AcquireLimit>,
+        stopped: Option<&dyn Fn() -> bool>,
     ) -> Result<PooledConnection<'a>, KernelError> {
-        let replace = || self.replacement_writer(limit);
+        let replace = || self.replacement_writer(limit, stopped);
         #[cfg(feature = "test-support")]
         let replace = || self.writer_replacements.count(replace);
         PooledConnection::hand_out(writer, &self.writer_slot, replace)
@@ -764,8 +795,12 @@ impl KernelStore {
     /// limit, and a busy lock is tried again under the limit, as a bounded use's first statement is: a limit that
     /// stops answers [`KernelError::Deadline`]. The fence is read inside a write transaction that is rolled back,
     /// which shows that the engine can write the log and writes no byte of it.
-    fn replacement_writer(&self, limit: Option<&AcquireLimit>) -> Result<Connection, KernelError> {
-        let limit = limit.filter(|limit| limit.has_control());
+    fn replacement_writer(
+        &self,
+        limit: Option<&AcquireLimit>,
+        stopped: Option<&dyn Fn() -> bool>,
+    ) -> Result<Connection, KernelError> {
+        let limit = limit.filter(|limit| limit.has_control() || stopped.is_some());
         let started = Instant::now();
         self.assert_held_store_file()?;
         let writer = Connection::open_with_flags(
@@ -789,7 +824,7 @@ impl KernelStore {
         {
             return Err(KernelError::Io);
         }
-        let mode: String = replacement_step(limit, started, || {
+        let mode: String = replacement_step(limit, stopped, started, || {
             writer.query_row("PRAGMA journal_mode", [], |row| row.get(0))
         })?;
         if !mode.eq_ignore_ascii_case("wal") {
@@ -798,7 +833,9 @@ impl KernelStore {
         writer
             .pragma_update(None, "synchronous", "FULL")
             .map_err(|_| KernelError::Io)?;
-        replacement_step(limit, started, || writer.execute_batch("BEGIN IMMEDIATE"))?;
+        replacement_step(limit, stopped, started, || {
+            writer.execute_batch("BEGIN IMMEDIATE")
+        })?;
         let durable = durable_fence_epoch(&writer).map_err(|_| KernelError::Io);
         writer
             .execute_batch("ROLLBACK")
@@ -813,6 +850,31 @@ impl KernelStore {
                 .map_err(|_| KernelError::Io)?;
         }
         Ok(writer)
+    }
+
+    /// Runs a truncating checkpoint of the write-ahead log on the writer and returns whether it was held back by no
+    /// one and left the log file empty. The wait for the writer ends at `deadline`; the checkpoint itself waits for a
+    /// reader or a lock no longer than the store's busy wait. One that was held back is not tried again here; the
+    /// caller repeats.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`KernelError::Deadline`] when `deadline` passed ahead of the checkpoint and [`KernelError::Io`] when
+    /// it could not run.
+    pub fn checkpoint_truncate(&self, deadline: Instant) -> Result<bool, KernelError> {
+        let writer = self.lock_writer_within(&AcquireLimit::until(deadline))?;
+        let held_back: bool = writer
+            .query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |row| row.get(0))
+            .map_err(super::map_sqlite)?;
+        if held_back {
+            return Ok(false);
+        }
+        // SQLite does not sync the truncation, and a power cut could bring the frames back. The writer holds the log
+        // open, so a name that is gone or leads to no regular file is not the file it truncated. The length is read
+        // ahead of the writer's release, so no later commit of this store stands in the log.
+        let log = open_main_file(&suffix_path(&self.db_path, "-wal"))
+            .and_then(|log| log.sync_all().and_then(|()| log.metadata()));
+        log.map(|log| log.len() == 0).map_err(|_| KernelError::Io)
     }
 
     /// Opens a window in which stored artifact classification may change.
@@ -858,21 +920,22 @@ impl KernelStore {
         }
     }
 
-    /// Polls `candidates` from `start` until one is free or `limit` says stop,
+    /// Polls `candidates` from `start` until one is free or `check` says stop,
     /// so every bounded acquisition shares one poison-check order and one
     /// backoff. Answers the index of the candidate it took with its guard.
     fn acquire_within<'pool>(
         &self,
         candidates: &'pool [Mutex<Connection>],
         start: usize,
-        limit: &AcquireLimit,
+        check: impl Fn() -> Result<(), KernelError>,
+        on_wait: impl Fn(),
     ) -> Result<(usize, std::sync::MutexGuard<'pool, Connection>), KernelError> {
         loop {
             if self.poisoned.load(Ordering::Acquire) {
                 return Err(KernelError::InvalidRestore);
             }
             for offset in 0..candidates.len() {
-                limit.check()?;
+                check()?;
                 let index = (start + offset) % candidates.len();
                 let guard = match candidates[index].try_lock() {
                     Ok(guard) => guard,
@@ -882,12 +945,11 @@ impl KernelStore {
                 if self.poisoned.load(Ordering::Acquire) {
                     return Err(KernelError::InvalidRestore);
                 }
-                limit.check()?;
+                check()?;
                 return Ok((index, guard));
             }
-            if limit.should_stop() {
-                return Err(KernelError::Deadline);
-            }
+            check()?;
+            on_wait();
             std::thread::sleep(WRITER_ACQUIRE_POLL);
         }
     }
@@ -970,6 +1032,7 @@ impl KernelStore {
     ) -> Result<T, KernelError> {
         let mut writer = self.hand_out_writer(
             self.writer.lock().unwrap_or_else(PoisonError::into_inner),
+            None,
             None,
         )?;
         // `BEGIN IMMEDIATE` blocks a competing writer until this transaction ends.
@@ -1748,6 +1811,10 @@ pub(super) fn apply_preclassification_profile(conn: &Connection) -> rusqlite::Re
     // REPLACE deletes the conflicting row, which fires its BEFORE DELETE trigger
     // only when recursive_triggers is ON.
     conn.pragma_update(None, "recursive_triggers", "ON")?;
+    // Set for every write and not for an erase alone: a delete or a shorter update ahead of the erase would else
+    // leave a copy of a text that no later statement reaches. `FAST` leaves a page that joins the free list as it is.
+    // One kind of copy outlasts the setting: where balancing repacks a page or moves a row to another, the gap can keep one.
+    conn.pragma_update(None, "secure_delete", "ON")?;
     Ok(())
 }
 
@@ -2878,7 +2945,8 @@ impl KernelStore {
             let (index, reader) = self.acquire_within(
                 &self.readers,
                 self.next_reader.fetch_add(1, Ordering::Relaxed),
-                limit,
+                || limit.check(),
+                || {},
             )?;
             // Handed out as `lock_reader_within` hands a reader out, without its count of a plain acquisition.
             let reader = self.hand_out_reader(index, reader);
@@ -2976,19 +3044,30 @@ impl<'a> LimitedConnection<'a> {
     }
 }
 
-/// Runs one statement of a writer's replacement. A busy lock fails a replacement with no limit, whose engine has
-/// waited its busy timeout, and is tried again under `limit`, for as long as that timeout and until the limit stops.
+fn check_direct_stop(stopped: Option<&dyn Fn() -> bool>) -> Result<(), KernelError> {
+    if stopped.is_some_and(|stop| stop()) {
+        Err(KernelError::Deadline)
+    } else {
+        Ok(())
+    }
+}
+
+/// Runs one statement of a writer's replacement. A busy lock fails a replacement with no limit after the
+/// engine's busy timeout. Under `limit`, it is tried again until that timeout, the limit, or `stopped` ends the wait.
 fn replacement_step<T>(
     limit: Option<&AcquireLimit>,
+    stopped: Option<&dyn Fn() -> bool>,
     started: Instant,
     statement: impl Fn() -> rusqlite::Result<T>,
 ) -> Result<T, KernelError> {
     loop {
+        check_direct_stop(stopped)?;
         match (statement(), limit) {
             (Ok(value), _) => return Ok(value),
             (Err(error), Some(limit))
                 if error.sqlite_error_code() == Some(rusqlite::ffi::ErrorCode::DatabaseBusy) =>
             {
+                check_direct_stop(stopped)?;
                 busy_backoff(limit, Some(BUSY_TIMEOUT_MS), started).map_err(|stop| match stop {
                     KernelError::Deadline => stop,
                     _ => KernelError::Io,
@@ -2996,6 +3075,48 @@ fn replacement_step<T>(
             }
             (Err(_), _) => return Err(KernelError::Io),
         }
+    }
+}
+
+impl KernelStore {
+    /// Polls for the SQLite writer lock while the caller still wants to start a write.
+    /// Restores the connection's busy timeout before the admitted transaction runs.
+    pub(crate) fn begin_immediate_until<'c>(
+        &self,
+        connection: &'c Connection,
+        stopped: &dyn Fn() -> bool,
+    ) -> Result<Transaction<'c>, KernelError> {
+        struct RestoreBusy<'c>(&'c Connection, std::time::Duration);
+        impl Drop for RestoreBusy<'_> {
+            fn drop(&mut self) {
+                let _ = self.0.busy_timeout(self.1);
+            }
+        }
+
+        let timeout_ms: i32 = connection
+            .query_row("PRAGMA busy_timeout", [], |row| row.get(0))
+            .map_err(super::map_sqlite)?;
+        let timeout = std::time::Duration::from_millis(u64::try_from(timeout_ms).unwrap_or(0));
+        connection
+            .busy_timeout(std::time::Duration::ZERO)
+            .map_err(super::map_sqlite)?;
+        let _restore = RestoreBusy(connection, timeout);
+        let started = Instant::now();
+        while !stopped() {
+            match Transaction::new_unchecked(connection, TransactionBehavior::Immediate) {
+                Ok(tx) if !stopped() => return Ok(tx),
+                Ok(_) => break,
+                Err(error)
+                    if error.sqlite_error_code() == Some(rusqlite::ErrorCode::DatabaseBusy)
+                        && started.elapsed() < timeout =>
+                {
+                    self.note_writer_wait();
+                    std::thread::sleep(WRITER_ACQUIRE_POLL);
+                }
+                Err(error) => return Err(super::map_sqlite(error)),
+            }
+        }
+        Err(KernelError::Deadline)
     }
 }
 
@@ -3134,9 +3255,9 @@ impl KernelStore {
             .all(|reader| reader.try_lock().is_ok_and(|reader| reader.is_autocommit()))
     }
 
-    /// The writer's `foreign_keys`, `trusted_schema`, `recursive_triggers`, `busy_timeout` and `synchronous`, so a
-    /// test can check the profile of a writer that was replaced.
-    pub fn writer_profile_for_test(&self) -> [i64; 5] {
+    /// The writer's `foreign_keys`, `trusted_schema`, `recursive_triggers`, `busy_timeout`, `synchronous` and
+    /// `secure_delete`, so a test can check the profile of a writer that was replaced.
+    pub fn writer_profile_for_test(&self) -> [i64; 6] {
         let writer = self.writer.lock().unwrap_or_else(PoisonError::into_inner);
         let setting = |name| writer.query_row(&format!("PRAGMA {name}"), [], |row| row.get(0));
         [
@@ -3145,6 +3266,7 @@ impl KernelStore {
             "recursive_triggers",
             "busy_timeout",
             "synchronous",
+            "secure_delete",
         ]
         .map(|name| setting(name).unwrap_or(-1))
     }
