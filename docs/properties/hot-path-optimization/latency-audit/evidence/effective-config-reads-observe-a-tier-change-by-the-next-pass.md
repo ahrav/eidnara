@@ -178,13 +178,13 @@ call. Unit tests built with `fixed_config` (`lib.rs:4276`, returned at
 - Missing evidence: None.
 - Conclusion: resolved with answer.
 
-[eff-cfg]: ../../../../../crates/daemon/src/lib.rs#L5336-L5338
+[eff-cfg]: ../../../../../crates/daemon/src/lib.rs#effective_config
 [binding-doc]: ../../../../../crates/daemon/src/lib.rs#L258-L263
-[call-reattach]: ../../../../../crates/daemon/src/lib.rs#L5683
-[fire-early]: ../../../../../crates/daemon/src/lib.rs#L6031-L6118
-[call-fire]: ../../../../../crates/daemon/src/lib.rs#L6119
-[call-wrapup]: ../../../../../crates/daemon/src/lib.rs#L6532
-[call-bind]: ../../../../../crates/daemon/src/lib.rs#L14089-L14090
+[call-reattach]: ../../../../../crates/daemon/src/lib.rs#maybe_spawn_reattach
+[fire-early]: ../../../../../crates/daemon/src/lib.rs#prepare_history_summarizer_fire
+[call-fire]: ../../../../../crates/daemon/src/lib.rs#prepare_history_summarizer_fire
+[call-wrapup]: ../../../../../crates/daemon/src/lib.rs#prepare_wrapup_fire
+[call-bind]: ../../../../../crates/daemon/src/lib.rs#bind
 [tier-struct]: https://github.com/ahrav/eidnara/blob/913234433ae3/crates/daemon/src/config.rs#L222-L228
 [cache-struct]: https://github.com/ahrav/eidnara/blob/913234433ae3/crates/daemon/src/config.rs#L230-L235
 [eff-proj]: ../../../../../crates/daemon/src/config.rs#effective_for_project

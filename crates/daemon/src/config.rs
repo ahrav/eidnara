@@ -168,7 +168,7 @@ impl ReviewScope {
 /// Which review reads what a user said from the store of sources, by the settings of the worker.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum ReviewReads {
-    /// The user's file gave no answer in time.
+    /// The user's file gave no answer in time, or holds a key that Eidnara does not know.
     #[default]
     Unanswered,
     Nothing,
@@ -1043,6 +1043,17 @@ impl ConfigCache {
         read: &TierReader,
         project_root: &Path,
     ) -> Arc<DaemonConfig> {
+        let (effective, warnings) = Self::load_for_project(cache, read, project_root);
+        emit_warnings(warnings);
+        effective
+    }
+
+    /// [`Self::effective_for_project`] for a look that is taken again and again, also with no session open. It gives its warnings back and writes none: the load of each session does.
+    pub(crate) fn load_for_project(
+        cache: &Mutex<Self>,
+        read: &TierReader,
+        project_root: &Path,
+    ) -> (Arc<DaemonConfig>, Vec<String>) {
         let (mut load, mut held_user, mut held_project) =
             cache.lock().expect("config mutex").begin_load();
         // Whether the load's last read of a tier missed the file of a held opt-out, whether it missed that of an opt-out that the load or one beside it had read and given up, and the files of both kinds that an earlier read of this load missed or gave up.
@@ -1131,8 +1142,7 @@ impl ConfigCache {
         if missing {
             Arc::make_mut(&mut effective).opt_out_missing = true;
         }
-        emit_warnings(warnings);
-        effective
+        (effective, warnings)
     }
 
     /// Writes the line on the user's file that a daemon's start owes, unless a route's load wrote one first. It admits nothing: a document admitted at the start would stand in for a file that breaks ahead of the first route.
@@ -1212,13 +1222,22 @@ impl ConfigCache {
     }
 
     /// [`DaemonConfig::review_reads`] by the user tier as it stands at this call, as the worker goes by it. A tier that the
-    /// merge cannot resolve reviews nothing.
+    /// merge cannot resolve reviews nothing. A key that Eidnara does not know, where it can be a misspelled no to memory, to
+    /// the summarizer or to the review itself, leaves open what the user wants, as it does for capture and for a summary.
     pub fn review_reads(
         &mut self,
         xdg_config_home: Option<&str>,
         home: Option<&str>,
     ) -> ReviewReads {
-        self.user_tier(xdg_config_home, home).review_reads()
+        let reads = self.user_tier(xdg_config_home, home).review_reads();
+        let is_understood = self.user.value.as_ref().is_none_or(|tier| {
+            holds_known_keys(tier) && holds_known_keys_in(tier, "memory_reviewer")
+        });
+        if is_understood || reads == ReviewReads::Nothing {
+            reads
+        } else {
+            ReviewReads::Unanswered
+        }
     }
 
     /// The daemon-level `contradiction_candidates.enabled`: the user tier's value over the
@@ -1744,6 +1763,10 @@ impl CaptureConsent {
     pub fn summaries(&self) -> SummaryWord {
         match &self.held.value {
             Some(tier) if !tier.is_object() => SummaryWord::Unread,
+            // The product's own switch, ahead of the ones for a part of it. Anything but a literal true is a no.
+            Some(tier) if tier.get("enabled").is_some_and(|enabled| enabled != true) => {
+                SummaryWord::EidnaraOff
+            }
             Some(tier) if turns_summarizer_off(tier) => SummaryWord::SummarizerOff,
             Some(tier) if turns_compaction_off(tier) => SummaryWord::CompactionOff,
             Some(tier) if !holds_known_keys(tier) || !holds_known_keys_in(tier, "compaction") => {
@@ -1763,6 +1786,8 @@ pub enum SummaryWord {
     /// wants. A later request asks again.
     #[default]
     Unread,
+    /// `enabled` at the top is no literal true.
+    EidnaraOff,
     /// `history_summarizer.disable` is no literal false.
     SummarizerOff,
     /// `compaction.enabled` is no literal true.
@@ -1775,6 +1800,7 @@ impl SummaryWord {
     pub(crate) fn no_fire(self) -> Option<&'static str> {
         match self {
             Self::Unread => Some("config_unread"),
+            Self::EidnaraOff => Some("eidnara_off"),
             Self::SummarizerOff => Some("no_models"),
             Self::CompactionOff => Some("compaction_off"),
             Self::Yes => None,
@@ -1785,11 +1811,11 @@ impl SummaryWord {
 /// The models that the user's own file names at the moment, by what capture may give them.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CaptureModels {
-    /// The summarizer chain, and the model of the statement reading and those of the reviewer where these are on. The
-    /// last read no message of capture's.
+    /// The summarizer chain, the switches and the model of the statement reading, and the models of the reviewer where
+    /// that is on. The last read no message of capture's.
     Named {
         chain: Arc<[String]>,
-        reader: Option<String>,
+        reading: StatementReadingConfig,
         reviewers: Vec<String>,
     },
     /// Each one, for a handler whose configuration a test fixes.
@@ -1808,7 +1834,7 @@ impl CaptureModels {
         let reviewers = reviewers.into_iter().flatten().filter(|_| reviewer.enabled);
         Self::Named {
             chain: config.model_chain.clone().into(),
-            reader: reading.model.clone().filter(|_| reading.enabled),
+            reading: reading.clone(),
             reviewers: reviewers.cloned().collect(),
         }
     }
@@ -1826,9 +1852,10 @@ impl CaptureModels {
             }
             Self::Named {
                 chain,
-                reader,
+                reading,
                 reviewers,
             } => {
+                let reader = reading.model.iter().filter(|_| reading.enabled);
                 let models = chain.iter().chain(reader).chain(reviewers);
                 any_differs(models.map(String::as_str), harness, differences, differs)
             }
@@ -1855,11 +1882,21 @@ impl CaptureModels {
         }
     }
 
-    /// Whether `model` may be asked what a message states and what that changes. The user can have named one for this alone.
+    /// Whether the statement reading is on, and whether the change reading behind it is.
+    pub(crate) fn readings(&self) -> (bool, bool) {
+        match self {
+            Self::Named { reading, .. } => (reading.enabled, reading.enabled && reading.changes),
+            #[cfg(test)]
+            Self::Any => (true, true),
+        }
+    }
+
+    /// Whether `model` may be asked what a message states and what that changes, which nobody is while the reading is
+    /// off. The user can have named one for this alone.
     pub(crate) fn permits_reading(&self, model: &str) -> bool {
         let is_reader =
-            matches!(self, Self::Named { reader, .. } if reader.as_deref() == Some(model));
-        is_reader || self.permits(model)
+            matches!(self, Self::Named { reading, .. } if reading.model.as_deref() == Some(model));
+        self.readings().0 && (is_reader || self.permits(model))
     }
 }
 
@@ -8990,7 +9027,7 @@ mod memory_switch {
     /// A misspelled no is no yes, and neither is a no under another name. A wrong value elsewhere says nothing of summaries.
     #[test]
     fn whether_a_new_summary_is_made_goes_by_the_users_file_as_it_stands() {
-        use SummaryWord::{CompactionOff, SummarizerOff, Unread, Yes};
+        use SummaryWord::{CompactionOff, EidnaraOff, SummarizerOff, Unread, Yes};
         for (document, word) in [
             ("{}", Yes),
             ("{", Unread),
@@ -9020,6 +9057,14 @@ mod memory_switch {
                 SummarizerOff,
             ),
             (r#"{ "history_summarizer": "off" }"#, SummarizerOff),
+            (r#"{ "enabled": false }"#, EidnaraOff),
+            (r#"{ "enabled": "false" }"#, EidnaraOff),
+            (
+                r#"{ "enabled": false, "compaction": { "enabled": false }, "nope": 1 }"#,
+                EidnaraOff,
+            ),
+            (r#"{ "Enabled": false }"#, Unread),
+            (r#"{ "memory": { "enabled": false } }"#, Yes),
             (r#"{ "compaction": { "enabled": true } }"#, Yes),
             (r#"{ "compaction": { "enable": false } }"#, Unread),
             (r#"{ "compaction": { "enabled": false } }"#, CompactionOff),
@@ -9098,7 +9143,7 @@ mod memory_switch {
                 let now = named(consent);
                 let may = |model: &str| (now.permits(model), now.permits_reading(model));
                 let models = ["one/a", "two/b", "three/c", "gone/z"].map(may);
-                let of_chain = (chained, chained);
+                let of_chain = (chained, reads);
                 let expected = [of_chain, of_chain, (false, reads), (false, false)];
                 assert_eq!(models, expected, "{document:?}: {now:?}");
             }
@@ -9543,6 +9588,43 @@ mod tier_cache_consent {
         std::fs::write(&user, off).unwrap();
         filetime::set_file_mtime(&user, filetime::FileTime::from_system_time(mtime)).unwrap();
         assert!(!cache.pasted_text_enabled(home.path().to_str(), None));
+    }
+
+    /// A key that Eidnara does not know can be a misspelled no, and a file that does not parse can hold one, whatever was
+    /// accepted before it. So no review reads anything until the file is right. A key that the plugins knew once is none,
+    /// and a review that is off stays off.
+    #[test]
+    fn what_a_review_reads_is_open_while_the_file_holds_a_key_that_nobody_knows() {
+        let home = tempfile::tempdir().unwrap();
+        let user = home.path().join("eidnara").join("eidnara.jsonc");
+        std::fs::create_dir_all(user.parent().unwrap()).unwrap();
+        let mut cache = ConfigCache::default();
+        for (document, reads) in [
+            (r#"{ REVIEW } }"#, ReviewReads::Memories),
+            // It does not parse. The version before it, which has the review on, stands in for its other settings.
+            (r#"{ REVIEW }"#, ReviewReads::Nothing),
+            (
+                r#"{ "memory": { "auto_captured": false }, REVIEW } }"#,
+                ReviewReads::Unanswered,
+            ),
+            (
+                r#"{ "memory.auto_capture": false, REVIEW } }"#,
+                ReviewReads::Unanswered,
+            ),
+            (r#"{ REVIEW, "enable": false } }"#, ReviewReads::Unanswered),
+            (
+                r#"{ "transform_mode": "rust", REVIEW } }"#,
+                ReviewReads::Memories,
+            ),
+            (r#"{ "nope": 1 }"#, ReviewReads::Nothing),
+            (r#"{ REVIEW } }"#, ReviewReads::Memories),
+        ] {
+            let review =
+                r#""memory_reviewer": { "enabled": true, "review": "memory", "model": "one/a""#;
+            std::fs::write(&user, document.replace("REVIEW", review)).unwrap();
+            let found = cache.review_reads(home.path().to_str(), None);
+            assert_eq!(found, reads, "{document}");
+        }
     }
 
     #[test]

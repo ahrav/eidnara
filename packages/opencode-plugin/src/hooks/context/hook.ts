@@ -307,7 +307,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     const moduleClient = deps.rustModeModuleClient;
     const captureClient = tellingOfUnreadConfiguration(
         moduleClient,
-        deps.config.host?.connection_file,
+        deps.config,
         (message, isFirst) => {
             if (isFirst) log(message);
             return showHostToast(deps.client, {

@@ -1088,11 +1088,12 @@ the file or at a directory above it, is refused as well and not taken for no fil
 disk that is not mounted. Where both an `eidnara.jsonc` and an `eidnara.json` are there, the first counts, also where it
 is such a link. While a file is refused, Eidnara folds no new session, and one that it already folds can go on. It gets
 no new summary while your file gives no JSON object, cannot be read, turns summaries off with
-`history_summarizer.disable` or `compaction.enabled`, or holds a key at its top, in `memory`, in `history_summarizer` or
-in `compaction` that Eidnara does not know, since that can be a misspelled no. It keeps those that it has, and a later
-message brings the next one once the file is right. Setup turns OpenCode's own auto-compaction off, so a new session
-there can have no compaction at all until the file is right and OpenCode is started anew. OpenCode's terminal and Pi say
-so at the start, unless Eidnara is turned off there; `eidnara doctor` names the file and the reason.
+`history_summarizer.disable` or `compaction.enabled` or Eidnara as a whole with `"enabled": false`, or holds a key at
+its top, in `memory`, in `history_summarizer` or in `compaction` that Eidnara does not know, since that can be a
+misspelled no. It keeps those that it has, and a later message brings the next one once the file is right. Setup turns
+OpenCode's own auto-compaction off, so a new session there can have no compaction at all until the file is right and
+OpenCode is started anew. OpenCode's terminal and Pi say so at the start, unless Eidnara is turned off there;
+`eidnara doctor` names the file and the reason.
 
 The defaults are the measured configuration. A setting that
 the file does not name follows the default of each release, unless the project's own configuration sets it; a project
@@ -1102,7 +1103,7 @@ change:
 
 | Key | Default | Effect |
 |---|---|---|
-| `memory.enabled` | `true` | cross-session memory as a whole |
+| `memory.enabled` | `true` | cross-session memory as a whole; with `false` no stored memory goes to the memory reviewer either |
 | `memory.auto_capture` | `true` | extraction and sorting of the user's statements, with the summarizer chain |
 | `memory.auto_inject.enabled` | `true` | the `<project-memory>` block at the start of a session |
 | `memory.injection_budget_tokens` | `4000` | the block's token budget, from 500 to 20,000 inclusive; a number outside that range uses the default |
@@ -1126,9 +1127,10 @@ the file, the key and the place where it belongs; your own
 that the schema does not hold is named there too, and changes nothing at the daemon, but in your own file can turn
 capture off. Both plugins refuse to start over a key that the schema does not hold, and name it and the file; the
 removed `transform_mode` alone they drop with a warning. They follow your own `enabled`, and read one that is no
-boolean as `true` with a warning. They ignore a project's `enabled` with a warning and go on, while the daemon keeps
-that project's memory off unless the value is `true`. The pinned build of the contract's release 1 follows
-`memory.enabled` alone and gives no such line.
+boolean as `true` with a warning, while the daemon takes it for a no: memory is off, and a session gets no new
+summary. They ignore a project's `enabled` with a warning and go on, while the daemon keeps that project's memory off
+unless the value is `true`. The pinned build of the contract's release 1 follows `memory.enabled` alone and gives no
+such line.
 
 A no in the file at the root of a checkout, `false` for `memory.enabled` or `memory.auto_capture` in its
 `.eidnara/eidnara.jsonc`, holds for a session that starts anywhere below that root as well, whatever the file of its own
@@ -1168,6 +1170,18 @@ Two parts that you turn on by themselves go on while capture is off, for they ha
 too. With `memory_reviewer.review` at `memory`, or `memory_reviewer.apply` at `propose`, the review of single memories
 can send that text to its models, also what you said while capture was off. The review of whole sessions, which is the
 default, does not.
+
+The review of single memories rests while memory is off. A `false` for `memory.enabled` or `enabled` in your own file
+stops it for every project, and one in a project's file, or in the file at the root of its checkout, for the memories of
+that project. The file is looked at ahead of each memory, so here a project's no needs no new session, other than for
+capture; a review that is under way runs to its end. The memories stay, and their reviews go on once memory is on again.
+
+`"enabled": false` in your own file reaches an open session too: nothing that you say from then on is taken into memory,
+and no new summary is made, as with `compaction.enabled`. The session keeps the summaries that it has, and the status
+names `enabled` as the cause. The rest of Eidnara goes on in that session until you start the harness anew.
+
+`/eidnara-aug` is under none of these switches: it is your own act each time, and what you type behind it goes to the
+models that `context_researcher` names.
 
 With `memory.auto_capture` on, whoever posts a message or a command to your OpenCode server speaks as you, since
 OpenCode does not say who posted. A script that uses `opencode run --attach` or the SDK, and another plugin that sends

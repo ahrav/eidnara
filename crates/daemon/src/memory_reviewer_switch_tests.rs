@@ -21,7 +21,9 @@ use crate::memory_reviewer::lifecycle::{ActivationState, MemoryReviewerStatus};
 use crate::memory_reviewer::model_request::Providers;
 use crate::memory_reviewer::review_cycle::Walk;
 use crate::memory_reviewer::settlement::list_review_outcomes;
-use crate::memory_reviewer::worker::{MemoryReviewerHost, SwitchedReview, Worker, module_projects};
+use crate::memory_reviewer::worker::{
+    MemoryReviewerHost, SwitchedReview, Worker, memory_by_root, module_projects,
+};
 
 const FIRST: u16 = 31;
 const SECOND: u16 = 32;
@@ -514,6 +516,7 @@ fn new_worker(
             }),
             handler.capture_consent.clone(),
             handler.review_reads.clone(),
+            memory_by_root(handler.config_loader()),
             // As the daemon builds it: the coordinator says whether a search lifecycle owner runs the claim consumer.
             Some(Arc::new(move || claims.claims_feed_search())),
             Arc::clone(&handler.review_classifiers),
@@ -5853,6 +5856,72 @@ async fn no_memory_is_reviewed_behind_the_users_no_to_reviews() {
     assert_eq!(worker.drain(&CancellationToken::new()).await, 0);
     assert!(rig.attempts().is_empty());
     assert_eq!(rig.drain().await, 1, "it waits for a review that is on");
+}
+
+/// A no to memory in the file of a project, or in the one at the root of its checkout, stands for what is stored there
+/// too: it is asked ahead of each review, so it needs no new session, and the review comes once memory is on again. A no to
+/// capture or to promotion speaks of what is said from now on, and the review goes on.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn no_memory_is_reviewed_while_a_file_that_decides_for_its_project_has_memory_off() {
+    for at_the_checkout in [false, true] {
+        let rig = Rig::open(ReviewApply::Propose).await;
+        rig.state_rules(&[THURSDAY, LINTER]).await;
+        rig.user_says_later("later-1", 1_700_000_000_000, TUESDAY)
+            .await;
+        let above = if at_the_checkout {
+            let above = rig.project.parent().unwrap();
+            std::fs::create_dir(above.join(".git")).unwrap();
+            above
+        } else {
+            rig.project.as_path()
+        };
+        std::fs::create_dir_all(above.join(".eidnara")).unwrap();
+        let write = |text: &str| {
+            std::fs::write(above.join(".eidnara/eidnara.jsonc"), text).unwrap();
+        };
+        let cache = std::sync::Mutex::new(crate::config::ConfigCache::default());
+        let load = move |root: &Path| {
+            let of_the_root = |root: Option<&Path>, held: &_| {
+                root.and_then(|root| crate::config::read_tier(Some(root), held))
+            };
+            crate::config::ConfigCache::effective_for_project(&cache, &of_the_root, root)
+        };
+        let mut worker = rig.restarted();
+        Arc::get_mut(&mut worker).unwrap().switched.memory_by_root = Some(memory_by_root(load));
+
+        rig.flagged(&[RETIRE_CITING_LATER]);
+        let case = format!("at the checkout's root: {at_the_checkout}");
+        for off in [
+            r#"{ "memory": { "enabled": false } }"#,
+            r#"{ "enabled": false }"#,
+        ] {
+            write(off);
+            let settled = worker.drain(&CancellationToken::new()).await;
+            assert_eq!(settled, 0, "{case}, {off}");
+            assert!(rig.attempts().is_empty(), "{case}, {off}");
+        }
+        write(r#"{ "memory": { "auto_capture": false, "auto_promote": false } }"#);
+        let settled = worker.drain(&CancellationToken::new()).await;
+        assert_eq!(settled, 1, "{case}: the review that waited");
+        assert_eq!(rig.attempts().len(), 2, "{case}");
+    }
+}
+
+/// A project whose directory is away, as on a disk that is not mounted, can have a no to memory that nobody reads. Its
+/// memories wait until it is there again.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn no_memory_is_reviewed_while_the_directory_of_its_project_is_away() {
+    let rig = Rig::open(ReviewApply::Propose).await;
+    rig.state_rules(&[THURSDAY, LINTER]).await;
+    rig.user_says_later("later-1", 1_700_000_000_000, TUESDAY)
+        .await;
+    rig.flagged(&[RETIRE_CITING_LATER]);
+    let away = rig.project.with_extension("away");
+    std::fs::rename(&rig.project, &away).unwrap();
+    assert_eq!(rig.drain().await, 0);
+    assert!(rig.attempts().is_empty());
+    std::fs::rename(&away, &rig.project).unwrap();
+    assert_eq!(rig.drain().await, 1, "the review that waited");
 }
 
 /// Where the store does not say since when capture is on, the review sends nothing and does not take the session for read, so its correction counts once the store answers.

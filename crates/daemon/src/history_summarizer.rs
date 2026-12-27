@@ -4898,6 +4898,7 @@ mod tests {
             ("pending_rewrite", NoFireReason::PendingRewrite),
             ("trigger_false{eligible~3k}", NoFireReason::TriggerFalse),
             ("no_models", NoFireReason::NoModels),
+            ("eidnara_off", NoFireReason::Other),
             ("compaction_off", NoFireReason::Other),
             ("config_unread", NoFireReason::Other),
             ("missing_boundary", NoFireReason::MissingBoundary),

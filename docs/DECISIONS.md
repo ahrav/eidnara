@@ -636,7 +636,9 @@ repository, on the evaluation host.
   was opened with a provider that the user has taken out since would send it what the others leave there. Ahead of each
   batch the daemon leaves such a model out of the chain, and out of the statement reading, and it asks once more behind
   the record of the dispatch. A name holds for what the user wrote it for: a model that stands for the statement reading
-  alone gets no extraction and no judging. The judging of stored statements (D2) runs in the daemon for some minutes
+  alone gets no extraction and no judging. A statement reading that the user turns off while a session is open is asked of
+  nobody from then on. Its model counted as one that was taken out before, and the summarizer's first model was asked in
+  its place. The judging of stored statements (D2) runs in the daemon for some minutes
   behind an empty queue. It asks for the consent and for its model ahead of each request, and for the consent ahead of
   the marks it keeps.
   A new summary of a session that Eidnara folds goes by the same look, and none is made while that file gives no object,

@@ -154,8 +154,8 @@ another, and `transform.rs:682-684` and `:693-697` declare them as
 `#[serde(default = ...)]` fields on the request struct. Second, three keys were
 filed as "absent everywhere", which is true of `crates/daemon/src` and false of
 the workspace: `history_summarizer_timeout_ms` is read at `pi-plugin/src/index.ts:690` and
-threaded through `:1345`, `:1361`, `:1424`; `history_budget_percentage` at
-`pi-plugin/src/index.ts:725` and `:1277`; `output_reserve` at lines 427 and 600
+threaded through `:1341`, `:1357`, `:1420`; `history_budget_percentage` at
+`pi-plugin/src/index.ts:725` and `:1273`; `output_reserve` at lines 427 and 600
 of `pi-plugin/src/config/index.ts`. These discovery-time lines come from the
 source tree the catalog was copied from, which this repository does not hold, so
 they are unverified here; in the current tree the `setOutputReserveConfig`
