@@ -23,6 +23,7 @@ import { EIDNARA_PI_SUBAGENT_ENV } from "./subagent-runner";
 
 const tempRoots: string[] = [];
 const originalEnv = {
+    AWS_ENDPOINT_URL: process.env.AWS_ENDPOINT_URL,
     EIDNARA_PI_SUBAGENT: process.env.EIDNARA_PI_SUBAGENT,
     XDG_CONFIG_HOME: process.env.XDG_CONFIG_HOME,
     XDG_DATA_HOME: process.env.XDG_DATA_HOME,
@@ -486,6 +487,75 @@ describe("Pi start notice delivery order", () => {
                 dial.mockRestore();
                 prepare.mockRestore();
             }
+        }
+    });
+
+    it("tells a Pi once of an address for Bedrock, whichever side names it", async () => {
+        const root = mkdtempSync(join(tmpdir(), "eidnara-pi-one-address-"));
+        tempRoots.push(root);
+        process.env.XDG_CONFIG_HOME = join(root, "config");
+        process.env.XDG_DATA_HOME = join(root, "data");
+        process.env.AWS_ENDPOINT_URL = "https://gw.corp";
+        delete process.env[EIDNARA_PI_SUBAGENT_ENV];
+        mkdirSync(join(root, "config", "eidnara"), { recursive: true });
+        writeFileSync(
+            join(root, "config", "eidnara", "eidnara.jsonc"),
+            JSON.stringify({ history_summarizer: { model: "amazon-bedrock/m" } }),
+        );
+        let endpoint: string | null = null;
+        const network = { taken: [], left_out: {} };
+        const healthy = { ok: true, reason: "healthy", remediation: null, checks: [], network };
+        const policySpy = spyOn(hostLifecycle, "createManagedLifecyclePolicy").mockReturnValue({
+            demandStart: async () => ({
+                result: { ...healthy, bedrock_endpoint: endpoint },
+                storage: "ready",
+            }),
+        } as never);
+        const configureSpy = spyOn(moduleTransport, "configureManagedDemandStart");
+        const clientSpy = spyOn(moduleTransport, "createHostModuleClient");
+        try {
+            const module = (await import("./index.ts?one-address")) as {
+                default: typeof IndexExtension;
+                __test: typeof IndexTest;
+                showPendingStartNotices: (ctx: { hasUI: boolean; ui: unknown }) => void;
+            };
+            activeTest = module.__test;
+            module.__test.clearPiEidnaraActive();
+            await module.default(orderedPi().pi);
+            const demandStart = configureSpy.mock.calls.at(-1)?.[0];
+            const answered = clientSpy.mock.calls.at(-1)?.[1];
+            if (!demandStart || !answered) throw new Error("the extension listens to neither");
+            const notify = mock((_text: string, _level: string) => undefined);
+            const show = () => module.showPendingStartNotices({ hasUI: true, ui: { notify } });
+            const demand = { origin: "managed-default" as const, capability: "context" as const };
+
+            // The daemon has none. The start hears of the difference, and so does the answer to the route.
+            await demandStart(demand);
+            show();
+            answered({ credentialDifferences: { "amazon-bedrock": "differs" } }, Uint8Array.of(1), {
+                "amazon-bedrock": "https://gw.corp",
+            });
+            show();
+            expect(notify.mock.calls).toEqual([
+                [
+                    expect.stringContaining("to gw.corp, and Eidnara's daemon does not use"),
+                    "warning",
+                ],
+            ]);
+
+            // The daemon has one and this Pi none. Its route differs in nothing, so the start alone can tell.
+            delete process.env.AWS_ENDPOINT_URL;
+            endpoint = "https://gw.corp";
+            await demandStart(demand);
+            answered({ credentialDifferences: {} }, Uint8Array.of(2), {});
+            show();
+            expect(notify.mock.calls.slice(1)).toEqual([
+                [expect.stringContaining("its text goes to the daemon's address"), "warning"],
+            ]);
+        } finally {
+            policySpy.mockRestore();
+            configureSpy.mockRestore();
+            clientSpy.mockRestore();
         }
     });
 

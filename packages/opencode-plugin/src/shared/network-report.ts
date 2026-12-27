@@ -1,4 +1,4 @@
-import { bedrockDifference, calledEndpoint, type ShownEndpoint } from "./bedrock";
+import { bedrockBeyond, type ShownEndpoint } from "./bedrock";
 import {
     EXTRA_CA_VARIABLE,
     isProxyBypass,
@@ -129,9 +129,8 @@ export function networkNotice(
     live: Readonly<Record<string, string | undefined>> = session,
 ): string | undefined {
     const report = daemon.network;
-    const calling = calledEndpoint(live) === undefined ? session : live;
     const address =
-        harness === "pi" ? bedrockDifference(daemon.bedrock_endpoint, calling) : undefined;
+        harness === "pi" ? bedrockBeyond(daemon.bedrock_endpoint, [session, live]) : undefined;
     const held = new Set(report?.taken ?? []);
     const daemonProxy = PROXY_NAMES.some((name) => held.has(name));
     const terminalProxy = PROXY_NAMES.some((name) => session[name]);

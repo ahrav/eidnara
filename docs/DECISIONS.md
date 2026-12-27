@@ -1314,7 +1314,8 @@ repository, on the evaluation host.
   scheme, host and port of the address. For a Pi session whose environment names another host the daemon makes no
   Bedrock call (D89). For one that names none it goes on, to its own address: the user gave it that one, so no text goes
   where the user has named nothing, and a Pi that is started without the shell's variables keeps its summaries. Each is
-  told once, in the notice of D48, with both hosts and what follows.
+  told once: the former by the notice about its route (D89), which says what the session goes without, and the latter in
+  the notice of D48, with both hosts.
 - Reason: a Pi child starts with an empty environment, so for a user with a gateway the harness called the gateway and
   the daemon sent their history to the public address. Pi speaks HTTP/2 to Bedrock unless `AWS_BEDROCK_FORCE_HTTP1` is
   `1`, so without that one a gateway of HTTP/1.1 alone would still fail for the daemon.

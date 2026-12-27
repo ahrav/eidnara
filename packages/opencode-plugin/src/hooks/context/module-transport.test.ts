@@ -5149,11 +5149,8 @@ describe("managed startup envelope harness closures", () => {
             async () =>
                 ({ result: { ok, reason: "healthy", checks: [], ...daemon }, ...outcome }) as never,
         );
-        const own = {
-            HTTPS_PROXY: "http://proxy.corp",
-            AWS_ENDPOINT_URL: "https://gw.corp",
-            OTHER: "a",
-        };
+        const proxied = { HTTPS_PROXY: "http://proxy.corp", OTHER: "a" };
+        let own: Record<string, string> = { ...proxied, AWS_ENDPOINT_URL: "https://gw.corp" };
         const told: string[] = [];
         const [openCode, pi] = ["@eidnara/opencode", "@eidnara/pi"].map((parentPackageName) => {
             const start = createLazyManagedDemandStart({
@@ -5177,7 +5174,8 @@ describe("managed startup envelope harness closures", () => {
             await openCode?.();
             await pi?.();
             expect(told).toEqual([]);
-            daemon = { network: { taken: [], left_out: {} }, bedrock_endpoint: null };
+            daemon = { network: { taken: [], left_out: {} }, bedrock_endpoint: "https://gw.corp" };
+            own = proxied;
             // Eidnara is off then, and the notice that says so stands alone.
             outcome = { storage: "unavailable", storageReported: true };
             await pi?.();
