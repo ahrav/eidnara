@@ -479,10 +479,12 @@ export function formatMemoryMarkConfirmation(preview: DispositionPreview): strin
 }
 
 /**
- * The way back from a rejection. Every read hides a rejected memory, so a reply alone has its id. A
- * command in a reply has a line to itself, since a comma copied with an id would be read as part of it.
+ * The way back for a memory that its user has taken out. Every read hides one that is rejected or quarantined, and
+ * holds its words back when they are stated again, so a reply alone has its id. A command in a reply has a line to
+ * itself, since a comma copied with an id would be read as part of it.
  */
-function takeBack(objectId: string): string[] {
+function takeBack(disposition: string, objectId: string): string[] {
+    if (disposition !== "rejected" && disposition !== "quarantined") return [];
     return [
         "To take it back, run:",
         commandLine({ event: "mark_stale", objectId, confirmed: false }),
@@ -527,7 +529,7 @@ export function formatMemoryMarkOutcome(outcome: MemoryMarkOutcome, args: Memory
                 `${title}: Unchanged`,
                 "",
                 `${named} is ${disposition} already, so ${args.event} changes nothing. Nothing was written.`,
-                ...(disposition === "rejected" ? takeBack(args.objectId) : []),
+                ...takeBack(disposition, args.objectId),
             ].join("\n");
         }
         case "denied":
@@ -547,7 +549,7 @@ export function formatMemoryMarkOutcome(outcome: MemoryMarkOutcome, args: Memory
                 `${title}: ${outcome.replayed ? "Recorded Before" : "Applied"}`,
                 "",
                 `Outcome ${outcome.result.outcome}, disposition ${before} -> ${disposition}, by ${event} on ${named}`,
-                ...(disposition === "rejected" ? takeBack(args.objectId) : []),
+                ...takeBack(disposition, args.objectId),
                 `Receipt #${outcome.commitSeq}.${since}`,
             ].join("\n");
         }
