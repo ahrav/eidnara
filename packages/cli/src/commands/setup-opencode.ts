@@ -7,7 +7,11 @@ import {
     sessionConfigRoot,
 } from "@eidnara/opencode/config";
 import { resolveEidnaraProjectConfigPath } from "@eidnara/opencode/config/config-paths";
-import { describeFoldAuthority, foldAuthorityOf } from "@eidnara/opencode/config/fold-authority";
+import {
+    describeFoldAuthority,
+    foldAuthorityOf,
+    normalizeSummarizerChain,
+} from "@eidnara/opencode/config/fold-authority";
 import { shownFilePath } from "@eidnara/opencode/config/schema/eidnara";
 import {
     type CompactionPatch,
@@ -64,7 +68,7 @@ import {
     writeUserConfig,
 } from "../lib/user-config";
 import { compareVersionStrings } from "../lib/version";
-import { proposedWithoutModelWarning } from "../lib/waiting-extraction";
+import { endSetup, proposedWithoutModelWarning } from "../lib/waiting-extraction";
 
 const PLUGIN_NAME = "@eidnara/opencode";
 const DCP_PLUGIN_NAME = "@tarquinen/opencode-dcp";
@@ -654,6 +658,8 @@ export async function runSetup(
 
     // From the text and not from the loaders, which give no chain for a file with a key that they do not know.
     const existing = user.document.history_summarizer;
+    // Ahead of the answers, which are put into this very object.
+    const stood = normalizeSummarizerChain(existing).length > 0;
     const summarizer = await pickSummarizer(io, allModels, existing, "opencode");
     if (summarizer === undefined) return 1;
     const summarizerModel = summarizer.kind === "model" ? summarizer.model : null;
@@ -725,7 +731,7 @@ export async function runSetup(
         io.outro("Setup stopped — fix the Eidnara config and rerun setup.");
         return 1;
     }
-    const withoutModel = proposedWithoutModelWarning(proposed.config);
+    const withoutModel = proposedWithoutModelWarning(proposed);
     if (withoutModel !== undefined) log.warn(withoutModel);
     if (omoRepairReachable && !modes.enabled) {
         try {
@@ -971,7 +977,7 @@ export async function runSetup(
         summarizer.kind === "model"
             ? `HistorySummarizer: ${summarizer.model}`
             : summarizer.kind === "keep"
-              ? "HistorySummarizer: existing chain kept"
+              ? `HistorySummarizer: ${stood ? "existing chain kept" : "kept as it stands, without a model"}`
               : "HistorySummarizer: none",
         {
             keep: `ContextResearcher: kept as it stands${standing.model ? ` (${standing.model})` : ", without a model"}`,
@@ -983,17 +989,19 @@ export async function runSetup(
     io.note(summary, dryRun ? "Configuration (dry run — not written)" : "Configuration");
 
     if (dryRun) {
-        io.outro("Dry run complete — nothing was written.");
+        endSetup(io, user.document, "Dry run complete — nothing was written.");
         return 0;
     }
 
     if (repairIncomplete) {
-        io.outro(
+        endSetup(
+            io,
+            user.document,
             "Setup finished with warnings — resolve the remaining conflicts, then restart OpenCode.",
         );
         return 1;
     }
-    io.outro("Written; restart OpenCode to apply the changes.");
+    endSetup(io, user.document, "Written; restart OpenCode to apply the changes.");
 
     return 0;
 }

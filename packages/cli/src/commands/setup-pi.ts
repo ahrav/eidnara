@@ -40,7 +40,7 @@ import {
     writeUserConfig,
 } from "../lib/user-config";
 import { compareVersionStrings } from "../lib/version";
-import { proposedWithoutModelWarning } from "../lib/waiting-extraction";
+import { endSetup, proposedWithoutModelWarning } from "../lib/waiting-extraction";
 
 export interface SetupEnvironment {
     detectPiBinary: () => { path: string } | null;
@@ -410,7 +410,7 @@ export async function runSetup(options: RunSetupOptions = {}): Promise<number> {
         const oversize = oversizeOf(configPath, proposal);
         if (oversize !== undefined) throw new Error(`${oversize}. Shorten it, then rerun setup.`);
         const withoutModel = proposedWithoutModelWarning(
-            loadUserTierConfigText(configPath, proposal).config,
+            loadUserTierConfigText(configPath, proposal),
         );
         if (withoutModel !== undefined) prompts.log.warn(withoutModel);
         if (dryRun) {
@@ -480,7 +480,9 @@ export async function runSetup(options: RunSetupOptions = {}): Promise<number> {
         eidnara.enabled &&
         (researcher.kind === "model" ||
             (researcher.kind === "keep" && standing.model !== undefined));
-    prompts.outro(
+    endSetup(
+        prompts,
+        user.document,
         dryRun
             ? "Dry run complete — nothing was written."
             : `Start a Pi session${canAugment ? " and try /eidnara-aug" : ""}`,

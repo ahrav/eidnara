@@ -1,16 +1,46 @@
 import type { ConfigAdmission, EidnaraPluginConfig } from "@eidnara/opencode/config";
+import { emptyChainCause, SUMMARIZER_DISABLED } from "@eidnara/opencode/config/fold-authority";
 import {
     isSummarizerTurnedOff,
     memoryExtractionNotice,
     WAITING_MESSAGES_EXPIRE,
 } from "@eidnara/opencode/shared/memory-capture";
+import { CHOOSE_MODEL_ANSWER } from "@eidnara/opencode/shared/setup-answers";
+import type { PromptIO } from "./prompts";
 
 type Settings = Pick<EidnaraPluginConfig, "enabled" | "memory" | "history_summarizer" | "host">;
 
+/**
+ * Ends setup with `line`. Where `document`, the user's file as setup leaves it, has no model that Eidnara asks, that is
+ * what is still missing, and it is the last line.
+ */
+export function endSetup(prompts: PromptIO, document: Record<string, unknown>, line: string): void {
+    const cause =
+        document.enabled === false ? undefined : emptyChainCause(document.history_summarizer);
+    if (cause === undefined) {
+        prompts.outro(line);
+        return;
+    }
+    prompts.log.message(line);
+    const again = `run this again and choose "${CHOOSE_MODEL_ANSWER}"`;
+    const [why, way] =
+        cause === SUMMARIZER_DISABLED
+            ? [cause, `To have them, take that key out of the file, or ${again}.`]
+            : ["No summarizer model is named", `To name one, ${again}.`];
+    prompts.outro(`${why}: Eidnara makes no summaries and no memories. ${way}`);
+}
+
 /** What setup warns of where the file that it is about to write leaves new messages without a model that reads them. */
-export function proposedWithoutModelWarning(proposed: Omit<Settings, "host">): string | undefined {
-    if (proposed.enabled === false || memoryExtractionNotice(proposed) === undefined)
-        return undefined;
+export function proposedWithoutModelWarning({
+    config: proposed,
+    admission,
+}: {
+    config: Omit<Settings, "host">;
+    admission: ConfigAdmission;
+}): string | undefined {
+    // The loader gives no chain for a file that is refused, also where it names one.
+    if (admission.status === "unresolved" || proposed.enabled === false) return undefined;
+    if (memoryExtractionNotice(proposed) === undefined) return undefined;
     const why = isSummarizerTurnedOff(proposed)
         ? "The proposed user configuration turns the summarizer off (history_summarizer.disable). Until it is on again, memory extraction waits."
         : "The proposed user configuration names no summarizer model. Until it names one, memory extraction waits.";
