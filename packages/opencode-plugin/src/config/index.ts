@@ -22,7 +22,6 @@ import {
     type MemoryOptOutTier,
     PROJECT_TIER_IGNORED,
     stripUnsafeProjectConfigFields,
-    withholdUnderUnusablePrincipal,
 } from "./project-security";
 import { pruneConfigLeaves } from "./prune-config-leaf";
 import {
@@ -33,9 +32,11 @@ import {
     type EidnaraConfigParse,
     EidnaraConfigSchema,
     parseEidnaraConfig,
+    RefusedConfigError,
+    refuseUnusablePrincipal,
     shownFilePath,
-    UnknownConfigKeyError,
     unknownConfigKeyGroups,
+    writesUnreadPrincipal,
 } from "./schema/eidnara";
 import {
     describeRejectedKeyPath,
@@ -162,6 +163,8 @@ function loadConfigTextDetailed(
             );
         }
         const config: Record<string, unknown> = parsed;
+        if (source === "user" && writesUnreadPrincipal(substituted.failures))
+            config.principal = null;
         const prefix = (warning: string) => `${configPath}: ${warning}`;
         const substitutionWarnings = substituted.warnings.map(prefix);
         const substitutionFailures = substituted.failures.map((failure) => ({
@@ -199,12 +202,14 @@ function loadConfigTextDetailed(
         };
     } catch (error) {
         const failure = error instanceof Error ? error.message : String(error);
-        return failedLoad(
+        const failed = failedLoad(
             configPath,
             source,
             `${configPath}: failed to load config: ${[...refusals, failure].join("; ")}`,
             "project-file-parse-error",
         );
+        if (source === "user" && writesUnreadPrincipal(rawText)) failed.config.principal = null;
+        return failed;
     }
 }
 
@@ -295,6 +300,7 @@ function parsePluginConfig(
 ): EidnaraPluginConfig & { configWarnings?: string[] } {
     const preMigrationWarnings: string[] = dropRemovedConfigKeys(rawConfig);
     const parsed = assertKnownConfigKeys(rawConfig, source ?? undefined);
+    refuseUnusablePrincipal(parsed, source?.path);
     return pluginConfigFromParse(rawConfig, parsed, recoveries, preMigrationWarnings, retryFailure);
 }
 
@@ -593,9 +599,6 @@ export function inspectPluginConfig(directory: string): LoadResultDetailed {
     const admission = admissionOf(userLoaded, projectLoaded);
     // First, since the start toast and the doctors show a few warnings alone.
     allWarnings.unshift(
-        ...withholdUnderUnusablePrincipal(config, userLoaded?.config ?? {}).map(
-            (w) => `[user config] ${w}`,
-        ),
         ...withdrawUnresolvedFoldAuthority(config, admission).map((w) => `[config] ${w}`),
     );
 
@@ -699,7 +702,7 @@ export function loadProjectTierAdmission(directory: string): ConfigAdmission {
         return {
             status: "unresolved",
             reason:
-                error instanceof UnknownConfigKeyError
+                error instanceof RefusedConfigError
                     ? error.message
                     : `${shownFilePath(path)}: ${error instanceof Error ? error.message : String(error)}`,
         };

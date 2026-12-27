@@ -704,21 +704,6 @@ export function keepMemorySwitchOptOuts(
  * The merged threshold is always rewritten from the trusted value plus any project raises, so
  * `mergedRaw` never carries a project value the sanitizer did not recognize.
  */
-/**
- * Turns Eidnara off where the user file sets `principal` and `config` has none, since no route takes the value: the
- * user wants his statements apart, and with the name left out they would be stored as the project's.
- */
-export function withholdUnderUnusablePrincipal(
-    config: { enabled: boolean; principal?: string },
-    userRaw: Record<string, unknown>,
-): string[] {
-    if (!("principal" in userRaw) || config.principal !== undefined) return [];
-    config.enabled = false;
-    return [
-        "Eidnara is off: principal in your eidnara.jsonc is no name of 1 to 256 bytes, and without it your statements would belong to the project. Correct it or take it out, and start again.",
-    ];
-}
-
 export function constrainProjectThresholdOverrides(args: {
     mergedRaw: Record<string, unknown>;
     projectRaw: Record<string, unknown>;

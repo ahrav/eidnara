@@ -28,9 +28,9 @@ import { logConfiguration } from "@eidnara/opencode/config/log-configuration";
 import {
     type ContextResearcherConfig,
     type EidnaraConfig,
+    RefusedConfigError,
     shownFilePath,
     shownPlainText,
-    UnknownConfigKeyError,
 } from "@eidnara/opencode/config/schema/eidnara";
 import {
     resolveProjectIdentityForSession,
@@ -209,7 +209,7 @@ const MAX_SHOWN_REFUSAL_CHARS = 512;
  */
 function announceConfigRefusal(
     pi: ExtensionAPI,
-    error: UnknownConfigKeyError,
+    error: RefusedConfigError,
     firstFactoryRun: boolean,
 ): void {
     const refusal = `Eidnara is off: ${error.message}`;
@@ -586,7 +586,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     try {
         loaded = loadPiConfig({ cwd: projectDir });
     } catch (error) {
-        if (!(error instanceof UnknownConfigKeyError)) throw error;
+        if (!(error instanceof RefusedConfigError)) throw error;
         announceConfigRefusal(pi, error, firstFactoryRun);
         return false;
     }

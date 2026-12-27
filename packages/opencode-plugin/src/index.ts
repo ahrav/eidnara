@@ -11,7 +11,7 @@ import { isCompactionEnabled } from "./config/agent-disable";
 import { resolveEidnaraUserConfigPath } from "./config/config-paths";
 import { unresolvedConfigurationWarning } from "./config/fold-authority";
 import { logConfiguration } from "./config/log-configuration";
-import { shownFilePath, shownPlainText, UnknownConfigKeyError } from "./config/schema/eidnara";
+import { RefusedConfigError, shownFilePath, shownPlainText } from "./config/schema/eidnara";
 import { getEidnaraBuiltinCommands } from "./features/builtin-commands/commands";
 import { CONTEXT_RESEARCHER_SYSTEM_PROMPT } from "./features/context/context-researcher/agent";
 import { stopHandledCommand } from "./hooks/context/command-handler";
@@ -176,7 +176,7 @@ const server: Plugin = async (ctx) => {
     try {
         loadedPluginConfig = loadPluginConfigDetailed(ctx.directory);
     } catch (error) {
-        if (!(error instanceof UnknownConfigKeyError)) throw error;
+        if (!(error instanceof RefusedConfigError)) throw error;
         log.error(`[eidnara] ${openCodeConfigRefusalNotice(error)}`);
         return {};
     }

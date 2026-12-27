@@ -21,7 +21,12 @@ import {
     loadUserTierConfigText,
 } from "./index";
 import * as pruneModule from "./prune-config-leaf";
-import { EidnaraConfigSchema, REMOVED_CONFIG_KEYS, UnknownConfigKeyError } from "./schema/eidnara";
+import {
+    EidnaraConfigSchema,
+    REMOVED_CONFIG_KEYS,
+    UnknownConfigKeyError,
+    UnusablePrincipalError,
+} from "./schema/eidnara";
 
 /**
  *
@@ -1131,35 +1136,48 @@ describe("loadPluginConfig — user-only settings", () => {
         expect(projectOptIn.configWarnings?.join("\n")).toContain("Ignoring allow_home_project");
     });
 
-    it("takes the principal of the user tier alone, and is off where no route takes the user's", () => {
+    it("takes the principal of the user tier alone", () => {
         const named = JSON.stringify({ principal: "alice" });
-        const project = JSON.stringify({ principal: "mallory" });
-        for (const [user, expected] of [
-            [named, "alice"],
-            ["{}", undefined],
-        ] as const) {
-            const loaded = loadWithUserAndProjectConfig(user, project);
-            expect(loaded.principal).toBe(expected);
-            expect(loaded.enabled).toBe(true);
-            expect(loaded.configWarnings?.join("\n")).toContain("Ignoring principal from project");
+        for (const principal of ["mallory", 7]) {
+            for (const [user, expected] of [
+                [named, "alice"],
+                ["{}", undefined],
+            ] as const) {
+                const loaded = loadWithUserAndProjectConfig(user, JSON.stringify({ principal }));
+                expect(loaded.principal).toBe(expected);
+                expect(loaded.enabled).toBe(true);
+                expect(loaded.configWarnings?.join("\n")).toContain(
+                    "Ignoring principal from project",
+                );
+            }
         }
         // 256 bytes in 128 letters is the longest name the daemon takes.
-        expect(loadWithUserConfig(JSON.stringify({ principal: "é".repeat(128) })).enabled).toBe(
-            true,
-        );
-        for (const principal of [
-            "",
-            "é".repeat(129),
-            "al\0ice",
-            7,
-            null,
-            "{env:EIDNARA_TEST_UNSET}",
-        ]) {
-            const loaded = loadWithUserConfig(JSON.stringify({ principal }));
-            expect(loaded.principal).toBeUndefined();
-            expect(loaded.enabled).toBe(false);
-            expect(loaded.configWarnings?.[0]).toContain("Eidnara is off: principal");
-        }
+        const longest = "é".repeat(128);
+        expect(loadWithUserConfig(JSON.stringify({ principal: longest })).principal).toBe(longest);
+    });
+
+    it.each([
+        ["an empty name", '{"principal": ""}'],
+        ["a name of 257 bytes", JSON.stringify({ principal: `${"é".repeat(128)}x` })],
+        ["a name with a NUL", '{"principal": "al\\u0000ice"}'],
+        ["a name that is no string", '{"principal": 7}'],
+        ["a null", '{"principal": null}'],
+        ["a token with no value", '{"principal": "{env:EIDNARA_TEST_UNSET}"}'],
+        ["a name that lost a token", '{"principal": "team-{env:EIDNARA_TEST_UNSET}"}'],
+        ["a file that does not parse", '{"principal": "alice", "memory": {'],
+    ])("refuses a user file with %s, and setup's reading of it is unresolved", (_title, text) => {
+        expect(() => loadWithUserConfig(text)).toThrow(UnusablePrincipalError);
+        const { admission } = loadUserTierConfigText("/home/user/eidnara.jsonc", text);
+        expect(admission).toMatchObject({
+            status: "unresolved",
+            reason: expect.stringContaining('The "principal" in /home/user/eidnara.jsonc cannot'),
+        });
+    });
+
+    it("keeps a user file that does not parse and names nobody as it was", () => {
+        const loaded = loadWithUserConfig('{"memory": {');
+        expect(loaded.enabled).toBe(true);
+        expect(loaded.principal).toBeUndefined();
     });
 
     it("keeps history_summarizer model selection user-owned when project config tries to override it", () => {

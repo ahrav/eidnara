@@ -20,7 +20,6 @@ import {
     type MemoryOptOutTier,
     PROJECT_TIER_IGNORED,
     stripUnsafeProjectConfigFields,
-    withholdUnderUnusablePrincipal,
 } from "@eidnara/opencode/config/project-security";
 import { pruneConfigLeaves } from "@eidnara/opencode/config/prune-config-leaf";
 import {
@@ -30,6 +29,8 @@ import {
     type EidnaraConfig,
     EidnaraConfigSchema,
     parseEidnaraConfig,
+    refuseUnusablePrincipal,
+    writesUnreadPrincipal,
 } from "@eidnara/opencode/config/schema/eidnara";
 import {
     describeRejectedKeyPath,
@@ -116,6 +117,8 @@ function loadConfigFile(path: string, scope: "user" | "project"): LoadedConfigFi
             throw new Error(`config root must be a JSON object, got ${redactConfigValue(parsed)}`);
         }
         const config = parsed;
+        if (scope === "user" && writesUnreadPrincipal(substituted.failures))
+            config.principal = null;
         const unsafeKeyWarnings = rejectedKeyPaths.map(
             (keyPath) =>
                 `Ignored unsafe config key ${describeRejectedKeyPath(keyPath)} (security: prototype-pollution keys are not allowed).`,
@@ -154,7 +157,10 @@ function loadConfigFile(path: string, scope: "user" | "project"): LoadedConfigFi
             writtenText: "",
             tokensSubstituted: scope === "user",
             scope,
-            config: {},
+            config:
+                scope === "user" && writesUnreadPrincipal(read?.rawText ?? "")
+                    ? { principal: null }
+                    : {},
             warnings: [warning],
             substitutionFailures: [],
             authorityRejections: [warning],
@@ -273,6 +279,7 @@ function parsePiConfig(
 } {
     const preMigrationWarnings: string[] = dropRemovedConfigKeys(rawConfig);
     const parsed = assertKnownConfigKeys(rawConfig, source);
+    refuseUnusablePrincipal(parsed, source?.path);
     if (parsed.success) {
         return { config: parsed.data, warnings: preMigrationWarnings };
     }
@@ -541,9 +548,6 @@ export function loadPiConfigDetailed(opts: LoadPiConfigOptions = {}): LoadPiConf
     const admission = admissionOf(loadedFiles);
     // First, since the start toast and the doctors show a few warnings alone.
     warnings.unshift(
-        ...withholdUnderUnusablePrincipal(parsed.config, userRaw ?? {}).map(
-            (warning) => `[user config] ${warning}`,
-        ),
         ...withdrawUnresolvedFoldAuthority(parsed.config, admission).map(
             (warning) => `[config] ${warning}`,
         ),

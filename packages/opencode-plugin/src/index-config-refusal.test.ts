@@ -125,6 +125,18 @@ describe("plugin factory with a config file that holds an unknown key", () => {
                 await disposeInstance(hooks, directory);
             }
             expect(principalSpy.mock.calls).toEqual([["alice"], [undefined]]);
+
+            // A refused instance leaves the name of those that run as it is.
+            const configPath = writeConfig(join(configHome, "eidnara", "eidnara.jsonc"), {
+                principal: 7,
+            });
+            expect(await server({ directory, client: fakeClient().client })).toEqual({});
+            expect(principalSpy).toHaveBeenCalledTimes(2);
+            expect(refusalLogLines()).toEqual([
+                `[eidnara] Eidnara is off: The "principal" in ${configPath} cannot be read as a name of 1 to 256 bytes. ` +
+                    "Without the name, your statements would be stored as the project's. " +
+                    "Correct the file, or take the name out. Restart OpenCode after fixing the file.",
+            ]);
         } finally {
             principalSpy.mockRestore();
             moduleTransport.configurePrincipal(undefined);

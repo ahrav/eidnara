@@ -6,6 +6,7 @@ import { parseConfigJsonc } from "../../shared/jsonc-parser";
 import { PROMPT_SURFACE_MODEL_KEY_PATTERN } from "../../shared/prompt-surface";
 import { isRecord } from "../../shared/record-type-guard";
 import { DISPLAY_UNSAFE } from "../../shared/shell-quote";
+import type { SubstituteFailure } from "../variable";
 import { AgentOverrideConfigSchema } from "./agent-overrides";
 
 export const DEFAULT_EXECUTE_THRESHOLD_PERCENTAGE = 65;
@@ -1014,12 +1015,44 @@ const MAX_SHOWN_SEGMENT_CHARS = 48;
 /** The shown file path keeps at most this many trailing characters after display escaping. */
 const MAX_SHOWN_FILE_PATH_CHARS = 256;
 
+/** A configuration file with which Eidnara stays off in the harness. The message fits on one line and says what to correct. */
+export class RefusedConfigError extends Error {}
+
+/** The user file sets a `principal` that no route takes. With the name left out, the statements would be the project's. */
+export class UnusablePrincipalError extends RefusedConfigError {
+    constructor(configPath: string | undefined) {
+        const file = configPath === undefined ? "the user config" : shownFilePath(configPath);
+        super(
+            `The "principal" in ${file} cannot be read as a name of 1 to 256 bytes. ` +
+                "Without the name, your statements would be stored as the project's. " +
+                "Correct the file, or take the name out.",
+        );
+        this.name = "UnusablePrincipalError";
+    }
+}
+
+/**
+ * Whether a user file writes a `principal` whose value did not come through its load: a file that does not parse, by its
+ * text, or one whose value lost a token that was to be replaced, by the failures. The loaders set the name to `null` then,
+ * which {@link refuseUnusablePrincipal} refuses.
+ */
+export function writesUnreadPrincipal(read: string | readonly SubstituteFailure[]): boolean {
+    if (typeof read === "string") return /["']?\bprincipal\b["']?\s*:/.test(read);
+    return read.some(({ path }) => path?.[0] === "principal");
+}
+
+/** Throws where `parse`, of a user file or of what it is merged into, holds a `principal` that no route takes. */
+export function refuseUnusablePrincipal(parse: EidnaraConfigParse, configPath?: string): void {
+    if (!parse.success && parse.error.issues.some(({ path }) => path[0] === "principal"))
+        throw new UnusablePrincipalError(configPath);
+}
+
 /**
  * The constructor renders the message from the raw unknown-key groups, so every instance holds
  * escaped, length-capped text: the message fits on one line, and its length stays bounded for any
  * file.
  */
-export class UnknownConfigKeyError extends Error {
+export class UnknownConfigKeyError extends RefusedConfigError {
     /** The refused file's path, or `undefined` when the caller passed no `ConfigKeySource`. */
     readonly configPath: string | undefined;
     /**

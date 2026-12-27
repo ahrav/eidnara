@@ -10,6 +10,7 @@ import { normalizeSummarizerChain } from "@eidnara/opencode/config/fold-authorit
 import {
     EidnaraConfigSchema,
     UnknownConfigKeyError,
+    UnusablePrincipalError,
 } from "@eidnara/opencode/config/schema/eidnara";
 import { memoryAutoCaptureEnabled } from "@eidnara/opencode/shared/memory-capture";
 import { promptSurfaceWireFields } from "@eidnara/opencode/shared/prompt-surface-runtime";
@@ -664,19 +665,30 @@ describe("loadPiConfig", () => {
         }
     });
 
-    it("is off where no route takes the principal of the user config", () => {
+    it("refuses a user file whose principal no route takes or that cannot be read whole", () => {
         const cwd = makeTempRoot("eidnara-pi-cwd-");
         const home = makeTempRoot("eidnara-pi-home-");
         withHome(home);
-        writeUserConfig(home, JSON.stringify({ principal: "é".repeat(128) }));
-        expect(loadPiConfig({ cwd }).config.enabled).toBe(true);
-        for (const principal of ["", "é".repeat(129), "al\0ice", 7, null]) {
-            writeUserConfig(home, JSON.stringify({ principal }));
-            const { config, warnings } = loadPiConfig({ cwd });
-            expect(config.principal).toBeUndefined();
-            expect(config.enabled).toBe(false);
-            expect(warnings[0]).toContain("Eidnara is off: principal");
+        const longest = "é".repeat(128);
+        writeUserConfig(home, JSON.stringify({ principal: longest }));
+        expect(loadPiConfig({ cwd }).config.principal).toBe(longest);
+        for (const text of [
+            '{"principal": ""}',
+            JSON.stringify({ principal: `${longest}x` }),
+            '{"principal": "al\\u0000ice"}',
+            '{"principal": 7}',
+            '{"principal": null}',
+            '{"principal": "team-{env:EIDNARA_TEST_UNSET}"}',
+            '{"principal": "alice", "memory": {',
+        ]) {
+            writeUserConfig(home, text);
+            expect(() => loadPiConfig({ cwd })).toThrow(UnusablePrincipalError);
         }
+        writeUserConfig(home, '{"memory": {');
+        expect(loadPiConfig({ cwd }).config.enabled).toBe(true);
+        writeUserConfig(home, "{}");
+        writeProjectConfig(cwd, '{"principal": 7}');
+        expect(loadPiConfig({ cwd }).config.enabled).toBe(true);
     });
 
     it("keeps history_summarizer model selection user-owned when project config tries to override it", () => {
