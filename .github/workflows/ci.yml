@@ -1171,36 +1171,6 @@ jobs:
             --features direct-host-fixture --locked \
             -- --ignored --test-threads 1
 
-      - name: Starts and joins with the installed OpenCode
-        if: matrix.part == 'payload'
-        # The jobs that run the Rust tests install no OpenCode, so these four
-        # are ignored there. They copy the pinned release from the directory
-        # that the step `OpenCode` filled.
-        # `cargo test` exits zero when a name matches no test, so each one must
-        # also report `ok`.
-        # The features are those of the step before, so one library serves both.
-        run: |
-          set -euo pipefail
-          EIDNARA_OPENCODE_CLOSURE_RUNTIME_ROOT="$(npm root -g)/opencode-ai/bin"
-          export EIDNARA_OPENCODE_CLOSURE_RUNTIME_ROOT
-          tests=(
-            a_fresh_start_behind_an_upgrade_of_opencode_selects_the_copy_it_has
-            a_join_brings_no_harness_to_a_daemon_of_another_inputs_lock
-            a_join_leaves_the_selection_of_a_successor
-            a_start_makes_a_copy_anew_that_a_power_failure_tore
-          )
-          log="$RUNNER_TEMP/installed-opencode.log"
-          cargo +1.98 test -p daemon --test lifecycle_cli \
-            --features direct-host-fixture --locked \
-            -- --ignored --exact --test-threads 1 "${tests[@]}" 2>&1 |
-            tee "$log"
-          for test in "${tests[@]}"; do
-            grep -Fq "test $test ... ok" "$log" || {
-              echo "required test did not run and pass: $test" >&2
-              exit 1
-            }
-          done
-
       # actions/cache v6.1.0
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         if: >-
@@ -1210,13 +1180,57 @@ jobs:
           path: target/host-inputs
           key: ${{ steps.host-inputs.outputs.cache-primary-key }}
 
+      - name: Tests on the installed OpenCode and Pi
+        if: matrix.part == 'payload'
+        # The jobs that run the Rust tests install no harness, so these nine
+        # are ignored there. They copy the pinned releases: OpenCode from the
+        # directory that its step filled, Node from the one that is set up, and
+        # Pi from a prefix of its own, which keeps `pi` off the path of the
+        # steps behind. Each test checks the bytes against
+        # `release/harness-closures/`.
+        # `cargo test` exits zero when a name matches no test, so each one must
+        # also report `ok`.
+        # The features are those of `Payload and tarball smoke`, so one library
+        # serves both.
+        run: |
+          set -euo pipefail
+          npm install -g --prefix "$RUNNER_TEMP/pi" --ignore-scripts \
+            @earendil-works/pi-coding-agent@1.10.0
+          EIDNARA_OPENCODE_CLOSURE_RUNTIME_ROOT="$(npm root -g)/opencode-ai/bin"
+          EIDNARA_PI_CLOSURE_INSTALL_ROOT="$RUNNER_TEMP/pi/lib"
+          EIDNARA_PI_CLOSURE_RUNTIME_ROOT="$(dirname "$(command -v node)")"
+          export EIDNARA_OPENCODE_CLOSURE_RUNTIME_ROOT \
+            EIDNARA_PI_CLOSURE_INSTALL_ROOT EIDNARA_PI_CLOSURE_RUNTIME_ROOT
+          tests=(
+            a_bedrock_call_of_pi_comes_in_at_the_address_of_the_daemons_start
+            a_fresh_start_behind_an_upgrade_of_opencode_selects_the_copy_it_has
+            a_join_brings_no_harness_to_a_daemon_of_another_inputs_lock
+            a_join_leaves_the_selection_of_a_successor
+            a_model_call_goes_through_the_proxy_of_the_daemons_start
+            a_model_call_trusts_the_certificates_of_the_daemons_start
+            a_start_makes_a_copy_anew_that_a_power_failure_tore
+            pi_and_opencode_share_a_daemon_in_either_start_order
+            pi_closure_hook_holds_the_admitted_generation_at_a_provider_peer
+          )
+          log="$RUNNER_TEMP/installed-harnesses.log"
+          cargo +1.98 test -p daemon -p host-runtime --test lifecycle_cli \
+            --test harness_closure --features daemon/direct-host-fixture \
+            --locked -- --ignored --exact --test-threads 1 "${tests[@]}" 2>&1 |
+            tee "$log"
+          for test in "${tests[@]}"; do
+            grep -Fq "test $test ... ok" "$log" || {
+              echo "required test did not run and pass: $test" >&2
+              exit 1
+            }
+          done
+
       - name: Rust-mode E2E on the payload, and mutation drills
         if: matrix.part == 'payload'
         # The mutation drills run as a measurement: each must go red under its
         # mutation and green after the revert, and
         # `EIDNARA_MUTATION_MEASURE_ONLY=1` keeps them from writing or syncing
         # any record under `packages/e2e-tests/mutations/`.
-        # The files dial the payload the step before built.
+        # The files dial the payload that `Payload and tarball smoke` built.
         # The paths to the daemon examples are absolute because
         # `bun run --cwd` changes the directory the variables are resolved
         # from.
