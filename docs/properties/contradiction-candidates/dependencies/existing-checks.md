@@ -163,24 +163,24 @@ mapped at `wire.rs:137`, `:255`).
 
 | Check | Location | Asserts | Status |
 | --- | --- | --- | --- |
-| "an explicitly empty allowlist admits no action and sends nothing to the daemon" | `packages/opencode-plugin/src/tools/eidnara-memory/tools.test.ts:1185-1196` | every action refused; zero transport calls | unaudited |
-| "an omitted allowlist admits the default actions, which exclude dispute and candidates" | `:1197-1212` | `dispute` and `candidates` refused; zero transport calls | unaudited |
-| "an omitted allowlist admits every default action" | `:1213-1222` | `get` admitted | unaudited |
-| "a partial allowlist admits only the listed actions" | `:1223-1233` | `create` refused under `["get"]` | unaudited |
-| approve/enforce/delete refusals | `:1150-1159` | | unaudited |
-| "is a gated mutation: tool-call identity, agent, and allowlist" | `:1338-1354` | `dispute` refused without a tool-call id, from the context-researcher agent, and under `["get"]`; zero transport calls | unaudited |
-| "is in the exposed schema exactly when the allowlist names it" | `:1356` | dispute fields follow the allowlist | unaudited |
-| pi "rejects disallowed actions and malformed writes before any kernel call" | `packages/pi-plugin/src/tools/eidnara-memory.test.ts:303-326` | `list`, `approve`, `enforce` refused; zero transport calls | unaudited |
-| pi "is absent from the default schema and refused by the default allowlist" | `:422-431` | default enum omits `dispute` and `candidates`; refusal; zero transport calls | unaudited |
+| "an explicitly empty allowlist admits no action and sends nothing to the daemon" | `packages/opencode-plugin/src/tools/eidnara-memory/tools.test.ts:1308-1319` | every action refused; zero transport calls | unaudited |
+| "an omitted allowlist admits the default actions, which exclude dispute and candidates" | `:1320-1340` | `dispute` and `candidates` refused; zero transport calls | unaudited |
+| "an omitted allowlist admits every default action" | `:1342-1350` | `get` admitted | unaudited |
+| "a partial allowlist admits only the listed actions" | `:1352-1362` | `create` refused under `["get"]` | unaudited |
+| approve/enforce/delete refusals | `:1273-1282` | | unaudited |
+| "is a gated mutation: tool-call identity, agent, and allowlist" | `:1469-1485` | `dispute` refused without a tool-call id, from the context-researcher agent, and under `["get"]`; zero transport calls | unaudited |
+| "is in the exposed schema exactly when the allowlist names it" | `:1487` | dispute fields follow the allowlist | unaudited |
+| pi "rejects disallowed actions and malformed writes before any kernel call" | `packages/pi-plugin/src/tools/eidnara-memory.test.ts:304-327` | `list`, `approve`, `enforce` refused; zero transport calls | unaudited |
+| pi "is absent from the default schema and refused by the default allowlist" | `:423-436` | default enum omits `dispute` and `candidates`; refusal; zero transport calls | unaudited |
 | pi registration matrix | `packages/pi-plugin/src/tools/index.test.ts:40-70` | `memoryToolEnabled: false` omits `eidnara_memory` | unaudited |
 
 At `3a3b916b7` no opencode test invoked the tool with `agent:
 CONTEXT_RESEARCHER_AGENT` (`"context-researcher"`,
 `packages/opencode-plugin/src/agents/context-researcher.ts:1`); since #1161
-the dispute test (`tools.test.ts:1341`) observes the in-tool refusal at
-`tools.ts:148-150` for `dispute`. No test asserts `isEidnaraMemoryMutation`
+the dispute test (`tools.test.ts:1472`) observes the in-tool refusal at
+`tools.ts:147-149` for `dispute`. No test asserts `isEidnaraMemoryMutation`
 directly; it is exercised through the tool-call-identity error path
-(`tools.test.ts:1340`). None found: no test calls `get` without a tool-call
+(`tools.test.ts:1471`). None found: no test calls `get` without a tool-call
 id.
 
 ## Suspiciously quiet areas

@@ -12,21 +12,21 @@ specification recommended adding the evidence key
 
 - `memoryMarkOperationId(sessionId, args)` joins the session, event,
   object id, and `evidenceFlags(args)` with the key separator
-  (`packages/opencode-plugin/src/shared/memory-mark-command.ts:252-263`).
+  (`packages/opencode-plugin/src/shared/memory-mark-command.ts:301-312`).
 - `evidenceFlags` emits `--evidence <id>` then `--path <path>@<oid>`, each
-  only when present (`memory-mark-command.ts:185-195`), so flag order on
+  only when present (`memory-mark-command.ts:223-233`), so flag order on
   the command line does not change the identity.
 - The runner takes `operationId` from its caller (`MemoryMarkInput`,
-  `memory-mark-command.ts:226`; used at `:330`). Both callers pass
+  `memory-mark-command.ts:273`; used at `:402`). Both callers pass
   `memoryMarkOperationId(sessionId, parsed.args)`
-  (in the current tree `packages/opencode-plugin/src/hooks/context/command-handler.ts:534`,
-  `packages/pi-plugin/src/commands/eidnara-memory-mark.ts:131`).
+  (in the current tree `packages/opencode-plugin/src/hooks/context/command-handler.ts:523`,
+  `packages/pi-plugin/src/commands/eidnara-memory-mark.ts:195`).
 - The client derives `operation_key = sha256(join(producer, actor,
-  operationId))` (`packages/opencode-plugin/src/shared/kernel-client/client.ts:283-290`)
-  with `joinKeyFields` (`client.ts:247`); `request_digest` covers the
+  operationId))` (`packages/opencode-plugin/src/shared/kernel-client/client.ts:313-320`)
+  with `joinKeyFields` (`client.ts:277`); `request_digest` covers the
   operations, so other bytes under one key are `operation_key_reused`.
 - The parser refuses U+001F in the typed word and the evidence id
-  (`memory-mark-command.ts:156-162`) and in the path (`:112`).
+  (`memory-mark-command.ts:194-200`) and in the path (`:144`).
   An object id that holds one stands in the key percent-encoded.
 - Route side: `commit_log` has a unique index on `(producer,
   operation_key)` (`crates/kernel/src/schema.rs:26`); the receipt lookup
@@ -46,7 +46,7 @@ bytes and is refused; the record keeps only A.
   receipt-before-operation order is read from code.
 - Two calls of the runner in one session with the same evidence replay; that is
   the intended unit of "one dispute". A user's second command is judged anew
-  and records nothing where it changes nothing (`memory-mark-command.test.ts:679`).
+  and records nothing where it changes nothing (`memory-mark-command.test.ts:975`).
 
 ## What a test must construct
 
@@ -55,7 +55,7 @@ All constructed except the reply drop:
 - One session, dispute by id then by file: two identities, two
   `applied` outcomes with `replayed: false`, two receipts; the first again
   replays with no new receipt
-  (`packages/opencode-plugin/src/shared/memory-mark-command.test.ts:226`).
+  (`packages/opencode-plugin/src/shared/memory-mark-command.test.ts:340`).
 - Route: two keys, two commit-log and two admission rows; an identical
   repeat returns `replayed: true`, the first `commit_seq` and
   `dispositions`, counts unchanged; the first key with another digest is
@@ -63,15 +63,15 @@ All constructed except the reply drop:
   (`dispute_identities_land_replay_and_refuse_reuse_like_every_envelope`,
   `crates/daemon/tests/kernel_routes.rs:6082`).
 - Parser refusal of U+001F in the path and the evidence id
-  (`memory-mark-command.test.ts:162`).
+  (`memory-mark-command.test.ts:276`).
 
 ## Investigation log
 
 ### Q: Is the identity independent of flag order?
 
 - Sources examined: `evidenceFlags`; the parser test at
-  `memory-mark-command.test.ts:120`; `both flag orders parse to one args
-  value and one identity` (`memory-mark-command.test.ts:1110`).
+  `memory-mark-command.test.ts:234`; `both flag orders parse to one args
+  value and one identity` (`memory-mark-command.test.ts:1411`).
 - Findings: by construction yes, and the second test parses
   `--path p@o --evidence ev` and `--evidence ev --path p@o`, asserts the
   two `args` values are equal, and asserts `memoryMarkOperationId` yields

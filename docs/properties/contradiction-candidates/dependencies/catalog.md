@@ -983,16 +983,16 @@ and pi (`packages/pi-plugin/src/tools/index.ts#registerEidnaraTools`,
 `packages/pi-plugin/src/index.ts#startPiEidnaraRuntime`).
 Status: active
 Exercised: partial - opencode allowlist tests
-(`tools.test.ts:1162-1234`) cover the empty, omitted, and partial
-allowlists; the human-authority test (`:1149-1160`) covers the
-approve/enforce/delete refusals; the dispute test (`:1338-1354`) covers the
+(`tools.test.ts:1285-1363`) cover the empty, omitted, and partial
+allowlists; the human-authority test (`:1272-1283`) covers the
+approve/enforce/delete refusals; the dispute test (`:1469-1485`) covers the
 missing tool-call identity, the context-researcher agent, and a narrowed
 allowlist with zero transport calls; the pi tests cover a disallowed action
 (`packages/pi-plugin/src/tools/eidnara-memory.test.ts:304-327`), the default
 schema without `dispute` and `candidates` and the default allowlist refusing
 both (`:423-436`), and the registration omission
 (`packages/pi-plugin/src/tools/index.test.ts:40-70`). The #1168
-`candidates` test (`tools.test.ts:1627`) runs a read without a tool-call
+`candidates` test (`tools.test.ts:1751`) runs a read without a tool-call
 id.
 Guarantee: the action vocabulary is the closed list
 `["create","get","revise","archive","merge","dispute","candidates"]`; `get`
@@ -1016,7 +1016,7 @@ Required faults and enabling state: each action under an empty, partial, and
 omitted allowlist; a call with `agent: "context-researcher"`; a pi
 registration with `memoryToolEnabled: false`.
 Confidence: high - [evidence](evidence/p5dep-memory-tool-actions-are-closed-and-allowlisted.md).
-Read `types.ts:6-33`, `tools.ts:48-58`, `:118-158`, `:172-174`,
+Read `types.ts:6-44`, `tools.ts:50-60`, `:116-157`, `:171-173`,
 `packages/opencode-plugin/src/plugin/tool-registry.ts:59`,
 `packages/pi-plugin/src/tools/eidnara-memory.ts#paramsSchema`,
 `packages/pi-plugin/src/tools/eidnara-memory.ts#createEidnaraMemoryTool`,
@@ -1027,7 +1027,7 @@ Existing check: the tests above. Status unaudited.
 Re-exercised by #1168: the closed list gains `candidates`
 (`packages/opencode-plugin/src/tools/eidnara-memory/types.ts:6-14`), a read
 in `EIDNARA_MEMORY_READ_ACTIONS` (`types.ts:36`); `eidnara_memory candidates`
-(`packages/opencode-plugin/src/tools/eidnara-memory/tools.test.ts:1705`) runs
+(`packages/opencode-plugin/src/tools/eidnara-memory/tools.test.ts:1751`) runs
 it without a tool-call id, and `Pi eidnara_memory candidates`
 (`packages/pi-plugin/src/tools/eidnara-memory.test.ts:537`) shows it and its
 paging fields in Pi's schema with the switch on, and neither in the default one.

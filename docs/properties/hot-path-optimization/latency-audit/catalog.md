@@ -3286,7 +3286,7 @@ evaluation of this area and its disposition are recorded in
 [idx-order]: ../../../../crates/memory-store/baseline.sql#L531-L535
 
 [t244]: ../../../../packages/opencode-plugin/src/hooks/context/rust-mode-transform.test.ts#L249
-[hookclient]: ../../../../packages/opencode-plugin/src/hooks/context/hook.ts#L193-L194
+[hookclient]: ../../../../packages/opencode-plugin/src/hooks/context/hook.ts#L235-L236
 [ismidturn]: ../../../../packages/opencode-plugin/src/hooks/context/read-session-db.ts#L223
 [dbcache]: ../../../../packages/opencode-plugin/src/hooks/context/read-session-db.ts#L32-L215
 [midturndb]: ../../../../packages/opencode-plugin/src/hooks/context/read-session-db.ts#L233

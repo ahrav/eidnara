@@ -27,25 +27,25 @@ schemas, and the pi `allowedActions` since `3a3b916b7`.
   Set(["get", "candidates"])`; `:42-44` `isEidnaraMemoryMutation(action) =
   !READ_ACTIONS.has(action)`; `EidnaraMemoryToolDeps` with
   `allowedActions?: EidnaraMemoryAction[]` (`:71-77`).
-- `tools.ts:48-58` `actionField`: the `action` enum lists exactly the admitted
-  actions; `:82-100` the dispute-only fields and `:103-116` the
-  `candidates` paging fields; `:118-120` the parse schema with
+- `tools.ts:50-60` `actionField`: the `action` enum lists exactly the admitted
+  actions; `:83-98` the dispute-only fields and `:100-114` the
+  `candidates` paging fields; `:116-118` the parse schema with
   `.passthrough()` (unknown keys are tolerated at schema level; the action
-  gate is explicit code); `:131-138` the exposed args include the paging
+  gate is explicit code); `:129-137` the exposed args include the paging
   and dispute fields only when the allowlist names `candidates` or
   `dispute`.
 - `tools.ts:120-123` `allowedActions(deps) = deps.allowedActions ??
   EIDNARA_MEMORY_DEFAULT_ACTIONS`; doc: omitted admits the default actions,
   which exclude `dispute` and `candidates`; explicit empty admits none.
-- `tools.ts:139-190` execute: parse; `unwrapImitatedReducedArgs`; `approve` or
-  `enforce` -> "human-host-owned commands" error (`:145-147`);
+- `tools.ts:138-189` execute: parse; `unwrapImitatedReducedArgs`; `approve` or
+  `enforce` -> "human-host-owned commands" error (`:144-146`);
   `toolContext.agent === CONTEXT_RESEARCHER_AGENT` -> "not available to the
-  context_researcher agent" (`:148-150`); `typeof rawAction !== "string" ||
+  context_researcher agent" (`:147-149`); `typeof rawAction !== "string" ||
   !ACTIONS.includes(rawAction) || !primaryActions.includes(rawAction)` ->
-  "Action '<a>' is not allowed in this context." (`:151-157`). All three
-  return before `deps.kernelClient` is called (`:175`).
-- `tools.ts:172-174`: `!toolCallId && isEidnaraMemoryMutation(action)` ->
-  "mutation requires a stable tool-call identity"; `:185` reads use
+  "Action '<a>' is not allowed in this context." (`:150-156`). All three
+  return before `deps.kernelClient` is called (`:174`).
+- `tools.ts:171-173`: `!toolCallId && isEidnaraMemoryMutation(action)` ->
+  "mutation requires a stable tool-call identity"; `:184` reads use
   `toolCallId ?? "read"`.
 - `packages/opencode-plugin/src/agents/context-researcher.ts:1`
   `CONTEXT_RESEARCHER_AGENT = "context-researcher"`.
@@ -68,11 +68,11 @@ schemas, and the pi `allowedActions` since `3a3b916b7`.
   `packages/pi-plugin/src/index.ts#startPiEidnaraRuntime` `memoryToolEnabled: true`
   and `memoryActions: eidnaraMemoryActions(bootProjectDeps.config)`.
 - Tests (opencode, `tools.test.ts`):
-  `packages/opencode-plugin/src/tools/eidnara-memory/tools.test.ts:1227-1236` approve, enforce, and
-  `delete` refusals; `:1239-1317` allowlist suite (`:1262` empty list refuses
-  every action with zero transport calls; `:1274` omitted list refuses
-  `dispute` and `candidates`; `:1296` omitted list admits `get`; `:1306` partial list);
-  `:1423-1439` `dispute` without a tool-call id, from the context-researcher
+  `packages/opencode-plugin/src/tools/eidnara-memory/tools.test.ts:1273-1282` approve, enforce, and
+  `delete` refusals; `:1285-1363` allowlist suite (`:1308` empty list refuses
+  every action with zero transport calls; `:1320` omitted list refuses
+  `dispute` and `candidates`; `:1342` omitted list admits `get`; `:1352` partial list);
+  `:1469-1485` `dispute` without a tool-call id, from the context-researcher
   agent, and under a `["get"]` allowlist, all with zero transport calls, and
   `EIDNARA_MEMORY_DEFAULT_ACTIONS` excludes `dispute`.
 - Tests (pi): `packages/pi-plugin/src/tools/eidnara-memory.test.ts:304-327`
@@ -102,7 +102,7 @@ None; synchronous guards before any network call.
 - Each action under empty, partial (`["get"]`), and omitted allowlists with a
   fake transport counting calls.
 - `toolContext.agent = "context-researcher"` with a valid action; assert the
-  refusal text and zero calls (present for `dispute`, `tools.test.ts:1341`).
+  refusal text and zero calls (present for `dispute`, `tools.test.ts:1472`).
 - Pi: `memoryToolEnabled: false` registration and a disallowed action string
   (both present).
 - `get` without a tool-call id runs under the `"read"` identity (not found).
@@ -113,7 +113,8 @@ None; synchronous guards before any network call.
 ### Q: D7. Should the pi tool gain `allowedActions`?
 
 - Sources examined:
-  `packages/pi-plugin/src/tools/eidnara-memory.ts#createEidnaraMemoryTool`, `index.ts:30-32`, `:69-75`,
+  `packages/pi-plugin/src/tools/eidnara-memory.ts#createEidnaraMemoryTool`,
+  `packages/pi-plugin/src/tools/index.ts:32-34`, `:94-104`,
   `types.ts:18-20`.
 - Findings: at `3a3b916b7` pi gated by registration only. #1161 added
   `allowedActions` to the pi tool with the opencode default

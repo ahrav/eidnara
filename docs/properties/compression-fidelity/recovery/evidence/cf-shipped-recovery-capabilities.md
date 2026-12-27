@@ -31,7 +31,7 @@ record. No permanent prohibition on adding capabilities is inferred.
   exposes memory-only sources and calls `executeEidnaraSearch`. Its
   [execution, lines 188-304](../../../../../packages/opencode-plugin/src/tools/eidnara-search/execute.ts#searchPass)
   performs kernel-client reads. The
-  [client, lines 550-585](../../../../../packages/opencode-plugin/src/shared/kernel-client/client.ts#L550)
+  [client, lines 550-585](../../../../../packages/opencode-plugin/src/shared/kernel-client/client.ts#L577)
   sends `kernel.read`, not an `eidnara_search` facade request. That holds of
   the inspected revision. Since 2026-12-26 the wrapper has a second source,
   `session`: where Eidnara folds the project, it sends the facade below a
@@ -43,17 +43,17 @@ record. No permanent prohibition on adding capabilities is inferred.
   calls `search_history_segments_and_notes_for_session` and emits history
   title/body or note snippets. A direct facade test is not a registered
   model-tool witness and does not expose exact native occurrence bytes.
-- [Memory ranking, lines 474-496](../../../../../packages/opencode-plugin/src/tools/eidnara-search/kernel-memory-search.ts#L474)
+- [Memory ranking, lines 474-496](../../../../../packages/opencode-plugin/src/tools/eidnara-search/kernel-memory-search.ts#L472)
   emits exact object-id matches over memory decisions. The word `exact`
   here does not certify native occurrence/revision fidelity.
-- [Pi entrypoint, lines 84-89, 367-370](../../../../../packages/pi-plugin/src/index.ts#L85)
+- [Pi entrypoint, lines 84-89, 367-370](../../../../../packages/pi-plugin/src/index.ts#L165)
   declared `PI_TRANSFORM_AVAILABLE = false` at the inspected revision and
   forced compaction off even when requested. Since `4ba36413a` (#850) it
   declares `true`: the Pi `context` handler folds history through the
   daemon's window protocol, so the requested compaction setting decides
-  whether Eidnara owns compaction. [Lines 457-469](../../../../../packages/pi-plugin/src/index.ts#L466)
+  whether Eidnara owns compaction. [Lines 457-469](../../../../../packages/pi-plugin/src/index.ts#L749)
   pass that state to tool registration; the
-  [tool gate, lines 96-98](../../../../../packages/pi-plugin/src/tools/index.ts#L118)
+  [tool gate, lines 96-98](../../../../../packages/pi-plugin/src/tools/index.ts#L125)
   omits reduce when compaction is off.
 - [Pi test, lines 59-78](../../../../../packages/pi-plugin/src/index.test.ts#L59)
   now requires the flag to be `true` and checks that an acknowledged

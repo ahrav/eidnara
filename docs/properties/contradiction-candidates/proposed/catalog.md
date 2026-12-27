@@ -869,7 +869,7 @@ a Kernel not yet open (`:2577`), `unavailable`/`store_unavailable` for a
 Kernel whose open failed (`:2594`), and `store_unavailable` for a daemon with
 no Memory Store (`:2625`), each without `items`. The OpenCode tool renders
 each terminal by name and `disabled` as a plain statement
-(`packages/opencode-plugin/src/tools/eidnara-memory/tools.test.ts:1744`). Not
+(`packages/opencode-plugin/src/tools/eidnara-memory/tools.test.ts:1790`). Not
 constructed: a failing authority lookup (dependency fault F18 has no seam).
 Guarantee: after the scope, Kernel-readiness, and body checks, a route whose
 frozen flag is false or whose memory is off (#1810;
@@ -960,7 +960,7 @@ runs a statement the ledger records on it (`:2228-2237`); the handler answers
 `disabled` before it reaches the store
 (`crates/daemon/src/contradiction_candidates/read.rs:227`). The `candidates`
 action renders the terminal as a plain statement in both harnesses
-(`packages/opencode-plugin/src/tools/eidnara-memory/tools.test.ts:1744`,
+(`packages/opencode-plugin/src/tools/eidnara-memory/tools.test.ts:1790`,
 `packages/pi-plugin/src/tools/eidnara-memory.test.ts:540`).
 Guarantee: With the route's frozen `contradiction_candidates.enabled` false
 (default), no candidate pass is offered after any publication, no row is
@@ -1032,7 +1032,7 @@ check that `kernel_routes/commit.rs` and `kernel_routes/dispute.rs` name no
 candidate store method. The OpenCode tool renders each row's confirm form
 `{"action":"dispute","event":"mark_disputed","objectId":"<decision_object_id>","evidenceId":"<evidence_id>"}`
 from the row's ids
-(`packages/opencode-plugin/src/tools/eidnara-memory/tools.test.ts:1705`). The
+(`packages/opencode-plugin/src/tools/eidnara-memory/tools.test.ts:1751`). The
 form's fields match `dispute`'s arguments by reading
 `packages/opencode-plugin/src/tools/eidnara-memory/dispute.ts`; no test feeds
 a rendered form back into the tool.
