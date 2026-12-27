@@ -494,35 +494,50 @@ async fn a_lost_daemon_takes_the_candidates_results_and_a_failed_first_page_leav
 }
 
 /// A Find's line of the log holds the least coverage among the sources it searched, wherever each stands in the
-/// request, and no other member than a Find of `memory` has. A log of the memory's word alone, or of the first
-/// report's, fails.
+/// request, and no other member than a Find of `memory` has, with and without a candidate where the Find asks their
+/// source, also where the Find saw the daemon lost. A log of the memory's word alone, or of the first report's, fails,
+/// and so does a line that gains a member made from the candidates.
 #[tokio::test]
 async fn the_log_holds_the_least_coverage_of_the_searched_sources() {
     let row = || vec![memory(9, "m-9", "alpha")];
-    for (sources, script, outcome) in [
-        (&["host_records"][..], vec![], "complete"),
-        (&["other", "host_records"], vec![], "complete"),
-        (&["other"], vec![], "denied"),
-        (
-            &["host_records", "memory"],
-            scanned(row(), &["m-9"]),
-            "complete",
-        ),
-        (
-            &["host_records", "memory"],
-            vec![read(0, page(row(), false)), chain(0, None)],
-            "partial",
-        ),
-        (
-            &["memory", "host_records"],
-            vec![read(0, None)],
-            "unavailable",
-        ),
-    ] {
+    let rows = || {
+        [
+            (&["host_records"][..], vec![], "complete"),
+            (&["other", "host_records"], vec![], "complete"),
+            (&["other"], vec![], "denied"),
+            (
+                &["host_records", "memory"],
+                scanned(row(), &["m-9"]),
+                "complete",
+            ),
+            (
+                &["host_records", "memory"],
+                vec![read(0, page(row(), false)), chain(0, None)],
+                "partial",
+            ),
+            (
+                &["memory", "host_records"],
+                vec![read(0, None)],
+                "unavailable",
+            ),
+            (
+                &["host_records", "memory"],
+                vec![lost(Kind::Read)],
+                "unavailable",
+            ),
+        ]
+    };
+    for (carries, (sources, script, outcome)) in [false, true]
+        .into_iter()
+        .flat_map(|carries| rows().map(|row| (carries, row)))
+    {
         let (mut fixture, handle) = bound_to(&["memory", "host_records"]).await;
+        let lost = script.iter().any(|step| step.lost);
         fixture.script(script);
+        // The ranges step takes a candidate only where the Find asks its source.
+        let carried = carries && sources.contains(&"host_records");
         let request = FindRequest {
-            candidates: None,
+            candidates: carried.then(|| vec![candidate("host_records", "a", "alpha")]),
             ..carrying(&handle, sources, "alpha", 5, &[])
         };
         let line = format!(
@@ -531,11 +546,12 @@ async fn the_log_holds_the_least_coverage_of_the_searched_sources() {
         );
         let mut log = Vec::new();
         let served = serve(&mut fixture.gateway, line.as_bytes(), Vec::new(), &mut log);
-        assert_eq!(served.await.unwrap(), Served::Ended);
+        let ended = if lost { Served::Lost } else { Served::Ended };
+        assert_eq!(served.await.unwrap(), ended);
         assert_eq!(
             json_lines(log)[0],
             json!({"event": "answered", "request_id": "f-1", "outcome": outcome, "duration_us": 0, "wait_us": 0}),
-            "{sources:?}"
+            "{sources:?}, with a candidate: {carried}"
         );
     }
 }

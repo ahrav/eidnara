@@ -24,10 +24,10 @@ pub fn files(root: &Path) -> Vec<PathBuf> {
     files
 }
 
-/// For each of `needles`, the regular files under `root` that hold its bytes, by their paths below the root. A daemon
+/// The regular files under `root` in the order of [`files`], each by its path below the root with its bytes. A daemon
 /// may run meanwhile, so a file that is gone by its read is passed over; any other failure to read fails.
-pub fn holding(root: &Path, needles: &[&str]) -> Vec<Vec<String>> {
-    let mut holding = vec![Vec::new(); needles.len()];
+pub fn contents(root: &Path) -> Vec<(String, Vec<u8>)> {
+    let mut contents = Vec::new();
     for file in files(root) {
         let bytes = match std::fs::read(&file) {
             Ok(bytes) => bytes,
@@ -35,9 +35,18 @@ pub fn holding(root: &Path, needles: &[&str]) -> Vec<Vec<String>> {
             Err(error) => panic!("{} was not read: {error}", file.display()),
         };
         let below = file.strip_prefix(root).expect("below the root");
+        contents.push((below.to_string_lossy().into_owned(), bytes));
+    }
+    contents
+}
+
+/// For each of `needles`, the files of [`contents`] that hold its bytes, by their paths below the root.
+pub fn holding(root: &Path, needles: &[&str]) -> Vec<Vec<String>> {
+    let mut holding = vec![Vec::new(); needles.len()];
+    for (below, bytes) in contents(root) {
         for (holding, needle) in holding.iter_mut().zip(needles) {
             if (bytes.windows(needle.len())).any(|window| window == needle.as_bytes()) {
-                holding.push(below.to_string_lossy().into_owned());
+                holding.push(below.clone());
             }
         }
     }

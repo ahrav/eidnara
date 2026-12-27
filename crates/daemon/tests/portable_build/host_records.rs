@@ -2,11 +2,11 @@
 //! as the gateway, over a data root of the test's own.
 
 use portable_conformance::{Memory, Provider as _, Statement};
-use portable_contract::MemoryContent;
+use portable_contract::{MAX_CANDIDATE_FIELDS_TOTAL_BYTES, MAX_CANDIDATES, MemoryContent};
 use serde_json::{Value, json};
 
 use super::Build;
-use super::data_root::{files, holding};
+use super::data_root::{contents, files, holding};
 use super::gateway_process::{GatewayProcess, bind, find, handle_of};
 
 /// The text in the candidate's key and field, and the text in a memory, which the store keeps.
@@ -15,8 +15,15 @@ const KEPT: &str = "saxifrage";
 
 /// A marker in a candidate's key and field comes back in the answer of a Find of the candidates alone and of one of both
 /// sources, and once the gateway and the daemon are stopped it stands in no line of the gateway's standard error and in
-/// no file or file name under the data root, nor does it from a second candidate that is no result. A marker in a seeded memory is the control that the search of the files finds what is
-/// kept. A gateway that logs a candidate, keeps it in a file or hands it to the daemon to store fails.
+/// no file or file name under the data root, nor does it from a second candidate that is no result, nor from the
+/// candidates of a Find whose budget ended before they were ranked. A marker in a seeded memory is the control that the
+/// search of the files finds what is kept.
+///
+/// The search finds a candidate's text as it was sent, and a copy in another form passes it. So the last two Finds are
+/// sent behind the daemon's stop, where the gateway is the one process left that can write under the data root, and no
+/// byte of a file there differs behind them; the stop itself changes a file, which is the control that the comparison
+/// sees a write. A gateway that logs a candidate, keeps it or an index of it in a file, hands it to the daemon to store,
+/// or does one of these only for the candidates it left unranked, fails.
 #[test]
 fn a_candidate_stands_in_no_line_of_the_log_and_in_no_file_of_the_data_root() {
     let build = Build::new();
@@ -49,17 +56,20 @@ fn a_candidate_stands_in_no_line_of_the_log_and_in_no_file_of_the_data_root() {
     request["bind"]["sources"] = json!(["memory", "host_records"]);
     let handle = handle_of(&gateway.exchange(&request), "b-1");
     let key = format!("key-{MARKER}");
-    for (id, sources, count) in [
-        ("f-1", json!(["host_records"]), 1),
-        ("f-2", json!(["host_records", "memory"]), 2),
-    ] {
+    let asks = |id: &str, sources: Value| {
         let mut request = find(id, &handle, "harbor lantern");
         request["find"]["sources"] = sources;
         request["find"]["candidates"] = json!([{"source": "host_records", "key": key, "revision": 3,
             "fields": [format!("harbor lantern {MARKER}")]},
             {"source": "host_records", "key": format!("{MARKER}-unmatched"), "revision": 1, "fields": [MARKER]}]);
-        let found = gateway.exchange(&request);
-        let first = json!({"source": "host_records", "key": key, "revision": 3});
+        request
+    };
+    let first = json!({"source": "host_records", "key": key, "revision": 3});
+    for (id, sources, count) in [
+        ("f-1", json!(["host_records"]), 1),
+        ("f-2", json!(["host_records", "memory"]), 2),
+    ] {
+        let found = gateway.exchange(&asks(id, sources));
         assert_eq!(found["results"][0], first, "{found}");
         assert_eq!(
             found["results"].as_array().map(Vec::len),
@@ -67,10 +77,36 @@ fn a_candidate_stands_in_no_line_of_the_log_and_in_no_file_of_the_data_root() {
             "{found}"
         );
     }
-    let (status, left, log) = gateway.finish();
-    assert_eq!((status, left), (0, Vec::<String>::new()));
+    let root = build.data_root();
+    let running = contents(&root);
     provider.stop().expect("the daemon stops");
     assert_eq!(build.state(), "stopped");
+    let stopped = contents(&root);
+    assert!(stopped != running, "the daemon's stop changed no file");
+    let found = gateway.exchange(&asks("f-3", json!(["host_records"])));
+    assert_eq!(found["results"], json!([first]), "{found}");
+    // As many candidates and as much text as one Find may carry: its line alone takes longer to read than a millisecond.
+    let field = format!("{MARKER} ").repeat(MAX_CANDIDATE_FIELDS_TOTAL_BYTES / (MARKER.len() + 1));
+    let unranked: Vec<Value> = (0..MAX_CANDIDATES)
+        .map(|at| json!({"source": "host_records", "key": format!("{MARKER}-{at}"), "revision": 1, "fields": [field]}))
+        .collect();
+    let mut spent = find("f-4", &handle, MARKER);
+    spent["find"]["sources"] = json!(["host_records"]);
+    spent["find"]["deadline_ms"] = json!(1);
+    spent["find"]["candidates"] = json!(unranked);
+    assert_eq!(
+        gateway.exchange(&spent),
+        json!({"request_id": "f-4", "results": [], "sources": [{"source": "host_records", "outcome": "unavailable"}]})
+    );
+    let behind = contents(&root);
+    let lacking = |held: &[(String, Vec<u8>)], other: &[(String, Vec<u8>)]| -> Vec<String> {
+        let files = held.iter().filter(|file| !other.contains(file));
+        files.map(|(below, _)| below.clone()).collect()
+    };
+    let changed = [lacking(&behind, &stopped), lacking(&stopped, &behind)];
+    assert_eq!(changed, [Vec::<String>::new(), Vec::new()]);
+    let (status, left, log) = gateway.finish();
+    assert_eq!((status, left), (0, Vec::<String>::new()));
 
     let logged: Vec<Value> = (log.lines())
         .map(|line| serde_json::from_str(line).expect("a JSON line"))
@@ -82,11 +118,12 @@ fn a_candidate_stands_in_no_line_of_the_log_and_in_no_file_of_the_data_root() {
             &json!("bound"),
             &json!("complete"),
             &json!("complete"),
+            &json!("complete"),
+            &json!("unavailable"),
             &Value::Null
         ]
     );
     assert!(!log.contains(MARKER), "{log}");
-    let root = build.data_root();
     let [kept, marked] = holding(&root, &[KEPT, MARKER])
         .try_into()
         .expect("two lists");
