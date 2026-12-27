@@ -7,11 +7,12 @@
  * and `session.delete` answer the same refusal there: the page of the session's history segments is not served, and its
  * rows stay. A daemon that asks only whether the route names its own session id fails both tests.
  */
-import { describe, expect, it } from "bun:test";
-import { mkdirSync } from "node:fs";
+import { afterAll, beforeAll, describe, expect, it } from "bun:test";
+import { mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 
 import {
+    type Binaries,
     buildBinaries,
     CROSS_ROOT,
     noteCall,
@@ -22,13 +23,20 @@ import {
 import { detectPiPrereqs } from "../src/pi-runner/spawn";
 import { detectRustModePrereqs } from "../src/rust-runner/hermetic-host";
 
-const active = detectRustModePrereqs().ok && detectPiPrereqs().ok;
+const rust = detectRustModePrereqs();
+const pi = detectPiPrereqs();
+const PI_REQUIRED = process.env.EIDNARA_E2E_REQUIRE_PI === "1";
+const active = rust.ok && pi.ok;
 const SESSION = "pi-first-root";
 const NOTE = "Check the zorblaquin rollout before the release.";
 
+let binaries: Binaries;
+const roots: string[] = [];
+
 /** A daemon whose store holds a folded session, that session opened in Pi at the first root, and a note of it. */
 async function firstRootWithNote() {
-    const fixture = await startFixture(await buildBinaries(), [SESSION]);
+    const fixture = await startFixture(binaries, [SESSION]);
+    roots.push(fixture.root);
     const rootA = join(fixture.root, "a", "proj");
     const rootB = join(fixture.root, "b", "proj");
     mkdirSync(rootB, { recursive: true });
@@ -60,6 +68,14 @@ async function firstRootWithNote() {
 }
 
 describe.skipIf(!active)("a route of one project root and what another root holds", () => {
+    beforeAll(async () => {
+        binaries = await buildBinaries();
+    }, 600_000);
+
+    afterAll(() => {
+        for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
+    });
+
     it("is given no history segment of a session whose lineage is on the other root", async () => {
         const { stack, rootA, rootB, close } = await firstRootWithNote();
         try {
@@ -105,4 +121,10 @@ describe.skipIf(!active)("a route of one project root and what another root hold
             await close();
         }
     }, 300_000);
+});
+
+describe.skipIf(active || !PI_REQUIRED)("prerequisites of the two-root tests", () => {
+    it("are present when EIDNARA_E2E_REQUIRE_PI=1", () => {
+        expect(active, `${rust.skipReason ?? ""} ${pi.skipReason ?? ""}`).toBe(true);
+    });
 });
