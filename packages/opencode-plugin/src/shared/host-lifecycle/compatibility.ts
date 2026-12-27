@@ -267,7 +267,7 @@ export function compatibilityStageIndex(stage: CompatibilityStage): number {
 }
 
 /**
- * Demand, status, and doctor evaluate daemon range, modules, then epochs.
+ * Demand, status, and doctor evaluate the daemon's version range and `wireDigest`, then modules, then epochs.
  * Compatibility evaluation never stops, replaces, or restarts a daemon.
  */
 export function evaluateCompatibility(input: CompatibilityInput): CompatibilityVerdict {

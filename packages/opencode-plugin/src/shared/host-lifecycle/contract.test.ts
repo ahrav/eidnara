@@ -72,7 +72,8 @@ describe("parseDaemonResult", () => {
             parseDaemonResult(JSON.stringify(validResult({ versions: { ...versions, wire } })));
         expect(parsed(undefined).versions).toEqual(versions as never);
         for (const wire of [null, "ab".repeat(32)]) expect(parsed(wire).versions.wire).toBe(wire);
-        expect(() => parsed(7)).toThrow(ContractViolation);
+        for (const wire of [7, "", "unknown", "AB".repeat(32), "zz".repeat(32)])
+            expect(() => parsed(wire)).toThrow(ContractViolation);
     });
 
     test("accepts a closed aws_credentials observation and refuses any other shape", () => {
