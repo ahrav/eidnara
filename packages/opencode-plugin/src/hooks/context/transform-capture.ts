@@ -75,9 +75,15 @@ export interface ReferenceableRejection {
     path: string;
 }
 
-/** A bounded walk or reservation failed; the transform owner treats this as a local decline. */
+/**
+ * A bounded walk or reservation failed; the transform owner treats this as a local decline. `isShared` says that
+ * the bytes would fit but for what other leases hold at the moment.
+ */
 export class CaptureBudgetExceeded extends Error {
-    constructor(detail: string) {
+    constructor(
+        detail: string,
+        readonly isShared = false,
+    ) {
         super(`transform capture byte budget exceeded: ${detail}`);
     }
 }
@@ -1074,6 +1080,8 @@ export interface CaptureLease {
      * own remainder; zero once released.
      */
     readonly remainingBytes: number;
+    /** What this lease could reserve if no other one held anything; zero once released. */
+    readonly aloneBytes: number;
     /** Owner-wide headroom no hold occupies, which a new hold draws on; zero once released. */
     readonly freeBytes: number;
     /** Reserves `bytes`, reclaiming other holds first when free headroom is short. */
@@ -1089,6 +1097,11 @@ export interface CaptureLease {
      * reclaim; a reclaim calls `reclaim` synchronously, then returns the bytes. One hold per lease.
      */
     reserveReclaimable(bytes: number, reclaim: () => void): boolean;
+    /**
+     * Returns `bytes` that `reserve` took for a value that is gone by now, and never more than this lease
+     * has left without its hold. A released lease has none.
+     */
+    giveBack(bytes: number): void;
     /** Returns every byte this lease holds to the owner and keeps the lease live; the caller must hold no charged capture at the call. */
     refund(): void;
     requestCancel(reason: string): void;
@@ -1173,6 +1186,10 @@ export class TransformCaptureAdmission {
             get remainingBytes() {
                 return released ? 0 : owner.remainingBytes;
             },
+            get aloneBytes() {
+                const held = owner.holds.get(lease)?.bytes ?? 0;
+                return released ? 0 : owner.limits.maxBytes - bytes + held;
+            },
             get freeBytes() {
                 return released ? 0 : owner.freeBytes;
             },
@@ -1213,6 +1230,13 @@ export class TransformCaptureAdmission {
                     },
                 });
                 return true;
+            },
+            giveBack(returned) {
+                if (!Number.isSafeInteger(returned) || returned < 0) return;
+                const reserved = bytes - (owner.holds.get(lease)?.bytes ?? 0);
+                const given = Math.min(returned, reserved);
+                owner.chargedBytesTotal -= given;
+                bytes -= given;
             },
             refund() {
                 owner.dropHold(lease, false);

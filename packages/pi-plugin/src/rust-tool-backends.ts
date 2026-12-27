@@ -1,5 +1,9 @@
 import type { RustModeModuleClient } from "@eidnara/opencode/hooks/context/transform-session-client";
 import type { RustNoteToolRequest } from "@eidnara/opencode/plugin/rust-tool-backends";
+import {
+    type SummarySearch,
+    summariesCall,
+} from "@eidnara/opencode/tools/eidnara-search/session-summaries";
 
 /** Pi's daemon tool backends take the project root per invocation because a Pi process has no live-session map: `/cd` and multi-root sessions move the root between calls, and the daemon keys routes and lineage by `(session, root)`, where OpenCode pins the root by session instead. */
 export interface PiRustReduceRequest {
@@ -21,10 +25,12 @@ export interface PiRustNoteToolRequest extends RustNoteToolRequest {
 export type PiRustToolBackends = {
     reduce?: (args: PiRustReduceRequest) => Promise<unknown>;
     note?: (args: PiRustNoteToolRequest) => Promise<unknown>;
+    summaries?: SummarySearch;
 };
 
 export function createPiRustToolBackends(moduleClient: RustModeModuleClient): PiRustToolBackends {
     return {
+        summaries: (request) => moduleClient.call(summariesCall(request)),
         reduce: ({ sessionId, projectRoot, drop, commandId, signal }) =>
             moduleClient.call({
                 sessionId,

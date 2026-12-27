@@ -43,17 +43,17 @@ fn mutate(text: &str, needle: &str, replacement: &str) -> Vec<u8> {
 }
 
 #[test]
-fn generation_without_temperature_keeps_native_decoding() {
+fn generation_carries_the_output_bound_alone() {
     let mut params = send_params("hello", None, "amazon-bedrock/profile-model");
     params["generation"] = serde_json::json!({"max_output_tokens":8192});
     let request = body(serde_json::json!({"method":"session.send","params":params}));
     let Request::Send(send) = protocol::parse_request(&request, false).unwrap() else {
         panic!("send");
     };
-    assert_eq!(send.temperature, None);
     assert_eq!(send.max_output_tokens, 8192);
-    // `generation` is strict: a present null temperature and any unknown field are refused.
+    // `generation` is strict: a sender that asks for a temperature is refused, and so is any other unknown field.
     for generation in [
+        serde_json::json!({"max_output_tokens":8192,"temperature":0.1}),
         serde_json::json!({"max_output_tokens":8192,"temperature":null}),
         serde_json::json!({"revision":2,"max_output_tokens":8192}),
     ] {
@@ -80,7 +80,6 @@ fn each_valid_operation_decodes_its_exact_schema() {
     assert_eq!(send.provider, "prov");
     assert_eq!(send.model, "model-a");
     assert_eq!(send.max_output_tokens, 32_000);
-    assert_eq!(send.temperature, Some(0.1));
 
     // A system text that opens with the plain-system directive is admitted whole: the adapter, not admission, removes the directive.
     let flagged = format!(
@@ -300,26 +299,10 @@ fn every_malformed_shape_is_rejected_with_schema_violation() {
             false,
         ),
         (
-            "temperature out of range",
-            mutate(&ok_text, "\"temperature\":0.1", "\"temperature\":3.5"),
-            false,
-        ),
-        (
-            // `-0.0` passes the inclusive `0.0..=2.0` check under IEEE 754 but serializes as `"-0"`, which providers reject as a negative temperature.
-            "temperature negative zero",
-            mutate(&ok_text, "\"temperature\":0.1", "\"temperature\":-0.0"),
-            false,
-        ),
-        (
-            "temperature as string",
-            mutate(&ok_text, "\"temperature\":0.1", "\"temperature\":\"0.1\""),
-            false,
-        ),
-        (
             "missing generation",
             mutate(
                 &ok_text,
-                "\"generation\":{\"max_output_tokens\":32000,\"temperature\":0.1},",
+                "\"generation\":{\"max_output_tokens\":32000},",
                 "",
             ),
             false,

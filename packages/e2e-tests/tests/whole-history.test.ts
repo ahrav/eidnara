@@ -1,6 +1,16 @@
 import { afterAll, beforeAll, describe, expect, it, spyOn } from "bun:test";
-import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+    mkdirSync,
+    mkdtempSync,
+    readdirSync,
+    readFileSync,
+    realpathSync,
+    rmSync,
+    writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { ownSummaryWalk } from "../src/own-summary-walk";
 import {
     awaitStore,
     BASE_MS,
@@ -29,6 +39,7 @@ import {
     type Segment,
     strangers,
     tellsHistory,
+    unnamed,
     untold,
 } from "../src/whole-history";
 import { Pairs, type SILENT, Walk } from "../src/whole-history-walks";
@@ -108,6 +119,8 @@ class Findings {
     readonly lossesAtMoves: string[] = [];
     /** The summaries of another branch that a later request shows. */
     readonly strangers: string[] = [];
+    /** The summaries that a request leaves out without a word of it, or with a wrong number of them. */
+    readonly unnamed: string[] = [];
     /** The same in the store behind each request, once one of this branch stands above it. Right behind a move as well. */
     readonly buried: string[] = [];
     /** The lengths at which the harness's own array went out, where Eidnara's history was expected. */
@@ -170,6 +183,8 @@ class Findings {
         const others = strangers(talk, request, stored);
         const below = buried(talk, stored);
         if (below.length > 0) this.buried.push(`at ${length}: ${below.join(", ")}`);
+        const silent = unnamed(request, stored, talk, this.#hasMoved);
+        if (silent.length > 0) this.unnamed.push(`at ${length}: ${silent.join(", ")}`);
         if (this.#hasMoved) {
             if (lost) this.lossesAtMoves.push(`at ${length}: ${lost}`);
             this.#last = "";
@@ -1100,11 +1115,12 @@ describe.skipIf(!active)("the whole history of a long conversation", () => {
     };
     /** The same, but for the request right behind a move. */
     const expectWholeBehindMoves = (seen: Findings, requests: number): void => {
-        const { losses, strangers, buried, plain } = seen;
+        const { losses, strangers, unnamed, buried, plain } = seen;
         // In one look, since `buried` tells of a loss one request ahead.
-        expect({ losses, strangers, buried, plain }).toEqual({
+        expect({ losses, strangers, unnamed, buried, plain }).toEqual({
             losses: [],
             strangers: [],
+            unnamed: [],
             buried: [],
             plain: [],
         });
@@ -1119,6 +1135,12 @@ describe.skipIf(!active)("the whole history of a long conversation", () => {
         console.log(`[whole history] pairs of a state and the next move:\n${PAIRS.table()}`);
         for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
     });
+
+    it("keeps the live revisions and proven folds over seeded session changes", async () => {
+        const root = realpathSync(mkdtempSync(join(tmpdir(), "eidnara-own-summary-walk-")));
+        roots.push(root);
+        await ownSummaryWalk(binaries, root);
+    }, 600_000);
 
     it("is told while an OpenCode conversation grows to a thousand messages, over restarts", async () => {
         const { root, stack } = await start();
@@ -1182,6 +1204,7 @@ describe.skipIf(!active)("the whole history of a long conversation", () => {
             }
             // An array that goes out as it is tells every message too, so nothing is asked of that here.
             expect(talk.seen.losses).toEqual([]);
+            expect(talk.seen.unnamed).toEqual([]);
             expect(talk.seen.requests).toBeGreaterThanOrEqual(30);
         } finally {
             talk.close();
@@ -1664,7 +1687,9 @@ describe.skipIf(!active)("the whole history of a long conversation", () => {
             } finally {
                 for (const log of logs) log.mockRestore();
             }
-            expect({ refused, unrecovered, losses: talk.seen.losses }).toEqual({
+            const { losses, unnamed } = talk.seen;
+            expect({ refused, unrecovered, losses, unnamed }).toEqual({
+                unnamed: [],
                 refused: [],
                 unrecovered: [],
                 losses: [],
@@ -1842,6 +1867,7 @@ describe.skipIf(!active)("the whole history of a long conversation", () => {
             talk.write(2);
             await talk.ask();
             expect(talk.seen.losses).toEqual([]);
+            expect(talk.seen.unnamed).toEqual([]);
         } finally {
             talk.close();
             await stack.stop();

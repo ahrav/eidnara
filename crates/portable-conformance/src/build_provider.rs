@@ -19,6 +19,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::ancestry::{is_held_strictly, others_cannot_rename};
+use crate::case::MEMORY_SOURCE;
 use crate::decoded::{StandIn, decoded};
 use crate::provider::{
     Memory, Opened, Provider, ProviderError, Sent, Statement, StoreState, Stored,
@@ -817,12 +818,18 @@ impl Provider for BuildProvider {
         if let Some(answer) = self.call::<FindAnswer>(gateway, false, &request.line(), wait)? {
             // A gateway finds its daemon lost only while the provider holds the daemon down, in an answer to this line,
             // and only at a read of the daemon. An answer to a query with no term under the build's tokenizer holds
-            // none; one to a query with a term may hold one, or none where its budget was spent before its first page.
+            // none; one to a query with a term may hold one, or none where its budget was spent before its first page. The
+            // memory's report alone tells of a read, since a source of the host's own records reads no daemon, and a loss
+            // leaves no searched source another word.
             let lost = !self.ready
                 && !query_terms(&request.request.query).is_empty()
                 && answer.request_id.as_deref() == Some(request.request.request_id.as_str())
                 && matches!(&answer.body, FindBody::Found { sources, .. }
-                if sources.iter().any(|report| report.coverage == Coverage::Unavailable));
+                if sources.iter().all(|report| {
+                    matches!(report.coverage, Coverage::Unavailable | Coverage::Denied)
+                }) && sources.iter().any(|report| {
+                    report.source == MEMORY_SOURCE && report.coverage == Coverage::Unavailable
+                }));
             self.store
                 .gateways
                 .get_mut(gateway)
@@ -885,8 +892,8 @@ struct Gateway {
     reports: Receiver<usize>,
     unreported: usize,
     /// `may_end` that the last answer, to the line sent while the provider holds its daemon down, may have found the
-    /// daemon lost: an unavailable source of a Find whose query has a term, or a Read answered unavailable. Behind it
-    /// the gateway may end with status 1. `unavailable` is needed for a detected loss and does not prove one: a Find
+    /// daemon lost: `memory` unavailable in a Find whose query has a term, with each other source unavailable or denied,
+    /// or a Read answered unavailable. Behind it the gateway may end with status 1. `unavailable` is needed for a detected loss and does not prove one: a Find
     /// with no term answers it with no read of the daemon, and so do a Find with a term whose budget is spent before
     /// its first page and a Read whose budget is spent before its lookup, neither of which can be told apart on the
     /// wire from one that found the daemon lost. `bound` that its Bind was accepted.

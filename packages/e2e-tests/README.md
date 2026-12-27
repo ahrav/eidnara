@@ -460,11 +460,11 @@ and tokens per caller, and memory.
   the release the pi-plugin package pins, with Node's compile cache and jiti's transpile cache off as the
   daemon's Pi child runs. On `pi-on` and `oc-on` the
   closure gateway strips a temperature from the daemon's model calls, since
-  Opus 5.6 on Bedrock takes the value 1 and refuses the lower ones that the
-  daemon asks for. `pi-onraw` forwards those calls with the temperature they
-  carry; the Pi backend can repeat a call once without it where the refusal
-  names it. On every arm the gateway removes a `thinking` request field of type
-  `enabled`, which the model refuses, and forwards one of type `adaptive`
+  Opus 5.6 on Bedrock takes the value 1 and refuses lower ones. `pi-onraw`
+  forwards those calls as they come. The daemon asks for no temperature, so the
+  two differ only for a build from before that. On every arm the gateway removes
+  a `thinking` request field of type `enabled`, which the model refuses, and
+  forwards one of type `adaptive`
   unchanged. The model needs the data retention mode `aws_review`, or the legacy
   `provider_data_share`, set for the `bedrock-runtime` endpoint in the gateway's
   region (`AWS_REGION`, else `us-west-2`), unless the account has zero data

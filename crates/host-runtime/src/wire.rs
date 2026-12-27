@@ -350,17 +350,19 @@ pub struct ByteBudget {
     waits: Arc<Waits>,
 }
 
-/// The charges that wait for bytes, counted by the writer that is to send them, and the signal
-/// that a wait has begun. A writer that holds the budget unread reads it to learn whether
-/// another connection waits behind it. A record ends when its waiter is next polled, so it can
-/// outlast its wait by that moment.
+/// The charges that wait for bytes, counted by the writer that is to send them, the host's drain
+/// beside them ([`ByteBudget::wait_to_drain`]), and the signal that a wait has begun. A writer that
+/// holds the budget unread reads it to learn whether another waits behind it. A charge's record
+/// ends when its waiter is next polled, so it can outlast its wait by that moment.
 struct Waits {
     by_writer: Mutex<HashMap<u64, usize>>,
     begun: watch::Sender<()>,
 }
 
-/// One recorded wait; dropping it, when the charge is granted or abandoned, ends the wait.
-struct Wait<'a> {
+/// One recorded wait; dropping it, when the charge is granted or abandoned or the drain ends, ends
+/// the wait.
+#[must_use = "the wait ends when this is dropped"]
+pub(crate) struct Wait<'a> {
     waits: &'a Waits,
     writer: u64,
 }
@@ -445,7 +447,15 @@ impl ByteBudget {
         self.charge(bytes).await
     }
 
-    /// Whether a charge for a writer other than `writer` waits.
+    /// Stands as a wait beside every writer until it is dropped, for a host that drains: each
+    /// writer then holds what it keeps unread against the stop. No writer has its id, since
+    /// writers count theirs up from zero.
+    pub(crate) fn wait_to_drain(&self) -> Wait<'_> {
+        Wait::begin(&self.waits, u64::MAX)
+    }
+
+    /// Whether a wait stands that is not `writer`'s own: a charge for another writer, or the
+    /// host's drain.
     pub(crate) fn waits_beside(&self, writer: u64) -> bool {
         self.waits
             .by_writer
@@ -455,7 +465,7 @@ impl ByteBudget {
             .any(|waiting| *waiting != writer)
     }
 
-    /// Changes each time a wait of [`Self::charge_for`] begins.
+    /// Changes each time a wait begins, of [`Self::charge_for`] or [`Self::wait_to_drain`].
     pub(crate) fn wait_begun(&self) -> watch::Receiver<()> {
         self.waits.begun.subscribe()
     }
@@ -987,6 +997,27 @@ mod tests {
         );
         drop(body_charge);
         assert_eq!(budget.available(), 100);
+    }
+
+    /// The host's drain is a wait beside every writer from its start, which it signals, to its end, and takes no bytes.
+    /// A drain recorded under any other number is no wait beside the writer that has it, and one beside the last.
+    #[test]
+    fn a_drain_waits_beside_every_writer_until_it_ends() {
+        let budget = ByteBudget::new(1);
+        let begun = budget.wait_begun();
+        let drain = budget.wait_to_drain();
+        assert!(
+            begun.has_changed().unwrap(),
+            "the drain's start is signalled"
+        );
+        assert!((0..64).all(|writer| budget.waits_beside(writer)));
+        assert!(
+            !budget.waits_beside(u64::MAX),
+            "the drain's one record stands under the last id"
+        );
+        assert_eq!(budget.available(), 1, "the drain takes no bytes");
+        drop(drain);
+        assert!((0..64).all(|writer| !budget.waits_beside(writer)));
     }
 
     #[tokio::test]

@@ -11,6 +11,13 @@ export interface SummarizerNotice {
     readonly first: string;
 }
 
+/** The configured models that Pi does not have, each with the model Pi would have used in its place. */
+export interface RefusedModels {
+    readonly models: readonly { readonly named: string; readonly taken: string }[];
+    /** Whether the summarizer has no model besides these. */
+    readonly summarizerStopped: boolean;
+}
+
 interface Failure {
     /** The configured `provider/model`. */
     readonly model: string;
@@ -234,8 +241,11 @@ interface NamedFailure {
 
 const wordsOf = (cause: string) => own(WORDS, cause) ?? UNKNOWN_CAUSE;
 
+/** A model's name for a sentence that holds it between backticks. */
+const shownName = (model: string) => model.replace(/[\p{Cc}\p{Cf}`]/gu, " ").trim();
+
 function byName({ model, cause }: Failure): NamedFailure {
-    const name = model.replace(/[\p{Cc}\p{Cf}`]/gu, " ").trim();
+    const name = shownName(model);
     const provider = name.split("/", 1)[0] ?? "";
     const variable = own(KEY_VARIABLES, provider) ?? "the key";
     const codex = provider === "openai-codex" ? own(CODEX_WORDS, cause) : undefined;
@@ -251,12 +261,14 @@ function byPlace(position: number, cause: string): NamedFailure {
 /**
  * What the user reads of `history_summarizer.model_failures` in `session.status`, or `undefined` where it is absent.
  * The daemon reports the failures of a session's last run until a model gives a usable answer or a pass reads another
- * model chain. The next try can be under way by then, so the text speaks of the last one. A `gave_way` of `true` says
- * that the last try asked no model, so a failure beside it is of one before it.
+ * model chain. The next try can be under way by then, so the text speaks of the last one. It leaves out each model of
+ * `refused`, of which {@link refusedModelNotices} says more. A `gave_way` of `true` says that the last try asked no
+ * model, so a failure beside it is of one before it.
  */
 export function summarizerNotice(
     status: unknown,
     host: SummarizerHost,
+    refused?: RefusedModels,
 ): SummarizerNotice | undefined {
     const { model_failures, gave_way } =
         typeof status === "object" && status !== null
@@ -264,7 +276,9 @@ export function summarizerNotice(
             : {};
     const asked = gave_way === true ? " that asked a model" : "";
     const failed = notice(
-        parseFailures(model_failures).map(byName),
+        parseFailures(model_failures)
+            .filter(({ model }) => !refused?.models.some(({ named }) => named === model))
+            .map(byName),
         host,
         `The last try to summarize this session${asked} failed.`,
     );
@@ -293,6 +307,25 @@ export function lastFailedRun(
     if (run === undefined || chain?.length === 0) return undefined;
     const digest = chain && createHash("sha256").update(JSON.stringify(chain)).digest("hex");
     return { models: run.models, isConfiguredChain: run.model_chain_digest === digest };
+}
+
+/**
+ * What the user reads of each configured model that Pi does not have. Pi would take another model for
+ * the name, which the daemon refuses, so the text gives that model's whole id: written into the
+ * configuration, it is taken.
+ */
+export function refusedModelNotices(refused: RefusedModels): { named: string; text: string }[] {
+    const until = refused.summarizerStopped
+        ? " Until then this session gets no new summaries."
+        : "";
+    return refused.models.map(({ named, taken }) => ({
+        named,
+        text:
+            `Pi has no model \`${shownName(named)}\`. It would use \`${shownName(taken)}\` instead, which is another model, ` +
+            "so Eidnara did not send your text to it. To use that one, write the whole name in " +
+            "eidnara.jsonc. `eidnara setup` shows the models Pi has and changes the summarizer's." +
+            until,
+    }));
 }
 
 /**

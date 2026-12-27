@@ -9,6 +9,7 @@ import {
     ranges,
     type Segment,
     strangers,
+    unnamed,
     untold,
 } from "./whole-history";
 
@@ -204,6 +205,104 @@ it("names a shown summary that begins or ends on no message of the branch", () =
     expect(strangers(talk, { texts: ["## 3-5 · x"], raw: new Set() }, stored)).toEqual([]);
     expect(stored.map((segment) => endOf(talk, segment)?.n)).toEqual([2, undefined, 9]);
     expect(endOf(talk, undefined)).toBeUndefined();
+});
+
+it("names a summary that the history leaves out without a word of it", () => {
+    const row = (range: string): Segment => ({ range, start: "a#0", end: "b#0" });
+    const stored = ["1-2", "3-4", "5-6", "7-8", "9-10", "11-12", "13-14", "15-16", "17-18"].map(
+        row,
+    );
+    const left = (line: string, ...shown: string[]) =>
+        unnamed(
+            {
+                texts: [
+                    `<session-history>\n${line}${shown.map((range) => `## ${range} · x\n`).join("")}</session-history>`,
+                    "<session-history-since>\n## 17-18 · x\n</session-history-since>",
+                ],
+                raw: new Set<number>(),
+            },
+            stored,
+        );
+    const says = (messages: string) => `Messages ${messages} have no summary here.\n\n`;
+    expect(left("", "1-2", "3-4", "5-6")).toEqual([]);
+    expect(left("", "5-6", "7-8")).toEqual(["1-2", "3-4"]);
+    expect(left(says("1-4"), "5-6", "7-8")).toEqual([]);
+    expect(left(says("1-2"), "5-6", "9-10")).toEqual(["3-4", "7-8"]);
+    expect(left(says("1-2, 5-6 and 9-10"), "3-4", "7-8", "11-12")).toEqual([]);
+    // A summary that has the words of the line is none.
+    const quoted = `<session-history>\n## 5-6 · x\n${says("1-4")}</session-history>`;
+    expect(unnamed({ texts: [quoted], raw: new Set() }, stored)).toEqual(["1-2", "3-4"]);
+    const outer = says("1-2 and 13-14, and 2 ranges between them,");
+    expect(left(outer, "3-4", "7-8", "11-12", "15-16")).toEqual([]);
+    const outerOfThree = says("1-2 and 13-14, and 3 ranges between them,");
+    const miscounted = left(outerOfThree, "3-4", "7-8", "11-12", "15-16");
+    expect(miscounted).toEqual(["2 between, and not 3"]);
+    // Of 7-8 and 9-10 beside each other the daemon makes one range.
+    expect(left(outer, "3-4", "11-12", "15-16")).toEqual(["1 between, and not 2"]);
+    // The number is right, and each of the outer two has a summary that is shown.
+    const tooWide = says("1-4 and 13-16, and 2 ranges between them,");
+    expect(left(tooWide, "3-4", "7-8", "11-12", "15-16")).toEqual([
+        "1-2, 13-14 left out, and not 1-4, 13-16",
+    ]);
+    expect(left(says("1-4"), "3-4", "5-6")).toEqual(["1-2 left out, and not 1-4"]);
+    expect(unnamed({ texts: ["a prompt"], raw: new Set() }, stored)).toEqual([]);
+});
+
+it("names a summary behind the newest one that is shown once its messages have left the request", () => {
+    const talk: Held[] = [1, 2, 3, 4, 5, 6, 7, 8].map((n) => ({ id: `m${n}`, n }));
+    const row = (range: string, start: number, end: number, more: object = {}): Segment => ({
+        range,
+        start: `m${start}#0`,
+        end: `m${end}#0`,
+        ...more,
+    });
+    const stored = [row("1-2", 1, 2), row("3-4", 3, 4), row("5-6", 5, 6)];
+    const left = (rows: readonly Segment[], raw: number[], history: string, since = "") => {
+        const texts = [`<session-history>\n${history}</session-history>`, since];
+        return unnamed({ texts, raw: new Set(raw) }, rows, talk);
+    };
+    // The last row was stored behind the request, which still has its messages.
+    expect(left(stored, [5, 6, 7], "## 1-2 · x\n")).toEqual(["3-4"]);
+    expect(left(stored, [7], "## 1-2 · x\n")).toEqual(["3-4", "5-6"]);
+    expect(left(stored, [7], "")).toEqual(["1-2", "3-4", "5-6"]);
+    expect(left(stored, [7], "Messages 1-6 have no summary here.\n\n")).toEqual([]);
+    const since = "<session-history-since>\n## 3-4 · x\n## 5-6 · x\n</session-history-since>";
+    expect(left(stored, [7], "## 1-2 · x\n", since)).toEqual([]);
+    // The message behind the history can cover an archive, and has no line for it.
+    const archived = [row("1-2", 1, 2), row("3-4", 3, 4, { archive: true })];
+    expect(left(archived, [5], "## 1-2 · x\n")).toEqual([]);
+    expect(left([...archived, row("5-6", 5, 6)], [7], "## 1-2 · x\n## 5-6 · x\n")).toEqual(["3-4"]);
+    // A row of the harness has a number that says nothing of its place, and can tell messages of its own.
+    const behindRow = (at: number, tells: number[], raw: number[]) => {
+        const own: Held = { id: "own", n: -1, tells };
+        const texts = ["<session-history>\n## 1-2 · x\n</session-history>"];
+        const all = [...talk.slice(0, at), own, ...talk.slice(at)];
+        return unnamed({ texts, raw: new Set([-1, ...raw]) }, stored, all);
+    };
+    for (const at of [2, 6]) {
+        expect(behindRow(at, [], [7])).toEqual(["3-4", "5-6"]);
+        expect(behindRow(at, [3, 4], [7])).toEqual(["5-6"]);
+        expect(behindRow(at, [], [])).toEqual([]);
+    }
+    // A newer row of the harness tells the older one, and what that one told.
+    const nested: Held[] = [
+        { id: "older", n: -1, tells: [3, 4] },
+        ...talk.slice(2, 6),
+        { id: "newer", n: -2, tells: [-1, 5] },
+    ];
+    const window = [...talk.slice(0, 2), ...nested, ...talk.slice(6)];
+    const shown = ["<session-history>\n## 1-2 · x\n</session-history>"];
+    expect(unnamed({ texts: shown, raw: new Set([-2, 7]) }, stored, window)).toEqual(["5-6"]);
+    const ends = [row("1-2", 1, 2), { ...row("3-4", 3, 4), end: "own#0" }];
+    const own: Held = { id: "own", n: 99, tells: [] };
+    const all = [...talk.slice(0, 4), own, ...talk.slice(4)];
+    expect(unnamed({ texts: shown, raw: new Set([5]) }, ends, all)).toEqual(["3-4"]);
+    expect(unnamed({ texts: shown, raw: new Set([3, 4, 99, 5]) }, ends, all)).toEqual([]);
+    // One of another branch ends on no message of this one.
+    const others = [row("1-2", 1, 2), row("3-9", 3, 9), row("10-11", 3, 4)];
+    const request = { texts: ["<session-history>\n## 10-11 · x\n"], raw: new Set([5]) };
+    expect(unnamed(request, others, talk)).toEqual(["1-2", "3-9"]);
+    expect(unnamed(request, others, talk, true)).toEqual(["1-2"]);
 });
 
 it("names the stored summaries of another branch that one of this branch stands above", () => {

@@ -6,6 +6,7 @@ import {
     mkdtempSync,
     readdirSync,
     readFileSync,
+    realpathSync,
     rmSync,
     symlinkSync,
     writeFileSync,
@@ -143,6 +144,39 @@ describe("data-path", () => {
             }
         },
     );
+
+    test("getOpenCodeDbPath anchors relative paths before the project changes cwd", () => {
+        const scratch = mkdtempSync(path.join(os.tmpdir(), "eidnara-opencode-db-cwd-"));
+        try {
+            const startup = realpathSync(scratch);
+            mkdirSync(path.join(startup, "project"));
+            const moduleUrl = new URL("./data-path.ts", import.meta.url).href;
+            const script = `
+                const { getOpenCodeDbPath } = await import(${JSON.stringify(moduleUrl)});
+                process.chdir("project");
+                const paths = ["first", "second"].map((name) => {
+                    process.env.XDG_DATA_HOME = name;
+                    process.env.OPENCODE_DB = "nested/" + name + ".db";
+                    return getOpenCodeDbPath();
+                });
+                console.log(JSON.stringify(paths));
+            `;
+            const child = Bun.spawnSync({
+                cmd: [process.execPath, "--eval", script],
+                cwd: startup,
+                stdout: "pipe",
+                stderr: "pipe",
+            });
+            expect(child.exitCode, child.stderr.toString()).toBe(0);
+            expect(JSON.parse(child.stdout.toString())).toEqual(
+                ["first", "second"].map((name) =>
+                    path.join(startup, name, "opencode", "nested", `${name}.db`),
+                ),
+            );
+        } finally {
+            rmSync(scratch, { recursive: true, force: true });
+        }
+    });
 
     test("getEidnaraStorageDir honors EIDNARA_TEST_DATA_DIR when XDG_DATA_HOME is unset or relative", () => {
         // When XDG_DATA_HOME is unset, test fallbacks must not resolve to shared storage.

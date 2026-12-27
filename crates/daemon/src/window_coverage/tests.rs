@@ -53,6 +53,22 @@ fn open_store() -> (tempfile::TempDir, MemoryStore) {
     (dir, store)
 }
 
+/// Stores an identity for each of `mids`, as a pass that has seen them does.
+fn hold(store: &MemoryStore, mids: &[String]) {
+    store.upsert_block_identities_for_test(
+        SESSION,
+        mids.iter().map(|mid| (mid.clone(), Vec::new())),
+    );
+}
+
+fn prove_held_ranges(store: &MemoryStore, last: i64) {
+    let mut loaded = store.load(SESSION).unwrap();
+    loaded.meta.history_identity_runs = vec![(1, last)];
+    store
+        .commit(SESSION, loaded.row_version, &loaded.core, &loaded.meta)
+        .unwrap();
+}
+
 /// Messages `m{from}..=m{to}`, none synthetic.
 fn mids(from: usize, to: usize) -> Vec<String> {
     (from..=to).map(|n| format!("m{n}")).collect()
@@ -63,6 +79,7 @@ fn window(mids: &[String]) -> Vec<WindowMessage<'_>> {
         .map(|mid| WindowMessage {
             mid,
             synthetic: mid.starts_with('s'),
+            has_block: !mid.starts_with('c'),
         })
         .collect()
 }
@@ -128,12 +145,26 @@ fn each_resolution_outcome_has_its_cut_ordinals_and_keeps() {
             rendered: Some(5),
             continuation_base: None,
             declared: Some(("m6", 3)),
-            window: mids(6, 8),
+            window: mids(6, 7),
             resolution: Resolution::Revert {
                 keep_through_seq: Some(3),
             },
             anchor_sequence: Some(3),
-            ordinals: vec![6, 7, 8],
+            ordinals: vec![6, 7],
+            keep_start: 0,
+        },
+        Case {
+            name: "the rendered boundary's message is gone, and a newer row than the declared one stands",
+            segments: 5,
+            rendered: Some(5),
+            continuation_base: None,
+            declared: Some(("m6", 3)),
+            window: mids(6, 9),
+            resolution: Resolution::Revert {
+                keep_through_seq: Some(4),
+            },
+            anchor_sequence: Some(4),
+            ordinals: vec![6, 7, 8, 9],
             keep_start: 0,
         },
         Case {
@@ -149,16 +180,30 @@ fn each_resolution_outcome_has_its_cut_ordinals_and_keeps() {
             keep_start: 0,
         },
         Case {
-            name: "no boundary, coverage held, and a surviving segment end in the window",
+            name: "no boundary, coverage held, and the rendered end in the window",
+            segments: 5,
+            rendered: Some(5),
+            continuation_base: None,
+            declared: None,
+            window: mids(1, 12),
+            resolution: Resolution::StaleSlice { cut: 9 },
+            anchor_sequence: Some(5),
+            ordinals: vec![10, 11, 12],
+            keep_start: 9,
+        },
+        Case {
+            name: "no boundary, coverage held, and only an older segment end in the window",
             segments: 5,
             rendered: Some(5),
             continuation_base: None,
             declared: None,
             window: mids(1, 8),
-            resolution: Resolution::StaleSlice { cut: 7 },
+            resolution: Resolution::Revert {
+                keep_through_seq: Some(4),
+            },
             anchor_sequence: Some(4),
-            ordinals: vec![8],
-            keep_start: 7,
+            ordinals: (1..=8).collect(),
+            keep_start: 0,
         },
         Case {
             name: "no boundary, coverage held, and no surviving segment end",
@@ -214,7 +259,7 @@ fn each_resolution_outcome_has_its_cut_ordinals_and_keeps() {
 /// WP-P02: `Revert(None)` is never `Unknown`, and an input a correct plugin cannot send is
 /// `invalid_params`.
 #[test]
-fn impossible_declarations_are_invalid_params() {
+fn a_pair_that_is_not_listed_is_unknown() {
     let (_dir, store) = open_store();
     seed_coverage(&store, 5, Some(3), None);
     let off_head = mids(7, 10);
@@ -237,6 +282,176 @@ fn a_pair_that_another_consumer_made_stale_is_unknown() {
     }
 }
 
+/// The rendered row stands where its end is under its own number and nothing unknown is ahead of it. With
+/// a declared row it may also stand ahead of its number, never behind it.
+#[test]
+fn the_rendered_row_stands_by_its_number_and_by_what_is_known_ahead_of_it() {
+    let (_dir, store) = open_store();
+    // Rows end at m2, m4 and m6; the last one is rendered.
+    seed_coverage(&store, 3, Some(3), None);
+    hold(&store, &mids(1, 9));
+    prove_held_ranges(&store, 3);
+    let kept = |sequence| Resolution::Revert {
+        keep_through_seq: sequence,
+    };
+    let null = None;
+    let from_first = anchor("m2", 1);
+    let cases: [(&str, Option<DeclaredAnchor<'_>>, &[&str], Resolution); 15] = [
+        (
+            "intact",
+            null,
+            &["m1", "m2", "m3", "m4", "m5", "m6", "m7"],
+            Resolution::StaleSlice { cut: 5 },
+        ),
+        (
+            "one came ahead of it",
+            null,
+            &["m1", "m2", "m3", "m4", "x", "m5", "m6"],
+            kept(Some(2)),
+        ),
+        (
+            "one came ahead of two",
+            null,
+            &["m1", "m2", "x", "m3", "m4", "m5", "m6"],
+            kept(Some(1)),
+        ),
+        (
+            "one came ahead of all",
+            null,
+            &["x", "m1", "m2", "m3", "m4", "m5", "m6"],
+            kept(None),
+        ),
+        // The number is right, since one left as well.
+        (
+            "one came for another",
+            null,
+            &["m1", "m2", "m3", "m4", "x", "m6", "m7"],
+            kept(Some(2)),
+        ),
+        (
+            "one came for the first",
+            null,
+            &["x", "m2", "m3", "m4", "m5", "m6", "m7"],
+            kept(None),
+        ),
+        (
+            "one left",
+            null,
+            &["m1", "m2", "m3", "m4", "m6", "m7"],
+            kept(Some(2)),
+        ),
+        (
+            "a known one moved ahead of it",
+            null,
+            &["m1", "m2", "m3", "m4", "m5", "m7", "m6"],
+            kept(Some(2)),
+        ),
+        // The row that marks a compaction of the host has no block, and shows a number all the same.
+        (
+            "a row without a block came",
+            null,
+            &["c1", "m1", "m2", "m3", "m4", "m5", "m6"],
+            kept(None),
+        ),
+        (
+            "intact behind a pair",
+            from_first,
+            &["m2", "m3", "m4", "m5", "m6", "m7"],
+            Resolution::StaleSlice { cut: 4 },
+        ),
+        (
+            "one left behind a pair",
+            from_first,
+            &["m2", "m3", "m4", "m6", "m7"],
+            Resolution::StaleSlice { cut: 3 },
+        ),
+        (
+            "one came behind a pair",
+            from_first,
+            &["m2", "m3", "m4", "x", "m5", "m6"],
+            kept(Some(2)),
+        ),
+        (
+            "one came for another behind a pair",
+            from_first,
+            &["m2", "m3", "m4", "x", "m6"],
+            kept(Some(2)),
+        ),
+        (
+            "a known one moved behind a pair",
+            from_first,
+            &["m2", "m3", "m4", "m5", "m7", "m6"],
+            kept(Some(2)),
+        ),
+        (
+            "its end is gone behind a pair",
+            from_first,
+            &["m2", "m3", "m7"],
+            kept(Some(1)),
+        ),
+    ];
+    for (name, declared, names, resolution) in cases {
+        let names: Vec<String> = names.iter().map(|name| name.to_string()).collect();
+        let resolved = resolve_in(&store, declared, &window(&names)).unwrap();
+        assert_eq!(resolved.resolution, resolution, "{name}");
+    }
+
+    // A session of a build that stored no identities has nothing to tell a new message by.
+    let (_dir, store) = open_store();
+    seed_coverage(&store, 3, Some(3), None);
+    let names = ["m1", "m2", "m3", "m4", "x", "m6", "m7"].map(String::from);
+    let resolved = resolve_in(&store, None, &window(&names)).unwrap();
+    assert_eq!(resolved.resolution, Resolution::StaleSlice { cut: 5 });
+
+    // Seeing the rendered end and tail does not prove membership of the imported ranges.
+    // A one-for-one interior replacement can therefore pass their endpoint checks.
+    hold(&store, &mids(6, 9));
+    for (names, resolution) in [
+        (&["m2", "x"][..], kept(Some(1))),
+        (
+            &["m2", "x", "m4", "m5", "m6"],
+            Resolution::StaleSlice { cut: 4 },
+        ),
+        (&["m4", "x", "m6"], Resolution::StaleSlice { cut: 2 }),
+    ] {
+        let sequence = if names[0] == "m2" { 1 } else { 2 };
+        let names: Vec<String> = names.iter().map(|name| name.to_string()).collect();
+        let resolved = resolve_in(&store, anchor(&names[0], sequence), &window(&names)).unwrap();
+        assert_eq!(resolved.resolution, resolution, "{names:?}");
+    }
+}
+
+/// A window leaves open if the rendered row stands only where its number lies behind the last one that a
+/// message shows, and nothing in the window speaks against it.
+#[test]
+fn a_window_leaves_open_only_what_lies_behind_it() {
+    let (_dir, store) = open_store();
+    seed_coverage(&store, 3, Some(3), None);
+    hold(&store, &mids(1, 9));
+    prove_held_ranges(&store, 3);
+    let cases: [(Option<DeclaredAnchor<'_>>, &[&str], bool); 8] = [
+        (None, &["m1", "m2", "m3"], true),
+        (None, &["m1", "m2", "m3", "m4", "m5", "s1"], true),
+        (None, &["m1", "m2", "x"], false),
+        (None, &["m1", "m2", "m3", "m4", "m5", "m7"], false),
+        // Its end is there under another number, though its own lies behind the window.
+        (None, &["m1", "m2", "m3", "m4", "m6"], false),
+        (anchor("m2", 1), &["m2", "m3", "m4", "m5"], true),
+        (anchor("m2", 1), &["m2", "m3", "m4", "m5", "m7"], false),
+        (anchor("m2", 1), &["m2", "x"], false),
+    ];
+    for (declared, names, leaves_open) in cases {
+        let names: Vec<String> = names.iter().map(|name| name.to_string()).collect();
+        let resolved = resolve_in(&store, declared, &window(&names)).unwrap();
+        assert!(
+            matches!(resolved.resolution, Resolution::Revert { .. }),
+            "{names:?}: {:?}",
+            resolved.resolution
+        );
+        assert_eq!(resolved.leaves_open, leaves_open, "{names:?}");
+    }
+}
+
 /// Without a pending reconcile, a missing rendered row is `Unknown`, a decline that makes the
 /// plugin rediscover, not `invalid_params`.
 #[test]
@@ -244,7 +459,12 @@ fn a_declared_row_without_a_rendered_boundary_is_unknown() {
     let (_dir, store) = open_store();
     seed_coverage(&store, 5, Some(5), None);
     store
-        .truncate_history_segments_for_revert(SESSION, 3, Some(1))
+        .with_fenced_conn_for_test(|conn| {
+            conn.execute(
+                "DELETE FROM history_segments WHERE session_id = ?1 AND sequence > 3",
+                [SESSION],
+            )
+        })
         .unwrap();
     let submitted = mids(6, 8);
     let resolved = resolve_in(&store, anchor("m6", 3), &window(&submitted)).unwrap();
@@ -253,29 +473,18 @@ fn a_declared_row_without_a_rendered_boundary_is_unknown() {
     assert_eq!(resolved.resolution, Resolution::FirstPass);
 }
 
-/// With the reconcile pending, a revert truncate that removed the rendered row leaves the
-/// newest surviving row as the rendered boundary (spec D10): the declared survivor is `Normal`
+/// A revert truncate that removes the rendered row leaves the reconcile pending in its own write, and
+/// the newest surviving row as the rendered boundary (spec D10): the declared survivor is `Normal`
 /// and discovery lists it.
 #[test]
-fn a_pending_reconcile_renders_the_newest_row_the_truncate_left() {
+fn a_truncate_that_takes_the_rendered_row_leaves_the_newest_one_rendered() {
     let (_dir, store) = open_store();
     seed_coverage(&store, 5, Some(5), None);
-    store
-        .with_fenced_conn_for_test(|conn| {
-            conn.execute(
-                "UPDATE cache_state SET core_state = json_set(core_state, '$.reconcile_pending', json('true'))
-                  WHERE session_id = ?1",
-                [SESSION],
-            )
-        })
-        .unwrap();
     store
         .truncate_history_segments_for_revert(SESSION, 3, Some(1))
         .unwrap();
     let submitted = mids(6, 8);
-    let snapshot = store
-        .coverage_snapshot(SESSION, Some(3), &["m6", "m7", "m8"])
-        .unwrap();
+    let snapshot = store.coverage_snapshot(SESSION, Some(3), &[]).unwrap();
     assert_eq!(snapshot.rendered.map(|row| row.sequence), Some(3));
     let resolved = resolve_in(&store, anchor("m6", 3), &window(&submitted)).unwrap();
     assert_eq!(resolved.resolution, Resolution::Normal);
@@ -317,7 +526,7 @@ fn a_publish_between_the_core_read_and_the_declared_read_is_invisible() {
 }
 
 /// The snapshot clause on the null path: segments deleted between the session-row read and
-/// the intersection are still seen, so the answer is the snapshot's `StaleSlice`, not
+/// the intersection are still seen, so the answer keeps a row of the snapshot, and is not
 /// `Revert { keep_through_seq: None }`.
 #[test]
 fn a_removal_between_the_core_read_and_the_intersection_is_invisible() {
@@ -335,7 +544,12 @@ fn a_removal_between_the_core_read_and_the_intersection_is_invisible() {
     }));
     let submitted = mids(1, 8);
     let held = resolve_in(&store, None, &window(&submitted)).unwrap();
-    assert_eq!(held.resolution, Resolution::StaleSlice { cut: 7 });
+    assert_eq!(
+        held.resolution,
+        Resolution::Revert {
+            keep_through_seq: Some(4)
+        }
+    );
     // Afterwards no rendered row remains.
     let after = resolve_in(&store, None, &window(&submitted)).unwrap();
     assert_eq!(after.resolution, Resolution::FirstPass);
@@ -343,8 +557,7 @@ fn a_removal_between_the_core_read_and_the_intersection_is_invisible() {
 
 /// The null-anchor intersection matches a window mid only at its positional ordinal (see the
 /// module docs): a synthetic message before the hit does not shift it, a segment end at
-/// another ordinal does not match, and an interior removal before the hit is the documented
-/// miss.
+/// another ordinal does not match, and neither does one behind an interior removal.
 #[test]
 fn the_null_anchor_intersection_matches_mids_at_their_positional_ordinals() {
     let (_dir, store) = open_store();
@@ -355,9 +568,14 @@ fn the_null_anchor_intersection_matches_mids_at_their_positional_ordinals() {
         .map(String::from)
         .into();
     let resolved = resolve_in(&store, None, &window(&names)).unwrap();
-    assert_eq!(resolved.resolution, Resolution::StaleSlice { cut: 4 });
+    assert_eq!(
+        resolved.resolution,
+        Resolution::Revert {
+            keep_through_seq: Some(4)
+        }
+    );
     assert_eq!(resolved.anchor.as_ref().map(|row| row.sequence), Some(4));
-    assert_eq!(resolved.ordinals, vec![8, 9]);
+    assert_eq!(resolved.ordinals, vec![5, 5, 6, 7, 8, 9]);
     // m5 was removed: m6 and m8 sit one ordinal below their stored ends and are missed.
     let removed = mids(6, 8);
     let resolved = resolve_in(&store, None, &window(&removed)).unwrap();
@@ -605,7 +823,12 @@ fn intersection_and_page_work_is_independent_of_history_length() {
         let resolved = resolve_in(&store, None, &window).unwrap();
         let page = boundary_page(&store, SESSION, None).unwrap();
         let work = store.take_statement_work();
-        assert_eq!(resolved.resolution, Resolution::StaleSlice { cut: 31 });
+        assert_eq!(
+            resolved.resolution,
+            Resolution::Revert {
+                keep_through_seq: Some(16)
+            }
+        );
         assert_eq!(
             page["anchors"].as_array().unwrap().len(),
             BOUNDARY_PAGE_LIMIT
@@ -723,9 +946,16 @@ fn the_sql_anchor_grammar_matches_split_block_id() {
             .any(|(sequence, _)| *sequence == 1);
         let mid = id.rsplit_once('#').map_or(id, |(mid, _)| mid);
         let intersected = store
-            .coverage_snapshot(SESSION, None, &["m1", mid])
+            .coverage_snapshot(
+                SESSION,
+                None,
+                &["m1", mid].map(|mid| WindowMid {
+                    mid,
+                    has_block: true,
+                }),
+            )
             .unwrap()
-            .newest_window_end
+            .newest_standing
             .is_some();
         assert_eq!(paged, intersected, "{id}: the two queries disagree");
         assert_eq!(

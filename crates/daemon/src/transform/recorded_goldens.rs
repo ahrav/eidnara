@@ -405,7 +405,10 @@ impl Plugin {
 /// a fresh session's step over the same host arrays instead, tag numbers aside. Where the
 /// recording daemon refused an edit of a covered message (covered-drift rejection, deleted by
 /// spec D25) and every later pass of the trace with `transform_failed`, the current daemon
-/// serves, and the goldens have no output to compare until such a reset.
+/// serves, and the goldens have no output to compare until such a reset. Where the recording
+/// daemon served its old fold once more behind a revert past the boundary and folded with the next
+/// step, the current daemon folds in the pass that sees the revert: that step has the next one's
+/// folds, and the next one replays them and tags its new messages at once.
 #[tokio::test(flavor = "current_thread")]
 async fn transform_replays_the_recorded_goldens() {
     let goldens: Value =
@@ -422,8 +425,11 @@ async fn transform_replays_the_recorded_goldens() {
         let mut refused = false;
         let mut tags_before = Vec::new();
         let mut pre_reset_tags = Vec::new();
+        let mut folded_ahead = false;
         for (index, op) in ops.iter().copied().enumerate() {
+            let held = host.messages.len();
             host.apply(op, &store);
+            let is_reverted = op == Op::RevertPastBoundary && host.messages.len() < held;
             let response = plugin.pass(&handler, &host).await;
             let actual = step(op, &response, &store);
             if golden["steps"][index]["action"] == "PASSTHROUGH" && fresh.is_none() {
@@ -439,6 +445,24 @@ async fn transform_replays_the_recorded_goldens() {
                     served_mids(&actual["served"]),
                     tail_mids(&host, &response["boundary"]),
                     "{name} step {index} ({op:?}) served"
+                );
+                continue;
+            }
+            let follows_fold = std::mem::replace(&mut folded_ahead, is_reverted);
+            if fresh.is_none() && (is_reverted || follows_fold) {
+                let at = format!("{name} step {index} ({op:?})");
+                let recorded = &golden["steps"][index + usize::from(is_reverted)];
+                assert_eq!(recorded["action"], "HARD", "{at}");
+                let action = if is_reverted { "HARD" } else { "SOFT+" };
+                assert_eq!(actual["action"], action, "{at}");
+                assert_eq!(actual["m0"], recorded["m0"], "{at} m0");
+                let served = actual["served"].as_array().unwrap();
+                let recorded = recorded["served"].as_array().unwrap();
+                assert_eq!(served[..2], recorded[..2], "{at} m0 and m1");
+                assert_eq!(
+                    served_mids(&actual["served"]),
+                    tail_mids(&host, &response["boundary"]),
+                    "{at} served"
                 );
                 continue;
             }

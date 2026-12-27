@@ -9,6 +9,8 @@ use serde::de::{Deserializer, MapAccess, Visitor};
 use serde_json::Value;
 use serde_json::value::RawValue;
 
+use crate::case::source_name;
+
 /// The answer `line` holds, which must encode back to the line's own JSON value. `whose` names in the error who wrote
 /// the line, and the error names the first member or entry that the decoding does not keep by its path. The caller
 /// names the party that failed.
@@ -161,15 +163,16 @@ fn same(line: &RawValue, kept: &Value) -> bool {
         && serde_json::from_str::<Value>(line.get()).is_ok_and(|value| value == *kept)
 }
 
-/// Whether the contract's decoding keeps `entry` as a capability: `source` a string, `operations` a list, and
+/// Whether the contract's decoding keeps `entry` as a capability: `source` a source name, `operations` a list, and
 /// `candidates`, where it stands, `true` or `false`.
 fn is_capability(entry: &RawValue) -> bool {
     let members = members(entry).unwrap_or_default();
-    let opens = |name: &str, with: &[char]| {
-        let value = (members.iter()).find_map(|(member, value)| (member == name).then_some(value));
-        value.map(|value| value.get().starts_with(with))
-    };
-    opens("source", &['"']) == Some(true)
+    let value =
+        |name: &str| (members.iter()).find_map(|(member, value)| (member == name).then_some(value));
+    let opens = |name: &str, with: &[char]| value(name).map(|value| value.get().starts_with(with));
+    let source =
+        value("source").and_then(|source| serde_json::from_str::<String>(source.get()).ok());
+    source.is_some_and(|source| source_name(&source))
         && opens("operations", &['[']) == Some(true)
         && opens("candidates", &['t', 'f']) != Some(false)
 }
@@ -235,6 +238,13 @@ mod tests {
                     &format!(
                         r#"{{"source":"memory","operations":["find",7],"candidates":7}},{one}"#
                     ),
+                    "}",
+                ),
+                "capabilities[0]",
+            ),
+            (
+                bound(
+                    &format!(r#"{{"operations":["read"],"source":"Memory"}},{one}"#),
                     "}",
                 ),
                 "capabilities[0]",

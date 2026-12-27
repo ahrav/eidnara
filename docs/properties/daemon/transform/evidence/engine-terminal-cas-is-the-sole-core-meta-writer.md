@@ -105,6 +105,10 @@ row not having moved.
    the frozen one (`:4283`, guard body `:6813-6825`).
    `FrozenRedTargetVanish` needs a frozen `red:` target whose mid is live but
    whose exact block id is not (`:5813-5815`).
+   Update, 2026-12-26: owner-queue row 434 deletes `FrozenRedTargetVanish`.
+   That array raises no error by itself: the pass lets go of the unit. Leave the
+   step out. `ReductionConflict` covers the frozen units; for a case, see
+   `crates/daemon/src/transform.rs#monotonicity_violation_fails_loud`.
 4. After each `Err`, re-read the row and assert the triple is unchanged.
 5. The two exception paths must be excluded from this assertion or the test
    fails for the reason the sibling records document, which is the point.
