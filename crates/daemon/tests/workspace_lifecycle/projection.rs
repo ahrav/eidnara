@@ -7,6 +7,7 @@ use std::time::{Duration, Instant};
 use daemon::claim_sources::ClaimMaterializer;
 use daemon::projection_gates::ProjectionHook;
 use daemon::projection_lifecycle::{ControlState, ProjectionLifecycle};
+use daemon::search_seed::SeedVerification;
 use kernel::KernelStore;
 use serde_json::json;
 
@@ -106,30 +107,39 @@ async fn an_erase_waits_for_the_projection_to_be_rebuilt() {
     assert_gone(root, &texts);
     assert_eq!(places(root, &kept), all);
 
-    // The family's certificate, of another store, of a commit the store has not reached, and beside another family.
+    // A second family under the certificate of the first, of another store, of a commit the store has not reached, and
+    // as it stands: the first two in the directory that their digest names.
     let families = root.join(FAMILIES);
     let entries = std::fs::read_dir(&families).unwrap();
     let mut certificates = entries.map(|entry| entry.unwrap().path().join("bootstrap.json"));
     let certificate = certificates.find(|path| path.is_file()).unwrap();
-    let written = std::fs::read(&certificate).unwrap();
+    let written: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&certificate).unwrap()).unwrap();
     for (member, value) in [
         ("kernel_incarnation_id", json!("0".repeat(32))),
         ("snapshot_commit_seq", json!(daemon.tip() + 100)),
+        (
+            "snapshot_commit_seq",
+            written["seed"]["snapshot_commit_seq"].clone(),
+        ),
     ] {
-        let mut changed: serde_json::Value = serde_json::from_slice(&written).unwrap();
+        let mut changed = written.clone();
         changed["seed"][member] = value;
-        std::fs::write(&certificate, changed.to_string()).unwrap();
+        let seed: SeedVerification = serde_json::from_value(changed["seed"].clone()).unwrap();
+        let digest = if changed == written {
+            "0".repeat(64)
+        } else {
+            seed.stage_manifest().digest()
+        };
+        let another = families.join(digest);
+        std::fs::create_dir_all(another.join("search")).unwrap();
+        std::fs::copy(&certificate, another.join("bootstrap.json")).unwrap();
+        std::fs::write(another.join("bootstrap.json"), changed.to_string()).unwrap();
+        std::fs::write(another.join("search/search.sqlite"), b"").unwrap();
         let answer = write(&daemon, "erase", vec![erase("note")]).await;
         assert_eq!(answer["erase"], pending("search_projection"), "{member}");
+        std::fs::remove_dir_all(&another).unwrap();
     }
-    std::fs::write(&certificate, &written).unwrap();
-    let another = families.join("0".repeat(64));
-    std::fs::create_dir_all(another.join("search")).unwrap();
-    std::fs::copy(&certificate, another.join("bootstrap.json")).unwrap();
-    std::fs::write(another.join("search/search.sqlite"), b"").unwrap();
-    let answer = write(&daemon, "erase", vec![erase("note")]).await;
-    assert_eq!(answer["erase"], pending("search_projection"));
-    std::fs::remove_dir_all(&another).unwrap();
     let answer = write(&daemon, "erase", vec![erase("note")]).await;
     assert_eq!(answer["erase"], done());
     daemon.shutdown().await;

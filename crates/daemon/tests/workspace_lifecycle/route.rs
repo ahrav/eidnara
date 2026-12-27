@@ -5,7 +5,7 @@ use daemon::claim_sources::ClaimMaterializer;
 use daemon::dispatch::PreparedOutcome;
 use daemon::kernel_route_fixtures::{
     admission, decision_spec_in_domain, ensure_domain, ensure_route_scope, intent,
-    memory_decision_spec, sha256_hex,
+    memory_decision_spec,
 };
 use kernel::{
     AnchorSpec, AnchorValue, DecisionSpec, Envelope, EventKind, KernelError, Sensitivity,
@@ -268,7 +268,8 @@ async fn an_erase_is_refused_ahead_of_the_receipt() {
         });
         written.unwrap();
     }
-    write(&daemon, "gone", vec![insert("gone", "gone")]).await;
+    // The key is spent by an ordinary commit and by an erase, which keep their receipts apart.
+    write(&daemon, "spent", vec![insert("gone", "gone")]).await;
     write(&daemon, "spent", vec![erase("gone")]).await;
     let tip = daemon.tip();
     let named = |operator: &str| json!({"op": "erase_decision", "object_id": "note", "operator_id": operator});
@@ -327,8 +328,8 @@ async fn an_erase_is_refused_ahead_of_the_receipt() {
 }
 
 /// A caller's digest says nothing of its operations. An erase under the key and the digest of an erase of another
-/// record, or by another operator, is refused as a reused key and leaves the record it names as it stood. An ordinary
-/// commit answers for no erase, though its caller took the digest that the erase stores.
+/// record, or by another operator, is refused as a reused key and leaves the record it names as it stood. The receipt
+/// of an ordinary commit answers for no erase.
 #[tokio::test]
 async fn an_erase_under_the_receipt_of_another_request_clears_nothing() {
     let daemon = KernelDaemon::start().await;
@@ -348,17 +349,7 @@ async fn an_erase_under_the_receipt_of_another_request_clears_nothing() {
     assert_eq!(state_reason(&refused), Some("operation_key_reused"));
     assert_eq!((daemon.tip(), standing(daemon.data_home(), &texts)), before);
 
-    let mut forged = commit_request(
-        daemon.project(),
-        "forged",
-        "forged",
-        vec![insert("own", "own")],
-    );
-    let digest = forged["intent"]["request_digest"].clone();
-    let stored = json!([digest, "note", OPERATOR]).to_string();
-    forged["intent"]["request_digest"] = json!(sha256_hex(stored.as_bytes()));
-    assert_eq!(state_kind(&daemon.call(forged).await), "available");
-    let answer = write(&daemon, "forged", vec![erase("note")]).await;
+    let answer = write(&daemon, "write", vec![erase("note")]).await;
     assert_eq!(answer["receipt"]["replayed"], false);
     assert_eq!(payload(daemon.data_home(), "note"), marker());
 }

@@ -12,7 +12,7 @@ use std::time::Instant;
 use rusqlite::{TransactionBehavior, params};
 use rustix::fs::{self as rfs, AtFlags};
 
-use super::ingest::is_dot_entry;
+use super::ingest::{artifact_is_reclaiming, is_dot_entry};
 use super::is_artifact_digest;
 use crate::durable_fs::{StorageError, sync_directory};
 use crate::envelope::check_fence;
@@ -269,15 +269,7 @@ impl KernelStore {
             return Err(KernelError::InvalidInput);
         }
         // A call that failed behind its unlink left the digest `Reclaiming`: the bytes are refused until that ends.
-        let owed: bool = self
-            .lock_reader()?
-            .query_row(
-                "SELECT EXISTS(SELECT 1 FROM artifact_ingestion_reservations
-                               WHERE artifact_digest=?1 AND state='Reclaiming')",
-                [digest],
-                |row| row.get(0),
-            )
-            .map_err(|_| KernelError::Io)?;
+        let owed = artifact_is_reclaiming(&*self.lock_reader()?, digest)?;
         if owed || self.artifact_object_is_present(digest) {
             let candidate = Candidate {
                 digest: digest.to_owned(),

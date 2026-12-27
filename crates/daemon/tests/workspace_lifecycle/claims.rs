@@ -202,13 +202,11 @@ async fn an_artifact_that_a_live_record_cites_stays() {
     let operations = vec![insert("note", "note"), insert("citer", "citer")];
     write(&daemon, "notes", operations).await;
     materialize(&store);
-    let cited: String = {
-        let sql = "SELECT evidence_id FROM evidence_meta WHERE artifact_digest=?1";
-        let digest = sha256_hex(prose("notewhy", 12).as_bytes());
-        kernel(root)
-            .query_row(sql, [digest], |row| row.get(0))
-            .unwrap()
-    };
+    let sql = "SELECT evidence_id FROM evidence_meta WHERE artifact_digest=?1";
+    let digest = [sha256_hex(prose("notewhy", 12).as_bytes())];
+    let cited: String = kernel(root)
+        .query_row(sql, digest, |row| row.get(0))
+        .unwrap();
     let cite = store.commit(intent("cite"), |envelope| {
         let event = DecisionEventSpec {
             event_kind: "support".to_string(),
@@ -230,9 +228,7 @@ async fn an_artifact_that_a_live_record_cites_stays() {
     assert_eq!(answer["erase"], pending("claim_artifacts"));
     assert_eq!(daemon.tip(), tip + 2, "one more for the claims");
     let left = (live(root, "observation"), live(root, "evidence"));
-    let citers = 2;
-    assert_eq!((descriptors, evidence), (2 * citers, 2 * citers));
-    assert_eq!(left, (citers, citers + 1));
+    assert_eq!((descriptors, evidence, left), (4, 4, (2, 3)));
     assert!(object(&daemon, &prose("notewhy", 12)).is_file());
     materialize(&store);
     let tip = daemon.tip();

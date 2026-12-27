@@ -1188,8 +1188,9 @@ mod tests {
 /// under one of the verifier's prefixes
 /// ([`crate::attestation_verifier::attest::ID_PREFIXES`]), which the verifier
 /// derives from `(model decision, oid)`, an id of the named-file recorder
-/// ([`crate::named_files::is_reserved_id`]), or an id of the block-order
-/// marks ([`crate::block_order::is_reserved_id`]). `kernel.commit` and
+/// ([`crate::named_files::is_reserved_id`]), an id of the block-order
+/// marks ([`crate::block_order::is_reserved_id`]), or an id of a source
+/// publication's evidence. `kernel.commit` and
 /// artifact ingest refuse a caller's row under one: it would occupy the
 /// writer's id for good.
 #[allow(clippy::items_after_test_module)]
