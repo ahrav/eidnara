@@ -267,7 +267,7 @@ Example: eidnara_note(action="write", content="Revisit the retry logic after the
 }
 ```
 
-### eidnara_memory — description ~371 tokens, params ~417 tokens (total ~788)
+### eidnara_memory — description ~371 tokens, params ~454 tokens (total ~825)
 
 **Description:**
 
