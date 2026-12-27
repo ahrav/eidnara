@@ -82,16 +82,26 @@ function without(block: Summarizer, fields: readonly string[]): Summarizer {
     return Object.fromEntries(Object.entries(block).filter(([field]) => !fields.includes(field)));
 }
 
-const configOf = (history_summarizer: Summarizer, auto_capture: boolean) => ({
-    execute_threshold_percentage: 65,
-    history_summarizer,
-    memory: {
-        enabled: true,
-        auto_capture,
-        auto_search: { enabled: false },
-        git_commit_indexing: { enabled: false },
-    },
-});
+/**
+ * The user's file. For a release that reads `history_summarizer.disable`, the reading of statements and the memory
+ * reviewer are on beside that key, each with a model of its own: the key ends these two as well.
+ */
+const configOf = (history_summarizer: Summarizer, auto_capture: boolean) => {
+    const isEnded = READS_DISABLE && Boolean(history_summarizer.disable);
+    const own = isEnded && { enabled: true, model: THIRD };
+    return {
+        execute_threshold_percentage: 65,
+        history_summarizer,
+        memory: {
+            enabled: true,
+            auto_capture,
+            auto_search: { enabled: false },
+            git_commit_indexing: { enabled: false },
+            ...(own && { statement_reading: own }),
+        },
+        ...(own && { memory_reviewer: own }),
+    };
+};
 
 interface Session {
     readonly proxy: ProviderWatch;
