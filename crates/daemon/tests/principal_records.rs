@@ -25,6 +25,9 @@ const ALICE: &str = "principal:87e9eb5ef64cbb861e3b6fdc4ccbc203a68960f1c4335dc2b
 const CAPITAL_ALICE: &str =
     "principal:af5cf5147b86d403a83eb17cee29b9d8e2273c85e4cb1c40ab18d752e5affc42";
 
+/// `printf 'eidnara.principal.v1\0\0\0\0\0\0\0\3bob' | sha256sum`.
+const BOB: &str = "principal:7ad01cc4f26b8562fec5952d4870a35c1480dc092762e5cfad59019fa360d78b";
+
 /// A route of one session on one project, with the principal it names.
 struct Reader<'a> {
     daemon: &'a KernelDaemon,
@@ -388,14 +391,35 @@ async fn a_successor_and_a_fold_stand_under_the_predecessors_scope() {
     daemon.shutdown().await;
 }
 
-/// I2 and I4. A commit is answered from its receipt to the principal that sent it. To another, and to a route that
-/// names none, its key is one never used; a route that names none keeps its receipts where they were.
+/// I2 and I4. A commit is answered from its receipt on a route that names the principal it was applied for. On a route
+/// that names another, or none, the identical commit under the same key is one never sent; a route that names none
+/// keeps its receipts where they were.
 #[tokio::test]
 async fn a_receipt_answers_its_own_reader_alone() {
     let daemon = KernelDaemon::start().await;
     let alice = Reader::open(&daemon, 21, daemon.project(), "a", Some("alice")).await;
     let again = Reader::open(&daemon, 22, daemon.project(), "a2", Some("alice")).await;
+    let bob = Reader::open(&daemon, 23, daemon.project(), "b", Some("bob")).await;
     let none = Reader::open(&daemon, 24, daemon.project(), "n", None).await;
+    let shared = insert(row("shared", 1, "shared"));
+    none.committed("shared", vec![shared]).await;
+    let mark = vec![json!({"op": "disposition", "object_id": "shared", "event": "mark_stale"})];
+    for (reader, replayed) in [
+        (&alice, false),
+        (&again, true),
+        (&bob, false),
+        (&none, false),
+    ] {
+        let tip = daemon.tip();
+        let marked = reader.commit("mark", mark.clone()).await;
+        assert_eq!(marked["receipt"]["replayed"], replayed, "{marked}");
+        assert_eq!(
+            daemon.tip(),
+            tip + i64::from(!replayed),
+            "{}",
+            reader.session
+        );
+    }
     let hers = vec![insert(alone(row("hers", 1, "hers")))];
     let first = alice.commit("key", hers.clone()).await;
     assert_eq!(first["receipt"]["replayed"], false, "{first}");
@@ -414,6 +438,10 @@ async fn a_receipt_answers_its_own_reader_alone() {
     let keys = keys.query_map([], |row| row.get::<_, String>(0)).unwrap();
     let project = daemon.project_digest();
     let expected = [
+        format!("{project}:commit:shared"),
+        format!("{project}:{ALICE}:commit:mark"),
+        format!("{project}:{BOB}:commit:mark"),
+        format!("{project}:commit:mark"),
         format!("{project}:{ALICE}:commit:key"),
         format!("{project}:commit:key"),
     ];
