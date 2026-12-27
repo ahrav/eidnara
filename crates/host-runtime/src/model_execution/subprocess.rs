@@ -4259,12 +4259,14 @@ mod tests {
             std::future::poll_fn(|context| Poll::Ready(run.as_mut().poll(context).is_ready())).await
         }
 
-        /// Takes a cancelled run past the first of its two waits, on a clock that the case moves: no time that the host takes falls into either wait. The run has signalled its leader then and waits for the reply again. It reads a reply that has come by its next poll, however late that poll is.
+        /// Takes a cancelled run past the first of its two waits, on a clock that the case moves: no time that the host takes falls into either wait. `meanwhile` comes inside the first and holds the runtime's thread. The run has signalled its leader then and waits for the reply again. It reads a reply that has come by its next poll, however late that poll is.
         async fn past_its_first_grace(
             mut run: std::pin::Pin<&mut impl Future<Output = io::Result<SubprocessResult>>>,
+            meanwhile: impl FnOnce(),
         ) {
             tokio::time::pause();
             let early = ends_in_a_poll(run.as_mut()).await;
+            meanwhile();
             tokio::time::advance(LATE).await;
             let ended = early || ends_in_a_poll(run).await;
             tokio::time::resume();
@@ -4292,10 +4294,14 @@ mod tests {
         }
 
         /// Waits as `until` does, and holds the calling runtime's thread for that time, so no task of it runs.
-        fn hold_until(mut reached: impl FnMut() -> bool, missed: &str) {
+        fn hold_until(reached: impl FnMut() -> bool, missed: &str) {
+            hold_until_within(BOUND, reached, missed);
+        }
+
+        fn hold_until_within(bound: Duration, mut reached: impl FnMut() -> bool, missed: &str) {
             let started = std::time::Instant::now();
             while !reached() {
-                assert!(started.elapsed() < BOUND, "{missed}");
+                assert!(started.elapsed() < bound, "{missed}");
                 std::thread::sleep(Duration::from_millis(5));
             }
         }
@@ -4910,7 +4916,7 @@ mod tests {
             );
         }
 
-        /// Rejects a cancelled run that looks for its leader's report ahead of its first wait, and a registrar that reports the leader only where its run goes on: this fork comes inside that wait, and its child stands still at a barrier whose pipe the case holds open. The report that came in the wait is the one way to end that child, which holds the spawner's thread until then.
+        /// Rejects a cancelled run that looks for its leader's report ahead of its first wait, and a registrar that reports the leader only where its run goes on: this fork comes inside that wait, and its child stands still at a barrier whose pipe the case holds open. The report that came in the wait is the one way to end that child, which holds the spawner's thread until then: a run that leaves it alone gets no reply.
         #[test]
         fn a_child_that_stalls_behind_a_late_pid_is_ended() {
             in_a_child_of(
@@ -4930,15 +4936,22 @@ mod tests {
                             let open = fs::OpenOptions::new().write(true).open(barrier);
                             let open = open.expect("the barrier's pipe");
                             cancel.cancel();
-                            let pending = timeout(SHORT, &mut late).await;
-                            assert!(pending.is_err(), "the run ended ahead of its fork");
-                            held.cancel();
-                            let pending = timeout(SHORT * 3, &mut late).await;
-                            assert!(pending.is_err(), "the child left its barrier");
-                            // Half of the first grace is left here.
-                            let ended = timeout(GRACE, late).await;
+                            let mut child = None;
+                            let forks = || {
+                                held.cancel();
+                                // The registrar has given its slot back behind the report.
+                                let free =
+                                    || blocking_slots().available_permits() == BLOCKING_SLOTS;
+                                hold_until_within(PATIENCE, free, "the registrar keeps its slot");
+                                std::thread::sleep(SHORT);
+                                assert!(has_a_child(), "the child left its barrier");
+                                child = Some(the_child());
+                            };
+                            past_its_first_grace(late.as_mut(), forks).await;
+                            until_replied_for(child.expect("the late child")).await;
+                            let (ended, _) = on_a_still_clock(late).await;
                             drop(open);
-                            ended.expect("the run outlasts its first grace by half of one")
+                            ended
                         });
                         assert_cancelled(ended);
                         assert_eq!(records(data), 0, "a record stays that no run reports");
@@ -5320,7 +5333,7 @@ mod tests {
             );
         }
 
-        /// The control of `a_cancellation_that_races_a_missing_directory` and of the failed `exec`'s case: a child that stands still behind its released barrier has yet to answer `spawn`, and is ended all the same. Rejects a cancelled run that signals nothing until its reply comes, and one that reaps the leader ahead of the group's signal. The second run has no slot for the scan that a released child needs, and proves nothing when the scan's one grace ends; its leader is unreaped for as long as the scan runs.
+        /// The control of `a_cancellation_that_races_a_missing_directory` and of the failed `exec`'s case: a child that stands still behind its released barrier has yet to answer `spawn`, and is ended all the same. Rejects a cancelled run that signals nothing until its reply comes, and one that reaps the leader ahead of the group's signal. The second run has no slot for the scan that a released child needs, and proves nothing when the scan's one grace ends; its leader is unreaped for as long as the scan runs. That run is read on the clock of `on_a_still_clock`, where a correct one ends one grace behind its reply however slow the host is: the bound of one and a half rejects a scan of two graces.
         #[test]
         fn a_child_that_stalls_behind_the_barrier_is_ended() {
             in_a_child_of(
@@ -5339,15 +5352,23 @@ mod tests {
                             let _slots = unscanned.then(take_every_slot);
                             record_the_signals();
                             cancel.cancel();
-                            let ended = match timeout(GRACE * 3 / 2, &mut run).await {
-                                Err(_) => {
-                                    let held = is_a_child(child, WaitIdOptions::EXITED);
-                                    assert_eq!(held, Some(true), "{end:?}: the scan has no pin");
-                                    // The scan has half of its one grace left here.
-                                    timeout(GRACE, run).await
+                            past_its_first_grace(run.as_mut(), || {}).await;
+                            until_replied_for(child).await;
+                            let settled = async {
+                                match timeout(GRACE / 2, &mut run).await {
+                                    Err(_) => {
+                                        let held = is_a_child(child, WaitIdOptions::EXITED);
+                                        assert_eq!(
+                                            held,
+                                            Some(true),
+                                            "{end:?}: the scan has no pin"
+                                        );
+                                        timeout(GRACE, run).await
+                                    }
+                                    ended => ended,
                                 }
-                                ended => ended,
                             };
+                            let (ended, _) = on_a_still_clock(settled).await;
                             let held = [(child.as_raw_nonzero().get(), Signal::KILL, true)];
                             assert_eq!(recorded_signals(), held);
                             ended
@@ -5365,7 +5386,7 @@ mod tests {
             );
         }
 
-        /// Rejects a registrar that writes its byte through the cell and leaves the barrier's end in it: the run then takes back a barrier that is written to, and asks no scan for a child that can execute. The case fills the barrier's pipe behind a child that it has stopped, so the registrar stands in its write when the run is cancelled. No slot is free for the scan, so the run proves nothing. A registrar that holds the cell's lock through its write stops the run's thread there, and the case ends at its process's bound.
+        /// Rejects a registrar that writes its byte through the cell and leaves the barrier's end in it: the run then takes back a barrier that is written to, and asks no scan for a child that can execute. The case fills the barrier's pipe behind a child that it has stopped, so the registrar stands in its write when the run is cancelled. No slot is free for the scan, so the run proves nothing, and ends one grace behind its reply on the clock of `on_a_still_clock`: the bound of one and a half rejects a scan of two graces. A registrar that holds the cell's lock through its write stops the run's thread there, and the case ends at its process's bound.
         #[test]
         fn a_barrier_that_its_registrar_writes_to_is_not_taken_back() {
             use std::io::Write as _;
@@ -5378,7 +5399,8 @@ mod tests {
                     let ended = runtime.block_on(async {
                         let mut run = std::pin::pin!(run_marking(data, GRACE, &cancel));
                         until_ahead_of(&mut run, gate.until_reached()).await;
-                        stop(the_child());
+                        let child = the_child();
+                        stop(child);
                         // The fourth end is the barrier's write end, which the registrar holds open.
                         let pipe = pipe_ends(&numbers).remove(3);
                         let barrier = format!("/proc/self/fd/{}", numbers[3]);
@@ -5411,8 +5433,14 @@ mod tests {
                         let queued = timeout(Duration::ZERO, &mut every).await;
                         assert!(queued.is_err(), "the registrar has no slot");
                         cancel.cancel();
-                        let ended = timeout(GRACE * 5 / 2, run).await;
-                        ended.expect("the run outlasts its first grace and its scan's")
+                        past_its_first_grace(run.as_mut(), || {}).await;
+                        until_replied_for(child).await;
+                        let (ended, took) = on_a_still_clock(run).await;
+                        assert!(
+                            took < GRACE * 3 / 2,
+                            "the scan outlasts its grace: {took:?}"
+                        );
+                        ended
                     });
                     let result = ended.expect("a cancelled run is a result");
                     assert_eq!(result.end, SubprocessEnd::TeardownUnconfirmed);
@@ -5421,6 +5449,13 @@ mod tests {
                     assert_eq!(executions(data), 0, "the cancelled run executed");
                 },
             );
+        }
+
+        /// Waits until the spawner has replied to a run whose `child` that run has killed, and until `child` has exited. Rejects a run that has not killed it: a child that stands still holds the spawner.
+        async fn until_replied_for(child: Pid) {
+            until_replied().await;
+            let exited = || is_a_child(child, WaitIdOptions::EXITED) == Some(true);
+            until_within(PATIENCE, exited, "the run's child is not unreaped").await;
         }
 
         /// Kills a child of the case's own when the case leaves its scope, by a panic too.
@@ -5455,7 +5490,7 @@ mod tests {
                     let pending = timeout(SHORT, &mut late).await;
                     assert!(pending.is_err(), "the fork was not late");
                     cancel.cancel();
-                    past_its_first_grace(late.as_mut()).await;
+                    past_its_first_grace(late.as_mut(), || {}).await;
                     held.cancel();
                     until_replied().await;
                     if expected == SubprocessEnd::Cancelled {
@@ -5720,7 +5755,7 @@ mod tests {
             );
         }
 
-        /// Rejects a run that leaves a child whose barrier it took back to end by itself, and one that ends a child that stands still behind a cancellation alone. The registrar stalls in its publication, the case stops the child at its barrier, and the run's deadline passes: the child is ended through its descriptor when the first grace ends, and the run waits one grace more for its registrar.
+        /// Rejects a run that leaves a child whose barrier it took back to end by itself, and one that ends a child that stands still behind a cancellation alone. The registrar stalls in its publication, the case stops the child at its barrier, and the run's deadline passes: the child is ended through its descriptor when the first grace ends, and the run waits one grace more for its registrar. A run that leaves the child alone gets no reply. The case moves the clock to the deadline and past the first grace, and has no bound of its own behind that.
         #[test]
         fn a_child_that_stands_still_at_a_barrier_taken_back_is_ended() {
             in_a_child_of(
@@ -5728,19 +5763,23 @@ mod tests {
                 |runtime, data| {
                     let (gate, cancel) = (BEHIND_THE_RECORD.close(), CancellationToken::new());
                     let limits = SubprocessLimits {
-                        run_timeout: GRACE * 2,
                         termination_grace: GRACE,
                         ..Default::default()
                     };
                     let ended = runtime.block_on(async {
-                        let run = run_marking_in(data, data, limits, &cancel);
+                        let filter = StdoutFilter::default();
+                        let run = run(marking(data, data), &limits, &cancel, filter);
                         let mut run = std::pin::pin!(run);
                         until_ahead_of(&mut run, gate.until_reached()).await;
-                        stop(the_child());
-                        // The deadline and two graces end 6.4 s behind the run's start.
-                        timeout(GRACE * 9 / 2, run).await
+                        let child = the_child();
+                        stop(child);
+                        tokio::time::pause();
+                        tokio::time::advance(limits.run_timeout).await;
+                        tokio::time::resume();
+                        past_its_first_grace(run.as_mut(), || {}).await;
+                        until_replied_for(child).await;
+                        run.await
                     });
-                    let ended = ended.expect("the run outlasts its deadline and two graces");
                     let result = ended.expect("a run that gave up is a result");
                     assert_eq!(result.end, SubprocessEnd::TimedOut);
                     assert!(result.record_retained, "the record's fate");
