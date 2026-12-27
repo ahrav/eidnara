@@ -40,12 +40,13 @@ or executed wrong-source result is claimed.
   identity. [Materialization, lines 372-403](../../../../../crates/kernel/src/source_export.rs#L372)
   verifies bytes and spans. A valid row for another requested source can
   satisfy those checks and still be the wrong answer to C6.
-- [Chunk assembly, lines 256-274](../../../../../crates/daemon/src/history_summarizer_chunk.rs#L256)
+- Chunk assembly (`crates/daemon/src/history_summarizer_chunk.rs#build_chunk`)
   joins and compacts parts and records whether presentation is transformed.
-  [Text extraction, lines 1187-1204](../../../../../crates/daemon/src/history_summarizer_chunk.rs#L1187)
+  Text extraction (`crates/daemon/src/history_summarizer_chunk.rs#text_parts`)
   cleans or trims text and normalizes it. The
   [publication request, lines 712-723](../../../../../crates/daemon/src/history_summarizer.rs#L712)
-  stores the supplied chunk transcript, not a native-source certificate.
+  stored the supplied chunk transcript, not a native-source certificate. It
+  stores no text of the chunk since D98 of `docs/DECISIONS.md`.
 
 Reachability is `test-only`: the property is the C6 comparison at the native
 daemon witness/replay boundary, not a production source-expansion operation.

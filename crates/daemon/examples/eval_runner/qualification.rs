@@ -29,7 +29,9 @@ pub const USAGE: &str = "qualification --out <report.json> --cases <all|name,...
      --state-dir <dir on the measured filesystem> \
      [--witness-runs <witnesses.json: witness name to {test, source_commit, exit_code}>]";
 
-const RAW_CAP_BYTES: u64 = memory_store::MAX_SESSION_TRANSCRIPT_COMPRESSED_BYTES as u64;
+/// What an earlier release kept of one session's deflated raw transcripts. The store keeps none any more, and a store
+/// that was made by such a release still holds them.
+const RAW_CAP_BYTES: u64 = 8 * 1024 * 1024;
 
 const WORDS: [&str; 8] = [
     " fold", " cache", " segment", " window", " budget", " tier", " branch", " entry",
@@ -232,8 +234,8 @@ fn open_store(root: &Path) -> io::Result<MemoryStore> {
     MemoryStore::open(&descriptor).map_err(io::Error::other)
 }
 
-/// Seeds `segments` folded rows and the deflated raw transcripts of the newest rows that fit
-/// the store's per-session transcript cap, as its own oldest-first eviction would leave them.
+/// Seeds `segments` folded rows and, as an earlier release left them, the deflated raw transcripts of the newest rows
+/// that fit its cap for a session.
 fn seed(
     store: &MemoryStore,
     session: &str,
@@ -501,7 +503,7 @@ fn repetition(
     let mut lineage_violations = Vec::new();
     for (session, before) in sessions.iter().zip(&before) {
         let (after, publications) = observe(&store, session, segments as u64)?;
-        lineage_violations.extend(audit_lineage(before, &after, &publications, RAW_CAP_BYTES));
+        lineage_violations.extend(audit_lineage(before, &after, &publications));
     }
     let latency_us = Histogram::of(&measured.observations);
     Ok(Repetition {
@@ -649,7 +651,7 @@ fn outage(scale: u64, parent: &Path) -> io::Result<OutageRun> {
         fold_rate,
         samples,
         failed_passes,
-        audit_lineage(&before, &after, &publications, RAW_CAP_BYTES),
+        audit_lineage(&before, &after, &publications),
     ))
 }
 
@@ -1309,7 +1311,7 @@ mod tests {
         assert_eq!(before.covered, 20);
         tamper(&store);
         let (after, publications) = observe(&store, "s", sequence).unwrap();
-        audit_lineage(&before, &after, &publications, RAW_CAP_BYTES)
+        audit_lineage(&before, &after, &publications)
     }
 
     fn sql(store: &MemoryStore, statement: &str) {
@@ -1348,8 +1350,18 @@ mod tests {
                    (session_id, sequence, start_message, end_message, title, content)
                  VALUES ('s', 11, 21, 22, 't', 'c')"
             )),
-            vec![LineageViolation::RawHistoryLost { start: 21, end: 22 }],
-            "a publication whose transcript is gone while older ones remain lost raw history"
+            Vec::new(),
+            "a publication stores its segment and no transcript"
+        );
+        assert_eq!(
+            audit_after(|store| sql(
+                store,
+                "INSERT INTO chunk_transcripts
+                   (session_id, history_segment_seq, start_ordinal, end_ordinal,
+                    transcript_deflate, created_at_ms)
+                 VALUES ('s', 11, 21, 22, x'00', 0)"
+            )),
+            vec![LineageViolation::RawHistoryStored { start: 21, end: 22 }]
         );
         assert_eq!(
             audit_after(|store| {

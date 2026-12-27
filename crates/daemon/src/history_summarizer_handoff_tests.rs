@@ -285,7 +285,6 @@ impl Rig {
                 validated: &validated,
                 collect_user_memory_candidates: false,
                 publication_floor_ordinal: end + 1,
-                chunk_transcript: "U: transcript",
                 boundary_dates: &BTreeMap::new(),
                 created_at_ms: now_ms,
                 now_ms,
@@ -418,7 +417,6 @@ fn pending_publication(validated: &ValidatedChunk) -> memory_store::PendingPubli
     memory_store::PendingPublication {
         validated_json: serde_json::to_string(validated).unwrap(),
         aliases_json: serde_json::to_string(&aliases()).unwrap(),
-        chunk_transcript: "U: transcript".to_string(),
         boundary_dates: BTreeMap::new(),
         publication_floor_ordinal: 5,
         collect_user_memory_candidates: false,
@@ -1096,7 +1094,6 @@ fn publish_accepted_chunk_over(
         },
         observed_chunk_fingerprint: "fp",
         validation_chunk: &chunk,
-        chunk_transcript: "U: transcript",
         boundary_dates: &BTreeMap::new(),
         prior_history_segments: &[],
         validate_options: ValidateOptions {
@@ -1508,7 +1505,6 @@ fn the_publication_path_hands_accepted_facts_off_and_records_rejected_ones() {
             output,
             observed_chunk_fingerprint: "fp",
             validation_chunk: chunk,
-            chunk_transcript: "U: transcript",
             boundary_dates: &BTreeMap::new(),
             prior_history_segments: prior,
             validate_options: ValidateOptions {
@@ -1924,7 +1920,6 @@ fn a_production_reservation_republishes_after_a_restart_and_a_stale_one_is_not_c
         },
         observed_chunk_fingerprint: "fp",
         validation_chunk: &chunk,
-        chunk_transcript: "U: the transcript the recovery republishes",
         boundary_dates: &BTreeMap::new(),
         prior_history_segments: &[],
         validate_options: ValidateOptions {
@@ -1959,10 +1954,6 @@ fn a_production_reservation_republishes_after_a_restart_and_a_stale_one_is_not_c
     assert_eq!(retained.consecutive_publish_failures, 1);
     let (firing_seq, pending) = rig.pending().expect("the retained publication is stored");
     assert_eq!(firing_seq, 3);
-    assert_eq!(
-        pending.chunk_transcript,
-        "U: the transcript the recovery republishes"
-    );
     assert_eq!(pending.publication_floor_ordinal, 4);
     assert!(rig.store.load_history_segments(SESSION).unwrap().is_empty());
     assert_eq!(
@@ -1999,14 +1990,6 @@ fn a_production_reservation_republishes_after_a_restart_and_a_stale_one_is_not_c
         rig.job(&reservation.causal_identity).state,
         MemoryReviewerJobState::Ready(_)
     ));
-    assert_eq!(
-        rig.store
-            .load_chunk_transcripts_for_range(SESSION, 2, 3)
-            .unwrap()
-            .len(),
-        1,
-        "the retained transcript published with the segment"
-    );
 
     // A reservation left by an earlier firing is not carried into the next one.
     let mut stale = after.meta.history_summarizer.clone();
@@ -2330,10 +2313,9 @@ fn a_retained_publication_the_store_refuses_is_a_nonadmission_before_any_reserva
             completion_now_ms: t0,
         })
     };
-    // A chunk transcript inside its own envelope, retained beside the alias table that presents the same text again, exceeds the transcript envelope alone but fits the publication's.
+    // An alias table near the longest text that a field takes.
     let mut pending = pending_publication(&validated_range(2, 4));
-    pending.chunk_transcript = incompressible_text(400 * 1024, 1);
-    pending.aliases_json = serde_json::to_string(&incompressible_text(400 * 1024, 2)).unwrap();
+    pending.aliases_json = serde_json::to_string(&incompressible_text(500 * 1024, 2)).unwrap();
     let decision = decide(pending).unwrap();
     assert!(decision.memory_reviewer_activation.is_some());
     assert_eq!(rig.pending().map(|(firing_seq, _)| firing_seq), Some(3));
@@ -2341,9 +2323,9 @@ fn a_retained_publication_the_store_refuses_is_a_nonadmission_before_any_reserva
     let rig = Rig::open();
     let target = rig.target();
     let mut pending = pending_publication(&validated_range(2, 4));
-    pending.chunk_transcript = incompressible_text(500 * 1024, 3);
-    pending.aliases_json = serde_json::to_string(&incompressible_text(500 * 1024, 4)).unwrap();
-    pending.validated_json = serde_json::to_string(&incompressible_text(500 * 1024, 5)).unwrap();
+    let quotes = "\"".repeat(memory_store::MAX_DURABLE_TEXT_BYTES / 2 - 1);
+    pending.aliases_json = serde_json::to_string(&quotes).unwrap();
+    pending.validated_json = pending.aliases_json.clone();
     let headroom_before = rig.store.memory_reviewer_headroom(PROJECT).unwrap();
     let loaded = rig.store.load(SESSION).unwrap();
     let decision = memory_reviewer_decision_before_publish(MemoryReviewerDecisionRequest {
@@ -2952,7 +2934,6 @@ fn a_refused_publication_settles_only_the_reservation_it_attempted() {
             validated: &validated,
             collect_user_memory_candidates: false,
             publication_floor_ordinal: 5,
-            chunk_transcript: "U: transcript",
             boundary_dates: &BTreeMap::new(),
             created_at_ms: t0() + 3,
             now_ms: t0() + 3,

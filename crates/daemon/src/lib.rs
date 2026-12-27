@@ -6115,11 +6115,6 @@ impl HandlerCore {
                     &mut chunk,
                     token_budget,
                 );
-                let chunk_transcript = history_summarizer_chunk::stored_chunk_transcript(
-                    parsed.messages.as_slice(),
-                    &live,
-                    &chunk.chunk,
-                );
                 let prior_history_segments = match store.load_history_segments(&session_id) {
                     Ok(cs) => cs
                         .iter()
@@ -6199,8 +6194,6 @@ impl HandlerCore {
                                 project_path: &project_path,
                                 observed_chunk_fingerprint: &observed,
                                 validation_chunk: &chunk.chunk,
-                                chunk_transcript: &chunk_transcript,
-
                                 boundary_dates: &boundary_dates,
                                 prior_history_segments: &prior_history_segments,
                                 validate_options: history_summarizer_validate::ValidateOptions {
@@ -46164,8 +46157,6 @@ mod tests {
     struct HistorySummarizerAdditiveRows {
         history_segment_count: usize,
         max_history_segment_seq: i64,
-        transcript_count: usize,
-        max_transcript_seq: i64,
         publication_floor_ordinal: Option<u64>,
     }
 
@@ -46175,19 +46166,10 @@ mod tests {
         project_path: &Path,
     ) -> HistorySummarizerAdditiveRows {
         let history_segments = store.load_history_segments(session_id).unwrap();
-        let transcripts = store
-            .load_chunk_transcripts_for_range(session_id, 0, i64::MAX)
-            .unwrap();
         let _ = project_path;
         HistorySummarizerAdditiveRows {
             history_segment_count: history_segments.len(),
             max_history_segment_seq: store.max_history_segment_seq(session_id).unwrap(),
-            transcript_count: transcripts.len(),
-            max_transcript_seq: transcripts
-                .iter()
-                .map(|transcript| transcript.history_segment_seq)
-                .max()
-                .unwrap_or(0),
             publication_floor_ordinal: store
                 .load(session_id)
                 .unwrap()
@@ -51398,7 +51380,6 @@ mod tests {
                         &history_summarizer_citations::FrozenAliasTable::default(),
                     )
                     .unwrap(),
-                    chunk_transcript: "U: retained".to_string(),
                     boundary_dates: BTreeMap::new(),
                     publication_floor_ordinal: 3,
                     collect_user_memory_candidates: false,
@@ -51987,67 +51968,6 @@ mod tests {
         assert_eq!(history_segments[0].end_message, 3);
     }
 
-    #[tokio::test(flavor = "current_thread")]
-    async fn handler_reattach_stores_a_transcript_whose_tool_output_was_scanned_as_printed() {
-        let producer = Arc::new(ProducerState::default());
-        producer
-            .outputs
-            .lock()
-            .unwrap()
-            .push_back(history_summarizer_output(1, 3, "reattached"));
-        let printed = "first\nDB_PASSWORD=\"Xk7'Qm2Lr8Wv4Zd6Pn9\"\nlast\n";
-        assert!(
-            !context_core::redaction::redact_durable_text(printed)
-                .text
-                .contains("Qm2Lr8Wv4Zd6Pn9")
-        );
-        let messages = vec![
-            ck("m1", 1, "read the environment file"),
-            assistant_tool_call("m2", 2),
-            tool_result("result-m2", 3, printed),
-        ];
-        let (handler, store, dir, _project) =
-            handler_with_store(Arc::clone(&producer), default_test_config());
-        seed_awaiting(&store, &messages);
-
-        let response = call_transform(&handler, messages).await;
-        assert_eq!(response["history_summarizer"]["no_fire"], "reattaching");
-        wait_for_idle(&store).await;
-
-        let state = store.load("ses").unwrap().meta.history_summarizer;
-        assert_eq!(state.last_failure, None, "{state:?}");
-        let transcripts = store
-            .load_chunk_transcripts_for_range("ses", 0, i64::MAX)
-            .unwrap();
-        assert_eq!(transcripts.len(), 1);
-        let transcript = transcripts[0].transcript.as_deref().unwrap();
-        assert!(!transcript.contains("Qm2Lr8Wv4Zd6Pn9"), "{transcript}");
-        assert!(
-            transcript.contains("output=\"first DB_PASSWORD='<REDACTED:db_password>' last\""),
-            "{transcript}"
-        );
-
-        // The scan ledger's receipt for the transcript counts the store's scan of the text it received, which holds the placeholder.
-        let ledger = rusqlite::Connection::open_with_flags(
-            sqlite_store_path(dir.path().join("data").to_str().unwrap(), DEFAULT_MODULE_ID),
-            rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
-        )
-        .unwrap();
-        let receipts: Vec<(i64, i64)> = ledger
-            .prepare(
-                "SELECT DISTINCT s.scan_id, s.finding_count,
-                        (SELECT COUNT(*) FROM scan_detections d WHERE d.scan_id = s.scan_id)
-                   FROM field_scans s JOIN scan_owner_copies o USING (scan_id)
-                  WHERE o.field_id = 'chunk_transcript'",
-            )
-            .unwrap()
-            .query_map([], |row| Ok((row.get(1)?, row.get(2)?)))
-            .unwrap()
-            .map(Result::unwrap)
-            .collect();
-        assert_eq!(receipts, [(0, 0)]);
-    }
-
     /// A reattachment must use the retry budget; otherwise it restores aliases the live cut removed from an oversized message and can accept facts citing unseen bytes.
     #[tokio::test(flavor = "current_thread")]
     async fn handler_reattach_presents_a_shrunk_chunk_under_its_retry_budget() {
@@ -52188,7 +52108,7 @@ mod tests {
             .replace("<meta>", &format!("{claims}<meta>"));
         let producer = Arc::new(ProducerState::default());
         producer.outputs.lock().unwrap().push_back(answer);
-        let (handler, store, _dir, _project) = handler_with_store(Arc::clone(&producer), config);
+        let (handler, store, dir, _project) = handler_with_store(Arc::clone(&producer), config);
         let fingerprint_items: Vec<_> = frozen.snapshot.iter().map(|item| item.as_item()).collect();
         store.upsert_block_identities_for_test("ses", projection.identity_by_mid.clone());
         let loaded = store.load("ses").unwrap();
@@ -52228,7 +52148,36 @@ mod tests {
         let [segment] = segments.as_slice() else {
             panic!("one message, one summary");
         };
+        // The store has no second copy of what was said. A text that was stored and deleted again would leave its session a sum.
+        let texts: i64 = rusqlite::Connection::open_with_flags(
+            sqlite_store_path(dir.path().join("data").to_str().unwrap(), DEFAULT_MODULE_ID),
+            rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+        )
+        .unwrap()
+        .query_row(
+            "SELECT (SELECT COUNT(*) FROM chunk_transcripts)
+                    + (SELECT COUNT(*) FROM chunk_transcript_totals)",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+        assert_eq!(texts, 0);
         (state, segment.claims.clone())
+    }
+
+    /// The message is longer than any text that the store takes. The model has answered for it, so its summary stands.
+    #[tokio::test(flavor = "current_thread")]
+    async fn handler_reattach_stores_the_summary_and_no_text_of_its_messages() {
+        let long = "word ".repeat(memory_store::MAX_DURABLE_TEXT_BYTES / 5 + 1);
+        let messages = vec![
+            wire_with_role("m1", 1, "user", &long),
+            wire_with_role("m2", 2, "assistant", "read"),
+            wire_with_role("m3", 3, "user", "go on"),
+        ];
+        let config = default_test_config();
+        let (_, claims) =
+            settled_reattach_of_a_citing_answer(config, messages, 2_000, None, "").await;
+        assert!(claims.is_empty());
     }
 
     /// A prompt that was over its budget with the commands went out without them. The run that is taken up again has the same text, so it takes a claim by the place of its value in the text without the commands.
@@ -52662,7 +52611,6 @@ mod tests {
                 primer_candidates: &[],
                 user_memory_candidates: &[],
                 publication_floor_ordinal: 21,
-                chunk_transcript: None,
                 memory_reviewer_nonadmission: None,
                 memory_reviewer_activation: None,
                 published_at_ms: 0,

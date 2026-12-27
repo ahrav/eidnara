@@ -1,5 +1,7 @@
 # bounded-history-outage-recovery
 
+<!-- line anchors: pinned -->
+
 ## Discovery trigger
 
 Specification #860, record N13: a measured qualification, not formal
@@ -25,8 +27,8 @@ All in `crates/eval-core/src/qualification.rs` unless noted.
   fold rate, no failed passes, no schedule slip past `MAX_PASS_SLIP_MS`, and a
   sample at or below the band inside the recovery window.
 - `:922` `audit_lineage` asserts each lineage publishes once, ranges never
-  overlap, raw messages are lost only to oldest-first eviction under
-  `raw_cap_bytes`, and coverage is contiguous. Earlier drafts of this file and
+  overlap, the raw transcripts of an earlier release stand as they were, with
+  none added (D98 of `docs/DECISIONS.md`), and coverage is contiguous. Earlier drafts of this file and
   the catalog cited `:910`; the function sits at `:922` on the #872 branch.
 - `:994` `QualificationReport::build` sets `qualified` only with no host
   shortfall, no cgroup constraint, a complete catalog, every gate empty, the
