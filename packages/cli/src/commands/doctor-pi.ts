@@ -8,9 +8,12 @@ import {
     eidnaraUserConfigBasePath,
 } from "@eidnara/opencode/config/config-paths";
 import {
+    emptyChainCause,
     findTierFile,
     normalizeSummarizerChain,
     readTierFile,
+    SUMMARIZER_DISABLED,
+    SUMMARIZER_DISABLED_NOTICE,
 } from "@eidnara/opencode/config/fold-authority";
 import { resolveProjectRootDirectory } from "@eidnara/opencode/features/context/project-identity";
 import { openFilesText } from "@eidnara/opencode/shared/open-files";
@@ -448,6 +451,8 @@ async function runHealthChecks(options: {
         loading.length === 0
             ? "doctor found no entry in Pi's user settings that loads Eidnara"
             : undefined;
+    if (emptyChainCause(loadedConfig?.config.history_summarizer) === SUMMARIZER_DISABLED)
+        add(results, "info", SUMMARIZER_DISABLED_NOTICE);
     add(results, "info", describePastedText(loadedConfig, inPi));
     const waiting = waitingExtractionWarning(loadedConfig, inPi);
     if (waiting !== undefined) add(results, "warn", waiting);

@@ -319,8 +319,8 @@ export async function runSetup(options: RunSetupOptions = {}): Promise<number> {
     }
 
     // From the text and not from the loaders, which give no chain for a file with a key that they do not know.
-    const existingChain = normalizeSummarizerChain(user.document.history_summarizer);
-    const summarizer = await pickSummarizer(prompts, allModels, existingChain, "pi");
+    const existing = user.document.history_summarizer;
+    const summarizer = await pickSummarizer(prompts, allModels, existing, "pi");
     if (summarizer === undefined) return 1;
     const history_summarizerModel = summarizer.kind === "model" ? summarizer.model : undefined;
     const pastedText = await askPastedText(
@@ -446,7 +446,8 @@ export async function runSetup(options: RunSetupOptions = {}): Promise<number> {
     ].join("\n");
 
     prompts.note(summary, dryRun ? "Configuration (dry run — not written)" : "Configuration");
-    const isFirstChain = summarizer.kind === "model" && existingChain.length === 0;
+    const stood = normalizeSummarizerChain(existing).length > 0;
+    const isFirstChain = summarizer.kind === "model" && !stood;
     // A dry run writes no chain, and one that is saved while it asks is not its own.
     if (!dryRun && isFirstChain && meetsOpenCodesCompaction(configPath)) {
         prompts.log.warn(

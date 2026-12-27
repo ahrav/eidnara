@@ -7,7 +7,7 @@ import {
 } from "./agents/hidden-agent-registrations";
 import { denyTaskRoutingToCallerAgents } from "./agents/permissions";
 import { type LoadResultDetailed, loadSessionConfigDetailed } from "./config";
-import { isCompactionEnabled } from "./config/agent-disable";
+import { compactionOffCause, isCompactionEnabled } from "./config/agent-disable";
 import { resolveEidnaraUserConfigPath } from "./config/config-paths";
 import { unresolvedConfigurationWarning } from "./config/fold-authority";
 import { logConfiguration } from "./config/log-configuration";
@@ -235,6 +235,7 @@ const server: Plugin = async (ctx) => {
     if (pluginConfig.enabled) {
         conflictResult = detectConflicts(ctx.directory, {
             compactionEnabled: isCompactionEnabled(pluginConfig),
+            offCause: compactionOffCause(pluginConfig),
             authorityUnknown: admission.status === "unresolved",
         });
         // A refused file is no conflict. Desktop shows no warning of a configuration, so one that leaves a new session

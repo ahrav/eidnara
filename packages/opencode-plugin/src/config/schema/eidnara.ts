@@ -145,6 +145,9 @@ export const HistorySummarizerConfigSchema = AgentOverrideConfigSchema.extend({
     temperature: AgentOverrideConfigSchema.shape.temperature.describe(
         "Accepted without effect: the Eidnara daemon asks the summarizer's model for no temperature.",
     ),
+    disable: AgentOverrideConfigSchema.shape.disable.describe(
+        "USER-LEVEL ONLY. true turns the history summarizer off, whatever models the other keys name: no history is folded, and no memory is taken from new messages. The harness's own compaction may be off as well. Takes a literal true or false.",
+    ),
     module_model: z
         .string()
         .optional()
@@ -735,7 +738,7 @@ export const EidnaraConfigSchema = z
             })
             .default({ enabled: true })
             .describe(
-                "Compaction-off mode gate. Default true (Eidnara manages the context window as today). Set compaction.enabled=false to keep the knowledge layer while letting native compaction (or nothing) own the window. Boot-resolved; requires a restart to change.",
+                "Compaction-off mode gate. Default true (Eidnara manages the context window as today). Set compaction.enabled=false to keep the knowledge layer while letting native compaction (or nothing) own the window. Boot-resolved; requires a restart to change. A session that is open makes no new summary from the moment that the file says false.",
             ),
         todowrite: z
             .strictObject({

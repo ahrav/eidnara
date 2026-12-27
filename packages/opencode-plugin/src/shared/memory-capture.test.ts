@@ -15,6 +15,7 @@ import {
     markOpenCodeUntypedParts,
     memoryAutoCaptureEnabled,
     memoryExtractionNotice,
+    memoryExtractionStatus,
     memoryStatusText,
     noticeUnreadText,
     openCodeCaptureMessages,
@@ -155,6 +156,25 @@ describe("memory extraction notice", () => {
             expect(memoryExtractionNotice({ history_summarizer })).toBe(
                 MEMORY_EXTRACTION_WAITS_NOTICE,
             );
+            expect(memoryExtractionStatus({ history_summarizer })).toBe(
+                MEMORY_EXTRACTION_WAITS_STATUS,
+            );
+        }
+    });
+
+    it("names the key where history_summarizer.disable is true, whatever models stand beside it", () => {
+        for (const models of [{}, { model: "provider/summarizer" }, { module_model: "a/b" }]) {
+            const history_summarizer = { ...models, disable: true };
+            expect(memoryExtractionNotice({ history_summarizer })).toBe(
+                "history_summarizer.disable is true: no history is folded, and no memory is taken from new messages. The harness's own compaction may be off as well. What you say still waits for up to seven days, and is read once you take the key out. To keep none of it, set memory.auto_capture to false.",
+            );
+            // A footer names the key too, and not the setup that would write a model.
+            expect(memoryExtractionStatus({ history_summarizer })).toBe(
+                "history_summarizer.disable is true: no memory is taken from new messages",
+            );
+            const memory = { auto_capture: false };
+            expect(memoryExtractionNotice({ history_summarizer, memory })).toBeUndefined();
+            expect(memoryExtractionStatus({ history_summarizer, memory })).toBeUndefined();
         }
     });
 
@@ -209,6 +229,17 @@ describe("the notice of text that no model reads", () => {
         );
         expect(notices[0]).not.toContain("no model is set");
         expect(notices[0]).toEndWith("To set another one, run: eidnara setup");
+    });
+
+    it("names the key where the user has turned the summarizer off", () => {
+        const notices: string[] = [];
+        noticeUnreadText(
+            { oldestAtMs: Date.now() - 5 * DAY_MS, isTurnedOff: true },
+            (notice) => notices.push(notice) > 0,
+        );
+        expect(notices).toEqual([
+            "Eidnara cannot make memories of what you say yet, because history_summarizer.disable is true. The oldest message has waited 5 days; after seven it is not kept. If you want no memories, set memory.auto_capture to false in eidnara.jsonc. To have them, take history_summarizer.disable out of it.",
+        ]);
     });
 
     it("comes again where the user could not see it", () => {

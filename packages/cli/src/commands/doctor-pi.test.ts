@@ -686,6 +686,30 @@ describe("Pi doctor", () => {
         expect(output).toContain(`PASS Pi version meets minimum ${PI_MINIMUM_VERSION} requirement`);
     });
 
+    it("names history_summarizer.disable as the cause that nothing folds", async () => {
+        const root = makeTempRoot();
+        const cwd = makeTempRoot("eidnara-pi-doctor-cwd-");
+        const agentDir = setEnv(root, cwd);
+        writeHealthyFiles(agentDir, cwd);
+        const user = join(process.env.XDG_CONFIG_HOME ?? "", "eidnara", "eidnara.jsonc");
+        const run = async (history_summarizer: Record<string, unknown>) => {
+            writeFileSync(user, JSON.stringify({ history_summarizer }));
+            const prompts = new MockPrompts();
+            await runDoctor(baseOptions(root, cwd, prompts));
+            return prompts.messages.filter((message) =>
+                message.includes("history_summarizer.disable"),
+            );
+        };
+        const model = "openai/gpt-6";
+        expect(await run({ model })).toEqual([]);
+        expect(await run({ model, disable: true })).toEqual([
+            expect.stringContaining(
+                "history_summarizer.disable is true: no history is folded, and no memory is taken from new messages.",
+            ),
+            expect.stringContaining("would give none: history_summarizer.disable is true."),
+        ]);
+    });
+
     it("writes a user config that both plugins resolve like the defaults the schema writes out, and that keeps a project opt-out in Pi", async () => {
         const root = makeTempRoot();
         const cwd = makeTempRoot("eidnara-pi-doctor-cwd-");

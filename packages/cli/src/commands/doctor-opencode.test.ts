@@ -434,6 +434,28 @@ describe("doctor OpenCode conflict repair", () => {
         },
     );
 
+    it("names history_summarizer.disable as the cause that nothing folds", async () => {
+        const { configDir, opencodeConfigPath } = installIsolatedHome();
+        writeJsonc(join(configDir, "..", "eidnara", "eidnara.jsonc"), {
+            history_summarizer: { model: "openai/gpt-6", disable: true },
+        });
+        writeJsonc(opencodeConfigPath, { plugin: [], compaction: { auto: false } });
+        const { restore } = captureDoctorLog();
+        const infos: string[] = [];
+        const infoSpy = spyOn(log, "info").mockImplementation((m: string) => {
+            infos.push(m);
+        });
+        try {
+            await runDoctor({ cwd: makeTempDir("eidnara-doctor-project-") });
+            expect(infos).toContain(
+                "Fold authority: Eidnara does not fold (history_summarizer.disable is true: no memory is taken from new messages either, and OpenCode's own compaction may be off as well)",
+            );
+        } finally {
+            infoSpy.mockRestore();
+            restore();
+        }
+    });
+
     it("reports the fold authority and repairs a native-folds auto=false without a registered plugin", async () => {
         const { configDir, opencodeConfigPath } = installIsolatedHome();
         writeJsonc(join(configDir, "..", "eidnara", "eidnara.jsonc"), {});

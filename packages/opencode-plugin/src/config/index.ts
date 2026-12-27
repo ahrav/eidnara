@@ -394,7 +394,7 @@ function pluginConfigFromParse(
                               .join("."),
                       ],
             );
-            // A context_researcher whose `disable` has a wrong form stays off, as in Pi, whose loader drops its whole block. A history_summarizer with one keeps running in both.
+            // A context_researcher whose `disable` has a wrong form stays off, as in Pi, whose loader drops its whole block. A history_summarizer with one leaves the configuration unresolved, and the daemon asks no model of its chain.
             const staysOff =
                 key === "context_researcher" &&
                 pruned.removed.some((path) => path?.length === 1 && path[0] === "disable");

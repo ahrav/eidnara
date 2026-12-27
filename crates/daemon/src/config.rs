@@ -21,13 +21,15 @@
 //! tier is `eidnara.jsonc`, or `eidnara.json` when no `.jsonc` file exists. A route takes neither for
 //! missing where it could not be looked up ([`read_tier`]). The four chain keys
 //! take literal model ids: a blank value, or one holding a `{env:` or `{file:` reference, is
-//! excluded with a warning. An unresolved configuration keeps the last admitted tier documents,
+//! excluded with a warning. `history_summarizer.disable: true` in the user tier empties the chain,
+//! whatever they name. An unresolved configuration keeps the last admitted tier documents,
 //! or a rejected tier's settings outside `history_summarizer` and `compaction` when none was
 //! admitted, and gives no session Eidnara's folding that does not have it already. A rejected tier
 //! that reads `memory.enabled` as off keeps memory off in either case; a value that is no boolean
 //! is off. A tier that gives no object, with no admitted one of the same file to stand in for it, turns
 //! memory off too. A route's load takes the file of a held document that turned memory off for removed only
-//! where two lookups at least [`REMOVAL_WAIT`] apart found none.
+//! where two lookups at least [`REMOVAL_WAIT`] apart found none. Whether a folded session gets a new summary goes by
+//! the user's file as it stands ([`SummaryWord`]), whatever document stands in for it.
 //!
 //! A symbolic link in the place of the user's file is followed, as the plugins follow it. One in the place of a
 //! project's file is refused ([`FinalLink`]). A link without a target, there or above, is no missing file but one that
@@ -1649,6 +1651,44 @@ impl CaptureConsent {
             models,
         }
     }
+
+    /// The word on summaries of the file that the last look ([`Self::says`]) has read. No file is a yes, and a wrong key
+    /// elsewhere in it changes nothing.
+    pub fn summaries(&self) -> SummaryWord {
+        match &self.held.value {
+            Some(tier) if !tier.is_object() => SummaryWord::Unread,
+            Some(tier) if turns_summarizer_off(tier) => SummaryWord::SummarizerOff,
+            Some(tier) if turns_compaction_off(tier) => SummaryWord::CompactionOff,
+            None if self.held.warning.is_some() => SummaryWord::Unread,
+            _ => SummaryWord::Yes,
+        }
+    }
+}
+
+/// Whether the user's own file lets Eidnara make a new summary at the moment. A session keeps the summaries that it has in
+/// each case.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum SummaryWord {
+    /// The file gives no object, or none in time, so nobody can know what the user wants. A later request asks again.
+    #[default]
+    Unread,
+    /// `history_summarizer.disable` is no literal false.
+    SummarizerOff,
+    /// `compaction.enabled` is no literal true.
+    CompactionOff,
+    Yes,
+}
+
+impl SummaryWord {
+    /// Why no summary is made, as `no_fire` names it; `None` for a yes.
+    pub(crate) fn no_fire(self) -> Option<&'static str> {
+        match self {
+            Self::Unread => Some("config_unread"),
+            Self::SummarizerOff => Some("no_models"),
+            Self::CompactionOff => Some("compaction_off"),
+            Self::Yes => None,
+        }
+    }
 }
 
 /// The models that the user's own file names at the moment, by what capture may give them.
@@ -2082,6 +2122,7 @@ pub enum ConfigKey {
     HistorySummarizerModuleFallbackModels,
     HistorySummarizerModel,
     HistorySummarizerFallbackModels,
+    HistorySummarizerDisable,
     ExecuteThresholdPercentage,
     CompactionEnabled,
     MemoryEnabled,
@@ -2118,12 +2159,14 @@ pub enum ConfigKey {
 impl ConfigKey {
     /// Application order. Within a tier, `HistorySummarizerModel` and
     /// `HistorySummarizerFallbackModels` defer to a literal
-    /// `HistorySummarizerModuleModel` string.
+    /// `HistorySummarizerModuleModel` string. `HistorySummarizerDisable`
+    /// empties the chain that the four keys ahead of it made.
     pub const ALL: &'static [Self] = &[
         Self::HistorySummarizerModuleModel,
         Self::HistorySummarizerModuleFallbackModels,
         Self::HistorySummarizerModel,
         Self::HistorySummarizerFallbackModels,
+        Self::HistorySummarizerDisable,
         Self::ExecuteThresholdPercentage,
         Self::CompactionEnabled,
         Self::MemoryEnabled,
@@ -2165,6 +2208,7 @@ impl ConfigKey {
             }
             Self::HistorySummarizerModel => "/history_summarizer/model",
             Self::HistorySummarizerFallbackModels => "/history_summarizer/fallback_models",
+            Self::HistorySummarizerDisable => "/history_summarizer/disable",
             Self::ExecuteThresholdPercentage => "/execute_threshold_percentage",
             Self::CompactionEnabled => "/compaction/enabled",
             Self::MemoryEnabled => "/memory/enabled",
@@ -2213,6 +2257,7 @@ impl ConfigKey {
             | Self::HistorySummarizerModuleFallbackModels
             | Self::HistorySummarizerModel
             | Self::HistorySummarizerFallbackModels
+            | Self::HistorySummarizerDisable
             | Self::MemoryInjectionBudgetTokens
             | Self::HistorySummarizerContextLimitTokens
             | Self::MemoryEnabled
@@ -2253,6 +2298,7 @@ impl ConfigKey {
             | Self::HistorySummarizerModuleFallbackModels
             | Self::HistorySummarizerModel
             | Self::HistorySummarizerFallbackModels
+            | Self::HistorySummarizerDisable
             | Self::CompactionEnabled
             | Self::MemoryAutoInjectEnabled
             | Self::MemoryInjectionBudgetTokens
@@ -2467,6 +2513,25 @@ fn key_warning(tier: &Value, user_tier: bool, shown: &str) -> Option<String> {
     Some(format!("config file {shown}: {}", told.join("; ")))
 }
 
+/// Whether `tier` turns Eidnara's compaction off or, where it is rejected, may mean to: `compaction.enabled` is no
+/// literal `true`, or `compaction` is no object.
+fn turns_compaction_off(tier: &Value) -> bool {
+    match tier.pointer(ConfigKey::CompactionEnabled.pointer()) {
+        Some(enabled) => enabled.as_bool() != Some(true),
+        None => (tier.get("compaction")).is_some_and(|block| !block.is_object()),
+    }
+}
+
+/// Whether `tier` turns the summarizer off or, where it is rejected, may mean to. A `disable` that is
+/// no boolean can be a misspelled yes, and a `history_summarizer` that is no object names no model, so
+/// neither leaves a model on: not one of its own to a look at the user's file, and none of another document.
+fn turns_summarizer_off(tier: &Value) -> bool {
+    match tier.pointer(ConfigKey::HistorySummarizerDisable.pointer()) {
+        Some(disable) => disable.as_bool() != Some(false),
+        None => (tier.get("history_summarizer")).is_some_and(|block| !block.is_object()),
+    }
+}
+
 /// Read one key from `tier` into `cfg`. Absent or malformed leaves leave `cfg`
 /// unchanged, but for `memory.enabled`, which [`memory_enabled_at`] reads, and `memory.auto_promote`, which has a second
 /// key.
@@ -2493,6 +2558,11 @@ fn apply_key(
             let models = chain_models(tier, pointer, warnings);
             if !module_model_selected(tier) {
                 cfg.model_chain.extend(models);
+            }
+        }
+        ConfigKey::HistorySummarizerDisable => {
+            if turns_summarizer_off(tier) {
+                cfg.model_chain.clear();
             }
         }
         ConfigKey::ExecuteThresholdPercentage => {
@@ -2891,12 +2961,17 @@ fn authority_rejections(tier: &Value, user_tier: bool, rejections: &mut Vec<Stri
     if !user_tier {
         return;
     }
-    let pointer = ConfigKey::CompactionEnabled.pointer();
-    if tier
-        .pointer(pointer)
-        .is_some_and(|value| !value.is_boolean())
-    {
-        rejections.push(format!("{pointer} is not a literal boolean"));
+    for key in [
+        ConfigKey::CompactionEnabled,
+        ConfigKey::HistorySummarizerDisable,
+    ] {
+        let pointer = key.pointer();
+        if tier
+            .pointer(pointer)
+            .is_some_and(|value| !value.is_boolean())
+        {
+            rejections.push(format!("{pointer} is not a literal boolean"));
+        }
     }
     for key in [
         ConfigKey::HistorySummarizerModuleModel,
@@ -3978,6 +4053,7 @@ mod tests {
                 ConfigKey::HistorySummarizerModuleFallbackModels,
                 ConfigKey::HistorySummarizerModel,
                 ConfigKey::HistorySummarizerFallbackModels,
+                ConfigKey::HistorySummarizerDisable,
                 ConfigKey::MemoryEnabled,
                 ConfigKey::MemoryAutoCapture,
                 ConfigKey::MemoryPastedTextEnabled,
@@ -4324,6 +4400,7 @@ mod tests {
                 "module_fallback_models": ["evil/fb"],
                 "model": "evil/model",
                 "fallback_models": ["evil/fb"],
+                "disable": true,
                 "context_limit_tokens": 999
             },
             "execute_threshold_percentage": 10,
@@ -4616,7 +4693,7 @@ mod tests {
             0,
             "tier values are read through ConfigKey::pointer(), never a raw literal"
         );
-        assert_eq!(ConfigKey::ALL.len(), 35);
+        assert_eq!(ConfigKey::ALL.len(), 36);
     }
 
     /// The user-memory gate's two keys and the budget's two keys resolve the
@@ -8493,6 +8570,86 @@ mod memory_switch {
         assert_eq!(keys, REMOVED_KEYS);
     }
 
+    /// Each job that asks a model of the summarizer's chain has none where the user's file turns the summarizer off: the
+    /// summaries, the extraction of memories and the judging of them, the statement reading, and the review. The same file
+    /// without the word gives each of them the model.
+    #[test]
+    fn a_summarizer_that_is_turned_off_leaves_no_job_a_model_of_its_chain() {
+        for off in [true, false] {
+            let user = serde_json::json!({
+                "history_summarizer": { "model": "one/a", "disable": off },
+                "memory": { "statement_reading": { "enabled": true } },
+                "memory_reviewer": { "enabled": true }
+            });
+            let config = merge_tiers(Some(&user), None);
+            let capture = CaptureModels::of(&config);
+            let asked = [
+                config.eidnara_folds(),
+                capture.permits("one/a"),
+                capture.permits_reading("one/a"),
+                config.memory_reviewer_model().is_some(),
+                config.named_models().next().is_some(),
+            ];
+            assert_eq!(asked, [!off; 5], "disable: {off}");
+        }
+    }
+
+    /// The look at the user's file says whether a new summary may be made, whatever was accepted before the file that stands.
+    /// A misspelled no is no yes, and a mistake elsewhere says nothing of summaries.
+    #[test]
+    fn whether_a_new_summary_is_made_goes_by_the_users_file_as_it_stands() {
+        use SummaryWord::{CompactionOff, SummarizerOff, Unread, Yes};
+        for (document, word) in [
+            ("{}", Yes),
+            ("{", Unread),
+            ("[]", Unread),
+            (r#"{ "nope": 1, "memory": "off" }"#, Yes),
+            (
+                r#"{ "history_summarizer": { "disable": false, "nope": 1 } }"#,
+                Yes,
+            ),
+            (
+                r#"{ "history_summarizer": { "disable": true } }"#,
+                SummarizerOff,
+            ),
+            (
+                r#"{ "history_summarizer": { "disable": "true" } }"#,
+                SummarizerOff,
+            ),
+            (
+                r#"{ "history_summarizer": { "disable": null } }"#,
+                SummarizerOff,
+            ),
+            (r#"{ "history_summarizer": "off" }"#, SummarizerOff),
+            (r#"{ "compaction": { "enabled": true, "nope": 1 } }"#, Yes),
+            (r#"{ "compaction": { "enabled": false } }"#, CompactionOff),
+            (
+                r#"{ "compaction": { "enabled": false, "nope": 1 } }"#,
+                CompactionOff,
+            ),
+            (r#"{ "compaction": { "enabled": "false" } }"#, CompactionOff),
+            (r#"{ "compaction": false }"#, CompactionOff),
+        ] {
+            let home = tempfile::tempdir().unwrap();
+            let user_dir = home.path().join("eidnara");
+            let mut consent = CaptureConsent::default();
+            let mut look = || {
+                consent.says(home.path().to_str(), None);
+                consent.summaries()
+            };
+            assert_eq!(look(), Yes, "no file");
+            write_tier(user_dir.clone(), Some(document), 1_000);
+            assert_eq!(look(), word, "{document}");
+            write_tier(user_dir.clone(), Some(r#"{ "enabled": true }"#), 2_000);
+            assert_eq!(look(), Yes, "behind {document}");
+
+            let file = user_dir.join("eidnara.jsonc");
+            std::fs::remove_file(&file).unwrap();
+            std::os::unix::fs::symlink(user_dir.join("absent"), &file).unwrap();
+            assert_eq!(look(), Unread, "a link to nothing");
+        }
+    }
+
     /// A look finds the models that the user's file names now, whatever it named when the session was opened. A file that
     /// is wrong over another key still names them. The one that is named to read statements alone may do nothing else.
     #[test]
@@ -8501,6 +8658,11 @@ mod memory_switch {
         let reading = |on| {
             format!(
                 r#"{{ {chain}, "memory": {{ "statement_reading": {{ "enabled": {on}, "model": "three/c" }} }} }}"#
+            )
+        };
+        let turned = |off| {
+            format!(
+                r#"{{ "history_summarizer": {{ "model": "one/a", "fallback_models": ["two/b"], "disable": {off} }} }}"#
             )
         };
         for (document, chained, reads) in [
@@ -8514,6 +8676,9 @@ mod memory_switch {
             ),
             (Some(reading(true)), true, true),
             (Some(reading(false)), true, false),
+            (Some(turned("false")), true, false),
+            (Some(turned("true")), false, false),
+            (Some(turned(r#""true""#)), false, false),
         ] {
             let home = tempfile::tempdir().unwrap();
             let user_dir = home.path().join("eidnara");

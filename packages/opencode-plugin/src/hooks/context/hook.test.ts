@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, jest, mock, spyOn } from "
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { SUMMARIZER_DISABLED_NOTICE } from "../../config/fold-authority";
 import {
     clearHookInitFailure,
     getLastHookInitFailure,
@@ -6032,9 +6033,25 @@ describe("eidnara hook", () => {
     });
 
     it.each([
-        ["names the summarizer setup with no summarizer chain", {}, true],
-        ["omits it under a summarizer chain", { history_summarizer: FOLDING_SUMMARIZER }, false],
-    ] as const)("/eidnara-status %s", async (_name, chain, named) => {
+        [
+            "names the summarizer setup with no summarizer chain",
+            {},
+            MEMORY_EXTRACTION_WAITS_NOTICE,
+            "no summarizer model is configured",
+        ],
+        [
+            "names the key that turns the summarizer off",
+            { history_summarizer: { ...FOLDING_SUMMARIZER, disable: true } },
+            SUMMARIZER_DISABLED_NOTICE,
+            "history_summarizer.disable is true",
+        ],
+        [
+            "omits both under a summarizer chain",
+            { history_summarizer: FOLDING_SUMMARIZER },
+            undefined,
+            undefined,
+        ],
+    ] as const)("/eidnara-status %s", async (_name, chain, notice, cause) => {
         useTempDataHome("hook-status-memory-");
         const fake = createFakeModuleClient(() => ({ result: {} }));
         const promptMock = mock((..._args: unknown[]) => undefined);
@@ -6058,7 +6075,9 @@ describe("eidnara hook", () => {
         expect(fake.calls.map((call) => call.method)).toEqual(["session.status"]);
         expect(promptMock).not.toHaveBeenCalled();
         expect(answer).toStartWith("Eidnara Status\n\n");
-        expect(answer.includes(MEMORY_EXTRACTION_WAITS_NOTICE)).toBe(named);
+        for (const text of [MEMORY_EXTRACTION_WAITS_NOTICE, SUMMARIZER_DISABLED_NOTICE])
+            expect([text, answer.includes(text)]).toEqual([text, text === notice]);
+        expect(answer.match(/disabled \((.+?)\) at plugin startup/)?.[1]).toBe(cause);
     });
 
     it("/eidnara-status names the window that OpenCode gives the model in this directory", async () => {
