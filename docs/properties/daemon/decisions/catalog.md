@@ -153,13 +153,17 @@ and consumed as Rust request fields, so "does nothing here" is false for them.
 another, and `transform.rs:682-684` and `:693-697` declare them as
 `#[serde(default = ...)]` fields on the request struct. Second, three keys were
 filed as "absent everywhere", which is true of `crates/daemon/src` and false of
-the workspace: `history_summarizer_timeout_ms` is read at `pi-plugin/src/index.ts:690` and
-threaded through `:1341`, `:1357`, `:1420`; `history_budget_percentage` at
-`pi-plugin/src/index.ts:725` and `:1273`; `output_reserve` at lines 427 and 600
-of `pi-plugin/src/config/index.ts`. These discovery-time lines come from the
-source tree the catalog was copied from, which this repository does not hold, so
-they are unverified here; in the current tree the `setOutputReserveConfig`
-import and call are `packages/pi-plugin/src/config/index.ts:44` and `:522`.
+the workspace: the Pi plugin's `index.ts` read `history_summarizer_timeout_ms`
+once and threaded it through three calls, and read `history_budget_percentage`
+twice; its `config/index.ts` read `output_reserve` twice. That is of the source
+tree the catalog was copied from, which this repository does not hold, so it is
+unverified here. In the current tree
+`packages/pi-plugin/src/transform/pi-pass-inputs.ts#piPassFields` reads
+`history_budget_percentage`,
+`packages/pi-plugin/src/config/index.ts#loadPiConfigDetailed` hands
+`output_reserve` to `setOutputReserveConfig`, and no code reads
+`history_summarizer_timeout_ms` beside the schema and the rule that keeps it out
+of a project's file.
 "Absent" was a statement about one crate wearing the clothes of a statement about
 the product.
 
@@ -1561,19 +1565,21 @@ anything in this crate, so a producer change that dropped the memo would
 destabilise every ordinal-keyed piece of Rust state with no Rust-side
 detection.
 Required faults and enabling state: none. A window into the tail of a long
-session is the whole enabling state: the producer bases the numbering on a
-canonical count (`module-wire.ts:1028-1031`), so a fifteen-message window of a
-500-message session carries ordinals around 501-515. `module-wire.test.ts:180`
-pins `absolute_ordinal: 501` as a real value.
+session is the whole enabling state: the producer based the numbering on a
+canonical count, so a fifteen-message window of a 500-message session carried
+ordinals around 501-515. In the current tree
+`packages/opencode-plugin/src/hooks/context/module-wire.ts#encodeOpenCodeMessagesToCk`
+sends no ordinal, and the test "carries no ordinal in the CK message or its
+meta" in `module-wire.test.ts` pins that.
 Confidence: high - [evidence](evidence/codec-b-absolute-ordinal-is-harness-supplied-and-never-validated.md).
 `codec/opencode.rs:52-60` read at `HEAD`; the fallback is
 `provisional_base.saturating_add(index).saturating_add(1)`, so the fallback is
 dense and monotonic and the explicit path is unconstrained. The producer was
-then read, which changed the finding: `module-wire.ts:1027-1034` numbers from
-`canonicalCount` or an explicit `provisionalBase`, never from an array index;
-`:999-1018` states that a synthetic message "borrows the preceding canonical
-ordinal instead of consuming a slot", so duplicate ordinals are deliberate;
-`:1017` assigns `0` when there is no resolved predecessor.
+then read, which changed the finding: the encoder in the `module-wire.ts` of that
+time numbered from `canonicalCount` or an explicit `provisionalBase`, never from
+an array index; it stated that a synthetic message "borrows the preceding
+canonical ordinal instead of consuming a slot", so duplicate ordinals were
+deliberate; and it assigned `0` when there was no resolved predecessor.
 `boundary.rs:687-691` computes `total_message_count` as `max()` with
 `unwrap_or(ordered.len() as u64)` at `:691`, which is direct evidence the
 consumer reads `max()` as a count. `codec/pi.rs:52` and `:45` confirmed to use
@@ -1661,8 +1667,10 @@ check. `decoded_block_fingerprint` at `:151-156` calls
 `canonical.mark_modified()` at `:154`, which clears `original`
 (`memory-store/src/lib.rs:261-263`), so the hash covers `kind` plus
 `provider_extras` only and is blind to the retained pass-through bytes the wire
-contract at `memory-store/src/lib.rs:92-95` exists to preserve.
-`block_is_unchanged` at `:192-196` is fingerprint-only. The mitigating fact was
+contract at `crates/memory-store/src/lib.rs:93-96` exists to preserve.
+`block_is_unchanged` in `codec/sidecar.rs` was fingerprint-only; in the current
+tree `crates/daemon/src/codec/sidecar.rs#block_is_unchanged` compares the block
+with its decoded one by `crates/daemon/src/codec/sidecar.rs#decoded_matches`. The mitigating fact was
 checked and holds: the harness decoders never route input into
 `_eidnara_codec`, since `block_with_metadata` (`codec/opencode.rs:567-577`)
 writes under the `"opencode"` key, so the forged-stamp path is reachable from
@@ -1778,7 +1786,7 @@ multiset of `callID` values across all `tool` parts has no repeats.
 not a code point that must never execute, it is a check that must never find
 anything.
 Fault/timing angle: none temporal. The ordering that matters is layer ordering:
-the wire-level guard runs first on `ServedSlot` (`transform.rs:12810`), the
+the wire-level guard runs first on `ServedSlot` (`crates/daemon/src/transform.rs#enforce_unique_tool_use_ids`), the
 wire-level guard runs last on the encoded JSON (`codec/opencode.rs:370`). A
 duplicate introduced *by encoding* is visible only to the second guard, and the
 encoder's own comment at `:750-753` describes exactly that case: "two
@@ -1793,16 +1801,18 @@ Confidence: high - [evidence](evidence/codec-b-wire-level-tool-use-uniqueness-gu
 `crates/daemon/src/codec/opencode.rs#assert_unique_tool_use_ids`: the whole
 body stands inside `if cfg!(debug_assertions)`, so in release the function does
 nothing. Compared
-against `transform.rs:12810-12827`, which `debug_assert!`s at `:12822` and then
-calls `drop_later_tool_uses` at `:12826`, which only a build without
+against `crates/daemon/src/transform.rs#enforce_unique_tool_use_ids`, which `debug_assert!`s and then
+calls `crates/daemon/src/transform.rs#drop_later_tool_uses`, which only a build without
 `debug_assertions` reaches with a duplicate. It drops the later duplicate, and
 its paired result where the call's message keeps no other block. So the two same-named guards
 diverge in release, and the divergence is in the direction that leaves the wire
 unprotected. Two independent `duplicate_tool_use_locations` implementations
 exist, `crates/daemon/src/codec/opencode.rs#duplicate_tool_use_locations` over `MessageV2Json` and
-`transform.rs:12682` over `ServedSlot`.
-Existing check: partial and at the wrong layer. `transform.rs:25449` and
-`:25459` exercise `enforce_unique_tool_use_ids` including its heal path.
+`crates/daemon/src/transform.rs#duplicate_tool_use_locations` over `ServedSlot`.
+Existing check: partial and at the wrong layer.
+`crates/daemon/src/transform.rs#duplicate_tool_use_belt_panics_in_test_builds` and
+`crates/daemon/src/transform.rs#duplicate_tool_use_belt_drops_later_owner_and_result_in_release`
+exercise `enforce_unique_tool_use_ids` including its heal path.
 `whole_array_tool_use_guard_rejects_both_id_collision_directions`
 (`crates/daemon/src/codec/opencode.rs#whole_array_tool_use_guard_rejects_both_id_collision_directions`)
 exercises `assert_unique_tool_use_ids` in debug builds alone, on hand-built
