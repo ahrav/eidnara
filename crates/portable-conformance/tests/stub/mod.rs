@@ -98,6 +98,10 @@ pub enum Fault {
     RevivesOnClose,
     /// Each retired or hidden row live again behind a restart of the store.
     RevivesOnRestart,
+    /// The row written last gone behind a restart of the store, a retirement of it with it.
+    LosesTheLatestOnRestart,
+    /// The rows in the opposite order behind a restart of the store, so the one put last ranks as the oldest.
+    ReordersOnRestart,
     UnofferedVersion,
     BindsLowest,
     WrongPrincipal,
@@ -509,6 +513,13 @@ impl Provider for Stub {
                 }
                 if self.is(Fault::RevivesOnRestart) {
                     self.revive();
+                }
+                if self.is(Fault::LosesTheLatestOnRestart) {
+                    let latest = self.rows.iter().map(|row| row.written).max();
+                    self.rows.retain(|row| Some(row.written) != latest);
+                }
+                if self.is(Fault::ReordersOnRestart) {
+                    self.rows.reverse();
                 }
             }
             StoreState::Behind { source } => self.behind = Some(source.clone()),

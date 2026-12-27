@@ -3,17 +3,18 @@
   "capability": {"source": "memory", "operation": "read"},
   "steps": [
     {"workspace": {"name": "a"}},
-    {"put": {"memory": "kept", "workspace": "a", "category": "DECISION", "summary": "quarry", "rationale": "a memory that stays", "writer": "assistant", "lineage": "kept"}},
+    {"put": {"memory": "older", "workspace": "a", "category": "DECISION", "summary": "quarry", "rationale": "a memory that is written first and stays", "writer": "assistant", "lineage": "older"}},
     {"put": {"memory": "gone", "workspace": "a", "category": "DECISION", "summary": "quarry", "rationale": "a memory that is retired", "writer": "assistant", "lineage": "gone"}},
+    {"put": {"memory": "kept", "workspace": "a", "category": "DECISION", "summary": "quarry", "rationale": "a memory that is written last and stays", "writer": "assistant", "lineage": "kept"}},
     {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [1], "sources": ["memory"], "operations": ["find", "read"], "expect": {"bound": {}}}},
-    {"find": {"gateway": "g", "query": "quarry", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {"count": 2, "includes": ["kept", "gone"]}}},
+    {"find": {"gateway": "g", "query": "quarry", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {"count": 3, "includes": ["older", "gone", "kept"]}}},
     {"read": {"gateway": "g", "name": "kept", "source": "memory", "key": {"latest": "kept"}, "deadline_ms": 1000, "expect": {"outcome": "content", "memory": "kept"}}},
     {"read": {"gateway": "g", "source": "memory", "key": {"latest": "gone"}, "deadline_ms": 1000, "expect": {"outcome": "content", "memory": "gone"}}},
     {"read": {"gateway": "g", "name": "unwritten", "source": "memory", "key": "unwritten", "deadline_ms": 1000, "expect": {"outcome": "missing"}}},
     {"retire": {"memory": "gone"}},
     {"find": {"gateway": "g", "name": "without", "query": "quarry", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {
-      "count": 1,
-      "includes": ["kept"],
+      "count": 2,
+      "includes": ["older", "kept"],
       "excludes": ["gone"],
       "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]
     }}},

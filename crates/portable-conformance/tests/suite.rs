@@ -2305,7 +2305,10 @@ fn a_result_the_request_supplied_passes_under_the_key_bytes_of_a_hidden_memory()
 
 /// The case file of a retired memory passes on the stub, and fails, at the step beside it, on a stub that finds the
 /// retired memory at once, that forgets what it stored or brings the retired memory back at a close, and that does either
-/// at a restart of the store.
+/// at a restart of the store; and on one that comes back from a restart without the memory written last, or with its
+/// memories in the opposite order. The file writes the memory it reads behind the retired one, and another ahead of it,
+/// for these two: with the retired memory the last one written, a store that lost its latest writes would answer each
+/// step as before, and a Find of one memory shows no order.
 #[test]
 fn the_file_of_a_retired_memory_passes_on_the_stub_and_fails_each_wrong_provider() {
     let file = fixtures_dir().join("retired-behind-a-restart.json");
@@ -2313,11 +2316,13 @@ fn the_file_of_a_retired_memory_passes_on_the_stub_and_fails_each_wrong_provider
     let result = alone(&mut Stub::new(memory_only), &file);
     assert_eq!(result, CaseResult::Pass);
     for (fault, at) in [
-        (Fault::FindsRetired, 9),
-        (Fault::ForgetsOnClose, 13),
-        (Fault::RevivesOnClose, 14),
-        (Fault::ForgetsOnRestart, 19),
-        (Fault::RevivesOnRestart, 20),
+        (Fault::FindsRetired, 10),
+        (Fault::ForgetsOnClose, 14),
+        (Fault::RevivesOnClose, 15),
+        (Fault::ForgetsOnRestart, 20),
+        (Fault::RevivesOnRestart, 21),
+        (Fault::LosesTheLatestOnRestart, 20),
+        (Fault::ReordersOnRestart, 21),
     ] {
         let result = alone(&mut faulty(fault), &file);
         assert!(
