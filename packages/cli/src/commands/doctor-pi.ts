@@ -57,7 +57,7 @@ import { isPromptCancelledError, type PromptIO, promptIO } from "../lib/prompts"
 import { standaloneVersion } from "../lib/semver";
 import { printableBlock, printableLine } from "../lib/terminal-text";
 import { compareVersionStrings } from "../lib/version";
-import { waitingExtractionWarning } from "../lib/waiting-extraction";
+import { keylessModelNotice, waitingExtractionWarning } from "../lib/waiting-extraction";
 import {
     buildSuffix,
     type DaemonStorageCheck,
@@ -536,6 +536,8 @@ async function runHealthChecks(options: {
     add(results, "info", describePastedText(loadedConfig, inPi));
     const waiting = waitingExtractionWarning(loadedConfig, inPi);
     if (waiting !== undefined) add(results, "warn", waiting);
+    const keyless = keylessModelNotice(loadedConfig?.config ?? {});
+    if (keyless !== undefined) add(results, "info", keyless);
     if (loading.length > 1) {
         add(
             results,

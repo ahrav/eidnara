@@ -71,7 +71,7 @@ import {
 } from "../lib/prompts";
 import { printableLine } from "../lib/terminal-text";
 import { compareVersionStrings } from "../lib/version";
-import { waitingExtractionWarning } from "../lib/waiting-extraction";
+import { keylessModelNotice, waitingExtractionWarning } from "../lib/waiting-extraction";
 import {
     buildSuffix,
     type DaemonStorageObservation,
@@ -731,6 +731,8 @@ export async function runDoctor(
     log.info(describePastedText(loaded, inOpenCode));
     const waiting = waitingExtractionWarning(loaded, inOpenCode);
     if (waiting !== undefined) warn(waiting);
+    const keyless = keylessModelNotice(loaded?.config ?? {});
+    if (keyless !== undefined) log.info(keyless);
 
     if (userPathsAvailable && paths.tuiConfigFormat === "none") {
         fail(
