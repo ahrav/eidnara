@@ -555,12 +555,10 @@ mod fixture {
             "thread_shortage" => {
                 end_behind_the_bound();
                 runs_in_and_behind_a_moment_with_no_new_thread();
-                remove_process_fixtures();
             }
             "hook_refusals" => {
                 end_behind_the_bound();
                 runs_that_the_hook_refused();
-                remove_process_fixtures();
             }
             other => {
                 eprintln!("unknown fixture mode {other}");
@@ -2882,6 +2880,8 @@ fn pi_run_that_the_hook_refused_leaves_the_reason_in_the_log() {
     let mut child = std::process::Command::new(std::env::current_exe().expect("current exe"))
         .env(FIXTURE_MODE_ENV, "hook_refusals")
         .env(STATE_ROOT_ENV, data.path())
+        // Removing the data root also removes the child's scratch directories.
+        .env("TMPDIR", data.path())
         .stdin(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped())
         .spawn()
@@ -2890,12 +2890,11 @@ fn pi_run_that_the_hook_refused_leaves_the_reason_in_the_log() {
     for line in BufReader::new(child.stderr.take().expect("stderr")).lines() {
         let line = line.expect("a line of text");
         let text = line.split_once("Z ").map_or(&*line, |(_time, text)| text);
-        said.push(text.to_owned());
         if text == "every run ended" {
-            break;
+            drop(child.stdin.take());
         }
+        said.push(text.to_owned());
     }
-    // The wait closes the child's input first.
     assert!(child.wait().expect("the child ends").success(), "{said:?}");
     assert_eq!(
         said,
@@ -2905,30 +2904,61 @@ fn pi_run_that_the_hook_refused_leaves_the_reason_in_the_log() {
             "every run ended",
         ]
     );
+    // `hook_refusal` requires an exact reason on the last line that begins with the hook's prefix.
+    assert_eq!(
+        hook_refusal(
+            b"model_execution payload hook: unsupported config shape\nmodel_execution payload hook: unsupported provider payload shape and more\n"
+        ),
+        None
+    );
 }
 
 /// The child of the test above.
 fn runs_that_the_hook_refused() {
     const NO_BOUND: &str = "model_execution payload hook: no output-token field the request's model API reads; refusing to send without generation controls\n";
-    // The last line of the hook holds the reason, wherever it stands among other lines.
+    // The last line that begins with the hook's prefix holds the reason. The rate limit gives the error its class and delay.
     let among_others = format!(
-        "Warning: a line of Pi\nmodel_execution payload hook: unsupported config shape\n{NO_BOUND}one more line of Pi\n"
+        "Warning: 429 rate limit; retry after 7 seconds\nmodel_execution payload hook: unsupported config shape\n{NO_BOUND}Pi quotes model_execution payload hook: unsupported provider payload shape\n"
+    );
+    let plain = (
+        "pi backend exited with status 1",
+        ErrorClass::Permanent,
+        None,
     );
     let another = PI_ANOTHER_MODEL_STATUS.to_string();
     let secret = format!("sk-{}\n", "q7".repeat(20));
     let behind_the_prefix = format!("model_execution payload hook: {secret}");
     let setup = RunSetup::new();
-    for (run_id, status, stderr) in [
-        ("no-bound", "1", &*among_others),
+    for (run_id, status, stderr, expected) in [
+        (
+            "no-bound",
+            "1",
+            &*among_others,
+            (plain.0, ErrorClass::Transient, Some(7)),
+        ),
         (
             "other-model",
             &*another,
             "model_execution payload hook: another model: anthropic/a-private-id\n",
+            (
+                "pi has no model anthropic/m; it would use anthropic/a-private-id",
+                ErrorClass::Permanent,
+                None,
+            ),
         ),
-        ("secret", "1", &*secret),
-        ("secret-behind-the-prefix", "1", &*behind_the_prefix),
-        // The hook ends a run that it refuses with a failing status.
-        ("clean-exit", "0", NO_BOUND),
+        ("secret", "1", &*secret, plain),
+        ("secret-behind-the-prefix", "1", &*behind_the_prefix, plain),
+        // The hook ends the process with a failing status where it refuses a request.
+        (
+            "clean-exit",
+            "0",
+            NO_BOUND,
+            (
+                "pi backend output rejected: output ended without a terminal event",
+                ErrorClass::Permanent,
+                None,
+            ),
+        ),
     ] {
         let backend = pi_backend(
             &setup,
@@ -2938,7 +2968,13 @@ fn runs_that_the_hook_refused() {
         );
         let mut asked = request(setup.project.path(), Harness::Pi, "anthropic/m", None);
         asked.run_id = run_id.to_owned();
-        failed(&execute(&backend, asked).0);
+        let (terminal, _) = execute(&backend, asked);
+        let error = failed(&terminal);
+        assert_eq!(
+            (&*error.message, error.class, error.retry_after_secs),
+            expected,
+            "{run_id}"
+        );
     }
     host_runtime::reportln!("every run ended");
     let _ = std::io::stdin().read_to_end(&mut Vec::new());
@@ -3014,7 +3050,7 @@ fn pi_run_for_a_model_pi_does_not_have_names_both_models() {
     repair_sabotaged_dir(&setup);
 }
 
-/// Only an id of the provider that was asked for, short and printable, is taken out of the child's standard error, and only behind the hook's own exit status. Pi itself ends with 1 for what fails in it, and the same line on standard error says nothing then.
+/// Only an id of the provider that was asked for, short and printable, is taken out of the child's standard error, and only behind the hook's own exit status. Pi itself ends with 1 for what fails in it, and the same line on standard error gives no id then.
 fn pi_refusal_without_a_readable_id_stays_a_plain_failure() {
     let long = "x".repeat(257);
     let status = &*PI_ANOTHER_MODEL_STATUS.to_string();
@@ -5730,9 +5766,8 @@ fn group_registry_sweep_kills_only_dead_owner_groups() {
     leader.stdout(std::process::Stdio::piped());
     let mut leader = leader.spawn().expect("spawn leaderless-group shell");
     let grandchild: i32 = {
-        use std::io::BufRead;
         let mut line = String::new();
-        std::io::BufReader::new(leader.stdout.take().expect("piped stdout"))
+        BufReader::new(leader.stdout.take().expect("piped stdout"))
             .read_line(&mut line)
             .expect("read grandchild pid");
         line.trim().parse().expect("grandchild pid")
@@ -5784,9 +5819,8 @@ fn group_registry_sweep_kills_only_dead_owner_groups() {
         .spawn()
         .expect("spawn unrelated leaderless-group shell");
     let stranger_child: i32 = {
-        use std::io::BufRead;
         let mut line = String::new();
-        std::io::BufReader::new(stranger.stdout.take().expect("piped stdout"))
+        BufReader::new(stranger.stdout.take().expect("piped stdout"))
             .read_line(&mut line)
             .expect("read stranger child pid");
         line.trim().parse().expect("stranger child pid")
@@ -6612,6 +6646,7 @@ fn a_first_run_in_a_moment_with_no_new_thread_fails_and_later_runs_complete() {
     let output = std::process::Command::new(std::env::current_exe().expect("current exe"))
         .env(FIXTURE_MODE_ENV, "thread_shortage")
         .env(STATE_ROOT_ENV, data.path())
+        .env("TMPDIR", data.path())
         .output()
         .expect("the child runs");
     let said = String::from_utf8_lossy(&output.stdout);
