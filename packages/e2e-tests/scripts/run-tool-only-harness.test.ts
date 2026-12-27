@@ -117,6 +117,10 @@ describe("the verdict of a run", () => {
 it("prints an answer whole, and no handle that stands in one", () => {
     expect(JSON.parse(shown(FOUND))).toEqual(JSON.parse(FOUND));
     expect(JSON.parse(shown(CONTENT))).toEqual(JSON.parse(CONTENT));
+    const partial = FOUND.replace('"complete"', '"partial","gap":"scan_bound"');
+    for (const failed of [partial, '{"request_id":"call-2","refusal":"unavailable"}']) {
+        expect(JSON.parse(shown(failed))).toEqual(JSON.parse(failed));
+    }
     expect(shown(FOUND.replace('"results"', '"handle":"SENTINEL","results"'))).not.toContain(
         "SENT",
     );
@@ -302,6 +306,7 @@ describe("the README's lines", () => {
     it.each([
         ["no registration line", /^claude mcp add .*$/m, ""],
         ["a second run line", /^claude -p .*$/m, "$&\n$&"],
+        ["the run line inside a sentence alone", /^claude -p /m, "Then run claude -p "],
         ["no place for the bind", /--tools '<bind>'$/m, "--tools '{}'"],
         ["a place twice", '"<data root>" --', '"<data root>""<data root>" --'],
         ["a place with no quotes", '"<data root>" --', "<data root> --"],
@@ -375,7 +380,7 @@ describe("the script, run whole in a scripted world", () => {
             ),
         ),
         `claude -p <prompt> --allowedTools ${FIND},${READ} --setting-sources local --output-format stream-json --verbose`,
-        `client a echo ${LAUNCHER} gateway`,
+        `client <run>/data a echo ${LAUNCHER} gateway`,
         "stop <run>/data",
     ];
 
@@ -411,6 +416,14 @@ describe("the script, run whole in a scripted world", () => {
             file("stream", `${streamOf(servers, messages)}\n`);
             file("log", logged('"2025-06-18"'));
             file("answers", `${bound}\n${reference.find}\n${reference.read}\n`);
+            // The harness's first request to the model, which the scripted endpoint must answer with the Find's call.
+            file(
+                "ask.ts",
+                `const tools = [{ name: "${FIND}" }, { name: "${READ}" }];
+const request = { method: "POST", body: JSON.stringify({ tools }) };
+const asked = await fetch(process.env.ANTHROPIC_BASE_URL + "/v1/messages", request);
+process.exit((await asked.json()).content?.[0]?.name === "${FIND}" ? 0 : 1);\n`,
+            );
             program(
                 "payload/payload/bin/eidnara-host",
                 `case "$1 $2" in
@@ -432,10 +445,11 @@ ${npm}`,
 case "$HOME" in '${temporary}'/*) ;; *) exit 1 ;; esac
 case "$1" in
 --version) echo '${version} (Claude Code)' ;;
--p) logs="$HOME/.cache/harness/mcp-logs-eidnara"; mkdir -p "$logs" && cp log "$logs/a.jsonl" && ${turn} ;;
+-p) logs="$HOME/.cache/harness/mcp-logs-eidnara"; mkdir -p "$logs" && cp log "$logs/a.jsonl" || exit 1
+    '${process.execPath}' ask.ts && ${turn} ;;
 esac`,
             );
-            program("client", 'echo "client $*" >> starts; cat answers');
+            program("client", 'echo "client $XDG_DATA_HOME $*" >> starts; cat answers');
             const env = {
                 PATH: `${join(world, "bin")}:${process.env.PATH}`,
                 HOME: world,
