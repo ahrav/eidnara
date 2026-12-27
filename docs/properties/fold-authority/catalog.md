@@ -331,7 +331,13 @@ Open questions:
   descriptions say `compaction.enabled: false` even when the cause is an
   empty chain (`hooks/context/command-handler.ts:616-624`,
   `features/builtin-commands/commands.ts:19-20`), and the test pins that text.
-  Should the text name both causes? Needs human input.
+  Should the text name both causes? Resolved: since #1853 the refusal in
+  both harnesses and OpenCode's three command descriptions name the cause that
+  holds: the missing summarizer, the key, or a refused configuration
+  (`packages/opencode-plugin/src/config/fold-authority.ts#compactionOffCause`,
+  `packages/opencode-plugin/src/hooks/context/command-handler.ts#createEidnaraCommandHandler`,
+  `packages/opencode-plugin/src/features/builtin-commands/commands.ts#getEidnaraBuiltinCommands`,
+  `packages/pi-plugin/src/commands/daemon-session-routes.ts#compactionOffCommandText`).
 - The TUI comment at `packages/opencode-plugin/src/tui/index.tsx:1099` (at
   `286ffaf81`) said `isCompactionEnabled` defaults to `true` after a
   config-load failure, while `isCompactionEnabled({})` is `false`. Resolved:
