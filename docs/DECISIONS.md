@@ -615,12 +615,12 @@ repository, on the evaluation host.
 - Choice: a user or project file that is there and gives no JSON object turns `memory.enabled` and
   `memory.auto_promote` off for every route that binds before it reads. An object that the daemon admitted from an
   earlier version stands in for the file, with the switches as that object had them, but not for the file at a
-  checkout's root above the route's root. A load that found no file stands in for nothing. It holds for every way to
-  give none: text that does not parse, bytes that are no UTF-8, a file over the limit, one that cannot be opened, a
-  project's link, which the daemon does not follow, and a link without a target, at the file or at a directory above it.
-  The daemon asks nothing of what a project's link leads to, which can be a disk that does not answer, and an
-  `eidnara.json` beside it that turns memory off counts. The daemon warns of it. A path at which nothing stands is no
-  file, and memory stays on.
+  checkout's root above the route's root. From that file a route below takes the no of `memory.enabled` and of
+  `memory.auto_capture` alone. A load that found no file stands in for nothing. It holds for every way to give none:
+  text that does not parse, bytes that are no UTF-8, a file over the limit, one that cannot be opened, a project's link,
+  which the daemon does not follow, and a link without a target, at the file or at a directory above it. The daemon asks
+  nothing of what a project's link leads to, which can be a disk that does not answer, and an `eidnara.json` beside it
+  that turns memory off counts. The daemon warns of it. A path at which nothing stands is no file, and memory stays on.
   Capture goes further, also in a session that is open. Ahead of each batch of messages that it stores or hands to a
   harness and each answer that it keeps, the daemon asks the user's own file anew whether `enabled`, `memory.enabled`,
   `memory.auto_promote` and `memory.auto_capture` hold. It reads that file alone, and no earlier version stands in: a
@@ -678,8 +678,10 @@ repository, on the evaluation host.
   nothing of the switch and writes on such a route as on any other. `kernel.commit` of a route opened with another
   harness than `cli` is refused there (section 7.12 of `docs/host-wire-protocol.md`), so a plugin that takes memory for
   on there, beside a file that the daemon cannot read, stores nothing through its memory tool. A client that opens its
-  route with `cli` still commits there, and the daemon checks nothing but that claim. A project's file that turned
-  memory off leaves no mark. A plugin reads `enabled` as it starts, so an open session goes on with its folds and its
+  route with `cli` still commits there, and the daemon checks nothing but that claim. A no of a project's file
+  leaves no mark, so capture can read what was said under it once it is out. The review of whole sessions sends none of
+  that project's messages while the no stands, and takes each session that it meets then for read.
+  A plugin reads `enabled` as it starts, so an open session goes on with its folds and its
   tools behind `"enabled": false`, and capture stops there. A harness that starts with it tells the daemon nothing, so
   no look need fall into that time, and then what was said in it can be read later. Source capture has a switch of its
   own and keeps no such mark: turned on in a session, it retains what the window still holds. An answer that began while
@@ -705,7 +707,9 @@ repository, on the evaluation host.
   hooks of earlier plugins are over, and any other command from its message, which OpenCode makes behind that. A line
   that was typed just ahead of capture coming on can so be read.
 - Evidence: `a_file_that_gives_no_object_turns_memory_off_unless_an_earlier_object_stands_in`,
-  `a_file_below_a_directory_link_to_nothing_turns_memory_off_until_it_is_back` and
+  `a_file_below_a_directory_link_to_nothing_turns_memory_off_until_it_is_back`,
+  `a_no_at_the_root_of_a_checkout_holds_for_a_project_below_it`,
+  `the_nearest_entry_of_git_ends_the_reach_of_a_no_above_it` and
   `a_project_file_that_is_a_link_turns_memory_off` in `crates/daemon/src/config.rs`, and
   `a_project_file_that_gives_no_object_keeps_stored_memory_out_of_the_prompt` in
   `crates/daemon/tests/transform_canonical_memory.rs`; for capture `consent_to_capture_is_what_the_users_file_says_now`,

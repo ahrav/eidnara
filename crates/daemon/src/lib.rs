@@ -5117,7 +5117,7 @@ impl HandlerCore {
         config.session_keys = config::SessionKeys {
             harness: identity.harness.clone(),
             differences: differences.cloned().unwrap_or_default(),
-            held: other_keys && config.memory_auto_capture,
+            held: false,
         };
         if other_keys {
             config.keep_text_from_models();
@@ -46366,6 +46366,12 @@ mod tests {
                 bound(|_| {}),
                 bound(|config| config.memory_enabled = false),
                 false,
+            ),
+            (
+                false,
+                bound(|config| config.memory_auto_capture = false),
+                bound(|_| {}),
+                true,
             ),
             (
                 false,

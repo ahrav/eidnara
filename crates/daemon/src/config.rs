@@ -29,7 +29,7 @@
 //! is off. A tier that gives no object, with no admitted one of the same file to stand in for it, turns
 //! memory off too. A route's load takes the file of a held document that turned memory off for removed only
 //! where two lookups at least [`REMOVAL_WAIT`] apart found none. Where the project's root lies below the root of a
-//! checkout ([`checkout_root_above`]), the project tier there turns memory off as well, and sets nothing else.
+//! checkout ([`checkout_root_above`]), the project tier there turns memory or capture off as well, and sets nothing else.
 //! Whether a folded session gets a new summary goes by the user's file as it stands ([`SummaryWord`]), whatever document
 //! stands in for it.
 //!
@@ -459,9 +459,9 @@ impl DaemonConfig {
 
     /// Takes back each consent under which text of a session is kept for a model that another session can ask: capture
     /// with its named files and failed commands, the sources that a review reads and that candidates are made of, and the
-    /// review. The list of candidates stays as the user has it, since it sends nothing to a model.
+    /// review. The session is `held` where capture was on. The list of candidates stays, since no model is sent it.
     pub(crate) fn keep_text_from_models(&mut self) {
-        self.memory_auto_capture = false;
+        self.session_keys.held |= std::mem::take(&mut self.memory_auto_capture);
         self.source_capture_enabled = false;
         self.memory_reviewer.enabled = false;
     }
@@ -1480,16 +1480,20 @@ impl ConfigCache {
                 _ => format!("the last admitted document of the {name} tier stays in effect"),
             });
         }
-        // The checkout's root turns memory off and sets nothing else. No earlier object stands in for its file.
+        // The checkout's root turns memory or capture off and sets nothing else. No earlier object stands in for its file.
         if checkout_identity.is_some() {
             let tier = &self.checkout;
+            let (says, _) = merge_tiers_with_warnings(None, tier.value.as_ref());
             let turned_off = if tier.gives_no_object() {
                 Some("gives no JSON object and may hold an opt-out; memory is off")
+            } else if !says.memory_enabled {
+                Some("turns memory.enabled off; memory is off")
             } else {
-                (tier.turns_memory_off()).then_some("turns memory.enabled off; memory is off")
+                (!says.memory_auto_capture).then_some("turns memory.auto_capture off")
             };
+            effective.memory_enabled &= says.memory_enabled && !tier.gives_no_object();
+            effective.memory_auto_capture &= says.memory_auto_capture;
             if let Some(what) = turned_off {
-                effective.memory_enabled = false;
                 let file = tier.path.file_name().unwrap_or_default().display();
                 warnings.push(format!(
                     ".eidnara/{file} at the root of the checkout that holds the bound project {what}"
@@ -2363,7 +2367,6 @@ impl ConfigKey {
             | Self::MemoryInjectionBudgetTokens
             | Self::HistorySummarizerContextLimitTokens
             | Self::ProjectDocsFiles
-            | Self::MemoryAutoCapture
             | Self::MemoryPastedTextEnabled
             | Self::SourceCaptureEnabled
             | Self::ContradictionCandidatesEnabled
@@ -2398,6 +2401,10 @@ impl ConfigKey {
             },
             Self::MemoryAutoPromote => TierClass::ProjectRaiseOnly {
                 tighter: |before, after| before.auto_promote && !after.auto_promote,
+                refusal: TURN_OFF_ONLY_REFUSAL,
+            },
+            Self::MemoryAutoCapture => TierClass::ProjectRaiseOnly {
+                tighter: |before, after| before.memory_auto_capture && !after.memory_auto_capture,
                 refusal: TURN_OFF_ONLY_REFUSAL,
             },
         }
@@ -4062,10 +4069,13 @@ mod tests {
     #[test]
     fn project_tier_may_only_turn_memory_and_auto_promote_off() {
         type Switch = (&'static str, &'static str, fn(&DaemonConfig) -> bool);
-        let switches: [Switch; 2] = [
+        let switches: [Switch; 3] = [
             ("enabled", "/memory/enabled", |cfg| cfg.memory_enabled),
             ("auto_promote", "/memory/auto_promote", |cfg| {
                 cfg.auto_promote
+            }),
+            ("auto_capture", "/memory/auto_capture", |cfg| {
+                cfg.memory_auto_capture
             }),
         ];
         for (leaf, pointer, read) in switches {
@@ -8208,13 +8218,16 @@ mod memory_switch {
     }
 
     const ROOT_TURNS_OFF: &str = ".eidnara/eidnara.jsonc at the root of the checkout that holds the bound project turns memory.enabled off; memory is off";
+    const ROOT_TURNS_CAPTURE_OFF: &str = ".eidnara/eidnara.jsonc at the root of the checkout that holds the bound project turns memory.auto_capture off";
     const ROOT_UNREAD: &str = ".eidnara/eidnara.jsonc at the root of the checkout that holds the bound project gives no JSON object and may hold an opt-out; memory is off";
 
-    /// A file that turns memory off at the root of a checkout does so for a route bound below it, whatever the file there says, and so does one that gives no object. It turns off nothing else and nothing on.
+    /// A file that turns memory or capture off at the root of a checkout does so for a route bound below it, whatever the file there says, and one that gives no object turns memory off. It turns off nothing else and nothing on.
     #[test]
     fn a_no_at_the_root_of_a_checkout_holds_for_a_project_below_it() {
-        const ON: &str = r#"{ "memory": { "enabled": true } }"#;
-        const EVERYTHING_ELSE: &str = r#"{ "memory": { "enabled": true, "auto_promote": false, "auto_search": { "enabled": false } }, "temporal_awareness": false, "smart_drops": true, "execute_threshold_percentage": 80 }"#;
+        const ON: &str = r#"{ "memory": { "enabled": true, "auto_capture": true } }"#;
+        const NO_CAPTURE: &str = r#"{ "memory": { "auto_capture": false } }"#;
+        const NEITHER: &str = r#"{ "memory": { "enabled": false, "auto_capture": false } }"#;
+        const EVERYTHING_ELSE: &str = r#"{ "memory": { "enabled": true, "auto_capture": true, "auto_promote": false, "auto_search": { "enabled": false } }, "temporal_awareness": false, "smart_drops": true, "execute_threshold_percentage": 80 }"#;
         for (at_the_root, below, told) in [
             (OFF, None, Some(ROOT_TURNS_OFF)),
             (OFF, Some("{}"), Some(ROOT_TURNS_OFF)),
@@ -8222,20 +8235,28 @@ mod memory_switch {
             (r#"{ "enabled": false }"#, None, Some(ROOT_TURNS_OFF)),
             ("{", None, Some(ROOT_UNREAD)),
             ("[]", Some(ON), Some(ROOT_UNREAD)),
+            (NO_CAPTURE, None, Some(ROOT_TURNS_CAPTURE_OFF)),
+            (NO_CAPTURE, Some(ON), Some(ROOT_TURNS_CAPTURE_OFF)),
+            (NEITHER, Some(ON), Some(ROOT_TURNS_OFF)),
             (EVERYTHING_ELSE, None, None),
-            (EVERYTHING_ELSE, Some(OFF), None),
+            (EVERYTHING_ELSE, Some(NEITHER), None),
         ] {
             let nested = Nested::new();
             write_tier(nested.home.join("eidnara"), Some("{}"), 1_000);
             write_tier(nested.project.join(".eidnara"), below, 1_000);
             let (without, _) = load_of_route(&nested.home, &nested.project);
-            assert_eq!(without.memory_enabled, below != Some(OFF));
+            let own = below != Some(NEITHER);
+            assert_eq!(
+                (without.memory_enabled, without.memory_auto_capture),
+                (own, own)
+            );
 
             write_tier(nested.checkout.join(".eidnara"), Some(at_the_root), 1_000);
             let (config, warnings) = load_of_route(&nested.home, &nested.project);
 
             let expected = DaemonConfig {
-                memory_enabled: without.memory_enabled && told.is_none(),
+                memory_enabled: own && !matches!(told, Some(ROOT_TURNS_OFF | ROOT_UNREAD)),
+                memory_auto_capture: own && ![NO_CAPTURE, NEITHER].contains(&at_the_root),
                 ..(*without).clone()
             };
             assert_eq!(*config, expected, "{at_the_root} above {below:?}");

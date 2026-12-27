@@ -1125,10 +1125,10 @@ boolean as `true` with a warning. They ignore a project's `enabled` with a warni
 that project's memory off unless the value is `true`. The pinned build of the contract's release 1 follows
 `memory.enabled` alone and gives no such line.
 
-A no in the file at the root of a checkout, `"memory": { "enabled": false }` in its `.eidnara/eidnara.jsonc`, holds for
-a session that starts anywhere below that root as well, whatever the file of its own directory says. The next `.git` on
-the way up ends it: a submodule or a clone inside the checkout goes by its own root. A `true` there turns nothing on
-below that another file turned off.
+A no in the file at the root of a checkout, `false` for `memory.enabled` or `memory.auto_capture` in its
+`.eidnara/eidnara.jsonc`, holds for a session that starts anywhere below that root as well, whatever the file of its own
+directory says. The next `.git` on the way up ends it: a submodule or a clone inside the checkout goes by its own root.
+A `true` there turns nothing on below that another file turned off.
 
 A configuration file that is there and gives no JSON object, your own or a project's, turns memory off for every
 session that starts before it reads, since nobody can tell whether it says `"enabled": false`. Your own file does so
@@ -1138,7 +1138,11 @@ tools in OpenCode, go by the root's own file wherever the session starts, so the
 one too. Once the file is repaired, start a new session. In OpenCode start the server anew first, also one that
 `opencode attach` clients use, since the plugin reads the file when the server starts. In Pi a new session is enough.
 
-To turn `memory.auto_capture` off, write `"memory": { "auto_capture": false }` into your own file. If the file has a
+To turn `memory.auto_capture` off for one project, write `"memory": { "auto_capture": false }` into the project's
+`.eidnara/eidnara.jsonc`. It holds for the sessions that start from then on, and an open one goes on as before. What is
+said under it can be read later once the line is out and a session of that time goes on: the last 48 hours of it.
+
+To turn it off everywhere, write the same into your own file. If the file has a
 `memory` already, put `"auto_capture": false` inside of it, since of two only the last one counts. This stops the
 reading of messages in open sessions too: a batch of them that has been handed out is finished, its answer is not kept
 if capture is still off when it comes, and no other goes out. What is said while it is off is not read later either:

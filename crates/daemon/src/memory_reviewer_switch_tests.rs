@@ -3247,6 +3247,37 @@ async fn a_switch_turned_off_in_the_user_tier_ends_review_at_the_next_pass() {
     assert_eq!(listed(&off), [None]);
 }
 
+/// A review records a user's sentence as a row of its own only where the root's own load has each switch of capture on as well, since a project's file can turn each of them off.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_project_that_turns_capture_off_has_no_sentence_recorded_by_a_review() {
+    let rig = Rig::open(ReviewApply::Contest).await;
+    let user_tier = switch_config(ReviewApply::Contest);
+    let records = || {
+        module_projects(&rig.store, &rig.handler.bindings, Some(&user_tier))
+            .into_iter()
+            .map(|route| route.review.map(|review| review.record_sentences))
+            .collect::<Vec<_>>()
+    };
+    let of_the_root = |change: fn(&mut DaemonConfig)| {
+        let mut bindings = rig.handler.bindings.lock().unwrap();
+        for bound in bindings.by_route.values_mut() {
+            bound.binding.config = switch_config(ReviewApply::Contest);
+            change(&mut bound.binding.config);
+        }
+    };
+    of_the_root(|_| {});
+    assert_eq!(records(), [Some(true)]);
+    let off: [fn(&mut DaemonConfig); 3] = [
+        |config| config.memory_enabled = false,
+        |config| config.auto_promote = false,
+        |config| config.memory_auto_capture = false,
+    ];
+    for change in off {
+        of_the_root(change);
+        assert_eq!(records(), [Some(false)]);
+    }
+}
+
 /// A project that names a classifier whose harness asks for no classifier work has its stage 1 decided by the small chat model, as a project that names none.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn without_a_harness_that_answers_classifier_work_the_small_chat_model_decides() {
@@ -7074,39 +7105,42 @@ async fn propose_keeps_the_per_memory_review() {
     assert!(rig.block().await.contains(&stated(THURSDAY)));
 }
 
-/// With capture's consent off, the pass records no sentence of its own: a finding no captured row of the message holds is left unwritten.
+/// A project's file turns capture off for its root, and the user's own leaves it on. What the user says there is sent to no review and changes no statement, and the pass covers it: once the project's file lets capture be, no request brings it either.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn with_capture_consent_off_the_pass_records_no_sentence() {
-    let rig = thursday_stated().await;
-    let off = DaemonConfig {
-        memory_auto_capture: false,
-        ..detection_config()
-    };
-    for (channel, session) in [(FIRST, "s1"), (SECOND, "s2"), (THIRD, "s3")] {
-        rig.handler.bind_route(
-            test_route(channel),
-            SessionBinding {
-                config: off.clone(),
-                ..binding_with_harness(rig.project.to_str().unwrap(), "pi", session)
-            },
-        );
-    }
+async fn a_message_said_while_the_projects_file_had_capture_off_is_sent_to_no_review() {
     let later = "Branches are cut on Tuesdays from now on.";
-    rig.publish_later("later-1", 1_700_000_000_000, later).await;
-    rig.settle_capture().await;
-    rig.answers(&[&change("s1", "replaced", "m1", later, "user", "high")]);
-    rig.drain().await;
-    assert_eq!(
-        detection_attempts(&rig).len(),
-        2,
-        "the pass asked the model after the opt-out"
-    );
-    assert!(
-        rig.state.await_results.lock().unwrap().is_empty(),
-        "and read its grounded answer"
-    );
-    assert!(rig.block().await.contains(&stated(THURSDAY)));
-    assert!(searched(&rig, later).await.is_empty());
+    let turned_off: [fn(&mut DaemonConfig); 3] = [
+        |config| config.memory_auto_capture = false,
+        |config| config.auto_promote = false,
+        |config| config.memory_enabled = false,
+    ];
+    for turn_off in turned_off {
+        let rig = thursday_stated().await;
+        let bind = |config: &DaemonConfig| {
+            for (channel, session) in [(FIRST, "s1"), (SECOND, "s2"), (THIRD, "s3")] {
+                rig.handler.bind_route(
+                    test_route(channel),
+                    SessionBinding {
+                        config: config.clone(),
+                        ..binding_with_harness(rig.project.to_str().unwrap(), "pi", session)
+                    },
+                );
+            }
+        };
+        let mut off = detection_config();
+        turn_off(&mut off);
+        bind(&off);
+        rig.publish_later("later-1", 1_700_000_000_000, later).await;
+        rig.settle_capture().await;
+        rig.answers(&[&change("s1", "replaced", "m1", later, "user", "high")]);
+        rig.drain().await;
+        assert_eq!(detection_attempts(&rig).len(), 1, "behind the no");
+        bind(&detection_config());
+        rig.drain().await;
+        assert_eq!(detection_attempts(&rig).len(), 1, "and once it is out");
+        assert!(rig.block().await.contains(&stated(THURSDAY)));
+        assert!(searched(&rig, later).await.is_empty());
+    }
 }
 
 /// A later sentence capture already holds as a delivered row of the message is the row the change names: the block holds the sentence once and the pass records no copy.

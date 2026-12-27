@@ -831,8 +831,8 @@ is absent where there is none.
 `capture` stands beside it, also where nothing waits. It is `"off"` where capture
 takes nothing of this session and the session gives nothing that waits to a model:
 the daemon's last look at the user's own file found no yes, which a file without a
-JSON object is as well (Section 7.9), or the configuration turned `memory.enabled` or
-`memory.auto_promote` off when the route was bound. It is `"on"` where the file says
+JSON object is as well (Section 7.9), or the configuration turned `memory.enabled`,
+`memory.auto_promote` or `memory.auto_capture` off when the route was bound. It is `"on"` where the file says
 yes now and the configuration of the bind did too. The daemon looks at the file for
 this answer where the request holds `"looks": true`, as a consumer sends it for a user
 who asks, and waits two seconds at the most. Where the file gives none in that
@@ -842,8 +842,7 @@ no, and says nothing of a yes. A
 project that turns memory off behind the bind stops no call of an open session, so
 the member says nothing of it. It is absent for a session whose keys are not the
 daemon's for a model that the file names as the status looks, which has capture off by
-no wish of the user, for one that was bound with `memory.auto_capture` off and whose
-file says yes since, for one that the daemon knows as deleted, unless the member says
+no wish of the user, for one that the daemon knows as deleted, unless the member says
 `"off"` of it, and where the store does not keep the user's word. A consumer that does
 not hand in what is said, as in a subagent's session, says nothing of `"on"` and
 `"unanswered"`. While the user's file says no, nothing is queued and so nothing
@@ -2142,10 +2141,10 @@ route whose memory is off (Section 7.12) it reads no store and returns
 `available` with `0` for each count, whatever the project's queue holds.
 Abandoned sources count as `failed`, not `pending`, but for those that the
 user dropped, which count as neither. Completed sources may
-contain zero facts. `memory.auto_capture` is user-only and defaults to true.
+contain zero facts. `memory.auto_capture` defaults to true.
 `memory.auto_capture`, `memory.enabled`, and `memory.auto_promote` must all
-permit capture. A project tier may only turn `memory.enabled` or `memory.auto_promote` off: over a user-tier
-`false`, the daemon and each plugin ignore a project `true` with a warning.
+permit capture. A project tier may only turn `memory.enabled`, `memory.auto_promote` or `memory.auto_capture` off: over
+a user-tier `false`, the daemon and each plugin ignore a project `true` with a warning.
 A route takes the three as they stood when it was bound, and capture asks the user's own file once more for them and
 for `enabled`, the switch of the plugins, which a running one no longer reads: ahead of a request's messages that it
 queues, of the text, the failed commands and the named files of a transform, of a batch that `next` makes ready, of
@@ -2190,10 +2189,10 @@ of a session and a recomp. A no that the store did not take is lost where the da
 Where the clock is set back while capture is off, a message that bears a later time than the last look can be taken.
 A tier file that is there and gives no JSON object (it does not parse, is no UTF-8, is over 1 MiB, is no regular
 file, is a link that its tier does not follow, or is or lies below a link without a target), or whose path or link's
-target cannot be looked up, turns both off for every route that binds before it reads, with a warning, unless this daemon
-holds the object that an earlier load admitted from that same file; an object admitted from the tier's other filename,
-`eidnara.json` beside `eidnara.jsonc`, does not stand in. The tier's file is `eidnara.jsonc` where anything stands at that
-path, and `eidnara.json` otherwise.
+target cannot be looked up, turns `memory.enabled` and `memory.auto_promote` off for every route that binds before it
+reads, with a warning, unless this daemon holds the object that an earlier load admitted from that same file; an object
+admitted from the tier's other filename, `eidnara.json` beside `eidnara.jsonc`, does not stand in. The tier's file
+is `eidnara.jsonc` where anything stands at that path, and `eidnara.json` otherwise.
 The daemon also reads as `memory.enabled` set to `false` a value that
 is `false` or no boolean under each of these keys of either tier, also beside a nested literal `true`: the
 product's switch `enabled` at the top level, `memory.enabled` written as one key at the top level, and `enabled`
@@ -2210,9 +2209,10 @@ for one in the user's own file. Each plugin refuses to start over a switch in an
 the user's `enabled`, reads one that is no boolean as `true` with a warning, and ignores a project's with a
 warning. The pinned build of the portable contract's release 1 follows `memory.enabled` alone.
 Where a route's project root holds no entry `.git` and a directory above it does, the project tier of the nearest
-such directory, the checkout's root, gives the route its `memory.enabled` opt-out and nothing else: where that tier
-turns `memory.enabled` off, or its file gives no JSON object or cannot be looked up, the route's memory is off, with a
-warning, whatever the route's own project tier says, and no earlier object stands in for that file.
+such directory, the checkout's root, gives the route its `memory.enabled` and `memory.auto_capture` opt-outs and nothing
+else: where that tier turns `memory.enabled` off, or its file gives no JSON object or cannot be looked up, the route's
+memory is off, and where it turns `memory.auto_capture` off, the route's capture is, with a warning, whatever the
+route's own project tier says, and no earlier object stands in for that file.
 `memory.statement_reading.enabled`, `.model`, and `.changes`
 (the statement reading and the change reading, above) are user-only; the daemon ignores a project-tier
 value with a warning, each plugin strips the `memory.statement_reading`
