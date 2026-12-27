@@ -423,8 +423,8 @@ mod tests {
             .next_power_of_two();
         let slots = buckets * (size_of::<(CacheKey, EligibilityVerdict)>() + 1)
             + cache.order.capacity() * size_of::<CacheKey>();
-        let bound = usize::try_from(CACHE_BUDGET_BYTES).unwrap();
-        assert!(strings + slots <= bound, "{strings} and {slots} of {bound}");
+        let held = (strings + slots) as u64;
+        assert!(held <= CACHE_BUDGET_BYTES, "{strings} and {slots}");
     }
 
     struct Fixture {

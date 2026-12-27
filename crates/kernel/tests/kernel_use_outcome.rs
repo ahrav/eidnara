@@ -942,11 +942,8 @@ fn counts_are_of_the_snapshot_that_judged_the_object() {
     assert_eq!(served(), ServedCounts::default());
     let budget = kernel::applicability::EvalBudget::unbounded();
     let later = store.served_counts_for(&budget, &project(), "late");
-    let both = ServedCounts {
-        served_sessions: 1,
-        disputed_after_serve: 1,
-    };
-    assert_eq!(later.unwrap(), both);
+    let later = later.map(|counts| (counts.served_sessions, counts.disputed_after_serve));
+    assert_eq!(later.unwrap(), (1, 1));
 }
 
 /// The by-decision read answers serves oldest first by creating commit even when their ids, which the decision index orders, sort otherwise.

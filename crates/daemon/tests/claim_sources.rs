@@ -3378,9 +3378,7 @@ fn a_decision_that_one_principal_alone_reads_is_left_out_by_its_scopes_terms() {
     // How many occurrences of each the projection serves.
     let served = || {
         let live: BTreeSet<_> = live_rows(dir.path()).into_iter().map(|row| row.1).collect();
-        published
-            .each_ref()
-            .map(|ids| ids.intersection(&live).count())
+        [0, 1].map(|at| published[at].intersection(&live).count())
     };
     let all = published.each_ref().map(BTreeSet::len);
     assert_eq!((served(), all[1] > 1), (all, true));

@@ -2846,11 +2846,9 @@ fn an_accepted_anchor_check_costs_the_same_however_many_rows_name_it() {
         let laid = store.commit(intent("citers", 'c'), |envelope| {
             envelope.insert_scope(branch_scope("scope-own"))?;
             for index in 0..citers {
-                let scope_id = Some("scope-own".to_string());
-                envelope.insert_decision(DecisionSpec {
-                    scope_id,
-                    ..decision(index)
-                })?;
+                let mut spec = decision(index);
+                spec.scope_id = Some("scope-own".to_string());
+                envelope.insert_decision(spec)?;
             }
             Ok(String::new())
         });
