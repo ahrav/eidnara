@@ -185,7 +185,7 @@ describe("managed start notice", () => {
         );
     });
 
-    it("names how to replace the daemon ahead of the advice where a daemon that is not confirmed as ours runs", () => {
+    it("names how to replace the daemon and no other fix where a daemon that is not confirmed as ours runs", () => {
         const seen: string[] = [];
         for (const [state, reason, remediation, said] of [
             ["running", "native_payload_invalid", "reinstall_eidnara", true],
@@ -204,8 +204,7 @@ describe("managed start notice", () => {
                         "It can be from before an upgrade. Close every harness. If you updated Eidnara alone, run `eidnara daemon restart` " +
                         "with the HOME, XDG variables, API keys, AWS and proxy variables that the harness has; it keeps the harness release the daemon was started with. " +
                         "If you updated Pi or OpenCode, or the restart answers `harness_unavailable`, run `eidnara daemon stop` instead. Then open the harness. If this comes back " +
-                        "and you use two harnesses, install the same release for both. " +
-                        `Suggested fix: ${remediation.replaceAll("_", " ")}.`,
+                        "and you use two harnesses, install the same release for both.",
                 );
             } else {
                 expect(notice).toContain(`Suggested fix: ${remediation.replaceAll("_", " ")}.`);
@@ -346,6 +345,21 @@ describe("managed start notice", () => {
         expect(seen).toHaveLength(2);
         expect(seen[0]).toContain("unsupported_install_layout");
         expect(seen[1]).toContain("harness_unavailable");
+    });
+
+    it("says once that the user's connection file is not there, the path shown escaped and not logged", () => {
+        // Written by hand. Half a minute is the longest pause of the transport between two dials.
+        const said =
+            "Eidnara is off in this process: the file that host.connection_file names is not there, so messages go out " +
+            "without Eidnara. Start its daemon, wait half a minute, and send the next one. Or take that setting out and " +
+            "open the harness again.";
+        const announcer = createStartRefusalAnnouncer(() => ({}));
+        const seen: [string, string][] = [];
+        announcer.listen((notice, logged) => seen.push([notice, logged]));
+        // Pi writes a notice to the terminal as it is.
+        for (const file of ["/srv/\u001b[2Khost.json", "/srv/other.json"])
+            announcer.connectionFileAbsent(file);
+        expect(seen).toEqual([[`${said} The file: /srv/\\u001b[2Khost.json`, said]]);
     });
 
     it("shows the directory that keeps the daemon from starting, and logs the notice without it", () => {
@@ -595,6 +609,17 @@ describe("managed start notice", () => {
         announcer.foreignDaemon();
         expect(seen).toEqual([NAMED_DAEMON_OF_ANOTHER_BUILD_NOTICE]);
         expect(seen[0]).toContain("host.connection_file names is of another build");
+    });
+
+    it("tells a damaged package behind the daemon of another install, though both have one reason", () => {
+        const announcer = createStartRefusalAnnouncer(() => ({}));
+        const seen: string[] = [];
+        announcer.listen((notice) => seen.push(notice));
+        for (const state of ["running", "stopped", "running", "stopped"])
+            announcer.refused("native_payload_invalid", "reinstall_eidnara", undefined, state);
+        expect(seen).toHaveLength(2);
+        expect(seen[0]).toContain("eidnara daemon stop");
+        expect(seen[1]).toContain("Suggested fix: reinstall eidnara.");
     });
 
     it("names a reset by a heading of the document that it sends the user to", () => {

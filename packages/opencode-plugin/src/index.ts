@@ -9,7 +9,7 @@ import { denyTaskRoutingToCallerAgents } from "./agents/permissions";
 import { type LoadResultDetailed, loadSessionConfigDetailed } from "./config";
 import { compactionOffCause, isCompactionEnabled } from "./config/agent-disable";
 import { resolveEidnaraUserConfigPath } from "./config/config-paths";
-import { unresolvedConfigurationWarning } from "./config/fold-authority";
+import { compactionOffText, unresolvedConfigurationWarning } from "./config/fold-authority";
 import { logConfiguration } from "./config/log-configuration";
 import { shownFilePath, shownPlainText, UnknownConfigKeyError } from "./config/schema/eidnara";
 import { getEidnaraBuiltinCommands } from "./features/builtin-commands/commands";
@@ -58,7 +58,6 @@ import { closeProcessHostClients } from "./shared/host-client/owner";
 import { isPersistentStartRefusal } from "./shared/host-lifecycle/contract";
 import {
     createStartRefusalAnnouncer,
-    NAMED_DAEMON_OF_ANOTHER_BUILD_NOTICE,
     OTHER_INSTALL_REMEDY,
     START_NOTICE_REMEDY,
 } from "./shared/host-lifecycle/start-notice";
@@ -95,6 +94,10 @@ const lazyDemandStart = createLazyManagedDemandStart({
         isWithoutDaemon = true;
         startRefusals.foreignDaemon();
     },
+    onAbsentConnectionFile: (file) => {
+        isWithoutDaemon = true;
+        startRefusals.connectionFileAbsent(file);
+    },
     onNetworkNotice: (notice) => startRefusals.network(notice),
 });
 const managedDemandStart: ManagedDemandStart = async (request) => {
@@ -102,8 +105,7 @@ const managedDemandStart: ManagedDemandStart = async (request) => {
     if (result.ok && result.storage !== "unavailable") managedStartsOk += 1;
     return result;
 };
-managedDemandStart.reportRefusedRoot = (obstacle) => lazyDemandStart.reportRefusedRoot?.(obstacle);
-managedDemandStart.reportForeignDaemon = () => lazyDemandStart.reportForeignDaemon?.();
+Object.assign(managedDemandStart, lazyDemandStart);
 
 /**
  * How many instances OpenCode runs in this process, one a directory. They share the daemon
@@ -137,7 +139,7 @@ function startRefusalToast(notice: string, unfolded: boolean): TuiToast {
     const detail = at < 0 ? notice : notice.slice(0, at) + notice.slice(at + 1 + remedy.length);
     const shown = shownPlainText(detail, MAX_SHOWN_START_NOTICE_CHARS);
     // `eidnara doctor` checks no daemon that `host.connection_file` names.
-    const leads = notice !== NAMED_DAEMON_OF_ANOTHER_BUILD_NOTICE;
+    const leads = !notice.includes("host.connection_file");
     return {
         title: `⚠️ ${networkNoticeTitle(notice) ?? "Eidnara is off"}`,
         message: [leads && remedy, unfolded && CANNOT_MAKE_ROOM, shown].filter(Boolean).join("\n"),
@@ -527,10 +529,7 @@ const server: Plugin = async (ctx) => {
             if (
                 pluginConfig.enabled === true &&
                 eidnara == null &&
-                Object.hasOwn(
-                    getEidnaraBuiltinCommands(isCompactionEnabled(pluginConfig)),
-                    input.command,
-                )
+                Object.hasOwn(getEidnaraBuiltinCommands(), input.command)
             ) {
                 const off = homeDirectoryToast();
                 const unsent =
@@ -563,7 +562,9 @@ const server: Plugin = async (ctx) => {
                 if (pluginConfig.enabled !== true) {
                     return;
                 }
-                const builtins = getEidnaraBuiltinCommands(isCompactionEnabled(pluginConfig));
+                const builtins = getEidnaraBuiltinCommands(
+                    compactionOffText(foldAuthority.startup),
+                );
                 const commandConfig: NonNullable<typeof config.command> = {
                     ...(config.command ?? {}),
                     ...builtins,

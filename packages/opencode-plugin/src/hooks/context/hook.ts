@@ -1,7 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
-import { isCompactionEnabled, isContextResearcherRunnable } from "../../config/agent-disable";
-import { emptyChainCause } from "../../config/fold-authority";
+import {
+    contextResearcherOffText,
+    isCompactionEnabled,
+    isContextResearcherRunnable,
+} from "../../config/agent-disable";
+import { compactionOffText } from "../../config/fold-authority";
 import type { ContextResearcherConfig, HistorySummarizerConfig } from "../../config/schema/eidnara";
 import {
     clearHookInitFailure,
@@ -151,7 +155,7 @@ export interface EidnaraDeps {
     };
     /** Registration owns `promptSurfaceRuntime` and shares it with the tool registry. */
     promptSurfaceRuntime?: PromptSurfaceRuntime;
-    foldAuthority?: PluginFoldAuthority;
+    foldAuthority: PluginFoldAuthority;
     /** The address of this plugin's file as OpenCode runs it; memory capture loads the plugin by it. */
     pluginUrl?: string;
     /** The daemon client the caller owns and disconnects; the hook never dials a transport of its own. */
@@ -1113,8 +1117,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     const commandHandler = createEidnaraCommandHandler({
         moduleClient,
         kernelClient: kernelClientResolver(deps.config, deps.lifetime),
-        compactionOff,
-        compactionOffCause: emptyChainCause(deps.config.history_summarizer),
+        compactionOff: compactionOffText(deps.foldAuthority.startup),
         foldAuthority: deps.foldAuthority,
         memoryNotice: memoryExtractionNotice(deps.config),
         offersCapture: () => !captureDisabled(),
@@ -1143,6 +1146,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         showToast: (toast) => showHostToast(deps.client, toast),
         offerCommandLine,
         toastDurationMs: deps.config.toast_duration_ms,
+        researcherOffText: contextResearcherOffText(deps.config),
         context_researcher: context_researcherConfig
             ? {
                   config: context_researcherConfig,

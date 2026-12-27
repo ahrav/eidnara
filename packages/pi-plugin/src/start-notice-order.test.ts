@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, jest, mock, spyOn } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
@@ -11,6 +11,7 @@ import * as moduleTransport from "@eidnara/opencode/hooks/context/module-transpo
 import { HostClient } from "@eidnara/opencode/shared/host-client";
 import * as hostLifecycle from "@eidnara/opencode/shared/host-lifecycle";
 import {
+    CONNECTION_FILE_ABSENT_NOTICE,
     NAMED_DAEMON_OF_ANOTHER_BUILD_NOTICE,
     STORAGE_UNAVAILABLE_NOTICE,
 } from "@eidnara/opencode/shared/host-lifecycle/start-notice";
@@ -456,6 +457,26 @@ describe("Pi start notice delivery order", () => {
             expect(notify.mock.calls.slice(1)).toEqual([
                 [NAMED_DAEMON_OF_ANOTHER_BUILD_NOTICE, "warning"],
             ]);
+
+            const connectionFile = join(realpathSync(root), "no-daemon.json");
+            for (let call = 0; call < 2; call++) {
+                const named = new moduleTransport.HostModuleTransport({
+                    connectionFile,
+                    demandStart,
+                });
+                dial.mockRestore();
+                await expect(
+                    named.call({
+                        sessionId: "pi-root-refusal",
+                        projectRoot: root,
+                        method: "session.status",
+                        body: { method: "session.status" },
+                    }),
+                ).rejects.toMatchObject({ code: "not_found" });
+            }
+            expect(notify.mock.calls.slice(2)).toEqual([
+                [`${CONNECTION_FILE_ABSENT_NOTICE} The file: ${connectionFile}`, "warning"],
+            ]);
         } finally {
             try {
                 for (const shutdown of handlers.get("session_shutdown") ?? [])
@@ -531,7 +552,7 @@ describe("Pi start notice delivery order", () => {
                     expect.stringContaining(
                         "Close every harness. If you updated Eidnara alone, run `eidnara daemon restart` with the HOME, XDG variables, API keys, AWS and proxy variables that the harness has; " +
                             "it keeps the harness release the daemon was started with. If you updated Pi or OpenCode, or the restart answers `harness_unavailable`, run `eidnara daemon stop` instead. Then open the harness. " +
-                            "If this comes back and you use two harnesses, install the same release for both. Suggested fix: align versions.",
+                            "If this comes back and you use two harnesses, install the same release for both.",
                     ),
                     "warning",
                 ],
