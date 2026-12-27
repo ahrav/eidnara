@@ -1089,6 +1089,11 @@ export interface CaptureLease {
      * reclaim; a reclaim calls `reclaim` synchronously, then returns the bytes. One hold per lease.
      */
     reserveReclaimable(bytes: number, reclaim: () => void): boolean;
+    /**
+     * Returns `bytes` that `reserve` took for a value that is gone by now, and never more than this lease
+     * has left without its hold. A released lease has none.
+     */
+    giveBack(bytes: number): void;
     /** Returns every byte this lease holds to the owner and keeps the lease live; the caller must hold no charged capture at the call. */
     refund(): void;
     requestCancel(reason: string): void;
@@ -1213,6 +1218,13 @@ export class TransformCaptureAdmission {
                     },
                 });
                 return true;
+            },
+            giveBack(returned) {
+                if (!Number.isSafeInteger(returned) || returned < 0) return;
+                const reserved = bytes - (owner.holds.get(lease)?.bytes ?? 0);
+                const given = Math.min(returned, reserved);
+                owner.chargedBytesTotal -= given;
+                bytes -= given;
             },
             refund() {
                 owner.dropHold(lease, false);
