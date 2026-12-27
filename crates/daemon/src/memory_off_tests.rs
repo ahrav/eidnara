@@ -208,7 +208,7 @@ struct Records {
     lease: String,
     prepared: Value,
     forwarded: Value,
-    _dir: tempfile::TempDir,
+    dir: tempfile::TempDir,
 }
 
 impl Records {
@@ -289,7 +289,7 @@ impl Records {
             lease: lease.unwrap().lease,
             prepared: Value::Null,
             forwarded: Value::Null,
-            _dir: dir,
+            dir,
         };
         records.bind("pi").await;
         records.queue_and_stage().await;
@@ -420,6 +420,11 @@ fn answered_without_the_store(records: &Records) -> Vec<Call> {
         "payload": {"object_ids": ["mem-a"], "model_chain": ["test/model"], "timeout_ms": 1000}});
     let two = ["mem-a", "never-written"].map(|id| json!({"object_id": id, "source_revision": 1}));
     let undigested = json!({"object_id": "mem-a", "source_revision": 1, "artifact_digest": "none"});
+    // A member past its bound: an id of 513 bytes, 1,025 candidates, and a digest of 64 bytes that are no lowercase hex.
+    let long = "m".repeat(513);
+    let long_id = json!({"object_id": long, "source_revision": 1});
+    let crowd = (0..1025).map(|n| json!({"object_id": format!("mem-{n}"), "source_revision": 1}));
+    let upper = "A".repeat(64);
     let page = fixtures::ingest_page_request(project, "ses", "open", 0, b"Page one.");
     let begin = fixtures::ingest_begin_request(project, "ses", "later", b"Page one.", 1);
     let forwarded = json!({"preparation_id": records.prepared["preparation_id"], "outcome": "keep",
@@ -495,6 +500,20 @@ fn answered_without_the_store(records: &Records) -> Vec<Call> {
             invalid_params(),
         ),
         call(
+            "5 long id",
+            MAIN,
+            fixtures::eligibility_request(project, "ses", "local", vec![long_id]),
+            invalid_params(),
+            invalid_params(),
+        ),
+        call(
+            "5 too many",
+            MAIN,
+            fixtures::eligibility_request(project, "ses", "local", crowd.collect()),
+            invalid_params(),
+            invalid_params(),
+        ),
+        call(
             "6 local",
             MAIN,
             egress(&records.artifact, "local"),
@@ -512,6 +531,13 @@ fn answered_without_the_store(records: &Records) -> Vec<Call> {
             "6 malformed",
             MAIN,
             egress("no-digest", "local"),
+            ("/state/reason", json!("invalid_input")),
+            state(json!({"kind": "invalid", "reason": "invalid_input"})),
+        ),
+        call(
+            "6 malformed, 64 bytes",
+            MAIN,
+            egress(&upper, "remote"),
             ("/state/reason", json!("invalid_input")),
             state(json!({"kind": "invalid", "reason": "invalid_input"})),
         ),
@@ -564,7 +590,14 @@ fn answered_without_the_store(records: &Records) -> Vec<Call> {
         invalid_params(),
         invalid_params(),
     );
-    for call in [candidates, unnamed] {
+    let outsized = main(
+        "10 long id",
+        "review.candidates",
+        json!({"decision_object_id": long}),
+        invalid_params(),
+        invalid_params(),
+    );
+    for call in [candidates, unnamed, outsized] {
         let unready = Some(("/state/kind", json!("unavailable")));
         calls.push(Call { unready, ..call });
     }
@@ -580,6 +613,7 @@ fn answered_without_the_store(records: &Records) -> Vec<Call> {
         main("13", "review.use_outcome", json!({"object_id": "mem-a"}), ("/served_sessions", json!(1)),
             whole(json!({"kind": "counts", "object_id": "mem-a", "served_sessions": 0, "disputed_after_serve": 0}))),
         main("13 malformed", "review.use_outcome", json!({"object_id": ""}), invalid_params(), invalid_params()),
+        main("13 long id", "review.use_outcome", json!({"object_id": long}), invalid_params(), invalid_params()),
     ]);
     calls
 }
@@ -592,10 +626,17 @@ fn left_as_they_are(records: &Records) -> Vec<Value> {
         "target": {"kind": "staged_candidate", "candidate_id": "c"}});
     let unkeyed = accept.clone();
     accept["operation_key"] = json!("accept");
+    let mut calls = [accept, unkeyed]
+        .map(|members| records.request("review.accept", members))
+        .to_vec();
+    calls.extend(search_lifecycle(records));
+    calls
+}
+
+/// The operator's five calls.
+fn search_lifecycle(records: &Records) -> [Value; 5] {
     let abandon = json!({"operator_id": "operator", "reason": "reason"});
     [
-        ("review.accept", accept),
-        ("review.accept", unkeyed),
         ("search.lifecycle.status", json!({})),
         ("search.lifecycle.rebuild", json!({})),
         ("search.lifecycle.disable", json!({})),
@@ -606,7 +647,6 @@ fn left_as_they_are(records: &Records) -> Vec<Value> {
         ("search.lifecycle.abandon", abandon),
     ]
     .map(|(method, members)| records.request(method, members))
-    .to_vec()
 }
 
 /// Which stores are open as the calls arrive; a run takes the three in this order.
@@ -655,7 +695,10 @@ impl Records {
                 wrong.push(format!("{}: {answer}", call.row));
             }
         }
-        assert_eq!(self.kernel.tip().unwrap(), tip + 1, "row 9 commits");
+        let moved = self.kernel.tip().unwrap() - tip;
+        if moved != 1 {
+            wrong.push(format!("row 9 commits once: the count moved by {moved}"));
+        }
         wrong
     }
 
@@ -704,6 +747,30 @@ impl Records {
     async fn queued(&self, route: u16) -> Value {
         self.ask(route, self.request("memory.capture.status", json!({})))
             .await
+    }
+
+    /// Installs a lifecycle owner, which holds no record, and sends the operator's five calls over the route whose
+    /// memory is off and over the route of the same session whose memory is on. Lists the calls that the two routes
+    /// answer differently, and those that do not reach the owner over the second: behind it every answer has a `kind`,
+    /// and none is `unavailable`, the answer where no owner is installed.
+    async fn operated(&self) -> Vec<String> {
+        use host_runtime::local_embeddings::LocalEmbeddingsComponent;
+        let lane = LocalEmbeddingsComponent::unsupported("no lane");
+        let owner = crate::search_lifecycle_owner::SearchLifecycleOwner::for_home(
+            self.dir.path(),
+            Arc::clone(&self.kernel),
+            lane,
+        );
+        *self.handler.search_lifecycle.lock().unwrap() = Some(Arc::new(owner));
+        let mut wrong = Vec::new();
+        for request in search_lifecycle(self) {
+            let off = self.ask(MAIN, request.clone()).await;
+            let on = self.ask(OTHER, request.clone()).await;
+            if on["kind"].is_null() || on["terminal"] == "unavailable" || off != on {
+                wrong.push(format!("{request}: {off}, and with memory on {on}"));
+            }
+        }
+        wrong
     }
 }
 
@@ -754,17 +821,25 @@ async fn over_the_whole_file() -> Vec<Value> {
     kept
 }
 
-/// Over a file that turns memory off, and over an emptied one, on a route of either harness, each call gives its own
-/// answer whichever stores are open, and again when it is repeated. With both open none is read, and neither the
-/// Kernel's commit count nor the capture queue moves; the uploads, the classifier's requests and the receipts stand as
-/// they were, since routes opened with memory on then answer every call as in the control. The verdict is the route's
-/// own: it outlasts a later write of the file that turns memory on, and a route of the session opened behind that write
-/// has the other one. A call that asks nothing of the switch answers as over the whole file throughout.
+/// Over a file that turns memory off, and over an emptied one, on a route opened as `pi` and as `cli`, and over the first
+/// as `opencode` too, each call gives its own answer whichever stores are open, and again when it is repeated. With both
+/// open none is read, and neither the Kernel's commit count nor the capture queue moves; the uploads, the classifier's
+/// requests and the receipts stand as they were, since routes opened with memory on then answer every call as in the
+/// control. The verdict is the route's own: it outlasts a later write of the file that turns memory on, and a route of the
+/// session opened behind that write has the other one. A call that asks nothing of the switch answers as over the whole
+/// file throughout, and where a lifecycle owner that holds no record is installed, the operator's five reach it over such
+/// a route and answer as over one whose memory is on.
 #[tokio::test]
 async fn a_route_whose_memory_is_off_hands_out_and_stores_nothing() {
     let kept = over_the_whole_file().await;
     let mut wrong = Vec::new();
-    for (harness, text) in [("pi", OFF), ("pi", EMPTIED), ("cli", OFF), ("cli", EMPTIED)] {
+    for (harness, text) in [
+        ("pi", OFF),
+        ("pi", EMPTIED),
+        ("cli", OFF),
+        ("cli", EMPTIED),
+        ("opencode", OFF),
+    ] {
         let records = Records::with_memory_off(harness, text).await;
         let mut kept = kept.iter();
         for open in Open::ALL {
@@ -800,5 +875,8 @@ async fn a_route_whose_memory_is_off_hands_out_and_stores_nothing() {
         let run = |row| format!("over {text:?}, {harness}, then with memory on: {row}");
         wrong.extend(records.reached().await.into_iter().map(run));
     }
+    let records = Records::with_memory_off("pi", OFF).await;
+    let run = |row| format!("with a lifecycle owner: {row}");
+    wrong.extend(records.operated().await.into_iter().map(run));
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
