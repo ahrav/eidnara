@@ -311,6 +311,27 @@ fn an_oversized_inventory_holds_no_epoch_and_rebuilds_no_steady_pass() {
     }
 }
 
+/// Two readers of one project whose reads list the same rows can differ in what the block says it left out, so an m0
+/// frozen for one is rebuilt for the other, and the other is told nothing of the first one's read.
+#[test]
+fn another_reader_takes_the_hard_also_where_its_read_shows_every_line_of_m0() {
+    for profile in NATIVE {
+        let mut s = Session::new(profile, false);
+        for reader in [Some("principal:hers"), Some("principal:his"), None] {
+            s.ctx.memory_reader = reader.map(str::to_owned);
+            assert_eq!(outcome(&s.pass(1_000)), HARD_EPOCH, "{profile} {reader:?}");
+            assert_eq!(outcome(&s.pass(1_000)), STEADY, "{profile} {reader:?}");
+        }
+        // With no memory to deliver and none in m0 a change of reader changes nothing.
+        s.ctx.memory_auto_inject = false;
+        s.pass(1_000);
+        for reader in [Some("principal:hers"), None] {
+            s.ctx.memory_reader = reader.map(str::to_owned);
+            assert_eq!(outcome(&s.pass(1_000)), STEADY, "{profile} {reader:?}");
+        }
+    }
+}
+
 #[test]
 fn another_project_takes_the_hard_and_a_restart_or_a_restore_that_shows_m0_holds() {
     for profile in NATIVE {

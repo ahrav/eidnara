@@ -82,6 +82,11 @@ impl ProjectBinding {
         self.principal.as_ref().map(|principal| &*principal.name)
     }
 
+    /// The `entity` term of the principal that the route names.
+    pub(crate) fn principal_term(&self) -> Option<&str> {
+        self.principal.as_ref().map(|principal| &*principal.term)
+    }
+
     /// `sha256(root)` as lower hex: the project identity Kernel review inputs and MemoryReviewer holds are scoped under.
     pub(crate) fn digest(&self) -> &str {
         &self.digest

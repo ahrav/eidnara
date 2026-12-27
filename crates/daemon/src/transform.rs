@@ -602,6 +602,9 @@ pub struct ProducerContext<'a> {
     /// The canonical digest of the project the pass composes for. An m0 inventory frozen for
     /// another project takes the HARD.
     pub memory_project: &'a str,
+    /// The `entity` term of the principal whose read `project_memory` is; an m0 frozen from another reader's read is
+    /// disowned.
+    pub memory_reader: Option<String>,
     /// Route binding freezes the smart-drop selector gate.
     pub smart_drops: bool,
     /// The host-side idle predicate uses this effective cache TTL.
@@ -672,6 +675,32 @@ fn memory_render_identity(base: String, ctx: &ProducerContext<'_>) -> String {
 /// Assigns the pinned read's composition to `meta` at a HARD freeze site and reports that this attempt froze one; the caller of the pass checks whether the read was Available.
 fn freeze_project_memory(meta: &mut ModuleMeta, ctx: &ProducerContext<'_>) -> bool {
     meta.project_memory = ctx.project_memory_composition();
+    meta.project_memory_reader.clone_from(&ctx.memory_reader);
+    true
+}
+
+/// Takes the memory block and the record of its read out of a session whose m0 was frozen for another reader, and
+/// reports that it did: the pass then owes a HARD, and one that must defer it serves none of the other's memory.
+fn disown_foreign_memory(
+    loaded: &mut memory_store::LoadedState,
+    ctx: &ProducerContext<'_>,
+) -> bool {
+    let held = loaded.meta.project_memory.is_some() || ctx.injects_memory();
+    if !loaded.meta.initialized || !held || loaded.meta.project_memory_reader == ctx.memory_reader {
+        return false;
+    }
+    for unit in loaded
+        .core
+        .frozen_units
+        .iter_mut()
+        .filter(|unit| unit.key == "m0")
+    {
+        let kept = crate::memory_render::without_delivered_block(&unit.frozen_payload).len();
+        unit.frozen_payload.truncate(kept);
+    }
+    loaded.meta.project_memory = None;
+    // The m0 that is left is nobody's, so the next pass that may rebuild it does, whoever asks.
+    loaded.meta.project_memory_epoch_pending = true;
     true
 }
 
@@ -3362,6 +3391,7 @@ fn apply_additive_only(
     }
 
     let mut loaded = store.load(&req.session_id)?;
+    let reader_moved = disown_foreign_memory(&mut loaded, ctx);
     stamp_fold_authority(&mut loaded, authority)?;
     let serializer_profile = SerializerProfile::parse(&req.serializer_profile);
     let tagging_surface_requested =
@@ -3453,15 +3483,17 @@ fn apply_additive_only(
             ctx.injected_memory(),
             Some(CanonicalMemoryRead::Available(_))
         );
-    let epoch_hold = if native && (epoch_due || inventory_check_due) && !unproven_m0 {
-        memory_epoch_hold(&loaded.meta, ctx, inventory.as_ref())
-    } else {
-        None
-    };
+    let epoch_hold =
+        if native && (epoch_due || inventory_check_due) && !unproven_m0 && !reader_moved {
+            memory_epoch_hold(&loaded.meta, ctx, inventory.as_ref())
+        } else {
+            None
+        };
     let epoch_held = epoch_due && epoch_hold == Some(EpochHold::Held);
     let external_revision_changed =
         (external_revision_changed || unapplied_memory) && epoch_hold.is_none();
     let project_memory_epoch_hard_due = project_moved
+        || reader_moved
         || memory_disable_due
         || unproven_m0
         || ((project_memory_epoch_hard_due || inventory_check_due) && epoch_hold.is_none());
@@ -4118,6 +4150,7 @@ fn apply_once(
     timings.store_channel1 = transform_snapshot.timings.channel1_ms;
     timings.store_overlay_frontier = transform_snapshot.timings.overlay_frontier_ms;
     let mut loaded = transform_snapshot.loaded;
+    let reader_moved = disown_foreign_memory(&mut loaded, ctx);
     if loaded.row_version != coverage_row_version {
         return Err(TransformError::Store(MemoryStoreError::CasConflict {
             expected: coverage_row_version,
@@ -4515,6 +4548,7 @@ fn apply_once(
         && loaded.meta.m1_external_revision != 0
         && m1_signal.external_revision != loaded.meta.m1_external_revision;
     let project_memory_epoch_hard_due = memory_disable_due(&loaded.meta, ctx)
+        || reader_moved
         || (loaded.meta.project_memory_epoch_pending && ctx.injects_memory());
     let emergency_no_head_escape =
         req.emergency_recovery_armed && req.emergency_recovery_no_head_escape;
@@ -14800,6 +14834,7 @@ pub(crate) mod tests {
             fold_authority: FoldAuthorityIntent::default(),
             sibling_fence: &fold_authority::NoSiblings,
             memory_project: PROJECT_DIGEST,
+            memory_reader: None,
             smart_drops: false,
             cache_ttl: "5m".to_string(),
             cache_ttl_provenance: CacheTtlProvenance::Default,
@@ -22839,6 +22874,57 @@ pub(crate) mod tests {
         assert_eq!(remat.boundary_id, "a#0", "re-minted from the re-cut store");
         assert!(!remat.reconcile_pending);
         assert_eq!(tail_ids(&remat), vec!["t4"]);
+    }
+
+    /// A first revert is deferred, so the pass serves the frozen m0 again. Frozen for another reader of the session, that
+    /// m0 goes out without its memory block, and the record of its read goes with it; the pass behind it composes the
+    /// reader's own. The reader it was frozen for keeps its block over the same revert.
+    #[test]
+    fn a_deferred_revert_serves_no_memory_of_another_reader() {
+        let shared = ("object-shared", "PROJECT_RULES", "Everyone reads this.");
+        let hers = ("object-hers", "PROJECT_RULES", "Alice alone reads this.");
+        let ctx = |reader: Option<&str>| {
+            let mut ctx = pctx("git:proj", "/nonexistent-docs", 0);
+            let rows = [shared, hers];
+            let read = if reader == Some("principal:hers") {
+                &rows[..]
+            } else {
+                &rows[..1]
+            };
+            ctx.project_memory = canonical_read(5, read);
+            ctx.memory_reader = reader.map(str::to_owned);
+            ctx
+        };
+        let full = vec![
+            item("a", 1, "raw"),
+            item("t2", 2, "turn two"),
+            item("t3", 3, "tail"),
+        ];
+        let reverted = vec![item("a", 1, "raw"), item("t4", 2, "new turn")];
+        for reader in [Some("principal:hers"), Some("principal:his"), None] {
+            let dir = tempfile::tempdir().unwrap();
+            let s = store(dir.path());
+            let segments = [comp(0, 1, 1, "a", "S0"), comp(1, 2, 2, "t2", "S1")];
+            s.replace_history_segments("ses", &segments).unwrap();
+            let pass = |live: &[IngressMessage], reader| {
+                transform(&s, &req("ses", "cfg0", live.to_vec()), &ctx(reader)).unwrap()
+            };
+            let boot = pass(&full, Some("principal:hers"));
+            assert!(served_bytes(&boot).contains(hers.2));
+            let deferred = pass(&reverted, reader);
+            assert_eq!(deferred.action, "SOFT+", "{reader:?}");
+            let own = reader == Some("principal:hers");
+            assert_eq!(served_bytes(&deferred).contains(hers.2), own, "{reader:?}");
+            assert_eq!(deferred.project_memory.is_some(), own, "{reader:?}");
+            assert!(served_bytes(&deferred).contains("S1"), "the history stays");
+            // Her own next pass, on the window as it was, is owed the block that a deferred pass took out.
+            let back = pass(&full, Some("principal:hers"));
+            assert!(served_bytes(&back).contains(hers.2), "{reader:?}");
+            pass(&reverted, reader);
+            let next = pass(&reverted, reader);
+            assert!(served_bytes(&next).contains(shared.2), "{reader:?}");
+            assert_eq!(served_bytes(&next).contains(hers.2), own, "{reader:?}");
+        }
     }
 
     #[test]

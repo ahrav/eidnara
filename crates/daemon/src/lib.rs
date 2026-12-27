@@ -10662,6 +10662,7 @@ impl HandlerCore {
                 bind_seq: fold_authority.bind_seq,
             },
             memory_project: binding.kernel_project.digest(),
+            memory_reader: binding.reader().principal_term().map(str::to_owned),
             smart_drops: binding.config.smart_drops,
             // Claude Code omits the value, so the host resolves the request model and records whether lookup matched.
             cache_ttl: resolved_cache_ttl.value,
@@ -31963,6 +31964,43 @@ mod tests {
         }
     }
 
+    /// A session's frozen m0 follows the route's own reader: where alice's was frozen and the first pass on a route that
+    /// names nobody reverts the window, which defers, that pass serves no line of her memory.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_deferred_pass_on_another_readers_route_serves_none_of_the_frozen_memory() {
+        let (handler, store, _dir, project) = handler_with_store_and_kernel(
+            Arc::new(ProducerState::default()),
+            default_test_config(),
+        )
+        .await;
+        let session = binding(project.to_str().unwrap(), "ses");
+        let kernel = handler.kernel.kernel_store().unwrap();
+        let text = "Keep the public contract.";
+        kernel_routes::project::tests::lay_shared_and_hers(&kernel, &session.kernel_project, text);
+        let hers = SessionBinding {
+            principal: Some("alice".to_owned()),
+            ..session
+        };
+        handler.bind_route(test_route(8), hers);
+        let segments = [
+            transform::tests::comp(0, 1, 1, "a", "S0"),
+            transform::tests::comp(1, 2, 2, "t2", "S1"),
+        ];
+        store.replace_history_segments("ses", &segments).unwrap();
+        let full = vec![ck("a", 1, "raw"), ck("t2", 2, "two"), ck("t3", 3, "tail")];
+        let reverted = vec![ck("a", 1, "raw"), ck("t4", 2, "new turn")];
+        let pass = async |channel: u16, live: &[IngressMessage]| {
+            let request = serde_json::to_value(transform_request(live.to_vec(), 0, 200_000));
+            let request = request.unwrap();
+            let served = call_transform_request_on_channel(&handler, channel, request).await;
+            let lines = served["messages"].to_string().matches(text).count();
+            (served["action"].as_str().unwrap().to_owned(), lines)
+        };
+        assert_eq!(pass(8, &full).await, ("HARD".to_owned(), 2));
+        assert_eq!(pass(7, &reverted).await, ("SOFT+".to_owned(), 0));
+        assert_eq!(pass(7, &reverted).await, ("HARD".to_owned(), 1));
+    }
+
     /// A native pass reports its derivation as `derive_ck`, a stage apart from
     /// `lane_gate_and_decode`, and the daemon stages still sum to the carried total.
     #[tokio::test(flavor = "current_thread")]
@@ -50069,6 +50107,7 @@ mod tests {
                 fold_authority: FoldAuthorityIntent::default(),
                 sibling_fence: &fold_authority::NoSiblings,
                 memory_project: transform::tests::PROJECT_DIGEST,
+                memory_reader: None,
                 smart_drops: false,
                 cache_ttl: "5m".to_string(),
                 cache_ttl_provenance: config::CacheTtlProvenance::Default,
