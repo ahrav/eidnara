@@ -4550,7 +4550,12 @@ describe("a text that another plugin puts into the first prompt", () => {
     }
 
     /** A session whose second pass puts a summary in the place of its first three messages. */
-    function folding(sessionId: string, failsAt = Number.POSITIVE_INFINITY) {
+    function folding(
+        sessionId: string,
+        failsAt = Number.POSITIVE_INFINITY,
+        during: (index: number, sent: Row[]) => void = () => {},
+    ) {
+        let latest: Row[] = [];
         const boundary = { mid: "m-3", sequence: 1 };
         const keep = (source: string, start: number, count: number) => ({
             op: "keep",
@@ -4559,6 +4564,7 @@ describe("a text that another plugin puts into the first prompt", () => {
             count,
         });
         const { client, bodies } = recordingClient((request, index) => {
+            during(index, latest);
             const { length } = request.native_messages as unknown[];
             const answer = recipeResponse(request, []);
             if (index === 0) return { ...answer, operations: [keep("input", 0, length)] };
@@ -4584,6 +4590,7 @@ describe("a text that another plugin puts into the first prompt", () => {
         const transform = createRustModeTransform(makeDeps(), { moduleClient: client });
         const send = async (count: number) => {
             const messages = given(sessionId, count);
+            latest = messages;
             const output = { messages: [...messages] as unknown[] };
             const outcome = await transform.run(sessionId, output);
             return { messages, sent: output.messages as Row[], outcome };
@@ -4644,6 +4651,55 @@ describe("a text that another plugin puts into the first prompt", () => {
         process.env.XDG_DATA_HOME = join(tmpdir(), "no-opencode-here");
         await send(4);
         expect(countIn(bodies[4])).toBe(1);
+    });
+
+    it("is judged as large as it is by then where it grows while an answer is out, also ahead of the window", async () => {
+        const sessionId = `rust-added-text-grows-${Date.now()}`;
+        installRawRows(sessionId, rawRows(8));
+        storeFirstPrompt(sessionId);
+        const more = " And ahead of each review.";
+        const { send } = folding(sessionId, undefined, (index, [first]) => {
+            const [copy] = first?.parts ?? [];
+            if (index !== 1 && copy) copy.text += more;
+        });
+        for (const [count, kind] of [
+            [4, "declined"],
+            [5, "applied"],
+            [6, "declined"],
+        ] as const) {
+            const { messages, sent, outcome } = await send(count);
+            expect([count, outcome?.kind]).toEqual([count, kind]);
+            if (kind === "applied") continue;
+            expect(sent).toEqual(messages);
+            expect(sent[0]?.parts[0]?.text).toBe(SKILLS + more);
+        }
+    });
+
+    it("keeps no digest of a part that has left the prompt", async () => {
+        const sessionId = `rust-added-text-left-${Date.now()}`;
+        installRawRows(sessionId, rawRows(3));
+        storeFirstPrompt(sessionId);
+        const { client, bodies } = recordingClient((request) => ({
+            ...recipeResponse(request, []),
+            operations: [{ op: "keep", source: "input", start: 0, count: 3 }],
+        }));
+        const transform = createRustModeTransform(makeDeps(), { moduleClient: client });
+        const send = async (partId: string) => {
+            const messages = given(sessionId, 3);
+            for (const part of messages[0]?.parts ?? []) part.id = partId;
+            await transform.run(sessionId, { messages });
+            return countIn(bodies.at(-1));
+        };
+        expect(await send("part-of-m-1")).toBe(0);
+        const stored = new Database(
+            join(process.env.XDG_DATA_HOME ?? "", "opencode", "opencode.db"),
+        );
+        stored.exec("UPDATE part SET id = 'part-anew'");
+        stored.close();
+        expect(await send("part-anew")).toBe(0);
+        process.env.XDG_DATA_HOME = join(tmpdir(), "no-opencode-here");
+        expect(await send("part-anew")).toBe(0);
+        expect(await send("part-of-m-1")).toBe(1);
     });
 
     it.each([

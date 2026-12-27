@@ -24,6 +24,8 @@ export interface AddedParts {
     /** The added parts that stand ahead of all of OpenCode's, and those behind all of them. */
     readonly ahead: readonly unknown[];
     readonly behind: readonly unknown[];
+    /** The bytes of the added parts, which go out beside the messages that a pass reads. */
+    readonly bytes: number;
 }
 
 const infoOf = (message: unknown, key: string): unknown =>
@@ -103,6 +105,7 @@ export function findAddedParts(
     const kept = [...parts.keys()].filter((at) => !added.has(at));
     const [first, last] = [kept[0] as number, kept.at(-1) as number];
     if (last - first >= kept.length) return undefined;
+    const [ahead, behind] = [parts.slice(0, first), parts.slice(last + 1)];
     return {
         index,
         whole: whole as object,
@@ -111,14 +114,20 @@ export function findAddedParts(
             kept.map((at) => parts[at]),
         ),
         parts,
-        ahead: parts.slice(0, first),
-        behind: parts.slice(last + 1),
+        ahead,
+        behind,
+        bytes: bytesOf([...ahead, ...behind]),
     };
 }
 
-/** The bytes of the added parts, which go out beside the messages that a pass reads. */
-export const addedBytes = ({ ahead, behind }: AddedParts): number =>
-    [...ahead, ...behind].reduce((bytes: number, part) => bytes + canonicalJsonLength(part) + 1, 0);
+const bytesOf = (parts: readonly unknown[]): number =>
+    parts.reduce((bytes: number, part) => bytes + canonicalJsonLength(part) + 1, 0);
+
+/** Whether the added parts still have the size that the pass was judged by. No code of the host's runs for it. */
+export function hasItsBytes({ ahead, behind, bytes }: AddedParts): boolean {
+    const parts = [...ahead, ...behind];
+    return new ReferenceableAllowance().admits(...parts) && bytesOf(parts) === bytes;
+}
 
 /** Whether the message still is what `findAddedParts` saw. A change inside a part or `info` shows in the copy as well. */
 function isAsFound({ whole, own, parts }: AddedParts): boolean {
