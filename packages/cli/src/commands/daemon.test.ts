@@ -771,13 +771,14 @@ describe("daemon command contract", () => {
 
     test("a restart that would lose the address of another build's daemon is not made", async () => {
         for (const reason of ["incompatible_daemon", "incompatible_module"] as const) {
+            let network: DaemonResultV1["network"] = { taken: [], left_out: {} };
             const h = harness((command) =>
                 result(command, {
                     ...(command === "status" && {
                         ok: false,
                         reason,
                         bedrock_endpoint: "https://gw.corp",
-                        network: { taken: [], left_out: {} },
+                        ...(network && { network }),
                     }),
                 }),
             );
@@ -792,7 +793,10 @@ describe("daemon command contract", () => {
             });
             h.dependencies.env = { AWS_ENDPOINT_URL: "https://gw.corp" };
             expect(await runDaemonCommand(["restart"], h.dependencies)).toBe(0);
-            expect(h.stdout.pop()).not.toContain("not read");
+            expect(h.stdout.pop()).not.toContain("did not tell its");
+            network = undefined;
+            expect(await runDaemonCommand(["restart"], h.dependencies)).toBe(0);
+            expect(h.stdout.pop()).toContain("did not tell its network settings. ");
         }
     });
 

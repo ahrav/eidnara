@@ -1978,6 +1978,13 @@ describe("the connection of one process", () => {
             bring(asClient(client));
             await transport().ensureConnected(soon());
             client.authenticated = null;
+            let asked = 0;
+            client.hostStatus = async () => {
+                asked += 1;
+                // Another daemon takes the place while the second answer is read.
+                client.authenticated = { daemonId: asked === 1 ? renewedId : Uint8Array.of(3) };
+                return ownBuildStatus();
+            };
             await status(transport());
             expect(routeOpen.mock.calls[0]?.[2]).toMatchObject({ expectedDaemonId: renewedId });
         });
