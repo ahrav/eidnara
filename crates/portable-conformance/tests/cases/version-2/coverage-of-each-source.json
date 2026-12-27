@@ -1,0 +1,19 @@
+{
+  "name": "each source of a Find over several reached workspaces reports its own coverage",
+  "scan_bound": 1,
+  "steps": [
+    {"workspace": {"name": "a"}},
+    {"workspace": {"name": "b"}},
+    {"workspace": {"name": "c"}},
+    {"put": {"memory": "older", "workspace": "b", "category": "DECISION", "summary": "delta", "rationale": "past the scan bound of its source", "writer": "assistant", "lineage": "older"}},
+    {"put": {"memory": "newer", "workspace": "b", "category": "DECISION", "summary": "delta", "rationale": "inside the scan bound of its source", "writer": "assistant", "lineage": "newer"}},
+    {"put": {"memory": "alone", "workspace": "c", "category": "DECISION", "summary": "delta", "rationale": "the one memory of its source", "writer": "assistant", "lineage": "alone"}},
+    {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [2], "sources": ["north", "south", "east"], "operations": ["find", "read", "reach"], "expect": {"bound": {}}}},
+    {"reach": {"gateway": "g", "sources": [{"source": "north", "workspace": "b"}, {"source": "south", "workspace": "c"}], "expect": "reached"}},
+    {"find": {"gateway": "g", "query": "delta", "sources": ["north", "south", "east"], "limit": 5, "deadline_ms": 1000, "expect": {"count": 2, "includes": ["newer", "alone"], "excludes": ["older"], "sources": [{"source": "north", "outcome": "partial", "gap": "scan_bound", "freshness": "current"}, {"source": "south", "outcome": "complete", "freshness": "current"}, {"source": "east", "outcome": "denied"}]}}},
+    {"store": "unavailable"},
+    {"find": {"gateway": "g", "query": "delta", "sources": ["north", "south", "east"], "limit": 5, "deadline_ms": 1000, "expect": {"count": 0, "sources": [{"source": "north", "outcome": "unavailable"}, {"source": "south", "outcome": "unavailable"}, {"source": "east", "outcome": "denied"}]}}},
+    {"read": {"gateway": "g", "source": "south", "key": {"latest": "alone"}, "deadline_ms": 1000, "expect": {"outcome": "unavailable"}}},
+    {"bind": {"gateway": "h", "workspace": "a", "principal": "p", "host_session": "s", "versions": [2], "sources": ["north"], "operations": ["find", "read", "reach"], "expect": {"refused": "daemon_unreachable"}}}
+  ]
+}

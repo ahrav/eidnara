@@ -1,0 +1,22 @@
+{
+  "name": "one Find over four reached workspaces answers one ranked list cut once, and at limit 1 the best record stands in the last source",
+  "steps": [
+    {"workspace": {"name": "a"}},
+    {"workspace": {"name": "b"}},
+    {"workspace": {"name": "c"}},
+    {"workspace": {"name": "d"}},
+    {"workspace": {"name": "e"}},
+    {"put": {"memory": "best", "workspace": "e", "category": "DECISION", "summary": "delta echo foxtrot golf", "rationale": "every term, and written ahead of the others", "writer": "assistant", "lineage": "best"}},
+    {"put": {"memory": "second", "workspace": "e", "category": "DECISION", "summary": "delta echo foxtrot", "rationale": "three terms, of the same source as the best", "writer": "assistant", "lineage": "second"}},
+    {"put": {"memory": "own", "workspace": "a", "category": "DECISION", "summary": "delta echo foxtrot", "rationale": "three terms, of Bind's own workspace, which the first Find does not ask", "writer": "assistant", "lineage": "own"}},
+    {"put": {"memory": "next", "workspace": "c", "category": "DECISION", "summary": "delta echo", "rationale": "two terms", "writer": "assistant", "lineage": "next"}},
+    {"put": {"memory": "in-b", "workspace": "b", "category": "DECISION", "summary": "delta", "rationale": "one term", "writer": "assistant", "lineage": "in-b"}},
+    {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [2], "sources": ["memory", "north", "south", "east", "west"], "operations": ["find", "reach"], "expect": {"bound": {}}}},
+    {"reach": {"gateway": "g", "sources": [{"source": "north", "workspace": "b"}, {"source": "south", "workspace": "c"}, {"source": "east", "workspace": "d"}, {"source": "west", "workspace": "e"}], "expect": "reached"}},
+    {"put": {"memory": "in-d", "workspace": "d", "category": "DECISION", "summary": "delta", "rationale": "one term, and written behind the reach", "writer": "assistant", "lineage": "in-d"}},
+    {"find": {"gateway": "g", "query": "delta echo foxtrot golf", "sources": ["north", "south", "east", "west"], "limit": 5, "deadline_ms": 1000, "expect": {"count": 5, "includes": ["in-b", "in-d"], "excludes": ["own"], "before": [["best", "second"], ["second", "next"], ["next", "in-b"], ["next", "in-d"]], "sources": [{"source": "north", "outcome": "complete", "freshness": "current"}, {"source": "south", "outcome": "complete", "freshness": "current"}, {"source": "east", "outcome": "complete", "freshness": "current"}, {"source": "west", "outcome": "complete", "freshness": "current"}]}}},
+    {"find": {"gateway": "g", "query": "delta echo foxtrot golf", "sources": ["memory", "north", "south", "east", "west"], "limit": 3, "deadline_ms": 1000, "expect": {"count": 3, "includes": ["second"], "before": [["best", "own"]], "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}, {"source": "north", "outcome": "complete", "freshness": "current"}, {"source": "south", "outcome": "complete", "freshness": "current"}, {"source": "east", "outcome": "complete", "freshness": "current"}, {"source": "west", "outcome": "complete", "freshness": "current"}]}}},
+    {"find": {"gateway": "g", "query": "delta echo foxtrot golf", "sources": ["north", "south", "east", "west"], "limit": 1, "deadline_ms": 1000, "expect": {"count": 1, "includes": ["best"], "sources": [{"source": "north", "outcome": "complete", "freshness": "current"}, {"source": "south", "outcome": "complete", "freshness": "current"}, {"source": "east", "outcome": "complete", "freshness": "current"}, {"source": "west", "outcome": "complete", "freshness": "current"}]}}},
+    {"read": {"gateway": "g", "source": "west", "key": {"latest": "best"}, "deadline_ms": 1000, "expect": {"outcome": "denied"}}}
+  ]
+}

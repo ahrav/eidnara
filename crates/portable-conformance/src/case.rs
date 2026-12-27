@@ -19,9 +19,10 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use portable_contract::{
-    BindRequest, Candidate, Coverage, FindRequest, Freshness, Gap, Label, MAX_LINEAGE_BYTES,
-    MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES, Operation, REJECTED_APPROACH, ReadRequest,
-    Refusal, SourceReport, decode_request, expired, query_terms,
+    BindRequest, CONTRACT_VERSION_2, Candidate, Coverage, FindRequest, Freshness, Gap, Label,
+    MAX_LINEAGE_BYTES, MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES, Operation, REJECTED_APPROACH,
+    ReachRequest, ReachSource, ReadRequest, Refusal, SourceReport, decode_request, expired,
+    query_terms,
 };
 use serde::de::{DeserializeOwned, Error as _, MapAccess, SeqAccess, Visitor};
 use serde::{Deserialize, Deserializer, Serialize};
@@ -44,6 +45,9 @@ const MAX_BOUND_GATEWAYS: usize = 4;
 
 /// The source of every memory a case puts.
 pub(crate) const MEMORY_SOURCE: &str = "memory";
+
+/// The word of Bind's `operations` that allows a binding of version 2 its `reach`.
+pub(crate) const REACH_WORD: &str = "reach";
 
 /// The source whose Find a case needs where it states a caution or hides a memory: a provider that lists it serves
 /// both statements.
@@ -129,7 +133,8 @@ pub struct Case {
     /// joined by `equal_to` answer `denied` where one of them expects it or its binding does not allow it. A case
     /// is not served when the first accepted Bind answer of the case does not list each capability it needs; a
     /// case that needs none always runs. A case that states a caution or hides a memory also needs Find on
-    /// [`CAUTIONED_SOURCE`], next after the capability it names.
+    /// [`CAUTIONED_SOURCE`], next after the capability it names. No capability lists an alias that a `reach` mapped: a
+    /// call on one needs its operation on `memory`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub capability: Option<Needed>,
     /// The most rows of a binding's memory one Find counts, set through the provider when the case opens. A provider
@@ -164,6 +169,7 @@ pub enum Step {
     Hide(HideStatement),
     Store(StoreState),
     Bind(BindCall),
+    Reach(ReachCall),
     Find(FindCall),
     Read(ReadCall),
     Close(CloseCall),
@@ -273,6 +279,36 @@ pub enum BindExpect {
     Refused(#[serde(deserialize_with = "closed")] Refusal),
 }
 
+/// A `reach` on a gateway. Each entry's workspace takes its id, directory and statement from its workspace statement,
+/// as a Bind's does. Where the answer rests on the binding's version, its Bind states one or offers one alone.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ReachCall {
+    pub gateway: String,
+    pub sources: Vec<ReachEntry>,
+    /// Another gateway whose binding's handle the call sends in place of its own gateway's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub handle_of: Option<String>,
+    pub expect: ReachExpect,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ReachEntry {
+    pub source: String,
+    pub workspace: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+pub enum ReachExpect {
+    /// Every entry is mapped. A Find or a Read behind it names a memory of an entry's workspace under that entry's
+    /// alias, as one names a memory of Bind's own workspace under `memory`.
+    Reached,
+    Denied,
+    Refused(#[serde(deserialize_with = "closed")] Refusal),
+}
+
 /// A Find on a gateway, with the handle of the gateway's binding, or one that names no binding.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -313,8 +349,9 @@ pub struct FindExpect {
     /// How many results the answer holds.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub count: Option<usize>,
-    /// Memories each found among the memory source's results under its current key and revision, where the request
-    /// supplied no candidate of that pair.
+    /// Memories each found under its current key and revision among the results of the source by which the binding
+    /// reaches its workspace, `memory` or an alias a `reach` mapped, where the request supplied no candidate of that
+    /// pair. The members below that speak of the memory source mean that source too.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub includes: Vec<String>,
     /// Memories none of whose stored keys is among the memory source's result keys, but those of candidates the
@@ -680,8 +717,10 @@ struct Declared {
     /// contract's rule at `LAPSED_BY_MS`.
     rejected: HashSet<String>,
     lapsed: HashSet<String>,
-    /// The versions that Binds expected refused with `unsupported_version` offer, which the build does not serve,
-    /// and the versions of each Bind expected bound with the version it states.
+    /// The versions the case shows the build not to serve: those that Binds expected refused with
+    /// `unsupported_version` offer, those above the version a Bind is expected bound at that it offers, and version 2
+    /// where a well-formed `reach` that no binding allows is refused; and the versions of each Bind expected bound with
+    /// the version it states, with version 2 where a `reach` is answered otherwise.
     unserved_versions: HashSet<u32>,
     bound_versions: Vec<(Vec<u32>, Option<u32>)>,
     /// Whether a store state has made the store unavailable; nothing in the case restores it.
@@ -786,29 +825,45 @@ impl Declared {
         }
     }
 
-    /// Refuses a memory the binding cannot reach: one put in another workspace, unless both are mapped to one
-    /// directory and so name one project.
-    fn reaches(&self, grant: Option<&Grant>, memory: &str) -> Result<(), String> {
+    /// The source under which the binding reaches the memory; refuses a memory it reaches under none.
+    fn source<'a>(&'a self, grant: Option<&'a Grant>, memory: &str) -> Result<&'a str, String> {
         let (Some(grant), Some(home)) = (grant, self.homes.get(memory)) else {
-            return Ok(());
+            return Ok(MEMORY_SOURCE);
         };
-        let project = |name: &String| {
-            let workspace = &self.workspaces[name];
-            workspace.existing_project.then_some(&workspace.directory)
-        };
-        let one_project = project(home).is_some_and(|dir| Some(dir) == project(&grant.workspace));
-        if *home != grant.workspace && !one_project {
-            return Err(format!(
-                "{memory:?} lies in another workspace than the binding's"
-            ));
-        }
-        Ok(())
+        (grant.source(home, |name| &self.workspaces[name])).ok_or_else(|| {
+            format!(
+                "{memory:?} lies in another workspace than the binding's, and no alias reaches it"
+            )
+        })
     }
 
-    /// Whether a capability the case needs, once a Bind has classed the case, serves the source for the operation.
-    fn serves(&self, source: &str, operation: Operation) -> bool {
-        let needs = |n: &Needed| n.source == source && n.operation == operation;
-        self.classed && self.needed.iter().any(needs)
+    /// Whether the binding reaches the memory through the records that the source answers from.
+    fn reaches(&self, grant: Option<&Grant>, source: &str, memory: &str) -> bool {
+        let records = grant.map_or(MEMORY_SOURCE, |grant| grant.records_source(source));
+        self.source(grant, memory) == Ok(records)
+    }
+
+    /// The memory whose key the Read sends on the source by which the binding reaches it.
+    fn keyed<'a>(&self, grant: Option<&Grant>, read: &'a ReadCall) -> Option<&'a String> {
+        (read.keyed()).filter(|memory| self.source(grant, memory) == Ok(&read.source))
+    }
+
+    /// Whether a capability the case needs, once a Bind has classed the case, is this one.
+    fn serves(&self, needed: &Needed) -> bool {
+        self.classed && self.needed.contains(needed)
+    }
+
+    /// Refuses versions that no one build serves: each Bind expected bound needs the version it states, or one it
+    /// offers, among those the case does not show unserved.
+    fn one_build(&self) -> Result<(), String> {
+        let served = |version: &u32| !self.unserved_versions.contains(version);
+        let one = (self.bound_versions.iter()).all(|(offered, version)| {
+            version.map_or(offered.iter().any(served), |version| served(&version))
+        });
+        one.then_some(()).ok_or_else(|| {
+            "a build serves one set of versions, and the case shows a version it needs unserved"
+                .into()
+        })
     }
 
     /// Holds what joined calls answer together, and adds to what the case needs what `Case::capability` names: the
@@ -819,6 +874,12 @@ impl Declared {
         for component in finds.components() {
             let classes = || component.iter().map(|&class| &finds.held[class]);
             let members = || classes().flat_map(|class| class.calls.iter().map(|member| &**member));
+            // The rules of joined Finds below know one source of records, `memory`.
+            if members().count() > 1
+                && members().any(|m| m.call.sources.iter().any(|source| m.mapped(source)))
+            {
+                return Err("a Find of an alias that a `reach` mapped joins no other Find".into());
+            }
             let stated: Vec<_> = classes().flat_map(|class| &class.expect.sources).collect();
             // Any two Finds of the component report alike up to a vouched cut, siblings and Finds whose link states no
             // report among them; along each chain of prefixes a prefix vouches wherever a Find it is a prefix of does.
@@ -861,14 +922,14 @@ impl Declared {
                     if denied == Some(true) || members().any(shut) {
                         if denied == Some(false) {
                             return Err("a source the binding does not allow answers denied".into());
-                        } else if !refused && answered && self.serves(source, operation) {
+                        } else if !refused
+                            && answered
+                            && self.serves(&member.needs(source, operation))
+                        {
                             return Err("a capability the case needs serves this source, so its report is not denied".into());
                         }
                     } else if !refused {
-                        needed.push(Needed {
-                            source: source.clone(),
-                            operation,
-                        });
+                        needed.push(member.needs(source, operation));
                     }
                 }
             }
@@ -889,23 +950,21 @@ impl Declared {
         for class in &self.equal_reads.held {
             let members = || class.calls.iter().map(|member| &**member);
             let allowed = |m: &Member<ReadCall>| m.allows(&m.call.source, operation);
-            let served =
-                |m: &Member<ReadCall>| allowed(m) && self.serves(&m.call.source, operation);
+            let served = |m: &Member<ReadCall>| {
+                allowed(m) && self.serves(&m.needs(&m.call.source, operation))
+            };
             // Ahead of the loss a Read of `memory` answers `unavailable` past the bound on corrections alone: for the
             // key of a memory its binding reaches that had more corrections when the Read ran than any call of the case
             // needs followed.
             let past = |m: &Member<ReadCall>| {
-                let (KeyRef::First(of) | KeyRef::Latest(of) | KeyRef::Ahead(of)) = &m.call.key
-                else {
-                    return false;
-                };
                 let moved = |then: &Declared| {
-                    then.corrections(of) > followed && then.reaches(m.grant.as_ref(), of).is_ok()
+                    let of = then.keyed(m.grant.as_ref(), &m.call);
+                    of.is_some_and(|of| then.corrections(of) > followed)
                 };
                 m.then.as_ref().is_some_and(moved)
             };
             let memory = |lost: bool| {
-                let held = |m: &Member<ReadCall>| m.lost == lost && m.call.source == MEMORY_SOURCE;
+                let held = |m: &Member<ReadCall>| m.lost == lost && m.of_records(&m.call.source);
                 members().any(|m| held(m) && (lost || !past(m)))
             };
             if !members().all(|member| member.call.reply() == Some(false)) {
@@ -919,10 +978,7 @@ impl Declared {
             } else if memory(false) && memory(true) {
                 return Err("a Read of memory behind the loss of the store answers unavailable, and one ahead of it does not".into());
             } else {
-                needed.extend(members().map(|m| Needed {
-                    source: m.call.source.clone(),
-                    operation,
-                }));
+                needed.extend(members().map(|m| m.needs(&m.call.source, operation)));
             }
         }
         union(&mut self.needed, &needed);
@@ -941,6 +997,9 @@ impl Declared {
             component.iter().flat_map(calls)
         };
         let steps: Vec<_> = members().map(|(_, m)| m.step.to_string()).collect();
+        // A Find that joins no other is held to the sources of the memories it names by `FindExpect::check`, and joined
+        // Finds ask no alias, so their memories are those of `memory`.
+        let joined = steps.len() > 1;
         let refuse =
             |reason: &str| Err(format!("{reason}: the Finds at steps {}", steps.join(", ")));
         let shut =
@@ -963,7 +1022,7 @@ impl Declared {
                 member.call.sources.contains(source) && allowed
             };
             let copied = |source: &&String| {
-                *source == MEMORY_SOURCE || self.view(source, member.step) < member.step
+                member.of_records(source) || self.view(member, source) < member.step
             };
             let sources: Vec<&String> = member.call.sources.iter().filter(|s| open(s)).collect();
             let entries = (member.call.candidates.iter().flatten()).any(|e| open(&e.source));
@@ -977,7 +1036,7 @@ impl Declared {
             let room = |source: &String| {
                 let pool = self.pool(member, source).into_iter();
                 let pool = pool
-                    .filter(|memory| *source != MEMORY_SOURCE || !out.contains(memory))
+                    .filter(|memory| !member.of_records(source) || !out.contains(memory))
                     .count();
                 self.scan_bound.map_or(pool, |bound| pool.min(bound))
             };
@@ -1100,7 +1159,7 @@ impl Declared {
                 if self.puts.get(*memory).is_some_and(|&at| at > member.step) {
                     return refuse(&format!("{memory:?} is put after a Find that holds it"));
                 }
-                if let Err(reason) = self.reaches(member.grant.as_ref(), memory) {
+                if let Err(reason) = self.source(member.grant.as_ref(), memory) {
                     return refuse(&reason);
                 }
             }
@@ -1113,16 +1172,16 @@ impl Declared {
                 let asked = member.call.sources.iter().any(|s| s == source);
                 asked && member.allows(source, Operation::Find) && !closed.contains(source)
             };
-            // `memory` and sources whose view predates `member.step` depend on the store for Find results.
+            // The sources of records and those whose view predates `member.step` depend on the store for Find results.
             let store = |source: &str| {
                 let reads_store =
-                    source == MEMORY_SOURCE || self.view(source, member.step) < member.step;
+                    member.of_records(source) || self.view(member, source) < member.step;
                 !(member.lost && reads_store) && open(source)
             };
             let mut entries = member.call.candidates.iter().flatten();
             let gives =
                 member.call.sources.iter().any(|s| store(s)) || entries.any(|e| open(&e.source));
-            let memory = held.only.is_some() || !held.must.is_empty();
+            let memory = joined && (held.only.is_some() || !held.must.is_empty());
             if !(if memory { store(MEMORY_SOURCE) } else { gives }) {
                 return refuse(match member.lost {
                     true => "a Find of an unavailable store finds no memory",
@@ -1132,7 +1191,12 @@ impl Declared {
         }
         for (class, member) in members() {
             let held = &facts[&class];
-            if self.scan_bound.is_some_and(|bound| held.must.len() > bound) {
+            let read_from = |source: &String| {
+                let reached = |of: &&&String| self.reaches(member.grant.as_ref(), source, of);
+                held.must.iter().filter(reached).count()
+            };
+            let most = member.call.sources.iter().map(read_from).max();
+            if self.scan_bound.is_some_and(|bound| most > Some(bound)) {
                 return refuse("a Find holds more memories than its scan bound reads");
             }
             if capacity(member, &held.out).is_some_and(|most| held.lo > most) {
@@ -1145,7 +1209,8 @@ impl Declared {
             let expect = &member.call.expect;
             for memory in expect.memories().chain(&expect.all_or_none) {
                 let latest = self.state(memory, member.step).map(|mark| mark.corrections);
-                match self.entry(member, MEMORY_SOURCE, memory) {
+                let source = self.source(member.grant.as_ref(), memory)?;
+                match self.entry(member, source, memory) {
                     Some((corrections, _)) if Some(corrections) == latest => {}
                     _ => return refuse(&format!("{memory:?} {POOL}")),
                 }
@@ -1236,7 +1301,7 @@ impl Declared {
             let first = entries.next().flatten();
             first.is_some() && entries.all(|entry| entry == first)
         };
-        for &class in component {
+        for &class in component.iter().filter(|_| joined) {
             if facts[&class]
                 .must
                 .iter()
@@ -1403,7 +1468,7 @@ impl Declared {
             let reached = |memory: &String| {
                 [one, other]
                     .iter()
-                    .any(|m| reads(m) && self.reaches(m.grant.as_ref(), memory).is_ok())
+                    .any(|m| reads(m) && self.reaches(m.grant.as_ref(), MEMORY_SOURCE, memory))
             };
             let between = (self.writes.iter())
                 .filter(|(at, memory, _)| (from..to).contains(at) && reached(memory));
@@ -1420,18 +1485,84 @@ impl Declared {
     }
 }
 
-/// The sources and operation words of the Bind that made a binding.
+/// What a binding allows, as the loader reads it from the case and the suite from the answers of the run.
 #[derive(Clone)]
-struct Grant {
+pub(crate) struct Grant {
     workspace: String,
     sources: Vec<String>,
     operations: Vec<String>,
+    /// The binding's version; `None` where the loader cannot tell it, since the Bind offers several and states none.
+    pub(crate) version: Option<u32>,
+    /// The case's name of the workspace each alias reaches: empty until a `reach` maps the binding.
+    aliases: BTreeMap<String, String>,
 }
 
 impl Grant {
-    fn allows(&self, source: &str, operation: Operation) -> bool {
+    pub(crate) fn new(bind: &BindCall, version: Option<u32>) -> Self {
+        Self {
+            workspace: bind.workspace.clone(),
+            sources: bind.sources.clone(),
+            operations: bind.operations.clone(),
+            version,
+            aliases: BTreeMap::new(),
+        }
+    }
+
+    pub(crate) fn set_aliases(&mut self, entries: &[ReachEntry]) {
+        let entries = entries.iter().cloned();
+        self.aliases = entries.map(|e| (e.source, e.workspace)).collect();
+    }
+
+    /// Whether the binding allows the operation on the source. Under version 2 every source but `memory` is an alias,
+    /// which a `reach` has to map first.
+    pub(crate) fn allows(&self, source: &str, operation: Operation) -> bool {
         self.operations.iter().any(|word| word == operation.word())
             && self.sources.iter().any(|allowed| allowed == source)
+            && (self.version != Some(CONTRACT_VERSION_2) || self.of_records(source))
+    }
+
+    /// Whether the source answers from the records of a workspace: `memory`, or an alias that a `reach` mapped.
+    pub(crate) fn of_records(&self, source: &str) -> bool {
+        source == MEMORY_SOURCE || self.aliases.contains_key(source)
+    }
+
+    /// The source of the records that the source answers from: itself, or `memory` for one that a build derives.
+    pub(crate) fn records_source<'a>(&self, source: &'a str) -> &'a str {
+        if self.of_records(source) {
+            source
+        } else {
+            MEMORY_SOURCE
+        }
+    }
+
+    /// The capability that serves the operation on the source.
+    pub(crate) fn needs(&self, source: &str, operation: Operation) -> Needed {
+        let alias = self.aliases.contains_key(source);
+        Needed {
+            source: if alias { MEMORY_SOURCE } else { source }.to_owned(),
+            operation,
+        }
+    }
+
+    /// The source under which the binding reaches the memory of the workspace `home`: `memory` for Bind's own
+    /// workspace, or an alias for the one it maps. `stated` gives each workspace's statement by its name.
+    pub(crate) fn source<'a>(
+        &'a self,
+        home: &str,
+        stated: impl Fn(&str) -> &'a WorkspaceStatement,
+    ) -> Option<&'a str> {
+        let aliases = self.aliases.iter().map(|(alias, of)| (alias.as_str(), of));
+        (std::iter::once((MEMORY_SOURCE, &self.workspace)).chain(aliases))
+            .find(|(_, workspace)| stated(workspace).memory() == stated(home).memory())
+            .map(|(source, _)| source)
+    }
+}
+
+impl WorkspaceStatement {
+    /// Which memory the workspace names: its own, or that of the existing project it is stated to be.
+    fn memory(&self) -> (bool, &str) {
+        let project = self.directory.as_deref().filter(|_| self.existing_project);
+        (project.is_some(), project.unwrap_or(&self.name))
     }
 }
 
@@ -1474,7 +1605,12 @@ impl Case {
         if self.capability.is_some() && !declared.classed {
             return Err("the case names a capability and expects no Bind to be accepted".into());
         }
-        let call = |step: &Step| matches!(step, Step::Bind(_) | Step::Find(_) | Step::Read(_));
+        let call = |step: &Step| {
+            matches!(
+                step,
+                Step::Bind(_) | Step::Reach(_) | Step::Find(_) | Step::Read(_)
+            )
+        };
         if !self.steps.iter().any(call) {
             return Err("the case makes no call".into());
         }
@@ -1607,6 +1743,7 @@ impl Case {
                 }
             }
             Step::Bind(bind) => bind.check(declared)?,
+            Step::Reach(reach) => reach.check(declared)?,
             Step::Close(close) => {
                 if !declared.gateways.remove(&close.gateway) {
                     return Err(format!(
@@ -1719,10 +1856,9 @@ impl Case {
                 // the loss the Read answers `unavailable`, and the rule of the loss judges the class.
                 let grant = declared.grant(&read.gateway, read.handle_of.as_ref());
                 let allowed = grant
-                    .is_some_and(|grant| grant.allows(MEMORY_SOURCE, Operation::Read))
+                    .is_some_and(|grant| grant.allows(&read.source, Operation::Read))
                     && !declared.unavailable;
-                let keyed =
-                    (read.keyed()).filter(|m| allowed && declared.reaches(grant, m).is_ok());
+                let keyed = declared.keyed(grant, read).filter(|_| allowed);
                 let labelled = match &read.key {
                     KeyRef::First(memory) => declared.corrections(memory) == 0,
                     key => matches!(key, KeyRef::Latest(_)),
@@ -1756,17 +1892,18 @@ impl Case {
                     && class.expect.refused.is_none()
                     && class.expect.outcome != Some(ReadWord::Denied)
                     && class.expect.outcome != Some(ReadWord::Unavailable)
-                    && (class.calls.iter()).all(|m| m.allows(MEMORY_SOURCE, Operation::Read));
-                let seen = |then: &Declared, grant: Option<&Grant>, memory: &str| {
-                    then.served(memory).is_ok() && then.reaches(grant, memory).is_ok()
+                    && (class.calls.iter()).all(|m| m.allows(&m.call.source, Operation::Read));
+                let seen = |then: &Declared, grant: Option<&Grant>, read: &ReadCall| {
+                    (then.keyed(grant, read)).is_some_and(|memory| then.served(memory).is_ok())
                 };
                 let across = |member: &&Rc<Member<ReadCall>>| {
                     keyed.is_some_and(|memory| {
-                        let earlier = seen(member.then(), member.grant.as_ref(), memory);
+                        let earlier = seen(member.then(), member.grant.as_ref(), &member.call);
                         reading
+                            && member.of_records(&member.call.source)
                             && member.call.keyed() == Some(memory)
                             && moved(member.step)
-                            && (earlier || seen(declared, grant, memory))
+                            && (earlier || seen(declared, grant, read))
                     })
                 };
                 if class.calls.iter().any(|member| across(&member)) {
@@ -1822,15 +1959,11 @@ impl FindCall {
 }
 
 impl ReadCall {
-    /// The memory whose key the Read sends on `memory`.
-    fn keyed(&self) -> Option<&String> {
+    /// The memory whose key the Read sends.
+    pub(crate) fn keyed(&self) -> Option<&String> {
         match &self.key {
-            KeyRef::First(memory) | KeyRef::Latest(memory) | KeyRef::Ahead(memory)
-                if self.source == MEMORY_SOURCE =>
-            {
-                Some(memory)
-            }
-            _ => None,
+            KeyRef::First(memory) | KeyRef::Latest(memory) | KeyRef::Ahead(memory) => Some(memory),
+            KeyRef::Unwritten => None,
         }
     }
 
@@ -1933,12 +2066,14 @@ impl BindCall {
             if version.is_some_and(|version| !self.versions.contains(&version)) {
                 return Err("a binding's version is one of the request's".into());
             }
-            let grant = Grant {
-                workspace: self.workspace.clone(),
-                sources: self.sources.clone(),
-                operations: self.operations.clone(),
-            };
-            declared.bound.insert(self.gateway.clone(), grant);
+            // A build binds the highest version that it serves of those offered.
+            let above = |offered: &&u32| version.is_some_and(|version| **offered > version);
+            (declared.unserved_versions).extend(self.versions.iter().filter(above));
+            let decided = version.or(match self.versions[..] {
+                [only] => Some(only),
+                _ => None,
+            });
+            (declared.bound).insert(self.gateway.clone(), Grant::new(self, decided));
             if declared.bound.len() > MAX_BOUND_GATEWAYS {
                 return Err(format!(
                     "a case holds at most {MAX_BOUND_GATEWAYS} gateways bound at once"
@@ -1949,16 +2084,101 @@ impl BindCall {
         } else if self.expect == BindExpect::Refused(Refusal::UnsupportedVersion) {
             declared.unserved_versions.extend(&self.versions);
         }
-        let unserved = |version: &u32| declared.unserved_versions.contains(version);
-        let unmet = |(offered, version): &(Vec<u32>, Option<u32>)| {
-            version.map_or(offered.iter().all(unserved), |v| unserved(&v))
-        };
-        if declared.bound_versions.iter().any(unmet) {
-            return Err("a build serves one set of versions, so no Bind is refused with unsupported_version for every \
-                        version a bound Bind offers or for the version it states".into());
-        }
+        declared.one_build()?;
         declared.gateways.insert(self.gateway.clone());
         Ok(())
+    }
+}
+
+impl ReachCall {
+    /// Refuses a `reach` whose expectation no answer meets, and maps the binding where it is expected `reached`.
+    fn check(&self, declared: &mut Declared) -> Result<(), String> {
+        let mut workspaces = Vec::new();
+        for ReachEntry { workspace, .. } in &self.sources {
+            let stated = declared.workspaces.get(workspace);
+            workspaces.push(stated.ok_or_else(|| undeclared(workspace))?.clone());
+        }
+        declared.known_bound(self.handle_of.as_ref())?;
+        declared.gateways.insert(self.gateway.clone());
+        let malformed = self.expect == ReachExpect::Refused(Refusal::MalformedRequest);
+        if decode_request(&self.placeholder()).is_err() {
+            return match malformed {
+                true => Ok(()),
+                false => Err("the call's request is malformed, so it is refused".into()),
+            };
+        }
+        let grant = declared.grant(&self.gateway, self.handle_of.as_ref());
+        let granted = grant.filter(|grant| {
+            grant.operations.iter().any(|word| word == REACH_WORD)
+                && grant.aliases.is_empty()
+                && (self.sources.iter()).all(|entry| grant.sources.contains(&entry.source))
+        });
+        if granted.is_some_and(|grant| grant.version.is_none()) {
+            return Err("a `reach` stands on a binding whose Bind states its version".into());
+        }
+        let own = granted.filter(|grant| grant.version == Some(CONTRACT_VERSION_2));
+        let own = own.map(|grant| &declared.workspaces[&grant.workspace]);
+        let allowed = own.is_some();
+        // Bind's word for a workspace whose directory does not resolve stands ahead of its words on the daemon.
+        let (gone, resolved): (Vec<_>, Vec<_>) =
+            (workspaces.iter()).partition(|of| of.existing_project && of.unresolved);
+        let mut seen = HashSet::new();
+        let mut named = own.iter().chain(&resolved);
+        let one_memory = !named.all(|of| seen.insert(of.memory()));
+        let met = match self.expect {
+            // A build of version 1 alone refuses the `reach` that a build of version 2 denies.
+            ReachExpect::Denied => !allowed,
+            ReachExpect::Refused(Refusal::MalformedRequest) => !allowed || one_memory,
+            _ if !allowed => false,
+            ReachExpect::Reached => gone.is_empty() && !one_memory && !declared.unavailable,
+            ReachExpect::Refused(Refusal::DirectoryUnresolved) => !gone.is_empty(),
+            ReachExpect::Refused(Refusal::DaemonUnreachable) => {
+                declared.unavailable && !resolved.is_empty()
+            }
+            ReachExpect::Refused(Refusal::DaemonBusy) => {
+                !declared.unavailable && !resolved.is_empty()
+            }
+            ReachExpect::Refused(Refusal::ReservedPathPresent) => {
+                resolved.iter().any(|of| !of.existing_project)
+            }
+            ReachExpect::Refused(_) => false,
+        };
+        if !met {
+            let allows = if allowed { "allows" } else { "does not allow" };
+            return Err(format!(
+                "no answer to this `reach`, which the binding {allows}, is {:?}",
+                self.expect
+            ));
+        }
+        if malformed && !allowed {
+            declared.unserved_versions.insert(CONTRACT_VERSION_2);
+        } else {
+            let serves = (vec![CONTRACT_VERSION_2], Some(CONTRACT_VERSION_2));
+            declared.bound_versions.push(serves);
+        }
+        declared.one_build()?;
+        if self.expect == ReachExpect::Reached {
+            let grant = declared.bound.get_mut(&self.gateway);
+            (grant.expect("the binding allows it")).set_aliases(&self.sources);
+        }
+        Ok(())
+    }
+
+    /// The call's request line with placeholder ids. As in Bind's, the directories are left out, being in range always.
+    fn placeholder(&self) -> Vec<u8> {
+        let entry = |entry: &ReachEntry| ReachSource {
+            source: entry.source.clone(),
+            workspace: format!("case-0-{}", entry.workspace),
+            directory: None,
+            existing_project: false,
+        };
+        let request = ReachRequest {
+            request_id: format!("{REQUEST_IDS}1"),
+            handle: "h".into(),
+            sources: self.sources.iter().map(entry).collect(),
+        };
+        let extra = Map::new();
+        Sent { request, extra }.line()
     }
 }
 
@@ -2030,15 +2250,14 @@ impl FindExpect {
         let grant = declared.grant(&find.gateway, find.handle_of.as_ref());
         let allowed =
             |source: &str| grant.is_some_and(|grant| grant.allows(source, Operation::Find));
-        for memory in &asked {
-            declared.reaches(grant, memory)?;
-        }
+        let sources = (asked.iter()).map(|memory| declared.source(grant, memory));
+        let sources: BTreeSet<&str> = sources.collect::<Result<_, _>>()?;
         // A lost store gives the memory source no result; another source or a candidate may give one.
         let gives = gives_result(find, self, grant);
         if declared.unavailable && (!asked.is_empty() || (fewest > 0 && !gives)) {
             return Err("a Find of an unavailable store finds no memory".into());
         }
-        let mut reports = self.sources.iter().flatten();
+        let reports = self.sources.iter().flatten();
         if reports
             .clone()
             .any(|report| !allowed(&report.source) && report.coverage != Coverage::Denied)
@@ -2055,11 +2274,13 @@ impl FindExpect {
         if !searched && fewest > 0 {
             return Err("a Find that searches no source answers no results".into());
         }
-        let memory_searched = allowed(MEMORY_SOURCE)
-            && find.sources.iter().any(|source| source == MEMORY_SOURCE)
-            && reports.all(|report| report.source != MEMORY_SOURCE || searches(report));
-        if !asked.is_empty() && !memory_searched {
-            return Err("a Find that does not search the memory source finds no memory".into());
+        let read_of = |source: &&str| {
+            allowed(source)
+                && find.sources.iter().any(|asked| asked == source)
+                && (reports.clone()).all(|report| report.source != *source || searches(report))
+        };
+        if !sources.iter().all(read_of) {
+            return Err("a Find that does not search the memory source, or the alias that reaches it, finds no memory".into());
         }
         Ok(())
     }
@@ -2174,7 +2395,8 @@ impl FindExpect {
 
 /// Whether a source of the Find can give a result behind the loss of the store: one other than `memory` that the
 /// binding allows and the case states neither `denied` nor `unavailable`, or such a source, `memory` among them,
-/// that an entry of its candidates names.
+/// that an entry of its candidates names. An alias that a `reach` mapped passes here, and `bounds` refuses it where no
+/// candidate names it.
 fn gives_result(find: &FindCall, expect: &FindExpect, grant: Option<&Grant>) -> bool {
     let shut = |r: &SourceReport| matches!(r.coverage, Coverage::Denied | Coverage::Unavailable);
     let open = |source: &String| {
@@ -2343,28 +2565,27 @@ impl ReadExpect {
         if let (Some(ReadWord::Content | ReadWord::Changed), Some(memory)) =
             (self.outcome, &self.memory)
         {
-            declared.reaches(grant, memory)?;
+            if declared.source(grant, memory)? != read.source {
+                return Err("a Read that names a memory of the case asks the memory source, or the alias that reaches it".into());
+            }
             if declared.unavailable {
                 return Err(
                     "a Read of an unavailable store answers neither content nor changed".into(),
                 );
             }
         }
-        // The binding allows a Read that expects `missing`, so a Read of the memory source reads the store.
-        let missing = self.outcome == Some(ReadWord::Missing) && read.source == MEMORY_SOURCE;
+        // The binding allows a Read that expects `missing`, so a Read of a source of records reads the store.
+        let of_records = grant.is_some_and(|grant| grant.of_records(&read.source));
+        let missing = self.outcome == Some(ReadWord::Missing) && of_records;
         if declared.unavailable && missing {
             return Err("a key of memory in an unavailable store is not missing".into());
         }
-        if let Some(memory) = read.keyed().filter(|_| missing)
+        if let Some(memory) = declared.keyed(grant, read).filter(|_| missing)
             && declared.served(memory).is_ok()
-            && declared.reaches(grant, memory).is_ok()
         {
             return Err(format!(
                 "{memory:?} is live and the binding reaches and sees it, so a Read of its key is not missing"
             ));
-        }
-        if self.memory.is_some() && read.source != MEMORY_SOURCE {
-            return Err("a Read that names a memory of the case asks the memory source".into());
         }
         Ok(())
     }
@@ -2498,6 +2719,21 @@ impl<C> Member<C> {
     fn allows(&self, source: &str, operation: Operation) -> bool {
         (self.grant.as_ref()).is_some_and(|grant| grant.allows(source, operation))
     }
+
+    /// Whether the source is an alias that a `reach` of the call's binding had mapped.
+    fn mapped(&self, source: &str) -> bool {
+        source != MEMORY_SOURCE && self.of_records(source)
+    }
+
+    fn of_records(&self, source: &str) -> bool {
+        (self.grant.as_ref()).map_or(source == MEMORY_SOURCE, |grant| grant.of_records(source))
+    }
+
+    /// The capability that serves the operation on a source the call's binding allows.
+    fn needs(&self, source: &str, operation: Operation) -> Needed {
+        let grant = self.grant.as_ref().expect("a binding allows the source");
+        grant.needs(source, operation)
+    }
 }
 
 impl<E: Default, C> Default for Class<E, C> {
@@ -2567,10 +2803,12 @@ impl Declared {
             .find(|mark| mark.step < step)
     }
 
-    /// The step whose records a source answers a Find of `step` from: the last step ahead of it that put the source
-    /// behind, which took a copy, else the Find's own.
-    fn view(&self, source: &str, step: usize) -> usize {
-        let copies = (self.behind.iter()).filter(|(at, behind)| *at < step && behind == source);
+    /// The step whose records a source answers a Find from: the last step ahead of it that put the source behind,
+    /// which took a copy, else the Find's own. A store state names a source of the build, so it puts no alias behind.
+    fn view<C>(&self, member: &Member<C>, source: &str) -> usize {
+        let (step, own) = (member.step, !member.mapped(source));
+        let copies =
+            (self.behind.iter()).filter(|(at, behind)| own && *at < step && behind == source);
         copies.map(|(at, _)| *at).max().unwrap_or(step)
     }
 
@@ -2583,9 +2821,9 @@ impl Declared {
         source: &str,
         memory: &str,
     ) -> Option<(usize, Option<Caution>)> {
-        let then = self.state(memory, self.view(source, member.step))?;
+        let then = self.state(memory, self.view(member, source))?;
         let now = self.state(memory, member.step)?;
-        let reached = self.reaches(member.grant.as_ref(), memory).is_ok();
+        let reached = self.reaches(member.grant.as_ref(), source, memory);
         let held = !member.lost && reached && then.findable && now.visible;
         held.then_some((then.corrections, now.caution))
     }
@@ -2595,11 +2833,16 @@ impl Declared {
         self.memories.iter().filter(held).collect()
     }
 
-    /// The records a binding sees at a step, each with its count of corrections.
-    fn records<'a>(&'a self, grant: Option<&Grant>, step: usize) -> BTreeSet<(&'a String, usize)> {
+    /// The records a binding sees through a source at a step, each with its count of corrections.
+    fn records<'a>(
+        &'a self,
+        grant: Option<&Grant>,
+        source: &str,
+        step: usize,
+    ) -> BTreeSet<(&'a String, usize)> {
         let seen = |memory: &'a String| {
             let mark = self.state(memory, step).filter(|mark| mark.visible)?;
-            (self.reaches(grant, memory).is_ok()).then_some((memory, mark.corrections))
+            (self.reaches(grant, source, memory)).then_some((memory, mark.corrections))
         };
         self.memories.iter().filter_map(seen).collect()
     }
@@ -2614,12 +2857,12 @@ impl Declared {
         if member.call.wordless() {
             return Some(Word::Fresh(Freshness::Current));
         }
-        let view = self.view(source, member.step);
+        let view = self.view(member, source);
         let grant = member.grant.as_ref();
         let word = if member.lost {
-            // Another source than `memory` that no step put behind may answer apart from the store.
-            (view < member.step || source == MEMORY_SOURCE).then_some(Word::Lost)
-        } else if self.records(grant, view) != self.records(grant, member.step) {
+            // A source of no records that no step put behind may answer apart from the store.
+            (view < member.step || member.of_records(source)).then_some(Word::Lost)
+        } else if self.records(grant, source, view) != self.records(grant, source, member.step) {
             Some(Word::Fresh(Freshness::Stale))
         } else {
             Some(Word::Fresh(Freshness::Current))
