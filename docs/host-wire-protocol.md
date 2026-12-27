@@ -1130,10 +1130,10 @@ a saved memory. Exact replay is idempotent, also for a source that a build of sc
 `queue_full`, `project_mismatch`, and `store_failed` include `accepted`, the
 identities queued before refusal; on `store_failed` an empty `accepted` does not
 prove that nothing was queued. A conversation previously captured under a
-different project cannot be copied into this project while any of its capture
+different project, or under another principal or none, cannot be captured here while any of its capture
 identities is retained: pending sources until they finish or expire, completed ones for at least 30 days after their
 first enqueue, abandoned ones for at least 30 days after their abandonment, by the host's clock and until an enqueue deletes them (below) or their session is deleted. Unacknowledged input
-must remain available for retry, but for a command's line that the OpenCode plugin offers under an id of its own making (above). Limits are 1,024 pending sources per project
+must remain available for retry, but for a command's line that the OpenCode plugin offers under an id of its own making (above). Limits are 1,024 pending sources per project, counted apart for each principal and for the routes that name none,
 and 8,192 overall. A pending source that holds no frozen plan can expire once more than seven days have passed since its first enqueue: its text is released, and it stays as an abandoned source with the error `source_expired`. An enqueue does this at most once an hour, before it counts the queue, for up to 256 sources, oldest first. It reads the clock of the host, and keeps the reading when it is the first enqueue after the store opens or when that clock stands an hour or more from the last kept reading, ahead or behind; such an enqueue may expire nothing. So it expires nothing at the first enqueue after the store opens, nor when that clock stands behind its reading at the last such enqueue or more than two hours ahead of it; the next such enqueue, an hour later, can; while that clock stands less than an hour behind that reading, the reading stays and the hour counts from it. A source that was queued before the clock moved ages by that move too, and so does a retained identity. A source can expire while its extraction is out: the answer then stores nothing for it and settles the rest of its batch. A message offered again while its identity is retained is named in `jobs` and stores nothing, also when its text was dropped. An enqueue that can expire sources (above) also deletes each identity whose 30 days had already passed at the last enqueue before it that kept its reading, and a message is queued anew when it is offered after that; an enqueue that can expire nothing deletes none.
 
 A connected harness requests work with the common envelope and
@@ -1142,9 +1142,9 @@ identifier. A `work` item names a model of the configured history-summarizer mod
 reading or a change reading, `memory.statement_reading.model` when it is set. While the chain is empty the host
 issues no lease, and a call that finds a source waiting answers `pending`.
 Pi omits `model` when the session's model is a Pi virtual model. The host reserves
-at most one batch per project/harness pair, with at most 16 reservations
+at most one batch per queue (below), with at most 16 reservations
 overall, and then attempts already-frozen commits, which need no model.
-Each call reads two windows of the pair's ripe sources in the order in which they were first queued, whatever the host's clock read at each enqueue: at
+Each call reads two windows of the queue's ripe sources in the order in which they were first queued, whatever the host's clock read at each enqueue: at
 most 32 frozen plans awaiting a commit, within 1 MiB of retained text and plan
 bytes, and at most 32 sources awaiting extraction, within 64 KiB of source
 text. The windows are independent, so frozen plans take no place in the
@@ -1171,9 +1171,9 @@ A `work` response contains:
   `max_duration_ms: 90000`.
 
 The lease lasts 180 seconds from the `work` response and belongs to the
-claiming route's project, harness, and session. A ready lease can expire and
+claiming route's project, harness, session, and, where it names one, principal. A ready lease can expire and
 be replaced. One whose claiming route is gone is replaced by the next claim of its
-project and harness that gets work, with no wait for the 180 seconds. A claim that
+queue (below) that gets work, with no wait for the 180 seconds. A claim that
 gets none leaves it as it was, and its answer is taken until it is replaced. An
 answer that arrives while such a claim looks for work waits for the end of that
 claim. Preparing or submitting work remains reserved until its store
@@ -1182,7 +1182,14 @@ A stale reply cannot remove or publish against a successor reservation.
 Leases are process-local; source jobs and frozen plans are durable. Capture
 queues and leases key on the same canonical project identity the kernel scope
 uses, so a symlinked spelling of one root is the same project and two roots
-that differ only in raw path bytes stay distinct. A model dispatch is recorded
+that differ only in raw path bytes stay distinct.
+
+Within a project and harness there is one queue, with its lease, for each principal that a route names (Section 7.2),
+and one for the routes that name none. A source stands in the queue of the route that queued it, and only a route of
+that queue leases, extracts or publishes it. Where no route of a queue opens any more, a source without a frozen plan
+expires as above, and one with a frozen plan stays until such a route opens or its session is deleted.
+
+A model dispatch is recorded
 only when work is issued; a `next` request cancelled during preparation
 records none, except that a source whose prompt exceeds the ceiling even alone
 is failed as soon as it is discovered, whatever becomes of the request. A
@@ -1777,8 +1784,8 @@ user's configuration stands at two moments: once for each submission of an
 extraction answer, before that submission's plans are frozen, and once more
 each time a plan is published. It does not read the copy a route saved when
 it was bound, and it does not record what the key was when a message was
-queued. The capture queue is shared by the sessions of a project and harness
-and any of their routes may extract and publish a queued source, so one
+queued. A capture queue is shared by the sessions of a project and harness that name the same
+principal, or by those that name none, and any of their routes may extract and publish a queued source, so one
 value decides for every route: after the user turns the key off, no route
 freezes a pasted block, and a plan frozen while the key was on is published
 without its pasted blocks, its other memories written under the ids they have

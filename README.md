@@ -39,7 +39,8 @@ sessions, and a long session keeps working inside its context window.
   when we compared the capture readings together, on a build of 4 December 2026 with Pi 0.80.2, the agent followed 66 %
   of the rules typed in long projects with them on and 74 % with them off, and a review of their code left findings open
   (`docs/DECISIONS.md`, D11).
-- **Scope and lifetime.** Statements are kept per project. A Pi session's project is the Git worktree root of its
+- **Scope and lifetime.** Statements are kept per project. Under a name that you set, they are kept for that name
+  within the project ([Configuration](#configuration)). A Pi session's project is the Git worktree root of its
   working directory, or that directory outside a repository, and an OpenCode session's project is the directory
   OpenCode reports for it. A preference stated in one project, such as "no red or green in charts", reaches the
   block of that project's sessions only. A standing rule stated with a time limit, such as "for this week, skip
@@ -84,7 +85,8 @@ sessions, and a long session keeps working inside its context window.
   those among them that have left the request. An answer has up to three of them behind the memories, and says that a
   model wrote them and that a later message holds over them. Where memory is off or gives no answer, it says so and has
   the summaries alone. A rule marked stale leaves the block and the tool's ranked results; for a question of more than
-  16 words, and while ranked search is not available, the tool reads the stored rows and can still return it. The list
+  16 words, and while ranked search is not available, the tool reads the stored rows and can still return it. A
+  statement stored under a name that you set is not in the ranked results, as [Configuration](#configuration) says. The list
   of named files is not searchable. On Pi the tool searches the session's project, the one its block and capture use. On
   OpenCode it searches the project of the Git worktree root that holds the session's directory, or of that directory
   outside a repository, while the block and capture use the directory itself, so a session started below a checkout's
@@ -838,6 +840,19 @@ is such a link. While a file is refused, Eidnara folds no new session, and one t
 turns OpenCode's own auto-compaction off, so a new session there can have no compaction at all until the file is right
 and OpenCode is started anew. OpenCode's terminal and Pi say so at the start, unless Eidnara is turned off there;
 `eidnara doctor` names the file and the reason.
+
+To keep the statements captured from your sessions apart, name yourself in the user configuration before you start a
+session: `"principal": "alice"`, 1 to 256 bytes. Eidnara saves captured statements under that name and delivers them
+only to sessions of the same project that name the same principal. The name is no password: whoever sets the same name is
+served the same statements. What was captured before you set it, and what the agent writes with `eidnara_memory`, still
+belongs to the project. A project's `.eidnara/eidnara.jsonc` cannot set it. With no name set, new captures belong to the
+project as before.
+
+Named statements are not indexed for ranked `eidnara_search`, but its direct reads may still find them. So a statement
+that is kept for search alone, such as a rule in a list, is mostly not found. Eligible statements can appear in a later
+matching session's memory block. These statements get no background memory review or contradiction candidate. A plugin
+opens no session on a daemon that speaks another form of the wire than its own, so a daemon that does not know the name
+never stores a named statement as the project's.
 
 The defaults are the measured configuration. A setting that
 the file does not name follows the default of each release, unless the project's own configuration sets it; a project
