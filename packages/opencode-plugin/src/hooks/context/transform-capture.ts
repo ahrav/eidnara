@@ -75,9 +75,15 @@ export interface ReferenceableRejection {
     path: string;
 }
 
-/** A bounded walk or reservation failed; the transform owner treats this as a local decline. */
+/**
+ * A bounded walk or reservation failed; the transform owner treats this as a local decline. `isShared` says that
+ * the bytes would fit but for what other leases hold at the moment.
+ */
 export class CaptureBudgetExceeded extends Error {
-    constructor(detail: string) {
+    constructor(
+        detail: string,
+        readonly isShared = false,
+    ) {
         super(`transform capture byte budget exceeded: ${detail}`);
     }
 }
@@ -1074,6 +1080,8 @@ export interface CaptureLease {
      * own remainder; zero once released.
      */
     readonly remainingBytes: number;
+    /** What this lease could reserve if no other one held anything; zero once released. */
+    readonly aloneBytes: number;
     /** Owner-wide headroom no hold occupies, which a new hold draws on; zero once released. */
     readonly freeBytes: number;
     /** Reserves `bytes`, reclaiming other holds first when free headroom is short. */
@@ -1177,6 +1185,10 @@ export class TransformCaptureAdmission {
             },
             get remainingBytes() {
                 return released ? 0 : owner.remainingBytes;
+            },
+            get aloneBytes() {
+                const held = owner.holds.get(lease)?.bytes ?? 0;
+                return released ? 0 : owner.limits.maxBytes - bytes + held;
             },
             get freeBytes() {
                 return released ? 0 : owner.freeBytes;
