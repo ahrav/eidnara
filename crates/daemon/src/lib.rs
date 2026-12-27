@@ -34283,6 +34283,14 @@ mod tests {
         let buckets = (held.capacity() * 8).div_ceil(7);
         let table = buckets * (std::mem::size_of::<String>() + 1) + 16;
         assert!(keys + table <= UNSUPPORTED_SESSIONS_RETAINED_BYTES_BOUND);
+        let (_, declaration) = include_str!("lib.rs")
+            .split_once("pub const DECLARED_RETAINED_RESIDENT_BYTES: u64 =")
+            .expect("the daemon declares its retained resident bytes");
+        let (declaration, _) = declaration.split_once(';').unwrap();
+        assert!(
+            declaration.contains("+ UNSUPPORTED_SESSIONS_RETAINED_BYTES_BOUND"),
+            "{declaration}"
+        );
     }
 
     /// The durable history_summarizer phase decides `history_summarizer_active` when no live run is
