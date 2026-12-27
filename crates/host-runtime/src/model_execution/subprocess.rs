@@ -1231,9 +1231,19 @@ impl MadeDir {
         Ok(())
     }
 
-    /// Removes the directory while it still stands under its path, and counts an error under the directory that holds it. Another entry found under that path is not this run's to remove, and is left. An entry swapped in between `check` and the recursive removal, or a new directory that took the removed one's inode number, is not told apart. If the filesystem reports a different device or inode for the same directory, the removal is refused, and the directory stays for a startup sweep. A Pi or OpenCode run that completed then ends as a transient failure. For an AWS helper's directory the refusal is `TransactionFailure::CleanupUnproven`: its profile source starts no further refresh until the daemon restarts, and serves a request that a cached row still covers.
+    /// Removes the directory while it still stands under its path, and counts an error under the directory that holds it. Another entry found under that path is not this run's to remove, and is left. A mount below the directory is left with everything below it, and the removal answers an error. An entry swapped in between `check` and the recursive removal, or a new directory that took the removed one's inode number, is not told apart. If the filesystem reports a different device or inode for the same directory, the removal is refused, and the directory stays for a startup sweep. A Pi or OpenCode run that completed then ends as a transient failure. For an AWS helper's directory the refusal is `TransactionFailure::CleanupUnproven`: its profile source starts no further refresh until the daemon restarts, and serves a request that a cached row still covers.
     fn remove(self) -> io::Result<()> {
-        let removed = self.check().and_then(|()| fs::remove_dir_all(&self.path));
+        let removed = self.check().and_then(|()| {
+            let (Some(holder), Some(name)) = (self.path.parent(), self.path.file_name()) else {
+                return Err(io::Error::other("a private dir has no holder"));
+            };
+            let holder = rustix::fs::open(
+                holder,
+                crate::store_fs::HARDENED_DIR_FLAGS,
+                rustix::fs::Mode::empty(),
+            )?;
+            crate::store_fs::remove_dir_on_its_mount(&holder, name)
+        });
         if removed.is_err() {
             count_removal_error(&self.path);
         }
@@ -1622,7 +1632,7 @@ impl PrivateDir {
 
     /// `merge_cleanup` propagates cleanup failures to the run terminal.
     ///
-    /// `cleanup` reads the entry under its path before it deletes anything. If that is no directory, or its device or inode is not the recorded one, `cleanup` deletes nothing and returns `ErrorKind::Other`; if nothing stands there, it returns `ErrorKind::NotFound`. An error of the removal itself can leave the directory in part. [`Self::cleanup_async`] also returns `ErrorKind::Other` if its blocking task fails, so the kind alone does not prove a replacement.
+    /// `cleanup` reads the entry under its path before it deletes anything. If that is no directory, or its device or inode is not the recorded one, `cleanup` deletes nothing and returns `ErrorKind::Other`; if nothing stands there, it returns `ErrorKind::NotFound`. An error of the removal itself can leave the directory in part, and where the kernel does not tell the mount of a directory that error is `ErrorKind::Other` too. [`Self::cleanup_async`] also returns `ErrorKind::Other` if its blocking task fails, so the kind alone does not prove a replacement.
     pub fn cleanup(mut self) -> Result<(), CleanupFailure> {
         let made = self.made.take().expect("cleanup runs once");
         made.remove()
@@ -1651,7 +1661,7 @@ impl Drop for PrivateDir {
 }
 
 /// One immortal thread performs best-effort removals for dropped [`PrivateDir`] guards.
-/// The queue is bounded like the spawn queue; a directory that cannot be queued stays for the startup run-dir sweep, which is the same fallback a failed `remove_dir_all` already relies on.
+/// The queue is bounded like the spawn queue; a directory that cannot be queued stays for the startup run-dir sweep, which is the same fallback a failed removal already relies on.
 /// A removal that returns an error, a directory that cannot be queued, and one whose cleanup thread does not start are each counted as a removal error.
 fn defer_remove_dir(made: MadeDir) {
     use std::sync::atomic::Ordering;
@@ -2411,7 +2421,10 @@ fn merge_record_retained(
 /// A group matches its recorded run only if its leader's PID, start time, and boot ID match, or the leader is gone while processes remain in its group.
 /// The group can empty between the membership check and `kill(-pgid)`.
 pub mod group_registry {
+    use rustix::fs::{AtFlags, FileType, unlinkat};
+
     use super::*;
+    use crate::store_fs::{file_type_at, read_dir_entries, remove_dir_on_its_mount};
 
     /// The Linux `/proc/<pid>/stat` field 22 records a process start time in clock ticks since boot.
     /// For `/proc/<pid>/stat`, `Ok(None)` means the PID provably does not exist; `Err` means the answer is unknown.
@@ -2758,15 +2771,19 @@ pub mod group_registry {
         }
 
         /// Every use re-validates the tree so a directory replaced after startup cannot redirect record writes or sweeps.
-        fn registry_dir(&self) -> io::Result<PathBuf> {
-            secure_dir(&self.dir)?;
-            Ok(self.dir.clone())
+        fn registry_dir(&self) -> io::Result<std::os::fd::OwnedFd> {
+            secure_dir(&self.dir)
+        }
+
+        /// The validated `runs/`, which the sweep lists and removes under.
+        fn run_root_dir(&self) -> io::Result<std::os::fd::OwnedFd> {
+            self.registry_dir()?;
+            secure_dir(&self.dir.join(RUN_ROOT_NAME))
         }
 
         pub fn run_root(&self) -> io::Result<PathBuf> {
-            let root = self.registry_dir()?.join(RUN_ROOT_NAME);
-            secure_dir(&root)?;
-            Ok(root)
+            self.run_root_dir()?;
+            Ok(self.dir.join(RUN_ROOT_NAME))
         }
 
         /// The removals of private directories under this root's run root that returned an error or were never attempted in this process.
@@ -2795,16 +2812,16 @@ pub mod group_registry {
         /// One path for all runs keeps a caller's system prompt byte-identical from run to run within a day, so a provider prompt cache serves it on the next run.
         /// A run's hook, system prompt file, and `HOME` stay in its private run directory, and the run's zero core-file limit keeps a crash from writing here.
         pub(crate) fn work_dir(&self) -> io::Result<PathBuf> {
-            let dir = self.registry_dir()?.join("cwd");
+            self.registry_dir()?;
+            let dir = self.dir.join("cwd");
             secure_dir(&dir)?;
             Ok(dir)
         }
     }
 
-    /// Callers operate by pathname after the hardened traversal; every ancestor is owned by this user or root and is not writable by others, so another principal cannot redirect the pathname.
-    fn secure_dir(dir: &Path) -> io::Result<()> {
+    /// The run-directory sweep works under the descriptor this returns. The others go by pathname after the hardened traversal; every ancestor is owned by this user or root and is not writable by others, so another principal cannot redirect the pathname.
+    fn secure_dir(dir: &Path) -> io::Result<std::os::fd::OwnedFd> {
         crate::instance::secure_runtime_dir(dir)
-            .map(drop)
             .map_err(|err| io::Error::other(format!("group registry dir is not private: {err}")))
     }
 
@@ -2891,7 +2908,8 @@ pub mod group_registry {
             let owner_pid = std::process::id() as i32;
             let owner_start = proc_start_time(owner_pid).ok().flatten()?;
             let owner_sid = rustix::process::getsid(None).ok()?.as_raw_nonzero().get();
-            let dir = root.registry_dir().ok()?;
+            root.registry_dir().ok()?;
+            let dir = root.path();
             let mut nonce = [0u8; 8];
             getrandom::getrandom(&mut nonce).ok()?;
             let name = format!("{leader_pid}-{:016x}", u64::from_le_bytes(nonce));
@@ -2945,14 +2963,15 @@ pub mod group_registry {
     /// `sweep` propagates unreadable-registry, unreadable-record, uninterpretable-record, and indeterminate `/proc` lookup errors without removing the record. A record of no bytes is removed.
     /// Treating an unknown `/proc` result as "no orphan" can refire a run while its descendant executes.
     pub fn sweep_orphaned_groups(root: &StateRoot) -> io::Result<usize> {
-        let dir = root.registry_dir()?;
+        root.registry_dir()?;
+        let dir = root.path();
         let current_boot = boot_id()?;
         let mut killed = 0;
         // A record that must be retained (uninterpretable, or unattributable members) blocks
         // startup, but only after every other record has been swept: stopping at the first one
         // would leave later dead-owner groups running across repeated startups.
         let mut retained: Option<io::Error> = None;
-        for file in fs::read_dir(&dir)? {
+        for file in fs::read_dir(dir)? {
             let path = file?.path();
             match sweep_record(&path, &current_boot) {
                 Ok(count) => killed += count,
@@ -3149,24 +3168,24 @@ pub mod group_registry {
     /// The sweep considers entries for removal only when their names match the format `PrivateDir::create` writes.
     /// The sweep uses the recorded PID and start time to avoid deleting a live owner's directory.
     /// The sweep leaves unverifiable directories in place because deleting a live run's private files would break that run.
+    /// It crosses no mount: a mount below a run directory is left with everything below it, and the sweep answers an error.
     pub fn sweep_orphaned_run_dirs(state: &StateRoot) -> io::Result<usize> {
-        let root = state.run_root()?;
+        let root = state.run_root_dir()?;
         let current_boot = owner_boot_tag()?;
         let mut removed = 0;
-        for entry in fs::read_dir(&root)? {
-            let path = entry?.path();
-            let Some((boot, pid, start)) = run_dir_owner(&path) else {
+        for name in read_dir_entries(&root)? {
+            let Some((boot, pid, start)) = run_dir_owner(Path::new(&name)) else {
                 continue;
             };
             if boot != current_boot {
-                remove_run_dir(&path, &mut removed)?;
+                remove_run_dir(&root, &name, &mut removed)?;
                 continue;
             }
             // Treat zombie owners as dead because they cannot use these files.
             if proc_live_start_time(pid)? == Some(start) {
                 continue;
             }
-            remove_run_dir(&path, &mut removed)?;
+            remove_run_dir(&root, &name, &mut removed)?;
         }
         Ok(removed)
     }
@@ -3275,14 +3294,20 @@ pub mod group_registry {
         Some((boot, pid, start.parse().ok()?))
     }
 
-    fn remove_run_dir(path: &Path, removed: &mut usize) -> io::Result<()> {
-        // A crash between `mkdir` and the mode change can leave an empty directory that a restrictive umask made unreadable. `remove_dir` deletes an empty directory without reading it. Only an answer that the entry holds something, or is no directory, leads on to the recursive removal, which unlinks a link and refuses any other kind. `NotFound`, the refusal of a mount point, and every other error stand.
-        let gone = fs::remove_dir(path).or_else(|err| match err.kind() {
-            io::ErrorKind::DirectoryNotEmpty
-            | io::ErrorKind::AlreadyExists
-            | io::ErrorKind::NotADirectory => fs::remove_dir_all(path),
-            _ => Err(err),
-        });
+    /// Removes the run directory `name` under `root`, the descriptor that listed it, and crosses no mount.
+    fn remove_run_dir(
+        root: &std::os::fd::OwnedFd,
+        name: &OsStr,
+        removed: &mut usize,
+    ) -> io::Result<()> {
+        // A crash between `mkdir` and the mode change can leave an empty directory that a restrictive umask made unreadable. The first call deletes an empty directory without reading it. Only an answer that the entry holds something leads on to the recursive removal, and only an answer that it is no directory leads on to the look for a link, which is unlinked. `ENOENT`, the refusal of a mount point, and every other error stand.
+        let gone = match unlinkat(root, name, AtFlags::REMOVEDIR) {
+            Err(Errno::NOTEMPTY | Errno::EXIST) => remove_dir_on_its_mount(root, name),
+            Err(Errno::NOTDIR) if file_type_at(root, name) == Some(FileType::Symlink) => {
+                unlinkat(root, name, AtFlags::empty()).map_err(io::Error::from)
+            }
+            answer => answer.map_err(io::Error::from),
+        };
         match gone {
             Ok(()) => {
                 *removed += 1;
@@ -3299,6 +3324,7 @@ pub mod group_registry {
             Entry, OwnResidue, StateRoot, boot_id, own_residue, remove_run_dir, run_dir_owner,
             sha256_hex, sweep_orphaned_groups,
         };
+        use crate::store_fs::read_dir_entries;
 
         /// A whole v4 record of the boot `boot`, with its checksum.
         fn record(boot: &str, leader: i32, owner: i32, sid: i32) -> String {
@@ -3322,26 +3348,62 @@ pub mod group_registry {
             let link = holder.join("link");
             std::os::unix::fs::symlink(&dir, &link).expect("a link");
             let mut removed = 0;
+            let root = fs::File::open(&holder).expect("the holder").into();
 
             if !rustix::process::geteuid().is_root() {
                 fs::set_permissions(&holder, fs::Permissions::from_mode(0o500)).expect("read-only");
-                let refused = remove_run_dir(&dir, &mut removed).map_err(|err| err.kind());
+                let refused =
+                    remove_run_dir(&root, "dir".as_ref(), &mut removed).map_err(|err| err.kind());
                 fs::set_permissions(&holder, fs::Permissions::from_mode(0o700)).expect("writable");
                 assert_eq!(refused, Err(ErrorKind::PermissionDenied));
                 assert_eq!(fs::read(&prompt).ok().as_deref(), Some(&b"kept"[..]));
             }
 
-            let refused = remove_run_dir(&prompt, &mut removed).map_err(|err| err.kind());
+            let refused = remove_run_dir(&root, "dir/prompt".as_ref(), &mut removed)
+                .map_err(|err| err.kind());
             assert_eq!(refused, Err(ErrorKind::NotADirectory));
             assert!(prompt.exists(), "a file is not the sweep's to remove");
-            remove_run_dir(&holder.join("absent"), &mut removed).expect("nothing to remove");
+            remove_run_dir(&root, "absent".as_ref(), &mut removed).expect("nothing to remove");
             assert_eq!(removed, 0, "no one of these is a removal");
 
-            remove_run_dir(&link, &mut removed).expect("a link is unlinked");
+            remove_run_dir(&root, "link".as_ref(), &mut removed).expect("a link is unlinked");
             assert!(!link.is_symlink() && prompt.exists(), "the link alone goes");
-            remove_run_dir(&dir, &mut removed).expect("a directory goes with its file");
+            remove_run_dir(&root, "dir".as_ref(), &mut removed)
+                .expect("a directory goes with its file");
             assert!(!dir.exists());
             assert_eq!(removed, 2);
+        }
+
+        /// `runs/` is moved aside behind the listing, and another directory takes its path with an entry of the same name. The sweep's removal goes to the entry it listed.
+        #[test]
+        fn the_run_directory_sweep_removes_under_the_directory_it_listed() {
+            use std::fs;
+
+            let data = tempfile::tempdir().expect("a data root");
+            let state = StateRoot::resolve(Some(data.path())).expect("a root");
+            let runs = state.run_root().expect("a run root");
+            let aside = runs.with_file_name("aside");
+            let name = "model_execution-pi-ffffffffffffffff-2-1-000000000000dead";
+            let put_a_run = || {
+                fs::create_dir_all(runs.join(name)).expect("a run directory");
+                fs::write(runs.join(name).join("prompt"), b"a prompt").expect("its file");
+            };
+            put_a_run();
+
+            let root = state.run_root_dir().expect("the validated run root");
+            let listed = read_dir_entries(&root).expect("its listing");
+            assert_eq!(listed, [name]);
+            fs::rename(&runs, &aside).expect("moved aside");
+            put_a_run();
+            let mut removed = 0;
+            remove_run_dir(&root, &listed[0], &mut removed).expect("the listed entry goes");
+
+            assert_eq!(removed, 1);
+            assert!(!aside.join(name).exists(), "the listed entry stands");
+            assert!(
+                runs.join(name).join("prompt").exists(),
+                "the replacement's entry is gone"
+            );
         }
 
         /// A group signal to a leader of 1 or below reaches processes no run started. The floors are read at the parse alone: this test calls no sweep and sends no signal.
@@ -3537,6 +3599,24 @@ mod tests {
     #[test]
     fn cleanup_removes_the_directory_it_made() {
         a_guard_removes_only_what_it_made(Under::ItsDirectory, false);
+    }
+
+    /// The guard's removal is the sweep's walk, which crosses no mount. No mount can be made here, so two empty directories tell the walk from the removals that cross one: the standard library's refuses the directory it cannot open, and `remove_tree` the one it cannot list. File modes do not bind root, so the case shows nothing there.
+    #[test]
+    fn cleanup_removes_by_the_walk_of_the_sweep() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let data = tempfile::tempdir().expect("a data root");
+        let root = super::group_registry::StateRoot::resolve(Some(data.path())).expect("a root");
+        let guard = super::PrivateDir::create(&root, "guard").expect("a private dir");
+        let path = guard.path().to_owned();
+        for (name, mode) in [("unopened", 0o000), ("unlisted", 0o600)] {
+            let dir = path.join(name);
+            std::fs::create_dir(&dir).expect("a directory");
+            std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(mode)).expect("a mode");
+        }
+        assert_eq!(guard.cleanup().map_err(|err| err.kind), Ok(()));
+        assert!(!path.exists());
     }
 
     #[test]

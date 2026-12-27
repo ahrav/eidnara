@@ -349,6 +349,14 @@ fn main() {
             the_sweep_deletes_nothing_behind_a_first_answer_of_busy_gone_or_denied,
         ),
         (
+            "the_sweep_leaves_a_run_directory_whose_mount_it_cannot_tell",
+            the_sweep_leaves_a_run_directory_whose_mount_it_cannot_tell,
+        ),
+        (
+            "the_sweep_removes_a_directory_with_a_device_of_its_own_on_its_parents_mount",
+            the_sweep_removes_a_directory_with_a_device_of_its_own_on_its_parents_mount,
+        ),
+        (
             "pi_auto_retry_supersedes_the_failed_attempts_terminal",
             pi_auto_retry_supersedes_the_failed_attempts_terminal,
         ),
@@ -560,7 +568,10 @@ mod fixture {
         use host_runtime::model_execution::subprocess::group_registry::sweep_orphaned_run_dirs;
         match sweep_orphaned_run_dirs(&state_root()) {
             Ok(removed) => println!("removed {removed}"),
-            Err(err) => println!("{:?}", err.kind()),
+            Err(err) => {
+                println!("{:?}", err.kind());
+                eprintln!("{err}");
+            }
         }
     }
 
@@ -4925,15 +4936,10 @@ fn the_sweep_keeps_a_directory_that_is_no_run_directory() {
     assert_eq!(removed, 0, "the sweep counts no directory it kept");
 }
 
-/// The sweep's first call on a dead run's directory removes the directory alone, and the kernel's answer to that call decides the rest: the recursive removal follows only an answer that the entry holds something or is no directory, the rule of `remove_run_dir`. Here `strace` answers the first call in the kernel's place while the directory stands with its file. `EBUSY` is the answer of a mount point at the name. `ENOENT` is the answer for a name that is gone, and the directory that still stands is then what another entry at that name would be. `EACCES` is a refusal that binds root too. A sweep that goes on to the recursive removal behind one of them deletes the file. With no answer given, the same sweep removes the directory.
+/// The sweep's first call on a dead run's directory removes the directory alone, and the kernel's answer to that call decides the rest: the recursive removal follows only an answer that the entry holds something, the rule of `remove_run_dir`. Here `strace` answers the first call in the kernel's place while the directory stands with its file. `EBUSY` is the answer of a mount point at the name. `ENOENT` is the answer for a name that is gone, and the directory that still stands is then what another entry at that name would be. `EACCES` is a refusal that binds root too. A sweep that goes on to the recursive removal behind one of them deletes the file. With no answer given, the same sweep removes the directory.
 ///
-/// The C library removes a directory with `rmdir` on x86-64 and with `unlinkat` on aarch64, where the recursive removal calls `unlinkat` too, so the answer is given to the first such call alone. A run of this case stands on aarch64, with the sweep's removal as the first `unlinkat` of the process. The test needs `strace` on the `PATH`.
+/// The sweep removes under a descriptor, so its first call is an `unlinkat` on every architecture. The recursive removal calls `unlinkat` too, so the answer is given to the first such call alone, which is the first `unlinkat` of the process. The test needs `strace` on the `PATH`.
 fn the_sweep_deletes_nothing_behind_a_first_answer_of_busy_gone_or_denied() {
-    let call = if cfg!(target_arch = "aarch64") {
-        "unlinkat"
-    } else {
-        "rmdir"
-    };
     let sweep_behind = |answer: Option<&str>| {
         let data = tempfile::tempdir().expect("data root");
         let state = StateRoot::resolve(Some(data.path())).expect("state root");
@@ -4948,9 +4954,9 @@ fn the_sweep_deletes_nothing_behind_a_first_answer_of_busy_gone_or_denied() {
                 let mut traced = std::process::Command::new("strace");
                 traced
                     .args(["-f", "-qq", "-o", "/dev/null", "-e"])
-                    .arg(format!("trace={call}"))
+                    .arg("trace=unlinkat")
                     .arg("-e")
-                    .arg(format!("inject={call}:error={errno}:when=1"))
+                    .arg(format!("inject=unlinkat:error={errno}:when=1"))
                     .arg(this);
                 traced
             }
@@ -4977,6 +4983,57 @@ fn the_sweep_deletes_nothing_behind_a_first_answer_of_busy_gone_or_denied() {
             "the first call answered {errno}"
         );
     }
+}
+
+/// Sweeps a dead run's directory in a process whose `statx` calls on that directory `strace` answers as `injection` says. Returns the sweep's output and what the directory's file holds behind it. It needs `strace` on the `PATH`.
+fn sweep_with_statx(injection: &str) -> (std::process::Output, Option<Vec<u8>>) {
+    let data = tempfile::tempdir().expect("data root");
+    let state = StateRoot::resolve(Some(data.path())).expect("state root");
+    let root = state.run_root().expect("run root");
+    let orphan = root.join("model_execution-pi-ffffffffffffffff-2-1-000000000000dead");
+    fs::create_dir(&orphan).expect("create orphan dir");
+    fs::write(orphan.join("prompt.txt"), b"KEPT").expect("seed orphan");
+    let trace = data.path().join("trace");
+    let output = std::process::Command::new("strace")
+        .args(["-f", "-qq", "-e", "trace=statx", "-e"])
+        .arg(format!("inject=statx:{injection}"))
+        .arg("-P")
+        .arg(&orphan)
+        .arg("-o")
+        .arg(&trace)
+        .arg(std::env::current_exe().expect("current exe"))
+        .env(FIXTURE_MODE_ENV, "sweep_run_dirs")
+        .env(STATE_ROOT_ENV, data.path())
+        .output()
+        .expect("the sweep's process starts under `strace`");
+    assert!(output.status.success(), "the sweep's process: {output:?}");
+    let trace = fs::read_to_string(&trace).expect("the trace");
+    assert!(trace.contains("INJECTED"), "no answer was given: {trace}");
+    (output, fs::read(orphan.join("prompt.txt")).ok())
+}
+
+/// Without `statx` the sweep cannot tell whether a directory stands on a mount of its own. It leaves the directory with its file, and its answer is neither the refusal of a mount point nor a removal.
+fn the_sweep_leaves_a_run_directory_whose_mount_it_cannot_tell() {
+    let (output, file) = sweep_with_statx("error=ENOSYS");
+    assert_eq!(String::from_utf8_lossy(&output.stdout).trim(), "Other");
+    let told = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        told.contains("the mount of a directory cannot be told"),
+        "{told}"
+    );
+    assert_eq!(file.as_deref(), Some(&b"KEPT"[..]));
+}
+
+/// A btrfs subvolume has a device of its own and its parent's mount id, and nothing is mounted there. Here `strace` writes another device over the kernel's answer for the run directory and leaves the mount id behind it as it is.
+fn the_sweep_removes_a_directory_with_a_device_of_its_own_on_its_parents_mount() {
+    // `struct statx` up to `stx_mnt_id`: the mask of the basic fields and the mount id, fields that the sweep does not read, and the device's two numbers.
+    let mut answer = 0x17ff_u32.to_ne_bytes().to_vec();
+    answer.resize(0x88, 0);
+    answer.extend([[0xff_u8; 4]; 2].as_flattened());
+    let answer: String = answer.iter().map(|byte| format!("{byte:02x}")).collect();
+    let (output, file) = sweep_with_statx(&format!("poke_exit=@arg5={answer}"));
+    assert_eq!(String::from_utf8_lossy(&output.stdout).trim(), "removed 1");
+    assert_eq!(file, None);
 }
 
 /// An unresolvable closure node makes the harness unavailable before admission, and a run that reaches the adapter anyway fails with the same subreason without writing a private directory.

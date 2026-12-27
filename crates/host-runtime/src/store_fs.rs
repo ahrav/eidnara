@@ -10,7 +10,7 @@ use std::path::Path;
 use std::time::{Duration, SystemTime};
 
 use rustix::fd::OwnedFd;
-use rustix::fs::{AtFlags, Mode, OFlags, mkdirat, openat, renameat, unlinkat};
+use rustix::fs::{AtFlags, FileType, Mode, OFlags, mkdirat, openat, renameat, unlinkat};
 use sha2::Digest;
 
 use crate::file_mode::raw_mode;
@@ -248,6 +248,88 @@ pub(crate) fn remove_tree<N: AsRef<OsStr> + ?Sized>(
         remove_tree(&dir, &child)?;
     }
     unlinkat(parent, name, AtFlags::REMOVEDIR)
+}
+
+/// Removes the directory `name` under `parent` with everything in it that stands on `parent`'s own
+/// mount, whoever owns it. A directory on another mount answers `EBUSY`, the kernel's own answer for
+/// a mount point, and nothing below it is read or removed.
+///
+/// An entry that cannot go does not stop the walk: what it can reach beside that entry is removed, and
+/// the first error is the answer. A directory that cannot be opened or listed is still removed
+/// when it is empty.
+pub(crate) fn remove_dir_on_its_mount(parent: &OwnedFd, name: &OsStr) -> io::Result<()> {
+    let mount = mount_of(parent)?;
+    let remove_if_empty = |refused: rustix::io::Errno| {
+        unlinkat(parent, name, AtFlags::REMOVEDIR).map_err(|_| refused.into())
+    };
+    let dir = match openat(parent, name, HARDENED_DIR_FLAGS, Mode::empty()) {
+        Ok(dir) => dir,
+        Err(err) => return remove_if_empty(err),
+    };
+    if mount_of(&dir)? != mount {
+        return Err(rustix::io::Errno::BUSY.into());
+    }
+    let children = match read_dir_entries(&dir) {
+        Ok(children) => children,
+        Err(err) => return remove_if_empty(err),
+    };
+    let mut refused = None;
+    for child in children {
+        let gone = match unlinkat(&dir, &child, AtFlags::empty()) {
+            // In a directory that denies writes the kernel answers `EACCES` before it looks at the kind of
+            // the entry, so the error alone does not tell a directory. A child whose kind cannot be
+            // read is taken for one: the walk opens nothing else, and the child's own error is the answer.
+            Err(_) if file_type_at(&dir, &child).is_none_or(FileType::is_dir) => {
+                remove_dir_on_its_mount(&dir, &child)
+            }
+            answer => answer.map_err(io::Error::from),
+        };
+        if let Err(err) = gone
+            && err.kind() != io::ErrorKind::NotFound
+        {
+            refused.get_or_insert(err);
+        }
+    }
+    match refused {
+        Some(err) => Err(err),
+        None => Ok(unlinkat(parent, name, AtFlags::REMOVEDIR)?),
+    }
+}
+
+/// The kind of the entry `name` under `dir`, by a look that follows no link.
+pub(crate) fn file_type_at(dir: &OwnedFd, name: &OsStr) -> Option<FileType> {
+    let stat = rustix::fs::statat(dir, name, AtFlags::SYMLINK_NOFOLLOW).ok()?;
+    Some(FileType::from_raw_mode(stat.st_mode))
+}
+
+/// The id of the mount that `dir` stands on. The device tells no mount: a bind mount of one file
+/// system has its parent's, and a btrfs subvolume has one of its own on its parent's mount. An error
+/// is of the kind `Other`, so no caller takes it for a directory that is gone.
+fn mount_of(dir: &OwnedFd) -> io::Result<u64> {
+    #[cfg(target_os = "linux")]
+    if let Ok(stat) =
+        rustix::fs::statx(dir, "", AtFlags::EMPTY_PATH, rustix::fs::StatxFlags::MNT_ID)
+        && let Some(id) = mount_id(&stat, dir)
+    {
+        return Ok(id);
+    }
+    Err(io::Error::other(
+        "the mount of a directory cannot be told, so the directory is left",
+    ))
+}
+
+/// The mount id in `stat`, the `statx` of `dir`. A kernel before 5.8 gives none there, and `/proc`
+/// has it.
+#[cfg(target_os = "linux")]
+fn mount_id(stat: &rustix::fs::Statx, dir: &OwnedFd) -> Option<u64> {
+    use std::os::fd::AsRawFd;
+
+    if stat.stx_mask & rustix::fs::StatxFlags::MNT_ID.bits() != 0 {
+        return Some(stat.stx_mnt_id);
+    }
+    let info = std::fs::read_to_string(format!("/proc/self/fdinfo/{}", dir.as_raw_fd())).ok()?;
+    let id = info.lines().find_map(|line| line.strip_prefix("mnt_id:"))?;
+    id.trim().parse().ok()
 }
 
 /// Enumerates the already-open directory, so a pathname swap cannot change the listing, and
@@ -496,6 +578,100 @@ pub(crate) fn hash_copy_with(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The files made ahead of the refused directories and behind them most likely put these amid the listing, so a walk that stops at its first error leaves some of the files. A link is unlinked and not followed. File modes do not bind root, so the case shows nothing there.
+    #[test]
+    fn a_removal_goes_on_beside_and_below_a_directory_it_cannot_remove() {
+        use std::os::unix::fs::PermissionsExt;
+
+        if rustix::process::geteuid().is_root() {
+            return;
+        }
+        let dir = tempfile::tempdir().expect("temp dir");
+        let tree = dir.path().join("tree");
+        let outside = dir.path().join("outside");
+        std::fs::create_dir(&outside).expect("a directory outside the tree");
+        std::fs::write(outside.join("file"), b"").expect("its file");
+        let [refused, read_only, empty, unlisted] =
+            ["refused", "read-only", "empty", "unlisted"].map(|name| tree.join(name));
+        let below = read_only.join("below");
+        let set_mode = |path: &Path, mode| {
+            std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).expect("a mode");
+        };
+        let files = |range: std::ops::Range<usize>| {
+            for index in range {
+                std::fs::write(tree.join(format!("file-{index}")), b"").expect("a file");
+            }
+        };
+        std::fs::create_dir(&tree).expect("a tree");
+        files(0..8);
+        std::fs::create_dir(&refused).expect("a directory");
+        std::fs::write(refused.join("kept"), b"").expect("its file");
+        std::fs::create_dir_all(&below).expect("a directory in another");
+        std::fs::write(below.join("file"), b"").expect("its file");
+        std::fs::create_dir(&empty).expect("an empty directory");
+        std::fs::create_dir(&unlisted).expect("an empty directory");
+        std::os::unix::fs::symlink(&outside, tree.join("link")).expect("a link");
+        files(8..16);
+        set_mode(&refused, 0o000);
+        set_mode(&read_only, 0o500);
+        set_mode(&empty, 0o000);
+        // This one opens, and its listing needs the search permission it lacks.
+        set_mode(&unlisted, 0o600);
+
+        let removed = |dir: &Path, name: &str| {
+            let dir = std::fs::File::open(dir).expect("open").into();
+            remove_dir_on_its_mount(&dir, name.as_ref()).map_err(|err| err.kind())
+        };
+        let denied = Err(io::ErrorKind::PermissionDenied);
+        assert_eq!(removed(&tree, "refused"), denied, "the open's own error");
+        assert_eq!(removed(dir.path(), "tree"), denied);
+        let mut left: Vec<_> = std::fs::read_dir(&tree)
+            .expect("the tree stands")
+            .map(|entry| entry.expect("entry").file_name())
+            .collect();
+        left.sort();
+        assert_eq!(
+            left,
+            ["read-only", "refused"],
+            "an entry beside them stands"
+        );
+        set_mode(&refused, 0o700);
+        assert!(refused.join("kept").exists());
+        let emptied = std::fs::read_dir(&below)
+            .expect("it stands")
+            .next()
+            .is_none();
+        assert!(emptied, "a file below a read-only directory stands");
+        set_mode(&read_only, 0o700);
+
+        assert_eq!(removed(dir.path(), "tree"), Ok(()), "all of it goes");
+        assert!(!tree.exists());
+        assert!(outside.join("file").exists(), "a link was followed");
+    }
+
+    /// A kernel before 5.8 gives no mount id by `statx`, and the removal then takes it from `/proc`. The answer of such a kernel is this one's without the id. `/proc` is a mount of its own, so a reading of anything else differs in one of the rows.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn the_two_readings_of_a_mount_id_agree() {
+        use rustix::fs::{StatxFlags, statx};
+
+        let dir = tempfile::tempdir().expect("temp dir");
+        let below = dir.path().join("below");
+        std::fs::create_dir(&below).expect("a directory below it");
+        let ids = [Path::new("/proc"), Path::new("/"), &below].map(|path| {
+            let dir = std::fs::File::open(path).expect("open").into();
+            let stat = statx(&dir, "", AtFlags::EMPTY_PATH, StatxFlags::MNT_ID).expect("statx");
+            assert_ne!(stat.stx_mask & StatxFlags::MNT_ID.bits(), 0, "Linux 5.8");
+            let mut before_5_8 = stat;
+            before_5_8.stx_mask &= !StatxFlags::MNT_ID.bits();
+            before_5_8.stx_mnt_id = 0;
+            let read = [stat, before_5_8].map(|stat| mount_id(&stat, &dir));
+            assert_eq!(read, [Some(stat.stx_mnt_id); 2], "{}", path.display());
+            stat.stx_mnt_id
+        });
+        assert_ne!(ids[0], ids[1], "/proc is a mount of its own");
+    }
 
     #[test]
     fn fsync_all_syncs_every_group_and_reports_a_failure_in_any_of_them() {
