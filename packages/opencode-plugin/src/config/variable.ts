@@ -56,10 +56,11 @@ export interface SubstituteResult {
     failures: SubstituteFailure[];
 }
 
-const ENV_PATTERN = /\{env:([^}]+)\}/g;
-const FILE_PATTERN = /\{file:([^}]+)\}/g;
+/** No token runs over the end of its string, so an unclosed one takes no other member with it. */
+const ENV_PATTERN = /\{env:([^}"]+)\}/g;
+const FILE_PATTERN = /\{file:([^}"]+)\}/g;
 /** A file token whose path may embed complete `{env:...}` groups; `FILE_PATTERN` only needs to detect the token's presence. */
-const NESTED_FILE_PATTERN = /\{file:((?:[^{}]|\{(?!env:)|\{env:[^{}]*\})+)\}/g;
+const NESTED_FILE_PATTERN = /\{file:((?:[^{}"]|\{(?!env:)|\{env:[^{}"]*\})+)\}/g;
 const PLACEHOLDER_PATTERN = /\uE000eidnara:(\d+)\uE000/g;
 
 /** `path.relative` applies the platform's separator and case rules, so a descendant is detected on Windows as well as POSIX. */

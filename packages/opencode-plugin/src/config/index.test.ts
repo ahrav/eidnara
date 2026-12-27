@@ -1169,6 +1169,10 @@ describe("loadPluginConfig — user-only settings", () => {
         ["a name with no quotes", '{principal: "alice"}'],
         ["a name that lost a quote", '{principal": "alice"}'],
         ["a name in curly quotes", '{“principal”: "alice"}'],
+        ["a name in curly single quotes", '{‘principal’: "alice"}'],
+        ["a name in single quotes", "{'principal' \"alice\"}"],
+        ["a name behind an equals sign", '{principal = "alice"}'],
+        ["a token that nothing closes", '{"principal": "{env:EIDNARA_TEST_UNSET"}'],
         ["a name behind an address with no quotes", '{"host": http://a, "principal": "alice"}'],
         ["a name behind a comment that nothing closes", '{ /* me "principal": "alice" }'],
     ])("refuses a user file with %s, and setup's reading of it is unresolved", (_title, text) => {
@@ -1178,6 +1182,13 @@ describe("loadPluginConfig — user-only settings", () => {
             status: "unresolved",
             reason: expect.stringContaining('The "principal" in /home/user/eidnara.jsonc cannot'),
         });
+    });
+
+    it("takes no name with a token of another setting that nothing closes", () => {
+        for (const token of ["{env:A", "{file:a"]) {
+            const text = `{"language": "${token}", "principal": "alice", "disabled_hooks": ["b}"]}`;
+            expect(loadWithUserConfig(text).principal).toBe("alice");
+        }
     });
 
     it("keeps a user file that does not parse and names nobody as it was", () => {

@@ -685,6 +685,9 @@ describe("loadPiConfig", () => {
             writeUserConfig(home, text);
             expect(() => loadPiConfig({ cwd })).toThrow(UnusablePrincipalError);
         }
+        const open = '{"language": "{env:A", "principal": "alice", "disabled_hooks": ["b}"]}';
+        writeUserConfig(home, open);
+        expect(loadPiConfig({ cwd }).config.principal).toBe("alice");
         writeUserConfig(home, '{"memory": {');
         expect(loadPiConfig({ cwd }).config.enabled).toBe(true);
         writeUserConfig(home, "{}");

@@ -55,13 +55,13 @@ export const LanguageCodeSchema = z
     .toLowerCase()
     .refine((s) => isValidLanguageCode(s), LANGUAGE_CODE_MESSAGE);
 
-/** A name that `identity.principal` of `route.open` takes. The daemon counts its bytes. */
+/** A name that `identity.principal` of `route.open` takes. The daemon counts its bytes. A token that nothing closes stands for no name. */
 const PrincipalSchema = z
     .string()
     .min(1)
     .max(256)
     .refine(
-        (name) => Buffer.byteLength(name) <= 256 && !name.includes("\0"),
+        (name) => Buffer.byteLength(name) <= 256 && !/\0|\{(?:env|file):/.test(name),
         "principal must be 1 to 256 bytes with no NUL",
     );
 
@@ -1035,7 +1035,7 @@ export class UnusablePrincipalError extends RefusedConfigError {
  * loaders set the name to `null` then, which {@link refuseUnusablePrincipal} refuses.
  */
 export function writesPrincipal(text: string): boolean {
-    const written = text.replace(/^[\s{},]*\/\/.*$/gm, "");
+    const written = text.replace(/^[ \t{},]*\/\/.*$/gm, "");
     return /["']principal["']|\bprincipal\b["'“”‘’]?\s*[:=]/.test(written);
 }
 
