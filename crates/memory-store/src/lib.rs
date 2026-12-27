@@ -17360,6 +17360,22 @@ impl MemoryStore {
         })
     }
 
+    /// Whether the session has recorded note deliveries and each, whatever its disposition, names `project_path`.
+    pub fn note_deliveries_are_all_of(
+        &self,
+        project_path: &str,
+        session_id: &str,
+    ) -> Result<bool, MemoryStoreError> {
+        let all = self.inner.with_conn(|conn| {
+            conn.prepare_cached(
+                "SELECT coalesce(min(project_path = ?1), 0)
+                   FROM note_deliveries WHERE session_id = ?2",
+            )?
+            .query_row(params![project_path, session_id], |r| r.get(0))
+        })?;
+        Ok(all)
+    }
+
     /// The places of all notes of a session and of its whole project, in order. A caller that walks the notes reads this
     /// once and the texts with [`Self::notes_by_id`]: an update gives a note another place, so a walk that asked for the
     /// order again on its way could meet a note twice or never.

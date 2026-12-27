@@ -3,6 +3,7 @@ use std::hash::{Hash, Hasher};
 use std::time::Instant;
 
 use context_core::decay::Tier;
+use context_core::redaction::blanked_redaction_tokens;
 use memory_store::{
     MemoryStore, MemoryStoreError, ModuleMeta, NoteDelivery, StoredHistorySegment, StoredNote,
 };
@@ -174,6 +175,39 @@ fn render_note_delta(notes: &[StoredNote]) -> String {
     }
     lines.push("</new-notes>".to_string());
     lines.join("\n")
+}
+
+/// A stored m1 without its note block, the last block of it, or `None` where it holds none.
+pub(crate) fn without_notes(m1: &str) -> Option<String> {
+    let ahead = m1[..note_block_start(m1)?].strip_prefix("<session-history-since>\n");
+    let ahead = ahead.unwrap_or_default().trim_end_matches('\n');
+    Some(assemble_m1(ahead, "", "", "", M1_PLACEHOLDER))
+}
+
+/// Where the note block of a stored m1 begins. Its opening line stands first, behind the line that opens m1 or behind
+/// the closing line of another block. The daemon escapes what stands in those, so an opening line anywhere else is text
+/// of theirs or of a note.
+///
+/// A mask that begins ahead of the block can take its opening line along. Its closing line still ends m1 then, and all
+/// from the first mask on counts as notes. A block of summaries that the mask cut short stays open in what is left, by
+/// which a plugin knows that m1 can hold summaries it does not tell.
+fn note_block_start(m1: &str) -> Option<usize> {
+    let opens = |&at: &usize| match m1[..at].strip_suffix('\n') {
+        Some(ahead) => {
+            let line = ahead.rsplit('\n').next().unwrap_or_default();
+            ahead == "<session-history-since>" || line.starts_with("</")
+        }
+        None => at == 0,
+    };
+    let mut openers = m1.match_indices("<new-notes>\n- #").map(|(at, _)| at);
+    openers.find(opens).or_else(|| {
+        let blocks = m1.trim_end_matches("\n</session-history-since>");
+        blocks.ends_with("\n</new-notes>").then(|| {
+            let blanked = blanked_redaction_tokens(m1);
+            let mut bytes = m1.bytes().zip(blanked.bytes());
+            bytes.position(|(byte, blank)| byte != blank).unwrap_or(0)
+        })
+    })
 }
 
 /// The `<memory-updates>` block for rows that m1 serves before the next HARD: the precedence

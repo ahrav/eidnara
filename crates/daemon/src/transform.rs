@@ -5,8 +5,9 @@
 //!
 //! The daemon renders and splices; `context-core` classifies; `cache-stability` freezes supplied units.
 //!
-//! Bust passes render byte-complete units; all other passes replay them verbatim.
-//! On defer, replay units verbatim. A pure defer with a boundary and no delta writes nothing.
+//! Bust passes render byte-complete units, and all other passes replay them. On defer, the units are replayed verbatim,
+//! except that the answer leaves the note block of m1 out unless the session has recorded note deliveries and each is of
+//! the route's own notes project. A pure defer with a boundary and no delta writes nothing.
 //! Synthetic items are stripped before boundary detection.
 //! The `eidnara_*` ID namespace is reserved so synthetic blocks cannot masquerade as the real boundary.
 
@@ -27,7 +28,7 @@ use crate::injection::{
 use crate::m0_compose::{compose_m0, scannable_m0, trim_user_profile_to_budget};
 use crate::m1_compose::{
     M1RevisionReadTimings, M1RevisionSignal, claim_and_render_notes, compose_m1,
-    m1_revision_signal_timed,
+    m1_revision_signal_timed, without_notes,
 };
 use crate::memory_render::{
     M0Inputs, M1_PLACEHOLDER, render_delivered_memory_block_with, render_m0,
@@ -3962,7 +3963,11 @@ fn apply_additive_only(
     timings.compose_m0m1 = elapsed_ms(compose_started_at);
 
     let build_started_at = Instant::now();
-    let composed = swap_in_stored_payloads(&mut core);
+    let mut composed = swap_in_stored_payloads(&mut core);
+    if plan == PassPlan::Defer {
+        let (session, project) = (&req.session_id, ctx.note_project_path);
+        leave_out_other_notes(store, session, project, &mut core, &mut composed)?;
+    }
     let m0 = core
         .frozen_units
         .iter()
@@ -6088,9 +6093,13 @@ fn apply_once(
         TagOverlayState::default()
     };
 
-    // From here to the end of the answer the units hold what the commit will store: the hygiene walk
-    // measures what is served, and the next pass finds the same text.
-    let composed = swap_in_stored_payloads(&mut core);
+    // From here to the end of the answer the units hold what is served, and the hygiene walk measures that. It is what
+    // the commit will store, except that a pass that defers can leave the stored notes out. A subagent is served no m1.
+    let mut composed = swap_in_stored_payloads(&mut core);
+    if plan == PassPlan::Defer && !req.is_subagent {
+        let (session, project) = (&req.session_id, ctx.note_project_path);
+        leave_out_other_notes(store, session, project, &mut core, &mut composed)?;
+    }
     let hygiene_tag_rows =
         tag_rows_for_hygiene(&projection, &tag_rows, &tag_overlay, !tagging_active);
     let tail_hygiene_started_at = Instant::now();
@@ -7215,6 +7224,27 @@ fn put_back_payloads(core: &mut CoreState, composed: Vec<(String, String)>) {
             unit.frozen_payload = payload;
         }
     }
+}
+
+/// Takes the note block out of the answer of a pass that defers, unless the session's note deliveries show the stored
+/// notes to be of the route's own notes project. The stored m1 keeps the block: [`put_back_payloads`] undoes this too, so
+/// it runs behind [`swap_in_stored_payloads`], on what that gave back.
+fn leave_out_other_notes(
+    store: &MemoryStore,
+    session_id: &str,
+    note_project_path: &str,
+    core: &mut CoreState,
+    composed: &mut Vec<(String, String)>,
+) -> Result<(), TransformError> {
+    if let Some(m1) = core.frozen_units.iter_mut().find(|unit| unit.key == "m1")
+        && let Some(answer) = without_notes(&m1.frozen_payload)
+        && !store.note_deliveries_are_all_of(note_project_path, session_id)?
+    {
+        let stored = std::mem::replace(&mut m1.frozen_payload, answer);
+        // The payload that the swap put aside, where it did, goes back last.
+        composed.insert(0, (m1.key.clone(), stored));
+    }
+    Ok(())
 }
 
 fn producer_gate(pass: scheduler::PassDecision, hard_advisory: bool) -> bool {
@@ -13943,6 +13973,9 @@ mod must_not_wait;
 mod memory_epoch;
 
 #[cfg(test)]
+pub(crate) mod deferred_notes;
+
+#[cfg(test)]
 pub(crate) mod tests {
     use super::*;
     use storage::{Isolation, StorageBackend, StorageDescriptor};
@@ -16964,7 +16997,7 @@ pub(crate) mod tests {
     fn m0_bytes(r: &TransformResponse) -> &str {
         synthetic_text(r, 0)
     }
-    fn m1_bytes(r: &TransformResponse) -> &str {
+    pub(crate) fn m1_bytes(r: &TransformResponse) -> &str {
         synthetic_text(r, 1)
     }
     fn tail_ids(r: &TransformResponse) -> Vec<&str> {
@@ -24011,7 +24044,7 @@ pub(crate) mod tests {
     /// `request` as the lineage owner sends it after a fake-compaction switch, the only request
     /// a window with no surviving anchor arms `pending_rewrite` for (spec D10); the prior
     /// conversation holds nothing, so the descent adopts nothing.
-    fn switched(mut request: TransformRequest) -> TransformRequest {
+    pub(crate) fn switched(mut request: TransformRequest) -> TransformRequest {
         request.lineage_switched = true;
         request.descent_edge_id = 1;
         request.prior_conversation_key = "prior".to_string();
