@@ -4080,6 +4080,7 @@ mod tests {
     #[cfg(target_os = "linux")]
     pub(super) mod spawn_handshake {
         use super::super::*;
+        use std::sync::atomic::{AtomicBool, Ordering};
         use std::sync::mpsc::{Receiver, Sender, channel};
 
         use rustix::process::{
@@ -4096,6 +4097,8 @@ mod tests {
         const BOUND: Duration = Duration::from_secs(3);
         /// The grace of a run that holds the spawner. It is longer than the fixed waits of any case, about 6 s at the most, and its handshake ends within `run_marking`'s 10 s.
         const HELD: Duration = Duration::from_secs(9);
+        /// How long a case waits for a state that a correct run always reaches. It is no part of what a case asserts, so a slow host has all of it.
+        const PATIENCE: Duration = Duration::from_secs(10);
 
         /// Hold a registrar ahead of its record's write, or behind it and ahead of its last look at the abort and at the run deadline. The job says that it came, and goes on when the case drops its end.
         pub(in super::super) static AHEAD_OF_THE_RECORD: Gate = Gate(Mutex::new(None));
@@ -4236,12 +4239,26 @@ mod tests {
         }
 
         /// Waits until `reached` holds, for `BOUND` at most.
-        async fn until(mut reached: impl FnMut() -> bool, missed: &str) {
+        async fn until(reached: impl FnMut() -> bool, missed: &str) {
+            until_within(BOUND, reached, missed).await;
+        }
+
+        async fn until_within(bound: Duration, mut reached: impl FnMut() -> bool, missed: &str) {
             let started = std::time::Instant::now();
             while !reached() {
-                assert!(started.elapsed() < BOUND, "{missed}");
+                assert!(started.elapsed() < bound, "{missed}");
                 sleep(Duration::from_millis(5)).await;
             }
+        }
+
+        /// Waits until the spawner has sent the reply of each run that was queued ahead of this call. It takes its jobs in turn, so its answer to a command that it cannot start comes behind them.
+        async fn until_replied() {
+            let end = || fs::File::open("/dev/null").expect("a descriptor").into();
+            let absent = tokio::process::Command::new("/absent/harness");
+            let answer = queue_spawn(absent, end(), end()).expect("the spawner's queue");
+            let answer = timeout(PATIENCE, answer).await;
+            let answer = answer.expect("the spawner still holds the reply of a run");
+            assert!(answer.expect("an answer").is_err(), "no such harness");
         }
 
         /// Waits as `until` does, and holds the calling runtime's thread for that time, so no task of it runs.
@@ -5475,7 +5492,7 @@ mod tests {
                         let unscanned = name == "unscanned" || unpolled;
                         let (release, released) = channel::<()>();
                         hook_behind_spawn(move |spawned| {
-                            std::mem::forget(spawned.expect("the run starts"));
+                            std::mem::forget(spawned?);
                             let _ = released.recv();
                             Err(io::ErrorKind::OutOfMemory.into())
                         });
@@ -5504,13 +5521,12 @@ mod tests {
                                 return (leader, ended);
                             }
                             if unpolled {
-                                // The run is not polled from its cancellation until the reply has come: the hook holds its lock until it returns, just ahead of that.
-                                let held = || BEHIND_SPAWN.try_lock().is_err();
-                                until(held, "the spawner does not come to its hook").await;
+                                // The run is not polled from its cancellation until its reply is sent and the tasks of its registrar have ended, so its handshake is over when it looks.
                                 drop(release);
-                                let answered = || BEHIND_SPAWN.try_lock().is_ok();
-                                until(answered, "the spawner holds its reply").await;
-                                a_turn().await;
+                                until_replied().await;
+                                let metrics = tokio::runtime::Handle::current().metrics();
+                                let ended = || metrics.num_alive_tasks() == 0;
+                                until_within(PATIENCE, ended, "the registrar goes on").await;
                                 return (leader, run.await);
                             }
                             let pending = timeout(GRACE - SHORT, &mut run).await;
@@ -5832,11 +5848,15 @@ mod tests {
             );
         }
 
+        /// Whether the spawner's thread has unwound, and dropped the reply's sender with that.
+        static UNWOUND: AtomicBool = AtomicBool::new(false);
+
         /// Stands in a thread's locals and keeps the thread, which has unwound by then, from its end.
         struct NoEnd;
 
         impl Drop for NoEnd {
             fn drop(&mut self) {
+                UNWOUND.store(true, Ordering::Release);
                 loop {
                     std::thread::park();
                 }
@@ -5875,7 +5895,7 @@ mod tests {
             );
         }
 
-        /// Loses the reply of a run whose registrar stalls and whose child the case has killed at its barrier. A run that is `cancelled` is not polled from its cancellation until the reply is lost: the spawner's thread leaves the hook's lock poisoned just ahead of that.
+        /// Loses the reply of a run whose registrar stalls and whose child the case has killed at its barrier. A run that is `cancelled` is not polled from its cancellation until the reply is lost, which the spawner's thread says behind its unwinding.
         fn assert_a_lost_reply_is_unproven(runtime: &Runtime, data: &Path, cancelled: bool) {
             let (gate, cancel) = (BEHIND_THE_RECORD.close(), CancellationToken::new());
             lose_the_reply_behind(channel().1);
@@ -5885,12 +5905,8 @@ mod tests {
                 signal(the_child(), Signal::KILL);
                 if cancelled {
                     cancel.cancel();
-                    until(
-                        || BEHIND_SPAWN.is_poisoned(),
-                        "the spawner's thread goes on",
-                    )
-                    .await;
-                    a_turn().await;
+                    let lost = || UNWOUND.load(Ordering::Acquire);
+                    until_within(PATIENCE, lost, "the spawner's thread goes on").await;
                 }
                 timeout(BOUND, run).await
             });
