@@ -14,10 +14,11 @@ import { publicationRejection } from "./transform-publication";
  * stored them, so they are no words of the user's, and no summary of that prompt can stand for them.
  */
 export interface AddedParts {
-    /** The message's place in the array, as the other plugin left it, and without what that added. */
+    /** The message's place in the array, the message as the other plugin left it, and a copy without what that added. */
     readonly index: number;
-    readonly whole: unknown;
+    readonly whole: object;
     readonly own: unknown;
+    readonly parts: readonly unknown[];
     /** The added parts that stand ahead of all of OpenCode's, and those behind all of them. */
     readonly ahead: readonly unknown[];
     readonly behind: readonly unknown[];
@@ -33,15 +34,6 @@ function withParts(message: object, parts: readonly unknown[]): unknown {
         parts: { value: [...parts], writable: true, enumerable: true, configurable: true },
     });
 }
-
-const put = (target: unknown[], index: number, value: unknown): void => {
-    Object.defineProperty(target, index, {
-        value,
-        writable: true,
-        enumerable: true,
-        configurable: true,
-    });
-};
 
 function firstOfUser(target: readonly unknown[]): number {
     for (let index = 0; index < target.length; index += 1)
@@ -93,7 +85,6 @@ export function findAddedParts(
         places.set(id, [...(places.get(id) ?? []), at]);
     }
     if (places.size === parts.length) return undefined;
-    if (publicationRejection(target, index + 1) !== null) return undefined;
     // From here on the message is plain data, and reading it runs no code of the host's.
     if (!new ReferenceableAllowance().admits(whole)) return undefined;
 
@@ -111,41 +102,71 @@ export function findAddedParts(
     if (last - first >= kept.length) return undefined;
     return {
         index,
-        whole,
+        whole: whole as object,
         own: withParts(
             whole as object,
             kept.map((at) => parts[at]),
         ),
+        parts,
         ahead: parts.slice(0, first),
         behind: parts.slice(last + 1),
     };
 }
 
-/** Takes the parts that `findAddedParts` has just found in `target` out of it, for the time of a pass. */
-export function takeOut(target: unknown[], { index, own }: AddedParts): void {
-    put(target, index, own);
+/** Whether the message still is what `findAddedParts` saw. A change inside a part or `info` shows in the copy as well. */
+function isAsFound({ whole, own, parts }: AddedParts): boolean {
+    const now = partsOf(whole);
+    const keys = Reflect.ownKeys(whole);
+    return (
+        now?.length === parts.length &&
+        now.every((part, at) => part === parts[at]) &&
+        keys.length === Reflect.ownKeys(own as object).length &&
+        keys.every(
+            (key) =>
+                key === "parts" ||
+                Object.is(readOwnDataProperty(whole, key), readOwnDataProperty(own, key)),
+        )
+    );
 }
 
 /**
- * Puts the parts of `added` into what goes out, where they would stand without Eidnara. Those ahead of the prompt go to
- * the front of the user's first message, which is the one that Eidnara puts ahead where there is one. Those behind it
- * stay behind the prompt, and join the others where a summary stands for that.
+ * The slots of OpenCode's array from `start` to `end` as a pass reads them: the first prompt is the copy without what
+ * was added, and the array itself is left alone. Where the host has changed that message since, it is there as it
+ * stands, so the pass finds its source changed and gives nothing.
  */
-export function handOn(target: unknown[], { whole, own, ahead, behind }: AddedParts): void {
-    const first = firstOfUser(target);
-    if (readOwnDataProperty(target, first) === own) {
-        put(target, first, whole);
+export function slotsWithout(
+    added: AddedParts | undefined,
+    target: readonly unknown[],
+    start: number,
+    end: number,
+): unknown[] | undefined {
+    const slots = copyWindow(target, start, end);
+    const at = (added?.index ?? -1) - start;
+    if (added && slots && at >= 0 && slots[at] === added.whole && isAsFound(added))
+        slots[at] = added.own;
+    return slots;
+}
+
+/**
+ * Puts the parts of `added` into `sent`, which is about to go out, where they would stand without Eidnara. Those ahead
+ * of the prompt go to the front of the user's first message, which is the one that Eidnara puts ahead where there is
+ * one. Those behind it stay behind the prompt, and join the others where a summary stands for that.
+ */
+export function handOn(sent: unknown[], { whole, own, ahead, behind }: AddedParts): void {
+    // The host has changed the message behind the window, and it goes out as it stands.
+    if (sent.includes(whole)) return;
+    const first = firstOfUser(sent);
+    if (sent[first] === own) {
+        sent[first] = whole;
         return;
     }
     const id = messageId(own);
-    let home = target.length - 1;
-    while (home >= 0 && messageId(readOwnDataProperty(target, home)) !== id) home -= 1;
-    if (publicationRejection(target, Math.max(first, home) + 1) !== null) return;
+    const home = sent.findIndex((message) => messageId(message) === id);
     const add = (at: number, front: readonly unknown[], back: readonly unknown[]): void => {
-        const message = readOwnDataProperty(target, at);
+        const message = sent[at];
         const parts = partsOf(message);
         if (parts && front.length + back.length > 0)
-            put(target, at, withParts(message as object, [...front, ...parts, ...back]));
+            sent[at] = withParts(message as object, [...front, ...parts, ...back]);
     };
     if (home < 0) add(first, [...ahead, ...behind], []);
     else {

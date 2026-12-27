@@ -1693,10 +1693,11 @@ repository, on the evaluation host.
 ### D88. What another plugin writes into the first prompt goes out in each request, and is nobody's words
 
 - State: in force with the pull request that adds this entry, for OpenCode.
-- Choice: ahead of a pass the plugin takes the parts of the user's first message that another plugin added out of the
-  array, and puts them back behind the pass, however it ends. The request then has them with the same bytes and at the
-  same place as without Eidnara: those ahead of the prompt are the first of all, ahead of what Eidnara puts there, and
-  those behind it stay behind it, or join the others once a summary stands for the prompt.
+- Choice: a pass reads the user's first message without the parts that another plugin added to it, and puts them into
+  what it publishes. OpenCode's array stays as it is until then, so a pass that gives nothing leaves it whole, with what
+  was changed in it meanwhile. The request has the parts with the same bytes and at the same place as without Eidnara:
+  those ahead of the prompt are the first of all, ahead of what Eidnara puts there, and those behind it stay behind it,
+  or join the others once a summary stands for the prompt.
 - What is told for an added part: it shares its id with another part of the message, and OpenCode's database has other
   data under that id. Exactly one of the parts with that id must have the stored data. In every other case the message
   stays as it is, for the daemon as well: where the database cannot be read, where the user has just edited the prompt,

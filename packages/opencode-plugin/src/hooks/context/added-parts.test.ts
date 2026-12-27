@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 
-import { findAddedParts, handOn, takeOut } from "./added-parts";
+import { findAddedParts, handOn, slotsWithout } from "./added-parts";
 
 type Part = { id?: string; type: string; text?: string; url?: string };
 const row = (id: string | undefined, role: string, ...parts: Part[]) => ({
@@ -50,17 +50,19 @@ describe("what another plugin put into the first prompt", () => {
             const message = row("m1", "user", ...parts);
             const later = row("m2", "user", COPY, PROMPT);
             const target: unknown[] = [row("m0", "assistant", PROMPT), message, later];
+            const given = [...target];
             const added = findAddedParts(target, storing(...stored));
-            // Found, and nothing is changed yet: a pass that does not begin leaves the array as it was.
-            expect(target[1]).toBe(message);
             if (!added) throw new Error("no part was found");
-            takeOut(target, added);
-            expect(target[1]).toEqual({ ...message, parts: own } as never);
-            expect(target[2]).toBe(later);
-            // OpenCode's own objects stay as they are.
+            const read = slotsWithout(added, target, 0, 3) as unknown[];
+            expect(read).toEqual([given[0], { ...message, parts: own }, later] as never);
+            // Each read of a pass gives the same objects, wherever its window begins.
+            expect(slotsWithout(added, target, 1, 3)?.[0]).toBe(read[1]);
+            expect(slotsWithout(added, target, 2, 3)).toEqual([later]);
+            // OpenCode's own array and objects stay as they are.
+            for (const [at, slot] of given.entries()) expect(target[at]).toBe(slot);
             expect(message.parts).toEqual(parts);
-            handOn(target, added);
-            expect(target[1]).toBe(message);
+            handOn(read, added);
+            expect(read[1]).toBe(message);
         }
     });
 
@@ -126,8 +128,7 @@ describe("what another plugin put into the first prompt", () => {
             ];
             const added = findAddedParts(target, storing(PROMPT));
             if (!added) throw new Error("no part was found");
-            takeOut(target, added);
-            return { target, added };
+            return { target: slotsWithout(added, target, 0, 2) as unknown[], added };
         };
         const tagged = row("m1", "user", { ...PROMPT, text: "§1§ Write the notes." });
         const first = begin();
@@ -170,6 +171,36 @@ describe("what another plugin put into the first prompt", () => {
         none.target.splice(0, 2, row("m3", "assistant"));
         handOn(none.target, none.added);
         expect(none.target).toEqual([row("m3", "assistant")]);
+    });
+
+    it("is read with the message as it stands once the host has changed that", () => {
+        const changes: [string, (message: ReturnType<typeof row>) => void][] = [
+            ["a part is replaced", ({ parts }) => (parts[1] = { ...PROMPT, text: "Another." })],
+            ["a part is added", ({ parts }) => parts.push(NOTE)],
+            ["a part is taken", ({ parts }) => parts.pop()],
+            ["the parts are replaced", (message) => (message.parts = [PROMPT])],
+            ["the info is replaced", (message) => (message.info = { id: "m1", role: "user" })],
+            ["a member is added", (message) => Object.assign(message, { extra: 1 })],
+        ];
+        for (const [what, change] of changes) {
+            const message = row("m1", "user", COPY, PROMPT, FILE);
+            const target: unknown[] = [message];
+            const added = findAddedParts(target, storing(PROMPT));
+            expect([what, slotsWithout(added, target, 0, 1)?.[0] === message]).toEqual([
+                what,
+                false,
+            ]);
+            change(message);
+            const sent = slotsWithout(added, target, 0, 1) as unknown[];
+            expect([what, sent[0] === message]).toEqual([what, true]);
+            if (added) handOn(sent, added);
+            expect([what, sent.length, sent[0] === message]).toEqual([what, 1, true]);
+        }
+        const target: unknown[] = [row("m1", "user", COPY, PROMPT)];
+        const added = findAddedParts(target, storing(PROMPT));
+        const other = row("m1", "user", PROMPT);
+        target[0] = other;
+        expect(slotsWithout(added, target, 0, 1)?.[0]).toBe(other);
     });
 
     it("is left where reading it runs code of the host's, and none of that runs", () => {

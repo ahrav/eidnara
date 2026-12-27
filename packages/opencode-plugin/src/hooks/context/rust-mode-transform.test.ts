@@ -4645,6 +4645,54 @@ describe("a text that another plugin puts into the first prompt", () => {
         expect(output.messages).toEqual(messages);
     });
 
+    it.each([
+        ["a part of the prompt is replaced", "source_changed"],
+        ["a part is put behind the prompt", "source_changed"],
+        ["the message is replaced", "source_changed"],
+        ["the array takes no write", "host_container"],
+    ])("leaves OpenCode's array as the host has it by then where %s while the answer is pending", async (what, reason) => {
+        const sessionId = `rust-added-text-pending-${Date.now()}`;
+        installRawRows(sessionId, rawRows(3));
+        storeFirstPrompt(sessionId);
+        const messages = given(sessionId, 3);
+        const [first] = messages as [Row, ...Row[]];
+        const prompt = first.parts[1] as Row["parts"][number];
+        const output = { messages: [...messages] as unknown[] };
+        const array = output.messages;
+        const { client, bodies } = recordingClient((request) => {
+            // The pass has changed nothing yet: this is the object that OpenCode gave, with the text in it.
+            expect(array[0]).toBe(first);
+            expect(countIn(array)).toBe(1);
+            const live = array[0] as Row;
+            const edited = { ...prompt, text: "edited while the pass waits" };
+            if (what === "a part of the prompt is replaced") live.parts[1] = edited;
+            else if (what === "a part is put behind the prompt") live.parts.push(edited);
+            else if (what === "the message is replaced") array[0] = { ...live, parts: [edited] };
+            else Object.freeze(array);
+            return recipeResponse(request, [m0(sessionId)]);
+        });
+        const transform = createRustModeTransform(makeDeps(), { moduleClient: client });
+        const debugSpy = spyOn(logger.sessionLog, "debug");
+        try {
+            await transform.run(sessionId, output);
+            expect(sessionLogs(debugSpy, sessionId).join("\n")).toContain(`declined: ${reason}`);
+        } finally {
+            debugSpy.mockRestore();
+        }
+        expect(bodies).toHaveLength(1);
+        expect(output.messages).toBe(array);
+        expect(array.slice(1)).toEqual(messages.slice(1));
+        const [copy] = given(sessionId, 1)[0]?.parts ?? [];
+        const edited = { ...prompt, text: "edited while the pass waits" };
+        expect((array[0] as Row).parts).toEqual(
+            {
+                "a part of the prompt is replaced": [copy, edited],
+                "a part is put behind the prompt": [copy, prompt, edited],
+                "the message is replaced": [edited],
+            }[what] ?? ([copy, prompt] as never),
+        );
+    });
+
     it("holds up no later prompt where the first one or OpenCode's database cannot be read", async () => {
         const sessionId = `rust-added-text-unread-${Date.now()}`;
         installRawRows(sessionId, rawRows(3));
