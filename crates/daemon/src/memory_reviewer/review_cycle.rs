@@ -11,9 +11,9 @@ use kernel::applicability::EvalBudget;
 use kernel::source_identity::{Occurrence, OccurrenceClass, lineage_ids_varying_last_field};
 use kernel::{
     AdmissionEvent, AdmissionRequest, ArtifactDestination, CitingDescriptor, CommitIntent,
-    DecisionRow, DisputeReporter, EligibilityCandidate, EventKind, KernelError, KernelStore,
-    LiveDescriptor, MAX_ELIGIBILITY_CANDIDATES, ProjectScope, ProposalAction, ProposalTarget,
-    ProviderEgress, SourceClass, Surface, TaintClass,
+    DecisionRow, Disposition, DisputeReporter, EligibilityCandidate, EventKind, KernelError,
+    KernelStore, LiveDescriptor, MAX_ELIGIBILITY_CANDIDATES, ProjectScope, ProposalAction,
+    ProposalTarget, ProviderEgress, SourceClass, Surface, TaintClass,
 };
 use memory_store::contradiction_candidates::{CandidatePage, MAX_CANDIDATE_PAGE, StoredCandidate};
 use memory_store::memory_reviewer_jobs::{
@@ -1504,7 +1504,7 @@ fn own_message(
 pub enum Applied {
     /// The mode writes nothing for this proposal, which waits for `review.accept`.
     Left,
-    /// A change proposal outside the action rule: its review hold ended and the memory stays as it is.
+    /// A change proposal the worker will not apply: it releases the review hold and leaves the memory as it is.
     Dropped,
     /// `contest`: the target took a `mark_disputed` disposition and now reads `disposition`.
     Disputed { disposition: String },
@@ -1553,6 +1553,9 @@ pub struct ApplyScope<'a> {
     pub memstore_incarnation: &'a str,
     /// The bounds of one walk of the claim descriptors, as the selection's: [`SelectionMemory::walk`].
     pub walk: Walk,
+    /// Installs a user mark after the validated proposal and target reads.
+    #[cfg(test)]
+    pub(crate) before_dispute_for_test: Option<&'a (dyn Fn() + Sync)>,
 }
 
 /// The contradictions of a change proposal that pass the action rule: the model states `low` uncertainty, and the contradiction cites one of `later`, the later references that count as evidence in a review stage 1 flagged, a later statement's claim among them where the selection linked one. `later` is `None` for a review stage 1 did not flag. The memory's own source, another memory the run found and a project file the run read are none of them, so a proposal that cites only those changes nothing.
@@ -1733,7 +1736,7 @@ pub(crate) fn later_memory_citing(
 ///
 /// A `revise` of the user's own statement inside the rule is treated alike in `contest` and `apply`. The model proposes `revise` when a later statement replaces part of what the statement says, as when one sentence gives two rules and the user later changes one. The reviewer writes no successor text for a user statement, and removing the statement would take the part that still stands out of delivery with it. So the statement stays delivered and is marked contested by the memory capture stored for the later message: its line names that memory and both dates, and a session reads the old sentence beside the newer rule. When capture stored no memory for the cited message, the statement stays as it is.
 ///
-/// A `revise` of a memory the assistant reported says part of it still holds; `contest` writes no successor text and a dispute would take the whole row, so in `contest` the memory stays as it is. For every other change inside the rule, `contest` disputes the target, citing the first later reference the proposal names as a contradiction; the statement leaves automatic delivery and stays on explicit search as a labeled row. `apply` accepts the proposal through the Kernel acceptance `review.accept` runs. A `revise` whose new text opens with another writer than the memory's own is dropped, so the reviewer's text never reads as the user's.
+/// A `revise` of a memory the assistant reported says part of it still holds; `contest` writes no successor text and a dispute would take the whole row, so in `contest` the memory stays as it is. For every other change inside the rule, `contest` disputes the target, citing the first later reference the proposal names as a contradiction; the statement leaves automatic delivery and stays on explicit search as a labeled row. If the writer finds the target rejected, contradicted, or quarantined, it drops the proposal instead. `apply` accepts the proposal through the Kernel acceptance `review.accept` runs. A `revise` whose new text opens with another writer than the memory's own is dropped, so the reviewer's text never reads as the user's.
 pub fn apply_proposal(
     kernel: &KernelStore,
     ledger: &MemoryStore,
@@ -1864,13 +1867,20 @@ pub fn apply_proposal(
         if proposal.action == ProposalAction::Revise && writer == Writer::Assistant {
             return release(Applied::Standing);
         }
-        return dispute(
+        #[cfg(test)]
+        if let Some(before_dispute) = scope.before_dispute_for_test {
+            before_dispute();
+        }
+        return match dispute(
             kernel,
             scope,
             causal_identity,
             &target.object_id,
             &first.evidence_id,
-        );
+        ) {
+            Applied::Dropped => release(Applied::Dropped),
+            applied => applied,
+        };
     }
     // A successor the reviewer writes opens with the memory's own attribution and carries no other writer's label anywhere.
     if proposal.action == ProposalAction::Revise
@@ -1949,10 +1959,20 @@ fn dispute(
         harness: "memory_reviewer".to_string(),
         session_id: causal_identity.to_string(),
     };
+    let mut keeps_mark = false;
     let committed = kernel.commit(intent, |envelope| {
         let (prior, _) = envelope
             .subject_admission(object_id)?
             .ok_or(KernelError::AdmissionPolicy)?;
+        // The earlier approval can let a user recover this memory. An automatic
+        // dispute must not relax the mark that is current inside the writer.
+        if matches!(
+            prior.disposition,
+            Disposition::Rejected | Disposition::Contradicted | Disposition::Quarantined
+        ) {
+            keeps_mark = true;
+            return Err(KernelError::AdmissionPolicy);
+        }
         let decision = envelope.record_dispute_admission(
             AdmissionRequest {
                 candidate_id: None,
@@ -1975,6 +1995,7 @@ fn dispute(
         Ok(receipt) => Applied::Disputed {
             disposition: receipt.result,
         },
+        Err(KernelError::AdmissionPolicy) if keeps_mark => Applied::Dropped,
         Err(error) => Applied::Refused(error.to_string()),
     }
 }
