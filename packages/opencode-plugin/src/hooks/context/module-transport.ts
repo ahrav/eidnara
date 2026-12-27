@@ -1697,8 +1697,8 @@ export class HostModuleTransport {
                               () => last,
                           )
                         : await trying;
-                    // The harness can have named another address while the route opened, which claims the credential then.
-                    if (claimVersion(credentialSource, addressesNow()) === bindVersion) break;
+                    // A credential, or what the harness said of its addresses, can have changed while the route opened.
+                    if (claimVersion(process.env, addressesNow()) === bindVersion) break;
                     void client.closeRoute(route).catch(() => undefined);
                     assertWanted();
                 } catch (error) {

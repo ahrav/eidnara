@@ -3145,6 +3145,41 @@ describe("credential rotation during a route bind", () => {
             else process.env[credentialName] = previous;
         }
     });
+
+    test("never uses a route that claimed a credential which changed while it opened", async () => {
+        const name = MODEL_EXECUTION_CREDENTIAL_NAMES[0] as string;
+        const previous = process.env[name];
+        const claimed: unknown[] = [];
+        const closed: number[] = [];
+        const client = {
+            ...ownBuild,
+            routeOpen: async (
+                _target: unknown,
+                _identity: unknown,
+                options: { credentialSource: Record<string, string | undefined> },
+            ) => {
+                claimed.push(options.credentialSource[name]);
+                process.env[name] = "made-up-second";
+                return new RouteHandle(claimed.length, 1);
+            },
+            closeRoute: async ({ channel }: RouteHandle) => {
+                closed.push(channel);
+            },
+        } as unknown as HostClient;
+        const transport = internals(new HostModuleTransport("/tmp/unused-eidnara-host.json"));
+        transport.client = client;
+        transport.ensureConnected = async () => over(transport, client);
+        try {
+            process.env[name] = "made-up-first";
+            const ensured = await transport.ensureRoute("s", "/tmp", Deadline.start(5_000));
+            expect(claimed).toEqual(["made-up-first", "made-up-second"]);
+            expect(closed).toEqual([1]);
+            expect(ensured).toMatchObject({ route: { channel: 2 } });
+        } finally {
+            if (previous === undefined) delete process.env[name];
+            else process.env[name] = previous;
+        }
+    });
 });
 
 describe("a provider whose address the harness moved", () => {
