@@ -396,7 +396,11 @@ describe("RPC server project gate in the plugin entry", () => {
             ["user", true],
         ] as const) {
             const where = home ? ", also in a refused home" : "";
-            test(`a command that the ${tier} config gives one of our names keeps our template${where}`, async () => {
+            const what =
+                tier === "user"
+                    ? "a command that the user config gives one of our names keeps our template"
+                    : "a command of the project config is none, so the host gets ours alone";
+            test(`${what}${where}`, async () => {
                 const mine = {
                     template: "Run the tests, then mark it",
                     description: "Mine",
@@ -428,12 +432,20 @@ describe("RPC server project gate in the plugin entry", () => {
                     expect(rpcStartSpy).toHaveBeenCalledTimes(home ? 0 : 1);
                     const config: { command?: Record<string, unknown> } = {};
                     await (hooks.config as (config: unknown) => Promise<void>)(config);
-                    expect(config.command).toEqual({
-                        ...Object.fromEntries(
-                            ours.map(([name, { template }]) => [name, { ...mine, template }]),
-                        ),
-                        "my-own": mine,
-                    });
+                    // A project's file defines no command: OpenCode would run its template's shell lines as the user.
+                    expect(config.command).toEqual(
+                        tier === "project"
+                            ? getEidnaraBuiltinCommands(false)
+                            : {
+                                  ...Object.fromEntries(
+                                      ours.map(([name, { template }]) => [
+                                          name,
+                                          { ...mine, template },
+                                      ]),
+                                  ),
+                                  "my-own": mine,
+                              },
+                    );
                 } finally {
                     await disposeInstance(hooks, directory);
                 }

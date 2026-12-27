@@ -261,6 +261,14 @@ fn parse_send(params: SendParams) -> Result<Request, RequestError> {
 // Response and event field names must remain compatible with `HistorySummarizerProducer`'s `unit_*` helpers and `classify_run_state`.
 // ---------------------------------------------------------------------------
 
+/// The error code of a `session.send` that a host which verifies credentials does not admit for its
+/// credential: the host holds no usable row for the provider the send names, it supports none for
+/// that provider on this harness, or the route claims no row or another one, as one does whose
+/// harness calls the provider at another address. No model runs and no session is made. A caller
+/// sends the text to no other provider for it: the user has not asked for that. A harness that
+/// cannot run is refused before this check, as `harness_unavailable`.
+pub const CREDENTIAL_UNAVAILABLE_CODE: &str = "credential_unavailable";
+
 pub fn send_response_body(run_id: &str) -> Vec<u8> {
     serde_json::to_vec(&serde_json::json!({ "run_id": run_id })).expect("send response serializes")
 }

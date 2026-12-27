@@ -480,30 +480,30 @@ async fn health_reports_the_cached_source_observation_for_each_mode() {
     );
 }
 
+/// A backend of which the listed harnesses cannot run.
+struct Unavailable(&'static [Harness]);
+
+impl LlmExecutionBackend for Unavailable {
+    fn execute(
+        &self,
+        _request: BackendRequest,
+        _events: EventSink,
+        _cancel: CancellationToken,
+    ) -> BackendFuture {
+        unreachable!("no run is admitted")
+    }
+
+    fn unavailable_reason(&self, harness: Harness) -> Option<&'static str> {
+        self.0.contains(&harness).then_some("closure_incomplete")
+    }
+}
+
 /// `model_execution_state` follows backend availability: `ready` while any harness can run, `unavailable` when none can.
 #[tokio::test]
 async fn health_reports_unavailable_when_no_harness_can_run() {
-    struct Unavailable {
-        harnesses: &'static [Harness],
-    }
-    impl LlmExecutionBackend for Unavailable {
-        fn execute(
-            &self,
-            _request: BackendRequest,
-            _events: EventSink,
-            _cancel: CancellationToken,
-        ) -> BackendFuture {
-            unreachable!("health never executes a run")
-        }
-        fn unavailable_reason(&self, harness: Harness) -> Option<&'static str> {
-            self.harnesses
-                .contains(&harness)
-                .then_some("closure_incomplete")
-        }
-    }
     let state = |harnesses: &'static [Harness]| async move {
         let component = ModelExecutionComponent::new(
-            Arc::new(Unavailable { harnesses }),
+            Arc::new(Unavailable(harnesses)),
             support::model_execution::state_root(),
         );
         let report = component.health().await;
@@ -775,7 +775,7 @@ async fn credential_snapshot_must_match_before_backend_spawn() {
     )
     .await;
     assert_eq!(rejected.ty, support::raw_client::TY_ERROR);
-    assert_eq!(rejected.error_code(), "harness_unavailable");
+    assert_eq!(rejected.error_code(), "credential_unavailable");
     assert_eq!(backend.starts(), 0, "mismatch must precede backend spawn");
 
     let key: [u8; 32] = host.info.key.clone().try_into().expect("32-byte key");
@@ -814,7 +814,7 @@ async fn credential_snapshot_must_match_before_backend_spawn() {
             send_params("prompt", None, "anthropic/model"),
         )
         .await;
-        assert_eq!(refused.error_code(), "harness_unavailable", "{session}");
+        assert_eq!(refused.error_code(), "credential_unavailable", "{session}");
         assert_eq!(backend.starts(), 0, "{session} must reach no backend");
     }
 
@@ -829,6 +829,17 @@ async fn credential_snapshot_must_match_before_backend_spawn() {
         )
         .await
         .expect("credential-bound route");
+    // The host has no row for the other provider.
+    let refused = call(
+        &mut client,
+        good_ch,
+        good_ep,
+        "session.send",
+        send_params("prompt", None, "openai/model"),
+    )
+    .await;
+    assert_eq!(refused.error_code(), "credential_unavailable");
+    assert_eq!(backend.starts(), 0);
     let accepted = call(
         &mut client,
         good_ch,
@@ -1187,7 +1198,7 @@ async fn a_profile_only_host_admits_only_the_current_bearers_source_claim() {
 
     let (bare_ch, bare_ep) = open_model_execution_route(&mut client, "pi", "bare").await;
     let missing = call(&mut client, bare_ch, bare_ep, "session.send", send.clone()).await;
-    assert_eq!(missing.error_code(), "harness_unavailable");
+    assert_eq!(missing.error_code(), "credential_unavailable");
     let mut session = 0;
     let mut run_id = None;
     for presented in [claim(&[9u8; 32]), "0".repeat(64), claim(&key)] {
@@ -1208,7 +1219,7 @@ async fn a_profile_only_host_admits_only_the_current_bearers_source_claim() {
             .expect("claim-bound route");
         let outcome = call(&mut client, ch, ep, "session.send", send.clone()).await;
         if session < 3 {
-            assert_eq!(outcome.error_code(), "harness_unavailable");
+            assert_eq!(outcome.error_code(), "credential_unavailable");
             assert_eq!(
                 backend.starts(),
                 0,
@@ -1450,7 +1461,7 @@ async fn one_source_claim_and_its_routes_survive_row_rotations_on_one_owner() {
         .await
         .expect("foreign-claim route");
     let refused = call(&mut client, ch, ep, "session.send", send).await;
-    assert_eq!(refused.error_code(), "harness_unavailable");
+    assert_eq!(refused.error_code(), "credential_unavailable");
     assert_eq!(backend.starts(), 6, "the refused claim starts nothing");
     drop(client);
     host.shutdown().await.expect("host shutdown");
@@ -1768,4 +1779,29 @@ async fn shutdown_signals_and_joins_the_aws_refresh_and_reports_unproven_teardow
         "{error}"
     );
     assert!(waiter.await.unwrap().is_err());
+}
+
+/// A harness that cannot run is refused ahead of the credential check, so the code says which of the two it is.
+#[tokio::test]
+async fn a_send_is_refused_for_its_harness_before_its_credential() {
+    let component = ModelExecutionComponent::new_with_credentials(
+        Arc::new(Unavailable(&[Harness::Pi])),
+        EnvSnapshot::capture_from(Vec::new()).expect("empty snapshot"),
+        None,
+        support::model_execution::state_root(),
+    );
+    let host = start_model_execution_host(component).await;
+    let mut client = host.client().await;
+    for (harness, code, reason) in [
+        ("pi", "harness_unavailable", "closure_incomplete"),
+        ("opencode", "credential_unavailable", "credential_missing"),
+    ] {
+        let (ch, ep) = open_model_execution_route(&mut client, harness, "bare").await;
+        let send = send_params("prompt", None, "anthropic/model");
+        let refused = call(&mut client, ch, ep, "session.send", send).await;
+        assert_eq!(refused.error_code(), code, "{harness}");
+        assert_eq!(refused.json()["message"], reason, "{harness}");
+    }
+    drop(client);
+    host.shutdown().await.expect("host shutdown");
 }

@@ -267,6 +267,42 @@ describe("automatic startup notices", () => {
         await disposeInstance(hooks, directory);
     });
 
+    test("a user whose file turns the summarizer off is told once, by the first start that a TUI sees", async () => {
+        writeFileSync(
+            join(configHome, "eidnara", "eidnara.jsonc"),
+            JSON.stringify({ history_summarizer: { model: "openai/gpt-6", disable: true } }),
+        );
+        const sent: RpcNotification[] = [];
+        const start = async () => {
+            const { client } = titledSessionClient();
+            return (await freshPluginServer())({ directory, client });
+        };
+        const told = () => toasts(sent).filter(({ title }) => title?.includes("summarizer is off"));
+
+        const unseen = await start();
+        await chatMessage(unseen, SESSION_ID);
+        expect(logLines(logWarnSpy, "history_summarizer.disable is true")).toHaveLength(1);
+        await disposeInstance(unseen, directory);
+
+        registerNotificationSink({
+            sessionId: SESSION_ID,
+            protocol: 2,
+            send: (notification) => sent.push(notification),
+        });
+        const seen = await start();
+        expect(told()).toEqual([]);
+        await chatMessage(seen, SESSION_ID);
+        await chatMessage(seen, SESSION_ID);
+        expect(told()).toHaveLength(1);
+        expect(told()[0]?.message).toContain("Eidnara summarizes no session and takes no memory");
+        await disposeInstance(seen, directory);
+
+        const later = await start();
+        await chatMessage(later, SESSION_ID);
+        expect(told()).toHaveLength(1);
+        await disposeInstance(later, directory);
+    });
+
     test("a TUI connected before startup gets no config toast and one warning toast per refusal at once", async () => {
         jest.useFakeTimers();
         const sent: RpcNotification[] = [];
@@ -604,6 +640,99 @@ describe("automatic startup notices", () => {
             disconnect();
             clientSpy.mockRestore();
             await disposeInstance(hooks, directory);
+        }
+    });
+
+    test("a request that is refused as too long is answered by what the daemon said of the latest route", async () => {
+        writeFileSync(
+            join(configHome, "eidnara", "eidnara.jsonc"),
+            JSON.stringify({ history_summarizer: { model: "anthropic/claude-test" } }),
+        );
+        // As `eidnara setup` leaves it: with OpenCode's own compaction on, the plugin stands aside.
+        writeFileSync(
+            join(directory, "opencode.json"),
+            JSON.stringify({ compaction: { auto: false, prune: false } }),
+        );
+        const clientSpy = spyOn(moduleTransport, "createHostModuleClient");
+        const server = await freshPluginServer();
+        const { client } = titledSessionClient();
+        const showToast = mock(async (_toast: { body: { message: string } }) => ({ data: true }));
+        const hooks = await server({ directory, client: { ...client, tui: { showToast } } });
+        try {
+            const answered = clientSpy.mock.calls.at(-1)?.[1];
+            if (!answered) throw new Error("the plugin listens to no route answer");
+            const refused = async (sessionID: string) => {
+                showToast.mockClear();
+                const error = { name: "ContextOverflowError", data: { message: "too long" } };
+                const event = { type: "session.error", properties: { sessionID, error } };
+                await (hooks.event as (input: unknown) => Promise<void>)({ event });
+                await Bun.sleep(0);
+                return showToast.mock.calls.map(([{ body }]) => body.message).join();
+            };
+            const daemon = Uint8Array.of(7);
+            answered({ credentialDifferences: { anthropic: "differs" } }, daemon, {});
+            expect(await refused("ses_other_key")).toContain("Type /compact there");
+            answered({ credentialDifferences: {} }, daemon, {});
+            expect(await refused("ses_same_key")).toContain("Eidnara tries to make room");
+            // OpenCode has not said where it sends its calls, and the daemon makes none for such a route.
+            answered({}, daemon, undefined);
+            expect(await refused("ses_unsaid")).toContain("Type /compact there");
+
+            // No daemon came. A start that ran out of its time says nothing of the next one, and one that was refused does.
+            answered({ credentialDifferences: {} }, daemon, {});
+            refuseStart("startup_timeout", "wait_and_retry");
+            expect(await refused("ses_slow_start")).toContain("Eidnara tries to make room");
+            refuseStart("incompatible_daemon", "restart_daemon", undefined, "running");
+            expect(await refused("ses_no_daemon")).toContain("Type /compact there");
+            // The old daemon is stopped by now, and the new one is slow. No route has said that there is one.
+            refuseStart("startup_timeout", "wait_and_retry");
+            expect(await refused("ses_still_none")).toContain("Type /compact there");
+            answered({ credentialDifferences: {} }, daemon, {});
+            expect(await refused("ses_daemon_again")).toContain("Eidnara tries to make room");
+        } finally {
+            clientSpy.mockRestore();
+            await disposeInstance(hooks, directory);
+        }
+    });
+
+    test("a refused start says that Eidnara cannot make room, where it was to do it", async () => {
+        const said = "Eidnara cannot make room meanwhile: type /compact when a session is too long";
+        const model = "anthropic/claude-test";
+        for (const [config, unfolded] of [
+            [{ history_summarizer: { model } }, true],
+            [{ history_summarizer: { model }, compaction: { enabled: false } }, false],
+            [{}, false],
+        ] as const) {
+            writeFileSync(join(configHome, "eidnara", "eidnara.jsonc"), JSON.stringify(config));
+            const native = { auto: !unfolded, prune: !unfolded };
+            writeFileSync(join(directory, "opencode.json"), JSON.stringify({ compaction: native }));
+            const sent: RpcNotification[] = [];
+            const disconnect = registerNotificationSink({
+                sessionId: SESSION_ID,
+                protocol: 2,
+                send: (notice) => sent.push(notice),
+            });
+            const server = await freshPluginServer();
+            const hooks = await server({ directory, client: titledSessionClient().client });
+            try {
+                const isSlow = (reason: string) => {
+                    for (let start = 0; start < 3; start += 1)
+                        refuseStart(reason, "wait_and_retry");
+                };
+                isSlow("startup_timeout");
+                refuseStart("internal_error", "report_bug");
+                // The process has had no daemon since, and a start that only runs out of its time says nothing of that.
+                isSlow("native_probe_unavailable");
+                tellNetwork(
+                    "Eidnara's daemon was started with other network settings than this terminal: no proxy.",
+                );
+                const told = toasts(sent).map(({ message }) => String(message).includes(said));
+                // The last one is that of a start that a daemon came of.
+                expect([config, told]).toEqual([config, [false, unfolded, false, false]]);
+            } finally {
+                disconnect();
+                await disposeInstance(hooks, directory);
+            }
         }
     });
 

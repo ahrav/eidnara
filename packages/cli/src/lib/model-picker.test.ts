@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { pickModel, validateModelId } from "./model-picker";
+import { pickModel, pickSummarizer, validateModelId } from "./model-picker";
 import type { PromptIO, SelectOption } from "./prompts";
 
 describe("pickModel", () => {
@@ -57,6 +57,50 @@ describe("pickModel", () => {
             } as unknown as PromptIO;
             const standing = "{env:RESEARCH_MODEL}";
             expect(await pickModel(prompts, [], "context-researcher", standing)).toBe(picked);
+        }
+    });
+});
+
+describe("pickSummarizer", () => {
+    const model = "openai/gpt-6";
+    it.each([
+        ["no block", undefined, false, "settings (no model is configured)"],
+        ["a blank model", { model: " " }, false, "settings (no model is configured)"],
+        [
+            "a chain that is turned off",
+            { model, disable: true },
+            false,
+            "settings (history_summarizer.disable is true)",
+        ],
+        ["a chain", { model, fallback_models: ["google/a"] }, true, `chain (${model}, google/a)`],
+    ])("offers to keep the file first, and a model only by choice: %s", async (_name, block, stands, kept) => {
+        for (const harness of ["pi", "opencode"] as const) {
+            let offered: SelectOption[] = [];
+            const picks: string[] = [];
+            const prompts = {
+                note() {},
+                log: { success() {} },
+                async selectOne(_message: string, options: SelectOption[]) {
+                    offered = options;
+                    return picks.shift() ?? options[0].value;
+                },
+                async selectAutocomplete(_message: string, options: SelectOption[]) {
+                    return options[0].value;
+                },
+            } as unknown as PromptIO;
+            const pick = (answer?: string) => {
+                if (answer !== undefined) picks.push(answer);
+                return pickSummarizer(prompts, ["google/b", "ollama/local"], block, harness);
+            };
+
+            expect(await pick()).toEqual({ kind: "keep" });
+            expect(offered.map(({ label, recommended }) => [label, recommended ?? false])).toEqual([
+                [`Keep the existing summarizer ${kept}`, stands],
+                ["Choose a summarizer model", false],
+                ["No summarizer: remove every summarizer model field", false],
+            ]);
+            expect(await pick("remove")).toEqual({ kind: "remove" });
+            expect(await pick("model")).toEqual({ kind: "model", model: "google/b" });
         }
     });
 });

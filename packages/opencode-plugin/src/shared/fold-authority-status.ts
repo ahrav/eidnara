@@ -1,5 +1,6 @@
 import { dirname, normalize } from "node:path";
-import { inspectPluginConfig } from "../config";
+import { inspectPluginConfig, loadSessionAdmission, sessionConfigRoot } from "../config";
+import { COMPACTION_ENABLED_PATH } from "../config/agent-disable";
 import { resolveEidnaraUserConfigPath } from "../config/config-paths";
 import {
     describeFoldAuthority,
@@ -28,6 +29,8 @@ export interface DaemonFoldAuthority {
     pending?: { target: AuthorityName; reason: string };
     userConfigPath?: string;
     stalled: boolean;
+    /** What the user's file has to do with it, where that is not the lack of a model. */
+    stalledBy?: string;
 }
 
 export interface PluginFoldAuthority {
@@ -51,6 +54,7 @@ export interface FoldAuthorityStatus {
     applied: DaemonFoldAuthority["applied"];
     pending?: { target: AuthorityName; reason: string; step: string };
     stalled: boolean;
+    stalled_by?: string;
     daemon_user_config?: string;
     plugin_user_config?: string;
     warnings: string[];
@@ -67,7 +71,10 @@ export function pluginFoldAuthority(
         userConfigPath: resolveEidnaraUserConfigPath(),
         readDisk: () => {
             try {
-                return foldAuthorityOf(inspectPluginConfig(directory));
+                const admission = loadSessionAdmission(directory);
+                if (admission.status === "unresolved")
+                    return foldAuthorityOf({ config: {}, admission });
+                return foldAuthorityOf(inspectPluginConfig(sessionConfigRoot(directory)));
             } catch (error) {
                 return {
                     kind: "unresolved",
@@ -109,6 +116,19 @@ function authorityName(value: string): AuthorityName | undefined {
 const FOLD_AUTHORITY = "fold authority ";
 const PENDING = "fold authority pending ";
 const STALLED = ", summarizer stalled";
+/** A stall that the daemon names, by the words behind it. */
+const STALLS: readonly (readonly [string, string])[] = [
+    ["(Eidnara off", "enabled is off in the user's file, so it makes no new summary"],
+    [
+        "(compaction off",
+        `${COMPACTION_ENABLED_PATH} is off in the user's file, so it makes no new summary`,
+    ],
+    [
+        "(configuration unread",
+        "the user's file cannot be read or holds an unknown key, so no new summary is made until it is right",
+    ],
+];
+const NO_MODEL = "its last pass found no summarizer model";
 const LEGACY_STALL = "last history_summarizer: no fire: no_models";
 const USER_CONFIG = "user config ";
 const SESSION = "; session ";
@@ -152,6 +172,9 @@ export function parseDaemonFoldAuthority(summary: unknown): DaemonFoldAuthority 
         stalled:
             applied === "eidnara" &&
             (appliedText.startsWith(`eidnara${STALLED}`) || summary.includes(LEGACY_STALL)),
+        stalledBy: STALLS.find(([named]) =>
+            appliedText.startsWith(`eidnara${STALLED} ${named}`),
+        )?.[1],
     };
 }
 
@@ -195,12 +218,16 @@ export function foldAuthorityStatus(
         );
         labels.push(`${ROOT_MISMATCH_WARNING}: ${DAEMON_RESTART_STEP}`);
     }
-    if (daemon.stalled) labels.push("summarizer stalled at the last pass: no summarizer model");
+    if (daemon.stalled)
+        labels.push(
+            `summarizer stalled at the last pass: ${daemon.stalledBy ?? "no summarizer model"}`,
+        );
     return {
         startup: describeFoldAuthority(plugin.startup),
         applied: daemon.applied,
         pending,
         stalled: daemon.stalled,
+        stalled_by: daemon.stalledBy,
         daemon_user_config: daemon.userConfigPath,
         plugin_user_config: plugin.userConfigPath,
         warnings,
@@ -250,7 +277,7 @@ export function formatFoldAuthorityLines(
     }
     if (status.stalled) {
         lines.push(
-            "- Summarizer stalled: the session folds with Eidnara and its last pass found no summarizer model",
+            `- Summarizer stalled: the session folds with Eidnara, and ${status.stalled_by ?? NO_MODEL}`,
         );
     }
     lines.push(

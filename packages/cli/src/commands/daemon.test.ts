@@ -682,6 +682,54 @@ describe("daemon command contract", () => {
         }
     });
 
+    test("a start that the policy refuses over the AWS selection names its cause", async () => {
+        const h = harness((command) => result(command));
+        const env = { XDG_DATA_HOME: "/srv/data", HOME: "/home/u", AWS_PROFILE: "corp" };
+        h.dependencies.env = env;
+        const refusing = (startupRefusal: DaemonReason) => () =>
+            new HostLifecyclePolicy({ env, startupRefusal });
+        const cause =
+            "The AWS source selection is not admissible (AWS_REGION: missing). Set AWS_REGION, or unset AWS_PROFILE.";
+
+        h.dependencies.createPolicy = refusing("harness_unavailable");
+        expect(await runDaemonCommand(["start"], h.dependencies)).toBe(1);
+        expect((h.stdout.pop() ?? "").split("\n").slice(0, 2)).toEqual([
+            "Daemon start: unavailable (harness_unavailable)",
+            cause,
+        ]);
+        expect(await runDaemonCommand(["restart"], h.dependencies)).toBe(1);
+        expect((h.stdout.pop() ?? "").split("\n").slice(0, 3)).toEqual([
+            "Daemon restart: unavailable (harness_unavailable)",
+            cause,
+            "Effects: stop_committed=false start_committed=false",
+        ]);
+        await runDaemonCommand(["start", "--json"], h.dependencies);
+        const json = h.stdout.pop() ?? "";
+        expect(hostContract.parseDaemonResult(json).reason).toBe("harness_unavailable");
+        expect(json).not.toContain("AWS");
+
+        h.dependencies.createPolicy = refusing("native_payload_missing");
+        expect(await runDaemonCommand(["start"], h.dependencies)).toBe(1);
+        expect((h.stdout.pop() ?? "").split("\n").slice(0, 2)).toEqual([
+            "Daemon start: unavailable (native_payload_missing)",
+            "Remediation: install_native_payload",
+        ]);
+
+        const refused = { ok: false, reason: "harness_unavailable" } as const;
+        for (const [command, answer] of [
+            ["start", { ...refused, state: "stopped" }],
+            ["start", { ...refused, state: "running" }],
+            ["restart", { state: "starting", bedrock_endpoint: "https://gw.corp" }],
+        ] as const) {
+            const other = harness((asked) => result(asked, answer));
+            other.dependencies.env = env;
+            expect(await runDaemonCommand([command], other.dependencies)).toBe(1);
+            const text = other.stdout.pop() ?? "";
+            expect(text).toStartWith(`Daemon ${command}: ${answer.state} (harness_unavailable)\n`);
+            expect(text).not.toContain(cause);
+        }
+    });
+
     test("doctor names the daemon's proxy and certificates, and what this terminal has beside them", async () => {
         const network = {
             taken: ["HTTPS_PROXY"],

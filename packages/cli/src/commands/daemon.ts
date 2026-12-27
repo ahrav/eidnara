@@ -5,6 +5,7 @@ import {
     createManagedLifecyclePolicy,
     type DaemonReason,
     type DaemonResultV1,
+    installedLauncherDigest,
     type LifecycleCommand,
     payloadRefusal,
     resolveLifecycleDataRoot,
@@ -14,6 +15,7 @@ import { remediationForReason } from "@eidnara/opencode/shared/host-lifecycle/co
 import { EXTRA_CA_VARIABLE } from "@eidnara/opencode/shared/host-lifecycle/network-settings";
 import {
     adviceBeside,
+    harnessHint,
     unconfirmedDaemon,
 } from "@eidnara/opencode/shared/host-lifecycle/start-notice";
 import {
@@ -33,6 +35,11 @@ const ACTIONS = new Set<LifecycleCommand>(["start", "stop", "restart", "status",
 
 /** Parent package this command reports to the managed lifecycle policy; the host release contract lists it under `packages.parents`. */
 export const PARENT_PACKAGE_NAME = "@eidnara/cli";
+
+export function buildSuffix(): string {
+    const digest = installedLauncherDigest(import.meta.url, PARENT_PACKAGE_NAME);
+    return digest === undefined ? "" : ` (eidnara-host SHA-256 ${digest})`;
+}
 
 /** Bounds redacted version text so a peer cannot flood the terminal or the JSON result. */
 const MAX_VERSION_TEXT_LEN = 128;
@@ -402,7 +409,15 @@ export async function runDaemonCommand(
             kept = lostBedrock(replaced, dependencies.env);
         }
         result = kept ?? (await invoke(policy, parsed.action));
-        if (!parsed.json) obstacle = obstacleOf(policy, result);
+        if (!parsed.json) {
+            // Only the policy's own refusal has this state. The launcher gives the reason for other causes too and does not
+            // say which, and a restart that is not made was refused by none of them.
+            const policyRefusedAwsSource =
+                result.reason === "harness_unavailable" && result.state === "unavailable";
+            const cause = policyRefusedAwsSource ? harnessHint(dependencies.env) : "";
+            obstacle =
+                shownPlainText(cause, Number.POSITIVE_INFINITY) || obstacleOf(policy, result);
+        }
     } catch {
         dependencies.stderr(
             `Daemon ${parsed.action} failed before a lifecycle result could be formed.`,

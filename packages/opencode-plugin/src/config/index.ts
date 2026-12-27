@@ -1,3 +1,9 @@
+import { statSync } from "node:fs";
+
+import {
+    physicalIdentityPath,
+    resolveProjectRootDirectory,
+} from "../features/context/project-identity";
 import { isPrototypePollutionKey, parseConfigJsonc } from "../shared/jsonc-parser";
 import { setOutputReserveConfig } from "../shared/models-dev-cache";
 import type { PromptSurfaceConfig } from "../shared/prompt-surface";
@@ -19,7 +25,9 @@ import {
     constrainProjectMemorySwitches,
     constrainProjectThresholdOverrides,
     keepMemorySwitchOptOuts,
+    loadBeside,
     type MemoryOptOutTier,
+    optOutsBeside,
     PROJECT_TIER_IGNORED,
     stripUnsafeProjectConfigFields,
 } from "./project-security";
@@ -123,13 +131,15 @@ function loadConfigFileDetailed(
     try {
         ({ rawText, rejections: refusals } = readTierFile(configPath, source));
     } catch (error) {
-        if (isMissingTier(error, configPath)) return null;
-        return failedLoad(
+        const beside = loadBeside(configPath, (path) => loadConfigFileDetailed(path, source));
+        if (isMissingTier(error, configPath)) return beside;
+        const failed = failedLoad(
             configPath,
             source,
             `${configPath}: failed to read config: ${error instanceof Error ? error.message : String(error)}`,
             "project-file-io-error",
         );
+        return { ...failed, ...optOutsBeside(beside) };
     }
     return loadConfigTextDetailed(configPath, rawText, source, refusals);
 }
@@ -384,10 +394,14 @@ function pluginConfigFromParse(
                               .join("."),
                       ],
             );
-            patched[key] = pruned.block;
+            // A context_researcher whose `disable` has a wrong form stays off, as in Pi, whose loader drops its whole block. A history_summarizer with one leaves the configuration unresolved, and the daemon asks no model of its chain.
+            const staysOff =
+                key === "context_researcher" &&
+                pruned.removed.some((path) => path?.length === 1 && path[0] === "disable");
+            patched[key] = staysOff ? { ...pruned.block, disable: true } : pruned.block;
             const reason = customMessagesByKey.get(key);
             warnings.push(
-                `"${key}": invalid nested field(s) ${prunedLeaves.map((l) => `"${l}"`).join(", ")}, using defaults for those.${reason ? ` ${reason}` : ""}`,
+                `"${key}": invalid nested field(s) ${prunedLeaves.map((l) => `"${l}"`).join(", ")}, using defaults for those.${staysOff ? " The agent stays off: its disable counts as true." : ""}${reason ? ` ${reason}` : ""}`,
             );
             continue;
         }
@@ -411,7 +425,6 @@ function pluginConfigFromParse(
         return {
             ...retryParsed.data,
             disabled_hooks: disabledHooks,
-            command,
             configWarnings: [...preMigrationWarnings, ...warnings],
         };
     }
@@ -430,7 +443,6 @@ function pluginConfigFromParse(
     return {
         ...defaults,
         disabled_hooks: disabledHooks,
-        command,
         configWarnings: [...preMigrationWarnings, ...warnings],
     };
 }
@@ -500,6 +512,56 @@ export function loadPluginConfigDetailed(directory: string): LoadResultDetailed 
     setOutputReserveConfig(loaded.config.output_reserve);
     setWindowOverlayPath(loaded.config.models?.window_overlay_path);
     return loaded;
+}
+
+/**
+ * Whose file a session in `directory` takes for the project's: the checkout's root where the user who runs the session
+ * owns it, else `directory` itself. The root is the nearest directory above with any `.git` entry, which another user
+ * can make where both can write.
+ */
+export function sessionConfigRoot(directory: string): string {
+    const root = resolveProjectRootDirectory(directory);
+    const user = process.getuid?.();
+    try {
+        return user === undefined || statSync(root).uid === user ? root : directory;
+    } catch {
+        return directory;
+    }
+}
+
+/**
+ * What OpenCode's server and TUI load for a session in `directory`. The project's tier is that of the checkout's root, as
+ * in Pi and as the memory tools bind it. The daemon's routes for the session's folds, memory block and capture bind
+ * `directory` itself, so a file there that is not the root's still counts for them. The first warning names it, and
+ * where it is refused the plugin withdraws its fold authority, as the daemon does. The files are compared by the
+ * physical path of their directory, since a link can lead to the root's. A `.eidnara` that has none is the entry of its
+ * own directory, so one that leads nowhere below a root that holds none is still the session's own.
+ */
+export function loadSessionConfigDetailed(directory: string): LoadResultDetailed {
+    const root = sessionConfigRoot(directory);
+    const loaded = loadPluginConfigDetailed(root);
+    const left = findTierFile(eidnaraProjectConfigBasePath(directory));
+    const [own, roots] = [directory, root].map(
+        (dir) => physicalIdentityPath(`${dir}/.eidnara`) ?? `${physicalIdentityPath(dir)}/.eidnara`,
+    );
+    if (left !== undefined && own !== roots) {
+        const warning = `[config] ${shownFilePath(left)} is not the project's file: the plugin goes by the checkout's root, ${shownFilePath(root)}. Eidnara's daemon still goes by this one, and by what the root's turns off, for the folds, the memory block and the capture of a session that starts there, and while it refuses the file no new session there takes Eidnara's folding.`;
+        const admission = loadProjectTierAdmission(directory);
+        if (loaded.admission.status === "admitted") loaded.admission = admission;
+        const refused = withdrawUnresolvedFoldAuthority(loaded.config, admission);
+        loaded.config.configWarnings = [
+            warning,
+            ...refused.map((w) => `[config] ${w}`),
+            ...(loaded.config.configWarnings ?? []),
+        ];
+    }
+    return loaded;
+}
+
+/** Whether the plugin refuses the file at the checkout's root or, where that holds, the daemon the one of `directory`. */
+export function loadSessionAdmission(directory: string): ConfigAdmission {
+    const admission = loadProjectTierAdmission(sessionConfigRoot(directory));
+    return admission.status === "unresolved" ? admission : loadProjectTierAdmission(directory);
 }
 
 export function inspectPluginConfig(directory: string): LoadResultDetailed {
@@ -679,6 +741,21 @@ export function loadUserTierConfigDetailed(configPath: string | undefined): User
 /** Runs `text` through the user-tier pipeline as if it were the file at `configPath`. */
 export function loadUserTierConfigText(configPath: string, text: string): UserTierLoad {
     return parseUserTier(loadConfigTextDetailed(configPath, text, "user"));
+}
+
+/** Why the user's file is refused as it stands now, where a key that the schema does not know is the reason. */
+export function unknownUserKeyRefusal(): string | undefined {
+    const base = eidnaraUserConfigBasePath();
+    const path = base === undefined ? undefined : findTierFile(base);
+    const loaded = path === undefined ? null : loadConfigFileDetailed(path, "user");
+    if (loaded === null) return undefined;
+    try {
+        dropRemovedConfigKeys(loaded.config);
+        assertKnownConfigKeys(loaded.config, loaded);
+    } catch (error) {
+        if (error instanceof UnknownConfigKeyError) return error.message;
+    }
+    return undefined;
 }
 
 /** The project tier's verdict alone; an unknown key leaves it unresolved with the refusal message as the reason. */

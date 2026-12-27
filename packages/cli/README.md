@@ -37,9 +37,10 @@ writes:
   so setup replaces one it finds. When Eidnara compaction is on (the default),
   setup also turns
   off OpenCode's native `compaction.auto` and `compaction.prune`. When
-  Eidnara compaction is off (no summarizer model, or `compaction.enabled` is
-  `false` in `eidnara.jsonc`), setup sets `compaction.auto` to `true` and
-  leaves `compaction.prune` as it is. On an existing setup, declining a
+  Eidnara compaction is off (no summarizer model, `history_summarizer.disable`
+  is `true`, or `compaction.enabled` is `false` in `eidnara.jsonc`), setup sets
+  `compaction.auto` to `true` and leaves `compaction.prune` as it is. On an
+  existing setup, declining a
   conflict fix that includes a compaction conflict leaves both fields as they
   are. With `enabled: false`, setup leaves both fields as they are;
   [Turning Eidnara off](../../README.md#turning-eidnara-off) lists the
@@ -81,9 +82,9 @@ that is under way can still finish. Setup does not ask where the key is in that 
 already, and shows it; where `memory` or `memory.pasted_text` is there and is no
 object, which it names and leaves as it is; where the plugins refuse that file, as
 with a key that they do not know, or where it is above 1 MiB, and it says nothing
-of that at this point; where no block would be kept, as with memory or capture turned off; or
-without a terminal, which it says ahead of its first question. It leaves the key as
-it is then.
+of that at this point; or where no block would be kept, as with memory or capture turned
+off. It leaves the key as it is then. Without a terminal on its standard
+input setup does not run: it says so, asks nothing, writes nothing and ends with status 1.
 
 Setup takes the user configuration once, ahead of its first question, and stops
 there if it could not write the file back as it is, as with a property that stands
@@ -145,8 +146,8 @@ It writes nothing.
 - Pi: registers the installed `@eidnara/pi` package as setup does, where no
   entry loads it or an entry cannot be loaded, and writes a missing
   `eidnara.jsonc`, which names no setting. It does not set a summarizer. Run
-  `eidnara setup --harness pi` before the first session, or that session stores
-  no memory.
+  `eidnara setup --harness pi` before the first session and choose a summarizer
+  model there, or that session stores no memory.
 
 `doctor --issue` writes `eidnara-issue-*.md` or `eidnara-pi-issue-*.md` in the
 system's directory for temporary files and prints its path. It holds the title and

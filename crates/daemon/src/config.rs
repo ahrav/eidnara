@@ -3,6 +3,8 @@
 //! The reader loads user and project tiers directly without a daemon config plane.
 //! Every key it consumes is a [`ConfigKey`] with one [`TierClass`]: the user
 //! tier sets any key; project values apply only as their class permits.
+//! Two of them have further keys, which turn them off and never on: `memory.enabled` those that [`switch_keys`] names,
+//! and `memory.auto_promote` a top-level key of that name. In a project's file `memory.auto_capture` has one as well.
 //! Model selection, the memory injection budget, history_summarizer context, cache
 //! TTL, and source capture are user-only. No tier key sets the user-profile budget,
 //! document injection, user-memory collection, or the review-user-memories schedule,
@@ -19,13 +21,17 @@
 //! tier is `eidnara.jsonc`, or `eidnara.json` when no `.jsonc` file exists. A route takes neither for
 //! missing where it could not be looked up ([`read_tier`]). The four chain keys
 //! take literal model ids: a blank value, or one holding a `{env:` or `{file:` reference, is
-//! excluded with a warning. An unresolved configuration keeps the last admitted tier documents,
+//! excluded with a warning. `history_summarizer.disable: true` in the user tier empties the chain,
+//! whatever they name. An unresolved configuration keeps the last admitted tier documents,
 //! or a rejected tier's settings outside `history_summarizer` and `compaction` when none was
 //! admitted, and gives no session Eidnara's folding that does not have it already. A rejected tier
-//! that reads `memory.enabled` as off keeps memory off in either case; a value that is no boolean
-//! is off. A tier that gives no object, with no admitted one of the same file to stand in for it, turns
-//! memory off too. A route's load takes the file of a held document that turned memory off for removed only
-//! where two lookups at least [`REMOVAL_WAIT`] apart found none.
+//! that reads `memory.enabled` as off keeps memory off in either case, and so for `memory.auto_promote` and
+//! `memory.auto_capture`; a `memory.enabled` that is no boolean is off. A tier that gives no object, with no admitted
+//! one of the same file to stand in for it, turns memory off too. A route's load takes the file of a held document that
+//! turned memory off for removed only where two lookups at least [`REMOVAL_WAIT`] apart found none. Where the project's
+//! root lies below the root of a checkout ([`checkout_root_above`]), the project tier there turns memory or capture off
+//! as well, and sets nothing else. Whether a folded session gets a new summary goes by the user's file as it stands
+//! ([`SummaryWord`]), whatever document stands in for it.
 //!
 //! A symbolic link in the place of the user's file is followed, as the plugins follow it. One in the place of a
 //! project's file is refused ([`FinalLink`]). A link without a target, there or above, is no missing file but one that
@@ -162,7 +168,7 @@ impl ReviewScope {
 /// Which review reads what a user said from the store of sources, by the settings of the worker.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum ReviewReads {
-    /// The user's file gave no answer in time.
+    /// The user's file gave no answer in time, or holds a key that Eidnara does not know.
     #[default]
     Unanswered,
     Nothing,
@@ -453,9 +459,9 @@ impl DaemonConfig {
 
     /// Takes back each consent under which text of a session is kept for a model that another session can ask: capture
     /// with its named files and failed commands, the sources that a review reads and that candidates are made of, and the
-    /// review. The list of candidates stays as the user has it, since it sends nothing to a model.
+    /// review. The session is `held` where capture was on. The list of candidates stays, since no model is sent it.
     pub(crate) fn keep_text_from_models(&mut self) {
-        self.memory_auto_capture = false;
+        self.session_keys.held |= std::mem::take(&mut self.memory_auto_capture);
         self.source_capture_enabled = false;
         self.memory_reviewer.enabled = false;
     }
@@ -634,7 +640,7 @@ impl TierConfig {
         let document = held.filter(|held| !own_off && held.value.is_some());
         let off = own_off || document.is_some_and(Self::turns_memory_off);
         let path = match &*self.shown {
-            "" => "(no absolute XDG_CONFIG_HOME or HOME in UTF-8)",
+            "" => "(no absolute XDG_CONFIG_HOME or HOME)",
             shown => shown,
         };
         let state = match (self.is_absent(), self.gives_no_object()) {
@@ -664,6 +670,8 @@ pub type TierReader = dyn Fn(Option<&Path>, &Arc<TierConfig>) -> Option<TierRead
 pub struct ConfigCache {
     user: Arc<TierConfig>,
     project: Arc<TierConfig>,
+    /// The project tier at the root of a checkout, as a load of a root below it last read it. No admission holds it.
+    checkout: Arc<TierConfig>,
     loads: u64,
     /// The last admitted document of the user tier and of each project, each with what orders it against a later merge ([`Admitted`]). Every load offers its user document, also one the memo serves. A load whose valid project document is held out leaves no memo, so no memo keeps a document it serves from being admitted.
     admitted_user: Option<Admitted>,
@@ -764,7 +772,8 @@ pub const REMOVAL_WAIT: Duration = Duration::from_millis(250);
 const ADMITTED_PROJECT_CAPACITY: usize = 8;
 
 /// Upper bound on the bytes the merged-config memo retains: two tiers and one
-/// guidance override at their read limits, with room for the derived strings.
+/// guidance override at their read limits, with room for the derived strings. The tier of a checkout's root adds a path
+/// and a warning.
 /// A merge whose estimate exceeds it is served without being memoized.
 pub const MERGED_CONFIG_RETAINED_BYTES_BOUND: u64 = 4 << 20;
 
@@ -895,26 +904,33 @@ impl SourceIdentity {
 }
 
 /// The last merge with the identities of every file it read. A load that
-/// answers from the two tiers it was merged from, by the same identities, is
+/// answers from the tiers it was merged from, by the same identities, is
 /// served from it while the guidance override keeps its identity, with its
 /// warnings emitted again. The project tier's path
-/// lies below its project root, so it also names the root.
+/// lies below its project root, so it also names the root, and that of `checkout` names the checkout's.
 #[derive(Debug, Clone)]
 struct MergedConfig {
     user: Option<SourceIdentity>,
     project: SourceIdentity,
+    checkout: Option<SourceIdentity>,
     guidance: Option<SourceIdentity>,
     effective: Arc<DaemonConfig>,
     warnings: Vec<String>,
 }
 
 impl MergedConfig {
-    /// The user and project identities come from the load; the guidance
+    /// The identities of the tiers come from the load; the guidance
     /// override is stamped here because its path derives from the memoized
     /// user tier.
-    fn serves(&self, user: Option<&SourceIdentity>, project: &SourceIdentity) -> bool {
+    fn serves(
+        &self,
+        user: Option<&SourceIdentity>,
+        project: &SourceIdentity,
+        checkout: Option<&SourceIdentity>,
+    ) -> bool {
         self.user.as_ref() == user
             && self.project == *project
+            && self.checkout.as_ref() == checkout
             && self
                 .guidance
                 .as_ref()
@@ -985,6 +1001,7 @@ impl MergedConfig {
             + allocation(std::mem::size_of::<DaemonConfig>() + 2 * std::mem::size_of::<usize>())
             + self.user.as_ref().map_or(0, identity)
             + identity(&self.project)
+            + self.checkout.as_ref().map_or(0, identity)
             + self.guidance.as_ref().map_or(0, identity)
             + strings(&self.warnings)
             + strings(model_chain)
@@ -1019,13 +1036,24 @@ impl MergedConfig {
 }
 
 impl ConfigCache {
-    /// Loads user config from the platform path and project config below `project_root`.
+    /// Loads user config from the platform path and project config below `project_root`, with what the checkout that holds it turns off.
     /// Warnings go to stderr, behind a line on the user's file where its read changes [`Self::user_line`]. `read` runs with `cache` unlocked, and the user document is admitted ahead of the project read, so a project file that does not answer hides it from no other root; the merge reads the user's guidance override under the lock. A tier that cannot be ordered against the one admitted beside the load is read again ([`Admitted::takes_in`]), and the load answers its last read, with memory off where the file of an opt-out that it or a load beside it had read is gone by then ([`Self::misses_given_up`]). That ends once the tier's files stand still, and has no bound of its own. For a root that holds no entry it is one reread ([`ConfigCache::unheld_absence`]). Only these loads let a held document stand in for its missing file ([`Admitted::misses_file`]).
     pub fn effective_for_project(
         cache: &Mutex<Self>,
         read: &TierReader,
         project_root: &Path,
     ) -> Arc<DaemonConfig> {
+        let (effective, warnings) = Self::load_for_project(cache, read, project_root);
+        emit_warnings(warnings);
+        effective
+    }
+
+    /// [`Self::effective_for_project`] for a look that is taken again and again, also with no session open. It gives its warnings back and writes none: the load of each session does.
+    pub(crate) fn load_for_project(
+        cache: &Mutex<Self>,
+        read: &TierReader,
+        project_root: &Path,
+    ) -> (Arc<DaemonConfig>, Vec<String>) {
         let (mut load, mut held_user, mut held_project) =
             cache.lock().expect("config mutex").begin_load();
         // Whether the load's last read of a tier missed the file of a held opt-out, whether it missed that of an opt-out that the load or one beside it had read and given up, and the files of both kinds that an earlier read of this load missed or gave up.
@@ -1057,6 +1085,9 @@ impl ConfigCache {
         };
         // A root that is reached by a link names the project the link leads to now, so no document of the one it led to before stands for that project's file.
         let project_root = &*memory_store::canonical_root(project_root);
+        let held_checkout = Arc::clone(&cache.lock().expect("config mutex").checkout);
+        let checkout =
+            checkout_root_above(project_root).and_then(|root| read(Some(root), &held_checkout));
         let mut sent_back = false;
         let (mut effective, warnings) = loop {
             let began = Instant::now();
@@ -1095,7 +1126,7 @@ impl ConfigCache {
             missing |= missed_before.iter().any(|path| project.1.misses(path));
             opt_out_gone |= cache.misses_given_up(&given_up, &project.1, looked);
             let absent = project.1.is_absent();
-            let merged = cache.merge_load(load, user, project, project_root);
+            let merged = cache.merge_load(load, user, project, checkout, project_root);
             // An absence that the cache holds orders the loads of its root by its own entry.
             let mut admitted = cache.admitted_projects.iter();
             if absent && !admitted.any(|(root, _)| root == project_root) {
@@ -1111,8 +1142,7 @@ impl ConfigCache {
         if missing {
             Arc::make_mut(&mut effective).opt_out_missing = true;
         }
-        emit_warnings(warnings);
-        effective
+        (effective, warnings)
     }
 
     /// Writes the line on the user's file that a daemon's start owes, unless a route's load wrote one first. It admits nothing: a document admitted at the start would stand in for a file that breaks ahead of the first route.
@@ -1134,7 +1164,7 @@ impl ConfigCache {
         (began, ended): (Instant, Instant),
     ) -> bool {
         self.given_up.retain(|(path, missed)| {
-            let whole = read.value.as_ref().is_some_and(Value::is_object);
+            let whole = read.value.is_some() && !read.gives_no_object();
             let found = began >= *missed && read.path == *path && whole;
             !found
                 && ended.saturating_duration_since(*missed) < crate::OPEN_LOAD_BOUND + REMOVAL_WAIT
@@ -1192,13 +1222,22 @@ impl ConfigCache {
     }
 
     /// [`DaemonConfig::review_reads`] by the user tier as it stands at this call, as the worker goes by it. A tier that the
-    /// merge cannot resolve reviews nothing.
+    /// merge cannot resolve reviews nothing. A key that Eidnara does not know, where it can be a misspelled no to memory, to
+    /// the summarizer or to the review itself, leaves open what the user wants, as it does for capture and for a summary.
     pub fn review_reads(
         &mut self,
         xdg_config_home: Option<&str>,
         home: Option<&str>,
     ) -> ReviewReads {
-        self.user_tier(xdg_config_home, home).review_reads()
+        let reads = self.user_tier(xdg_config_home, home).review_reads();
+        let is_understood = self.user.value.as_ref().is_none_or(|tier| {
+            holds_known_keys(tier) && holds_known_keys_in(tier, "memory_reviewer")
+        });
+        if is_understood || reads == ReviewReads::Nothing {
+            reads
+        } else {
+            ReviewReads::Unanswered
+        }
     }
 
     /// The daemon-level `contradiction_candidates.enabled`: the user tier's value over the
@@ -1207,8 +1246,8 @@ impl ConfigCache {
     /// loads, which report them on every bind.
     pub fn contradiction_candidates_enabled(&mut self) -> bool {
         let user = user_config_base_from(
-            std::env::var("XDG_CONFIG_HOME").ok().as_deref(),
-            std::env::var("HOME").ok().as_deref(),
+            std::env::var_os("XDG_CONFIG_HOME").as_deref(),
+            std::env::var_os("HOME").as_deref(),
         )
         .map(discover_user_tier);
         self.contradiction_candidates_enabled_from(user)
@@ -1268,7 +1307,9 @@ impl ConfigCache {
         let user = user_identity.map(|identity| read_source(None, identity, &user));
         self.admit_user(load, user.as_ref());
         let project = read_tier(Some(project_root), &project).expect("a project has a tier");
-        self.merge_load(load, user, project, project_root)
+        let checkout = checkout_root_above(project_root)
+            .and_then(|root| read_tier(Some(root), &self.checkout));
+        self.merge_load(load, user, project, checkout, project_root)
     }
 
     /// The load's number, and the user and project tiers it starts from.
@@ -1317,38 +1358,49 @@ impl ConfigCache {
         load: u64,
         user: Option<TierRead>,
         (project_identity, project_tier): TierRead,
+        checkout: Option<TierRead>,
         project_root: &Path,
     ) -> (Arc<DaemonConfig>, Vec<String>) {
         let (user_identity, user_tier) = user.unzip();
+        let (checkout_identity, checkout_tier) = checkout.unzip();
         let settled_before = std::time::SystemTime::now()
             .checked_sub(RECENT_CHANGE_MARGIN)
             .unwrap_or(std::time::UNIX_EPOCH);
         let user_path = user_identity
             .as_ref()
             .map(|identity| identity.path.as_path());
-        // The memo was merged from the held tiers. Two documents can share a stamp, so only a load that answers from both held tiers takes it.
+        // The memo was merged from the held tiers. Two documents can share a stamp, so only a load that answers from each held tier takes it.
         if let Some(merged) = &self.merged
             && (user_tier.iter()).all(|tier| Arc::ptr_eq(tier, &self.user))
             && Arc::ptr_eq(&project_tier, &self.project)
-            && merged.serves(user_identity.as_ref(), &project_identity)
+            && (checkout_tier.iter()).all(|tier| Arc::ptr_eq(tier, &self.checkout))
+            && merged.serves(
+                user_identity.as_ref(),
+                &project_identity,
+                checkout_identity.as_ref(),
+            )
         {
             return (Arc::clone(&merged.effective), merged.warnings.clone());
         }
         self.merged = None;
         self.user = user_tier.unwrap_or(Arc::clone(&self.user));
         self.project = project_tier;
+        self.checkout = checkout_tier.unwrap_or(Arc::clone(&self.checkout));
         let user = user_path.and(self.user.value.clone());
         let project = self.project.value.clone();
         let mut user_rejections: Vec<String> = user_path
             .and(self.user.warning.clone())
             .into_iter()
             .collect();
+        let mut key_warnings = Vec::new();
         if let Some(user) = &user {
             authority_rejections(user, true, &mut user_rejections);
+            key_warnings.extend(key_warning(user, true, &self.user.shown));
         }
         let mut project_rejections: Vec<String> = self.project.warning.iter().cloned().collect();
         if let Some(project) = &project {
             authority_rejections(project, false, &mut project_rejections);
+            key_warnings.extend(key_warning(project, false, &self.project.shown));
         }
         let user = if user_rejections.is_empty() {
             user
@@ -1404,18 +1456,47 @@ impl ConfigCache {
 
         let (mut effective, mut warnings) =
             merge_tiers_with_warnings(user.as_ref(), project.as_ref());
+        warnings.extend(key_warnings);
         let mut clauses = Vec::new();
         for (name, tier, rejections, held) in [
             ("user", &self.user, &user_rejections, user_held),
             ("project", &self.project, &project_rejections, project_held),
         ] {
-            // Another document may stand in for a rejected tier, and it does not undo the tier's own opt-out.
-            if !rejections.is_empty() && tier.turns_memory_off() {
-                effective.memory_enabled = false;
-                warnings.push(format!(
-                    "{} in the rejected {name} tier is not a literal true and still holds; memory is off",
-                    ConfigKey::MemoryEnabled.pointer()
-                ));
+            // Another document may stand in for a rejected tier, and it does not undo the tier's own opt-outs.
+            if !rejections.is_empty() {
+                let (user, project) = match name {
+                    "user" => (tier.value.as_ref(), None),
+                    _ => (None, tier.value.as_ref()),
+                };
+                let (own, _) = merge_tiers_with_warnings(user, project);
+                for (key, is_on, switch, follows) in [
+                    (
+                        ConfigKey::MemoryEnabled,
+                        own.memory_enabled,
+                        &mut effective.memory_enabled,
+                        "; memory is off",
+                    ),
+                    (
+                        ConfigKey::MemoryAutoPromote,
+                        own.auto_promote,
+                        &mut effective.auto_promote,
+                        "",
+                    ),
+                    (
+                        ConfigKey::MemoryAutoCapture,
+                        own.memory_auto_capture,
+                        &mut effective.memory_auto_capture,
+                        "",
+                    ),
+                ] {
+                    if !is_on {
+                        *switch = false;
+                        warnings.push(format!(
+                            "{} in the rejected {name} tier reads as false and still holds{follows}",
+                            key.pointer()
+                        ));
+                    }
+                }
             }
             let whole = tier.warning.is_none() && tier.value.as_ref().is_some_and(Value::is_object);
             let document = held.as_ref().filter(|held| held.value.is_some());
@@ -1446,6 +1527,26 @@ impl ConfigCache {
                 _ => format!("the last admitted document of the {name} tier stays in effect"),
             });
         }
+        // The checkout's root turns memory or capture off and sets nothing else. No earlier object stands in for its file.
+        if checkout_identity.is_some() {
+            let tier = &self.checkout;
+            let (says, _) = merge_tiers_with_warnings(None, tier.value.as_ref());
+            let turned_off = if tier.gives_no_object() {
+                Some("gives no JSON object and may hold an opt-out; memory is off")
+            } else if !says.memory_enabled {
+                Some("turns memory.enabled off; memory is off")
+            } else {
+                (!says.memory_auto_capture).then_some("turns memory.auto_capture off")
+            };
+            effective.memory_enabled &= says.memory_enabled && !tier.gives_no_object();
+            effective.memory_auto_capture &= says.memory_auto_capture;
+            if let Some(what) = turned_off {
+                let file = tier.path.file_name().unwrap_or_default().display();
+                warnings.push(format!(
+                    ".eidnara/{file} at the root of the checkout that holds the bound project {what}"
+                ));
+            }
+        }
         effective.user_config_path = user_path.map(Path::to_path_buf);
         for tier in [&self.user, &self.project] {
             warnings.extend(tier.warning.iter().cloned());
@@ -1473,18 +1574,23 @@ impl ConfigCache {
             .as_ref()
             .is_none_or(|identity| identity.describes(&self.user))
             && project_identity.describes(&self.project)
+            && checkout_identity
+                .as_ref()
+                .is_none_or(|identity| identity.describes(&self.checkout))
             && guidance
                 .as_ref()
                 .is_none_or(|identity| identity.stamp.is_some() && identity.stamp == guidance_read);
         let settled = admits
             && (user_identity.is_none() || self.user.settled)
             && self.project.settled
+            && (checkout_identity.is_none() || self.checkout.settled)
             && (guidance.iter()).all(|identity| identity.changed_before(settled_before));
         let effective = Arc::new(effective);
         if sources_read && settled {
             let merged = MergedConfig {
                 user: user_identity,
                 project: project_identity,
+                checkout: checkout_identity,
                 guidance,
                 effective: Arc::clone(&effective),
                 warnings: warnings.clone(),
@@ -1498,12 +1604,11 @@ impl ConfigCache {
 }
 
 /// A CWD-relative fallback would let the untrusted project tree supply user-tier-only keys, so empty and relative values yield no user tier.
-fn user_config_base_from(xdg_config_home: Option<&str>, home: Option<&str>) -> Option<PathBuf> {
-    fn absolute(value: Option<&str>) -> Option<&Path> {
-        value
-            .filter(|v| !v.is_empty() && Path::new(v).is_absolute())
-            .map(Path::new)
-    }
+fn user_config_base_from<S: AsRef<std::ffi::OsStr> + ?Sized>(
+    xdg_config_home: Option<&S>,
+    home: Option<&S>,
+) -> Option<PathBuf> {
+    let absolute = |value: Option<&S>| value.map(PathBuf::from).filter(|path| path.is_absolute());
     if let Some(xdg) = absolute(xdg_config_home) {
         return Some(xdg.join("eidnara/eidnara"));
     }
@@ -1513,6 +1618,14 @@ fn user_config_base_from(xdg_config_home: Option<&str>, home: Option<&str>) -> O
 /// A project's tier below `base`.
 fn discover_tier(base: PathBuf) -> SourceIdentity {
     discover(base, FinalLink::Refused)
+}
+
+/// The root of the checkout that holds `project_root`, where it is another directory: the nearest one above with any entry
+/// `.git`. A project's root with an entry of its own is a checkout by itself. The plugins find the same directory
+/// (`nearestGitAncestor` in `project-identity.ts`), and as for them a link of that name without a target is no entry.
+fn checkout_root_above(project_root: &Path) -> Option<&Path> {
+    let root = (project_root.ancestors()).find(|above| above.join(".git").exists())?;
+    (root != project_root).then_some(root)
 }
 
 /// The user's tier below `base`.
@@ -1598,10 +1711,10 @@ pub struct CaptureConsent {
 impl CaptureConsent {
     /// No file is a yes, by the defaults. A file that gives no object is a no, and so is one that holds `enabled`,
     /// `memory.enabled`, `memory.auto_promote` or `memory.auto_capture` as anything but a literal true, whatever else is
-    /// wrong with it. A file whose top or whose `memory` holds a key that Eidnara does not know can be a misspelled no, so it
-    /// says no more than one that gives no object. A plugin reads `enabled` as it starts, so one that runs asks on behind
-    /// it. A yes holds the models that the same reading of the file names, whatever else is wrong with it, and no file names
-    /// none. An unchanged file costs status calls and no read.
+    /// wrong with it. A file whose top, `memory` or `history_summarizer` holds a key that Eidnara does not know can be a
+    /// misspelled no, so it says no more than one that gives no object. A plugin reads `enabled` as it starts, so one that
+    /// runs asks on behind it. A yes holds the models that the same reading of the file names, whatever else is wrong with it,
+    /// and no file names none. An unchanged file costs status calls and no read.
     pub fn says(&mut self, xdg_config_home: Option<&str>, home: Option<&str>) -> CaptureSetting {
         const KEYS: [ConfigKey; 3] = [
             ConfigKey::MemoryEnabled,
@@ -1644,16 +1757,65 @@ impl CaptureConsent {
             models,
         }
     }
+
+    /// The word on summaries of the file that the last look ([`Self::says`]) has read. No file is a yes. A key that Eidnara
+    /// does not know can be a no by another name here as it can for capture.
+    pub fn summaries(&self) -> SummaryWord {
+        match &self.held.value {
+            Some(tier) if !tier.is_object() => SummaryWord::Unread,
+            // The product's own switch, ahead of the ones for a part of it. Anything but a literal true is a no.
+            Some(tier) if tier.get("enabled").is_some_and(|enabled| enabled != true) => {
+                SummaryWord::EidnaraOff
+            }
+            Some(tier) if turns_summarizer_off(tier) => SummaryWord::SummarizerOff,
+            Some(tier) if turns_compaction_off(tier) => SummaryWord::CompactionOff,
+            Some(tier) if !holds_known_keys(tier) || !holds_known_keys_in(tier, "compaction") => {
+                SummaryWord::Unread
+            }
+            None if self.held.warning.is_some() => SummaryWord::Unread,
+            _ => SummaryWord::Yes,
+        }
+    }
+}
+
+/// Whether the user's own file lets Eidnara make a new summary at the moment. A session keeps the summaries that it has in
+/// each case.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum SummaryWord {
+    /// The file gives no object or none in time, or holds a key that Eidnara does not know, so nobody can know what the user
+    /// wants. A later request asks again.
+    #[default]
+    Unread,
+    /// `enabled` at the top is no literal true.
+    EidnaraOff,
+    /// `history_summarizer.disable` is no literal false.
+    SummarizerOff,
+    /// `compaction.enabled` is no literal true.
+    CompactionOff,
+    Yes,
+}
+
+impl SummaryWord {
+    /// Why no summary is made, as `no_fire` names it; `None` for a yes.
+    pub(crate) fn no_fire(self) -> Option<&'static str> {
+        match self {
+            Self::Unread => Some("config_unread"),
+            Self::EidnaraOff => Some("eidnara_off"),
+            Self::SummarizerOff => Some("no_models"),
+            Self::CompactionOff => Some("compaction_off"),
+            Self::Yes => None,
+        }
+    }
 }
 
 /// The models that the user's own file names at the moment, by what capture may give them.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CaptureModels {
-    /// The summarizer chain, and the model of the statement reading and those of the reviewer where these are on. The
-    /// last read no message of capture's.
+    /// The summarizer chain, the switches and the model of the statement reading, and the models of the reviewer where
+    /// that is on. The last read no message of capture's.
     Named {
         chain: Arc<[String]>,
-        reader: Option<String>,
+        reading: StatementReadingConfig,
         reviewers: Vec<String>,
     },
     /// Each one, for a handler whose configuration a test fixes.
@@ -1672,7 +1834,7 @@ impl CaptureModels {
         let reviewers = reviewers.into_iter().flatten().filter(|_| reviewer.enabled);
         Self::Named {
             chain: config.model_chain.clone().into(),
-            reader: reading.model.clone().filter(|_| reading.enabled),
+            reading: reading.clone(),
             reviewers: reviewers.cloned().collect(),
         }
     }
@@ -1690,9 +1852,10 @@ impl CaptureModels {
             }
             Self::Named {
                 chain,
-                reader,
+                reading,
                 reviewers,
             } => {
+                let reader = reading.model.iter().filter(|_| reading.enabled);
                 let models = chain.iter().chain(reader).chain(reviewers);
                 any_differs(models.map(String::as_str), harness, differences, differs)
             }
@@ -1719,11 +1882,21 @@ impl CaptureModels {
         }
     }
 
-    /// Whether `model` may be asked what a message states and what that changes. The user can have named one for this alone.
+    /// Whether the statement reading is on, and whether the change reading behind it is.
+    pub(crate) fn readings(&self) -> (bool, bool) {
+        match self {
+            Self::Named { reading, .. } => (reading.enabled, reading.enabled && reading.changes),
+            #[cfg(test)]
+            Self::Any => (true, true),
+        }
+    }
+
+    /// Whether `model` may be asked what a message states and what that changes, which nobody is while the reading is
+    /// off. The user can have named one for this alone.
     pub(crate) fn permits_reading(&self, model: &str) -> bool {
         let is_reader =
-            matches!(self, Self::Named { reader, .. } if reader.as_deref() == Some(model));
-        is_reader || self.permits(model)
+            matches!(self, Self::Named { reading, .. } if reading.model.as_deref() == Some(model));
+        self.readings().0 && (is_reader || self.permits(model))
     }
 }
 
@@ -1829,8 +2002,8 @@ pub fn read_tier(project_root: Option<&Path>, held: &Arc<TierConfig>) -> Option<
     let identity = match project_root {
         Some(root) => discover_tier(root.join(".eidnara/eidnara")),
         None => discover_user_tier(user_config_base_from(
-            std::env::var("XDG_CONFIG_HOME").ok().as_deref(),
-            std::env::var("HOME").ok().as_deref(),
+            std::env::var_os("XDG_CONFIG_HOME").as_deref(),
+            std::env::var_os("HOME").as_deref(),
         )?),
     };
     Some(read_discovered(project_root, identity, held))
@@ -2069,13 +2242,15 @@ pub enum TierClass {
 
 /// Every JSON pointer the tier merge reads. A key is read by `apply_key` and
 /// classified by `tier_class`; both matches are exhaustive, so a variant added
-/// without a read or a classification does not compile.
+/// without a read or a classification does not compile. The further keys of the two memory
+/// switches are no pointers and have no variant.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ConfigKey {
     HistorySummarizerModuleModel,
     HistorySummarizerModuleFallbackModels,
     HistorySummarizerModel,
     HistorySummarizerFallbackModels,
+    HistorySummarizerDisable,
     ExecuteThresholdPercentage,
     CompactionEnabled,
     MemoryEnabled,
@@ -2112,12 +2287,14 @@ pub enum ConfigKey {
 impl ConfigKey {
     /// Application order. Within a tier, `HistorySummarizerModel` and
     /// `HistorySummarizerFallbackModels` defer to a literal
-    /// `HistorySummarizerModuleModel` string.
+    /// `HistorySummarizerModuleModel` string. `HistorySummarizerDisable`
+    /// empties the chain that the four keys ahead of it made.
     pub const ALL: &'static [Self] = &[
         Self::HistorySummarizerModuleModel,
         Self::HistorySummarizerModuleFallbackModels,
         Self::HistorySummarizerModel,
         Self::HistorySummarizerFallbackModels,
+        Self::HistorySummarizerDisable,
         Self::ExecuteThresholdPercentage,
         Self::CompactionEnabled,
         Self::MemoryEnabled,
@@ -2159,6 +2336,7 @@ impl ConfigKey {
             }
             Self::HistorySummarizerModel => "/history_summarizer/model",
             Self::HistorySummarizerFallbackModels => "/history_summarizer/fallback_models",
+            Self::HistorySummarizerDisable => "/history_summarizer/disable",
             Self::ExecuteThresholdPercentage => "/execute_threshold_percentage",
             Self::CompactionEnabled => "/compaction/enabled",
             Self::MemoryEnabled => "/memory/enabled",
@@ -2207,6 +2385,7 @@ impl ConfigKey {
             | Self::HistorySummarizerModuleFallbackModels
             | Self::HistorySummarizerModel
             | Self::HistorySummarizerFallbackModels
+            | Self::HistorySummarizerDisable
             | Self::MemoryInjectionBudgetTokens
             | Self::HistorySummarizerContextLimitTokens
             | Self::MemoryEnabled
@@ -2247,12 +2426,12 @@ impl ConfigKey {
             | Self::HistorySummarizerModuleFallbackModels
             | Self::HistorySummarizerModel
             | Self::HistorySummarizerFallbackModels
+            | Self::HistorySummarizerDisable
             | Self::CompactionEnabled
             | Self::MemoryAutoInjectEnabled
             | Self::MemoryInjectionBudgetTokens
             | Self::HistorySummarizerContextLimitTokens
             | Self::ProjectDocsFiles
-            | Self::MemoryAutoCapture
             | Self::MemoryPastedTextEnabled
             | Self::SourceCaptureEnabled
             | Self::ContradictionCandidatesEnabled
@@ -2287,6 +2466,10 @@ impl ConfigKey {
             },
             Self::MemoryAutoPromote => TierClass::ProjectRaiseOnly {
                 tighter: |before, after| before.auto_promote && !after.auto_promote,
+                refusal: TURN_OFF_ONLY_REFUSAL,
+            },
+            Self::MemoryAutoCapture => TierClass::ProjectRaiseOnly {
+                tighter: |before, after| before.memory_auto_capture && !after.memory_auto_capture,
                 refusal: TURN_OFF_ONLY_REFUSAL,
             },
         }
@@ -2328,11 +2511,8 @@ pub(crate) fn merge_tiers_with_warnings(
 
     if let Some(project) = project {
         for key in ConfigKey::ALL {
-            // `apply_key` reads a `memory` that is no object, where the pointer finds nothing.
-            if *key != ConfigKey::MemoryEnabled && project.pointer(key.pointer()).is_none() {
-                continue;
-            }
             match key.tier_class() {
+                TierClass::UserOnly if project.pointer(key.pointer()).is_none() => {}
                 TierClass::UserOnly => warnings.push(format!(
                     "ignoring {} from project tier; setting is user-tier only",
                     key.pointer()
@@ -2360,6 +2540,11 @@ pub(crate) fn merge_tiers_with_warnings(
         .execute_threshold_percentage
         .clamp(1.0, MAX_EXECUTE_THRESHOLD_PERCENTAGE);
     dedup_preserving_order(&mut cfg.model_chain);
+    // `history_summarizer.disable` ends every use of a model, also the reading and the review by one of their own.
+    if user.is_some_and(turns_summarizer_off) {
+        cfg.statement_reading.enabled = false;
+        cfg.memory_reviewer.enabled = false;
+    }
     // A review starts from the message blocks a memory cites and from later source text that overlaps it, so the switch carries the two consents that produce those rows.
     if cfg.memory_reviewer.enabled {
         cfg.source_capture_enabled = true;
@@ -2368,18 +2553,131 @@ pub(crate) fn merge_tiers_with_warnings(
     (cfg, warnings)
 }
 
-/// What `tier` says of `memory.enabled`, or `None` where it leaves `memory` or its `enabled` out. A
-/// value that is no boolean and a `memory` that is no object read as `false`, so a misspelled
-/// opt-out does not leave memory on.
+/// What `tier` says of `memory.enabled`, or `None` where it leaves the switch out. A value that is no boolean and a
+/// `memory` that is no object read as `false`, and so does an opt-out in another spelling or place ([`switch_keys`]),
+/// also beside a literal `true`: a misspelled opt-out does not leave memory on.
 fn memory_enabled_at(tier: &Value) -> Option<bool> {
+    if switch_keys(tier).any(|(.., off)| off == Some(true)) {
+        return Some(false);
+    }
     match tier.pointer(ConfigKey::MemoryEnabled.pointer()) {
         Some(enabled) => Some(enabled.as_bool().unwrap_or(false)),
         None => (!tier.get("memory")?.is_object()).then_some(false),
     }
 }
 
+/// Every key at the top level of `tier` and inside its `memory`, with the block that holds it and its value. The last
+/// member is `None` for `memory.enabled` itself and for a key that names no memory switch. For any other it says
+/// whether the key turns memory off: `enabled` at the top level, which is the product's own switch, `memory.enabled`
+/// written as one key there, and `enabled` inside `memory` do so with anything but `true`, and a `memory` in other
+/// letters with anything but an object. The names are compared without letter case, and `enabled` with or without its
+/// last letter.
+fn switch_keys(tier: &Value) -> impl Iterator<Item = (Option<&str>, &str, &Value, Option<bool>)> {
+    let is_memory = |name: &str| name.eq_ignore_ascii_case("memory");
+    let is_enabled = |name: &str| {
+        ["enabled", "enable"]
+            .iter()
+            .any(|own| name.eq_ignore_ascii_case(own))
+    };
+    let entries = tier.as_object().into_iter().flatten();
+    entries.flat_map(move |(key, value)| {
+        let one_key = |(block, name)| is_memory(block) && is_enabled(name);
+        let off = if is_memory(key) {
+            (key != "memory").then_some(!value.is_object())
+        } else {
+            let switch = is_enabled(key) || key.split_once('.').is_some_and(one_key);
+            switch.then_some(value != true)
+        };
+        let block = value.as_object().filter(|_| is_memory(key));
+        let inside = block.into_iter().flatten().map(move |(name, value)| {
+            let switch = is_enabled(name) && (key.as_str(), name.as_str()) != ("memory", "enabled");
+            let off = switch.then_some(value != true);
+            (Some(key.as_str()), name.as_str(), value, off)
+        });
+        std::iter::once((None, key.as_str(), value, off)).chain(inside)
+    })
+}
+
+/// `memory.auto_promote` written as one key at the top level of a tier. Its `false` turns promotion off.
+const AUTO_PROMOTE_AS_ONE_KEY: &str = "memory.auto_promote";
+/// `memory.auto_capture` written so. In a project's file its `false` turns capture off. In the user's own file it is a key
+/// that the schema does not hold, which the look ahead of capture takes for a no and tells the user of.
+const AUTO_CAPTURE_AS_ONE_KEY: &str = "memory.auto_capture";
+
+/// The warning on the keys of the tier that name a switch of memory in another spelling or place, and on those that the
+/// schema does not hold at the top level or inside `memory`. `shown` names the tier's file, as [`TierConfig`] holds it.
+/// It names no value. It says what a key counts as and not what follows, since an admitted document can stand in for
+/// this one. A user's `enabled` that is a boolean, and any `enabled` that is `true`, stand as they should; a user's
+/// `enabled` of another type stands in its place, so the hint is on its value. One warning holds every key, the switches
+/// first, since a project's file can hold more keys than the log takes lines.
+fn key_warning(tier: &Value, user_tier: bool, shown: &str) -> Option<String> {
+    let (mut told, mut unknown) = (Vec::new(), Vec::new());
+    for (block, key, value, off) in switch_keys(tier) {
+        let own = (block, key) == (None, "enabled");
+        if own && (value == true || user_tier && value == false) {
+            continue;
+        }
+        let named = || match block {
+            Some(block) => format!("{key:?} in {block:?}"),
+            None => format!("{key:?}"),
+        };
+        let (off, hint, pointer) = match off {
+            Some(off) if own && user_tier => (off, "it takes a boolean", ""),
+            Some(false) if value.is_object() => (false, "the block is /memory", ""),
+            Some(off) => (off, "the switch is ", ConfigKey::MemoryEnabled.pointer()),
+            None if (block, key) == (None, AUTO_PROMOTE_AS_ONE_KEY) => {
+                let pointer = ConfigKey::MemoryAutoPromote.pointer();
+                (value == false, "the switch is ", pointer)
+            }
+            None if !user_tier && (block, key) == (None, AUTO_CAPTURE_AS_ONE_KEY) => {
+                let pointer = ConfigKey::MemoryAutoCapture.pointer();
+                (value == false, "the switch is ", pointer)
+            }
+            None => {
+                if is_unknown(block, key) {
+                    unknown.push(named());
+                }
+                continue;
+            }
+        };
+        let effect = if off {
+            "counts as false"
+        } else {
+            "sets nothing"
+        };
+        told.push(format!("{} {effect} ({hint}{pointer})", named()));
+    }
+    if !unknown.is_empty() {
+        told.push(format!("the schema does not hold {}", unknown.join(", ")));
+    }
+    if told.is_empty() {
+        return None;
+    }
+    Some(format!("config file {shown}: {}", told.join("; ")))
+}
+
+/// Whether `tier` turns Eidnara's compaction off or, where it is rejected, may mean to: `compaction.enabled` is no
+/// literal `true`, or `compaction` is no object.
+fn turns_compaction_off(tier: &Value) -> bool {
+    match tier.pointer(ConfigKey::CompactionEnabled.pointer()) {
+        Some(enabled) => enabled.as_bool() != Some(true),
+        None => (tier.get("compaction")).is_some_and(|block| !block.is_object()),
+    }
+}
+
+/// Whether `tier` turns the summarizer off or, where it is rejected, may mean to. A `disable` that is
+/// no boolean can be a misspelled yes, and a `history_summarizer` that is no object names no model, so
+/// neither leaves a model on: not one of its own to a look at the user's file, and none of another document.
+fn turns_summarizer_off(tier: &Value) -> bool {
+    match tier.pointer(ConfigKey::HistorySummarizerDisable.pointer()) {
+        Some(disable) => disable.as_bool() != Some(false),
+        None => (tier.get("history_summarizer")).is_some_and(|block| !block.is_object()),
+    }
+}
+
 /// Read one key from `tier` into `cfg`. Absent or malformed leaves leave `cfg`
-/// unchanged, but for `memory.enabled`, which [`memory_enabled_at`] reads.
+/// unchanged, but for `memory.enabled`, which [`memory_enabled_at`] reads. `memory.auto_promote` has a second key, and in
+/// a project's file `memory.auto_capture` has one.
 fn apply_key(
     cfg: &mut DaemonConfig,
     tier: &Value,
@@ -2405,6 +2703,11 @@ fn apply_key(
                 cfg.model_chain.extend(models);
             }
         }
+        ConfigKey::HistorySummarizerDisable => {
+            if turns_summarizer_off(tier) {
+                cfg.model_chain.clear();
+            }
+        }
         ConfigKey::ExecuteThresholdPercentage => {
             if let Some(threshold) = number_at(tier, pointer) {
                 cfg.execute_threshold_percentage = threshold;
@@ -2418,11 +2721,15 @@ fn apply_key(
         ConfigKey::MemoryEnabled => {
             if let Some(enabled) = memory_enabled_at(tier) {
                 cfg.memory_enabled = enabled;
-                if !tier.pointer(pointer).is_some_and(Value::is_boolean) {
-                    warnings.push(format!(
-                        "{pointer} in the {tier_name} tier is not a literal boolean; memory is off"
-                    ));
-                }
+            }
+            let misread = match tier.pointer(pointer) {
+                Some(enabled) => !enabled.is_boolean(),
+                None => tier.get("memory").is_some_and(|memory| !memory.is_object()),
+            };
+            if misread {
+                warnings.push(format!(
+                    "{pointer} in the {tier_name} tier is not a literal boolean; memory is off"
+                ));
             }
         }
         ConfigKey::MemoryAutoInjectEnabled => {
@@ -2433,6 +2740,10 @@ fn apply_key(
         ConfigKey::MemoryAutoCapture => {
             if let Some(enabled) = tier.pointer(pointer).and_then(Value::as_bool) {
                 cfg.memory_auto_capture = enabled;
+            }
+            let one_key = tier.get(AUTO_CAPTURE_AS_ONE_KEY);
+            if tier_name == "project" && one_key.and_then(Value::as_bool) == Some(false) {
+                cfg.memory_auto_capture = false;
             }
         }
         ConfigKey::MemoryPastedTextEnabled => {
@@ -2578,6 +2889,9 @@ fn apply_key(
         ConfigKey::MemoryAutoPromote => {
             if let Some(enabled) = tier.pointer(pointer).and_then(Value::as_bool) {
                 cfg.auto_promote = enabled;
+            }
+            if tier.get(AUTO_PROMOTE_AS_ONE_KEY).and_then(Value::as_bool) == Some(false) {
+                cfg.auto_promote = false;
             }
         }
         ConfigKey::HistorySummarizerContextLimitTokens => {
@@ -2732,37 +3046,38 @@ fn without_authority_blocks(tier: &Value) -> Option<Value> {
 
 const PLUGIN_CONFIG_SCHEMA: &str = include_str!("../../../assets/eidnara.schema.json");
 
-/// The keys that the plugins know at the top of a configuration file, by their schema.
-fn known_keys() -> &'static serde_json::Map<String, Value> {
+/// Whether the schema holds `key` in `block`, or at its top level for `None`.
+fn schema_holds(block: Option<&str>, key: &str) -> bool {
     static SCHEMA: std::sync::OnceLock<Value> = std::sync::OnceLock::new();
     let schema = SCHEMA.get_or_init(|| {
         serde_json::from_str(PLUGIN_CONFIG_SCHEMA).expect("the plugin config schema asset parses")
     });
-    let keys = schema.get("properties").and_then(Value::as_object);
-    keys.expect("the plugin config schema declares its keys")
+    let holder = block.map_or(schema, |block| &schema["properties"][block]);
+    holder["properties"].get(key).is_some()
 }
 
-fn known_block_key(block: &str, key: &str) -> bool {
-    known_keys()
-        .get(block)
-        .and_then(|block| block.get("properties"))
-        .is_some_and(|properties| properties.get(key).is_some())
+/// Whether a key that [`switch_keys`] gives is one that the schema does not hold. A `memory` in other letters is unknown
+/// itself, and the keys inside it are not asked about.
+fn is_unknown(block: Option<&str>, key: &str) -> bool {
+    block.is_none_or(|block| block == "memory") && !schema_holds(block, key)
 }
 
 /// Keys that the plugins knew once. They drop one with a warning and admit the file. `removed-keys.json` in
 /// `packages/opencode-plugin/src/config/__fixtures__` holds this list to their `REMOVED_CONFIG_KEYS`.
 const REMOVED_KEYS: [&str; 1] = ["transform_mode"];
 
-/// Whether the plugins know each key at the top of `tier` and in its `memory`, or knew it once. They refuse a file with
-/// another one.
+/// Whether the plugins know each key at the top of `tier`, in its `memory` and in its `history_summarizer`, or knew it
+/// once. They refuse a file with another one.
 fn holds_known_keys(tier: &Value) -> bool {
-    fn keys(block: Option<&Value>) -> impl Iterator<Item = &String> {
-        let block = block.and_then(Value::as_object);
-        block.into_iter().flat_map(serde_json::Map::keys)
-    }
-    keys(Some(tier))
-        .all(|key| known_keys().contains_key(key) || REMOVED_KEYS.contains(&key.as_str()))
-        && keys(tier.get("memory")).all(|key| known_block_key("memory", key))
+    switch_keys(tier).all(|(block, key, ..)| {
+        !is_unknown(block, key) || block.is_none() && REMOVED_KEYS.contains(&key)
+    }) && holds_known_keys_in(tier, "history_summarizer")
+}
+
+/// Whether the schema holds each key that stands in `block` of `tier`.
+fn holds_known_keys_in(tier: &Value, block: &str) -> bool {
+    let entries = tier.get(block).and_then(Value::as_object);
+    (entries.into_iter().flat_map(serde_json::Map::keys)).all(|key| schema_holds(Some(block), key))
 }
 
 fn authority_rejections(tier: &Value, user_tier: bool, rejections: &mut Vec<String>) {
@@ -2786,7 +3101,7 @@ fn authority_rejections(tier: &Value, user_tier: bool, rejections: &mut Vec<Stri
     for block in AUTHORITY_BLOCKS {
         match tier.get(block) {
             Some(Value::Object(entries)) => {
-                for key in entries.keys().filter(|key| !known_block_key(block, key)) {
+                for key in entries.keys().filter(|key| !schema_holds(Some(block), key)) {
                     rejections.push(format!("unknown key {block}.{key} in the {tier_name} tier"));
                 }
             }
@@ -2799,12 +3114,17 @@ fn authority_rejections(tier: &Value, user_tier: bool, rejections: &mut Vec<Stri
     if !user_tier {
         return;
     }
-    let pointer = ConfigKey::CompactionEnabled.pointer();
-    if tier
-        .pointer(pointer)
-        .is_some_and(|value| !value.is_boolean())
-    {
-        rejections.push(format!("{pointer} is not a literal boolean"));
+    for key in [
+        ConfigKey::CompactionEnabled,
+        ConfigKey::HistorySummarizerDisable,
+    ] {
+        let pointer = key.pointer();
+        if tier
+            .pointer(pointer)
+            .is_some_and(|value| !value.is_boolean())
+        {
+            rejections.push(format!("{pointer} is not a literal boolean"));
+        }
     }
     for key in [
         ConfigKey::HistorySummarizerModuleModel,
@@ -3210,6 +3530,7 @@ mod tests {
 
     #[test]
     fn user_config_path_prefers_xdg_config_home_over_home() {
+        use std::os::unix::ffi::OsStrExt;
         for (xdg, home, expected) in [
             (
                 Some("/xdg"),
@@ -3246,6 +3567,14 @@ mod tests {
                 "xdg={xdg:?} home={home:?}"
             );
         }
+        // A name that is no UTF-8 is read as its bytes, and a relative one is no more a home than a relative name in UTF-8: a reader that passes every such name over the check for an absolute path takes the user's tier from the working directory.
+        let bytes = std::ffi::OsStr::from_bytes;
+        let (absolute, relative) = (bytes(b"/home/\xff"), bytes(b"rel/\xff"));
+        assert_eq!(
+            user_config_base_from(Some(relative), Some(absolute)),
+            Some(Path::new(absolute).join(".config/eidnara/eidnara"))
+        );
+        assert_eq!(user_config_base_from(None, Some(relative)), None);
     }
 
     #[test]
@@ -3448,7 +3777,11 @@ mod tests {
             ConfigCache::default().effective_with_warnings(Some(&user), &project);
         assert!(!alias.memory_enabled, "the sibling leaf applies");
         assert_eq!(alias.memory_budget_tokens, DEFAULT_MEMORY_BUDGET_TOKENS);
-        assert!(alias_warnings.is_empty(), "{alias_warnings:?}");
+        let unknown = format!(
+            r#"config file {}: the schema does not hold "budget_tokens" in "memory""#,
+            user.display()
+        );
+        assert_eq!(alias_warnings, [unknown]);
 
         // Binary64 overflow at `1e400` causes the JSONC parser to reject the entire tier file.
         std::fs::write(
@@ -3812,10 +4145,13 @@ mod tests {
     #[test]
     fn project_tier_may_only_turn_memory_and_auto_promote_off() {
         type Switch = (&'static str, &'static str, fn(&DaemonConfig) -> bool);
-        let switches: [Switch; 2] = [
+        let switches: [Switch; 3] = [
             ("enabled", "/memory/enabled", |cfg| cfg.memory_enabled),
             ("auto_promote", "/memory/auto_promote", |cfg| {
                 cfg.auto_promote
+            }),
+            ("auto_capture", "/memory/auto_capture", |cfg| {
+                cfg.memory_auto_capture
             }),
         ];
         for (leaf, pointer, read) in switches {
@@ -3873,6 +4209,7 @@ mod tests {
                 ConfigKey::HistorySummarizerModuleFallbackModels,
                 ConfigKey::HistorySummarizerModel,
                 ConfigKey::HistorySummarizerFallbackModels,
+                ConfigKey::HistorySummarizerDisable,
                 ConfigKey::MemoryEnabled,
                 ConfigKey::MemoryAutoCapture,
                 ConfigKey::MemoryPastedTextEnabled,
@@ -4219,6 +4556,7 @@ mod tests {
                 "module_fallback_models": ["evil/fb"],
                 "model": "evil/model",
                 "fallback_models": ["evil/fb"],
+                "disable": true,
                 "context_limit_tokens": 999
             },
             "execute_threshold_percentage": 10,
@@ -4511,7 +4849,7 @@ mod tests {
             0,
             "tier values are read through ConfigKey::pointer(), never a raw literal"
         );
-        assert_eq!(ConfigKey::ALL.len(), 35);
+        assert_eq!(ConfigKey::ALL.len(), 36);
     }
 
     /// The user-memory gate's two keys and the budget's two keys resolve the
@@ -4966,7 +5304,7 @@ mod tests {
         }
         settle();
         let mut cache = ConfigCache::default();
-        let (reference, reference_warnings) = merge_tiers_with_warnings(
+        let (reference, mut reference_warnings) = merge_tiers_with_warnings(
             Some(&serde_json::from_str(&std::fs::read_to_string(&user).unwrap()).unwrap()),
             Some(
                 &serde_json::from_str(
@@ -4976,6 +5314,12 @@ mod tests {
             ),
         );
         assert!(!reference_warnings.is_empty());
+        let unknown = |file: String| {
+            format!(r#"config file {file}: the schema does not hold "user_memories""#)
+        };
+        let of_the_user = unknown(user.display().to_string());
+        let of_the_project = unknown(".eidnara/eidnara.jsonc of the bound project".to_owned());
+        reference_warnings.extend([of_the_user.clone(), of_the_project]);
         // Alternating roots never serve one project's merge to the other, and
         // every served load repeats the hostile tier's per-key warnings.
         for _ in 0..2 {
@@ -4995,7 +5339,7 @@ mod tests {
 
             let (quiet_config, quiet_warnings) = cache.effective_with_warnings(Some(&user), &quiet);
             assert_eq!(quiet_config.execute_threshold_percentage, 90.0);
-            assert!(quiet_warnings.is_empty(), "{quiet_warnings:?}");
+            assert_eq!(quiet_warnings, [of_the_user.as_str()]);
         }
     }
 
@@ -5037,7 +5381,7 @@ mod tests {
         assert_eq!(
             rejected_warnings,
             [
-                "/memory/enabled in the rejected user tier is not a literal true and still holds; memory is off".to_string(),
+                "/memory/enabled in the rejected user tier reads as false and still holds; memory is off".to_string(),
                 format!(
                     "configuration unresolved ({reason}); the last admitted document of the user tier stays in effect; no session newly takes Eidnara's folding"
                 ),
@@ -5651,6 +5995,7 @@ mod tests {
 
 #[cfg(test)]
 mod source_capture_parity {
+    use super::memory_switch::load_of_route;
     use super::*;
 
     const FIXTURE: &str = include_str!(
@@ -5672,11 +6017,7 @@ mod source_capture_parity {
             let project = tempfile::tempdir().unwrap();
             write_tier(&home.path().join("eidnara"), &row["user"]);
             write_tier(&project.path().join(".eidnara"), &row["project"]);
-            let (config, warnings) = ConfigCache::default().effective_for_env(
-                home.path().to_str(),
-                None,
-                project.path(),
-            );
+            let (config, warnings) = load_of_route(home.path(), project.path());
             assert_eq!(
                 config.source_capture_enabled,
                 row["expected_enabled"].as_bool().expect("expected_enabled"),
@@ -5703,6 +6044,7 @@ mod source_capture_parity {
 
 #[cfg(test)]
 mod fold_authority_parity {
+    use super::memory_switch::load_of_route;
     use super::*;
 
     const FIXTURE: &str = include_str!(
@@ -5765,8 +6107,7 @@ mod fold_authority_parity {
     }
 
     fn load(home: &Path, project: &Path) -> (DaemonConfig, Vec<String>) {
-        let (config, warnings) =
-            ConfigCache::default().effective_for_env(home.to_str(), None, project);
+        let (config, warnings) = load_of_route(home, project);
         (Arc::unwrap_or_clone(config), warnings)
     }
 
@@ -5921,7 +6262,7 @@ mod fold_authority_parity {
     fn a_first_load_rejection_keeps_the_tier_outside_the_authority_blocks() {
         let holds = |tier| {
             format!(
-                "/memory/enabled in the rejected {tier} tier is not a literal true and still holds; memory is off"
+                "/memory/enabled in the rejected {tier} tier reads as false and still holds; memory is off"
             )
         };
         let not_boolean = |tier| {
@@ -6132,10 +6473,12 @@ mod memory_switch {
         "/memory/enabled in the user tier is not a literal boolean; memory is off";
     const PROJECT_NOT_BOOLEAN: &str =
         "/memory/enabled in the project tier is not a literal boolean; memory is off";
-    const USER_HOLDS: &str = "/memory/enabled in the rejected user tier is not a literal true and still holds; memory is off";
-    const PROJECT_HOLDS: &str = "/memory/enabled in the rejected project tier is not a literal true and still holds; memory is off";
+    const USER_HOLDS: &str =
+        "/memory/enabled in the rejected user tier reads as false and still holds; memory is off";
+    const PROJECT_HOLDS: &str = "/memory/enabled in the rejected project tier reads as false and still holds; memory is off";
 
     const OFF: &str = r#"{ "memory": { "enabled": false } }"#;
+    const OFF_ELSEWHERE: &str = r#"{ "memory.enabled": false }"#;
     const ON: &str = r#"{ "memory": { "enabled": true } }"#;
     const STRING: &str = r#"{ "memory": { "enabled": "false" } }"#;
     const NUMBER: &str = r#"{ "memory": { "enabled": 0 } }"#;
@@ -6325,6 +6668,535 @@ mod memory_switch {
             .collect();
 
         assert!(misread.is_empty(), "{}", misread.join("\n"));
+    }
+
+    /// The daemon names a key that names the switch and is not the switch. The README writes the switch as `memory.enabled`, so `{ "memory.enabled": false }` is what a reader of it types into the file, and `enable` is the same slip inside `memory`. A loader that takes either key without a warning that names it fails here. What such a key makes of memory, [`a_switch_in_another_spelling_turns_memory_off_and_never_on`] holds.
+    #[test]
+    fn a_key_that_names_the_memory_switch_and_is_not_it_is_warned_of() {
+        let cases = [
+            (r#"{ "memory.enabled": false }"#, r#""memory.enabled""#),
+            (
+                r#"{ "memory": { "enable": false } }"#,
+                r#""enable" in "memory""#,
+            ),
+        ];
+        for (text, key) in cases {
+            let home = tempfile::tempdir().unwrap();
+            let project = tempfile::tempdir().unwrap();
+            write_tier(home.path().join("eidnara"), Some(text), 1_000);
+            let (_, warnings) = ConfigCache::default().effective_for_env(
+                home.path().to_str(),
+                None,
+                project.path(),
+            );
+            assert!(
+                warnings.iter().any(|warning| warning.contains(key)),
+                "{text}: no warning names the key {key}: {warnings:?}"
+            );
+        }
+    }
+
+    /// What `text` gives as the only file, the user's or a project's: the configuration, and the warnings behind the words that name the file. Each has to name it. No text here touches folding or the admission, so both stand as without a file.
+    fn read_alone(user_tier: bool, text: &str) -> (DaemonConfig, Vec<String>) {
+        let home = tempfile::tempdir().unwrap();
+        let project = tempfile::tempdir().unwrap();
+        let dir = tier_dir(user_tier, home.path(), project.path());
+        write_tier(dir.clone(), Some(text), 1_000);
+        let (config, warnings) =
+            ConfigCache::default().effective_for_env(home.path().to_str(), None, project.path());
+        assert_eq!(config.admission, ConfigAdmission::Admitted, "{text}");
+        assert!(config.compaction_enabled, "{text}");
+        let file = if user_tier {
+            dir.join("eidnara.jsonc").display().to_string()
+        } else {
+            ".eidnara/eidnara.jsonc of the bound project".to_owned()
+        };
+        let front = format!("config file {file}: ");
+        let told = warnings.iter().map(|warning| {
+            let told = warning.strip_prefix(&front);
+            told.unwrap_or_else(|| panic!("{text}: {warning}"))
+                .to_owned()
+        });
+        (Arc::unwrap_or_clone(config), told.collect())
+    }
+
+    /// The rule of README.md's section "Configuration" for the switch in another spelling or place, its readings worked by hand. `@` stands for the value: `false`, a string and `null` turn memory off in either file, also beside a nested `true` and in a second block, and `true` sets nothing. A reader of the nested key alone, one that lets a nested `true` stand over a misplaced opt-out, one that takes the string `"true"` for the boolean, and one whose warning leaves the file or the key out fail here. The first string stands for a value that no warning may hold.
+    #[test]
+    fn a_switch_in_another_spelling_turns_memory_off_and_never_on() {
+        let spellings = [
+            (r#"{ "memory.enabled": @ }"#, r#""memory.enabled""#),
+            (r#"{ "MEMORY.Enable": @ }"#, r#""MEMORY.Enable""#),
+            (r#"{ "Enabled": @ }"#, r#""Enabled""#),
+            (r#"{ "enable": @ }"#, r#""enable""#),
+            (
+                r#"{ "memory": { "enable": @ } }"#,
+                r#""enable" in "memory""#,
+            ),
+            (
+                r#"{ "memory": { "Enabled": @, "enabled": true } }"#,
+                r#""Enabled" in "memory""#,
+            ),
+            (
+                r#"{ "memory": { "enabled": true }, "Memory.enabled": @ }"#,
+                r#""Memory.enabled""#,
+            ),
+        ];
+        let blocks = [
+            (
+                r#"{ "Memory": { "enabled": @ } }"#,
+                r#""enabled" in "Memory""#,
+            ),
+            (
+                r#"{ "MEMORY": { "ENABLE": @ }, "memory": { "enabled": true } }"#,
+                r#""ENABLE" in "MEMORY""#,
+            ),
+        ];
+        for user_tier in [true, false] {
+            for (value, on, effect) in [
+                ("false", false, "counts as false"),
+                (r#""value-of-the-file""#, false, "counts as false"),
+                (r#""true""#, false, "counts as false"),
+                ("null", false, "counts as false"),
+                ("1", false, "counts as false"),
+                ("[true]", false, "counts as false"),
+                (r#"{ "enabled": true }"#, false, "counts as false"),
+                ("true", true, "sets nothing"),
+            ] {
+                let line = |key| format!("{key} {effect} (the switch is /memory/enabled)");
+                for (text, key) in spellings {
+                    let (config, told) = read_alone(user_tier, &text.replace('@', value));
+                    assert_eq!(told, [line(key)], "{text} {value}");
+                    assert_eq!(config.memory_enabled, on, "{text} {value}");
+                    assert!(config.auto_promote, "{text} {value}");
+                }
+                for (text, key) in blocks {
+                    let (config, told) = read_alone(user_tier, &text.replace('@', value));
+                    let block = key.rsplit(' ').next().unwrap();
+                    let block = format!("{block} sets nothing (the block is /memory)");
+                    assert_eq!(told, [format!("{block}; {}", line(key))], "{text} {value}");
+                    assert_eq!(config.memory_enabled, on, "{text} {value}");
+                }
+            }
+        }
+    }
+
+    /// The rule's other rows, in either file: the text, whether memory and promotion are on behind it, and what the warning says. A reader that lets a misplaced `true` undo a nested `false`, one that stops at the first block of a file, whose keys stand in byte order, one that takes every unknown key inside `memory` for an opt-out, one that matches a key by one changed letter, by another separator, by its first and last name or behind a trim of its spaces, one that reads the dotted key inside `memory` too, one that takes the place that the warning names for a key, one that reads a misplaced `memory.auto_promote` more strictly than the nested key, and one that reads more than the switch in a `Memory` fail here.
+    #[test]
+    fn the_other_keys_that_the_schema_does_not_hold_are_named_and_change_no_more_than_the_rule_says()
+     {
+        const BLOCK: &str = r#""Memory" sets nothing (the block is /memory)"#;
+        const BLOCK_OFF: &str = r#""Memory" counts as false (the switch is /memory/enabled)"#;
+        const PROMOTE_OFF: &str =
+            r#""memory.auto_promote" counts as false (the switch is /memory/auto_promote)"#;
+        const PROMOTE: &str =
+            r#""memory.auto_promote" sets nothing (the switch is /memory/auto_promote)"#;
+        let unknown = |keys: &str| format!("the schema does not hold {keys}");
+        let rows = [
+            (r#"{ "Memory": false }"#, false, true, BLOCK_OFF.to_owned()),
+            (r#"{ "Memory": true }"#, false, true, BLOCK_OFF.to_owned()),
+            (r#"{ "Memory": null }"#, false, true, BLOCK_OFF.to_owned()),
+            (r#"{ "Memory": {} }"#, true, true, BLOCK.to_owned()),
+            (
+                r#"{ "Memory": false, "memory": { "enabled": true } }"#,
+                false,
+                true,
+                BLOCK_OFF.to_owned(),
+            ),
+            (
+                r#"{ "Memory": "off", "memory.enabled": true }"#,
+                false,
+                true,
+                format!(
+                    r#"{BLOCK_OFF}; "memory.enabled" sets nothing (the switch is /memory/enabled)"#
+                ),
+            ),
+            (
+                r#"{ "Memory.auto_promote": false, "compaction.enabled": false, "enabl": false, "enabled2": false, "memory.enabl": false, "memory.enabled2": false }"#,
+                true,
+                true,
+                unknown(
+                    r#""Memory.auto_promote", "compaction.enabled", "enabl", "enabled2", "memory.enabl", "memory.enabled2""#,
+                ),
+            ),
+            (
+                r#"{ "memory": { "enabl": false, "enables": false } }"#,
+                true,
+                true,
+                unknown(r#""enabl" in "memory", "enables" in "memory""#),
+            ),
+            (
+                r#"{ "memory": { "enabled": false }, "memory.enabled": true }"#,
+                false,
+                true,
+                r#""memory.enabled" sets nothing (the switch is /memory/enabled)"#.to_owned(),
+            ),
+            (
+                r#"{ "memory": { "Enabled": true, "enabled": false } }"#,
+                false,
+                true,
+                r#""Enabled" in "memory" sets nothing (the switch is /memory/enabled)"#.to_owned(),
+            ),
+            (
+                r#"{ "memory": { "enabled": false }, "Memory": {} }"#,
+                false,
+                true,
+                BLOCK.to_owned(),
+            ),
+            (
+                r#"{ "memory": { "enabled": false }, "Memory": { "enabled": true } }"#,
+                false,
+                true,
+                format!(
+                    r#"{BLOCK}; "enabled" in "Memory" sets nothing (the switch is /memory/enabled)"#
+                ),
+            ),
+            (
+                r#"{ "MEMORY": { "auto_promote": false }, "Memory": { "auto_capture": false } }"#,
+                true,
+                true,
+                format!("{}; {BLOCK}", BLOCK.replace("Memory", "MEMORY")),
+            ),
+            (
+                r#"{ "memory.auto_promote": false }"#,
+                true,
+                false,
+                PROMOTE_OFF.to_owned(),
+            ),
+            (
+                r#"{ "memory": { "auto_promote": true }, "memory.auto_promote": false }"#,
+                true,
+                false,
+                PROMOTE_OFF.to_owned(),
+            ),
+            (
+                r#"{ "memory": { "auto_promote": false }, "memory.auto_promote": true }"#,
+                true,
+                false,
+                PROMOTE.to_owned(),
+            ),
+            (
+                r#"{ "memory.auto_promote": "false" }"#,
+                true,
+                true,
+                PROMOTE.to_owned(),
+            ),
+            (
+                r#"{ "enabeld": false, "memory_enabled": false, "memory.budget_tokens": 1, "memory.auto_search.enabled": false }"#,
+                true,
+                true,
+                unknown(
+                    r#""enabeld", "memory.auto_search.enabled", "memory.budget_tokens", "memory_enabled""#,
+                ),
+            ),
+            (
+                r#"{ "memory": { "budget_tokens": 0, "enabeld": false, "disabled": true } }"#,
+                true,
+                true,
+                unknown(
+                    r#""budget_tokens" in "memory", "disabled" in "memory", "enabeld" in "memory""#,
+                ),
+            ),
+            (
+                r#"{ "memory": { "memory.enable": false, "memory.enabled": false } }"#,
+                true,
+                true,
+                unknown(r#""memory.enable" in "memory", "memory.enabled" in "memory""#),
+            ),
+            (
+                r#"{ " enabled": false, "/memory/enabled": false, "enabled ": false, "memory/enabled": false }"#,
+                true,
+                true,
+                unknown(r#"" enabled", "/memory/enabled", "enabled ", "memory/enabled""#),
+            ),
+            (
+                r#"{ "a\nb": 1, "Enabled": false }"#,
+                false,
+                true,
+                format!(
+                    r#""Enabled" counts as false (the switch is /memory/enabled); {}"#,
+                    unknown(r#""a\nb""#)
+                ),
+            ),
+        ];
+        for user_tier in [true, false] {
+            let (without, _) = read_alone(user_tier, "{}");
+            for (text, on, promotes, warning) in &rows {
+                let (config, told) = read_alone(user_tier, text);
+                assert_eq!(told, [warning.as_str()], "{text}");
+                let expected = DaemonConfig {
+                    memory_enabled: *on,
+                    auto_promote: *promotes,
+                    user_config_path: config.user_config_path.clone(),
+                    ..without.clone()
+                };
+                assert_eq!(config, expected, "{text}");
+            }
+            // A key of another block reads as before, and so does what the schema holds.
+            let (config, told) = read_alone(
+                user_tier,
+                r#"{ "$schema": "s", "verifier": { "enable": false }, "smart_drops": true }"#,
+            );
+            assert_eq!((config.memory_enabled, told), (true, Vec::new()));
+        }
+    }
+
+    /// The product's own switch at the top level, whose `false` is written as it should be in the user's file and not in a project's. It turns memory off and nothing else, for every project or for the one, and no `true` of either file brings memory back over the other's opt-out. A file with a literal `true`, or without either switch, reads as no file does, and is not warned of. A rule that also turns folding off, one that takes the user's `true` for an opt-in, and one that lets a project's value reach another project fail here.
+    #[test]
+    fn the_products_switch_turns_memory_off_for_the_projects_its_file_covers_and_nothing_on() {
+        for user_tier in [true, false] {
+            let tells = if user_tier {
+                r#""enabled" counts as false (it takes a boolean)"#
+            } else {
+                r#""enabled" counts as false (the switch is /memory/enabled)"#
+            };
+            let (without, told) = read_alone(user_tier, "{}");
+            assert!(without.memory_enabled && told.is_empty(), "{told:?}");
+            let same = |config: DaemonConfig| DaemonConfig {
+                user_config_path: without.user_config_path.clone(),
+                ..config
+            };
+            for text in [
+                r#"{ "enabled": true }"#,
+                r#"{ "memory": { "enabled": true } }"#,
+                r#"{ "enabled": true, "memory": {} }"#,
+            ] {
+                let (config, told) = read_alone(user_tier, text);
+                assert_eq!(
+                    (same(config), told),
+                    (without.clone(), Vec::new()),
+                    "{text}"
+                );
+            }
+            let (config, told) = read_alone(
+                user_tier,
+                r#"{ "enabled": true, "memory": { "enabled": false } }"#,
+            );
+            assert_eq!((config.memory_enabled, told), (false, Vec::new()));
+            for (value, warned) in [
+                ("false", !user_tier),
+                (r#""no""#, true),
+                (r#""true""#, true),
+                ("null", true),
+                ("1", true),
+                ("[true]", true),
+                (r#"{ "enabled": true }"#, true),
+            ] {
+                for text in [
+                    format!(r#"{{ "enabled": {value} }}"#),
+                    format!(r#"{{ "enabled": {value}, "memory": {{ "enabled": true }} }}"#),
+                ] {
+                    let (config, told) = read_alone(user_tier, &text);
+                    let off = DaemonConfig {
+                        memory_enabled: false,
+                        ..without.clone()
+                    };
+                    assert_eq!(same(config), off, "{text}");
+                    assert_eq!(told, vec![tells; usize::from(warned)], "{text}");
+                }
+            }
+        }
+
+        const PRODUCT_ON: &str = r#"{ "enabled": true }"#;
+        const PRODUCT_OFF: &str = r#"{ "enabled": false }"#;
+        for (user, project, on, elsewhere) in [
+            (PRODUCT_ON, OFF, false, true),
+            (PRODUCT_ON, PRODUCT_OFF, false, true),
+            (ON, PRODUCT_OFF, false, true),
+            (OFF, PRODUCT_ON, false, false),
+            (PRODUCT_OFF, PRODUCT_ON, false, false),
+            (PRODUCT_OFF, ON, false, false),
+            (PRODUCT_ON, PRODUCT_ON, true, true),
+        ] {
+            let home = tempfile::tempdir().unwrap();
+            let [project_root, other] = [(); 2].map(|()| tempfile::tempdir().unwrap());
+            write_tier(home.path().join("eidnara"), Some(user), 1_000);
+            write_tier(project_root.path().join(".eidnara"), Some(project), 1_000);
+            let mut cache = ConfigCache::default();
+            let mut read = |root: &Path| {
+                let (config, _) = cache.effective_for_env(home.path().to_str(), None, root);
+                config.memory_enabled
+            };
+            let read = (read(project_root.path()), read(other.path()));
+            assert_eq!(read, (on, elsewhere), "{user} {project}");
+        }
+
+        let home = tempfile::tempdir().unwrap();
+        let project = tempfile::tempdir().unwrap();
+        let folds = r#"{ "history_summarizer": { "model": "a/b" }, "cache_ttl": "30m" }"#;
+        write_tier(home.path().join("eidnara"), Some(folds), 1_000);
+        let load = || {
+            let mut cache = ConfigCache::default();
+            cache.effective_for_env(home.path().to_str(), None, project.path())
+        };
+        let without = load().0;
+        assert!(without.eidnara_folds() && without.memory_enabled);
+        write_tier(project.path().join(".eidnara"), Some(PRODUCT_OFF), 1_000);
+        let off = DaemonConfig {
+            memory_enabled: false,
+            ..(*without).clone()
+        };
+        assert_eq!(*load().0, off);
+    }
+
+    /// A file that the daemon refuses for another of its settings keeps its own opt-out in another spelling, over the document that stands in for it, and the warnings name the key and the file. Its promotion stays off as well. A reader that takes the stand-in's switch alone, or the nested key alone, fails here.
+    #[test]
+    fn a_refused_file_keeps_an_opt_out_in_another_spelling() {
+        let home = tempfile::tempdir().unwrap();
+        let project = tempfile::tempdir().unwrap();
+        let dir = home.path().join("eidnara");
+        let mut cache = ConfigCache::default();
+        let mut load = |text, mtime| {
+            write_tier(dir.clone(), Some(text), mtime);
+            cache.effective_for_env(home.path().to_str(), None, project.path())
+        };
+        assert!(load(ON, 1_000).0.memory_enabled);
+        let refused = r#"{ "memory.auto_promote": false, "memory.enabled": false, "memory": { "enabled": true }, "compaction": { "modle": 1 } }"#;
+        let (config, warnings) = load(refused, 2_000);
+        assert!(!config.memory_enabled && !config.auto_promote);
+        let file = dir.join("eidnara.jsonc");
+        let named = format!(
+            r#"config file {}: "memory.auto_promote" counts as false (the switch is /memory/auto_promote); "memory.enabled" counts as false (the switch is /memory/enabled)"#,
+            file.display()
+        );
+        assert_eq!(warnings[..2], [named.as_str(), USER_HOLDS]);
+    }
+
+    /// A file that the daemon refuses for another of its settings keeps its own no to promotion and to capture, over the document that stands in for it. With the file right again the switch is on.
+    #[test]
+    fn a_refused_file_keeps_its_no_to_promotion_and_to_capture() {
+        type Reads = fn(&DaemonConfig) -> bool;
+        let switches: [(&str, Reads); 2] = [
+            ("auto_promote", |config| config.auto_promote),
+            ("auto_capture", |config| config.memory_auto_capture),
+        ];
+        for (tier, user_tier) in [("user", true), ("project", false)] {
+            for (leaf, reads) in switches {
+                let home = tempfile::tempdir().unwrap();
+                let project = tempfile::tempdir().unwrap();
+                let dir = tier_dir(user_tier, home.path(), project.path());
+                let mut cache = ConfigCache::default();
+                let mut load = |text: &str, mtime| {
+                    write_tier(dir.clone(), Some(text), mtime);
+                    cache.effective_for_env(home.path().to_str(), None, project.path())
+                };
+                assert!(reads(&load("{}", 1_000).0));
+
+                let refused = format!(
+                    r#"{{ "memory": {{ "{leaf}": false }}, "compaction": {{ "modle": 1 }} }}"#
+                );
+                let (config, warnings) = load(&refused, 2_000);
+
+                assert_ne!(config.admission, ConfigAdmission::Admitted);
+                assert!(config.memory_enabled && !reads(&config), "{tier}: {leaf}");
+                let told = format!(
+                    "/memory/{leaf} in the rejected {tier} tier reads as false and still holds"
+                );
+                assert!(warnings.contains(&told), "{warnings:?}");
+                assert!(reads(&load("{}", 3_000).0), "{tier}: {leaf}");
+            }
+        }
+    }
+
+    /// `memory.auto_capture` as one key at the top of a project's file, as our texts write the name, turns capture off with `false` and nothing on. In the user's file it stays a key that the schema does not hold, for the look at that file to tell the user of.
+    #[test]
+    fn a_projects_auto_capture_as_one_key_turns_capture_off() {
+        const COUNTS: &str =
+            r#""memory.auto_capture" counts as false (the switch is /memory/auto_capture)"#;
+        const NOTHING: &str =
+            r#""memory.auto_capture" sets nothing (the switch is /memory/auto_capture)"#;
+        for (text, on, told) in [
+            (r#"{ "memory.auto_capture": false }"#, false, COUNTS),
+            (
+                r#"{ "memory.auto_capture": false, "memory": { "auto_capture": true } }"#,
+                false,
+                COUNTS,
+            ),
+            (r#"{ "memory.auto_capture": true }"#, true, NOTHING),
+            (
+                r#"{ "memory.auto_capture": true, "memory": { "auto_capture": false } }"#,
+                false,
+                NOTHING,
+            ),
+            (r#"{ "memory.auto_capture": "false" }"#, true, NOTHING),
+        ] {
+            let (config, warnings) = read_alone(false, text);
+            assert_eq!(config.memory_auto_capture, on, "{text}");
+            assert_eq!(warnings, [told], "{text}");
+        }
+        let (config, warnings) = read_alone(true, r#"{ "memory.auto_capture": false }"#);
+        assert!(config.memory_auto_capture);
+        assert_eq!(
+            warnings,
+            [r#"the schema does not hold "memory.auto_capture""#]
+        );
+    }
+
+    /// A key that a later schema adds under such a name would turn memory off in every older build that has the rule, and a top-level `memory.auto_promote` or `memory.auto_capture` would turn promotion or capture off there. The schema's own three are `enabled`, `memory` and the block's `enabled`.
+    #[test]
+    fn the_schema_holds_no_other_key_that_the_rule_reads_as_a_memory_switch() {
+        let schema: Value = serde_json::from_str(PLUGIN_CONFIG_SCHEMA).unwrap();
+        let turning_off = |holder: &Value, tier: fn(&str) -> Value| {
+            let keys = holder["properties"].as_object().unwrap().keys();
+            let off = keys.filter(|key| memory_enabled_at(&tier(key)) == Some(false));
+            off.cloned().collect::<std::collections::BTreeSet<_>>()
+        };
+        let top = turning_off(&schema, |key| serde_json::json!({ key: false }));
+        assert_eq!(top.iter().collect::<Vec<_>>(), ["enabled", "memory"]);
+        let block = turning_off(
+            &schema["properties"]["memory"],
+            |key| serde_json::json!({ "memory": { key: false } }),
+        );
+        assert_eq!(block.iter().collect::<Vec<_>>(), ["enabled"]);
+        for one_key in [AUTO_PROMOTE_AS_ONE_KEY, AUTO_CAPTURE_AS_ONE_KEY] {
+            assert!(schema["properties"].get(one_key).is_none(), "{one_key}");
+        }
+    }
+
+    /// The user's file is read under a configuration home whose name is no UTF-8, named by `XDG_CONFIG_HOME` or by `HOME`. The readers take the home from the environment, so the test starts itself as a child under such a home, and the child prints what they read. A reader that takes the name through `std::env::var` finds no home, and memory stays on.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_configuration_home_whose_name_is_no_utf8_is_read() {
+        use std::os::unix::ffi::OsStrExt;
+        const CHILD: &str = "EIDNARA_CONFIG_HOME_TEST_CHILD";
+        if std::env::var_os(CHILD).is_some() {
+            let project = tempfile::tempdir().unwrap();
+            let cache = Mutex::default();
+            let config = ConfigCache::effective_for_project(&cache, &read_tier, project.path());
+            println!(
+                "memory_enabled={} user_config_path={:?} contradiction_candidates={}",
+                config.memory_enabled,
+                config.user_config_path,
+                ConfigCache::default().contradiction_candidates_enabled()
+            );
+            return;
+        }
+        let module = module_path!().split_once("::").unwrap().1;
+        for (variable, directory) in [("XDG_CONFIG_HOME", ""), ("HOME", ".config")] {
+            let scratch = tempfile::tempdir().unwrap();
+            let home = scratch
+                .path()
+                .join(std::ffi::OsStr::from_bytes(b"home-\xff"));
+            let text = r#"{ "memory": { "enabled": false }, "contradiction_candidates": { "enabled": true } }"#;
+            write_tier(home.join(directory).join("eidnara"), Some(text), 1_000);
+            let child = std::process::Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", "--nocapture"])
+                .arg(format!(
+                    "{module}::{}",
+                    stringify!(a_configuration_home_whose_name_is_no_utf8_is_read)
+                ))
+                .env_remove("XDG_CONFIG_HOME")
+                .env_remove("HOME")
+                .env(CHILD, "1")
+                .env(variable, &home)
+                .output()
+                .unwrap();
+            let printed = String::from_utf8_lossy(&child.stdout);
+            assert!(
+                printed.contains("memory_enabled=false user_config_path=Some(")
+                    && printed.contains("contradiction_candidates=true"),
+                "{variable}: {printed}"
+            );
+        }
     }
 
     /// A number other than 0, and the JSON types the table leaves out, as the value and as `memory`. Each follows a literal `true` of its tier, which a value that is no boolean does not keep.
@@ -6530,6 +7402,16 @@ mod memory_switch {
         }
     }
 
+    /// What a route's open loads where the user's configuration directory is `home`. That load prints its warnings, so those here are of a load by `effective_for_env`, which reads the same but where a user's `eidnara.jsonc` that cannot be looked up stands beside an `eidnara.json`.
+    pub(super) fn load_of_route(home: &Path, project: &Path) -> (Arc<DaemonConfig>, Vec<String>) {
+        let read = reader_of(home.join("eidnara/eidnara"));
+        let config = ConfigCache::effective_for_project(&Mutex::default(), &read, project);
+        let (read, warnings) =
+            ConfigCache::default().effective_for_env(home.to_str(), None, project);
+        assert_eq!(read, config, "the warnings are of another reading");
+        (config, warnings)
+    }
+
     /// A miss `age` ago, by a lookup that took no time.
     fn missed_ago(age: Duration) -> Option<(Instant, Instant)> {
         let missed = Instant::now().checked_sub(age).unwrap();
@@ -6634,11 +7516,16 @@ mod memory_switch {
     /// The miss is young enough when the second lookup begins, and too old when it ends. A loader that measures up to the lookup's beginning takes the two gaps, which lie further apart than the upper age, for one removal.
     #[test]
     fn a_second_lookup_that_ends_behind_the_upper_age_leaves_the_opt_out_held() {
-        for user_tier in [true, false] {
+        for (user_tier, off) in [
+            (true, OFF),
+            (false, OFF),
+            (true, OFF_ELSEWHERE),
+            (false, OFF_ELSEWHERE),
+        ] {
             let home = tempfile::tempdir().unwrap();
             let project = tempfile::tempdir().unwrap();
             let dir = tier_dir(user_tier, home.path(), project.path());
-            write_tier(dir.clone(), Some(OFF), 1_000);
+            write_tier(dir.clone(), Some(off), 1_000);
             let cache = Arc::new(Mutex::new(ConfigCache::default()));
             let reader = reader_of(home.path().join("eidnara/eidnara"));
             let first = ConfigCache::effective_for_project(&cache, &reader, project.path());
@@ -7201,6 +8088,7 @@ mod memory_switch {
             (None, JSON_ON, false, false),
             (Some(("eidnara.json", "{}")), JSON_OFF, false, false),
             (Some(("eidnara.jsonc", "{}")), JSON_OFF, false, true),
+            (Some(("eidnara.jsonc", "{}")), OFF_ELSEWHERE, false, true),
             (Some(("eidnara.jsonc", "{}")), JSON_ON, true, true),
             (Some(("eidnara.jsonc", OFF)), JSON_ON, false, true),
         ] {
@@ -7453,6 +8341,192 @@ mod memory_switch {
         }
     }
 
+    /// The project's root two directories below the root of a checkout, with the user's configuration directory beside it.
+    struct Nested {
+        _dir: tempfile::TempDir,
+        home: PathBuf,
+        checkout: PathBuf,
+        project: PathBuf,
+    }
+
+    impl Nested {
+        fn new() -> Self {
+            let dir = tempfile::tempdir().unwrap();
+            let at = memory_store::canonical_root(dir.path());
+            let nested = Self {
+                _dir: dir,
+                home: at.join("home"),
+                checkout: at.join("checkout"),
+                project: at.join("checkout/packages/one"),
+            };
+            std::fs::create_dir_all(&nested.project).unwrap();
+            std::fs::create_dir(nested.checkout.join(".git")).unwrap();
+            nested
+        }
+    }
+
+    const ROOT_TURNS_OFF: &str = ".eidnara/eidnara.jsonc at the root of the checkout that holds the bound project turns memory.enabled off; memory is off";
+    const ROOT_TURNS_CAPTURE_OFF: &str = ".eidnara/eidnara.jsonc at the root of the checkout that holds the bound project turns memory.auto_capture off";
+    const ROOT_UNREAD: &str = ".eidnara/eidnara.jsonc at the root of the checkout that holds the bound project gives no JSON object and may hold an opt-out; memory is off";
+
+    /// A file that turns memory or capture off at the root of a checkout does so for a route bound below it, whatever the file there says, and one that gives no object turns memory off. It turns off nothing else and nothing on.
+    #[test]
+    fn a_no_at_the_root_of_a_checkout_holds_for_a_project_below_it() {
+        const ON: &str = r#"{ "memory": { "enabled": true, "auto_capture": true } }"#;
+        const NO_CAPTURE: &str = r#"{ "memory": { "auto_capture": false } }"#;
+        const NO_CAPTURE_AS_ONE_KEY: &str = r#"{ "memory.auto_capture": false }"#;
+        const NEITHER: &str = r#"{ "memory": { "enabled": false, "auto_capture": false } }"#;
+        const EVERYTHING_ELSE: &str = r#"{ "memory": { "enabled": true, "auto_capture": true, "auto_promote": false, "auto_search": { "enabled": false } }, "temporal_awareness": false, "smart_drops": true, "execute_threshold_percentage": 80 }"#;
+        for (at_the_root, below, told) in [
+            (OFF, None, Some(ROOT_TURNS_OFF)),
+            (OFF, Some("{}"), Some(ROOT_TURNS_OFF)),
+            (OFF, Some(ON), Some(ROOT_TURNS_OFF)),
+            (r#"{ "enabled": false }"#, None, Some(ROOT_TURNS_OFF)),
+            ("{", None, Some(ROOT_UNREAD)),
+            ("[]", Some(ON), Some(ROOT_UNREAD)),
+            (NO_CAPTURE, None, Some(ROOT_TURNS_CAPTURE_OFF)),
+            (NO_CAPTURE, Some(ON), Some(ROOT_TURNS_CAPTURE_OFF)),
+            (
+                NO_CAPTURE_AS_ONE_KEY,
+                Some(ON),
+                Some(ROOT_TURNS_CAPTURE_OFF),
+            ),
+            (NEITHER, Some(ON), Some(ROOT_TURNS_OFF)),
+            (EVERYTHING_ELSE, None, None),
+            (EVERYTHING_ELSE, Some(NEITHER), None),
+        ] {
+            let nested = Nested::new();
+            write_tier(nested.home.join("eidnara"), Some("{}"), 1_000);
+            write_tier(nested.project.join(".eidnara"), below, 1_000);
+            let (without, _) = load_of_route(&nested.home, &nested.project);
+            let own = below != Some(NEITHER);
+            assert_eq!(
+                (without.memory_enabled, without.memory_auto_capture),
+                (own, own)
+            );
+
+            write_tier(nested.checkout.join(".eidnara"), Some(at_the_root), 1_000);
+            let (config, warnings) = load_of_route(&nested.home, &nested.project);
+
+            let expected = DaemonConfig {
+                memory_enabled: own && !matches!(told, Some(ROOT_TURNS_OFF | ROOT_UNREAD)),
+                memory_auto_capture: own
+                    && ![NO_CAPTURE, NO_CAPTURE_AS_ONE_KEY, NEITHER].contains(&at_the_root),
+                ..(*without).clone()
+            };
+            assert_eq!(*config, expected, "{at_the_root} above {below:?}");
+            assert_eq!(
+                warnings,
+                Vec::from_iter(told),
+                "{at_the_root} above {below:?}"
+            );
+        }
+    }
+
+    /// The nearest entry `.git` ends the reach of a file above: a directory, a file as a submodule has, and one of the project's own. A link of that name without a target is none, and where no directory above has an entry, nothing above is read.
+    #[test]
+    fn the_nearest_entry_of_git_ends_the_reach_of_a_no_above_it() {
+        type Lay = fn(&Nested);
+        let rows: [(&str, Lay, bool); 6] = [
+            ("nothing between", |_| {}, false),
+            (
+                "a file between",
+                |nested| {
+                    std::fs::write(nested.checkout.join("packages/.git"), "gitdir: x").unwrap()
+                },
+                true,
+            ),
+            (
+                "a directory between",
+                |nested| std::fs::create_dir(nested.checkout.join("packages/.git")).unwrap(),
+                true,
+            ),
+            (
+                "one of its own",
+                |nested| std::fs::create_dir(nested.project.join(".git")).unwrap(),
+                true,
+            ),
+            (
+                "a link to nothing between",
+                |nested| {
+                    let link = nested.checkout.join("packages/.git");
+                    std::os::unix::fs::symlink("nowhere", link).unwrap();
+                },
+                false,
+            ),
+            (
+                "none above",
+                |nested| std::fs::remove_dir(nested.checkout.join(".git")).unwrap(),
+                true,
+            ),
+        ];
+        for (case, lay, on) in rows {
+            for below in [None, Some(r#"{ "memory": { "enabled": true } }"#)] {
+                let nested = Nested::new();
+                lay(&nested);
+                write_tier(nested.checkout.join(".eidnara"), Some(OFF), 1_000);
+                write_tier(nested.project.join(".eidnara"), below, 1_000);
+                let (config, warnings) = load_of_route(&nested.home, &nested.project);
+                assert_eq!(config.memory_enabled, on, "{case}, {below:?} below");
+                assert_eq!(warnings.is_empty(), on, "{case}: {warnings:?}");
+            }
+        }
+    }
+
+    /// The merge that the cache keeps is of the file at the checkout's root as well, so the next load reads a change of it, and finds a root that is another one by then. No earlier object stands in for that file, so memory is back with the load behind its removal.
+    #[test]
+    fn a_change_of_the_file_at_the_checkouts_root_is_read_by_the_next_load() {
+        let nested = Nested::new();
+        write_tier(nested.home.join("eidnara"), Some("{}"), 1_000);
+        write_tier(nested.checkout.join(".eidnara"), Some("{}"), 1_000);
+        std::thread::sleep(RECENT_CHANGE_MARGIN + Duration::from_millis(100));
+        let cache = Mutex::new(ConfigCache::default());
+        let reader = reader_of(nested.home.join("eidnara/eidnara"));
+        let load = || ConfigCache::effective_for_project(&cache, &reader, &nested.project);
+        let first = load();
+        assert!(first.memory_enabled);
+        assert!(
+            Arc::ptr_eq(&first, &load()),
+            "the second load is the kept merge"
+        );
+
+        write_tier(nested.checkout.join(".eidnara"), Some(OFF), 2_000);
+        assert!(!load().memory_enabled);
+        std::fs::remove_file(nested.checkout.join(".eidnara/eidnara.jsonc")).unwrap();
+        assert!(load().memory_enabled);
+
+        // The project becomes a checkout by itself while its files stand as they were merged.
+        write_tier(nested.checkout.join(".eidnara"), Some(OFF), 2_000);
+        std::thread::sleep(RECENT_CHANGE_MARGIN + Duration::from_millis(100));
+        let kept = load();
+        assert!(!kept.memory_enabled && Arc::ptr_eq(&kept, &load()));
+        std::fs::create_dir(nested.project.join(".git")).unwrap();
+        assert!(load().memory_enabled);
+    }
+
+    /// A file at the checkout's root that breaks turns memory off below it until it is right again, also where the same cache read it whole before. In a route of the root itself, whose own file it is, that earlier object stands in for it.
+    #[test]
+    fn a_file_at_the_checkouts_root_that_breaks_turns_memory_off_below_it_until_it_is_right() {
+        let nested = Nested::new();
+        write_tier(nested.home.join("eidnara"), Some("{}"), 1_000);
+        let (mut below, mut at_the_root) = (ConfigCache::default(), ConfigCache::default());
+        for (text, mtime, told) in [
+            ("{}", 1_000, None),
+            ("{", 2_000, Some(ROOT_UNREAD)),
+            ("{}", 3_000, None),
+        ] {
+            write_tier(nested.checkout.join(".eidnara"), Some(text), mtime);
+            let load = |cache: &mut ConfigCache, project: &Path| {
+                cache.effective_for_env(nested.home.to_str(), None, project)
+            };
+            let (config, warnings) = load(&mut below, &nested.project);
+            assert_eq!(config.memory_enabled, told.is_none(), "{text}, {mtime}");
+            assert_eq!(warnings, Vec::from_iter(told), "{text}, {mtime}");
+            let (config, _) = load(&mut at_the_root, &nested.checkout);
+            assert!(config.memory_enabled, "{text}, {mtime}: at the root");
+        }
+    }
+
     /// `memory.enabled` alone reads a value that is no boolean as off: `memory.auto_promote`, which a project may also only turn off, skips one, and a `memory` object without `enabled` leaves memory on.
     #[test]
     fn an_auto_promote_that_is_no_boolean_is_skipped() {
@@ -7679,7 +8753,7 @@ mod memory_switch {
         cache.effective_for_env(None, Some("relative"), project.path());
         assert_eq!(
             cache.user_line,
-            "daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME in UTF-8) is absent and leaves memory on"
+            "daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on"
         );
     }
 
@@ -7837,6 +8911,7 @@ mod memory_switch {
         // A no under another name. A session that starts now is refused for it, and one that is open is not told.
         const AT_THE_TOP: &str = r#"{ "memory.auto_capture": false }"#;
         const IN_MEMORY: &str = r#"{ "memory": { "autoCapture": false } }"#;
+        const OF_THE_SUMMARIZER: &str = r#"{ "history_summarizer": { "enabled": false } }"#;
         for (document, holds) in [
             (None, true),
             (Some("{}"), true),
@@ -7867,6 +8942,7 @@ mod memory_switch {
             (Some(r#"{ "transform_mode": "rust" }"#), true),
             (Some(AT_THE_TOP), false),
             (Some(IN_MEMORY), false),
+            (Some(OF_THE_SUMMARIZER), false),
             (Some("[]"), false),
             (Some("{"), false),
         ] {
@@ -7887,7 +8963,10 @@ mod memory_switch {
                     holds,
                     "{document:?}"
                 );
-                let unread = matches!(document, Some("[]" | "{" | AT_THE_TOP | IN_MEMORY));
+                let unread = matches!(
+                    document,
+                    Some("[]" | "{" | AT_THE_TOP | IN_MEMORY | OF_THE_SUMMARIZER)
+                );
                 assert_eq!(
                     word == CaptureSetting::No {
                         in_jsonc: true,
@@ -7910,6 +8989,112 @@ mod memory_switch {
         assert_eq!(keys, REMOVED_KEYS);
     }
 
+    /// Each job that asks a model of the summarizer's chain has none where the user's file turns the summarizer off: the
+    /// summaries, the extraction of memories and the judging of them, the statement reading, and the review, the last
+    /// two also by a model of their own. The same file without the word gives each of them the model.
+    #[test]
+    fn a_summarizer_that_is_turned_off_leaves_no_job_a_model_of_its_chain() {
+        let reviewers = [
+            serde_json::json!({ "enabled": true }),
+            serde_json::json!({ "enabled": true, "model": "own/r" }),
+        ];
+        for (off, reviewer) in [true, false]
+            .into_iter()
+            .flat_map(|off| reviewers.iter().map(move |reviewer| (off, reviewer)))
+        {
+            let user = serde_json::json!({
+                "history_summarizer": { "model": "one/a", "disable": off },
+                "memory": { "statement_reading": { "enabled": true, "model": "own/s" } },
+                "memory_reviewer": reviewer
+            });
+            let config = merge_tiers(Some(&user), None);
+            let capture = CaptureModels::of(&config);
+            let asked = [
+                config.eidnara_folds(),
+                capture.permits("one/a"),
+                capture.permits_reading("one/a"),
+                capture.permits_reading("own/s"),
+                config.memory_reviewer_model().is_some(),
+                config.named_models().next().is_some(),
+                // The review alone has turned the store of sources on here.
+                config.source_capture_enabled,
+            ];
+            assert_eq!(asked, [!off; 7], "disable: {off}, {reviewer}");
+        }
+    }
+
+    /// The look at the user's file says whether a new summary may be made, whatever was accepted before the file that stands.
+    /// A misspelled no is no yes, and neither is a no under another name. A wrong value elsewhere says nothing of summaries.
+    #[test]
+    fn whether_a_new_summary_is_made_goes_by_the_users_file_as_it_stands() {
+        use SummaryWord::{CompactionOff, EidnaraOff, SummarizerOff, Unread, Yes};
+        for (document, word) in [
+            ("{}", Yes),
+            ("{", Unread),
+            ("[]", Unread),
+            (r#"{ "transform_mode": "rust", "memory": "off" }"#, Yes),
+            (r#"{ "history_summarizer.disable": true }"#, Unread),
+            (r#"{ "compaction.enabled": false }"#, Unread),
+            (r#"{ "history_summarizer": { "enabled": false } }"#, Unread),
+            (
+                r#"{ "history_summarizer": { "disable": true, "nope": 1 } }"#,
+                SummarizerOff,
+            ),
+            (
+                r#"{ "history_summarizer": { "disable": false, "nope": 1 } }"#,
+                Unread,
+            ),
+            (
+                r#"{ "history_summarizer": { "disable": true } }"#,
+                SummarizerOff,
+            ),
+            (
+                r#"{ "history_summarizer": { "disable": "true" } }"#,
+                SummarizerOff,
+            ),
+            (
+                r#"{ "history_summarizer": { "disable": null } }"#,
+                SummarizerOff,
+            ),
+            (r#"{ "history_summarizer": "off" }"#, SummarizerOff),
+            (r#"{ "enabled": false }"#, EidnaraOff),
+            (r#"{ "enabled": "false" }"#, EidnaraOff),
+            (
+                r#"{ "enabled": false, "compaction": { "enabled": false }, "nope": 1 }"#,
+                EidnaraOff,
+            ),
+            (r#"{ "Enabled": false }"#, Unread),
+            (r#"{ "memory": { "enabled": false } }"#, Yes),
+            (r#"{ "compaction": { "enabled": true } }"#, Yes),
+            (r#"{ "compaction": { "enable": false } }"#, Unread),
+            (r#"{ "compaction": { "enabled": false } }"#, CompactionOff),
+            (
+                r#"{ "compaction": { "enabled": false, "nope": 1 } }"#,
+                CompactionOff,
+            ),
+            (r#"{ "compaction": { "enabled": "false" } }"#, CompactionOff),
+            (r#"{ "compaction": false }"#, CompactionOff),
+        ] {
+            let home = tempfile::tempdir().unwrap();
+            let user_dir = home.path().join("eidnara");
+            let mut consent = CaptureConsent::default();
+            let mut look = || {
+                consent.says(home.path().to_str(), None);
+                consent.summaries()
+            };
+            assert_eq!(look(), Yes, "no file");
+            write_tier(user_dir.clone(), Some(document), 1_000);
+            assert_eq!(look(), word, "{document}");
+            write_tier(user_dir.clone(), Some(r#"{ "enabled": true }"#), 2_000);
+            assert_eq!(look(), Yes, "behind {document}");
+
+            let file = user_dir.join("eidnara.jsonc");
+            std::fs::remove_file(&file).unwrap();
+            std::os::unix::fs::symlink(user_dir.join("absent"), &file).unwrap();
+            assert_eq!(look(), Unread, "a link to nothing");
+        }
+    }
+
     /// A look finds the models that the user's file names now, whatever it named when the session was opened. A file that
     /// is wrong over another key still names them. The one that is named to read statements alone may do nothing else.
     #[test]
@@ -7918,6 +9103,11 @@ mod memory_switch {
         let reading = |on| {
             format!(
                 r#"{{ {chain}, "memory": {{ "statement_reading": {{ "enabled": {on}, "model": "three/c" }} }} }}"#
+            )
+        };
+        let turned = |off| {
+            format!(
+                r#"{{ "history_summarizer": {{ "model": "one/a", "fallback_models": ["two/b"], "disable": {off} }} }}"#
             )
         };
         for (document, chained, reads) in [
@@ -7931,6 +9121,9 @@ mod memory_switch {
             ),
             (Some(reading(true)), true, true),
             (Some(reading(false)), true, false),
+            (Some(turned("false")), true, false),
+            (Some(turned("true")), false, false),
+            (Some(turned(r#""true""#)), false, false),
         ] {
             let home = tempfile::tempdir().unwrap();
             let user_dir = home.path().join("eidnara");
@@ -7950,7 +9143,7 @@ mod memory_switch {
                 let now = named(consent);
                 let may = |model: &str| (now.permits(model), now.permits_reading(model));
                 let models = ["one/a", "two/b", "three/c", "gone/z"].map(may);
-                let of_chain = (chained, chained);
+                let of_chain = (chained, reads);
                 let expected = [of_chain, of_chain, (false, reads), (false, false)];
                 assert_eq!(models, expected, "{document:?}: {now:?}");
             }
@@ -8151,6 +9344,7 @@ mod memory_reviewer_model_parity {
 
 #[cfg(test)]
 mod project_docs_parity {
+    use super::memory_switch::load_of_route;
     use super::*;
 
     const FIXTURE: &str = include_str!(
@@ -8172,11 +9366,7 @@ mod project_docs_parity {
             let project = tempfile::tempdir().unwrap();
             write_tier(&home.path().join("eidnara"), &row["user"]);
             write_tier(&project.path().join(".eidnara"), &row["project"]);
-            let (config, warnings) = ConfigCache::default().effective_for_env(
-                home.path().to_str(),
-                None,
-                project.path(),
-            );
+            let (config, warnings) = load_of_route(home.path(), project.path());
             let expected: Vec<&str> = row["expected_files"]
                 .as_array()
                 .expect("expected_files")
@@ -8213,6 +9403,7 @@ mod project_docs_parity {
 
 #[cfg(test)]
 mod verifier_parity {
+    use super::memory_switch::load_of_route;
     use super::*;
 
     /// The source-capture rows, which apply to `verifier` with the block renamed.
@@ -8240,11 +9431,7 @@ mod verifier_parity {
             write_tier(&home.path().join("eidnara"), &row["user"]);
             write_tier(&project.path().join(".eidnara"), &row["project"]);
             let expected = row["expected_enabled"].as_bool().expect("expected_enabled");
-            let (config, warnings) = ConfigCache::default().effective_for_env(
-                home.path().to_str(),
-                None,
-                project.path(),
-            );
+            let (config, warnings) = load_of_route(home.path(), project.path());
             assert_eq!(config.verifier_enabled, expected, "{}", row["name"]);
             let expected_warnings = usize::from(
                 row["expected_project_warning"]
@@ -8401,6 +9588,43 @@ mod tier_cache_consent {
         std::fs::write(&user, off).unwrap();
         filetime::set_file_mtime(&user, filetime::FileTime::from_system_time(mtime)).unwrap();
         assert!(!cache.pasted_text_enabled(home.path().to_str(), None));
+    }
+
+    /// A key that Eidnara does not know can be a misspelled no, and a file that does not parse can hold one, whatever was
+    /// accepted before it. So no review reads anything until the file is right. A key that the plugins knew once is none,
+    /// and a review that is off stays off.
+    #[test]
+    fn what_a_review_reads_is_open_while_the_file_holds_a_key_that_nobody_knows() {
+        let home = tempfile::tempdir().unwrap();
+        let user = home.path().join("eidnara").join("eidnara.jsonc");
+        std::fs::create_dir_all(user.parent().unwrap()).unwrap();
+        let mut cache = ConfigCache::default();
+        for (document, reads) in [
+            (r#"{ REVIEW } }"#, ReviewReads::Memories),
+            // It does not parse. The version before it, which has the review on, stands in for its other settings.
+            (r#"{ REVIEW }"#, ReviewReads::Nothing),
+            (
+                r#"{ "memory": { "auto_captured": false }, REVIEW } }"#,
+                ReviewReads::Unanswered,
+            ),
+            (
+                r#"{ "memory.auto_capture": false, REVIEW } }"#,
+                ReviewReads::Unanswered,
+            ),
+            (r#"{ REVIEW, "enable": false } }"#, ReviewReads::Unanswered),
+            (
+                r#"{ "transform_mode": "rust", REVIEW } }"#,
+                ReviewReads::Memories,
+            ),
+            (r#"{ "nope": 1 }"#, ReviewReads::Nothing),
+            (r#"{ REVIEW } }"#, ReviewReads::Memories),
+        ] {
+            let review =
+                r#""memory_reviewer": { "enabled": true, "review": "memory", "model": "one/a""#;
+            std::fs::write(&user, document.replace("REVIEW", review)).unwrap();
+            let found = cache.review_reads(home.path().to_str(), None);
+            assert_eq!(found, reads, "{document}");
+        }
     }
 
     #[test]
@@ -10428,14 +11652,20 @@ mod interleaved_loads {
     /// The load reads an opt-out. Its file is then gone, and a load beside it admits what stands below: no file, with no held document to stand in, or an `eidnara.json` that leaves memory on or turns it off as well. The load reads that again. The opt-out holds for the load and for the next one in the same save gap, and where memory was left on below it, the route's open is told to look once more, since a save may have moved the file aside. It holds for no load of another root by a project's file. Once the wait is over the file counts as removed. The test sets the time of the miss by hand in place of waiting.
     #[test]
     fn an_opt_out_that_a_load_read_ahead_of_its_reread_holds_for_the_save_gap() {
-        for (user_tier, below) in [true, false].into_iter().flat_map(|user_tier| {
-            [None, Some("{}"), Some(MEMORY_OFF)].map(|below| (user_tier, below))
+        for (user_tier, off, below) in [true, false].into_iter().flat_map(|user_tier| {
+            [
+                (MEMORY_OFF, None),
+                (MEMORY_OFF, Some("{}")),
+                (MEMORY_OFF, Some(MEMORY_OFF)),
+                (r#"{ "enabled": false }"#, None),
+            ]
+            .map(|(off, below)| (user_tier, off, below))
         }) {
-            let row = format!("user tier: {user_tier}, below: {below:?}");
+            let row = format!("user tier: {user_tier}, {off}, below: {below:?}");
             let off_below = below == Some(MEMORY_OFF);
             let fixture = Fixture::new();
             let file = fixture.tier_file(user_tier);
-            std::fs::write(&file, MEMORY_OFF).unwrap();
+            std::fs::write(&file, off).unwrap();
             if let Some(text) = below {
                 std::fs::write(file.with_extension("json"), text).unwrap();
             }
@@ -10504,6 +11734,34 @@ mod interleaved_loads {
             let config = ConfigCache::effective_for_project(&fixture.cache, &reader, &fixture.root);
             assert!(!config.memory_enabled, "user tier: {user_tier}");
             assert!(config.opt_out_missing, "user tier: {user_tier}");
+        }
+    }
+
+    /// An opt-out was given up, and its `eidnara.jsonc` is found again inside the wait as a link whose target cannot be looked up, with a `false` in the `eidnara.json` beside it. That `false` turns memory off for the load, and the first file is not back. So the next load, which finds neither, still has memory off. A cache that takes the failed read for the file's return ends the wait and answers it with memory on. The end of the wait is set by hand, ahead of the last load.
+    #[test]
+    fn a_failed_read_beside_an_opt_out_ends_no_wait_of_one_that_was_given_up() {
+        for user_tier in [true, false] {
+            let row = format!("user tier: {user_tier}");
+            let fixture = Fixture::new();
+            let file = fixture.tier_file(user_tier);
+            std::fs::remove_file(&file).unwrap();
+            assert!(fixture.load_discovered().memory_enabled, "{row}");
+            fixture.cache.lock().unwrap().given_up = vec![(file.clone(), Instant::now())];
+
+            let (plain, json) = (file.with_file_name("plain"), file.with_extension("json"));
+            std::fs::write(&plain, "").unwrap();
+            std::os::unix::fs::symlink(plain.join("target"), &file).unwrap();
+            std::fs::write(&json, MEMORY_OFF).unwrap();
+            assert!(!fixture.load_discovered().memory_enabled, "{row}: unread");
+
+            std::fs::remove_file(&file).unwrap();
+            std::fs::remove_file(&json).unwrap();
+            for (_, missed) in &mut fixture.cache.lock().unwrap().given_up {
+                *missed = Instant::now() + Duration::from_secs(60);
+            }
+            let config = fixture.load_discovered();
+            assert!(!config.memory_enabled, "{row}: in the wait");
+            assert!(config.opt_out_missing, "{row}: in the wait");
         }
     }
 

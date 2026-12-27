@@ -2,8 +2,8 @@
 
 Native `eidnara-host` payload package for Linux x64 glibc. It is an
 exact-version optional dependency of the Eidnara parent packages
-(`@eidnara/cli`, `@eidnara/opencode`, `@eidnara/pi`). Nothing runs it
-directly.
+(`@eidnara/cli`, `@eidnara/opencode`, `@eidnara/pi`), which run it. An
+operator runs its launcher directly to erase one memory.
 
 ## Platform floor
 

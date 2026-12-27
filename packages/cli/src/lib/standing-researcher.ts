@@ -16,7 +16,9 @@ export function standingResearcher(document: Record<string, unknown>): StandingR
         typeof value === "string" && value.trim() !== "" ? value : undefined;
     return {
         // `enabled` is an old spelling, which setup takes out. A no in it stays a no.
-        enabled: block.disable !== true && block.enabled !== false,
+        // A `disable` in a wrong form counts as true, as the loaders read it.
+        enabled:
+            (block.disable === undefined || block.disable === false) && block.enabled !== false,
         model: text(block.model),
         thinkingLevel: text(block.thinking_level),
     };
