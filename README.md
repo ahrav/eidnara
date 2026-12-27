@@ -1153,20 +1153,20 @@ Keys marked user-only in the schema are read from the user file alone.
 The daemon also turns memory off for a switch in another spelling or place, where its value is `false` or no boolean:
 `enabled` at the top level, `memory.enabled` written as one key there, and `enabled` inside `memory`, each name in any
 letter case and `enabled` also without its last letter. Your own file does so in every project, a project's file in that
-project. A `true` sets nothing under such a key, unless it is `memory.enabled` as the table has it. A top-level `memory`
-in other letters, such as `Memory`, turns memory off in the same way where it holds anything but an object, `true`
-included. Where it holds an object, the daemon reads the switch alone in it, also beside a block `memory`, and an off in
-either holds. `memory.auto_promote` written as one key at the top level turns promotion off where it is `false`, and in
-a project's file `memory.auto_capture` written so turns capture off. A `config warning` line in the daemon's log names
-the file, the key and the place where it belongs; your own
-`"enabled": false` gets none, since it is written as it should be. Any other key at the top level or inside `memory`
-that the schema does not hold is named there too, and changes nothing at the daemon, but in your own file can turn
-capture off. Both plugins refuse to start over a key that the schema does not hold, and name it and the file; the
-removed `transform_mode` alone they drop with a warning. They follow your own `enabled`, and read one that is no
-boolean as `true` with a warning, while the daemon takes it for a no: memory is off, and a session gets no new
-summary. They ignore a project's `enabled` with a warning and go on, while the daemon keeps that project's memory off
-unless the value is `true`. The pinned build of the contract's release 1 follows `memory.enabled` alone and gives no
-such line.
+project. A `true` turns nothing on under such a key, unless it is `memory.enabled` as the table has it. A top-level
+`memory` in other letters, such as `Memory`, turns memory off in the same way where it holds anything but an object,
+`true` included. Where it holds an object, the daemon reads the switch alone in it, also beside a block `memory`, and an
+off in either holds. `memory.auto_promote` written as one key at the top level turns promotion off where it is `false`,
+and in a project's file `memory.auto_capture` written so turns capture off. A `config warning` line in the daemon's log
+names the file, the key and the place where it belongs; your own `"enabled": false` gets none, since it is written as it
+should be. Any other key at the top level or inside `memory` that the schema does not hold is named there too, and sets
+nothing. But in your own file any key that the schema does not hold can be a misspelled no: while it stands there, also
+one with a `true`, nothing that you say is taken into memory and no new summary is made. Both plugins refuse to start
+over a key that the schema does not hold, and name it and the file; the removed `transform_mode` alone they drop with a
+warning. They follow your own `enabled`, and read one that is no boolean as `true` with a warning, while the daemon
+takes it for a no: memory is off, and a session gets no new summary. They ignore a project's `enabled` with a warning
+and go on, while the daemon keeps that project's memory off unless the value is `true`. The pinned build of the
+contract's release 1 follows `memory.enabled` alone and gives no such line.
 
 A no in the file at the root of a checkout, `false` for `memory.enabled` or `memory.auto_capture` in its
 `.eidnara/eidnara.jsonc`, holds for a session that starts anywhere below that root as well, whatever the file of its own
