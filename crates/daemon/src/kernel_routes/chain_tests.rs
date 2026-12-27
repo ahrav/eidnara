@@ -22,7 +22,8 @@ use serde_json::{Value, json};
 use super::{Bounds, Caution, ChainEntry, caution, lookup};
 use crate::dispatch::PreparedOutcome;
 use crate::kernel_route_fixtures::{
-    DOMAIN, decision_spec_in_domain, ensure_domain, ensure_route_scope, intent, project_scope_spec,
+    DOMAIN, decision_spec_in_domain, ensure_domain, ensure_route_scope, intent,
+    place_decision_under, project_scope_spec,
 };
 use crate::kernel_routes::ProjectBinding;
 use crate::kernel_routes::chain_memo::{
@@ -153,9 +154,7 @@ impl Fixture {
     }
 
     /// Runs `work`, which corrects or folds `sources` into `successor`, with each source's row under the successor's
-    /// scope while the kernel writes, and moves each row back behind it. No writer of this build lays a chain across
-    /// two scopes, since the kernel takes no successor under another scope than its predecessor's; a store of an
-    /// earlier build can hold one, and the lookup must still read it.
+    /// scope while the kernel writes, and moves each row back behind it; see [`place_decision_under`].
     fn across<T>(
         &self,
         sources: &[&str],
@@ -168,14 +167,11 @@ impl Fixture {
             let scope = "SELECT scope_id FROM decisions WHERE object_id=?1";
             registry.query_row(scope, [id], |row| row.get(0)).ok()
         };
-        let place = |id: &str, scope: &str| {
-            let place = "UPDATE decisions SET scope_id=?1 WHERE object_id=?2";
-            registry.execute(place, [scope, id]).unwrap();
-        };
+        let place = |id: &str, scope: &str| place_decision_under(&self.store, id, scope);
         let scope = stands(successor).unwrap_or_else(|| scope_id.to_string());
         let stood = sources
             .iter()
-            .filter_map(|id| stands(id).map(|scope| (*id, scope)))
+            .filter_map(|id| Some((*id, stands(id).filter(|stood| *stood != scope)?)))
             .collect::<Vec<_>>();
         stood.iter().for_each(|(id, _)| place(id, &scope));
         let done = work();

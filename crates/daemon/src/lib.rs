@@ -284,7 +284,7 @@ pub struct SessionBinding {
 }
 
 impl SessionBinding {
-    /// The project as the route reads it: `kernel_project` with the route's principal. The kernel routes and the delivery of a pass read by it, and everything else by `kernel_project`, so a reader that is not named here never meets a record that one principal alone reads.
+    /// The project as the route reads it: `kernel_project` with the route's principal. The kernel routes, the delivery of a pass and the serve it records read by it, and everything else by `kernel_project`, so a reader that is not named here never meets a record that one principal alone reads.
     pub(crate) fn reader(&self) -> kernel_routes::ProjectBinding {
         self.kernel_project
             .clone()
@@ -15052,6 +15052,16 @@ pub mod kernel_route_fixtures {
             admission_facts: None,
             credential_fingerprints: std::collections::BTreeMap::new(),
         }
+    }
+
+    /// Moves the row of the decision `object_id` under `scope_id` by hand. No writer of this build lays a chain across
+    /// two scopes, since the kernel takes no successor under another scope than its predecessor's; a store of an
+    /// earlier build can hold one, and a lookup must still read it.
+    #[cfg(feature = "test-support")]
+    pub fn place_decision_under(store: &KernelStore, object_id: &str, scope_id: &str) {
+        let db = rusqlite::Connection::open(store.db_path_for_test()).unwrap();
+        let place = "UPDATE decisions SET scope_id=?1 WHERE object_id=?2";
+        assert_eq!(db.execute(place, [scope_id, object_id]).unwrap(), 1);
     }
 
     /// Lowercase hex SHA-256 of `bytes`.

@@ -8,8 +8,9 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use daemon::kernel_route_fixtures::{
     DOMAIN, admission, commit_request, egress_request, eligibility_request, ingest_begin_request,
-    ingest_finish_request, ingest_page_request, ingest_request, intent, project_scope_spec,
-    read_request, route_identity, route_request, seed_domain, sha256_hex, wire_intent,
+    ingest_finish_request, ingest_page_request, ingest_request, intent, place_decision_under,
+    project_scope_spec, read_request, route_identity, route_request, seed_domain, sha256_hex,
+    wire_intent,
 };
 use daemon::kernel_routes::KernelState;
 use daemon::{Handler, dev_descriptor_at};
@@ -6654,6 +6655,10 @@ async fn a_dispute_judges_every_citer_and_both_evidence_fields_together() {
         Some("not_found"),
     );
     cite_in(&scope_a, "own-last", &foreign_first, 54);
+    // Behind its own project's citation it does, though the foreign scope is met first.
+    let cites = vec![citing_decision(10, &foreign_first)];
+    let taken = daemon.commit("cite-beside-foreign", cites, vec![]).await;
+    assert_state(&taken, "available", None);
     let applied = daemon
         .commit(
             "foreign-first",
@@ -9145,11 +9150,6 @@ fn chain_spec(label: &str, index: i64, scope_id: &str) -> DecisionSpec {
 
 /// Writes `chain-<label>-<index>` for each index of `indices`, one commit each:
 /// index 0 as a new decision, every other as the correction of the one before.
-/// No writer of this build lays a chain across two scopes, since the kernel
-/// takes no successor under another scope than its predecessor's; a store of an
-/// earlier build can hold one, and the lookup must still read it. So the
-/// predecessor's row stands under `scope_id` while the kernel writes, and is
-/// moved back behind it.
 fn extend_chain(
     store: &kernel::KernelStore,
     label: &str,
@@ -9157,33 +9157,18 @@ fn extend_chain(
     indices: std::ops::RangeInclusive<i64>,
 ) {
     for index in indices {
-        let before = format!("chain-{label}-{}", index - 1);
-        let stood = (index > 0).then(|| place_under(store, &before, scope_id));
         store
             .commit(intent(&format!("chain-{label}-{index}")), |envelope| {
                 let spec = chain_spec(label, index, scope_id);
                 if index == 0 {
                     envelope.insert_decision(spec)?;
                 } else {
-                    envelope.correct_decision(&before, spec)?;
+                    envelope.correct_decision(&format!("chain-{label}-{}", index - 1), spec)?;
                 }
                 Ok(String::new())
             })
             .unwrap();
-        if let Some(stood) = stood {
-            place_under(store, &before, &stood);
-        }
     }
-}
-
-/// Moves the row of `object_id` under `scope_id` by hand and returns the scope it stood under.
-fn place_under(store: &kernel::KernelStore, object_id: &str, scope_id: &str) -> String {
-    let db = rusqlite::Connection::open(store.db_path_for_test()).unwrap();
-    let stood = "SELECT scope_id FROM decisions WHERE object_id=?1";
-    let stood = db.query_row(stood, [object_id], |row| row.get(0)).unwrap();
-    let place = "UPDATE decisions SET scope_id=?1 WHERE object_id=?2";
-    assert_eq!(db.execute(place, [scope_id, object_id]).unwrap(), 1);
-    stood
 }
 
 /// A walk that steps onto an object of another project answers `absent`, in
@@ -9215,7 +9200,8 @@ async fn a_walk_onto_another_projects_object_answers_absent() {
         json!([resolved("chain-x-0", "chain-x-0", "chain-x-0", 1, true)])
     );
     // The correction's successor names the second project's scope.
-    extend_chain(&store, "x", &scope_b, 1..=1);
+    extend_chain(&store, "x", &scope_a, 1..=1);
+    place_decision_under(&store, "chain-x-1", &scope_b);
     let on_a = daemon.chain(&["chain-x-0", "chain-x-1"]).await;
     assert_eq!(on_a["chains"], json!([absent(), absent()]));
     let on_b = daemon
@@ -9679,16 +9665,14 @@ async fn a_store_failure_inside_a_walk_fails_the_request() {
             Ok(String::new())
         })
         .unwrap();
-    extend_chain(&store, "e", "scope-member", 0..=0);
-    extend_chain(&store, "e", &scope_a, 1..=1);
+    extend_chain(&store, "e", &scope_a, 0..=1);
     store
         .commit(intent("merge-sources"), |envelope| {
-            envelope.insert_decision(chain_spec("g", 0, "scope-member"))?;
+            envelope.insert_decision(chain_spec("g", 0, &scope_a))?;
             envelope.insert_decision(chain_spec("g", 1, &scope_a))?;
             Ok(String::new())
         })
         .unwrap();
-    let stood = place_under(&store, "chain-g-0", &scope_a);
     store
         .commit(intent("merge"), |envelope| {
             for source in ["chain-g-0", "chain-g-1"] {
@@ -9697,7 +9681,9 @@ async fn a_store_failure_inside_a_walk_fails_the_request() {
             Ok(String::new())
         })
         .unwrap();
-    place_under(&store, "chain-g-0", &stood);
+    for member in ["chain-e-0", "chain-g-0"] {
+        place_decision_under(&store, member, "scope-member");
+    }
     let ids = ["never-written", "chain-e-1", "chain-g-5"];
     let entry = resolved("chain-e-0", "chain-e-1", "chain-e-0", 2, true);
     let merged = resolved("chain-g-5", "chain-g-5", "chain-g-5", 6, true);
