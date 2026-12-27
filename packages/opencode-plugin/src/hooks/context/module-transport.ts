@@ -45,6 +45,7 @@ import {
     type StorageReadiness,
     WaiterDetachedError,
 } from "../../shared/host-lifecycle";
+import { evaluateWire } from "../../shared/host-lifecycle/compatibility";
 import {
     isDaemonReason,
     isPersistentStartRefusal,
@@ -103,6 +104,8 @@ export interface ManagedDemandStart {
     }): Promise<ManagedDemandResult>;
     /** Reports a refused default root, with where it was refused, through the startup announcer without preparing a launch. */
     reportRefusedRoot?: (obstacle?: string) => void;
+    /** Reports that the daemon the user's connection file names is of another build. A managed one is judged by the start check. */
+    reportForeignDaemon?: () => void;
 }
 
 export interface HostModuleTransportOptions {
@@ -129,6 +132,7 @@ export interface LazyManagedDemandStartOptions {
     ) => void;
     /** The caller invokes `onStorageUnavailable` only when the daemon reports storage as `unavailable`. */
     onStorageUnavailable?: () => void;
+    onForeignDaemon?: () => void;
     /** Receives the {@link networkNotice} of a daemon that reaches the providers by another way than this process. */
     onNetworkNotice?: (notice: string) => void;
     /** The environment that decides how the daemon's model calls reach a provider; by default the one this process was started with. */
@@ -530,6 +534,7 @@ export function createLazyManagedDemandStart(
         const remediation = remediationForReason(reason);
         options.onRefusal?.(reason, remediation, undefined, "unavailable", obstacle);
     };
+    start.reportForeignDaemon = () => options.onForeignDaemon?.();
     return start;
 }
 
@@ -1522,6 +1527,11 @@ export class HostModuleTransport {
             };
             // The opening is the session's and not its first caller's: its waits and the starts of its tries share one budget of its own. Momentary target unavailability retries inside it with the facade's managed-route backoff.
             const budget = Deadline.start(ROUTE_OPENING_BUDGET_MS);
+            let checked = fence;
+            if (expectedDaemonId === undefined) {
+                checked = { expectedDaemonId: await this.assertOwnBuild(client, budget) };
+                assertWanted();
+            }
             let delayMs = ROUTE_OPEN_RETRY_BASE_MS;
             let refused: HostCallError | undefined;
             let route: RouteHandle;
@@ -1533,7 +1543,7 @@ export class HostModuleTransport {
                 routeOpening.credentialSourceVersion = bindVersion;
                 // The facade gives the connection up behind a try that it wrote and that is never answered.
                 const trying = client.routeOpen(target, identity, {
-                    ...fence,
+                    ...checked,
                     sendBy: budget,
                     credentialSource,
                     awsSource: managedAwsSource(process.env),
@@ -1598,7 +1608,10 @@ export class HostModuleTransport {
             .catch((error: unknown) => {
                 // Its waiters can have left, and no call would let go of a client that has met a daemon which no start check
                 // named. It keeps a place there that the next start check can need.
-                if (errorCodeOf(error) === DAEMON_GENERATION_CHANGED_CODE)
+                const code = errorCodeOf(error);
+                if (code === "incompatible_daemon" && generation === this.connectionGeneration)
+                    this.beginBackoff(error);
+                if (code === DAEMON_GENERATION_CHANGED_CODE || code === "incompatible_daemon")
                     void this.letGoAfter(error, connection);
             })
             .finally(() => {
@@ -2088,6 +2101,29 @@ export class HostModuleTransport {
         // Not its `cause`: a chain with a lost connection in it reads as one.
         error.behind = this.failure;
         return error;
+    }
+
+    /**
+     * For a connection that no start check named a daemon for, as one over an explicit connection file. A managed one goes
+     * to the daemon whose compatibility the check read, by its id.
+     */
+    private async assertOwnBuild(client: HostClient, budget: Deadline): Promise<Uint8Array> {
+        const timeoutMs = budget.stageBudgetMs(ROUTE_OPENING_BUDGET_MS);
+        if (!client.authenticated) await client.hostStatus({ timeoutMs });
+        const expectedDaemonId = client.authenticated?.daemonId;
+        if (!expectedDaemonId) {
+            throw new ConnectionTurnoverError("the daemon went while it was asked for its build");
+        }
+        const status = await client.hostStatus({
+            timeoutMs: budget.stageBudgetMs(ROUTE_OPENING_BUDGET_MS),
+            expectedDaemonId,
+        });
+        const verdict = evaluateWire(status.wireDigest);
+        if (verdict.ok) return expectedDaemonId;
+        if (this.connectionOrigin === "explicit") this.demandStart?.reportForeignDaemon?.();
+        throw Object.assign(new Error(`no route was asked for: ${verdict.detail}`), {
+            code: verdict.reason,
+        });
     }
 
     /** The connection that this transport holds now, whose client is `client`. */

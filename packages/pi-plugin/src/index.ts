@@ -63,6 +63,7 @@ import { piModelRefToCanonical } from "@eidnara/opencode/shared/harness-provider
 import { closeProcessHostClients } from "@eidnara/opencode/shared/host-client/owner";
 import {
     createStartRefusalAnnouncer,
+    SESSION_STATE_UNSUPPORTED_NOTICE,
     START_NOTICE_REMEDY,
 } from "@eidnara/opencode/shared/host-lifecycle/start-notice";
 import { errorFields } from "@eidnara/opencode/shared/log-facts";
@@ -161,6 +162,10 @@ const managedDemandStart = createLazyManagedDemandStart({
     },
     onStorageUnavailable: () => {
         startRefusals.storageUnavailable();
+        showCurrentStartNotices();
+    },
+    onForeignDaemon: () => {
+        startRefusals.foreignDaemon();
         showCurrentStartNotices();
     },
     onNetworkNotice: (notice) => {
@@ -982,6 +987,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     const taggedSessions = new Set<string>();
     const overLimitNoticed = new Set<string>();
     const bareNoticed = new Set<string>();
+    const stateNoticed = new Set<string>();
     // The names of missing models each session has been told of.
     const refusedModelsNoticed = new Map<string, Set<string>>();
     // Pi shares these options across before_agent_start handlers. Read the override flag only
@@ -1079,6 +1085,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             for (const [isDue, noticed, notice] of [
                 [declined?.overLimit, overLimitNoticed, OVER_LIMIT_NOTICE],
                 [declined?.isBareAgain, bareNoticed, BARE_NOTICE],
+                [declined?.sessionStateUnsupported, stateNoticed, SESSION_STATE_UNSUPPORTED_NOTICE],
             ] as const) {
                 if (!isDue || noticed.has(sessionId)) continue;
                 // Pi throws on a context it has replaced. The notice waits for the next pass that
@@ -2074,6 +2081,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         taggedSessions.delete(sessionId);
         overLimitNoticed.delete(sessionId);
         bareNoticed.delete(sessionId);
+        stateNoticed.delete(sessionId);
         refusedModelsNoticed.delete(sessionId);
         offered.delete(sessionId);
         refusals.delete(sessionId);

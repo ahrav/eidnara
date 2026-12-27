@@ -4,6 +4,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from "node:
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { HostCallError } from "@eidnara/opencode/shared/host-client";
+import { WIRE_DIGEST } from "@eidnara/opencode/shared/host-lifecycle/compatibility";
 import {
     defaultResolveProjectRoot,
     parseReviewArgs,
@@ -28,10 +29,12 @@ function fullPage(limit: number): { page: Record<string, unknown>; next: string 
     return { page: { kind: "page", items, next }, next };
 }
 const ENV = { HOME: "/home/reviewer" };
+const DAEMON_ID = Uint8Array.of(7);
 
 interface Recorded {
     connected: string[];
     routeOpens: unknown[][];
+    fences: unknown[];
     requests: unknown[];
     requestOptions: unknown[];
     closes: number;
@@ -50,6 +53,7 @@ function harness(
     const recorded: Recorded = {
         connected: [],
         routeOpens: [],
+        fences: [],
         requests: [],
         requestOptions: [],
         closes: 0,
@@ -57,11 +61,20 @@ function harness(
         stderr: [],
     };
     const connection: ReviewConnection = {
-        catalogList: async () =>
-            (answers.catalog ?? [
+        authenticated: { daemonVer: "test", daemonId: DAEMON_ID, proof: "current" },
+        catalogList: async (options) => {
+            recorded.fences.push(options?.expectedDaemonId);
+            return (answers.catalog ?? [
                 { module_id: "context", module_version: "1", roles: [], control_ops: [] },
-            ]) as never,
-        hostStatus: async () => answers.status ?? { health: "ok", metrics: { components: {} } },
+            ]) as never;
+        },
+        hostStatus: async (options) => {
+            recorded.fences.push(options?.expectedDaemonId);
+            return {
+                wireDigest: WIRE_DIGEST,
+                ...(answers.status ?? { health: "ok", metrics: { components: {} } }),
+            };
+        },
         routeOpen: async (...args) => {
             recorded.routeOpens.push(args);
             return { channel: 7, epoch: 1 } as never;
@@ -216,13 +229,14 @@ describe("review list", () => {
         const [target, identity, options] = recorded.routeOpens[0] as [
             { kind: string; module_id: string },
             { project_root: string; harness: string; session: string },
-            { consumerIdentity: null },
+            unknown,
         ];
         expect(target).toEqual({ kind: "tool_provider", module_id: "context" });
         expect(identity.project_root).toBe("/p/real");
         expect(identity.harness).toBe("cli");
         expect(identity.session).toMatch(/^eidnara-review:[0-9a-f-]{36}$/);
-        expect(options).toEqual({ consumerIdentity: null });
+        expect(options).toEqual({ expectedDaemonId: DAEMON_ID, consumerIdentity: null });
+        expect(recorded.fences).toEqual([DAEMON_ID, DAEMON_ID]);
         expect(recorded.requests).toEqual([
             {
                 session_id: identity.session,
@@ -1073,6 +1087,37 @@ describe("review status", () => {
 });
 
 describe("connection lifecycle", () => {
+    test("a daemon of another build is named, and no route is opened to it", async () => {
+        for (const wireDigest of [undefined, "0".repeat(64)]) {
+            const status = { health: "ok" as const, metrics: { components: {} }, wireDigest };
+            for (const command of ["list", "status"]) {
+                const { deps, recorded } = harness({ status });
+                expect(await runReviewCommand([command], deps)).toBe(1);
+                expect(recorded.stdout.join("")).toContain(
+                    "the running daemon is of another build",
+                );
+                expect(recorded.routeOpens).toEqual([]);
+                expect(recorded.closes).toBe(1);
+            }
+        }
+    });
+
+    test("a question for the daemon's build that fails opens no route", async () => {
+        const { deps, recorded } = harness();
+        const connect = deps.connect;
+        deps.connect = async (...file) => {
+            const connection = await connect(...file);
+            connection.hostStatus = async () => {
+                throw new HostCallError("terminal", "x", "server_busy");
+            };
+            return connection;
+        };
+        expect(await runReviewCommand(["list"], deps)).toBe(1);
+        expect(recorded.stderr).toEqual(["Review list failed: terminal (server_busy)."]);
+        expect(recorded.routeOpens).toEqual([]);
+        expect(recorded.closes).toBe(1);
+    });
+
     test("transport and route refusals report their code without a payload, and the connection closes on every path", async () => {
         const hostile = harness({
             respond: () => {

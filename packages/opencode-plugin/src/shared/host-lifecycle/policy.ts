@@ -36,7 +36,6 @@ import {
 } from "./bootstrap";
 import {
     COMPATIBILITY_STAGES,
-    type CompatibilityInput,
     type CompatibilityStage,
     type CompatibilityVerdict,
     compatibilityStageIndex,
@@ -100,6 +99,8 @@ export interface CompatibilitySnapshot {
     authenticatedDaemonVersion?: string;
     /** Compatibility alias retained for callers fencing from the staged snapshot. */
     authenticatedDaemonId?: Uint8Array;
+    /** The word of the daemon's `host.status`, with which `evaluateWire` judges its build. */
+    wireDigest?: string | undefined;
     catalog: CatalogEntry[];
     epochs: ObservedEpochs;
     /** Last stage reached by the ordered authenticated compatibility probe. */
@@ -123,14 +124,6 @@ export class ReadinessProbeControlError extends Error {
         super("readiness control probe failed", { cause });
         this.name = "ReadinessProbeControlError";
     }
-}
-
-function compatibilityInput(snapshot: CompatibilitySnapshot): CompatibilityInput {
-    return {
-        authenticatedPeer: snapshot.authenticatedPeer,
-        catalog: snapshot.catalog,
-        epochs: snapshot.epochs,
-    };
 }
 
 /**
@@ -332,6 +325,8 @@ const TIMEOUT_REASON: Record<LifecycleCommand, DaemonReason> = {
  * carries the warning that `eidnara-host status` adds to its own.
  */
 function withoutReport(result: DaemonResultV1): DaemonResultV1 {
+    // The refusal of another build's daemon stays the one thing that is said of it.
+    if (!result.ok) return result;
     const reason = "host_status_unobserved";
     const unobserved: DaemonCheck = {
         id: "readiness.transport",
@@ -390,8 +385,8 @@ function normalizedEnvelope(envelope: NativeStartupEnvelope | undefined): {
 
 /**
  * Only demands with the same envelope identity may share a result. Native `start` checks the managed payload digest
- * before adding a runner: `native_payload_invalid` refuses a different running payload. An admitted join reports
- * `already_running` even if it cannot add a missing runner or has other credentials, since the daemon retains its own.
+ * before adding a runner: `native_payload_invalid` refuses a different running payload of the same wire. An admitted join
+ * reports `already_running` even if it cannot add a missing runner or has other credentials, since the daemon retains its own.
  * Keys are normalized so wire-identical envelopes coalesce however their callers built the object.
  */
 function envelopeIdentity(envelope: NativeStartupEnvelope | undefined): string {
@@ -1157,7 +1152,7 @@ export class HostLifecyclePolicy {
             });
             const relabeled = this.relabel(native, "status", command);
             if (
-                !relabeled.ok ||
+                !(relabeled.ok || relabeled.reason === "incompatible_daemon") ||
                 relabeled.state !== "running" ||
                 this.readinessProbe === undefined
             ) {
@@ -1274,8 +1269,7 @@ export class HostLifecyclePolicy {
         result: DaemonResultV1,
         snapshot: CompatibilitySnapshot,
     ): { result: DaemonResultV1; verdict: CompatibilityVerdict } {
-        const input = compatibilityInput(snapshot);
-        const verdict = evaluateCompatibility(input);
+        const verdict = evaluateCompatibility(snapshot);
         const evaluatedThroughIndex = compatibilityStageIndex(
             snapshot.evaluatedThrough ?? "epochs",
         );
@@ -1284,7 +1278,7 @@ export class HostLifecyclePolicy {
             // Only stages the probe actually reached are reported; a check for
             // an unevaluated stage would assert an observation never made.
             if (index > evaluatedThroughIndex) continue;
-            const stageVerdict = stage.evaluate(input);
+            const stageVerdict = stage.evaluate(snapshot);
             const reason = stageVerdict.ok ? "healthy" : stageVerdict.reason;
             checksById.set(stage.checkId, {
                 id: stage.checkId,
@@ -1318,6 +1312,7 @@ export class HostLifecyclePolicy {
                     ...result.versions,
                     proof,
                     daemon: snapshot.authenticatedPeer.daemonVer,
+                    ...("wireDigest" in snapshot ? { wire: snapshot.wireDigest ?? null } : {}),
                     context: moduleVersion("context"),
                     local_embeddings: moduleVersion("local_embeddings"),
                     model_execution: moduleVersion("model_execution"),

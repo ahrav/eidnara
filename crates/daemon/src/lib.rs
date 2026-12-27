@@ -2743,6 +2743,13 @@ pub const PEAK_SEARCH_CONNECTIONS: u64 = 2;
 /// Slots of the lists of scopes the kernel reads work by, one for each route: the host's limit on routes, which `eidnara-host` leaves at its default.
 const SCOPE_LIST_SLOTS: u64 = 1_024;
 
+const UNSUPPORTED_SESSIONS_RETAINED_BYTES_BOUND: usize = {
+    let sessions = host_runtime::MAX_UNSUPPORTED_SESSIONS;
+    sessions * 2 * (std::mem::size_of::<String>() + 1)
+        + 16
+        + sessions * transform::MAX_REQUEST_IDENTITY_BYTES
+};
+
 /// The component declares every resident byte it retains through [`ResourceDeclaration::retained_resident_bytes`].
 ///
 /// `max_resident_bytes` bounds process retention only when `retained_resident_bytes` is truthful.
@@ -2758,6 +2765,7 @@ const SCOPE_LIST_SLOTS: u64 = 1_024;
 /// The named-file memo holds each session's recorded path digests, each write slot holds one pass's paths, and the history reader's kept answers, queue and at most four workers, each with a copy of one root's answers and an estimate of its read's Git heap, count in it too (`named_files::RETAINED_BYTES_BOUND`); that estimate bounds no repository whose content needs more, since gix limits each object and nothing in aggregate, as the wire text states.
 /// The block-order judging holds the mark ids it asked about and the project digests of its runs, and each of its two runs reserves a capture worker's bytes, which count the payloads of the read of the project's memories and the texts of the model call; the registry and decision fields of the rows that read returns and the project's serving-order list are outside the reservation, as they are for a capture worker (`block_order::RETAINED_BYTES_BOUND`).
 /// The duplicate tool-call report table holds one session id and its last reported count for each tracked session (`transform::DUPLICATE_TOOL_USE_REPORT_RETAINED_BYTES_BOUND`).
+/// `HandlerCore::session_state_unsupported` holds at most `MAX_UNSUPPORTED_SESSIONS` session ids (`UNSUPPORTED_SESSIONS_RETAINED_BYTES_BOUND`).
 /// What gives stored text out keeps the hash of each text that a scan for secrets found nothing in (`served_text::RETAINED_BYTES_BOUND`).
 /// `kernel.read` keeps the masked texts of each decision that a scan found one in (`kernel_routes::read::SCANNED_RETAINED_BYTES_BOUND`).
 /// Each started after-pass job holds its pass's identity strings after the response released its charges (`use_outcome_writer::AFTER_PASS_RETAINED_BYTES_BOUND`).
@@ -2777,6 +2785,7 @@ pub const DECLARED_RETAINED_RESIDENT_BYTES: u64 = TRANSFORM_SERVE_CACHE_COMBINED
     + token_cache::RETAINED_BYTES_BOUND as u64
     + transform::TAG_MINT_FRONTIER_CACHE_BUDGET_BYTES as u64
     + transform::DUPLICATE_TOOL_USE_REPORT_RETAINED_BYTES_BOUND as u64
+    + UNSUPPORTED_SESSIONS_RETAINED_BYTES_BOUND as u64
     + storage::SCHEMA_SNAPSHOT_RETAINED_BYTES_BOUND as u64
         * (STORAGE_CONNECTIONS - 1 + PEAK_SEARCH_CONNECTIONS)
     + memory_store::PAGE_CACHE_BUDGET_BYTES as u64
@@ -3120,6 +3129,9 @@ pub struct HandlerCore {
     memory_reviewer_acceptance_record: Arc<Mutex<Option<projection_lifecycle::HeldRecord>>>,
     source_health: Mutex<Option<host_runtime::model_execution::source_health::SourceHealthCell>>,
     summarizer_failures: summarizer_failures::SummarizerFailures,
+    /// The sessions whose passes were refused with `session_state_unsupported` since the daemon's start, at most
+    /// [`host_runtime::MAX_UNSUPPORTED_SESSIONS`]. Health reports how many they are and names none.
+    session_state_unsupported: Mutex<HashSet<String>>,
     /// The models that a Pi run named and Pi does not have, as the Pi backend records them.
     refused_models: Mutex<host_runtime::model_execution::pi::RefusedModels>,
     memory_reviewer_permits: Arc<memory_reviewer::coordinator::InvestigationPermits>,
@@ -4156,6 +4168,7 @@ impl Handler {
             memory_reviewer_acceptance_record: Arc::default(),
             source_health: Mutex::new(None),
             summarizer_failures: Default::default(),
+            session_state_unsupported: Default::default(),
             refused_models: Mutex::default(),
             memory_reviewer_permits: Arc::default(),
             review_classifiers: Arc::default(),
@@ -4778,6 +4791,7 @@ impl Handler {
             memory_reviewer_acceptance_record: Arc::default(),
             source_health: Mutex::new(None),
             summarizer_failures: Default::default(),
+            session_state_unsupported: Default::default(),
             refused_models: Mutex::default(),
             memory_reviewer_permits: Arc::default(),
             review_classifiers: Arc::default(),
@@ -10940,7 +10954,22 @@ impl HandlerCore {
             .promote_derived(session_id, env.snapshot_generation, accepted);
     }
 
-    fn reject_transform(env: &PassEnv, error: crate::transform::TransformError) -> PreparedOutcome {
+    /// A session beyond the bound is not told apart from the others, so the count stays there.
+    fn count_unsupported_session(&self, session: &str) {
+        let mut told = self
+            .session_state_unsupported
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if told.len() < host_runtime::MAX_UNSUPPORTED_SESSIONS {
+            told.insert(session.to_owned());
+        }
+    }
+
+    fn reject_transform(
+        &self,
+        env: &PassEnv,
+        error: crate::transform::TransformError,
+    ) -> PreparedOutcome {
         // The receipt lands before the reject breadcrumb, as a received pass's did.
         env.receipt.write_now();
         if let transform::TransformError::BoundaryUnknown
@@ -10948,12 +10977,15 @@ impl HandlerCore {
         {
             return window_refusal(&env.parsed, error);
         }
+        if let transform::TransformError::SessionStateUnsupported = error {
+            self.count_unsupported_session(&env.parsed.session_id);
+        }
         let message = error.to_string();
         let _ = env
             .store
             .trace_pass_rejected(&env.parsed.session_id, &message, now_ms());
         PreparedOutcome::Error {
-            code: "transform_failed".to_string(),
+            code: error.code().to_string(),
             message,
         }
     }
@@ -10973,7 +11005,7 @@ impl HandlerCore {
         let first_run_reads = project_docs::take_reads(env.document_reads.as_deref());
         pass.result = self
             .run_transform(env, PassState::Reload, derived.as_ref())
-            .map_err(|error| Self::reject_transform(env, error))?;
+            .map_err(|error| self.reject_transform(env, error))?;
         project_docs::restore_reads(env.document_reads.as_deref(), first_run_reads);
         pass.native_attached = false;
         drop(derived);
@@ -11044,7 +11076,7 @@ impl HandlerCore {
         } = start;
         let result = self
             .run_transform(env, PassState::from(&pass_load), derived.as_ref())
-            .map_err(|error| Self::reject_transform(env, error))?;
+            .map_err(|error| self.reject_transform(env, error))?;
         drop(derived);
         // Dropping the load makes `Reload` the only state a rerun can name.
         drop(pass_load);
@@ -14796,6 +14828,15 @@ impl CompositeComponent for Handler {
         if let Some(failures) = self.summarizer_failures.to_json() {
             metrics.insert("summarizer_failures".to_owned(), failures);
         }
+        let unsupported = self
+            .session_state_unsupported
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .len();
+        metrics.insert(
+            "session_state_unsupported_sessions".to_owned(),
+            unsupported.into(),
+        );
         metrics.insert(
             "epochs".to_owned(),
             json!({
@@ -15934,7 +15975,7 @@ fn window_refusal(request: &TransformRequest, error: transform::TransformError) 
         transform::TransformError::InvalidWindow(message) => invalid_params_error(message),
         // A store error from the handler's resolution in `start_transform_pass`.
         other => PreparedOutcome::Error {
-            code: "transform_failed".to_string(),
+            code: other.code().to_string(),
             message: other.to_string(),
         },
     }
@@ -23220,10 +23261,13 @@ mod tests {
                 "components": { "context": { "status": "ok", "metrics": metrics.clone() } }
             })),
         };
-        let status: serde_json::Value = serde_json::from_slice(
-            &host_runtime::host_status_response_json(&composite, json!({ "state": "healthy" })),
-        )
-        .unwrap();
+        let status: serde_json::Value =
+            serde_json::from_slice(&host_runtime::host_status_response_json(
+                &composite,
+                json!({ "state": "healthy" }),
+                None,
+            ))
+            .unwrap();
         assert_eq!(
             status["metrics"]["components"]["context"]["metrics"]["contradiction_candidates"],
             metrics["contradiction_candidates"],
@@ -34466,6 +34510,129 @@ mod tests {
         assert!(
             pass_state_load > 0.0,
             "the bucket wraps the read: {pass_state_load}"
+        );
+    }
+
+    fn unsupported_sessions(report: &HealthReport) -> u64 {
+        report.metrics.as_ref().unwrap()["session_state_unsupported_sessions"]
+            .as_u64()
+            .expect("the count")
+    }
+
+    /// Gives the stored frozen set of `session` one more unit, under `key`, as another build can write one.
+    async fn with_foreign_unit(handler: &Handler, store: &MemoryStore, session: &str, key: &str) {
+        let mut body = request(vec![ck("m1", 1, "turn 1")]);
+        body["session_id"] = json!(session);
+        let served = call_transform_request(handler, body).await;
+        assert_eq!(served["status"], "ok", "{served}");
+        let mut loaded = store.load(session).unwrap();
+        let mut unit = loaded.core.frozen_units[0].clone();
+        unit.key = key.to_owned();
+        loaded.core.frozen_units.push(unit);
+        store
+            .commit(session, loaded.row_version, &loaded.core, &loaded.meta)
+            .unwrap();
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_stored_frozen_set_of_an_unknown_shape_refuses_each_pass_and_counts_its_session_once()
+    {
+        for switched in [false, true] {
+            let (handler, store, _dir, project) =
+                handler_with_store(Arc::new(ProducerState::default()), default_test_config());
+            with_foreign_unit(&handler, &store, "ses", "of-a-newer-build").await;
+            let stored = store.load("ses").unwrap().core;
+            assert_eq!(unsupported_sessions(&handler.health().await), 0);
+            let received = (store.load_pass_trace("ses").unwrap().unwrap()).receive_count;
+            for pass in 1..=2 {
+                let mut body = request(vec![ck("m1", 1, "turn 1"), ck("m2", 2, "turn 2")]);
+                if switched {
+                    body["lineage_switched"] = json!(true);
+                    body["descent_edge_id"] = json!(101);
+                    body["prior_conversation_key"] = json!("prior");
+                    body["prior_epoch"] = json!(0);
+                    body["new_epoch"] = json!(1);
+                    body["constituents"] = json!([["prior", "ses", 1]]);
+                }
+                let (code, _) = error_frame(call_transform_outcome(&handler, body).await);
+                assert_eq!(code, "session_state_unsupported", "switched: {switched}");
+                let after = store.load("ses").unwrap();
+                assert_eq!(after.core, stored, "switched: {switched}");
+                if switched {
+                    assert_eq!(
+                        after.meta.lineage_descent_edge_id, 101,
+                        "the switch is recorded"
+                    );
+                }
+                let trace = store.load_pass_trace("ses").unwrap().unwrap();
+                assert_eq!(trace.reject_count, pass);
+                assert_eq!(trace.receive_count, received + pass);
+                assert_eq!(unsupported_sessions(&handler.health().await), 1);
+            }
+            handler.bind_route(test_route(7), binding(project.to_str().unwrap(), "other"));
+            with_foreign_unit(&handler, &store, "other", "of-a-newer-build").await;
+            let mut body = request(vec![ck("m1", 1, "turn 1")]);
+            body["session_id"] = json!("other");
+            let (code, _) = error_frame(call_transform_outcome(&handler, body).await);
+            assert_eq!(code, "session_state_unsupported");
+            assert_eq!(unsupported_sessions(&handler.health().await), 2);
+        }
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn under_compaction_off_a_historical_unit_fails_the_pass_and_an_unknown_one_is_named() {
+        let config = DaemonConfig {
+            compaction_enabled: false,
+            ..default_test_config()
+        };
+        let route_config = config.clone();
+        let (handler, store, _dir, project) =
+            handler_with_store(Arc::new(ProducerState::default()), config);
+        let mut route = binding(project.to_str().unwrap(), "ses");
+        route.config = route_config;
+        handler.bind_route(test_route(7), route);
+        with_foreign_unit(&handler, &store, "ses", "strip:m1").await;
+        let body = request(vec![ck("m1", 1, "turn 1")]);
+        let (code, message) = error_frame(call_transform_outcome(&handler, body).await);
+        assert_eq!(code, "transform_failed", "{message}");
+        assert!(message.contains("historical mutation units"), "{message}");
+        let error = transform::TransformError::UnknownShape("compaction-off m0 missing");
+        assert_eq!(error.code(), "transform_failed");
+        assert_eq!(unsupported_sessions(&handler.health().await), 0);
+
+        // A set of a shape that no pass knows is refused by its own code here too.
+        let mut stored = store.load("ses").unwrap();
+        stored.core.frozen_units.last_mut().unwrap().key = "of-a-newer-build".to_owned();
+        store
+            .commit("ses", stored.row_version, &stored.core, &stored.meta)
+            .unwrap();
+        let body = request(vec![ck("m1", 1, "turn 1")]);
+        let (code, _) = error_frame(call_transform_outcome(&handler, body).await);
+        assert_eq!(code, "session_state_unsupported");
+        assert_eq!(store.load("ses").unwrap().core, stored.core);
+        assert_eq!(unsupported_sessions(&handler.health().await), 1);
+    }
+
+    #[tokio::test]
+    async fn the_count_of_unsupported_sessions_stays_at_its_bound() {
+        let handler = Handler::new();
+        for session in 0..1_030 {
+            handler.count_unsupported_session(&format!("{session:0>256}"));
+            let count = unsupported_sessions(&handler.health().await);
+            assert_eq!(count, (session + 1).min(1_024));
+        }
+        let held = handler.session_state_unsupported.lock().unwrap();
+        let keys: usize = held.iter().map(String::capacity).sum();
+        let buckets = (held.capacity() * 8).div_ceil(7);
+        let table = buckets * (std::mem::size_of::<String>() + 1) + 16;
+        assert!(keys + table <= UNSUPPORTED_SESSIONS_RETAINED_BYTES_BOUND);
+        let (_, declaration) = include_str!("lib.rs")
+            .split_once("pub const DECLARED_RETAINED_RESIDENT_BYTES: u64 =")
+            .expect("the daemon declares its retained resident bytes");
+        let (declaration, _) = declaration.split_once(';').unwrap();
+        assert!(
+            declaration.contains("+ UNSUPPORTED_SESSIONS_RETAINED_BYTES_BOUND"),
+            "{declaration}"
         );
     }
 

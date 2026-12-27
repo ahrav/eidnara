@@ -186,8 +186,9 @@ One daemon can serve your OpenCode and Pi sessions. The session that starts it g
 until `eidnara daemon stop`. Check this condition before you join it from another session:
 
 - **Your harnesses have different Eidnara payloads.** A managed start with a different payload is refused with
-  `native_payload_invalid`. Eidnara is off in that session. Install the same Eidnara release for both harnesses, run
-  `eidnara daemon stop`, and open the harness again. Upgrading just Pi or OpenCode is not an Eidnara payload change.
+  `native_payload_invalid` or `incompatible_daemon`. Eidnara is off in that session. Install the same Eidnara release
+  for both harnesses, run `eidnara daemon stop`, and open the harness again. Upgrading just Pi or OpenCode is not an
+  Eidnara payload change.
 
 A daemon from before 26 December 2026 can lose turns when you go back to an earlier prompt in Pi and return. If you
 work on behind `/tree` until Eidnara has made a summary there, and then return, the agent can miss turns of the branch
@@ -322,9 +323,10 @@ session of a harness the running daemon does not hold joins it if the start pass
 where it shows each API key and the AWS profile that the daemon was started with: the start copies and verifies the
 runner, or takes a copy from before. Without them, and where the runner cannot be copied, the join still succeeds, and
 the session runs without that harness's daemon-side model calls. A notice says why.
-A managed start names its Eidnara payload digest: a different payload is refused with `native_payload_invalid` before
-checking whether a runner can be added, and the session runs with Eidnara off. Install the same Eidnara release for both
-harnesses and run `eidnara daemon stop`.
+A managed start names its Eidnara payload digest: a different payload is refused with `native_payload_invalid`, or with
+`incompatible_daemon` where the session's build finds that the running daemon was built from another wire document than
+its own, before checking whether a runner can be added, and the session runs with Eidnara off. Install the same Eidnara
+release for both harnesses and run `eidnara daemon stop`.
 Behind an upgrade of Pi alone the daemon goes on with the release that it holds, also through
 `eidnara daemon restart`, until it is stopped and a Pi session starts it.
 
@@ -505,23 +507,24 @@ the block; a new shell sets `contract` to the directory's path and defines `host
   up with one of its two workers: its first Bind can then answer `daemon_unreachable` beside a running daemon, and it
   exits 0 at the end of its input. Start such a gateway anew.
 
-  The gateway writes its log on standard error as JSON lines: one for each answer, behind the answer, and one as it
-  ends with status 0 or 1; where it fails while it serves, it ends with 3 and a plain line. The line of an answer holds
-  at least `event`, which reads `answered`, `request_id` where the request's line yielded one, `outcome`, `duration_us`
-  and `wait_us`. `outcome` is `bound` or the refusal word for a Bind, the refusal word or the least coverage word among
-  the sources it searched for a Find (`unavailable`, `partial` or `complete`; `denied` where it searched none), and the
-  refusal word or the outcome word for a Read. The two times are in microseconds: `duration_us` from the gateway's
-  take-up of the line to the end of the answer's write, `wait_us` from the gateway's read of the line's last byte to
-  that take-up. The line of the end holds `event` alone: `input_ended` with status 0, `daemon_lost` with status 1. The
-  gateway waits for no reader while it serves, so read the log while the gateway runs: a line that finds 1,024 waiting
-  is dropped and counted in a `log_lines_dropped` line. At its end the gateway of this pinned build waits up to 100 ms
-  for a reader of the lines that still wait, and one built from this checkout's source waits up to 2 s; what is left
-  then is lost. Under a data root that is no absolute path, or that the check at its start finds refused, one plain line
-  ahead of them says so. The reference client leaves the line of each answer the gateway gave it on its own standard
-  error. On the line of a request that the gateway refused with
-  `malformed_request`, `fault` names the rule that the request broke and, where there is one, the member: correct the
-  request there; no start helps. On the line of a Bind refused with `daemon_unreachable`, `cause` is one word for the step
-  that failed. It is no proof of the daemon's state; the usual case behind each word is:
+  The gateway writes its log on standard error as JSON lines: one for each answer, behind the answer, and one as it ends
+  with status 0 or 1; where it fails while it serves, it ends with 3 and a plain line. A gateway built from this
+  checkout's source adds one `another_build` line, behind the first answer that shows it a daemon of another build. The
+  line of an answer holds at least `event`, which reads `answered`, `request_id` where the request's line yielded one,
+  `outcome`, `duration_us` and `wait_us`. `outcome` is `bound` or the refusal word for a Bind, the refusal word or the
+  least coverage word among the sources it searched for a Find (`unavailable`, `partial` or `complete`; `denied` where
+  it searched none), and the refusal word or the outcome word for a Read. The two times are in microseconds:
+  `duration_us` from the gateway's take-up of the line to the end of the answer's write, `wait_us` from the gateway's
+  read of the line's last byte to that take-up. The line of the end holds `event` alone: `input_ended` with status 0,
+  `daemon_lost` with status 1. The gateway waits for no reader while it serves, so read the log while the gateway runs:
+  a line that finds 1,024 waiting is dropped and counted in a `log_lines_dropped` line. At its end the gateway of this
+  pinned build waits up to 100 ms for a reader of the lines that still wait, and one built from this checkout's source
+  waits up to 2 s; what is left then is lost. Under a data root that is no absolute path, or that the check at its start
+  finds refused, one plain line ahead of them says so. The reference client leaves the line of each answer the gateway
+  gave it on its own standard error. On the line of a request that the gateway refused with `malformed_request`, `fault`
+  names the rule that the request broke and, where there is one, the member: correct the request there; no start helps.
+  On the line of a Bind refused with `daemon_unreachable`, `cause` is one word for the step that failed. It is no proof
+  of the daemon's state; the usual case behind each word is:
   - `discovery_failed`: no daemon runs under this data root, or the root does not resolve: check `XDG_DATA_HOME`, start a
     daemon and bind again, on a new gateway where you changed the root, or repaired a link on the way or the
     directory that holds it;
@@ -534,6 +537,8 @@ the block; a new shell sets `contract` to the directory's path and defines `host
     Where another user could have read `connection.json`, close the three, run `host stop`, see `host status` read
     `stopped` and run `host start` with its arguments again before you bind: the file holds the daemon's key, which is good
     until the daemon ends;
+  - `another_build`, from a gateway built from this checkout's source: the daemon is of another build than the gateway:
+    stop that daemon, start the daemon of the gateway's own build with its `--payload-dir`, and bind again;
   - any other word: read the daemon's log.
 - **Stopping.** `host stop` ends the daemon. Beside a client that has stopped reading its answers it can take 10 seconds.
   If it then answers `shutdown_timeout` with the state `stopping`, the stop is asked for and not confirmed: run `host

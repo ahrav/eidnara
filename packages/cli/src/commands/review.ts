@@ -7,6 +7,8 @@ import {
     connectionFilePath,
     resolveLifecycleDataRoot,
 } from "@eidnara/opencode/shared/host-lifecycle";
+import { evaluateWire } from "@eidnara/opencode/shared/host-lifecycle/compatibility";
+import { OTHER_INSTALL_REMEDY } from "@eidnara/opencode/shared/host-lifecycle/start-notice";
 import { stateKey } from "@eidnara/opencode/shared/kernel-client/state";
 import { shellQuote } from "@eidnara/opencode/shared/shell-quote";
 import { printableBlock, printableLine } from "../lib/terminal-text";
@@ -43,7 +45,7 @@ export function hostClientOptions(
 /** The connection-scoped operations the command uses. */
 export type ReviewConnection = Pick<
     HostClient,
-    "catalogList" | "hostStatus" | "routeOpen" | "request" | "closeAsync"
+    "authenticated" | "catalogList" | "hostStatus" | "routeOpen" | "request" | "closeAsync"
 >;
 
 export interface ReviewCommandDependencies {
@@ -355,8 +357,19 @@ async function render(
     connection: ReviewConnection,
     projectRoot: string | null,
 ): Promise<{ text: string; ok: boolean }> {
+    const expectedDaemonId = connection.authenticated?.daemonId;
+    if (!expectedDaemonId) throw new Error("the daemon went before it was asked for its build");
+    const fence = { expectedDaemonId };
+    const snapshot = await connection.hostStatus(fence);
+    if (!evaluateWire(snapshot.wireDigest).ok) {
+        return {
+            ok: false,
+            text: parsed.json
+                ? toJson({ kind: "incompatible", detail: "daemon of another build" })
+                : `Review access is unavailable: the running daemon is of another build. ${OTHER_INSTALL_REMEDY}`,
+        };
+    }
     if (parsed.command === "status" || projectRoot === null) {
-        const snapshot = await connection.hostStatus();
         const status = decodeReviewStatus(snapshot.metrics);
         return {
             ok: true,
@@ -366,7 +379,7 @@ async function render(
         };
     }
     // Compatibility is discovered on the same connection: the context module must be served before a route is opened to it.
-    const catalog = await connection.catalogList();
+    const catalog = await connection.catalogList(fence);
     if (!catalog.some((entry) => entry.module_id === "context")) {
         return {
             ok: false,
@@ -379,7 +392,7 @@ async function render(
     const handle = await connection.routeOpen(
         { kind: "tool_provider", module_id: "context" },
         { project_root: projectRoot, harness: REVIEW_HARNESS, session },
-        { consumerIdentity: null },
+        { ...fence, consumerIdentity: null },
     );
     const envelope = { session_id: session, project_root: projectRoot };
     if (parsed.command === "list") {

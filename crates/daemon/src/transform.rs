@@ -2043,8 +2043,13 @@ pub enum TransformError {
     OrdinalOutOfRange,
     #[error("non-synthetic item used a reserved eidnara_* id")]
     ReservedId,
-    #[error("unknown frozen-set shape: {0}")]
+    /// A set that this build knows and that a pass without folds cannot serve. The answer is `transform_failed`.
+    #[error("a pass without folds cannot serve the stored frozen set: {0}")]
     UnknownShape(&'static str),
+    /// The session's row holds what this build cannot read, as a newer build can write it: the pass is refused and the
+    /// stored set stays as it is. It has a code of its own, `session_state_unsupported`, in the answer.
+    #[error("the session's stored frozen set has a shape this build does not know")]
+    SessionStateUnsupported,
     #[error("decider re-supplied an already-frozen reduction target with different bytes")]
     ReductionConflict,
     #[error("{0}")]
@@ -2083,6 +2088,17 @@ impl TransformWithProjection {
         match self.boundary_read_error.take() {
             Some(error) => Err(error),
             None => Ok(self),
+        }
+    }
+}
+
+impl TransformError {
+    pub(crate) fn code(&self) -> &'static str {
+        match self {
+            Self::SessionStateUnsupported => "session_state_unsupported",
+            Self::InvalidWindow(_) => "invalid_params",
+            Self::BoundaryUnknown => "boundary_unknown",
+            _ => "transform_failed",
         }
     }
 }
@@ -3787,7 +3803,7 @@ fn apply_additive_only(
         bust_opportunity,
     });
     if plan == PassPlan::Reject {
-        return Err(TransformError::UnknownShape(UNKNOWN_SHAPE));
+        return Err(TransformError::SessionStateUnsupported);
     }
     let additive_shape_clean = loaded.core.boundary_id.is_empty()
         && loaded.core.pending_changes.is_empty()
@@ -5412,7 +5428,7 @@ fn apply_once(
         }
     } else {
         match plan {
-            PassPlan::Reject => return Err(TransformError::UnknownShape(UNKNOWN_SHAPE)),
+            PassPlan::Reject => return Err(TransformError::SessionStateUnsupported),
             PassPlan::Hard | PassPlan::MigrateHard => {
                 let coverage_bounds = stored_coverage_bounds(
                     store,
@@ -7370,8 +7386,6 @@ fn tail_state_from_live(live: &[&FlatBlock]) -> TailState {
 /// is false for a fresh session or one whose bootstrap seed fold is still
 /// pending. The recognized shapes are tested in classifier precedence order,
 /// so a legacy baseline wins over a missing `m1`, which wins over a valid set.
-const UNKNOWN_SHAPE: &str = "unknown frozen-set shape";
-
 fn persisted_shape(core: &CoreState, initialized: bool) -> PersistedShape {
     if !initialized {
         PersistedShape::Fresh
@@ -24991,7 +25005,7 @@ pub(crate) mod tests {
             &pctx("git:proj", "/nonexistent-docs", 0),
         )
         .unwrap_err();
-        assert!(matches!(err, TransformError::UnknownShape(_)));
+        assert!(matches!(err, TransformError::SessionStateUnsupported));
         // Rejection preserves the durable `junk` unit.
         let reloaded = s.load("ses").unwrap();
         assert_eq!(reloaded.core.frozen_units[0].key, "junk");
