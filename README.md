@@ -435,9 +435,13 @@ What a fresh install does:
   prints. `eidnara doctor` fails on the managed daemon's `readiness.storage` check when that daemon answers. For the
   cause, run `eidnara daemon doctor` and find the `store open failed` line in the daemon log,
   `$XDG_DATA_HOME/.eidnara-coordination/eidnara.log`, or in `eidnara.log.1` beside it where a later start found that log
-  full and set it aside. The Memory Store reset in section 5 of
+  full and set it aside. The daemon does not try again by itself. Once the cause is repaired, such as a disk without
+  room, run `eidnara daemon restart`. From a shell without the API keys or the AWS profile of the daemon it answers
+  `harness_unavailable` and changes nothing: close every harness then, run `eidnara daemon stop`, and open the harness
+  again. The Memory Store reset in section 5 of
   [`docs/memory-reviewer-operations.md`](docs/memory-reviewer-operations.md) applies to a store created under an
-  earlier baseline and discards the Memory Store's stored memories for every project.
+  earlier baseline. It discards, for every project, the summaries of long sessions, the notes and the messages that wait
+  to be learned from. The statements that Eidnara saved from your messages are in another store and stay.
 
 ### The contract release's pinned build
 

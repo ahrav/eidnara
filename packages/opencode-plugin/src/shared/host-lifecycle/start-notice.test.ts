@@ -543,13 +543,13 @@ describe("managed start notice", () => {
         announcer.storageUnavailable();
         expect(seen).toEqual([STORAGE_UNAVAILABLE_NOTICE]);
         expect(seen[0]).toContain("its daemon is running, but its memory store did not open");
-        expect(seen[0]).toContain("`eidnara daemon doctor`, and find the `store open failed` line");
+        expect(seen[0]).toContain("The `store open failed` line in <data home>/");
+        expect(seen[0]).toContain("once that is repaired, run `eidnara daemon restart`.");
         expect(seen[0]).toContain(
             "The Memory Store reset in section 5 of https://github.com/ahrav/eidnara/blob/main/docs/",
         );
         expect(seen[0]).toContain(
-            "applies to a store created under an earlier baseline and discards the Memory Store's " +
-                "stored memories for every project.",
+            "is for a store of an earlier baseline; it discards session summaries and notes, not your statements.",
         );
         expect(STORAGE_UNAVAILABLE_NOTICE.length).toBeLessThanOrEqual(512);
     });
