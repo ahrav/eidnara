@@ -55,7 +55,7 @@ and coverage checks assert independent preconditions, never the violation.
 | phase-evidence-outlives-a-long-phase | A slow filesystem, large payload, or throttled process making a phase exceed the freshness window (H4) | No - existing tests assert the opposite direction |
 | clock-anomalies-do-not-invalidate-live-evidence | A clock step exceeding the window, or a pre-epoch clock, during starting or stopping (H5) | No |
 | legacy-incumbent-classification-needs-an-unforgeable-witness | A planted empty-digest record plus a matching publication with the runtime lock held (H6) | Partial - one test, using the forgeable shape |
-| an-observed-wedge-cause-reaches-the-operator | Any wedge; three are fixtured at the CLI boundary | Partial - three of eleven reasons, two told apart |
+| an-observed-wedge-cause-reaches-the-operator | Any wedge, with a standard error that is read; `lifecycle_cli.rs` reads the lines of three | Partial - three of eleven reasons, two told apart |
 | current-profile-never-names-an-unvalidatable-generation | Storage exhaustion at each write and sync point, a delayed-allocation filesystem, and power loss between the two renames (H4) | No - no fault injection, no crash test |
 | validation-and-enumeration-address-one-directory-object | A directory replacement between the pin and the walk (H6) | Partial - the two fixed instances have regressions |
 | an-undecidable-quarantine-witness-fails-closed | An oversize record or manifest, or any I/O or permission failure on it (H4) | Partial - oversize manifest only |

@@ -1159,26 +1159,32 @@ Open questions:
 ### an-observed-wedge-cause-reaches-the-operator
 
 Type: safety
-Reachability: default-production - `crates/daemon/src/bin/eidnara-host.rs#probe`
-calls `crates/host-runtime/src/lifecycle.rs#probe_lifecycle` for `status`,
-`probe`, `start`, `stop` and `restart`.
+Reachability: test-only - by the dated note of the scope section, which keeps the
+labels of the daemon-path records until they move together. The production caller
+stands: `crates/daemon/src/bin/eidnara-host.rs#probe` calls
+`crates/host-runtime/src/lifecycle.rs#probe_lifecycle` for `status`, `probe`,
+`start`, `stop` and `restart`.
 Status: active
-Exercised: partial - `crates/daemon/tests/lifecycle_cli.rs` runs three of the eleven reasons and tells two of them apart, by the file that the line names. The third, a held fence, ends in the path that the other eight share, and no test fails where a line drops the reason.
+Exercised: partial - `crates/daemon/tests/lifecycle_cli.rs` runs three of the eleven reasons and tells two of them apart, by the file that the line names. The third, a held fence, ends in the path that the other eight share. A test fails where a line has no cause, and none where a line's cause is not the probe's reason.
 Guarantee: When the host distinguishes a wedge cause, that distinction is
 observable outside the process.
-Check: `always` - for every one of the eleven wedge reasons that the probe distinguishes (`crates/host-runtime/src/lifecycle.rs#probe_lifecycle` has one, `crates/host-runtime/src/lifecycle.rs#classify` ten), the operator-visible output produced from that reason differs from the output produced from every other reason. This is a value-mapping assertion over the whole reason set, not location coverage: reaching the renderer once proves nothing where reasons collapse to the same output.
-Fault/timing angle: none. The result line keeps the one word "wedged" for each of
+Check: `always` - for every one of the eleven wedge reasons that the probe distinguishes (`crates/host-runtime/src/lifecycle.rs#probe_lifecycle` has one, `crates/host-runtime/src/lifecycle.rs#classify` ten), the operator-visible output produced from that reason differs from the output produced from every other reason, for one command on one data root with a standard error that is open and read. The cause in the line has to differ and not the path alone. This is a value-mapping assertion over the whole reason set, not location coverage: reaching the renderer once proves nothing where reasons collapse to the same output.
+Fault/timing angle: a standard error that is closed, or full and unread, loses the
+line and with it the distinction. The result line keeps the one word "wedged" for each of
 the eleven reasons, and since #1824 the host command writes the reason and a path
-on standard error beside it. `start`, `stop` and `restart` give the line up after
-100 ms where nobody reads a full standard error, and `status` and `probe` wait for
-a reader. Two probe *errors*, `InstanceError::NamespaceDrift` and `InstanceError::Insecure`
-for what lies beneath the data root, also render as "wedged" in the result;
-`InstanceError::Io` renders as `internal_error`, and as `data_dir_insecure` where the
-system denies the open of the data root or of a directory above it. Since #1504 the host command writes
-the text of such an error to standard error. Any error that one of the two
-checks of the start phase finds is answered as `wedged` with nothing written.
-Required faults and enabling state: any wedge; three are fixtured at the CLI
-boundary, and more in the crate's own tests.
+on standard error beside it, and gives the line up after 100 ms. A probe *error*,
+`InstanceError::Insecure`
+for what lies beneath the data root, also renders as "wedged" in the result, and so
+does `InstanceError::NamespaceDrift`, which `start` and `restart` find when they
+check the namespace again and no probe returns;
+`InstanceError::Io` renders as `internal_error`. Since #1504 the host command writes
+the text of such an error to standard error. Where the system denies the open of the
+data root or of a directory above it, the answer is `data_dir_insecure`, and its line
+has a fixed cause and the directory in place of the error's text. An error that one of
+the two checks of the start phase finds is answered as `wedged`, with its text on
+standard error.
+Required faults and enabling state: any wedge; the lines of three are read in
+`crates/daemon/tests/lifecycle_cli.rs`, and the crate's own tests construct all eleven.
 Confidence: high - [evidence](evidence/an-observed-wedge-cause-reaches-the-operator.md). `crates/daemon/src/bin/eidnara-host.rs#wedged_line` puts the probe's reason into
 the line as it stands. `crates/daemon/src/bin/eidnara-host.rs#probed` writes it for
 `status` and `probe`, and `crates/daemon/src/bin/eidnara-host.rs#settle_probe` for
@@ -1187,8 +1193,8 @@ verdict has it. An answer with the state `wedged` and another reason, as for a
 refused launcher envelope or a `startup_timeout`, has no such line.
 Existing check: `emitted_check_ids_are_pinned_per_state_and_a_held_lifetime_fence_reports_wedged`
 and `a_wedge_of_a_daemon_whose_file_is_open_to_others_names_the_file`
-(`crates/daemon/tests/lifecycle_cli.rs`) read the prefix, the word and the path of
-the line, and no reason's words. In-crate tests assert the reason field directly.
+(`crates/daemon/tests/lifecycle_cli.rs`) read the prefix, the word, that there is a
+cause, and the path of the line, and no reason's words. In-crate tests assert the reason field directly.
 `a_refused_data_root_is_named_on_stderr_beside_its_closed_words`
 (`crates/daemon/tests/lifecycle_cli.rs`) reads the standard-error text of one `Insecure`
 probe error, and the test of the open files that of another, for `eidnara/run`.
@@ -5182,7 +5188,7 @@ unlink after a failed chmod at `:50-51`, and the parent mode check and repair at
 Existing check: `setup_socket.rs:490-501` `setup_socket_is_owner_only` asserts the
 mode after `bind_owner_only` returns, so it covers the end state and not the
 window. `crates/host-runtime/src/instance.rs#permissive_umask_still_yields_owner_only_dir_and_file`
-covers the directory and the connection file under a permissive umask but not the
+covers the directory and the connection file under the umask that the test inherits but not the
 socket. Status unaudited.
 Impact: low today, because the parent directory is the real gate. The property is
 worth holding because the socket's own mode is the layer a reader would believe,

@@ -139,7 +139,8 @@ under abort, the two quarantine caps, and the reason-id producer table. Those ne
 no new infrastructure and several are single unit tests.
 
 Not ready: the five queued gaps, the seven records blocked on a normative decision,
-and the records whose enforcement is architectural rather than behavioural. Handing
+and the records whose enforcement is architectural rather than behavioural. The seven are the
+count at that evaluation; the wedge record has had its answer since #1824. Handing
 those to test implementation would encode a guess about intended behaviour, or
 would write a test where a lint is the right instrument.
 

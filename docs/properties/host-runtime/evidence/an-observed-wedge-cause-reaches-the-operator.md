@@ -11,6 +11,11 @@ counting producers and tracing the single consumer.
 
 ## Evidence trail
 
+The list and the bullets down to the note on #1504, steps 1 to 4 of the failure
+scenario and the first and the last question of the investigation log are the survey
+at discovery. Its line numbers and `quarantined_observation` are of that tree. The
+note on #1824 below has the reasons as they stand: eleven.
+
 Thirteen distinct reason strings can accompany a `Wedged` verdict. The count is
 **verified** at thirteen. One is produced in `probe_lifecycle` and twelve in
 `classify`, all in `crates/host-runtime/src/lifecycle.rs`:
@@ -59,7 +64,8 @@ There are only two `state: LifecycleState::Wedged` constructions in the file
   calls `crates/daemon/src/bin/eidnara-host.rs#instance_failure`. Two of
   its arms - `InstanceError::Insecure` and `InstanceError::NamespaceDrift` -
   return exactly `("wedged", "wedged")`, the same
-  words as the twelve collapsed classifier reasons. Confirmed.
+  words as the twelve collapsed classifier reasons. Confirmed. No probe returns the
+  second one: `start` and `restart` find it when they check the namespace again.
   - **Refinement:** the catalog describes this as "erasing the distinction
     between fence incoherence and an I/O failure." An I/O failure is in fact
     distinguishable: `InstanceError::Io` maps to `("wedged", "internal_error")`
@@ -89,20 +95,22 @@ There are only two `state: LifecycleState::Wedged` constructions in the file
   `stop` and `restart` write the line of
   `crates/daemon/src/bin/eidnara-host.rs#wedged_line`: the
   probe's reason, and last a path. The path is `connection.json` or
-  `host-lifecycle.json` where that file failed the security check, and the
+  `host-lifecycle.json` where that file failed the security check or could not be
+  read, and the
   runtime directory for every other reason. Where nobody reads a full standard
-  error, `start`, `stop` and `restart` give the line up after 100 ms, and `status`
-  and `probe` wait for a reader. The classifier has eleven wedge reasons at that change, one in
+  error, each command gives the line up after 100 ms. The classifier has eleven wedge reasons at that change, one in
   `crates/host-runtime/src/lifecycle.rs#probe_lifecycle` and ten in
   `crates/host-runtime/src/lifecycle.rs#classify`: the third and the sixth of
-  the list above are gone, with `quarantined_observation`. All eleven reach
-  standard error, and the result line keeps the one word `wedged` for them.
-  Any error at the two checks of `start_phase` is still a silent `wedged`, and an
+  the list above are gone, with `quarantined_observation`. All eleven reach a
+  standard error that is read, and the result line keeps the one word `wedged` for them.
+  An error at the two checks of `start_phase` is still answered as `wedged`, and
+  `crates/daemon/src/bin/eidnara-host.rs#left_as_seen` writes its text. An
   answer with the state `wedged` and another reason has no line of this kind: that
   of a refused launcher envelope, and a `startup_timeout`.
   The same change takes one `Io` out of `internal_error`: where the system denies
   the open of the data root or of a directory above it, the answer is
-  `("unavailable", "data_dir_insecure")`, with that directory in its line.
+  `("unavailable", "data_dir_insecure")`, and `instance_failure` writes a fixed cause
+  with that directory in place of the error's text.
 
 ## Failure scenario
 
@@ -124,7 +132,8 @@ There are only two `state: LifecycleState::Wedged` constructions in the file
 
 ## Timing windows and dependencies
 
-No timing angle. Until #1824 this was a static output-coverage gap: the forwarding decision was
+No timing angle beyond a standard error that is closed, or full and unread, which loses the
+line. At discovery this was a static output-coverage gap: the forwarding decision was
 a single conditional at `:388`, evaluated identically on every path. The record
 depends on the classifier's reason set staying complete, which
 `probe-never-reports-stopped-while-either-fence-is-held` and
@@ -134,7 +143,9 @@ asks whether the correctness detail leaves the process.
 
 ## What a test must construct
 
-For each distinguished wedge reason, assert some operator-visible output differs.
+For each distinguished wedge reason, assert some operator-visible output differs,
+for one command on one data root with a standard error that is read, and by the
+cause in the line and not by the path alone.
 This is location and output coverage, not a state to construct, so the test lives
 at the CLI boundary. Since #1824 the output that differs is the line on standard
 error; the emitted `DaemonResult` keeps `"wedged"` by design. Two reasons are already
@@ -146,16 +157,16 @@ produces reason 1. The probe-error path with an `Insecure` shape is run by the t
 that the note on #1504 above names; what is open there is the comparison with a
 classifier wedge.
 
-Three of the eleven reasons run at the CLI boundary since #1824, in
+The lines of three of the eleven reasons are read at the CLI boundary since #1824, in
 `crates/daemon/tests/lifecycle_cli.rs`.
 `emitted_check_ids_are_pinned_per_state_and_a_held_lifetime_fence_reports_wedged`
 holds the lifetime fence without a runtime directory, and
 `a_wedge_of_a_daemon_whose_file_is_open_to_others_names_the_file` opens each of
 the two files of a running daemon to others, under five commands. They read the
-prefix, the word `wedged` and the path. They compare no reason's words, which are
+prefix, the word `wedged`, that there is a cause, and the path. They compare no reason's words, which are
 for a person and which no script may read. So they tell two reasons apart, by the
 file. The held fence ends in the path that the other eight share, and no test
-fails where a line drops the reason. The second test also opens `eidnara/run`
+fails where a line's cause is not the probe's reason. The second test also opens `eidnara/run`
 itself, which is an `Insecure` probe error, and reads that directory's path.
 
 ## Investigation log
@@ -193,7 +204,8 @@ itself, which is an `Insecure` probe error, and reads that directory's path.
   standard error since #1504.
 - Missing evidence: none.
 - Conclusion: resolved with a refinement. A probe error does collapse to the same
-  result line, but through `Insecure`/`NamespaceDrift` rather than through `Io`.
+  result line, but through `Insecure` rather than through `Io`; `NamespaceDrift`
+  shares the words and comes from the later check of `start` and `restart`.
 
 ### Q: Is only the forwarded reason a contract, with the other twelve as pure diagnostics?
 
