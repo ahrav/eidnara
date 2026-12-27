@@ -140,6 +140,7 @@ export function registerCtxStatusCommand(pi: ExtensionAPI, deps: RegisterCtxStat
                     memoryStatusText(daemonStatus, dialogDeps.memoryNotice),
                 ].filter((text) => text !== undefined);
                 if (memory.length > 0) lines.push("", `**Memory:** ${memory.join(" ")}`);
+                if (dialogDeps.unreadFileNotice) lines.push("", dialogDeps.unreadFileNotice);
                 sendCtxStatusMessage(
                     pi,
                     { title: "/eidnara-status", text: lines.join("\n"), level: "info" },

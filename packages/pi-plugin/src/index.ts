@@ -4,7 +4,7 @@
  * Session state lives in the Rust daemon; this entry reaches it through `HostModuleTransport`.
  * The extension retains per-session state in process memory: UI state, the task-list snapshot, the system prompt hash, and until the runtime shuts down the typed-input state (the waiting events, and at most 1,024 paired texts and 1,024 unwritten records a session).
  *
- * `loadPiConfig()` reads project config from `$cwd/.eidnara/eidnara.jsonc` and user config from `~/.config/eidnara/eidnara.jsonc`.
+ * Here `loadPiConfig()` reads project config from `.eidnara/eidnara.jsonc` at the checkout's root, and user config from `~/.config/eidnara/eidnara.jsonc`.
  * `loadPiConfig()` uses schema defaults when neither config file exists.
  */
 
@@ -56,7 +56,11 @@ import {
     BARE_NOTICE,
     OVER_LIMIT_NOTICE,
 } from "@eidnara/opencode/hooks/context/transform-session-client";
-import { namedForDaemon, userFileMark } from "@eidnara/opencode/shared/asked-models";
+import {
+    activeReviewer,
+    namedForDaemon,
+    userFileMark,
+} from "@eidnara/opencode/shared/asked-models";
 import { BoundedSessionMap } from "@eidnara/opencode/shared/bounded-session-map";
 import { createCommandLifetimes } from "@eidnara/opencode/shared/command-lifetimes";
 import { createRouteNotices, unservedByAnswer } from "@eidnara/opencode/shared/credential-notice";
@@ -123,7 +127,7 @@ import { registerCtxRecompCommand } from "./commands/eidnara-recomp";
 import { registerCtxStatusCommand } from "./commands/eidnara-status";
 import { registerCtxWrapupCommand } from "./commands/eidnara-wrapup";
 import { registerCtxStatusEntryRenderer } from "./commands/pi-command-utils";
-import { type LoadPiConfigResult, loadPiConfig } from "./config";
+import { type LoadPiConfigResult, loadPiConfig, unreadProjectFileNotice } from "./config";
 import { createPiKernelClientResolver, forgetPiSessionKernelTokens } from "./kernel-client-pi";
 import { isVirtualModel, piMemoryCaptureExecutor } from "./memory-capture-native";
 import { piHasReviewClassifier, piReviewClassifierExecutor } from "./memory-review-classifier";
@@ -933,6 +937,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 historyBudgetPercentage: cfg.history_budget_percentage,
                 executeThresholdTokens: cfg.execute_threshold_tokens,
                 memoryNotice: memoryExtractionNotice(cfg),
+                unreadFileNotice: unreadProjectFileNotice(ctx.cwd),
                 offersCapture: Boolean(identity) && memoryAutoCaptureEnabled(cfg),
             };
         },
@@ -940,7 +945,10 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     info("registered /eidnara-status");
     registerStatusLine(pi, {
         projectIdentity,
-        memoryNotice: (ctx) => memoryExtractionStatus(resolveCurrentProjectDeps(ctx).config),
+        memoryNotice: (ctx) =>
+            memoryExtractionStatus(resolveCurrentProjectDeps(ctx).config) ??
+            (unreadProjectFileNotice(ctx.cwd) &&
+                "A settings file in this directory is not read: see /eidnara-status."),
     });
     const offNotice = summarizerOffNotice(config);
     if (offNotice !== undefined) warn(offNotice);
@@ -983,6 +991,18 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             refusalsShown.add(admission.reason);
         } catch (error) {
             warnFailed(readableSessionId(ctx), "configuration notice not shown:", error);
+        }
+    });
+    const unreadShownIn = new Set<string>();
+    pi.on("session_start", (_event, ctx) => {
+        if (!ctx.hasUI) return;
+        try {
+            const notice = unreadProjectFileNotice(ctx.cwd);
+            if (notice === undefined || unreadShownIn.has(ctx.cwd)) return;
+            ctx.ui.notify(`Eidnara config warning: ${notice}`, "warning");
+            unreadShownIn.add(ctx.cwd);
+        } catch (error) {
+            warnFailed(readableSessionId(ctx), "unread settings file notice not shown:", error);
         }
     });
 
@@ -1816,9 +1836,9 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         try {
             const sessionId = ctx.sessionManager.getSessionId();
             const deps = resolveCurrentProjectDeps(ctx);
-            const reviewer = deps.config.memory_reviewer;
+            const reviewer = activeReviewer(deps.config);
             const perMemory = reviewer?.review === "memory" || reviewer?.apply === "propose";
-            const named = reviewer?.enabled && perMemory ? reviewer.classifier : undefined;
+            const named = perMemory ? reviewer?.classifier : undefined;
             const classifier = named?.trim();
             if (!sessionId) return;
             if (!deps.projectIdentity || !classifier || !piHasReviewClassifier(ctx, classifier)) {

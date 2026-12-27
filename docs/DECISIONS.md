@@ -1150,8 +1150,9 @@ repository, on the evaluation host.
   unloaded when nothing needs it any more; a fault that disables the lane lets go of it until the next start.
 - Reason: a standard installation holds no admission records, so nobody there searches by meaning. The daemon still
   loaded a model of about 600 MB behind each start and held it for its life.
-- Not changed: a start still hashes every file of its generation, the model's too, once in the launcher and once in the
-  daemon. A projection that is disabled while its records stay installed still loads the model.
+- Not changed at the time: a start still hashed every file of its generation, the model's too, in both processes.
+  D109 supersedes that part for a Linux start with a matching check. A projection that is disabled while its records
+  stay installed still loads the model.
 - Cost: an index's owner waits for the load from the first slice on instead of from the start. `idle` can be shown for
   one health interval, 30 seconds, after a load has begun. The tarball smoke installs the records of the test-only
   generator, since a stock installation no longer proves that the shipped ONNX Runtime works on the machine.
@@ -2160,3 +2161,21 @@ exception and no precedent.
   host gets ours alone` in `packages/opencode-plugin/src/index-rpc-project-gate.test.ts`, each of which fails with the
   key left in; and the cases of `project memory switches` in the first file and in
   `packages/pi-plugin/src/config/index.test.ts` that hold a project's `command` of a wrong form.
+
+### D109. A stopped Linux start can reuse a full generation check
+
+- Choice: keep an advisory record of a completed full check beside the generation, keyed by the manifest digest
+  and the directory's device and inode. An ordinary Linux start with a matching record checks every file's shape
+  but defers only the two embedding asset hashes to first use. Restarts and misses still hash all files in both
+  processes. No record authorizes a file to execute or load without verification. A rejection retires only the
+  record, so a later full check can reject the same damage or repair it from an intact source if nothing protects
+  the generation.
+- Reason: the weights and runtime library dominate repeated reads at startup; older releases reject unlisted files
+  in the generation itself, so the record is a sidecar they need not read.
+- Evidence: ten paired stopped starts on one quiet x86-64 host, `74acda15f` against `c09df50c6`, with the two staged
+  files' page residency checked before each start. The cold median went from 4.09 s to 0.53 s; the warm median
+  went from 1.35 s to 0.53 s, with no slower warm start in those pairs.
+- Cost: the first load still pays for the checks; a cold stamped start no longer warms those files for it.
+  Same-size asset damage can now be reported at first use instead of at start. `idle` and a passing generation
+  check do not promise that either deferred file was read on that start. The wire rule is in
+  `docs/host-wire-protocol.md`, Section 7.6.

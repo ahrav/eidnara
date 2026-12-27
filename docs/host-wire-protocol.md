@@ -579,9 +579,25 @@ component starts, the snapshot is as old as the health interval allows, so
 `idle` may still be reported for that long behind the begin of a load.
 
 A runtime that does not load and a bundle that fails its certification are
-reported as `degraded` behind the first need. The check of the generation's
-files is another one and comes ahead of every state here: a start uses no staged
-file that differs from its manifest entry, whether the lane is needed or not.
+reported as `degraded` after the first need. A Linux start from stopped may use
+a recorded full check that matches the selected generation's manifest and
+directory identity. That start checks the generation's layout and the type,
+ownership, link count, mode and size of its files. It hashes every file except
+the ONNX weights (`model.onnx`) and the runtime library (`libonnxruntime.so`).
+The launcher is verified before execution. On a miss, on another platform, or
+on a restart, both the launcher and the daemon do a full check before
+publication. Joining a running daemon checks the recorded source manifest
+identity, not the contents of the running generation again.
+
+A passing `artifact.current_generation` check covers the checks required by
+that launch; neither `pass` nor `idle` means the two deferred files have been
+hashed on a stamped start. The first need verifies their bytes before loading
+or using them. An asset refusal degrades the lane and attempts to remove only
+its recorded check. A rejected full startup check also attempts to remove the
+record. Without the record a retained-only start rejects the damage; a stopped
+start with an intact source package can restage the generation if it is not
+protected. Failure to save a check does not prevent a healthy generation from
+starting.
 
 `unsupported` says that the host ships no local embeddings: none for its platform, or none in this generation, whose manifest lists neither the model bundle's manifest nor the ONNX Runtime library. On a platform that has them, a generation whose manifest lists only one of the two is damaged and is reported as `degraded` from the start, ahead of any need.
 
