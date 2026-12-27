@@ -482,7 +482,7 @@ async fn a_yes_older_than_the_no_counts_from_the_look_that_found_it() {
 }
 
 /// Returns once every job that `handler` has started is over.
-async fn settled(handler: &HandlerCore) {
+pub(super) async fn settled(handler: &HandlerCore) {
     handler.tasks.close();
     tokio::time::timeout(Duration::from_secs(10), handler.tasks.wait())
         .await
