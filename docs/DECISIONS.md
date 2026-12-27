@@ -623,19 +623,30 @@ repository, on the evaluation host.
   Capture goes further, also in a session that is open. Ahead of each batch of messages that it stores or hands to a
   harness and each answer that it keeps, the daemon asks the user's own file anew whether `enabled`, `memory.enabled`,
   `memory.auto_promote` and `memory.auto_capture` hold. It reads that file alone, and no earlier version stands in: a
-  file that gives no object says no, and so does one that holds one of the four as anything but `true`, rejected or
-  not. A file with a key at its top or in its `memory` that the plugins do not know says no more than one that gives no
-  object: `"memory.auto_capture": false`, as our own texts write the name, is a no that nobody would hear otherwise. The
-  plugins refuse such a file for each session that starts then, and an open one is not told. A file that does not answer within two seconds is a no. Workers ask, and no transform waits for it; an offer of
-  the harness and its call for a batch do. The answer to these two says where its no comes from a file that gives no
-  object, and the harness tells the user: a typing error is nobody's wish, and what is said meanwhile is lost to memory.
-  The same look says which models may read, so no version of the file that names a model lends it to another one that
-  says yes. The queue is one for the sessions of a project, so a session that was opened with a provider that the user
-  has taken out since would send it what the others leave there. Ahead of each batch the daemon leaves such a model out
-  of the chain, and out of the statement reading, and it asks once more behind the record of the dispatch. A name holds
-  for what the user wrote it for: a model that stands for the statement reading alone gets no extraction and no judging.
-  The judging of stored statements (D2) runs in the daemon for some minutes behind an empty queue. It asks for the
-  consent and for its model ahead of each request, and for the consent ahead of the marks it keeps.
+  file that gives no object says no, and so does one that holds one of the four as anything but `true`, rejected or not.
+  A file with a key at its top, in its `memory` or in its `history_summarizer` that the plugins do not know says no more
+  than one that gives no object: `"memory.auto_capture": false`, as our own texts write the name, is a no that nobody
+  would hear otherwise. The plugins refuse such a file for each session that starts then, and an open one is not told. A
+  file that does not answer within two seconds is a no. Workers ask, and so does a pass that would begin a summary; no
+  other transform waits for it. An offer of the harness and its call for a batch do. The answer to these two says where
+  its no comes from a file that gives no object, and the harness tells the user: a typing error is nobody's wish, and
+  what is said meanwhile is lost to memory. The same look says which models may read, so no version of the file that
+  names a model lends it to another one that says yes. The queue is one for the sessions of a project, so a session that
+  was opened with a provider that the user has taken out since would send it what the others leave there. Ahead of each
+  batch the daemon leaves such a model out of the chain, and out of the statement reading, and it asks once more behind
+  the record of the dispatch. A name holds for what the user wrote it for: a model that stands for the statement reading
+  alone gets no extraction and no judging. The judging of stored statements (D2) runs in the daemon for some minutes
+  behind an empty queue. It asks for the consent and for its model ahead of each request, and for the consent ahead of
+  the marks it keeps.
+  A new summary of a session that Eidnara folds goes by the same look, and none is made while that file gives no object,
+  does not answer in time, holds such an unknown key or one in its `compaction`, or holds `history_summarizer.disable`
+  as anything but `false` or `compaction.enabled` as anything but `true`, rejected or not.
+  `"history_summarizer.disable": true` at the top and `enabled: false` in the block are what somebody writes who means
+  it. The price is that another slip, such as `modle`, lets summaries and memory rest until it is mended; the status and
+  a notice say so. An earlier version stood in for a rejected file there, so whoever wrote `disable` beside a mistake
+  went on to have the session sent and to pay for it. A request that does not fit its window waits for no such summary,
+  and a later one that finds the file right begins it. The session keeps the summaries that it has: with them gone for a
+  misspelled key, a long one would stand over the model's limit at once.
   What is said while capture is off by the user's file is not read later either. The file is one, so there is one answer
   and one time for every session, each fork and each session that begins later. The daemon's store holds it as one mark,
   in a row of its own, so a restart knows it and an earlier release reads the store as before. A no is seen at a time of
@@ -1902,13 +1913,24 @@ repository, on the evaluation host.
   is not a host of the provider's own, the session claims the provider by 64 zeros in place of its credential, also
   where it has none. No HMAC gives that value, so it is no credential's, and the daemon, which calls the provider
   itself, answers `differs` to it whether it has a key or not. It never takes it for the first claim of a harness (D51).
+  Such a refusal ends the chain of models, for a summary, for the sorting of statements and for the memory classifier,
+  which no harness calls yet. So does each other refusal for a credential, as where the daemon has none: an update must
+  send nobody's text to a place where it did not go before, without an act of the user, and to be told is no act. Whoever
+  wants the next model of the list puts it first. The host's answer to a route names no provider that both sides have no
+  key for, so the plugin tells it from what the route claimed, for the first model's provider: a user who is signed in
+  inside OpenCode shows no key, and would wonder why nothing is summarized. The notice has it once for each daemon and
+  list of models, and the status by the same look, ahead of the first try too. The status is read long after the route
+  was opened, and the daemon goes by the user's file at once. So it says that for as long as the file is the one that the
+  plugin read, and not at a daemon that the user has named, whose file is another.
   So the session counts as one with another key: no summary by that provider, nothing of what is typed in the queue of
   messages to learn from, nothing taken from that queue, and no source for a review. The memory tool, the notes and the
   search go on. Which models count is asked anew, at each message, of the user's file: a session is held once a model of
   such a provider is named there, and taken again once none is. A notice says which address it is, what is missing and
   what helps, and the status says the same in the place of the last try's failure. `eidnara doctor` cannot ask the
   harness, so it names a moved address as a possible cause and points to that status. In OpenCode both, and the notice
-  of another key, say to type `/compact` when the conversation is too long for the model.
+  of another key, say to type `/compact` when the conversation is too long for the model. The notice at the first
+  request that is refused as too long, and `/eidnara-flush` behind it, say so too in the place of "send a short one":
+  there Eidnara makes no room.
 - Where the address comes from: in OpenCode from `config.providers()` for the instance's directory, which has what
   every configuration of the user, a project or a plugin set. OpenCode 1.19.6 goes by the first that is named:
   `baseURL`, for Bedrock `endpoint`, the address of the model in its list, and `ANTHROPIC_BASE_URL` or
@@ -1961,22 +1983,24 @@ repository, on the evaluation host.
   compaction off, only `/compact` compacts such a session until the user names another model, or none and runs setup
   again. A model of a provider that the session calls at its own address makes its summaries, and that provider gets
   the session's text there, beside the gateway. So each text names no model first, and says of the other way who gets
-  the text.
-- Known limits: a refused summary does not go on to the next model of the chain, so a first model behind a gateway
-  leaves the session without summaries though the second could give them. Messages that an earlier version queued, or
-  that were queued before the user named a model of such a provider, stay in the queue, and another session of the
-  project can send them. Work of capture or of the classifier that is handed out when the address changes was claimed
-  for the one that stood, and goes on; the next is asked for anew. The sources of a review, and whose keys it runs
-  under, go by the models at the opening of the session. While no summarizer model is named, nobody knows which provider
-  will read what waits (D51). So any provider that is called elsewhere keeps the session's messages out of the queue,
-  also one that nobody uses. No notice says so: the status says that nothing is learned until a model is named. Once one
-  of another provider is named, a session that goes on has its last 48 hours read. Where `models.json` cannot be read,
-  Pi itself calls the providers' own addresses and says so, and Eidnara goes by that. Of Bedrock's address by a variable
-  the host alone is compared, since the daemon tells no more of its own. Not seen are a plugin of OpenCode's that puts
-  its own `fetch` in the place of the provider's, `endpoint_url` and `use_fips_endpoint` in the AWS config file, a
-  client library in the place of the provider's own that passes over the address that is named, an extension of Pi's
-  that makes the calls itself, an address that Pi gets with a sign-in, and a gateway that only the name server or the
-  network knows.
+  the text. That way is to name only such models: one behind the gateway ends the chain where it is the first, and keeps
+  memories away in any place.
+- Known limits: a first model behind a gateway, or without a key at the daemon, leaves the session without summaries
+  though the second could give them.
+  One provider behind a gateway keeps the session's text out of the queue, also where one ahead of it in the chain makes
+  the summaries. Messages that an earlier version queued, or that were queued before the user named a model of such a
+  provider, stay in the queue, and another session of the project can send them. Work of capture or of the classifier
+  that is handed out when the address changes was claimed for the one that stood, and goes on; the next is asked for
+  anew. The sources of a review, and whose keys it runs under, go by the models at the opening of the session. While no
+  summarizer model is named, nobody knows which provider will read what waits (D51). So any provider that is called
+  elsewhere keeps the session's messages out of the queue, also one that nobody uses. No notice says so: the status says
+  that nothing is learned until a model is named. Once one of another provider is named, a session that goes on has its
+  last 48 hours read. Where `models.json` cannot be read, Pi itself calls the providers' own addresses and says so, and
+  Eidnara goes by that. Of Bedrock's address by a variable the host alone is compared, since the daemon tells no more of
+  its own. Not seen are a plugin of OpenCode's that puts its own `fetch` in the place of the provider's, `endpoint_url`
+  and `use_fips_endpoint` in the AWS config file, a client library in the place of the provider's own that passes over
+  the address that is named, an extension of Pi's that makes the calls itself, an address that Pi gets with a sign-in,
+  and a gateway that only the name server or the network knows.
 - Tests: the harnesses of the end-to-end tests call the tests' own peers, so the test host takes the zeros for a
   credential like another, unless `EIDNARA_FIXTURE_MOVED_CLAIMS_DIFFER` is `1`.
 - Evidence: measured with OpenCode 1.19.6 against a listener: which settings and variables move its calls, and what
@@ -2075,3 +2099,64 @@ exception and no precedent.
   files through the mode, 30 of the 42, 6 of them not served by any build of release 1, in
   `crates/daemon/tests/portable_build.rs`; and the servers that a signal ended in
   `crates/daemon/tests/portable_gateway_ended.rs`.
+
+### D101. A memory switch in another spelling turns memory off at the daemon
+
+- State: in force from the pull request that lands this entry.
+- Choice: the daemon reads as `memory.enabled` set to `false` a value that is `false` or no boolean under `enabled` at
+  the top level, under `memory.enabled` written as one key there, and under `enabled` inside `memory`. The names are
+  compared without letter case, and `enabled` with or without its last letter. The user's file does so for every route
+  opened afterwards, a project's file for that project. A `true` under another spelling sets nothing, but a top-level
+  `memory` in other letters that holds anything but an object, `true` among them, turns memory off in the same way. A
+  top-level `memory.auto_promote` that is `false` turns promotion off. Every other key at the top level or inside
+  `memory` that the schema does not hold gets a warning and changes nothing, but in the user's own file can turn capture
+  off. A Bind behind any of them is bound and not refused.
+- Reason: a mistaken off costs statements that can be said again, and memory that has gone out cannot be taken back
+  (D38).
+- Not taken: a warning alone. The file `{ "memory": { "enable": false } }` would stay served to every gateway, behind a
+  log line that nobody has a reason to open. Every unknown key inside `memory` as off: a daemon with that rule that
+  reads a newer product's file would lose memory at the first new key. A refused Bind: it would tell a host of the
+  user's switch.
+- Bound on the schema: a revision that has this rule names no other key that the rule would read as the switch or as the
+  block `memory`, and a test named under Evidence fails where `assets/eidnara.schema.json` holds one. Such a key would
+  turn memory off in each older build that has the rule.
+- Known limits: `enabeld`, `memory_enabled` and any other spelling do not turn memory off. A plugin runs on a
+  user's `enabled` that is no boolean and on a project's `enabled` that is not `true`, while the daemon withholds
+  memory. The pinned build of the portable contract's release 1 follows `memory.enabled` alone.
+- Evidence: `a_switch_in_another_spelling_turns_memory_off_and_never_on`,
+  `the_other_keys_that_the_schema_does_not_hold_are_named_and_change_no_more_than_the_rule_says`,
+  `the_products_switch_turns_memory_off_for_the_projects_its_file_covers_and_nothing_on`,
+  `a_refused_file_keeps_an_opt_out_in_another_spelling`,
+  `a_key_that_names_the_memory_switch_and_is_not_it_is_warned_of` and, for the bound on the schema,
+  `the_schema_holds_no_other_key_that_the_rule_reads_as_a_memory_switch` in `crates/daemon/src/config.rs`;
+  `the_record_is_what_the_loader_reads_of_every_state` there, over `memory-switch-cases.json`; and
+  `a_mapped_bind_serves_nothing_of_a_project_once_the_user_turns_the_product_off`,
+  `a_mapped_bind_serves_nothing_of_a_project_whose_own_config_turns_the_product_off`,
+  `a_mapped_bind_serves_nothing_of_a_project_once_the_user_writes_the_switch_as_enabled_in_other_letters` and, for the
+  daemon's log, `the_daemons_log_names_the_key_that_turned_a_routes_memory_off` in
+  `crates/daemon/tests/portable_gateway/memory_off.rs`.
+
+### D102. A project's file defines no command
+
+- State: in force from the pull request that lands this entry.
+- Choice: `command` is read from the user's own file alone, in both plugins. The sanitizer that both loaders share takes
+  the key out of a project's `.eidnara/eidnara.jsonc` with a warning, whatever its form, so a project's entry reaches
+  neither OpenCode's commands nor the merge with the user's file. Eidnara's own commands keep their templates.
+- Reason: OpenCode runs the shell lines of a command's template as the user, and an entry takes the place of a command
+  of the same name. Since a session in a subdirectory goes by the file at the checkout's root, a file that the user did
+  not write reached that session on three roads. A directory that the user owns and another user of the machine can
+  write: the other makes `.git` and `.eidnara/eidnara.jsonc` there, and the look at the root's owner passes. A host
+  with no `process.getuid`: the root is taken with no look. A directory made behind a clone, below a root that another
+  wrote: no project file was read there before.
+- Not taken: the key left in the project tier behind the look at the root's owner, which closes none of the three. The
+  key taken out for a session below the root alone: a session at the root of a clone would still take it.
+- Known limits: OpenCode itself reads the `command` entries of a checkout root's `opencode.json` and
+  `.opencode/command/`, and runs the files of its `.opencode/plugin/`, for a session started below that root (seen with
+  OpenCode 1.19.6). This record changes nothing of that. Commands that a team shared through the project's file go
+  into each user's own file.
+- Evidence: the review thread https://github.com/ahrav/eidnara/pull/1913#discussion_r5066592570;
+  `a project's file defines no command, at a checkout's root and in a session's own directory, and the user's command
+  stays` in `packages/opencode-plugin/src/config/index.test.ts` and `a command of the project config is none, so the
+  host gets ours alone` in `packages/opencode-plugin/src/index-rpc-project-gate.test.ts`, each of which fails with the
+  key left in; and the cases of `project memory switches` in the first file and in
+  `packages/pi-plugin/src/config/index.test.ts` that hold a project's `command` of a wrong form.

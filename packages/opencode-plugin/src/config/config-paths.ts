@@ -46,16 +46,15 @@ export function eidnaraProjectConfigBasePath(directory: string): string {
  * file: the read of it fails and names the cause.
  */
 export function findTierFile(basePath: string): string | undefined {
-    const unseen: string[] = [];
     for (const path of [`${basePath}.jsonc`, `${basePath}.json`]) {
         try {
             lstatSync(path);
             return path;
         } catch (error) {
-            if (!isMissingTier(error, path)) unseen.push(path);
+            if (!isMissingTier(error, path)) return path;
         }
     }
-    return unseen[0];
+    return undefined;
 }
 
 /** Whether `error`, by which a look at the tier file `path` or a read of it ended, says that there is no such file. */

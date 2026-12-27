@@ -21,8 +21,8 @@ use portable_contract::{
     Request,
 };
 use portable_gateway::{
-    Arrival, CallFailed, Daemon, Gateway, GatewayConfig, Matching, Received, Rows, Served,
-    ToolLaunch, Unreachable, serve, serve_arrivals, serve_tools,
+    ANOTHER_BUILD, Arrival, CallFailed, Daemon, Gateway, GatewayConfig, Matching, Received, Rows,
+    Served, ToolLaunch, Unreachable, serve, serve_arrivals, serve_tools,
 };
 use serde_json::{Value, json};
 
@@ -5022,4 +5022,42 @@ async fn a_tool_result_holds_content_at_the_text_bound_whole_in_both_copies() {
     let block = result["content"][0]["text"].as_str().expect("a text");
     let block: Value = serde_json::from_str(block).expect("the first block is JSON");
     assert!(block == answer, "the first block differs");
+}
+
+/// The tool mode's log names the daemon's other build as a plain gateway's does: once, behind the first call whose
+/// request for a page the daemon does not take. A mode that left the event to `serve` would never name it.
+#[tokio::test]
+async fn a_tool_call_the_daemon_does_not_take_names_another_build_once() {
+    let mut fixture = Fixture::new();
+    let refused = || Step {
+        when: When::Refused,
+        ..heads_failed()
+    };
+    fixture.script(vec![
+        lookup(0, &["m-1"]),
+        refused(),
+        lookup(0, &["m-1"]),
+        refused(),
+    ]);
+    let now = fixture.double.clock.now();
+    let call = |id: u64| {
+        let arguments = json!({"source": "memory", "key": "m-1", "revision": 1});
+        tool_call(id, "memory_read", arguments, now)
+    };
+    let (served, answers, log) = tool_session(&mut fixture, [call(1), call(2)]).await;
+    assert_eq!(served, Some(Served::Ended));
+    for (_, answer) in &answers {
+        assert_eq!(answer["outcome"], "unavailable", "{answer}");
+    }
+    assert_eq!(
+        log,
+        [
+            launched(),
+            called(1, "unavailable", 0, 0),
+            json!({"event": "another_build", "message": ANOTHER_BUILD}),
+            called(2, "unavailable", 0, 0),
+            json!({"event": "input_ended"}),
+        ]
+    );
+    fixture.calls();
 }

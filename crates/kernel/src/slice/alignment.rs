@@ -119,6 +119,13 @@ pub(crate) fn rebuild_alignment_with_writer(
     let tx = writer
         .transaction_with_behavior(TransactionBehavior::Immediate)
         .map_err(|_| KernelError::Io)?;
+    rebuild_alignment_after_begin(tx, lease_epoch)
+}
+
+pub(crate) fn rebuild_alignment_after_begin(
+    tx: Transaction<'_>,
+    lease_epoch: u64,
+) -> Result<AlignmentRebuild, KernelError> {
     check_fence(&tx, lease_epoch)?;
     let result = rebuild_alignment_tx(&tx)?;
     tx.commit().map_err(|_| KernelError::Io)?;

@@ -127,7 +127,7 @@ function getErrorStderr(error: unknown): string {
     return "";
 }
 
-function physicalIdentityPath(directory: string): string | undefined {
+export function physicalIdentityPath(directory: string): string | undefined {
     const resolved = path.resolve(directory);
     try {
         return realpathSync.native(resolved);

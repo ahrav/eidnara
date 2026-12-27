@@ -301,9 +301,6 @@ under a heading that says that no model has sorted them yet and that they can ho
   plugin rewrote earlier message content. A rewrite ahead of a signed thinking block fails the turn on both harnesses.
   The first fix grew to 62 files over seven rounds and stopped; the next starts from a written design of one guard
   at each host's publication point, read by a reader of another model family before code (revision 3, in code).
-- A project tier's `command` entries reach OpenCode's native commands, so a cloned repository's
-  `.eidnara/eidnara.jsonc` can define a template whose shell substitutions OpenCode runs before the Eidnara command
-  hook sees it. Both plugins keep `command` in the project tier.
 - Three owner-queue rows wait on design notes after declined changes: row 162 (a host identity fixed at install and a
   session visit token, so Pi's terminal asks and OMP dispatches), row 170 (a capture pause the daemon keeps per
   session and firing, ordered by append sequence), and row 196 (the daemon decides a checkout root's memory opt-out

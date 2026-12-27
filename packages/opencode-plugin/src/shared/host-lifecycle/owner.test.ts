@@ -21,7 +21,7 @@ import { createLazyManagedDemandStart } from "../../hooks/context/module-transpo
 import { BootstrapError, checkPlatform } from "./bootstrap";
 import { createManagedLifecyclePolicy, payloadRefusal } from "./managed-policy";
 import * as nativeLauncher from "./native-launcher";
-import { prepareManagedLaunchTarget, resolveManagedPayloadDir } from "./owner";
+import { prepareManagedLaunchTarget, resolveVerifiedPayload } from "./owner";
 import { type AdmissionIo, resolveLifecycleDataRoot } from "./paths";
 
 const roots: string[] = [];
@@ -1183,13 +1183,13 @@ describe("managed lifecycle owner", () => {
         expect(() => prepare(f, true)).toThrow(/metadata does not match/);
     });
 
-    test("resolveManagedPayloadDir returns the verified package directory", () => {
+    test("resolveVerifiedPayload returns the verified package directory", () => {
         const f = fixture();
         expect(
-            resolveManagedPayloadDir({
+            resolveVerifiedPayload({
                 declaringParentRoot: f.parentRoot,
                 target: "linux-x64-gnu",
-            }),
+            }).payloadDir,
         ).toBe(f.packageDir);
     });
 });

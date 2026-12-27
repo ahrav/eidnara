@@ -207,7 +207,15 @@ host that will send it lists it in Bind's `operations`.
   provider reads no record for such a binding, so the time of an answer depends on nothing that the project or the
   store holds, and it may tell that memory is turned off. Here and wherever this document names
   the setting, a `memory.enabled` that is no boolean and a `memory` that is no object, `null` among them, count as
-  `memory.enabled` set to `false`. The configuration is read when the binding is made and at
+  `memory.enabled` set to `false`. In a build made from a revision that holds this sentence, a value that is
+  `false` or no boolean counts as `memory.enabled` set to `false`, also beside a `memory.enabled` that is
+  `true`, here and wherever this document names the setting, under each of these keys of the user's file or the
+  project's own: `enabled` at the top level, which is the product's own switch; `memory.enabled` written as one
+  key at the top level; and `enabled` inside a top-level `memory`. The names are compared without letter case,
+  and `enabled` with or without its last letter. A `true` sets nothing under any of them but the setting itself.
+  A top-level `memory` in other letters that holds anything but an object, `true` among them, counts as
+  `memory.enabled` set to `false` too. Of these the pinned build of release 1 follows the setting itself alone,
+  `enabled` inside `memory` in exactly these letters. The configuration is read when the binding is made and at
   no later time, and holds for the binding's life: a binding made while memory was on reaches the project's memory
   until it ends, also after memory is turned off, and a binding made while memory was off reaches none until it
   ends, also after memory is turned on. Where the daemon cannot read one of these files whole when the binding
@@ -1434,7 +1442,12 @@ yields.
   and holds no whole version of it reaches none of its memory either, as the section on Bind states. A seeding run
   stands outside that switch: it is no operation of this contract, it writes only under a data root whose managed
   directory holds the seeding marker, and there it writes also into a project or a workspace whose memory is turned
-  off, where only a binding made while memory is on finds or reads what it wrote.
+  off, where only a binding made while memory is on finds or reads what it wrote. A host that is to have memory
+  although its user turned the product off by its switch `enabled` starts a daemon of its own, with a data root
+  of its own and an `XDG_CONFIG_HOME` of its own, each an absolute path: a daemon reads the user's configuration
+  of the environment it was started with, and one daemon serves a data root. That daemon holds none of the
+  memory stored under another data root, and a project's own file turns that project's memory off there too. The
+  pinned build of release 1 follows `memory.enabled` alone, and a host of it needs no such start.
 - On builds that support it, an operator uses `eidnara-host workspace erase-record`, as
   [Erasing one memory](../README.md#erasing-one-memory) describes. It is not an operation of this contract and works
   even where memory is turned off. Both `done` and `pending` mean the erase committed: it replaces the record's stored

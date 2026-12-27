@@ -17,7 +17,7 @@
 //! the numbers the daemon gave ([`parse`]).
 
 mod judging;
-pub(crate) use judging::{Judging, RETAINED_BYTES_BOUND, Run, Starter};
+pub(crate) use judging::{Judging, RETAINED_BYTES_BOUND, Run, Starter, off_the_workers};
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::time::Instant;

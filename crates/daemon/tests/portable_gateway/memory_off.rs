@@ -12,6 +12,7 @@ use serde_json::json;
 
 use super::{ALPHA_ROOT, Daemon, bind_request, decoded, handle_of, mapped, start};
 use crate::support::direct_host::request_json;
+use crate::support::log_time::text_of;
 
 /// The id of the memory a plugin wrote while memory was on.
 pub(super) const KEPT: &str = "kept-before-the-switch";
@@ -23,12 +24,15 @@ const QUERY: &str = "plugin";
 const TOOL_ON: &str = "memory reads are served";
 pub(super) const TOOL_OFF: &str = "Error: memory is off for this project: a configuration file turns it off, or the daemon could not read one whole (its log names the file).";
 
-/// The configuration files of these tests: memory on, memory off, and two more that the daemon reads as off. One
-/// holds the switch as a string, and the daemon refuses the other for its key of `compaction` that no reader knows.
+/// The configuration files of these tests: memory on, memory off, and four more that the daemon reads as off. One
+/// holds the switch as a string, the daemon refuses the second for its key of `compaction` that no reader knows, and
+/// the last two write the product's own switch and the memory switch in another spelling.
 pub(super) const ON: &str = r#"{"memory": {"enabled": true}}"#;
 pub(super) const OFF: &str = r#"{"memory": {"enabled": false}}"#;
 const OFF_AS_A_STRING: &str = r#"{"memory": {"enabled": "false"}}"#;
 const OFF_IN_A_REFUSED_FILE: &str = r#"{"memory": {"enabled": false}, "compaction": {"modle": 1}}"#;
+const PRODUCT_OFF: &str = r#"{"enabled": false}"#;
+const OFF_IN_OTHER_LETTERS: &str = r#"{"memory": {"Enabled": false}}"#;
 /// A user's file that turns memory off beside two values that no line of the log may hold: the daemon warns of the
 /// second, whose file is absent.
 const OFF_BESIDE_A_VALUE: &str = r#"{"memory": {"enabled": false}, "history_summarizer": {"model": "planted/quincezq"},
@@ -179,6 +183,58 @@ async fn a_mapped_bind_serves_nothing_of_a_project_whose_own_config_holds_the_sw
 #[tokio::test]
 async fn a_mapped_bind_serves_nothing_of_a_project_once_a_refused_user_file_turns_memory_off() {
     a_project_that_turns_memory_off_is_served_no_more(user_tier, OFF_IN_A_REFUSED_FILE).await;
+}
+
+/// The product's own switch, which the plugins follow in the user's file. A daemon that leaves it to them serves the
+/// memory here, and one that refuses the Bind tells the host of it.
+#[tokio::test]
+async fn a_mapped_bind_serves_nothing_of_a_project_once_the_user_turns_the_product_off() {
+    a_project_that_turns_memory_off_is_served_no_more(user_tier, PRODUCT_OFF).await;
+}
+
+#[tokio::test]
+async fn a_mapped_bind_serves_nothing_of_a_project_whose_own_config_turns_the_product_off() {
+    a_project_that_turns_memory_off_is_served_no_more(project_tier, PRODUCT_OFF).await;
+}
+
+#[tokio::test]
+async fn a_mapped_bind_serves_nothing_of_a_project_once_the_user_writes_the_switch_as_enabled_in_other_letters()
+ {
+    a_project_that_turns_memory_off_is_served_no_more(user_tier, OFF_IN_OTHER_LETTERS).await;
+}
+
+/// The daemon's log names the file and the key that turned a route's memory off at its open: a switch in other
+/// letters by the path of the user's file, and a project's `"enabled": false` by its file's name alone. The same text
+/// in the user's file is written as it should be and gets no line; the two lines beside it are the control that one
+/// would be found. A daemon that reads the rule and writes no such line leaves a person with memory off and nothing
+/// that says why, and fails here.
+#[tokio::test]
+async fn the_daemons_log_names_the_key_that_turned_a_routes_memory_off() {
+    let daemon = Daemon::start().await;
+    let checkout = checkout(&daemon, "checkout");
+    let user = user_tier(&daemon, &checkout);
+    let project = project_tier(&daemon, &checkout);
+    switch_memory(&daemon, &checkout, &user, OFF_IN_OTHER_LETTERS).await;
+    switch_memory(&daemon, &checkout, &user, PRODUCT_OFF).await;
+    switch_memory(&daemon, &checkout, &user, ON).await;
+    switch_memory(&daemon, &checkout, &project, PRODUCT_OFF).await;
+
+    let Daemon {
+        fixture, client, ..
+    } = daemon;
+    client.close().await.expect("client closes");
+    let log = fixture.shutdown().stderr;
+    let user = user.display();
+    let of_the_user = format!(
+        r#"daemon: config warning: config file {user}: "Enabled" in "memory" counts as false (the switch is /memory/enabled)"#
+    );
+    let of_the_project = r#"daemon: config warning: config file .eidnara/eidnara.jsonc of the bound project: "enabled" counts as false (the switch is /memory/enabled)"#;
+    for line in [of_the_user.as_str(), of_the_project] {
+        let logged = |own: &str| text_of(own) == Some(line);
+        assert!(log.lines().any(logged), "{line}: {log}");
+    }
+    let own = format!(r#"config file {user}: "enabled""#);
+    assert!(!log.contains(&own), "{log}");
 }
 
 /// No answer tells whether a project whose memory is off holds memory: once the user turned memory off, a project
