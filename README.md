@@ -596,11 +596,11 @@ build is a copy that you make ahead of the later build's first start: with the d
 build, see `host status` read `stopped`, move its `context` away, put a copy of yours in its place, and start the older
 build with its `--payload-dir` and digest. What the later build stored is then gone, and what you marked, retired,
 dropped or deleted after you made the copy is back as it stood then: a retired or marked memory is found and read again,
-messages that you dropped wait again, and the rows of a deleted session return, so mark, retire, drop or delete it
-again. Where a memory's text was erased after you made the copy (the operation `erase_decision`, section 7.16 of
-[the wire document](docs/host-wire-protocol.md)), or an artifact was purged, do not put the copy back, and delete it,
-since it still holds that text. Right behind the start a Find can answer `unavailable` until the store is read: send it
-again.
+messages that you dropped wait again, and the rows of a deleted session return and stay, since OpenCode no longer has
+that session to delete; mark, retire or drop the rest again. Where a memory's text was erased after you made the copy
+(the operation `erase_decision`, section 7.16 of [the wire document](docs/host-wire-protocol.md)), or an artifact was
+purged, do not put the copy back, and delete it, since it still holds that text. Right behind the start a Find can
+answer `unavailable` until the store is read: send it again.
 
 `host` works from any directory of the shell that ran the block; a new shell sets `contract` to the directory's path and
 defines `host` again. Once this build has been started under a data root, `host start` there takes no argument, until a
