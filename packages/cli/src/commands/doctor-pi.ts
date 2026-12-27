@@ -13,7 +13,6 @@ import {
     readTierFile,
 } from "@eidnara/opencode/config/fold-authority";
 import { resolveProjectRootDirectory } from "@eidnara/opencode/features/context/project-identity";
-import { detectConfigFile } from "@eidnara/opencode/shared/jsonc-parser";
 import { openFilesText } from "@eidnara/opencode/shared/open-files";
 import { sanitizeDiagnosticText } from "@eidnara/opencode/shared/redaction";
 import { lastFailedRun, summarizerDoctorText } from "@eidnara/opencode/shared/summarizer-failure";
@@ -565,16 +564,17 @@ function repair(plan: RepairPlan, prompts: PromptIO): RepairOutcome {
 
     if (plan.writeUserConfig) {
         const userConfigBase = eidnaraUserConfigBasePath();
-        const detected = userConfigBase === undefined ? null : detectConfigFile(userConfigBase);
-        if (detected !== null && detected.format === "none") {
+        const standing = userConfigBase === undefined ? undefined : findTierFile(userConfigBase);
+        if (userConfigBase !== undefined && standing === undefined) {
+            const path = `${userConfigBase}.jsonc`;
             try {
-                writeEmptyUserConfig(detected.path);
-                prompts.log.success(`Wrote default Eidnara config to ${detected.path}`);
+                writeEmptyUserConfig(path);
+                prompts.log.success(`Wrote default Eidnara config to ${path}`);
                 outcome.fixed += 1;
             } catch (error) {
                 outcome.failed += 1;
                 console.error(
-                    `FAIL Could not write ${detected.path}: ${error instanceof Error ? error.message : String(error)}`,
+                    `FAIL Could not write ${path}: ${error instanceof Error ? error.message : String(error)}`,
                 );
             }
         }

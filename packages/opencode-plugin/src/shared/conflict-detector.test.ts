@@ -489,11 +489,14 @@ describe("detectConflicts", () => {
             if (prev !== undefined) process.env.OPENCODE_DISABLE_AUTOCOMPACT = prev;
         }
 
-        function detectWithMode(compactionEnabled: boolean) {
+        function detectWithMode(
+            compactionEnabled: boolean,
+            more?: Parameters<typeof detectConflicts>[1],
+        ) {
             const prev = process.env.OPENCODE_DISABLE_AUTOCOMPACT;
             delete process.env.OPENCODE_DISABLE_AUTOCOMPACT;
             try {
-                return detectConflicts(projectDir, { compactionEnabled });
+                return detectConflicts(projectDir, { compactionEnabled, ...more });
             } finally {
                 if (prev !== undefined) process.env.OPENCODE_DISABLE_AUTOCOMPACT = prev;
             }
@@ -553,6 +556,31 @@ describe("detectConflicts", () => {
             expect(result.conflicts.noFoldAuthority).toBe(disposition === "warn");
             expect(result.reasons.includes(NO_FOLD_AUTHORITY_REASON)).toBe(disposition === "warn");
             expect(result.nativeCompaction).toEqual({ auto, prune });
+        });
+
+        it.each([
+            [true, true],
+            [true, false],
+            [false, true],
+            [false, false],
+        ])("a refused configuration leaves auto=%s, prune=%s alone, and another plugin stays a conflict", (auto, prune) => {
+            for (const plugin of [[], ["@tarquinen/opencode-dcp"]]) {
+                writeFileSync(
+                    join(projectDir, "opencode.json"),
+                    JSON.stringify({ plugin, compaction: { auto, prune } }),
+                );
+                for (const resolvedCompaction of [undefined, { auto, prune }]) {
+                    const result = detectWithMode(false, {
+                        authorityUnknown: true,
+                        resolvedCompaction,
+                    });
+                    expect(result.disposition).toBe(plugin.length > 0 ? "disable" : "none");
+                    expect(result.reasons).toHaveLength(plugin.length);
+                    expect(result.compactionPatch).toEqual({});
+                    expect(result.unresolved).toEqual([]);
+                    expect(result.nativeCompaction).toEqual({ auto, prune });
+                }
+            }
         });
 
         it.each([

@@ -1,7 +1,8 @@
-import { readTierFile } from "@eidnara/opencode/config/fold-authority";
+import { leadsNowhere, readTierFile } from "@eidnara/opencode/config/fold-authority";
 import { type ShownSettings, shownSettings } from "@eidnara/opencode/config/schema/shown-settings";
 import { parseConfigJsonc } from "@eidnara/opencode/shared/jsonc-parser";
 import { isRecord } from "@eidnara/opencode/shared/record-type-guard";
+import { NO_TARGET } from "./paths";
 
 /**
  * Why the plugins take nothing from a configuration file of Eidnara: it cannot be opened or read, or it is larger than
@@ -37,8 +38,11 @@ export function readConfigurationTier(path: string, tier: "user" | "project"): T
     try {
         text = readTierFile(path, tier).rawText;
     } catch (error) {
-        if ((error as NodeJS.ErrnoException).code === "ENOENT") return EMPTY;
-        return refused(path, "unreadable", error);
+        if ((error as NodeJS.ErrnoException).code !== "ENOENT")
+            return refused(path, "unreadable", error);
+        return leadsNowhere(path)
+            ? { ...EMPTY, refusal: "unreadable", parseError: NO_TARGET }
+            : EMPTY;
     }
     try {
         const written = parseConfigJsonc(text);

@@ -104,12 +104,23 @@ describe("Pi home-directory notice", () => {
                     "checkpoint and memory extraction for this session, and the eidnara_search, eidnara_memory " +
                     "and eidnara_note tools refuse to run. When Eidnara compaction is on, its passes still " +
                     "reach the daemon. To give this session a project, set " +
-                    `"allow_home_project": true in ${configPath}, then run /reload.`,
+                    `"allow_home_project": true in ${configPath}, then run /reload. To end this notice, set it to false.`,
                 "warning",
             ],
         ]);
         expect(homeNotices(await startSession(handlers, home))).toEqual([]);
         expect(homeNotices(await startSession(await sessionStartHandlers(), home))).toEqual([]);
+    });
+
+    it("reads the user's no once for a runtime, and anew behind a reload", async () => {
+        const configPath = isolateUserConfig({ allow_home_project: false });
+        const home = fakeHome();
+        __setProjectIdentityTestHooks({ homeDirectory: () => home });
+        const handlers = await sessionStartHandlers();
+        expect(homeNotices(await startSession(handlers, home))).toEqual([]);
+        writeFileSync(configPath, "{}");
+        expect(homeNotices(await startSession(handlers, home))).toEqual([]);
+        expect(homeNotices(await startSession(await sessionStartHandlers(), home))).toHaveLength(1);
     });
 
     it("warns a session whose nearest Git repository is the home directory", async () => {
@@ -135,7 +146,7 @@ describe("Pi home-directory notice", () => {
         const [notice] = homeNotices(
             await startSession(await sessionStartHandlers(), home, { mode }),
         );
-        expect(notice?.[0]).toEndWith(", then restart Pi.");
+        expect(notice?.[0]).toContain(", then restart Pi. ");
     });
 
     it("keeps the warning for the next session when the notification throws", async () => {
@@ -161,6 +172,7 @@ describe("Pi home-directory notice", () => {
     it.each([
         ["outside the home directory", {}, false],
         ["with allow_home_project on", { allow_home_project: true }, true],
+        ["with allow_home_project set to false", { allow_home_project: false }, true],
         ["with memory off", { memory: { enabled: false } }, true],
     ] as const)("shows nothing %s", async (_case, userConfig, inHome) => {
         isolateUserConfig(userConfig);

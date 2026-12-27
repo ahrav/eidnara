@@ -598,8 +598,10 @@ fn the_key_is_read_from_the_users_configuration_file_at_each_call() {
             .unwrap();
     };
     let base = home.path().to_str().unwrap().to_owned();
-    let key =
-        crate::memory_capture::PastedTextKey::of_user_tier(move || (Some(base.clone()), None));
+    let key = crate::memory_capture::UserConsent::of_user_tier(
+        move || (Some(base.clone()), None),
+        ConfigCache::pasted_text_enabled,
+    );
     assert_eq!(key.enabled(), DaemonConfig::default().memory_pasted_text);
     write("true", 50);
     assert!(key.enabled());

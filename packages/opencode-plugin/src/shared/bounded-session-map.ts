@@ -42,16 +42,19 @@ export class BoundedSessionMap<V> {
         return this.store.has(sessionId);
     }
 
-    set(sessionId: string, value: V): void {
+    /** Returns the session whose entry went to make room for this one, if any. */
+    set(sessionId: string, value: V): string | undefined {
+        let evicted: string | undefined;
         if (this.store.has(sessionId)) {
             // Refresh recency.
             this.store.delete(sessionId);
         } else if (this.store.size >= this.maxEntries) {
             // `set` evicts the least recently used entry when adding a new key to a full `store`; `Map` iterates in insertion order.
-            const oldest = this.store.keys().next().value;
-            if (oldest !== undefined) this.store.delete(oldest);
+            evicted = this.store.keys().next().value;
+            if (evicted !== undefined) this.store.delete(evicted);
         }
         this.store.set(sessionId, value);
+        return evicted;
     }
 
     delete(sessionId: string): boolean {

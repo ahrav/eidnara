@@ -39,6 +39,8 @@ use super::stage_one::{Decider, StageOneBook};
 use crate::HistorySummarizerProducerFactory;
 use crate::claim_sources::ClaimProgress;
 use crate::config::{ReviewApply, Stage1Model};
+use crate::memory_capture::UserConsent;
+use crate::memory_capture::switch::CaptureWord;
 
 /// The pause between two stage-1 attempts of one run after one ended without an answer.
 #[cfg(not(test))]
@@ -130,6 +132,8 @@ pub struct SwitchedReview {
     serial: tokio::sync::Mutex<()>,
     /// Where typed-classifier requests wait for the harness; the daemon's `memory.review.classify` handlers hold the same exchange.
     pub classifiers: Arc<ClassifierExchange>,
+    /// The user's consent to capture, which a session review asks for as capture does.
+    capture_consent: UserConsent<CaptureWord>,
     /// Each review's stage-1 record until its proposal is applied, and each project's last stage-1 failure.
     stage_one: Arc<StageOneBook>,
     derived_defaults: Mutex<DerivedDefaults>,
@@ -149,14 +153,16 @@ impl SwitchedReview {
             .walk_within(walk);
     }
 
-    /// Reviews switched projects through `producers`. `claims_published` reports whether another owner runs the claim consumer, and `classifiers` is the exchange the host's `memory.review.classify` handlers answer.
-    pub fn through(
+    /// Reviews switched projects through `producers`, and sessions while `capture_consent` holds. `claims_published` reports whether another owner runs the claim consumer, and `classifiers` is the exchange the host's `memory.review.classify` handlers answer.
+    pub(crate) fn through(
         producers: Arc<dyn HistorySummarizerProducerFactory>,
+        capture_consent: UserConsent<CaptureWord>,
         claims_published: Option<Arc<dyn Fn() -> bool + Send + Sync>>,
         classifiers: Arc<ClassifierExchange>,
     ) -> Self {
         Self {
             producers: Some(producers),
+            capture_consent,
             claims_published,
             classifiers,
             ..Self::default()
@@ -718,6 +724,7 @@ impl Worker {
                     &self.switched.detection,
                     super::change_detection::PassSettings {
                         moment,
+                        consent: &self.switched.capture_consent,
                         memory_budget_tokens: f64::from_bits(switch.memory_budget_bits),
                         numbered_block: switch.numbered_block,
                         writes: super::change_detection::Writes {

@@ -3061,8 +3061,21 @@ pub struct HandlerCore {
     open_load_bound: Duration,
     #[cfg(test)]
     fixed_config: Option<DaemonConfig>,
+    /// The user's consent to capture, beside the copy of it that a route keeps, with the models that the user's file names now. The workers of capture ask for it ahead of what they store or hand out, and nothing of a pass waits for it.
+    capture_consent: memory_capture::UserConsent<memory_capture::switch::CaptureWord>,
+    /// What `capture_consent` has found so far, as the one mark that the store keeps of it.
+    capture_switch: Arc<memory_capture::switch::CaptureSwitch>,
     /// The user's `memory.pasted_text.enabled`, read when capture freezes and publishes.
-    pasted_text: memory_capture::PastedTextKey,
+    pasted_text: memory_capture::UserConsent,
+    /// How often `capture_consent` says yes from now on, in a handler built with a fixed configuration.
+    #[cfg(test)]
+    capture_yeses: Arc<std::sync::atomic::AtomicUsize>,
+    /// The change time of the file that `capture_consent` says yes by, in such a handler.
+    #[cfg(test)]
+    capture_changed_ms: Arc<std::sync::atomic::AtomicI64>,
+    /// The models that `capture_consent` finds in such a handler: the first of these at each look, until the last one is left.
+    #[cfg(test)]
+    named_models: Arc<Mutex<std::collections::VecDeque<config::CaptureModels>>>,
     /// What `pasted_text` reads in a handler built with a fixed configuration.
     #[cfg(test)]
     pasted_text_switch: Arc<std::sync::atomic::AtomicBool>,
@@ -3928,6 +3941,14 @@ impl Handler {
     }
 }
 
+/// The base directories of the user's configuration, as the environment names them now.
+fn config_home() -> (Option<String>, Option<String>) {
+    (
+        std::env::var("XDG_CONFIG_HOME").ok(),
+        std::env::var("HOME").ok(),
+    )
+}
+
 impl HandlerCore {
     /// Runs MemoryReviewer passes until one settles nothing and returns the runs settled; `None` before the store-open task has spawned the worker. A harness calls it between sessions so every review the last session caused has ended before the next begins.
     #[cfg(any(test, feature = "test-support", feature = "direct-host-fixture"))]
@@ -4167,10 +4188,12 @@ impl Handler {
             None => Arc::new(MissingProducerFactory),
         };
         let kernel = Arc::new(kernel_routes::KernelOpenCoordinator::new());
+        let store = Arc::new(Mutex::new(None));
+        let capture_switch = memory_capture::switch::CaptureSwitch::new(Arc::clone(&store));
         let core = HandlerCore {
             connection_key_hook: Mutex::new(None),
             connection_key_hook_failure: Mutex::new(None),
-            store: Arc::new(Mutex::new(None)),
+            store,
             store_open: Arc::new(StoreOpenCoordinator::new()),
             kernel: Arc::clone(&kernel),
             memory_reviewer_status: Arc::default(),
@@ -4212,12 +4235,18 @@ impl Handler {
             open_load_bound: OPEN_LOAD_BOUND,
             #[cfg(test)]
             fixed_config: None,
-            pasted_text: memory_capture::PastedTextKey::of_user_tier(|| {
-                (
-                    std::env::var("XDG_CONFIG_HOME").ok(),
-                    std::env::var("HOME").ok(),
-                )
-            }),
+            capture_consent: memory_capture::UserConsent::of_capture(config_home, &capture_switch),
+            capture_switch,
+            pasted_text: memory_capture::UserConsent::of_user_tier(
+                config_home,
+                ConfigCache::pasted_text_enabled,
+            ),
+            #[cfg(test)]
+            capture_yeses: Arc::default(),
+            #[cfg(test)]
+            named_models: Arc::default(),
+            #[cfg(test)]
+            capture_changed_ms: Arc::default(),
             #[cfg(test)]
             pasted_text_switch: Arc::default(),
             reattaching_sessions: Arc::new(Mutex::new(HashMap::new())),
@@ -4378,6 +4407,7 @@ impl HandlerCore {
         let memory_reviewer_home = Arc::clone(&self.memory_reviewer_home);
         let memory_reviewer_worker = Arc::clone(&self.memory_reviewer_worker);
         let review_producers = Arc::clone(&self.producer_factory);
+        let capture_consent = self.capture_consent.clone();
         let review_classifiers = Arc::clone(&self.review_classifiers);
         let memory_reviewer_host = self
             .memory_reviewer_host
@@ -4521,6 +4551,7 @@ impl HandlerCore {
                                 rejection: Default::default(),
                                 switched: memory_reviewer::worker::SwitchedReview::through(
                                     review_producers,
+                                    capture_consent,
                                     Some(claims_published),
                                     review_classifiers,
                                 ),
@@ -4787,13 +4818,20 @@ impl Handler {
         session_resolver: Arc<dyn SessionResolver>,
     ) -> Self {
         let kernel = Arc::new(kernel_routes::KernelOpenCoordinator::new());
+        let capture_yeses = Arc::new(std::sync::atomic::AtomicUsize::new(usize::MAX));
+        let named_models = Arc::new(Mutex::new(std::collections::VecDeque::from([
+            config::CaptureModels::Any,
+        ])));
+        let capture_changed_ms = Arc::<std::sync::atomic::AtomicI64>::default();
         let pasted_text_switch = Arc::new(std::sync::atomic::AtomicBool::new(
             config.memory_pasted_text,
         ));
+        let store = Arc::new(Mutex::new(None));
+        let capture_switch = memory_capture::switch::CaptureSwitch::new(Arc::clone(&store));
         let core = HandlerCore {
             connection_key_hook: Mutex::new(None),
             connection_key_hook_failure: Mutex::new(None),
-            store: Arc::new(Mutex::new(None)),
+            store,
             store_open: Arc::new(StoreOpenCoordinator::new()),
             kernel: Arc::clone(&kernel),
             memory_reviewer_status: Arc::default(),
@@ -4833,7 +4871,43 @@ impl Handler {
             tier_reader: Arc::new(config::read_tier),
             open_loads: Arc::default(),
             open_load_bound: OPEN_LOAD_BOUND,
-            pasted_text: memory_capture::PastedTextKey::of_switch(Arc::clone(&pasted_text_switch)),
+            capture_consent: {
+                use std::sync::atomic::Ordering::SeqCst;
+                let left = Arc::clone(&capture_yeses);
+                let changed = Arc::clone(&capture_changed_ms);
+                let named = Arc::clone(&named_models);
+                let switch = Arc::clone(&capture_switch);
+                memory_capture::UserConsent::of(move || {
+                    switch.look(|| {
+                        let is_yes = left
+                            .try_update(SeqCst, SeqCst, |yeses| yeses.checked_sub(1))
+                            .is_ok();
+                        if !is_yes {
+                            return config::CaptureSetting::No {
+                                in_jsonc: true,
+                                unread: false,
+                            };
+                        }
+                        let changed_ms = changed.load(SeqCst);
+                        let nanoseconds = changed_ms % 1_000 * 1_000_000 + 1;
+                        let mut named = named.lock().expect("named models mutex");
+                        let models = named.front().cloned().expect("a look finds models");
+                        if named.len() > 1 {
+                            named.pop_front();
+                        }
+                        config::CaptureSetting::Yes {
+                            in_jsonc: true,
+                            changed: config::Changed::at((changed_ms / 1_000, nanoseconds)),
+                            models,
+                        }
+                    })
+                })
+            },
+            capture_switch,
+            capture_yeses,
+            named_models,
+            capture_changed_ms,
+            pasted_text: memory_capture::UserConsent::of_switch(Arc::clone(&pasted_text_switch)),
             pasted_text_switch,
             fixed_config: Some(config),
             reattaching_sessions: Arc::new(Mutex::new(HashMap::new())),
@@ -6115,11 +6189,6 @@ impl HandlerCore {
                     &mut chunk,
                     token_budget,
                 );
-                let chunk_transcript = history_summarizer_chunk::stored_chunk_transcript(
-                    parsed.messages.as_slice(),
-                    &live,
-                    &chunk.chunk,
-                );
                 let prior_history_segments = match store.load_history_segments(&session_id) {
                     Ok(cs) => cs
                         .iter()
@@ -6199,8 +6268,6 @@ impl HandlerCore {
                                 project_path: &project_path,
                                 observed_chunk_fingerprint: &observed,
                                 validation_chunk: &chunk.chunk,
-                                chunk_transcript: &chunk_transcript,
-
                                 boundary_dates: &boundary_dates,
                                 prior_history_segments: &prior_history_segments,
                                 validate_options: history_summarizer_validate::ValidateOptions {
@@ -10415,6 +10482,9 @@ impl HandlerCore {
         };
         if let Some(observed) = &env.named_files {
             self.keep_named_files(&env.binding, observed, env.pass_now);
+        }
+        if !env.parsed.is_subagent {
+            self.look_at_the_switch(&env.binding);
         }
         if pass.result.fold_authority.settles_first_pass
             && let Some(bind_seq) = env.fold_authority.bind_seq
@@ -20547,6 +20617,8 @@ mod tests {
     mod blocking_unit_tests;
     #[path = "candidate_pass_tests.rs"]
     mod candidate_pass_tests;
+    #[path = "capture_consent_tests.rs"]
+    mod capture_consent_tests;
     #[path = "compression_fidelity_corpus.rs"]
     mod compression_fidelity_corpus;
     #[path = "compression_fidelity_observation.rs"]
@@ -26287,6 +26359,8 @@ mod tests {
         block_purge: std::sync::atomic::AtomicBool,
         await_timeouts: Mutex<Vec<Duration>>,
         on_await_output: Mutex<Option<Box<dyn FnOnce() + Send>>>,
+        /// Whether a start is sent once more behind an end that nobody knows, where the gate lets it, as the real producer does.
+        repeats_unknown: std::sync::atomic::AtomicBool,
         /// Runs once, on entry to the next `start`, before it is counted.
         on_start: Mutex<Option<Box<dyn FnOnce() + Send>>>,
         /// Scripted `status` answers; `Active` once the queue is drained.
@@ -26388,6 +26462,38 @@ mod tests {
                 .expect("output bounds mutex")
                 .push(max_output_tokens);
             self.start(session_id, system, prompt, model).await
+        }
+
+        async fn start_with_generation_gated(
+            &mut self,
+            session_id: &str,
+            system: &str,
+            prompt: &str,
+            model: &str,
+            max_output_tokens: u32,
+            gate: &(dyn Fn() -> bool + Sync),
+        ) -> Result<RunHandle, HistorySummarizerProducerError> {
+            let mut ended = history_summarizer_producer::send_refused();
+            for is_repeat in [false, true] {
+                if !gate() {
+                    break;
+                }
+                let started = self
+                    .start_with_generation(session_id, system, prompt, model, max_output_tokens)
+                    .await;
+                let repeats = !is_repeat && self.state.repeats_unknown.load(Ordering::SeqCst);
+                match started {
+                    Err(error)
+                        if repeats
+                            && error.send_outcome()
+                                == Some(history_summarizer_producer::HistorySummarizerSendOutcome::OutcomeUnknown) =>
+                    {
+                        ended = error;
+                    }
+                    started => return started,
+                }
+            }
+            Err(ended)
         }
 
         async fn start(
@@ -46243,8 +46349,6 @@ mod tests {
     struct HistorySummarizerAdditiveRows {
         history_segment_count: usize,
         max_history_segment_seq: i64,
-        transcript_count: usize,
-        max_transcript_seq: i64,
         publication_floor_ordinal: Option<u64>,
     }
 
@@ -46254,19 +46358,10 @@ mod tests {
         project_path: &Path,
     ) -> HistorySummarizerAdditiveRows {
         let history_segments = store.load_history_segments(session_id).unwrap();
-        let transcripts = store
-            .load_chunk_transcripts_for_range(session_id, 0, i64::MAX)
-            .unwrap();
         let _ = project_path;
         HistorySummarizerAdditiveRows {
             history_segment_count: history_segments.len(),
             max_history_segment_seq: store.max_history_segment_seq(session_id).unwrap(),
-            transcript_count: transcripts.len(),
-            max_transcript_seq: transcripts
-                .iter()
-                .map(|transcript| transcript.history_segment_seq)
-                .max()
-                .unwrap_or(0),
             publication_floor_ordinal: store
                 .load(session_id)
                 .unwrap()
@@ -51477,7 +51572,6 @@ mod tests {
                         &history_summarizer_citations::FrozenAliasTable::default(),
                     )
                     .unwrap(),
-                    chunk_transcript: "U: retained".to_string(),
                     boundary_dates: BTreeMap::new(),
                     publication_floor_ordinal: 3,
                     collect_user_memory_candidates: false,
@@ -52066,67 +52160,6 @@ mod tests {
         assert_eq!(history_segments[0].end_message, 3);
     }
 
-    #[tokio::test(flavor = "current_thread")]
-    async fn handler_reattach_stores_a_transcript_whose_tool_output_was_scanned_as_printed() {
-        let producer = Arc::new(ProducerState::default());
-        producer
-            .outputs
-            .lock()
-            .unwrap()
-            .push_back(history_summarizer_output(1, 3, "reattached"));
-        let printed = "first\nDB_PASSWORD=\"Xk7'Qm2Lr8Wv4Zd6Pn9\"\nlast\n";
-        assert!(
-            !context_core::redaction::redact_durable_text(printed)
-                .text
-                .contains("Qm2Lr8Wv4Zd6Pn9")
-        );
-        let messages = vec![
-            ck("m1", 1, "read the environment file"),
-            assistant_tool_call("m2", 2),
-            tool_result("result-m2", 3, printed),
-        ];
-        let (handler, store, dir, _project) =
-            handler_with_store(Arc::clone(&producer), default_test_config());
-        seed_awaiting(&store, &messages);
-
-        let response = call_transform(&handler, messages).await;
-        assert_eq!(response["history_summarizer"]["no_fire"], "reattaching");
-        wait_for_idle(&store).await;
-
-        let state = store.load("ses").unwrap().meta.history_summarizer;
-        assert_eq!(state.last_failure, None, "{state:?}");
-        let transcripts = store
-            .load_chunk_transcripts_for_range("ses", 0, i64::MAX)
-            .unwrap();
-        assert_eq!(transcripts.len(), 1);
-        let transcript = transcripts[0].transcript.as_deref().unwrap();
-        assert!(!transcript.contains("Qm2Lr8Wv4Zd6Pn9"), "{transcript}");
-        assert!(
-            transcript.contains("output=\"first DB_PASSWORD='<REDACTED:db_password>' last\""),
-            "{transcript}"
-        );
-
-        // The scan ledger's receipt for the transcript counts the store's scan of the text it received, which holds the placeholder.
-        let ledger = rusqlite::Connection::open_with_flags(
-            sqlite_store_path(dir.path().join("data").to_str().unwrap(), DEFAULT_MODULE_ID),
-            rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
-        )
-        .unwrap();
-        let receipts: Vec<(i64, i64)> = ledger
-            .prepare(
-                "SELECT DISTINCT s.scan_id, s.finding_count,
-                        (SELECT COUNT(*) FROM scan_detections d WHERE d.scan_id = s.scan_id)
-                   FROM field_scans s JOIN scan_owner_copies o USING (scan_id)
-                  WHERE o.field_id = 'chunk_transcript'",
-            )
-            .unwrap()
-            .query_map([], |row| Ok((row.get(1)?, row.get(2)?)))
-            .unwrap()
-            .map(Result::unwrap)
-            .collect();
-        assert_eq!(receipts, [(0, 0)]);
-    }
-
     /// A reattachment must use the retry budget; otherwise it restores aliases the live cut removed from an oversized message and can accept facts citing unseen bytes.
     #[tokio::test(flavor = "current_thread")]
     async fn handler_reattach_presents_a_shrunk_chunk_under_its_retry_budget() {
@@ -52267,7 +52300,7 @@ mod tests {
             .replace("<meta>", &format!("{claims}<meta>"));
         let producer = Arc::new(ProducerState::default());
         producer.outputs.lock().unwrap().push_back(answer);
-        let (handler, store, _dir, _project) = handler_with_store(Arc::clone(&producer), config);
+        let (handler, store, dir, _project) = handler_with_store(Arc::clone(&producer), config);
         let fingerprint_items: Vec<_> = frozen.snapshot.iter().map(|item| item.as_item()).collect();
         store.upsert_block_identities_for_test("ses", projection.identity_by_mid.clone());
         let loaded = store.load("ses").unwrap();
@@ -52307,7 +52340,36 @@ mod tests {
         let [segment] = segments.as_slice() else {
             panic!("one message, one summary");
         };
+        // The store has no second copy of what was said. A text that was stored and deleted again would leave its session a sum.
+        let texts: i64 = rusqlite::Connection::open_with_flags(
+            sqlite_store_path(dir.path().join("data").to_str().unwrap(), DEFAULT_MODULE_ID),
+            rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+        )
+        .unwrap()
+        .query_row(
+            "SELECT (SELECT COUNT(*) FROM chunk_transcripts)
+                    + (SELECT COUNT(*) FROM chunk_transcript_totals)",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+        assert_eq!(texts, 0);
         (state, segment.claims.clone())
+    }
+
+    /// The message is longer than any text that the store takes. The model has answered for it, so its summary stands.
+    #[tokio::test(flavor = "current_thread")]
+    async fn handler_reattach_stores_the_summary_and_no_text_of_its_messages() {
+        let long = "word ".repeat(memory_store::MAX_DURABLE_TEXT_BYTES / 5 + 1);
+        let messages = vec![
+            wire_with_role("m1", 1, "user", &long),
+            wire_with_role("m2", 2, "assistant", "read"),
+            wire_with_role("m3", 3, "user", "go on"),
+        ];
+        let config = default_test_config();
+        let (_, claims) =
+            settled_reattach_of_a_citing_answer(config, messages, 2_000, None, "").await;
+        assert!(claims.is_empty());
     }
 
     /// A prompt that was over its budget with the commands went out without them. The run that is taken up again has the same text, so it takes a claim by the place of its value in the text without the commands.
@@ -52741,7 +52803,6 @@ mod tests {
                 primer_candidates: &[],
                 user_memory_candidates: &[],
                 publication_floor_ordinal: 21,
-                chunk_transcript: None,
                 memory_reviewer_nonadmission: None,
                 memory_reviewer_activation: None,
                 published_at_ms: 0,
@@ -53718,9 +53779,11 @@ mod tests {
             core_bytes > 4 * meta_bytes,
             "{core_bytes} core vs {meta_bytes} meta bytes"
         );
+        // This session was opened with capture off, and the user's file says yes, so each of its passes has the daemon
+        // read its mark of that switch, off the pass. The mark has a row of its own.
         let reads: Vec<_> = work
             .iter()
-            .filter(|run| run.sql.contains("cache_state"))
+            .filter(|run| run.sql.contains("cache_state") && !run.sql.contains("$.capture_mark"))
             .collect();
         assert!(!reads.is_empty());
         for run in reads {

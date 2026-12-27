@@ -13,10 +13,13 @@ import { isAbsolute, join, parse } from "node:path";
 import {
     eidnaraProjectConfigBasePath,
     eidnaraUserConfigBasePath,
+    findTierFile,
+    leadsNowhere,
+    resolveEidnaraProjectConfigPath,
+    resolveEidnaraUserConfigPath,
 } from "@eidnara/opencode/config/config-paths";
 import type { ShownSettings } from "@eidnara/opencode/config/schema/shown-settings";
 import { getProjectEidnaraHistorySummarizerDir } from "@eidnara/opencode/shared/data-path";
-import { detectConfigFile } from "@eidnara/opencode/shared/jsonc-parser";
 import {
     decodeQuotedKey,
     escapeRegex,
@@ -308,19 +311,6 @@ export function sanitizeValue(value: unknown, key = ""): unknown {
 }
 
 /**
- * `detectConfigFile` applies the Pi loader's precedence: `.jsonc`, then `.json`,
- * and the `.jsonc` path when neither exists.
- */
-function getUserConfigPath(): string | null {
-    const basePath = eidnaraUserConfigBasePath();
-    return basePath === undefined ? null : detectConfigFile(basePath).path;
-}
-
-function getProjectConfigPath(cwd: string): string {
-    return detectConfigFile(eidnaraProjectConfigBasePath(cwd)).path;
-}
-
-/**
  * The Pi loader reads its candidate files with a blocking `readFileSync`, so a
  * FIFO at any of them would stall diagnostics until a writer appeared. The
  * candidates are checked first and the loader is skipped when one is not a
@@ -333,10 +323,10 @@ function loadPiConfigUnlessBlocking(cwd: string): {
 } {
     const userBase = eidnaraUserConfigBasePath();
     const projectBase = eidnaraProjectConfigBasePath(cwd);
-    // The loader opens only the first existing path of each tier, `.jsonc` before `.json`.
+    // The loader opens this one path of each tier.
     const selected = [userBase, projectBase]
         .filter((base): base is string => base !== undefined)
-        .map((base) => [`${base}.jsonc`, `${base}.json`].find((path) => existsSync(path)))
+        .map(findTierFile)
         .filter((path): path is string => path !== undefined);
     const blocking = selected.filter((path) => {
         try {
@@ -367,7 +357,7 @@ function readConfigDiagnostic(path: string, tier: "user" | "project"): PiConfigD
     const { written, parseError, ...told } = readConfigurationTier(path, tier);
     return {
         path,
-        exists: existsSync(path),
+        exists: existsSync(path) || leadsNowhere(path),
         ...(parseError ? { parseError: sanitizeString(parseError) } : {}),
         ...told,
         flags: sanitizeValue(written) as Record<string, unknown>,
@@ -593,8 +583,8 @@ export async function collectDiagnostics(cwd = process.cwd()): Promise<PiDiagnos
     const settingsPath = agentDir === null ? null : getPiUserExtensionsPath();
     const settingsParsed = settingsPath === null ? { value: {} } : readPiSettings(settingsPath);
     const packages = packageEntries(settingsParsed.value);
-    const userConfigPath = getUserConfigPath();
-    const projectConfigPath = getProjectConfigPath(cwd);
+    const userConfigPath = resolveEidnaraUserConfigPath() ?? null;
+    const projectConfigPath = resolveEidnaraProjectConfigPath(cwd);
     const loaded = loadPiConfigUnlessBlocking(cwd);
     const logFile = statLogFile(getEidnaraLogPath("pi"));
     const otherPiExtensions = packages

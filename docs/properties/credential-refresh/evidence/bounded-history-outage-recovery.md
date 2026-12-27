@@ -1,5 +1,7 @@
 # bounded-history-outage-recovery
 
+<!-- line anchors: pinned -->
+
 ## Discovery trigger
 
 Specification #860, record N13: a measured qualification, not formal
@@ -25,8 +27,8 @@ All in `crates/eval-core/src/qualification.rs` unless noted.
   fold rate, no failed passes, no schedule slip past `MAX_PASS_SLIP_MS`, and a
   sample at or below the band inside the recovery window.
 - `:922` `audit_lineage` asserts each lineage publishes once, ranges never
-  overlap, raw messages are lost only to oldest-first eviction under
-  `raw_cap_bytes`, and coverage is contiguous. Earlier drafts of this file and
+  overlap, no raw transcript is added (D98 of `docs/DECISIONS.md`), and
+  coverage is contiguous. Earlier drafts of this file and
   the catalog cited `:910`; the function sits at `:922` on the #872 branch.
 - `:994` `QualificationReport::build` sets `qualified` only with no host
   shortfall, no cgroup constraint, a complete catalog, every gate empty, the
@@ -35,7 +37,7 @@ All in `crates/eval-core/src/qualification.rs` unless noted.
   `warm_acquisition`) recorded exit zero at the report's clean source commit.
 - Failing controls: `:1185` each gate fires alone on a failing case; `:1309`
   `the_outage_judge_fires_on_each_failure` (earlier drafts cited `:1296`);
-  `:1399` `the_lineage_audit_fires_on_duplicates_overlaps_loss_and_gaps`;
+  `:1399` `the_lineage_audit_fires_on_duplicates_overlaps_added_texts_and_gaps`;
   `:1572` `only_a_complete_passing_run_on_the_dedicated_runner_qualifies`.
 - Runner: `crates/daemon/examples/eval_runner/qualification.rs`.
 - Warm acquisition: `crates/host-runtime/tests/model_execution_supervisor.rs:1813`

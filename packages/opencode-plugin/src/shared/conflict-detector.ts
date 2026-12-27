@@ -71,9 +71,13 @@ export interface ResolvedCompaction {
  * `compaction.auto=true` and `compaction.prune=true` do not disable Eidnara.
  * DCP and the three OMO conflict classes remain conflicts in both modes.
  * modes.
+ *
+ * Under a refused configuration nobody knows who folds. With `authorityUnknown` OpenCode's compaction
+ * settings are no conflict in either direction, and no repair touches them.
  */
 export interface DetectConflictsOptions {
     compactionEnabled?: boolean;
+    authorityUnknown?: boolean;
     resolvedCompaction?: ResolvedCompaction;
 }
 
@@ -89,7 +93,7 @@ export function detectConflicts(
     directory: string,
     options?: DetectConflictsOptions,
 ): ConflictResult {
-    const compactionEnabled = options?.compactionEnabled ?? true;
+    const folds = options?.authorityUnknown ? undefined : (options?.compactionEnabled ?? true);
     const conflicts: ConflictResult["conflicts"] = {
         compactionAuto: false,
         compactionPrune: false,
@@ -104,17 +108,17 @@ export function detectConflicts(
     const resolvedSuffix = options?.resolvedCompaction ? " (resolved config)" : "";
 
     const compactionResult = options?.resolvedCompaction ?? checkCompaction(directory);
-    if (compactionEnabled && compactionResult.auto) {
+    if (folds === true && compactionResult.auto) {
         conflicts.compactionAuto = true;
         target.auto = false;
         reasons.push(`OpenCode auto-compaction is enabled (compaction.auto=true)${resolvedSuffix}`);
     }
-    if (compactionEnabled && compactionResult.prune) {
+    if (folds === true && compactionResult.prune) {
         conflicts.compactionPrune = true;
         target.prune = false;
         reasons.push(`OpenCode prune is enabled (compaction.prune=true)${resolvedSuffix}`);
     }
-    if (!compactionEnabled && !compactionResult.auto) {
+    if (folds === false && !compactionResult.auto) {
         conflicts.noFoldAuthority = true;
         target.auto = true;
         reasons.push(NO_FOLD_AUTHORITY_REASON);

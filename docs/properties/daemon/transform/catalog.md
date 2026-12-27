@@ -174,7 +174,7 @@ the pass."
 
 **Two durable writes break that contract, and neither is rolled back.**
 `store.descend_lineage` (`:3312`) commits its own fenced transaction on a
-lineage-switch pass, copying history_segments, chunk transcripts, tags, temporal marks
+lineage-switch pass, copying history_segments, tags, temporal marks
 and user hints into the target session key and bumping that key's `row_version`.
 `store.truncate_history_segments_for_revert` (`:4646`) commits its own fenced
 transaction on the reconcile-rematerialize arm, deleting history_segments past the
@@ -497,7 +497,7 @@ Confidence: high - [evidence](evidence/lineage-descent-write-precedes-the-array-
 the straight-line order and confirmed `descend_lineage` commits its own fenced
 transaction.
 Existing check: none.
-Impact: HistorySegments, chunk transcripts and tags are copied into the target key and its
+Impact: HistorySegments and tags are copied into the target key and its
 `row_version` advanced, while the caller receives a hard error and the host serves the
 raw array. The copy is not idempotent-by-construction across a later retry with a valid
 array; it is protected only by `descend_lineage`'s own disposition logic.
