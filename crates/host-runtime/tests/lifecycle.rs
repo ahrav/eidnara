@@ -1894,7 +1894,7 @@ async fn concurrent_shutdown_requests_each_settle_exactly_once() {
     // hook so both requests reach the shutdown latch before it commits.
     let response_release = Arc::new((Mutex::new(false), Condvar::new()));
     let hook_release = Arc::clone(&response_release);
-    let host = TestHost::start_with_publish_hook(Arc::new(move |ty, channel| {
+    let host = TestHost::start_with_publish_hook(Arc::new(move |ty, channel, _, _| {
         if ty as u8 == TY_RESPONSE && channel == 0 {
             let (released, changed) = &*hook_release;
             let mut released = released.lock().expect("response gate lock");

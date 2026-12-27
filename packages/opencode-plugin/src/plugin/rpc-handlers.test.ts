@@ -384,7 +384,7 @@ describe("registerRpcHandlers", () => {
         })) as unknown as StatusDetail;
         expect(diskReads).toBe(1);
         expect(detail.foldAuthorityLines).toContain(
-            "- Compaction is disabled: no summarizer model is configured; run `eidnara setup` and restart",
+            "- Compaction is disabled: no summarizer model is configured; run `eidnara setup`, answer `Choose a summarizer model`, and restart",
         );
         expect(detail.foldAuthorityLines).toContain(
             "- On disk: OpenCode's native compaction folds (no summarizer model is configured)",
@@ -1153,11 +1153,11 @@ describe("buildSidebarSnapshot — daemon status", () => {
             first: expect.stringContaining("Check the model's name in eidnara.jsonc"),
         });
         expect(Object.hasOwn(snapshot({}), "summarizerNotice")).toBe(false);
-        live.unservedAddresses = { openai: "https://gateway.example" };
+        live.unservedAddresses = () => ({ openai: "https://gateway.example" });
         expect(snapshot({ model_failures: [failure] }).summarizerNotice?.short).toBe(
             "Last summary failed: the daemon does not call openai/gpt-6 at your address",
         );
-        live.unservedAddresses = "unknown";
+        live.unservedAddresses = () => "unknown";
         expect(snapshot({}).summarizerNotice?.short).toStartWith("No summaries: OpenCode has");
     });
 

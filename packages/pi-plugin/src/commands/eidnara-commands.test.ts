@@ -407,7 +407,7 @@ describe("Pi /eidnara-status", () => {
         const [entry] = await run("eidnara-status");
         expect(entry?.text).toContain("Session status is unavailable: socket closed");
         expect(entry?.text).toContain(
-            "**Compaction:** disabled (a cause) — native compaction owns the context window.",
+            "**Compaction:** disabled (a cause). Pi's own compaction, if it is on, owns the context window.",
         );
         expect(entry?.text).not.toContain("### Module Cache");
     });
@@ -504,7 +504,7 @@ describe("Pi /eidnara-status", () => {
         const [entry] = await run("eidnara-status", "", { hasUI: true, ui });
         expect(opened()).toBe(0);
         expect(entry?.text).toContain(
-            "**Compaction:** disabled (a cause) — native compaction owns the context window.",
+            "**Compaction:** disabled (a cause). Pi's own compaction, if it is on, owns",
         );
         expect(entry?.text).toContain("### Module Cache");
     });

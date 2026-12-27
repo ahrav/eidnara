@@ -178,20 +178,36 @@ describe("Pi start notice delivery order", () => {
         expect(own?.current()).toEqual({ anthropic: gateway });
 
         // The status goes by what the daemon answered to the latest route.
-        const model_failures = [{ model: "anthropic/m", cause: "harness_unavailable" }];
+        let history_summarizer: object = {
+            model_failures: [{ model: "anthropic/m", cause: "harness_unavailable" }],
+        };
         const callSpy = spyOn(
             moduleTransport.HostModuleTransport.prototype,
             "call",
-        ).mockImplementation(async () => ({ history_summarizer: { model_failures } }));
-        const differs = { credentialDifferences: { anthropic: "differs" } } as const;
-        answered?.(differs, Uint8Array.of(1), { anthropic: gateway });
-        try {
+        ).mockImplementation(async () => ({ history_summarizer }));
+        const statusText = async () => {
+            shown.length = 0;
             const sessionManager = { getSessionId: () => "ses-pi-moved", ...branchReader([]) };
             await status?.("", { ...ctx, hasUI: false, sessionManager });
+            return shown.join();
+        };
+        try {
+            const differs = { credentialDifferences: { anthropic: "differs" } } as const;
+            answered?.(differs, Uint8Array.of(1), { anthropic: gateway });
+            expect(await statusText()).toContain("sends the calls to anthropic to gateway.example");
+            // Also what no try has shown yet.
+            history_summarizer = {};
+            const keyless = "Eidnara's daemon has no OPENAI_API_KEY, this session shows none";
+            expect(await statusText()).not.toContain(keyless);
+            const answer = { credentialDifferences: {}, keyless: ["openai"] } as const;
+            answered?.(answer, Uint8Array.of(1), {});
+            expect(await statusText()).toContain(keyless);
+            // Another list, by which the daemon goes at once, and no route opens for it.
+            writeFileSync(file, '{ "history_summarizer": { "model": "anthropic/m" } }');
+            expect(await statusText()).not.toContain(keyless);
         } finally {
             callSpy.mockRestore();
         }
-        expect(shown.join()).toContain("sends the calls to anthropic to gateway.example");
         for (const handler of handlers.get("session_shutdown") ?? [])
             await Promise.resolve(handler({ reason: "quit" }, ctx)).catch(() => undefined);
         expect(movedAddresses(project)).toEqual({});

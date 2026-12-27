@@ -192,6 +192,12 @@ impl CallError {
         })
     }
 
+    /// The error that the client's reader makes of `body`, a routed terminal one, for the tests of those who get it.
+    #[cfg(feature = "test-support")]
+    pub fn host_terminal_for_test(body: &[u8]) -> Option<Self> {
+        Self::host_terminal(body, None)
+    }
+
     /// Send classification.
     pub const fn outcome(&self) -> SendOutcome {
         self.outcome

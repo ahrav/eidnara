@@ -97,6 +97,29 @@ describe("registerCtxAugCommand", () => {
         }
     });
 
+    it("says where the prompt goes when a run is on by the time it is sent", async () => {
+        for (const result of [
+            { ok: true, assistantText: "Relevant memory context.", durationMs: 5 },
+            { ok: true, assistantText: "No relevant memories found.", durationMs: 5 },
+            { ok: false, reason: "timeout", error: "pi subagent timed out", durationMs: 5 },
+        ]) {
+            const runner = installRunner(result);
+            try {
+                const fake = createFakePi();
+                registerCtxAugCommand(fake.pi as never, { model: "test/model" }, noText);
+                const command = fake.commands.get("eidnara-aug") as {
+                    handler: (args: string, ctx: never) => Promise<void>;
+                };
+
+                await command.handler("implement feature", fakeContext("ses-aug") as never);
+
+                expect(fake.sentAs).toEqual(["steer"]);
+            } finally {
+                runner.constructor.mockRestore();
+            }
+        }
+    });
+
     it("does not send the prompt when the context_researcher run was aborted", async () => {
         const runner = installRunner({
             ok: false,

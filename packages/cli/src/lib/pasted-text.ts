@@ -7,7 +7,7 @@ import {
     eidnaraUserConfigBasePath,
     MAX_CONFIG_TIER_BYTES,
 } from "@eidnara/opencode/config/config-paths";
-import { normalizeSummarizerChain } from "@eidnara/opencode/config/fold-authority";
+import { emptyChainCause, normalizeSummarizerChain } from "@eidnara/opencode/config/fold-authority";
 import {
     StatementReadingModelSchema,
     shownFilePath,
@@ -17,6 +17,7 @@ import { detectConfigFile, parseConfigJsonc } from "@eidnara/opencode/shared/jso
 import { memoryAutoCaptureEnabled } from "@eidnara/opencode/shared/memory-capture";
 import { isRecord } from "@eidnara/opencode/shared/record-type-guard";
 import { readRegularFileSync } from "@eidnara/opencode/shared/regular-file";
+import { readConfigurationTier } from "./configuration-tier";
 import type { PromptIO } from "./prompts";
 import type { UserConfig } from "./user-config";
 
@@ -39,6 +40,23 @@ function writtenKey(document: unknown): { value?: unknown; misshapen?: string } 
     const block = memory?.pasted_text;
     if (block !== undefined && !isRecord(block)) return { misshapen: "memory.pasted_text" };
     return { value: block?.enabled };
+}
+
+/**
+ * What doctor says of the memory switches that the file at `path` turns off as it is written, and `undefined` where it
+ * turns off none. It tells what the file holds and not what counts in the end.
+ */
+export function describeSwitchesOff(path: string, tier: "user" | "project"): string | undefined {
+    const { written } = readConfigurationTier(path, tier);
+    const memory = isRecord(written.memory) ? written.memory : {};
+    const inject = isRecord(memory.auto_inject) ? memory.auto_inject : {};
+    const off = [
+        ...(memory.enabled === false ? ["memory.enabled: false"] : []),
+        ...(inject.enabled === false ? ["memory.auto_inject.enabled: false"] : []),
+    ];
+    return off.length === 0
+        ? undefined
+        : `Memory switches: ${shownFilePath(path)} holds ${off.join(" and ")}.`;
 }
 
 /**
@@ -66,8 +84,9 @@ function obstacle(config: Settings): string | undefined {
     if (!memoryAutoCaptureEnabled(config)) {
         return "memory.enabled, memory.auto_promote or memory.auto_capture is false";
     }
+    const cause = emptyChainCause(config.history_summarizer);
+    if (cause !== undefined) return cause;
     const [model] = normalizeSummarizerChain(config.history_summarizer);
-    if (model === undefined) return "no summarizer model is configured";
     return StatementReadingModelSchema.safeParse(model).success
         ? undefined
         : "the first summarizer model is no provider/model reference that the daemon can use";

@@ -333,8 +333,9 @@ Open questions:
   `features/builtin-commands/commands.ts:19-20`), and the test pins that text.
   Should the text name both causes? Resolved: since #1853 the refusal in
   both harnesses and OpenCode's three command descriptions name the cause that
-  holds: the missing summarizer, the key, or a refused configuration
-  (`packages/opencode-plugin/src/config/fold-authority.ts#compactionOffCause`,
+  holds: the missing summarizer, `history_summarizer.disable`, the key, or a
+  refused configuration
+  (`packages/opencode-plugin/src/config/fold-authority.ts#compactionOffText`,
   `packages/opencode-plugin/src/hooks/context/command-handler.ts#createEidnaraCommandHandler`,
   `packages/opencode-plugin/src/features/builtin-commands/commands.ts#getEidnaraBuiltinCommands`,
   `packages/pi-plugin/src/commands/daemon-session-routes.ts#compactionOffCommandText`).

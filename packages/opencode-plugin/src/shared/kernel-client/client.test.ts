@@ -226,6 +226,29 @@ describe("KernelClient gating", () => {
         expect(result.state).toEqual({ kind: "unavailable", reason: "outcome_unknown" });
         expect(transport.bodies("kernel.commit")).toHaveLength(1);
     });
+
+    test("a write that the host ended as cancelled may have been applied, and is not sent again", async () => {
+        const ended = () => new HostCallError("terminal", "request cancelled", "cancelled");
+        for (const isCallers of [true, false]) {
+            const transport = new FakeTransport();
+            const controller = new AbortController();
+            transport.queue(() => {
+                if (isCallers) controller.abort();
+                throw ended();
+            });
+            const result = await client(transport).create(spec, {
+                ...intent,
+                signal: controller.signal,
+            });
+            expect(result.state).toEqual({ kind: "unavailable", reason: "outcome_unknown" });
+            expect(transport.bodies("kernel.commit")).toHaveLength(1);
+        }
+        // A read leaves nothing that anybody could be in doubt of.
+        const read = await client(new FakeTransport().queue(ended())).read({
+            surface: "auto_inject",
+        });
+        expect(read.state).toEqual({ kind: "invalid", reason: "internal" });
+    });
 });
 
 describe("KernelClient transport mapping", () => {

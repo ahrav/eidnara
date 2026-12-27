@@ -174,6 +174,10 @@ pub struct VerifiedBundle {
     pub corpus: Corpus,
 }
 
+pub(super) const ARTIFACT_HASH_MISMATCH: &str = "artifact hash mismatch: ";
+pub(super) const MANIFEST_HASH_MISMATCH: &str =
+    "bundle manifest does not match the digest its generation committed";
+
 /// `expected_manifest_sha256` binds the parsed `manifest.json` to the outer trust root.
 /// The outer manifest digest extends trust over every artifact named by `manifest.json`.
 /// `None` permits callers that have no outer digest.
@@ -200,9 +204,7 @@ pub fn load_bundle(
     if let Some(expected) = expected_manifest_sha256
         && sha256_hex(&manifest_bytes) != expected
     {
-        return Err(err(
-            "bundle manifest does not match the digest its generation committed",
-        ));
+        return Err(err(MANIFEST_HASH_MISMATCH));
     }
     let manifest = parse_manifest(&manifest_bytes)?;
     validate_manifest(&manifest)?;
@@ -817,7 +819,7 @@ fn read_verified_open(
     }
     let bytes = read_open_artifact(open, name)?;
     if sha256_hex(&bytes) != artifact.sha256 {
-        return Err(err(format!("artifact hash mismatch: {name}")));
+        return Err(err(format!("{ARTIFACT_HASH_MISMATCH}{name}")));
     }
     Ok(bytes)
 }
@@ -854,7 +856,7 @@ fn reject_unlisted_entries(dir: &Path, listed: &[&str]) -> Result<(), BundleErro
             return Err(err("bundle contains a non-UTF-8 entry"));
         };
         if !listed.contains(&name) {
-            return Err(err(format!("bundle contains an unlisted entry: {name}")));
+            return Err(err("bundle contains an unlisted entry"));
         }
     }
     Ok(())

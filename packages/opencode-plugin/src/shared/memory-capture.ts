@@ -1,11 +1,17 @@
 import { createHash } from "node:crypto";
+import { unknownUserKeyRefusal } from "../config";
 import { resolveEidnaraUserConfigPath } from "../config/config-paths";
-import { normalizeSummarizerChain } from "../config/fold-authority";
+import {
+    emptyChainCause,
+    SUMMARIZER_DISABLED,
+    SUMMARIZER_DISABLED_NOTICE,
+} from "../config/fold-authority";
 import { shownFilePath } from "../config/schema/eidnara";
 import type { RustModeModuleClient } from "../hooks/context/transform-session-client";
 import { caughtField } from "./guarded-read";
 import { isHostCallError } from "./host-client/errors";
 import { MEMORY_MARK_COMMAND } from "./memory-mark-command";
+import { CHOOSE_MODEL_ANSWER } from "./setup-answers";
 import { HOST_SDK_READ_TIMEOUT_MS, withTimeout } from "./with-timeout";
 
 export interface CaptureMessage {
@@ -197,9 +203,14 @@ export const WAITING_MESSAGES_EXPIRE =
     "Messages that wait can expire after seven days; memories already saved are unaffected.";
 
 /** For a footer, which has one line and cuts what is longer. */
-export const MEMORY_EXTRACTION_WAITS_STATUS = `${EXTRACTION_WAITS} To configure one, run: eidnara setup`;
+export const MEMORY_EXTRACTION_WAITS_STATUS = `${EXTRACTION_WAITS} To choose one, run: eidnara setup`;
+/** What becomes of messages while `history_summarizer.disable` is true and capture is on. */
+export const MESSAGES_WAIT_WHILE_OFF =
+    "What you say still waits for up to seven days, and is read once you take the key out. To keep none of it, set memory.auto_capture to false.";
+/** The same line where the user has turned the summarizer off. */
+export const MEMORY_EXTRACTION_OFF_STATUS = `${SUMMARIZER_DISABLED}: no memory is taken from new messages`;
 
-export const MEMORY_EXTRACTION_WAITS_NOTICE = `${EXTRACTION_WAITS} ${WAITING_MESSAGES_EXPIRE} To configure a model, run: eidnara setup. Restart for a new session.`;
+export const MEMORY_EXTRACTION_WAITS_NOTICE = `${EXTRACTION_WAITS} ${WAITING_MESSAGES_EXPIRE} Run \`eidnara setup\` and answer \`${CHOOSE_MODEL_ANSWER}\`. Restart for a new session.`;
 
 /** Behind a count of what waits: the queue holds each part of a long message as a source of its own. */
 export function countsParts(count: number): string {
@@ -265,10 +276,14 @@ const UNREAD_DAYS_BEFORE_NOTICE = 4;
 /** `/reload` of Pi evaluates this module anew, and each directory of OpenCode has its own instance of the plugin. */
 const UNREAD_NOTICE_SHOWN = Symbol.for("eidnara.unread-notice-shown");
 
-/** Text that waits and that no model has read. `model` is the one that gave no answer; without it none is configured. */
+/**
+ * Text that waits and that no model has read. `model` is the one that gave no answer; without it none is configured,
+ * or the user has turned the summarizer off (`isTurnedOff`).
+ */
 export interface UnreadText {
     oldestAtMs: number;
     model?: string;
+    isTurnedOff?: boolean;
 }
 
 /**
@@ -276,21 +291,25 @@ export interface UnreadText {
  * whether the user could see it, and where that takes a while no other pass tells it meanwhile.
  */
 export function noticeUnreadText(
-    { oldestAtMs, model }: UnreadText,
+    { oldestAtMs, model, isTurnedOff }: UnreadText,
     show: (notice: string) => boolean | Promise<boolean>,
 ): void {
     const shown = globalThis as Record<symbol, unknown>;
     const days = Math.floor((Date.now() - oldestAtMs) / DAY_MS);
     if (days < UNREAD_DAYS_BEFORE_NOTICE || shown[UNREAD_NOTICE_SHOWN] === true) return;
     // One message alone can be without an answer, where the provider refuses it each time, while all others are read.
+    const none = isTurnedOff ? SUMMARIZER_DISABLED : "no model is set for that";
     const why =
         model === undefined
-            ? "Eidnara cannot make memories of what you say yet, because no model is set for that."
+            ? `Eidnara cannot make memories of what you say yet, because ${none}.`
             : `Eidnara gets no answer from ${model} about what it should make memories of.`;
+    const way = isTurnedOff
+        ? "To have them, take history_summarizer.disable out of it."
+        : `To have them, run \`eidnara setup\` and answer \`${CHOOSE_MODEL_ANSWER}\`.`;
     const ways =
         model === undefined
-            ? "If you want no memories, set memory.auto_capture to false in eidnara.jsonc. To set a model, run: eidnara setup"
-            : "Check your key or sign-in for that model. To set another one, run: eidnara setup";
+            ? `If you want no memories, set memory.auto_capture to false in eidnara.jsonc. ${way}`
+            : `Check your key or sign-in for that model. For another one, run \`eidnara setup\` and answer \`${CHOOSE_MODEL_ANSWER}\`.`;
     const settle = (isShown: boolean) => {
         shown[UNREAD_NOTICE_SHOWN] = isShown;
     };
@@ -306,10 +325,25 @@ export function memoryExtractionNotice(config: {
     memory?: { enabled?: boolean; auto_promote?: boolean; auto_capture?: boolean };
     history_summarizer?: unknown;
 }): string | undefined {
-    return memoryAutoCaptureEnabled(config) &&
-        normalizeSummarizerChain(config.history_summarizer).length === 0
-        ? MEMORY_EXTRACTION_WAITS_NOTICE
-        : undefined;
+    const cause = emptyChainCause(config.history_summarizer);
+    if (cause === undefined || !memoryAutoCaptureEnabled(config)) return undefined;
+    return isSummarizerTurnedOff(config)
+        ? `${SUMMARIZER_DISABLED_NOTICE} ${MESSAGES_WAIT_WHILE_OFF}`
+        : MEMORY_EXTRACTION_WAITS_NOTICE;
+}
+
+/** The line of a footer in the place of {@link memoryExtractionNotice}. */
+export function memoryExtractionStatus(
+    config: Parameters<typeof memoryExtractionNotice>[0],
+): string | undefined {
+    if (memoryExtractionNotice(config) === undefined) return undefined;
+    return isSummarizerTurnedOff(config)
+        ? MEMORY_EXTRACTION_OFF_STATUS
+        : MEMORY_EXTRACTION_WAITS_STATUS;
+}
+
+export function isSummarizerTurnedOff(config: { history_summarizer?: unknown }): boolean {
+    return emptyChainCause(config.history_summarizer) === SUMMARIZER_DISABLED;
 }
 
 export interface CaptureSourceOptions {
@@ -676,8 +710,15 @@ function nativeWork(response: unknown): { lease: string; work: NativeCaptureWork
 }
 
 /** What the user is told of a configuration file that the daemon cannot read. It is the daemon's own file, which another
- * user's can be where the settings name a daemon by its `connectionFile`. */
+ * user's can be where the settings name a daemon by its `connectionFile`. A key that nobody knows is named, by this
+ * process's own look at the file where its own daemon reads it. */
 export function unreadConfigurationNotice(connectionFile: string | undefined): string {
+    const refusal = connectionFile === undefined ? unknownUserKeyRefusal() : undefined;
+    if (refusal !== undefined)
+        return (
+            `${refusal} Until then Eidnara takes nothing of what you say into memory and makes no new summary. ` +
+            "What you say until then is not read later either."
+        );
     const [file, doctor] =
         connectionFile === undefined
             ? [
@@ -692,7 +733,7 @@ export function unreadConfigurationNotice(connectionFile: string | undefined): s
               ];
     return (
         `Eidnara cannot read ${file} or does not know a key in it, so it takes nothing of what you say into memory ` +
-        "until that file is right. " +
+        "and makes no new summary until that file is right. " +
         `What you say until then is not read later either. ${doctor}`
     );
 }

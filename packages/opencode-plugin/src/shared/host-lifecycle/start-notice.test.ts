@@ -468,6 +468,7 @@ describe("managed start notice", () => {
         expect(root).toStartWith(
             `Eidnara refuses its data root '/srv/data' or a directory above it. ${shows("'/srv/data'")} ` +
                 "Where a group may write one and must not, `chmod g-w <directory>` takes that away. " +
+                "You must be able to open each. " +
                 `Each must belong to you or to root, and be ${others}The ${counts} ` +
                 "That does not hold for a directory with an access list of its own, which `getfacl` shows. ",
         );
