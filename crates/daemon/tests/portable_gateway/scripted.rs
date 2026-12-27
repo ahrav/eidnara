@@ -1115,6 +1115,8 @@ async fn a_ranked_page_whose_call_fails_is_asked_again_whole_once() {
     let past_top: fn(&mut Vec<Value>) =
         |rows| rows.extend([58, 57, 56].map(|seq| memory(seq, &format!("m-{seq}"), "alpha")));
     let both = counting(counted("ranked", 2), "ranked_at_most", 2);
+    let mut at_zero = page(vec![], false);
+    at_zero.as_mut().unwrap()["known_as_of"] = json!(0);
     let refused = [
         Some(state),
         counted("ranked", 1),
@@ -1133,6 +1135,8 @@ async fn a_ranked_page_whose_call_fails_is_asked_again_whole_once() {
             2,
         ),
         counting(page(rows(), true), "ranked", 2),
+        // A page at 0 of no row that counted one is no page of a store with no commit.
+        counting(at_zero, "ranked", 1),
     ];
     for page in refused {
         cases.push((vec![read(0, page.clone())], &[], unavailable()));

@@ -447,35 +447,22 @@ async fn a_reach_that_fails_a_check_of_its_last_entry_opens_no_route() {
     let mut unresolved = last("unlisted", "w-b", None);
     unresolved.sources[0].directory = Some("/absent-directory".to_owned());
     unresolved.sources[0].existing_project = true;
+    let another = reach_of("another-handle", &[("a", "w-a")]);
+    let (malformed, absent) = ("malformed_request", Some("/absent-directory"));
     let cases = [
         // `denied` is decided ahead of any workspace, that of the first entry too.
-        (unresolved, json!({"outcome": "denied"})),
-        (
-            reach_of("another-handle", &[("a", "w-a")]),
-            json!({"outcome": "denied"}),
-        ),
-        (last("unlisted", "w-b", None), json!({"outcome": "denied"})),
-        (
-            last("b", "w-a", None),
-            json!({"refusal": "malformed_request"}),
-        ),
-        (
-            last("b", "ws-own", None),
-            json!({"refusal": "malformed_request"}),
-        ),
-        (
-            last("b", "w-b", Some("relative")),
-            json!({"refusal": "malformed_request"}),
-        ),
-        (
-            last("b", "w-b", Some("/absent-directory")),
-            json!({"refusal": "directory_unresolved"}),
-        ),
+        (unresolved, "outcome", "denied"),
+        (another, "outcome", "denied"),
+        (last("unlisted", "w-b", None), "outcome", "denied"),
+        (last("b", "w-a", None), "refusal", malformed),
+        (last("b", "ws-own", None), "refusal", malformed),
+        (last("b", "w-b", Some("relative")), "refusal", malformed),
+        (last("b", "w-b", absent), "refusal", "directory_unresolved"),
     ];
-    for (request, expected) in cases {
+    for (request, member, word) in cases {
         let answer = bound.gateway.reach(&request).await;
         let answer = without_id(serde_json::to_value(answer).unwrap(), "h-1");
-        assert_eq!(answer, expected, "{request:?}");
+        assert_eq!(answer, json!({ member: word }), "{request:?}");
         assert_eq!(double.store().open.len(), 1, "{request:?}");
     }
     let no_word = BindRequest {
@@ -809,6 +796,25 @@ async fn an_alias_whose_memory_is_off_answers_as_binds_own_workspace_does() {
         let answer = on.find(&order, "alpha", 4).await;
         assert_eq!(answer, found(&[("a", "in-a"), own], reports));
     }
+    // The source that is off has read a page when it is asked once more behind the first snapshot, so a failure there is a
+    // gap in it, and the deadline there changes none of its report.
+    let interrupted = json!({"source": "a", "outcome": "partial", "gap": "read_interrupted", "freshness": "current"});
+    let fails: Behind = Box::new(|store| {
+        store.failing = Some((unmapped_root("w-a"), "page", Some(CallFailed::Answered)));
+    });
+    let outlasts: Behind = Box::new(|store| {
+        let takes = Duration::from_millis(1000);
+        store.takes.insert(unmapped_root("w-a"), takes);
+    });
+    for (behind, results, reports) in [
+        (fails, &[own][..], vec![interrupted, complete("memory")]),
+        (outlasts, &[], vec![complete("a"), late("memory")]),
+    ] {
+        double.store().failing = None;
+        double.store().behind_next = Some(behind);
+        let answer = one_off.find(&["a", "memory"], "alpha", 4).await;
+        assert_eq!(answer, found(results, reports));
+    }
 }
 
 /// The first commit a store ever has lands between two scans of one Find. The store had none when the Find began, so
@@ -818,14 +824,17 @@ async fn an_alias_whose_memory_is_off_answers_as_binds_own_workspace_does() {
 async fn a_find_that_the_stores_first_commit_races_answers_from_the_store_without_it() {
     for order in [["a", "b"], ["b", "a"]] {
         let double = Workspaces::default();
-        let bound = Bound::reached(&double, &[("a", "w-a"), ("b", "w-b")]).await;
+        let mut bound = Bound::reached(&double, &[("a", "w-a"), ("b", "w-b")]).await;
+        bound.candidates = vec![candidate("mine", "alpha")];
         double.store().behind_next = Some(Box::new(|store| {
             store.write("w-a", 1, "in-a", "alpha");
             store.write("w-b", 1, "in-b", "alpha");
         }));
+        // At limit 1 a memory of the commit would take the candidate's place.
+        let answer = bound.find(&[order[0], order[1], HOST], "alpha", 1).await;
+        let with_host = [order[0], order[1], HOST].map(complete).to_vec();
+        assert_eq!(answer, found(&[(HOST, "mine")], with_host));
         let reports = order.map(complete).to_vec();
-        let answer = bound.find(&order, "alpha", 4).await;
-        assert_eq!(answer, found(&[], reports.clone()));
         let behind = order.map(|source| (source, ["in-a", "in-b"][usize::from(source == "b")]));
         assert_eq!(
             bound.find(&order, "alpha", 4).await,
@@ -858,19 +867,10 @@ async fn serve_answers_a_reach_and_logs_its_word_and_no_name() {
     ];
     let (served, answers, log) = bound.serve(&requests).await;
     assert_eq!(served, Served::Ended);
-    let words = [
-        "malformed_request",
-        "daemon_unreachable",
-        "reached",
-        "denied",
-    ];
-    for (answer, word) in answers.iter().zip(words) {
-        let member = if word.contains('_') {
-            "refusal"
-        } else {
-            "outcome"
-        };
-        assert_eq!(*answer, json!({"request_id": "h-1", member: word}));
+    let words = ["refusal", "refusal", "outcome", "outcome"];
+    for ((answer, note), member) in answers.iter().zip(&log).zip(words) {
+        assert_eq!(answer[member], note["outcome"]);
+        assert_eq!(answer.as_object().unwrap().len(), 2, "{answer}");
     }
     let mut notes = log.clone();
     for note in &mut notes {
@@ -892,14 +892,7 @@ async fn serve_answers_a_reach_and_logs_its_word_and_no_name() {
         ]
     );
     let log = json!(log).to_string();
-    for name in [
-        "alias_one",
-        "alias_two",
-        "w-one",
-        "w-two",
-        "ws-own",
-        &handle,
-    ] {
+    for name in ["alias_", "w-one", "w-two", "ws-own", &handle] {
         assert!(!log.contains(name), "the log holds {name}");
     }
 }

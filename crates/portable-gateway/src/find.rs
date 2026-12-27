@@ -124,10 +124,6 @@ impl<'a> Query<'a> {
     fn limit(&self) -> usize {
         usize::try_from(self.request.limit).unwrap_or(usize::MAX)
     }
-
-    fn budget(&self, clock: &'a Clock, met: &'a Met) -> Option<Budget<'a>> {
-        Budget::starting(self.received.at, self.request.deadline_ms, clock, met)
-    }
 }
 
 /// The clock the gateway measures its deadlines on.
@@ -651,11 +647,8 @@ enum Scan {
 #[derive(Clone, Copy)]
 enum Report {
     Decided(Coverage),
-    /// The source has rows in the ranking or the cut, read at the snapshot; the first cause met so far.
-    Open {
-        snapshot: u64,
-        gap: Option<Gap>,
-    },
+    /// The source has rows in the ranking or the cut; the first cause met so far.
+    Open(Option<Gap>),
 }
 
 /// The coverage of a source that was read, whose first cause is `gap`, or the deadline where it is `spent` ahead of any.
@@ -705,13 +698,15 @@ pub(crate) async fn search<D: Daemon>(
         coverages: vec![Coverage::Unavailable; sources.len()],
         of_candidates: Coverage::Unavailable,
     };
-    let Some(budget) = query.budget(clock, met) else {
+    let deadline_ms = query.request.deadline_ms;
+    let Some(budget) = Budget::starting(query.received.at, deadline_ms, clock, met) else {
         return unavailable();
     };
     let candidates = has_candidates.then(|| candidates(query, &budget)).flatten();
     let of_candidates = (candidates.as_ref()).map_or(Coverage::Unavailable, |_| COMPLETE);
     let scan_bound = u64::try_from(scan_bound).unwrap_or(u64::MAX);
-    let Ok((memories, mut reports)) = memories(daemon, sources, &budget, query, scan_bound).await
+    let Ok((memories, mut reports, snapshot)) =
+        memories(daemon, sources, &budget, query, scan_bound).await
     else {
         return unavailable();
     };
@@ -724,7 +719,7 @@ pub(crate) async fn search<D: Daemon>(
     }
     // A source with no row in the cut is decided here, ahead of every lookup, wherever it stands in the request.
     for (report, kept) in reports.iter_mut().zip(&waiting) {
-        if let Report::Open { gap, .. } = *report
+        if let Report::Open(gap) = *report
             && kept.is_empty()
         {
             *report = Report::Decided(coverage(gap, budget.left().is_zero()));
@@ -732,7 +727,7 @@ pub(crate) async fn search<D: Daemon>(
     }
     let mut results = Vec::new();
     for ((source, report), mut kept) in sources.iter().zip(&mut reports).zip(waiting) {
-        let Report::Open { snapshot, gap } = *report else {
+        let Report::Open(gap) = *report else {
             continue;
         };
         let in_cut = kept.len();
@@ -741,8 +736,7 @@ pub(crate) async fn search<D: Daemon>(
         *report = match keys(daemon, source, &budget, kept, snapshot).await {
             Ok((keyed, unkeyed)) => {
                 results.extend(keyed);
-                let gap = gap.or(unkeyed);
-                Report::Open { snapshot, gap }
+                Report::Open(gap.or(unkeyed))
             }
             Err(Lost::Source) => Report::Decided(Coverage::Unavailable),
             Err(Lost::Daemon) => return unavailable(),
@@ -756,7 +750,7 @@ pub(crate) async fn search<D: Daemon>(
     }
     let coverages = reports.into_iter().map(|report| match report {
         Report::Decided(coverage) => coverage,
-        Report::Open { gap, .. } => coverage(gap, spent),
+        Report::Open(gap) => coverage(gap, spent),
     });
     Searched {
         coverages: coverages.collect(),
@@ -787,13 +781,16 @@ fn cut(limit: usize, memories: Vec<(usize, Memory)>, candidates: Vec<Ranked>) ->
 }
 
 /// The best rows of each of `sources`, each beside its source's position, laid in the order of `sources` and in one
-/// source in rank order, with where each source's report stands. [`Lost`] is the daemon's loss alone.
+/// source in rank order, with where each source's report stands and the snapshot they were read at, which is 0 where no
+/// source has a row. [`Lost`] is the daemon's loss alone.
 ///
 /// The sources are scanned one behind another on the one budget, each to its own end ([`scan`]), the first at the tip and
 /// every one behind the first that answers a snapshot at that one, so the results are of one state of the store. A source
 /// that answered ahead of it stood at 0, as one whose memory is off does and as every source of a store with no commit
 /// does. It is asked again at that snapshot, and where it then has that state, the store had no commit when the Find
-/// began: that is the state searched, and no source has a result.
+/// began: that is the state searched, and no source has a result. Where that second look fails, the source answers
+/// `partial` with `read_interrupted`, since it read a page; one that the deadline ends leaves the source's report, as
+/// no memory is a result then.
 ///
 /// A query with no term reads no row: each source answers `complete` while the budget lasts and `unavailable` once it is
 /// spent. A source whose turn comes once the budget is spent answers `unavailable` too.
@@ -803,8 +800,8 @@ async fn memories<D: Daemon>(
     budget: &Budget<'_>,
     query: &Query<'_>,
     scan_bound: u64,
-) -> Result<(Vec<(usize, Memory)>, Vec<Report>), Lost> {
-    let every = |coverage| Ok((Vec::new(), vec![Report::Decided(coverage); sources.len()]));
+) -> Result<(Vec<(usize, Memory)>, Vec<Report>, u64), Lost> {
+    let every = |coverage| Ok((vec![], vec![Report::Decided(coverage); sources.len()], 0));
     if sources.is_empty() || budget.left().is_zero() {
         return every(Coverage::Unavailable);
     }
@@ -838,10 +835,7 @@ async fn memories<D: Daemon>(
                     Report::Decided(coverage(gap, budget.left().is_zero()))
                 } else {
                     memories.extend(kept.into_iter().map(|memory| (position, memory)));
-                    Report::Open {
-                        snapshot: read_at,
-                        gap,
-                    }
+                    Report::Open(gap)
                 }
             }
             Err(Lost::Source) => Report::Decided(Coverage::Unavailable),
@@ -854,7 +848,6 @@ async fn memories<D: Daemon>(
             break;
         }
         match scan_at(&sources[position], snapshot).await {
-            Ok(Scan::AtZero) => {}
             Ok(Scan::Read { .. }) => {
                 memories.clear();
                 for report in &mut reports {
@@ -864,12 +857,15 @@ async fn memories<D: Daemon>(
                 }
                 break;
             }
-            Ok(Scan::Decided(coverage)) => reports[position] = Report::Decided(coverage),
+            Ok(Scan::Decided(_)) if !budget.left().is_zero() => {
+                reports[position] = Report::Decided(partial(Gap::ReadInterrupted));
+            }
+            Ok(Scan::AtZero | Scan::Decided(_)) => {}
             Err(Lost::Source) => reports[position] = Report::Decided(Coverage::Unavailable),
             Err(Lost::Daemon) => return Err(Lost::Daemon),
         }
     }
-    Ok((memories, reports))
+    Ok((memories, reports, snapshot.unwrap_or(0)))
 }
 
 /// Scans the memory of `source` for `query`, at the tip or at `snapshot`, and answers its best rows.
@@ -936,13 +932,14 @@ async fn scan<D: Daemon>(
         });
         let rows = (cursor.as_ref()).map_or(Rows::Tip(asked), |next| Rows::Next(next, asked));
         let page = page(daemon, source, budget, rows).await?;
+        let page = page.filter(|page| page.counts_fit(limit, room));
         // The daemon answers a route whose memory is off with a page at 0, whatever snapshot the scan asks for, and so it
         // answers for a store with no commit. No record stands at 0, so no other source is read there.
         if !has_read && page.as_ref().is_some_and(Page::is_of_no_state) {
             return Ok(Scan::AtZero);
         }
-        let fits = |page: &Page| page.follows(cursor.as_ref()) && page.counts_fit(limit, room);
-        let used = page.filter(fits).and_then(|page| {
+        let follows = |page: &Page| page.follows(cursor.as_ref());
+        let used = page.filter(follows).and_then(|page| {
             let ids = pass.new_ids(&page.rows)?;
             Some((page, ids))
         });
@@ -1041,7 +1038,8 @@ async fn scan<D: Daemon>(
 
 /// A Find or Read call detected a closed connection, or an answer read while the budget
 /// lasted says the daemon refused the route's root. A closed
-/// connection also marks the gateway lost through [`Budget::lose`]; every other loss leaves the gateway serving.
+/// connection, and the end of the Bind's own route, also mark the gateway lost through [`Budget::lose`]; every other
+/// loss leaves the gateway serving.
 pub(crate) enum Lost {
     /// The source's own route ended, or its root is refused: the source answers `unavailable`.
     Source,

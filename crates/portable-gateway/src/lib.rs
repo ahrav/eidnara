@@ -378,15 +378,15 @@ impl<D: Daemon> Binding<D> {
     /// Whether the binding serves `operation` on `source`: the binding reaches the source, the host allowed the
     /// operation, and the build serves it.
     pub fn allows(&self, source: &str, operation: Operation) -> bool {
-        self.source(source, operation).is_some() || self.takes_candidates(source, operation)
+        self.source(source, operation).is_some()
+            || source == HOST_RECORDS_SOURCE
+                && operation == Operation::Find
+                && self.finds_candidates()
     }
 
-    /// Whether `source` is [`HOST_RECORDS_SOURCE`] and the binding serves `operation` on it, which has no route.
-    fn takes_candidates(&self, source: &str, operation: Operation) -> bool {
-        source == HOST_RECORDS_SOURCE
-            && operation == Operation::Find
-            && self.served.contains(&operation)
-            && self.lists(source)
+    /// Whether the binding serves Find on [`HOST_RECORDS_SOURCE`], which has no route.
+    fn finds_candidates(&self) -> bool {
+        self.served.contains(&Operation::Find) && self.lists(HOST_RECORDS_SOURCE)
     }
 
     /// The source of memory `name`, where the binding serves `operation` on it.
@@ -419,10 +419,7 @@ impl<D: Daemon> Binding<D> {
         self.version == CONTRACT_VERSION_2
             && self.lists_reach
             && self.reached.is_none()
-            && request
-                .sources
-                .iter()
-                .all(|entry| self.lists(&entry.source))
+            && (request.sources.iter()).all(|entry| self.lists(&entry.source))
     }
 
     /// Whether `handle` names the binding, compared in a time that tells nothing of where the two differ.
@@ -794,10 +791,8 @@ impl<D: Daemon> Gateway<D> {
         let memories: Vec<_> = (request.sources.iter())
             .filter_map(|source| binding?.source(source, Operation::Find))
             .collect();
-        let has_candidates = binding.is_some_and(|binding| {
-            let takes = |source: &String| binding.takes_candidates(source, Operation::Find);
-            request.sources.iter().any(takes)
-        });
+        let has_candidates = binding.is_some_and(Binding::finds_candidates)
+            && (request.sources.iter()).any(|source| source == HOST_RECORDS_SOURCE);
         let searched = find::search(
             &self.daemon,
             &memories,
