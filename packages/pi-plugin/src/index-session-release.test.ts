@@ -374,7 +374,7 @@ describe("Pi daemon transport across runtime teardown", () => {
             const file = join(cwd, ".eidnara", "eidnara.jsonc");
             mkdirSync(join(cwd, ".eidnara"));
             writeFileSync(file, '{ "memory": { "enabled": false } }');
-            const said = `Memory is off, so nothing you say in this session is stored as a memory (memory.enabled = false in the project's file ${file}).`;
+            const said = `Memory is off (memory.enabled = false in the project's file ${file}), and nothing you say in this session is stored as a memory while it is off.`;
             const setStatus = mock((_key: string, _text: string | undefined) => undefined);
             const ctx = { ...captureContext({ setStatus }), cwd, hasUI: false };
             for (const handler of registrations.allHandlers.get("session_start") ?? []) {
@@ -390,6 +390,10 @@ describe("Pi daemon transport across runtime teardown", () => {
             await registrations.commandHandlers.get("eidnara-status")?.("", ctx);
             expect(texts).toHaveLength(1);
             expect(texts[0]).toContain(`**Memory:** ${said} Automatic capture is off`);
+            // The clients of the memory surfaces get the file from the same load.
+            const mark = registrations.commandHandlers.get("eidnara-memory-mark");
+            await mark?.("mark_stale mem_a", ctx);
+            expect(texts[1]).toContain(`(memory.enabled = false in the project's file ${file})`);
             await shutdown({ reason: "quit" }, ctx);
         } finally {
             call.mockRestore();

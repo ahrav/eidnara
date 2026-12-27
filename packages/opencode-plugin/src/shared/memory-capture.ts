@@ -303,10 +303,14 @@ export function noticeUnreadText(
     if (typeof isShown !== "boolean") void isShown.then(settle, () => settle(false));
 }
 
-/** For a footer and a status: where the plugin's own load reads memory as off, it stores no memory from the session. */
+/**
+ * For a footer and a status, where the plugin's own load reads memory as off. A footer cuts what is longer than its line,
+ * so the key and the file come first. It promises nothing for later: a session resumed with memory on again offers its
+ * messages of the last 48 hours.
+ */
 export function memoryOffNotice(config: KernelClientConfig): string | undefined {
     return config.memory?.enabled === false
-        ? `Memory is off, so nothing you say in this session is stored as a memory (${memoryOffCause(config.memoryOffSources)}).`
+        ? `Memory is off (${memoryOffCause(config.memoryOffSources)}), and nothing you say in this session is stored as a memory while it is off.`
         : undefined;
 }
 

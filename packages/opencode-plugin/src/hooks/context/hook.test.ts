@@ -1522,6 +1522,25 @@ describe("eidnara hook", () => {
         });
     });
 
+    it("names in a command's answer the file that the loaded configuration says turned memory off", async () => {
+        const file = "/project/.eidnara/eidnara.jsonc";
+        const deps = createDeps({ client: createClientMock(undefined, "/project") });
+        const memory = { enabled: false, injection_budget_tokens: 4_000 };
+        const memoryOffSources = [{ tier: "project" as const, path: file }];
+        const hook = requireHook(
+            createEidnaraHook({ ...deps, config: { ...deps.config, memory, memoryOffSources } }),
+        );
+        for (const args of ["list", "mark_stale mem_a"]) {
+            const answer = hook["command.execute.before"](
+                { command: "eidnara-memory-mark", sessionID: "ses-off", arguments: args },
+                { parts: [] },
+            );
+            expect(await answerOf(answer)).toContain(
+                `(memory.enabled = false in the project's file ${file})`,
+            );
+        }
+    });
+
     describe("memory capture drain", () => {
         const SESSION = "capture-drain";
         const DAY_MS = 24 * 60 * 60 * 1000;

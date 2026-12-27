@@ -262,10 +262,11 @@ class StatusDialogComponent implements Component {
                 memory,
                 this.daemonStatus,
             );
-            // Whether a summary runs, and whether capture is on, is known from an answer of now alone.
+            // Whether a summary runs, and whether capture is on, is known from an answer of now alone. That memory is off is
+            // known from the plugin's own load.
             if (!answer) {
                 this.detail.history_summarizerRunning = undefined;
-                this.detail.captureStatus = undefined;
+                this.detail.captureStatus = this.props.deps.memoryOff;
             }
             this.props.tui.requestRender();
         } catch {

@@ -808,9 +808,9 @@ describe("runMemoryMarkCommand", () => {
                 return false;
             },
         });
-        expect(formatMemoryMarkOutcome(refused, stale)).toStartWith(
-            "## Eidnara Memory: Commit Refused\n",
-        );
+        const reply = formatMemoryMarkOutcome(refused, stale);
+        expect(reply).toStartWith("## Eidnara Memory: Commit Refused\n");
+        expect(reply).not.toContain("needs memory on");
         const before = h.transport.calls.length;
         expect(await wish(h, stale)).toMatchObject({ kind: "applied", replayed: false });
         // The preview and the commit.
@@ -1412,6 +1412,13 @@ describe("runMemoryMarkCommand while an earlier send of the mark has no verdict"
         rule.invalidated_commit_seq = null;
         await land();
         expect(await give(h)).toMatchObject({ kind: "applied", replayed: true });
+    });
+
+    test("a line refused with memory off says that a mark needs memory on, also behind an earlier send", () => {
+        const refused = { kind: "refused", step: "preview", state: { kind: "disabled" } } as const;
+        expect(formatMemoryMarkOutcome({ ...refused, open: "sent" }, stale)).toMatch(
+            /Memory is disabled by configuration .+ A mark needs memory on\. To see how the memory stands/,
+        );
     });
 
     test("the line is offered again only where another answer than this refusal can come", () => {
