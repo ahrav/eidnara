@@ -923,11 +923,12 @@ fn part_from_shared_rows(
         let repeats = |row: &&&ExistingCaptureMemory| {
             let held = (row.content.as_str(), row.lead.as_deref());
             memory.duplicate_of.as_ref() == Some(&row.id)
-                || super::is_same_statement(held, &memory.content, memory.lead.as_deref())
+                || super::is_same_statement(held, &memory.quote, memory.lead.as_deref())
         };
         let old = shared.iter().filter(repeats).any(|row| is_old(&row.id));
-        (memory.duplicate_of).take_if(|id| shared.iter().any(|row| row.id == *id));
-        !old || !memory.contests.is_empty() || memory.replaces.is_some()
+        let is_shared = |id: &String| shared.iter().any(|row| row.id == *id);
+        memory.duplicate_of.take_if(|id| is_shared(id));
+        !old || memory.replaces.is_some() || !memory.contests.iter().all(is_shared)
     });
 }
 
@@ -1919,10 +1920,8 @@ impl CaptureWork {
                     }
                 }
             }
-            let is_old = |id: &str| {
-                corrected.contains(id)
-                    || (contradicted.iter()).any(|(by, row)| *by >= index && row == id)
-            };
+            let is_old =
+                |id: &str| (contradicted.iter()).any(|(by, row)| *by >= index && row == id);
             let mut written_beside = Vec::new();
             let mut settle_repeat = |memory: &mut CapturedMemory, reading| {
                 // A run can itself carry the replacement of the old value.
@@ -1962,7 +1961,8 @@ impl CaptureWork {
                     }
                     let stands = reading || super::outlives_its_task(memory);
                     if let Some(held) = different.clone().find(|row| {
-                        stated && !row.contested && ((!stands && !is_part(row)) || is_old(&row.id))
+                        let gives_way = (!stands && !is_part(row)) || corrected.contains(&row.id);
+                        stated && (is_old(&row.id) || (!row.contested && gives_way))
                     }) {
                         memory.duplicate_of = Some(held.id.clone());
                         return false;
@@ -2000,7 +2000,9 @@ impl CaptureWork {
                     settle_repeat(statement, true)
                 });
             }
-            let stated = |memory: &CapturedMemory| super::user_stated(states_whole, prose, memory);
+            let stated = |memory: &CapturedMemory| {
+                super::states_whole_statements(states_whole, prose, memory)
+            };
             part_from_shared_rows(&mut memories, &shared, stated, is_old);
             part_from_shared_rows(&mut read, &shared, stated, is_old);
             written_beside.sort_unstable();

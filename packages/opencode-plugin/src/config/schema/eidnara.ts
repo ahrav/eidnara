@@ -1036,7 +1036,7 @@ export class UnusablePrincipalError extends RefusedConfigError {
  */
 export function writesPrincipal(text: string): boolean {
     const written = text.replace(/^[\s{},]*\/\/.*$/gm, "");
-    return /["']principal["']|\bprincipal\b["'“”]?\s*[:=]/.test(written);
+    return /["']principal["']|\bprincipal\b["'“”‘’]?\s*[:=]/.test(written);
 }
 
 /** Whether the value of a user file's `principal` lost a token that was to be replaced. It is then set to `null` as well. */

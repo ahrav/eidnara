@@ -560,7 +560,8 @@ async fn the_old_value_that_a_person_corrects_is_stored_as_no_statement_of_hers(
     }
     let thursday = &[THURSDAY][..];
     let typed = vec![user(THURSDAY), user(TUESDAY)];
-    cases.push((typed, thursday, None, correction, false, 0));
+    cases.push((typed.clone(), thursday, None, correction, false, 0));
+    cases.push((typed, thursday, Some(THURSDAY), correction, false, 0));
     let typed = vec![user(TUESDAY), user(THURSDAY)];
     cases.push((typed, thursday, None, correction, true, 2));
     let typed = vec![("assistant", THURSDAY.to_owned())];
@@ -650,6 +651,54 @@ async fn the_old_value_that_a_person_corrects_is_stored_as_no_statement_of_hers(
             let block = rig.block(ALICE_LATER).await.expect("her correction");
             assert!(block.contains(&stated(TUESDAY)), "{case}: {block}");
         }
+    }
+}
+
+/// So it is of a row of the workspace that a report contests already, in other words than the row's, and of work in
+/// progress of the workspace that she reports to be done, in any class.
+#[tokio::test]
+async fn an_old_value_of_a_contested_row_or_of_finished_work_is_no_statement_of_hers() {
+    const OLD: &str = "Until this week the release branches were cut every Thursday.";
+    const REPORT: &str = "The release workflow cuts branches from main every Tuesday.";
+    const WORK: &str = "I am moving the pnpm installs of this repository to bun right now.";
+    const DONE: &str = "The move of the pnpm installs to bun is done.";
+    for (row, class, said, newer, newer_class) in [
+        (THURSDAY, "lasting", OLD, TUESDAY, "lasting"),
+        (WORK, "current_work", WORK, DONE, "status"),
+    ] {
+        let rig = Rig::new().await;
+        rig.state(NOBODY, ("m1", "user", row), |_| classed(row, class))
+            .await;
+        if row == THURSDAY {
+            rig.state(NOBODY, ("m2", "assistant", REPORT), |rows| Extracted {
+                contests: ids_containing(rows, THURSDAY),
+                speaker: Voice::Absent,
+                ..fact(REPORT)
+            })
+            .await;
+        }
+        let messages = [("m1", "user", said), ("m2", "user", newer)];
+        capture(&rig.handler, ALICE.0, ALICE.1, &messages, |text, rows| {
+            let target = theirs(rows, row);
+            vec![if text == said {
+                Extracted {
+                    duplicate_of: Some(target),
+                    ..classed(said, class)
+                }
+            } else {
+                Extracted {
+                    contests: vec![target],
+                    ..classed(newer, newer_class)
+                }
+            }]
+        })
+        .await;
+        let mine = |text: &str| {
+            let rows = rig.rows_of(text).into_iter();
+            rows.filter(|(.., said)| *said == by("alice")).count()
+        };
+        assert_eq!(mine(said), 0, "{said}");
+        assert!(mine(newer) > 0, "{newer}");
     }
 }
 
