@@ -6,9 +6,9 @@ use portable_contract::{BindRequest, CONTRACT_VERSION, Refusal};
 use serde_json::{Value, json};
 
 use crate::identity::{Identity, tagged_digest};
-use crate::route::{self, Failure, Wire};
+use crate::route::{self, Cause, Failure, Wire};
 use crate::seed::{Intent, SOURCE_KIND, WITHHELD, commit, committed, rejection, worded};
-use crate::{AVAILABLE, GatewayConfig, MEMORY_SOURCE, word};
+use crate::{ANOTHER_BUILD, AVAILABLE, GatewayConfig, MEMORY_SOURCE, word};
 
 /// The domain tag of the digest an erase's operation key is taken from.
 const ERASE_TAG: &[u8] = b"eidnara.erase.v1";
@@ -57,9 +57,14 @@ impl RecordErase {
         };
         let identity = Identity::of(&bind).map_err(|_| refused(&Refusal::MalformedRequest))?;
         let daemon = Wire::new(config.connection_file());
-        let (route, _) = route::open(&daemon, config, &identity)
-            .await
-            .map_err(|(refusal, _cause)| refused(&refusal))?;
+        let (route, _) = route::open(&daemon, config, &identity).await.map_err(
+            |(refusal, cause)| match cause {
+                Some(Cause::AnotherBuild) => {
+                    format!("erase rejected ({ANOTHER_BUILD}); nothing was written")
+                }
+                _ => refused(&refusal),
+            },
+        )?;
         let operation = json!({
             "op": "erase_decision",
             "object_id": self.key,

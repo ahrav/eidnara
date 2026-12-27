@@ -556,22 +556,41 @@ async fn each_end_without_a_line_says_whether_anything_was_written() {
         requests: Arc::default(),
         routes: Arc::default(),
     };
-    let config = HostConfig {
-        data_dir: Some(root.clone()),
-        ..HostConfig::default()
+    // The host with `wire` as its word for the wire it speaks, once it answers.
+    let serve = async |wire: Option<String>| {
+        let config = HostConfig {
+            data_dir: Some(root.clone()),
+            wire_digest: wire,
+            ..HostConfig::default()
+        };
+        let stop = CancellationToken::new();
+        let running = tokio::spawn(host_runtime::run(host.clone(), config, stop.clone()));
+        let publication = host_runtime::runtime_dir_path(Some(&root)).unwrap();
+        let publication = publication.join(host_runtime::CONNECTION_FILE_NAME);
+        let up = async {
+            while host_runtime::Client::connect(&publication).await.is_err() {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        };
+        tokio::time::timeout(Duration::from_secs(20), up)
+            .await
+            .expect("the host answers");
+        (stop, running)
     };
-    let stop = CancellationToken::new();
-    let running = tokio::spawn(host_runtime::run(host.clone(), config, stop.clone()));
-    let publication = host_runtime::runtime_dir_path(Some(&root)).unwrap();
-    let publication = publication.join(host_runtime::CONNECTION_FILE_NAME);
-    let up = async {
-        while host_runtime::Client::connect(&publication).await.is_err() {
-            tokio::time::sleep(Duration::from_millis(10)).await;
-        }
-    };
-    tokio::time::timeout(Duration::from_secs(20), up)
-        .await
-        .expect("the host answers");
+    // A daemon that names another wire, or none, is asked for no route.
+    for wire in [Some("0".repeat(64)), None] {
+        let (stop, running) = serve(wire).await;
+        check(
+            erase_command(&root, &args),
+            &nothing(
+                "erase rejected (the daemon under this data root is of another build: stop it and start this build's)",
+            ),
+        );
+        assert_eq!(*host.routes.lock().unwrap(), Vec::<String>::new());
+        stop.cancel();
+        running.await.unwrap().expect("the host ends");
+    }
+    let (stop, running) = serve(Some(host_runtime::wire_digest().to_owned())).await;
 
     let state = |kind: &str, reason: &str| Ok(json!({"state": {"kind": kind, "reason": reason}}));
     let whole = json!({"state": {"kind": "available"}, "receipt": {"commit_seq": 7, "replayed": false},
