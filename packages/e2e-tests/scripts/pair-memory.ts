@@ -974,6 +974,11 @@ function writeOutputs(
         notes: run.notes,
         actDetails: acts,
     };
+    // `--dump-last` keeps the last request of each session whole, to read a note as a provider gets it.
+    if (process.argv.includes("--dump-last")) {
+        for (const s of sessions)
+            writeFileSync(join(out, `last-${s.label}.json`), JSON.stringify(s.lastBody));
+    }
     if (bystander) {
         const lines = bystander.recs.map((rec) => JSON.stringify(rec)).join("\n");
         writeFileSync(join(out, "bystander.jsonl"), `${lines}\n`);
