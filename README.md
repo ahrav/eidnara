@@ -114,6 +114,16 @@ sessions, and a long session keeps working inside its context window.
   not summarized yet counts, its text as well, and other requests that are under way share the limit. A later request
   can have both back, and a new session has. Where Eidnara leaves two requests in a row as they are, for this reason or
   another, though it has met a summary of the session since the harness was started, a notice says so once.
+  Another plugin of OpenCode's can put its own instructions into your first prompt ahead of each request, as Superpowers
+  does. The model has them in each request, also once a summary of Eidnara's stands for the prompt, and neither that
+  summary nor the memory takes them for your words. A summary that OpenCode makes by itself, as for `/compact`, still
+  reads them as part of your prompt. For a plugin that writes ahead of your prompt the order in the list of plugins does
+  not matter. Eidnara tells such a text by the id that it shares with a part of your prompt, and by what OpenCode has
+  stored under that id. Where that does not say for certain whose a text is, the prompt stays as it is. A plugin that
+  gives its text no id or one of its own, or that writes into another message, is not noticed. In all these cases the
+  text goes into the summary with the message. Where OpenCode's database cannot be read and no earlier read is
+  remembered, a request behind a summary can lack the text. In Pi an extension that writes into your first prompt is not
+  noticed either.
   While Eidnara folds a Pi session, `/compact` removes the turns that are already folded or is cancelled, and
   instructions typed after it are not used. A warning then says so where Pi has an interface; its print and JSON
   modes show none. No warning comes where Pi refuses the command ("Nothing to compact", "Already compacted"),
