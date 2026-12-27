@@ -52,7 +52,7 @@ import {
     describeOpenCodeInstallations,
     type OpenCodeInstallationReport,
 } from "../lib/opencode-helpers";
-import { describePastedText } from "../lib/pasted-text";
+import { describePastedText, describeSwitchesOff } from "../lib/pasted-text";
 import { getEidnaraLogPath } from "../lib/paths";
 import {
     confirm,
@@ -67,7 +67,12 @@ import {
 import { printableLine } from "../lib/terminal-text";
 import { compareVersionStrings } from "../lib/version";
 import { waitingExtractionWarning } from "../lib/waiting-extraction";
-import { type DaemonStorageObservation, harnessStorageCheck, observeDaemonStorage } from "./daemon";
+import {
+    buildSuffix,
+    type DaemonStorageObservation,
+    harnessStorageCheck,
+    observeDaemonStorage,
+} from "./daemon";
 import {
     OPENCODE_MINIMUM_VERSION,
     QUALIFIED_OPENCODE_VERSION,
@@ -489,7 +494,7 @@ export async function runDoctor(
         }
     }
 
-    log.info(`Eidnara CLI v${getSelfVersion()}`);
+    log.info(`Eidnara CLI v${getSelfVersion()}${buildSuffix()}`);
 
     // A UID without a passwd entry and no `HOME` has no user-level paths; the
     // project-level checks below still run against `cwd`.
@@ -552,6 +557,8 @@ export async function runDoctor(
                 `Eidnara ${tier.label} ${fileName} ${failed}: ${err instanceof Error ? err.message : String(err)}`,
             );
         }
+        const off = describeSwitchesOff(tier.path, tier.label);
+        if (off !== undefined) log.info(off);
     }
     if (eidnaraConfigTiers.length > 0) {
         try {

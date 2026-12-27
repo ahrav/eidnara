@@ -42,7 +42,11 @@ import {
     isLocalPathPluginEntry,
     matchesPluginEntry,
 } from "../adapters/opencode";
-import { type AgentBlockKind, pruneInvalidAgentFields } from "../lib/agent-config";
+import {
+    type AgentBlockKind,
+    pruneInvalidAgentFields,
+    removeModuleChain,
+} from "../lib/agent-config";
 import { writeFileAtomic } from "../lib/atomic-write";
 import { type EidnaraModes, projectModeWarning, readEidnaraModes } from "../lib/eidnara-modes";
 import { trackFiles, type WrittenFiles } from "../lib/file-snapshot";
@@ -315,13 +319,6 @@ export function withoutDcpConflict(result: ConflictResult): ConflictResult {
 export const EIDNARA_FOLDS_COMPACTION: CompactionPatch = { auto: false, prune: false };
 export const NATIVE_FOLDS_COMPACTION: CompactionPatch = { auto: true };
 
-const SUMMARIZER_CHAIN_KEYS = [
-    "model",
-    "fallback_models",
-    "module_model",
-    "module_fallback_models",
-] as const;
-
 export interface EidnaraConfigOptions {
     summarizer: SummarizerChoice;
     /** The answer on pasted blocks; `undefined` leaves the key as found. */
@@ -331,6 +328,7 @@ export interface EidnaraConfigOptions {
     context_researcherEnabled: boolean;
     context_researcherModel: string | null;
     claudeMax: boolean;
+    onModuleChainRemoved?: (notice: string) => void;
     /** The file as it was taken, to edit in place; without it the file is read. */
     user?: UserConfig;
 }
@@ -347,15 +345,14 @@ export function proposeEidnaraConfig(configPath: string, options: EidnaraConfigO
     }
 
     if (options.summarizer.kind === "remove" && isRecord(config.history_summarizer)) {
-        for (const key of SUMMARIZER_CHAIN_KEYS) delete config.history_summarizer[key];
+        removeModuleChain(config.history_summarizer, configPath, options.onModuleChainRemoved);
+        delete config.history_summarizer.model;
+        delete config.history_summarizer.fallback_models;
     }
     if (summarizerModel) {
         const history_summarizer = asPlainRecord(config.history_summarizer);
         history_summarizer.model = summarizerModel;
-        // `module_model` takes precedence over `model` in the summarizer chain, so the picked model
-        // replaces it.
-        delete history_summarizer.module_model;
-        delete history_summarizer.module_fallback_models;
+        removeModuleChain(history_summarizer, configPath, options.onModuleChainRemoved);
         delete history_summarizer.disable;
         delete history_summarizer.enabled;
         warnPrunedAgentFields(
@@ -714,6 +711,7 @@ export async function runSetup(
         context_researcherEnabled: researcher.kind === "model",
         context_researcherModel,
         claudeMax,
+        onModuleChainRemoved: (notice) => log.warn(notice),
         user,
     });
     const proposed = loadUserTierConfigText(paths.eidnaraConfig, proposal);
@@ -968,7 +966,7 @@ export async function runSetup(
             enabled &&
             reportRemainingConflicts(
                 detectConflicts(process.cwd(), { compactionEnabled: eidnaraFolds }),
-                { warn: log.warn, message: log.message },
+                log,
             )
         ) {
             repairIncomplete = true;

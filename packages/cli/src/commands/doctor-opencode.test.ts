@@ -741,6 +741,49 @@ describe("doctor OpenCode read-only checks", () => {
         }
     });
 
+    it("names each file that turns a memory switch off as it is written, and the switch", async () => {
+        const { configDir, opencodeConfigPath } = installIsolatedHome();
+        writeJsonc(opencodeConfigPath, REGISTERED_PLUGIN);
+        writeJsonc(join(configDir, "tui.jsonc"), REGISTERED_TUI);
+        const cwd = makeTempDir("eidnara-doctor-project-");
+        mkdirSync(join(cwd, ".eidnara"));
+        const user = join(configDir, "..", "eidnara", "eidnara.jsonc");
+        const project = join(cwd, ".eidnara", "eidnara.jsonc");
+        const { successes, restore } = captureDoctorLog();
+        const infos: string[] = [];
+        const infoSpy = spyOn(log, "info").mockImplementation((message: string) => {
+            infos.push(message);
+        });
+        const lines = async (ofUser: string, ofProject: string) => {
+            infos.length = 0;
+            successes.length = 0;
+            writeFileSync(user, ofUser);
+            writeFileSync(project, ofProject);
+            await runDoctor({ cwd });
+            return infos.filter((line) => line.includes("Memory switches"));
+        };
+        const off = '{ "memory": { "enabled": false } } // mine';
+        const inject = '{ "memory": { "auto_inject": { "enabled": false } } }';
+        try {
+            expect(await lines("{}", off)).toEqual([
+                `Memory switches: ${project} holds memory.enabled: false.`,
+            ]);
+            expect(await lines(inject, "{}")).toEqual([
+                `Memory switches: ${user} holds memory.auto_inject.enabled: false.`,
+            ]);
+            const text = '{ "memory": { "enabled": "false" } }';
+            expect(await lines(text, text)).toEqual([]);
+            // The variable makes a literal `false` of this file, which is valid behind it alone.
+            process.env.EIDNARA_LOG_PATH = "false";
+            const variable = '{ "memory": { "enabled": {env:EIDNARA_LOG_PATH} } }';
+            expect(await lines(variable, "{}")).toEqual([]);
+            expect(successes).toContain("Eidnara user eidnara.jsonc parses as valid JSONC");
+        } finally {
+            infoSpy.mockRestore();
+            restore();
+        }
+    });
+
     it("warns that the last summary failed and names the model where the configured chain is the failed one", async () => {
         const { configDir, opencodeConfigPath } = installIsolatedHome();
         writeJsonc(opencodeConfigPath, REGISTERED_PLUGIN);

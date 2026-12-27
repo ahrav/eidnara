@@ -98,7 +98,7 @@ export function credentialProcessProfile(
     return selection.mode === "profile" ? credentialProcessIn(selection.source) : undefined;
 }
 
-function harnessHint(env: Readonly<Record<string, string | undefined>>): string {
+export function harnessHint(env: Readonly<Record<string, string | undefined>>): string {
     let selection: AwsSourceSelection;
     try {
         selection = selectAwsSource(env);

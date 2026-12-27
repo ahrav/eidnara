@@ -9,7 +9,11 @@ import {
 import { isRecord } from "@eidnara/opencode/shared/record-type-guard";
 import { ensurePiPackageEntry, previewPiPackageEntry } from "../adapters/pi";
 import type { PluginEntryResult } from "../adapters/types";
-import { type AgentBlockKind, pruneInvalidAgentFields } from "../lib/agent-config";
+import {
+    type AgentBlockKind,
+    pruneInvalidAgentFields,
+    removeModuleChain,
+} from "../lib/agent-config";
 import { pluginRegisteredInLoadedLayers } from "../lib/diagnostics-opencode";
 import { projectModeWarning, readEidnaraModes } from "../lib/eidnara-modes";
 import { isSameModel, pickSummarizer } from "../lib/model-picker";
@@ -107,6 +111,7 @@ export function proposeEidnaraConfig(
         context_researcherModel?: string;
         context_researcherThinkingLevel?: string;
         onInvalidAgentFields?: (kind: AgentBlockKind, fields: string[]) => void;
+        onModuleChainRemoved?: (notice: string) => void;
         /** The file as it was taken, to edit in place; without it the file is read. */
         user?: UserConfig;
     },
@@ -133,9 +138,7 @@ export function proposeEidnaraConfig(
             : {};
         history_summarizer.model = piModelRefToCanonical(options.history_summarizerModel);
         delete history_summarizer.thinking_level;
-        // The module chain would shadow the picked model and the regular fallbacks.
-        delete history_summarizer.module_model;
-        delete history_summarizer.module_fallback_models;
+        removeModuleChain(history_summarizer, configPath, options.onModuleChainRemoved);
         delete history_summarizer.disable;
         delete history_summarizer.enabled;
         reportInvalid("history_summarizer", compactObject(history_summarizer));
@@ -384,6 +387,7 @@ export async function runSetup(options: RunSetupOptions = {}): Promise<number> {
                 prompts.log.warn(
                     `Dropped invalid ${kind} field${fields.length > 1 ? "s" : ""} ${fields.join(", ")} from ${configPath}; the plugin would otherwise ignore the whole ${kind} block.`,
                 ),
+            onModuleChainRemoved: (notice) => prompts.log.warn(notice),
             user,
         });
         const oversize = oversizeOf(configPath, proposal);
@@ -446,10 +450,15 @@ export async function runSetup(options: RunSetupOptions = {}): Promise<number> {
             "OpenCode reads the same Eidnara config, and its own compaction is on. With a summarizer in that config Eidnara stays off in OpenCode. Run `eidnara setup --harness opencode` as well.",
         );
     }
+    // Pi has no `/eidnara-aug` where Eidnara is off, and refuses it for a researcher that is off or kept without a model.
+    const canAugment =
+        eidnara.enabled &&
+        (researcher.kind === "model" ||
+            (researcher.kind === "keep" && standing.model !== undefined));
     prompts.outro(
         dryRun
             ? "Dry run complete — nothing was written."
-            : "Start a Pi session and try /eidnara-aug",
+            : `Start a Pi session${canAugment ? " and try /eidnara-aug" : ""}`,
     );
     return 0;
 }
