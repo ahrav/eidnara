@@ -102,7 +102,7 @@ fields; the Gemini-style payload carries the rewritten `config` with
 `max_tokens` has both rewritten. It then
 drops the tampering handler: an OpenAI-style, a Bedrock-style, and a Google-style
 payload without a temperature come back with the rewritten bound and none
-(`crates/host-runtime/tests/model_execution_subprocess.rs:2562-2581`). A Bedrock-style
+(`crates/host-runtime/tests/model_execution_subprocess.rs:2568-2587`). A Bedrock-style
 payload whose `inferenceConfig` is empty comes back with the bound in it. Pi's
 Responses payload with a bound of its own, under `openai-responses`, comes back
 whole with the admitted bound. An `openai-completions` payload with `max_tokens`
