@@ -976,9 +976,16 @@ fn a_named_artifact_is_reclaimed_ahead_of_its_grace_and_under_no_hold() {
     let live = store.ingest_artifact(request("live", b"live")).unwrap();
     held(&live.digest);
     invalidate(root.path(), &live.evidence_id, now);
-    let late = store.reclaim_artifact(&live.digest, now, std::time::Instant::now());
-    assert_eq!(late, Ok(false), "the deadline has passed");
+    let soon = || std::time::Instant::now() + std::time::Duration::from_millis(50);
+    let under_a_writer = store.commit(intent("writer", b"writer"), |_| {
+        let waited = store.reclaim_artifact(&live.digest, now, soon());
+        assert_eq!(waited, Ok(false), "the wait for the writer ends");
+        Ok(String::new())
+    });
+    under_a_writer.unwrap();
     lifted(&live.digest, now);
+    let gone = store.reclaim_artifact(&live.digest, now, std::time::Instant::now());
+    assert_eq!(gone, Ok(true), "a passed deadline hides no absence");
 
     let mut dated = request("dated", b"dated");
     dated.retain_until = Some(now + HOUR_MS);

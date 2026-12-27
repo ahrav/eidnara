@@ -121,14 +121,10 @@ impl Record {
         let mut record = Self::default();
         while let Some(id) = next.take() {
             let revision = target(envelope, filter, &id)?.object;
-            // The other decisions this one was linked with, each with its creating commit and its scope.
-            let mut linked = Vec::new();
-            for other in superseded_into(envelope, &id, None)? {
-                let before = record.revisions.last();
-                if before.is_none_or(|before| before.object_id != other.object_id) {
-                    linked.push(((other.object_id, other.created_commit_seq), other.scope_id));
-                }
-            }
+            // Every decision linked with this one but the revision before it.
+            let mut linked = superseded_into(envelope, &id, None)?;
+            let before = record.revisions.last().map(|row| &row.object_id);
+            linked.retain(|other| Some(&other.object_id) != before);
             if let Some(successor) = &revision.superseded_by {
                 let row = envelope
                     .supersession_row(successor)?
@@ -139,12 +135,16 @@ impl Record {
                 {
                     next = Some(successor.clone());
                 } else {
-                    let scope_id = row.scope_id.map(Into::into);
-                    linked.push(((successor.clone(), row.created_commit_seq), scope_id));
+                    linked.push(SupersessionPredecessor {
+                        object_id: successor.clone(),
+                        created_commit_seq: row.created_commit_seq,
+                        scope_id: row.scope_id.map(Into::into),
+                    });
                 }
             }
-            for (other, scope_id) in linked {
-                if names_bound_project(envelope, filter, scope_id.as_deref())? {
+            for other in linked {
+                if names_bound_project(envelope, filter, other.scope_id.as_deref())? {
+                    let other = (other.object_id, other.created_commit_seq);
                     record.joined.extend(first_id(envelope, filter, other)?);
                 }
             }
@@ -201,19 +201,22 @@ pub(super) fn settle(
     let (_, record) = store.preview(Instant::now() + READ_WAIT, |preview| {
         Record::read(preview, &mut ScopeFilter::new(project), object_id)
     })?;
+    // The claim consumer's checkpoint is read ahead of the artifacts: behind it the consumer publishes nothing more of
+    // the record. Read the other way round, a late publication could land between the two.
+    let budget = EvalBudget::new(Some(Instant::now() + READ_WAIT), Arc::default());
+    let consumer = store.capture_consumer_tip_within_budget(&budget, CLAIM_CONSUMER)?;
+    let passed = (consumer.consumer_checkpoint).is_none_or(|checkpoint| checkpoint >= commit_seq);
     // The artifacts are asked ahead of the projection's files: a build whose snapshot holds one of them pins it until
     // its own files stand. The checkpoint comes behind the commits of this step.
-    let (claims_cleared, clean_from) =
+    let (artifacts_gone, clean_from) =
         clear_claims(store, &record, commit_seq, deadline).unwrap_or((false, i64::MAX));
     let log_is_empty = store.checkpoint_truncate(deadline) == Ok(true);
-    let budget = EvalBudget::new(Some(Instant::now() + READ_WAIT), Arc::default());
-    let incarnation = store.database_incarnation_id_within_budget(&budget).ok();
-    let projection_is_clean = data_home
-        .zip(incarnation.as_deref())
-        .is_some_and(|(home, store)| built_from(home, store, clean_from).unwrap_or(false));
+    let incarnation = &consumer.database_incarnation_id;
+    let projection_is_clean =
+        data_home.is_some_and(|home| built_from(home, incarnation, clean_from).unwrap_or(false));
     let cause = if !projection_is_clean {
         "search_projection"
-    } else if !claims_cleared {
+    } else if !passed || !artifacts_gone {
         "claim_artifacts"
     } else if !log_is_empty {
         "write_ahead_log"
@@ -224,21 +227,15 @@ pub(super) fn settle(
 }
 
 /// Retires the source descriptors and the evidence that the claim materializer published from the record, and has the
-/// collector reclaim each artifact that evidence names. Returns whether the claim consumer has passed `commit_seq`
-/// and no such artifact stands that no other live evidence names, and the later of `commit_seq` and the last commit that
-/// ended a descriptor of the record: a projection built from a snapshot ahead of it can hold the text.
-///
-/// The consumer's checkpoint is read first and the files last. Behind the checkpoint the consumer publishes nothing
-/// more of the record; read the other way round, a late publication could land between the two.
+/// collector reclaim each artifact that evidence names. The flag it returns is set where each artifact that is left is
+/// named by other live evidence. The number is the first commit that a clean projection can be built from: the later of
+/// `commit_seq` and the last commit that ended a descriptor of the record.
 fn clear_claims(
     store: &KernelStore,
     record: &Record,
     commit_seq: i64,
     deadline: Instant,
 ) -> Result<(bool, i64), KernelError> {
-    let passed = store
-        .outbox_consumer_checkpoint(CLAIM_CONSUMER)?
-        .is_none_or(|checkpoint| checkpoint >= commit_seq);
     let (descriptors, evidence) = published_ids(&record.revisions)?;
     let (tip, (owed, digests)) = store.preview(Instant::now() + READ_WAIT, |preview| {
         let mut owed = false;
@@ -298,5 +295,5 @@ fn clear_claims(
         }
         Ok((stands, end))
     })?;
-    Ok((passed && !stands, end))
+    Ok((!stands, end))
 }

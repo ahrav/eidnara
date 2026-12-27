@@ -54,6 +54,11 @@ fn object(daemon: &KernelDaemon, text: &str) -> PathBuf {
     objects.join(&digest[..2]).join(&digest[2..])
 }
 
+/// Whether an artifact of exactly the bytes `text` stands.
+fn published(daemon: &KernelDaemon, text: &str) -> bool {
+    std::fs::read(object(daemon, text)).is_ok_and(|bytes| bytes == text.as_bytes())
+}
+
 /// Reads the units of `object_id` now, as a materializer does ahead of its publication, and publishes them when called.
 pub fn late_publisher(daemon: &KernelDaemon, object_id: &str) -> impl FnOnce() + use<> {
     let store = daemon.store();
@@ -105,12 +110,9 @@ async fn an_erase_removes_what_the_claim_materializer_published() {
     .await;
     materialize(&store);
     let texts = needles(root, &["note-1", "note-2"]);
-    let published = [prose("note", 12), prose("notewhy", 12), prose("newer", 12)];
-    for text in &published {
-        assert_eq!(
-            std::fs::read(object(&daemon, text)).unwrap(),
-            text.as_bytes()
-        );
+    let written = [prose("note", 12), prose("notewhy", 12), prose("newer", 12)];
+    for text in &written {
+        assert!(published(&daemon, text));
     }
 
     let first = write(&daemon, "erase", vec![erase("note-2")]).await;
@@ -130,11 +132,8 @@ async fn an_erase_removes_what_the_claim_materializer_published() {
 
     write(&daemon, "write-again", vec![insert("note-again", "note")]).await;
     materialize(&store);
-    for text in &published[..2] {
-        assert_eq!(
-            std::fs::read(object(&daemon, text)).unwrap(),
-            text.as_bytes()
-        );
+    for text in &written[..2] {
+        assert!(published(&daemon, text));
     }
     let served = daemon
         .read("explicit_search", None, Some(&["note-again"]))
@@ -258,11 +257,7 @@ async fn an_artifact_that_other_live_evidence_names_stays_and_the_erase_is_done(
     materialize(&store);
     let answer = write(&daemon, "erase", vec![erase("note")]).await;
     assert_eq!(answer["erase"], done());
-    let kept = prose("same", 12);
-    assert_eq!(
-        std::fs::read(object(&daemon, &kept)).unwrap(),
-        kept.as_bytes()
-    );
+    assert!(published(&daemon, &prose("same", 12)));
 }
 
 /// An ingest of the same bytes for another object is between its staged file and its reference while the erase runs:

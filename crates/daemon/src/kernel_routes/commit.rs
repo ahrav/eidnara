@@ -1313,18 +1313,18 @@ fn run_and_settle(
     else {
         return Ok((run(store, &plan)?, None));
     };
-    let object_id = object_id.clone();
     // Nothing binds a caller's digest to its operations, and the steps behind the commit act on the object the request
     // names: the receipt of another request under the same key and digest must not replay as this one. The Kernel
     // refuses a digest of another form.
-    if is_lower_hex(&plan.intent.request_digest, 64) {
-        let request = format!(
-            "{} {object_id:?} {operator_id:?}",
-            plan.intent.request_digest
+    let digest = &mut plan.intent.request_digest;
+    if is_lower_hex(digest, 64) {
+        *digest = identity_digest(
+            json!([digest, object_id, operator_id])
+                .to_string()
+                .as_bytes(),
         );
-        plan.intent.request_digest = identity_digest(request.as_bytes());
     }
-    super::erase::refuse_target(store, &plan.project, &object_id, deadline)
+    super::erase::refuse_target(store, &plan.project, object_id, deadline)
         .map_err(CommitFailure::Kernel)?;
     plan.deadline = deadline.saturating_duration_since(Instant::now());
     let receipt = run(store, &plan)?;

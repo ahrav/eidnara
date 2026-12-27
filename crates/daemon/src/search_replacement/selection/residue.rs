@@ -8,7 +8,7 @@ use crate::search_seed::SEED_REPORT_FILE;
 /// Whether each projection database under `data_home` was built from a snapshot of the Kernel `kernel_incarnation_id`
 /// at or behind `commit_seq`. It asks the three places one stands in: the families and the staged seeds, whose own
 /// certificate names the snapshot, and the replacement in work, which has none until it is staged and is answered
-/// `false`, as is a file whose certificate cannot be read. A place that cannot be read is an error.
+/// `false`, as is a family whose certificate cannot be read. A seed's report or a place that cannot is an error.
 pub(crate) fn built_from(
     data_home: &Path,
     kernel_incarnation_id: &str,

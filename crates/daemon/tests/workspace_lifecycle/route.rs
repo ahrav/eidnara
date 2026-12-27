@@ -117,6 +117,9 @@ async fn an_erase_names_no_joined_record_of_another_project() {
     )
     .await;
     let foreign = payload(daemon.data_home(), "theirs-1");
+    // The chain of that record starts in the other project, as `kernel.chain` reads it.
+    let refused = daemon.commit("erase-moved", vec![erase("moved")]).await;
+    assert_eq!(state_reason(&refused), Some("not_found"));
 
     let answer = write(&daemon, "erase", vec![erase("ours-1")]).await;
     assert_eq!(answer["erase"], done());
@@ -247,6 +250,12 @@ async fn an_erase_is_refused_ahead_of_the_receipt() {
         state_reason(&daemon.call(preview).await),
         Some("invalid_input")
     );
+    let mut malformed = commit_request(daemon.project(), "fresh", "fresh", vec![erase("note")]);
+    malformed["intent"]["request_digest"] = json!("no digest");
+    assert_eq!(
+        state_reason(&daemon.call(malformed).await),
+        Some("invalid_input")
+    );
     let elsewhere = tempfile::tempdir().unwrap();
     let route = daemon.bind_root(9, elsewhere.path()).await;
     for id in ["note", "file", "never-written"] {
@@ -270,8 +279,8 @@ async fn an_erase_is_refused_ahead_of_the_receipt() {
     assert_eq!(longest["erase"], done());
 }
 
-/// A caller's digest says nothing of its operations. An erase under the key and the digest of another request, a write
-/// or the erase of another record, is refused as a reused key, and leaves the record it names as it stood.
+/// A caller's digest says nothing of its operations. An erase under the key and the digest of another request, a write,
+/// the erase of another record or the same erase by another operator, is refused as a reused key, and leaves the record it names as it stood.
 #[tokio::test]
 async fn an_erase_under_the_receipt_of_another_request_clears_nothing() {
     let daemon = KernelDaemon::start().await;
@@ -295,6 +304,10 @@ async fn an_erase_under_the_receipt_of_another_request_clears_nothing() {
             "{refused}"
         );
     }
+    let another =
+        json!({"op": "erase_decision", "object_id": "other", "operator_id": "operator-2"});
+    let refused = daemon.commit("erase", vec![another]).await;
+    assert_eq!(state_reason(&refused), Some("operation_key_reused"));
     assert_eq!((daemon.tip(), standing(daemon.data_home(), &texts)), before);
 }
 
