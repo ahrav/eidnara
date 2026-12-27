@@ -233,7 +233,7 @@ Check: `always` - after any retirement or sweep, every evidence row cited under 
 Fault/timing angle: a citation committed after the sweep selected the row for expiry
 Required faults and enabling state: `harness_capture` evidence past `retain_until` with one live citing decision event; a pin added after selection
 Confidence: high - [evidence](evidence/p2-cited-evidence-is-never-retired-or-swept.md). Read `EVIDENCE_CITED_SQL` at `crates/kernel/src/slice/write.rs:42`, `retire_evidence` at `:598`, and `expire_harness_captures` at `crates/kernel/src/local_file.rs:245`
-Existing check: `crates/kernel/tests/kernel_source_descriptors.rs:1895`; `crates/daemon/tests/harness_sources.rs:3799`; `crates/kernel/src/local_file.rs:806`, `:904`; `crates/daemon/src/source_capture_tests.rs:3945` for a capture citation event (unaudited)
+Existing check: `crates/kernel/tests/kernel_source_descriptors.rs:1895`; `crates/daemon/tests/harness_sources.rs:3930`; `crates/kernel/src/local_file.rs:806`, `:904`; `crates/daemon/src/source_capture_tests.rs:4019` for a capture citation event (unaudited)
 Impact: retired evidence would break every citation that names it
 Open questions: None.
 
@@ -247,8 +247,8 @@ Guarantee: The capture commit's operation key is the project's `memory_capture` 
 Check: `always` - for every receipt of producer `memory_capture`, a second commit with the same key and digest is `replayed` and adds no row; one with a different digest returns `Conflict`. Production reaches the digest conflict when a committed source's queue row is pruned and the same message is queued and planned again with another extraction: the source is completed and no new row is written (`a_source_that_the_kernel_took_in_before_is_extracted_once_more_and_not_again`, `crates/daemon/src/memory_auto_delivery_tests.rs:13572`). Refinement R7 marked the conflict test-only before that path was handled
 Fault/timing angle: the first commit's reply is lost and the job is retried
 Required faults and enabling state: a publish retried after success; a frozen plan altered under the same key
-Confidence: high - [evidence](evidence/p2-capture-commit-replays-by-job-key-and-frozen-digest.md). Read `publish_captured_memories` at `crates/daemon/src/memory_capture.rs:6167-6177` and the frozen-plan read in `publish` at `:2568`
-Existing check: `crates/daemon/src/memory_capture.rs:16754`; `crates/kernel/tests/kernel_envelope.rs:160`; `crates/daemon/src/lib.rs:25402` (unaudited)
+Confidence: high - [evidence](evidence/p2-capture-commit-replays-by-job-key-and-frozen-digest.md). Read `publish_captured_memories` at `crates/daemon/src/memory_capture.rs:6167-6177` and the frozen-plan read in `publish` at `:2578`
+Existing check: `crates/daemon/src/memory_capture.rs:16754`; `crates/kernel/tests/kernel_envelope.rs:160`; `crates/daemon/src/lib.rs:25413` (unaudited)
 Impact: a non-replaying retry would duplicate memories; a digest that omitted plan fields would let a changed plan replay the old receipt
 Open questions: None.
 
@@ -263,7 +263,7 @@ Check: `always` - for every prepared memory, `source.text.contains(quote)` for t
 Fault/timing angle: none
 Required faults and enabling state: a quote taken from another message of the batch; an invented `message_id`; a duplicate `message_id`; an empty quote; quotations of one user message that join into one statement
 Confidence: high - [evidence](evidence/p2-capture-quote-is-an-exact-substring-of-its-own-batch-source.md). Read `parse_capture_batch` at `crates/daemon/src/memory_capture.rs:688` and `validate_capture_memories` at `:1570`; the prompt states the rule at `:587` (offset corrected by refinement R8)
-Existing check: `crates/daemon/src/memory_capture.rs:7067`, `:7100`, `:7187`, `:7345`, `:7134`, `:10352`, `:13422`; `crates/daemon/src/lib.rs:27027` (unaudited)
+Existing check: `crates/daemon/src/memory_capture.rs:7067`, `:7100`, `:7187`, `:7345`, `:7134`, `:10352`, `:13422`; `crates/daemon/src/lib.rs:27038` (unaudited)
 Impact: a quote from another message would cite evidence for a statement the source never made
 Open questions: None.
 
@@ -277,8 +277,8 @@ Guarantee: A capture job id is the SHA-256 of `(project, harness, session_id, me
 Check: `always` - for every capture job, `job_id == job_id(source, redacted_text)`, and for every capture decision its extraction writes, `object_id == "mem_" + sha256(job_id + ":" + index)[..32]`; for every revision a rewrite writes, `object_id == "mem_" + sha256(predecessor_id + ":" + kind + ":" + by)[..32]`, where `kind` and `by` are `contested` and the contesting fact's id, `settled` and the settling job's id, or `ended` and the ending fact's id
 Fault/timing angle: none
 Required faults and enabling state: the same source enqueued twice; a fragment id outside the store grammar
-Confidence: high - [evidence](evidence/p2-capture-job-and-decision-identity-derive-from-the-source-tuple.md). Read `job_id` at `crates/memory-store/src/memory_capture.rs:246`, the hashed fragment id in `native_capture_fragments` at `crates/daemon/src/memory_capture.rs:1760`, and the object id at `:6566`
-Existing check: `crates/memory-store/src/memory_capture.rs:1086`; `crates/daemon/src/memory_capture.rs:13441`, `:13490`, `:16476`, `:16454`, `:16754`, `:15296`; `crates/daemon/src/lib.rs:25402`, `:28689` (unaudited)
+Confidence: high - [evidence](evidence/p2-capture-job-and-decision-identity-derive-from-the-source-tuple.md). Read `job_id` at `crates/memory-store/src/memory_capture.rs:275`, the hashed fragment id in `native_capture_fragments` at `crates/daemon/src/memory_capture.rs:1760`, and the object id at `:6566`
+Existing check: `crates/memory-store/src/memory_capture.rs:1156`; `crates/daemon/src/memory_capture.rs:13441`, `:13490`, `:16476`, `:16454`, `:16754`, `:15296`; `crates/daemon/src/lib.rs:25413`, `:28700` (unaudited)
 Impact: unstable ids would duplicate memories on retry and break the deterministic anchor id U3 derives from the job id
 Open questions: None.
 
@@ -292,8 +292,8 @@ Guarantee: Capture publication, capture checkpointing, source-capture publish, t
 Check: `always` - no capture publish that was handed off before a completed delete of its session has a `commit_seq` after that delete's sweep committed, and a pass handed off after the delete publishes as before; a source publish compares the delete epoch its pass sampled with the daemon's under the gate and commits only when the two are equal, so a pass publishes nothing when a completed delete, of its session or of another, advanced the epoch between the sample and that comparison, also when the pass hands off after that delete, and a pass that samples after the delete publishes as before; observed by holding the gate from a test thread and asserting the competing operation has not committed (refinement R5 adds this gate-hold observation method); a failed-command task handed off before the delete or while it holds the gate commits nothing after it, also after a delete that ended between its two stores, a fact committed before the delete stays live, and a pass handed off after the delete writes as before
 Fault/timing angle: a checkpoint, a publish, or a failed-command task admitted before a delete that runs after it, also a delete that ends between its two stores
 Required faults and enabling state: a session delete issued while a checkpoint, a publish, or a failed-command judgment waits on the gate or holds it; a failed-command task handed off while the delete holds the gate; a delete that stops between the Kernel step and the memory-store delete (`source_capture.stop_after_retirement`), then its retry
-Confidence: high - [evidence](evidence/p2-capture-publish-and-session-delete-are-serialized.md). Read the gate in `publish` at `crates/daemon/src/memory_capture.rs:2548`, the delete path at `crates/daemon/src/lib.rs:7311`, and `capture_after_response` at `crates/daemon/src/lib.rs:9616`, and the recorder's gate in `record` at `crates/daemon/src/memory_capture/failures.rs:1829`
-Existing check: `crates/daemon/src/lib.rs:27189`, `:27823`, `:28034`, `:28782`; `crates/daemon/src/lib.rs:26914`; `crates/daemon/src/source_capture_tests.rs:1062`; `crates/daemon/src/memory_auto_delivery_tests.rs:8981`, `:7511`; `crates/daemon/src/memory_capture/failures.rs:4677` (unaudited)
+Confidence: high - [evidence](evidence/p2-capture-publish-and-session-delete-are-serialized.md). Read the gate in `publish` at `crates/daemon/src/memory_capture.rs:2548`, the delete path at `crates/daemon/src/lib.rs:7314`, and `capture_after_response` at `crates/daemon/src/lib.rs:9619`, and the recorder's gate in `record` at `crates/daemon/src/memory_capture/failures.rs:1829`
+Existing check: `crates/daemon/src/lib.rs:27200`, `:27834`, `:28045`, `:28793`; `crates/daemon/src/lib.rs:26925`; `crates/daemon/src/source_capture_tests.rs:1062`; `crates/daemon/src/memory_auto_delivery_tests.rs:9110`, `:7640`; `crates/daemon/src/memory_capture/failures.rs:4677` (unaudited)
 Impact: an interleaving would leave a deleted session's memory or descriptor live, and would let a failed-command task that was handed off before the delete, or while the delete held the gate, commit a fact after the delete's fence retired the session's place in the memo; a failed-command fact committed before the delete stays live, and a pass handed off after the delete writes as before, which are the recorder's designed outcomes
 Open questions: None.
 
@@ -307,7 +307,7 @@ Guarantee: Each text block of a captured message is one `messages` unit with ide
 Check: `always` - for every live `messages` descriptor, its identity has exactly those five fields and `detail.evidence_id == "srcev:" + unit.key`
 Fault/timing angle: none
 Required faults and enabling state: a Pi message with two text blocks; a re-published revision of one message
-Confidence: high - [evidence](evidence/p2-messages-descriptor-identity-is-per-block-and-evidence-id-is-the-receipt-key.md). Read `SessionIdentity::message_unit` at `crates/daemon/src/harness_sources.rs:214` and `evidence_request` at `:1066`
+Confidence: high - [evidence](evidence/p2-messages-descriptor-identity-is-per-block-and-evidence-id-is-the-receipt-key.md). Read `SessionIdentity::message_unit` at `crates/daemon/src/harness_sources.rs:216` and `evidence_request` at `:1182`
 Existing check: `crates/daemon/src/source_capture_tests.rs:892`, `:1286`; `crates/kernel/tests/kernel_source_descriptors.rs:494`, `:2484`, `:2593`, `:2717`, `:2795`, `:2871`; `crates/daemon/tests/harness_sources.rs:1804` (unaudited)
 Impact: a descriptor keyed per message rather than per block, or an evidence id derived from text, would break the U3 citation join
 Open questions: None.
@@ -323,7 +323,7 @@ Check: `sometimes` - a campaign constructs a window whose memo holds a `Pending`
 Fault/timing angle: the Kernel is starting or the window exceeds one pass's unit bound
 Required faults and enabling state: a 33-unit window; a Kernel still starting during the first pass
 Confidence: high - [evidence](evidence/p2-deferred-source-units-publish-on-a-later-pass.md). Read `Disposition::Pending` at `crates/daemon/src/source_capture.rs:189`
-Existing check: `crates/daemon/src/source_capture_tests.rs:204`, `:452`, `:488`, `:1098`, `:1259`; `crates/daemon/src/source_capture_tests.rs:4641` for the settlement witness (unaudited)
+Existing check: `crates/daemon/src/source_capture_tests.rs:204`, `:452`, `:488`, `:1098`, `:1259`; `crates/daemon/src/source_capture_tests.rs:4715` for the settlement witness (unaudited)
 Impact: without the witness, U4's rule that settlement means job end rather than descriptor presence is untested
 Open questions: None.
 
@@ -384,7 +384,7 @@ Check: `always` - for every capture decision a job's extraction writes with `anc
 Fault/timing angle: a retry after a rolled-back or lost commit
 Required faults and enabling state: the same job and plan published into two fresh Kernels; a committed publish whose completion the store refuses, then a retry
 Confidence: high - [evidence](evidence/p2-new-capture-anchor-identity-is-deterministic.md). Read `anchor_spec` at `crates/daemon/src/memory_capture/cite.rs:403` and the lazy insert in `write_captured_memories` at `crates/daemon/src/memory_capture.rs:6558-6560`
-Existing check: `crates/daemon/src/memory_capture.rs:14221`, `:16339`; `crates/daemon/src/source_capture_tests.rs:3984`; `crates/daemon/src/source_capture_tests.rs:3636` (one anchor per job); `crates/kernel/tests/kernel_anchor_write.rs:732` for the Kernel refusal of a second row (unaudited)
+Existing check: `crates/daemon/src/memory_capture.rs:14221`, `:16339`; `crates/daemon/src/source_capture_tests.rs:4058`; `crates/daemon/src/source_capture_tests.rs:3636` (one anchor per job); `crates/kernel/tests/kernel_anchor_write.rs:732` for the Kernel refusal of a second row (unaudited)
 Impact: duplicate anchors per job, or `Conflict` on retry that permanently fails the job
 Open questions:
 - Whether anchors should be shared across jobs at one oid (needs human input; the model keeps per-job identity because `insert_anchor` refuses duplicates and no receipt covers a cross-job row).
@@ -392,7 +392,7 @@ Open questions:
 ### p2-new-head-observed-once-and-frozen
 
 Type: safety
-Reachability: default-production - every `memory.capture.submit` of an extraction whose output parses observes HEAD in `accept_native_output`; the submit of a statement reading, issued only with `memory.statement_reading.enabled`, observes no HEAD, freezes no plan, and publishes nothing (`crates/daemon/src/memory_capture/native.rs:978`)
+Reachability: default-production - every `memory.capture.submit` of an extraction whose output parses observes HEAD in `accept_native_output`; the submit of a statement reading, issued only with `memory.statement_reading.enabled`, observes no HEAD, freezes no plan, and publishes nothing (`crates/daemon/src/memory_capture/native.rs:1060`)
 Status: active - activated by U2 ([#1134](https://github.com/ahrav/eidnara/issues/1134)); U3 ([#1135](https://github.com/ahrav/eidnara/issues/1135)) adds the anchor-equals-frozen-head clause
 Exercised: partial - `a_submission_freezes_one_checkout_head_in_every_plan_and_a_retry_keeps_it` freezes one head in both jobs of a submission for five roots and keeps it across a later commit and a retry; the head-observation tests freeze loose, packed, delta-packed, and alternate HEAD commits and a HEAD that reaches its commit through branch aliases; `captured_memories_cite_the_blocks_holding_their_quotes_and_anchor_at_head` and `misses_carry_one_closed_reason_each_and_the_counters_follow_them` check each anchor's oid against the fixture HEAD, detached included; no listed test checks that an ended revision of an anchored statement keeps its predecessor's `anchor_id`
 Guarantee: The checkout HEAD is read once per `memory.capture.submit` of an extraction whose output parses, before any plan of that submission is frozen, and the observation is part of the frozen `prepared_json`, so the receipt digest covers the anchor's value.
@@ -400,7 +400,7 @@ Check: `always` - every job frozen by one submission carries the identical `head
 Fault/timing angle: a `git checkout` between the submit and its retry
 Required faults and enabling state: a commit on the checked-out branch between the submit and the retry, with completion refused so the frozen plans stay in the store
 Confidence: high - [evidence](evidence/p2-new-head-observed-once-and-frozen.md). Read `accept_native_output` (`crates/daemon/src/memory_capture/native.rs#accept_native_output`): one `observe_head` call precedes the loop that freezes each job's plan, and the receipt digest covers every frozen byte (`crates/daemon/src/memory_capture.rs:6258`)
-Existing check: `crates/daemon/src/lib.rs:26945`; `crates/daemon/src/memory_capture/head.rs:351`, `:373`, `:517`, `:690`; `crates/daemon/src/source_capture_tests.rs:3636`, `:3808` (unaudited)
+Existing check: `crates/daemon/src/lib.rs:26956`; `crates/daemon/src/memory_capture/head.rs:351`, `:373`, `:517`, `:690`; `crates/daemon/src/source_capture_tests.rs:3636`, `:3808` (unaudited)
 Impact: the anchor stops describing the revision at which the quote was observed, and the receipt no longer covers the anchor's value
 Open questions: None.
 
@@ -415,7 +415,7 @@ Check: `always-or-unreached` - the path runs only when the head observation is u
 Fault/timing angle: none
 Required faults and enabling state: a root with no `.git`; an unborn branch; an `objectFormat` gix refuses
 Confidence: medium - [evidence](evidence/p2-new-head-unavailable-keeps-decision-admitted.md). The owner decided on 2026-10-25 (OQ2-11) that a detached HEAD anchors at its commit, which removes detached HEAD from this path; `observe_head` (`crates/daemon/src/memory_capture/head.rs:32`) maps every other refusal to `HeadUnavailable`
-Existing check: `crates/daemon/src/memory_capture/head.rs:373`, `:416`, `:568`; `crates/daemon/src/lib.rs:26945`, `:27055`; `crates/daemon/src/source_capture_tests.rs:3808` (unaudited)
+Existing check: `crates/daemon/src/memory_capture/head.rs:373`, `:416`, `:568`; `crates/daemon/src/lib.rs:26956`, `:27066`; `crates/daemon/src/source_capture_tests.rs:3808` (unaudited)
 Impact: capture would stop in fresh checkouts
 Open questions: None.
 
@@ -430,7 +430,7 @@ Check: `always` - for every capture citation event, the evidence id equals the `
 Fault/timing angle: none
 Required faults and enabling state: model output naming a source outside the batch; a message published in another session with the same id
 Confidence: high - [evidence](evidence/p2-new-citation-is-alias-only.md). Read `Citation::lookup` at `crates/daemon/src/memory_capture/cite.rs:301`, which derives each lineage from the job row alone (`message_lineages`, `:152`, which validates the shared identity fields and hashes their encoding once through the Kernel's `lineage_ids_varying_last_field`), and the call inside the publish envelope at `crates/daemon/src/memory_capture.rs:6563`
-Existing check: `crates/daemon/src/source_capture_tests.rs:3631`, `:3894` (unaudited)
+Existing check: `crates/daemon/src/source_capture_tests.rs:3631`, `:3968` (unaudited)
 Impact: a model-emitted id would let the extraction forge its own evidence link
 Open questions: None.
 
@@ -460,7 +460,7 @@ Check: `always` - for every live cited capture decision, each cited evidence row
 Fault/timing angle: a sweep running after the evidence's `retain_until`
 Required faults and enabling state: cited evidence past `retain_until` with one live citing decision; a retirement attempt
 Confidence: high - [evidence](evidence/p2-new-citation-folds-sensitivity-and-pins-evidence.md). `append_citations` (`crates/daemon/src/memory_capture/cite.rs:379`) writes decision events, which `EVIDENCE_CITED_SQL` counts (`crates/kernel/src/slice/write.rs:42`)
-Existing check: `crates/daemon/src/source_capture_tests.rs:3940`, `:3631` (unaudited)
+Existing check: `crates/daemon/src/source_capture_tests.rs:4014`, `:3631` (unaudited)
 Impact: retired evidence breaks every citation
 Open questions: None.
 
@@ -475,7 +475,7 @@ Check: `always` - the wait returns within the bound measured from the record's `
 Fault/timing angle: a source job that stalls past its budget
 Required faults and enabling state: a parked source job under a paused tokio clock; a parked job with a real clock
 Confidence: high - [evidence](evidence/p2-new-settlement-wait-is-bounded-and-gate-free.md). Read `settle` at `crates/daemon/src/source_capture/settlement.rs:272` and `capture_settlements` at `crates/daemon/src/memory_capture/native.rs#capture_settlements`
-Existing check: `crates/daemon/src/source_capture/settlement.rs:340`; `crates/daemon/src/source_capture_tests.rs:4165`, `:4250`, `:4362`; `crates/daemon/src/source_capture/settlement.rs:518` (sessions observed together), `:556` (shared waiter channel), `:586` (a waiter reads the write after its observation) (unaudited)
+Existing check: `crates/daemon/src/source_capture/settlement.rs:340`; `crates/daemon/src/source_capture_tests.rs:4239`, `:4324`, `:4436`; `crates/daemon/src/source_capture/settlement.rs:518` (sessions observed together), `:556` (shared waiter channel), `:586` (a waiter reads the write after its observation) (unaudited)
 Impact: the native lease is consumed by waits, or the daemon deadlocks on the capture gate
 Open questions: None.
 
@@ -489,8 +489,8 @@ Guarantee: The citation lookup of a submitted job whose source id can name a sto
 Check: `always` - at the instant the publish envelope opens for a job with a settlement key, the record for the job's `(project_id, harness, session_id)` is not running within its deadline; the submit handler awaits `capture_settlements` for the session of every such job before the blocking hop that opens the envelope, a job with a hashed id or, under OpenCode, an id that opens with `opencode-command-` has no key and waits for nothing, and a replayed prepared plan reads the record without waiting and treats a running entry as `BudgetExpired`
 Fault/timing angle: a slow source job and a fast harness submit, including a submit on another session whose lease carries the job
 Required faults and enabling state: a parked source job and a submit inside its window; a second session bound to the same project
-Confidence: high - [evidence](evidence/p2-new-lookup-runs-only-after-settlement.md). Read the wait at `crates/daemon/src/memory_capture/native.rs:613`, before `kernel_routes::blocking`, and `settlement_key` at `crates/daemon/src/memory_capture/cite.rs:123`
-Existing check: `crates/daemon/src/source_capture_tests.rs:4255`, `:4320`, `:4652`, `:4759` (a command's line waits for nothing, a native id in the same session waits); `crates/daemon/src/source_capture/settlement.rs:312`, `:461`, `:500`, `:598`, `:886`, `:895` (unaudited)
+Confidence: high - [evidence](evidence/p2-new-lookup-runs-only-after-settlement.md). Read the wait at `crates/daemon/src/memory_capture/native.rs:695`, before `kernel_routes::blocking`, and `settlement_key` at `crates/daemon/src/memory_capture/cite.rs:123`
+Existing check: `crates/daemon/src/source_capture_tests.rs:4329`, `:4394`, `:4726`, `:4833` (a command's line waits for nothing, a native id in the same session waits); `crates/daemon/src/source_capture/settlement.rs:312`, `:461`, `:500`, `:598`, `:886`, `:895` (unaudited)
 Impact: avoidable `descriptor_not_found` misses that hide a race as a missing source
 Open questions: None.
 
@@ -505,7 +505,7 @@ Check: `always` - for every capture decision, `(no citation event) == (citation 
 Fault/timing angle: a source publish refused or past its budget at submit time
 Required faults and enabling state: source capture off; a hashed source id; the id of an OpenCode command's typed line; an unpublished message; a plain and an unborn root; a parked source job; a refused handoff; a 33-unit window
 Confidence: high - [evidence](evidence/p2-new-miss-reason-matches-outcome.md). Read `Citation::lookup` at `crates/daemon/src/memory_capture/cite.rs:301`, `is_hashed_source_id` at `:136`, and `settle` at `crates/daemon/src/source_capture/settlement.rs:272`
-Existing check: `crates/daemon/src/source_capture_tests.rs:3636`, `:3808`, `:4373`, `:4427`, `:4652`, `:4759`; `crates/daemon/src/memory_capture/cite.rs:544`; `crates/daemon/src/memory_capture.rs:13490`; `crates/daemon/src/source_capture/settlement.rs:312` (unaudited)
+Existing check: `crates/daemon/src/source_capture_tests.rs:3636`, `:3808`, `:4447`, `:4501`, `:4726`, `:4833`; `crates/daemon/src/memory_capture/cite.rs:544`; `crates/daemon/src/memory_capture.rs:13490`; `crates/daemon/src/source_capture/settlement.rs:312` (unaudited)
 Impact: revalidation cannot tell "never captured" from "captured late" from "lookup failed"
 Open questions: None.
 
@@ -520,7 +520,7 @@ Check: `always` - after each publish settles, `counter[reason] == committed(reas
 Fault/timing angle: a publish that rolls back after its reasons were computed; a replayed receipt
 Required faults and enabling state: a replayed publish; a refused commit
 Confidence: high - [evidence](evidence/p2-new-miss-counters-track-rationale.md). Read `record_capture_decisions` at `crates/daemon/src/source_capture.rs:679` and its call in `CaptureWork::publish`
-Existing check: `crates/daemon/src/source_capture_tests.rs:3634`, `:3806`, `:3982`; `a_statement_whose_approval_the_kernel_refuses_is_stored_for_explicit_search_and_counted` and `a_refused_plan_counts_the_statements_it_writes_and_skips_an_approved_repeat` in `crates/daemon/src/memory_auto_delivery_tests.rs`; `crates/host-runtime/src/control.rs:2124` for the wire allowlist (unaudited)
+Existing check: `crates/daemon/src/source_capture_tests.rs:3634`, `:3806`, `:4056`; `a_statement_whose_approval_the_kernel_refuses_is_stored_for_explicit_search_and_counted` and `a_refused_plan_counts_the_statements_it_writes_and_skips_an_approved_repeat` in `crates/daemon/src/memory_auto_delivery_tests.rs`; `crates/host-runtime/src/control.rs:2124` for the wire allowlist (unaudited)
 Impact: operators tune the budget on numbers that count failures as misses
 Open questions: None.
 
@@ -550,7 +550,7 @@ Check: `sometimes` - states, not code points: a committed decision with an ancho
 Fault/timing angle: none
 Required faults and enabling state: a published message and a repository fixture with one commit; source capture off; a hashed id; a plain root; a parked source job past its budget
 Confidence: high - [evidence](evidence/p2-new-cited-decision-pair-observed.md)
-Existing check: `crates/daemon/src/source_capture_tests.rs:3631`, `:3803`, `:4362`, `:4416` (unaudited)
+Existing check: `crates/daemon/src/source_capture_tests.rs:3631`, `:3803`, `:4436`, `:4490` (unaudited)
 Impact: without these witnesses, the safety records above are vacuous
 Open questions: None.
 
