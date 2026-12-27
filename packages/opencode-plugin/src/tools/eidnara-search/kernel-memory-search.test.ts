@@ -418,6 +418,8 @@ describe("a contested statement in explicit search", () => {
         expect(reads.map((call) => call.body)).toEqual([
             expect.objectContaining({ object_ids: [OBJECT_B], as_of: asOf }),
         ]);
+        // The agent is shown this row, so the search keeps its token; the user's list and a mark's question turn that off.
+        expect(kernelClient.tokens.get("git:contest-project", OBJECT_B)).toBeDefined();
     });
 
     test("an observation the daemon hides, retired, of another sensitivity, or that is a pasted block contests nothing a reader is shown", async () => {
