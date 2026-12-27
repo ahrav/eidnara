@@ -192,14 +192,20 @@ describe("answers in OpenCode's terminal", () => {
             expect(texts.splice(0)).toEqual([{ title, message: message.join("\n\n") }]);
         }
 
-        openStatus();
-        await waitFor(() => texts.length > 0, "the dialog of the palette's entry");
-        expect(texts).toEqual([
-            {
-                title: "Eidnara Status: Unavailable",
-                message: expect.stringContaining("The status could not be read."),
-            },
-        ]);
+        // The palette has no answer of a command to show, so each failure gets the one text that says so: an error
+        // of the server has words of its own, which are no text for a user.
+        for (read of failures) {
+            texts.length = 0;
+            openStatus();
+            await waitFor(() => texts.length > 0, "the dialog of the palette's entry");
+            expect(texts).toEqual([
+                {
+                    title: "Eidnara Status: Unavailable",
+                    message:
+                        "The status could not be read. To check Eidnara's setup, run:\neidnara doctor",
+                },
+            ]);
+        }
 
         texts.length = 0;
         read = async () => ({ error: UNCONFIRMED_DAEMON });

@@ -346,6 +346,21 @@ describe("managed start notice", () => {
         expect(seen[1]).toContain("harness_unavailable");
     });
 
+    it("says once that the user's connection file is not there, the path shown escaped and not logged", () => {
+        // Written by hand. Half a minute is the longest pause of the transport between two dials.
+        const said =
+            "Eidnara is off in this process: the file that host.connection_file names is not there, so messages go out " +
+            "without Eidnara. Start its daemon, wait half a minute, and send the next one. Or take that setting out and " +
+            "open the harness again.";
+        const announcer = createStartRefusalAnnouncer(() => ({}));
+        const seen: [string, string][] = [];
+        announcer.listen((notice, logged) => seen.push([notice, logged]));
+        // Pi writes a notice to the terminal as it is.
+        for (const file of ["/srv/\u001b[2Khost.json", "/srv/other.json"])
+            announcer.connectionFileAbsent(file);
+        expect(seen).toEqual([[`${said} The file: /srv/\\u001b[2Khost.json`, said]]);
+    });
+
     it("shows the directory that keeps the daemon from starting, and logs the notice without it", () => {
         for (const listening of [true, false]) {
             const announcer = createStartRefusalAnnouncer(() => ({}));

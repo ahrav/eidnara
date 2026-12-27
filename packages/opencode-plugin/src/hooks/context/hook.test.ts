@@ -6095,10 +6095,11 @@ describe("eidnara hook", () => {
                 { parts: [{ type: "text", text: "" }] },
             ),
         );
-        expect(answer).toContain(
-            `ContextResearcher is off, since ${cause} in the settings it was started with.`,
+        // The whole text, written by hand: both harnesses print it, so it names neither.
+        expect(answer).toBe(
+            `/eidnara-aug: Off\n\nContextResearcher is off, since ${cause} in the settings it was started with. ` +
+                "To use /eidnara-aug, change that in eidnara.jsonc and restart your harness.",
         );
-        expect(answer.match(/context_researcher\.\w+/g)).toHaveLength(1);
     });
 
     it.each([

@@ -413,7 +413,7 @@ describe("Pi daemon transport across runtime teardown", () => {
         }
     });
 
-    it("the flush reaches the daemon while compaction is on", async () => {
+    it("the flush reaches the daemon and the status has no line on compaction while it is on", async () => {
         const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(async () => ({
             armed: false,
         }));
@@ -421,9 +421,20 @@ describe("Pi daemon transport across runtime teardown", () => {
             const { registrations, shutdown } = await registeredHandlers({
                 history_summarizer: { model: "provider/m" },
             });
+            const appendEntry = mock((_type: string, _data: { text: string }) => undefined);
+            (registrations.pi as { appendEntry: unknown }).appendEntry = appendEntry;
             const ctx = captureContext({});
             await registrations.commandHandlers.get("eidnara-flush")?.("", ctx);
             expect(call).toHaveBeenCalledWith(expect.objectContaining({ method: "session.flush" }));
+            appendEntry.mockClear();
+            // Without an interface the status is a text, as it is while compaction is off, where the case above reads the line.
+            await registrations.commandHandlers.get("eidnara-status")?.("", {
+                ...ctx,
+                hasUI: false,
+            });
+            const [[, status] = []] = appendEntry.mock.calls;
+            expect(status?.text).toStartWith("## Eidnara Status\n\n");
+            expect(status?.text).not.toContain("Compaction:");
             await shutdown({ reason: "quit" }, ctx);
         } finally {
             call.mockRestore();
@@ -446,11 +457,14 @@ describe("Pi daemon transport across runtime teardown", () => {
         const ctx = captureContext({});
         Object.assign(ctx.sessionManager, { getBranch: () => [] });
         await registrations.commandHandlers.get("eidnara-aug")?.("a question", ctx);
-        const [[text] = []] = ctx.ui.notify.mock.calls as unknown as string[][];
-        expect(text).toContain(
-            `ContextResearcher is off, since ${cause} in the settings it was started with.`,
-        );
-        expect(text?.match(/context_researcher\.\w+/g)).toHaveLength(1);
+        // The whole text, written by hand: both harnesses print it, so it names neither.
+        expect(ctx.ui.notify.mock.calls as unknown).toEqual([
+            [
+                `/eidnara-aug: ContextResearcher is off, since ${cause} in the settings it was started with. ` +
+                    "To use /eidnara-aug, change that in eidnara.jsonc and restart your harness.",
+                "warning",
+            ],
+        ]);
         await shutdown({ reason: "quit" }, ctx);
     });
 

@@ -2013,6 +2013,32 @@ describe("the connection of one process", () => {
         }
     });
 
+    test("dials the user's connection file again half a minute behind any failed dial, as its notice says", async () => {
+        const directory = mkdtempSync(join(realpathSync(tmpdir()), "eidnara-named-pause-"));
+        let now = 1_000;
+        const clock = spyOn(performance, "now").mockImplementation(() => now);
+        try {
+            const named = internals(
+                new HostModuleTransport({
+                    connectionFile: join(directory, "absent.json"),
+                    demandStart: startCheck().demandStart,
+                }),
+            );
+            // The pause doubles from a second, so eight failed dials reach its longest.
+            for (let failed = 0; failed < 8; failed++) {
+                await expect(status(named)).rejects.toMatchObject({ code: "not_found" });
+                await expect(status(named)).rejects.toMatchObject({
+                    code: "EIDNARA_HOST_CONNECTION_BACKOFF",
+                });
+                now += 30_000;
+            }
+        } finally {
+            clock.mockRestore();
+            closeProcessHostClients();
+            rmSync(directory, { recursive: true, force: true });
+        }
+    });
+
     test("asks for no route where the question for the build fails, and names no other build", async () => {
         await overOneFile(async ({ transport, bring }) => {
             const routeOpen = mock(async () => new RouteHandle(7, 1));
