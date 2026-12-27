@@ -185,6 +185,7 @@ export function registerEidnaraMemoryMarkCommand(
             }
             const outcome = await deps.lifetimes.run(sessionId, async (signal) => {
                 const client = deps.kernelClient({ sessionId, projectRoot });
+                const readListed = () => listedMemory(client, parsed.args.objectId, signal);
                 const marked = await runMemoryMarkCommand({
                     client,
                     operationId: memoryMarkOperationId(sessionId, parsed.args),
@@ -193,7 +194,8 @@ export function registerEidnaraMemoryMarkCommand(
                     args: parsed.args,
                     isCancelled: () => signal.aborted || isCancelled(),
                     signal,
-                    readListed: () => listedMemory(client, parsed.args.objectId, signal),
+                    // Session-entry prompts use the object ID alone because the session retains the prompt text.
+                    readListed: ctx.hasUI || ctx.mode === "print" ? readListed : undefined,
                     // Without a dialog the runner asks for the confirm flag instead.
                     ...(ctx.hasUI
                         ? {
@@ -215,8 +217,7 @@ export function registerEidnaraMemoryMarkCommand(
                 ctx,
                 { title, text, level: outcomeLevel(outcome) },
                 loggedOutcome(parsed.args, outcome),
-                // The memory's own text stands in the answer, once, and only where the mode keeps that.
-                { sessionId, outcome: { ...outcome, listed: undefined } },
+                { sessionId, outcome },
             );
         },
     });

@@ -459,14 +459,30 @@ describe("Pi /eidnara-memory-mark", () => {
             expect(stored.includes("clippy")).toBe(mode === "json");
             if (mode === "tui") expect(stored).toContain("run /eidnara-memory-mark list");
 
-            if (mode === "json") {
-                // Without a dialog the question is the answer, whose event holds the memory once, as the list's does.
-                await h.run("mark_stale mem_rule", false);
-                expect(h.entries.at(-1)?.text).toContain(row);
-                expect(JSON.stringify(h.entries.at(-1)).split("clippy")).toHaveLength(2);
-            }
             await h.run("mark_stale mem_rule --yes", mode === "tui" || mode === "rpc");
             expect(h.entries.at(-1)?.text).toContain("active -> stale");
+        });
+    }
+
+    for (const mode of ["tui", "rpc", "json"] as const) {
+        it(`asks with the id alone in the entry that stands for a missing dialog: ${mode}`, async () => {
+            const h = harness({ mode });
+            h.kernel.seedDecision({
+                object_id: "mem_rule",
+                decision_kind: "PROJECT_RULES",
+                summary: "User stated: Always run clippy.",
+                labeled: false,
+            });
+            await h.run("mark_stale mem_rule", false);
+            expect(h.notified).toEqual([]);
+            expect(h.entries).toHaveLength(1);
+            const [entry] = h.entries;
+            expect(entry?.text).toStartWith(
+                "## Eidnara Memory: Confirmation Needed\n\nNothing was written. To apply it, run:\n/eidnara-memory-mark mark_stale mem_rule --yes\n\nmark_stale on mem_rule changes what is served",
+            );
+            expect(entry?.text).toContain("- auto_inject: visible -> hidden");
+            expect(JSON.stringify(entry)).not.toContain("clippy");
+            expect(h.transport.methods()).toEqual(["kernel.commit"]);
         });
     }
 
