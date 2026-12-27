@@ -486,7 +486,12 @@ export function searchKernelMemoryRows(
     return scored.length > 0 ? scored : null;
 }
 
-/** Ranks the rows that contain a query term: unlabeled ones first, then best score, then newest, then object id. A row's rank depends on that row alone. */
+/**
+ * Ranks the rows that contain a query term: unlabeled ones first, then best score, then newest, then object id.
+ * For fixed query terms, each row keeps the same sort key across batches.
+ *
+ * If unlabeled matches fill `limit`, the result contains only unlabeled rows, regardless of labeled rows' scores.
+ */
 function rankLexicalRows(
     rows: readonly ReadRow[],
     terms: readonly string[],
@@ -545,19 +550,19 @@ function isSearchableMemoryRow(row: ReadRow, nowMs: number): boolean {
 }
 
 /**
- * The rows a scan carries from page to page, in rank order: the best `limit` rows that cannot
- * expire, and the best `limit` anti-memories that carry an expiry. A row's rank and its kind
- * depend on that row alone, so applying both caps to each page's merge keeps the best `limit` rows
- * of each kind over every page read. The final ranking reads the clock after the scan, and the
- * place of an anti-memory that expired meanwhile goes to the next row kept here, when one is left.
+ * The scan carries up to `limit` rows per group in rank order: nonexpiring rows, labeled expiring
+ * anti-memories, and unlabeled expiring anti-memories. A row keeps its sort key and its group across
+ * pages, so the caps on each page's merge keep the best `limit` rows of each group over every page
+ * read. The final ranking fills up to `limit` slots from the retained rows still eligible after the scan.
  */
 function retainRankedRows(rows: readonly ReadRow[], terms: readonly string[], limit: number) {
     let lasting = 0;
-    let expiring = 0;
+    const expiring = { labeled: 0, unlabeled: 0 };
     const kept: ReadRow[] = [];
     for (const { row } of rankLexicalRows(rows, terms, Number.POSITIVE_INFINITY)) {
         const canExpire = antiMemoryPayloadOfRow(row)?.expiresAt != null;
-        if (canExpire ? expiring++ < limit : lasting++ < limit) kept.push(row);
+        const label = row.labeled ? "labeled" : "unlabeled";
+        if (canExpire ? expiring[label]++ < limit : lasting++ < limit) kept.push(row);
     }
     return kept;
 }
@@ -574,12 +579,12 @@ export type SnapshotScan =
 
 /**
  * Reads the surface page by page at the first page's snapshot. Among the rows of the pages read,
- * the retained rows, at most twice `limit`, hold the top `limit` lexical results of the rows
+ * the retained rows, at most three times `limit`, hold the top `limit` lexical results of the rows
  * eligible at `nowMs`, the scan's start by default. When retained anti-memories expire before the
  * final ranking, every row that cannot expire (a memory, or an anti-memory without an expiry) and
  * ranks in the top `limit` of the rows still live then is among the retained rows. Of the
- * anti-memories in the pages read that carry an expiry, the scan retains the best `limit` among
- * those eligible at `nowMs`.
+ * anti-memories in the pages read that carry an expiry, the scan retains the best `limit` labeled
+ * and the best `limit` unlabeled ones among those eligible at `nowMs`.
  *
  * Only the first page can be gated; later pages read the first page's snapshot. `truncated`
  * reports rows left unread: after the first page for a query with no ranking term, after

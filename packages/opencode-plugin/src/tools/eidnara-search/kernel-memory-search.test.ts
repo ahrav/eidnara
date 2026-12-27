@@ -1738,4 +1738,41 @@ describe("scanSnapshotForLexicalSearch over several pages", () => {
         });
         expect(afterTheFirstExpiry?.map((hit) => hit.objectId)).toEqual([newerMemory, later]);
     });
+
+    test("keeps a labeled anti-memory behind an unlabeled one that expires during the scan", async () => {
+        const kernel = new FakeKernel();
+        const [labeled, unlabeled] = [`mem_${"1".repeat(32)}`, `mem_${"2".repeat(32)}`];
+        for (const [object_id, trigger, expiresAt] of [
+            [labeled, "session caching store", NOW + 3_600_000],
+            [unlabeled, "session", NOW + 5_000],
+        ] as const)
+            kernel.seedDecision({
+                object_id,
+                decision_kind: ANTI_MEMORY_CATEGORY,
+                summary: renderAntiMemoryContent({
+                    trigger,
+                    rejectedStrategy: "Redis",
+                    rejectionReason: "it creates split ownership",
+                    expiresAt,
+                }),
+                labeled: object_id === labeled,
+            });
+        kernel.readRowCap = 1;
+        const query = "session caching store";
+        const scan = await scanSnapshotForLexicalSearch({
+            client: clientOver(new FakeKernelTransport(kernel)),
+            surface: "explicit_search",
+            gated: false,
+            query,
+            limit: 1,
+            nowMs: NOW,
+        });
+        if (!scan.ok) throw new Error("the scan read every page");
+        const at = (nowMs: number) =>
+            searchKernelMemoryRows({ rows: scan.rows, query, limit: 1, nowMs })?.map(
+                (hit) => hit.objectId,
+            );
+        expect(at(NOW)).toEqual([unlabeled]);
+        expect(at(NOW + 5_000)).toEqual([labeled]);
+    });
 });
