@@ -1152,6 +1152,18 @@ describe("createEidnaraCommandHandler", () => {
             expect(await answer("list")).toContain("disabled");
         });
 
+        it("answers a named file's id, plain and confirmed, and asks the daemon nothing", async () => {
+            const { answer, scopes } = marked();
+            for (const args of ["explicit_reject nfu_1", "mark_stale dnf_1 --yes"])
+                expect(await answer(args)).toContain(
+                    "No mark and no tool takes a named file out: later sessions can be given its path while the file exists, and again when it is back.",
+                );
+            expect(scopes).toEqual([]);
+            // An encoded id goes to the daemon as before.
+            await answer("explicit_reject --id=nfu_1");
+            expect(scopes).toHaveLength(1);
+        });
+
         it("lists the stored memories for the bare command, with ids the mark form takes", async () => {
             const { answer, kernel } = marked();
             const listed = await answer("");
@@ -1219,7 +1231,7 @@ describe("createEidnaraCommandHandler", () => {
                 memoryNotice: "Memory extraction waits for a summarizer model.",
             });
             expect(await answerOf(run(COMMAND, "ses-mark", "list"))).toContain(
-                "/repo/project has no memory to list. A rejected memory is not listed.\nMemory extraction waits for a summarizer model.\nTo store a rule",
+                "/repo/project has no memory to list. A rejected memory is not listed, and files that a session named are no part of this list.\nMemory extraction waits for a summarizer model.\nTo store a rule",
             );
         });
 

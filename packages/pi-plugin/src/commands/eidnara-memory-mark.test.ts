@@ -330,6 +330,18 @@ describe("Pi /eidnara-memory-mark", () => {
         expect(malformed.text).toContain("Invalid Arguments");
     });
 
+    it("answers a named file's id, plain and confirmed, and asks the daemon nothing", async () => {
+        const h = harness();
+        for (const args of ["explicit_reject nfu_1", "mark_stale dnf_1 --yes"])
+            expect((await h.run(args)).text).toContain(
+                "No mark and no tool takes a named file out: later sessions can be given its path while the file exists, and again when it is back.",
+            );
+        expect(h.transport.calls).toEqual([]);
+        // An encoded id goes to the daemon as before.
+        await h.run("explicit_reject --id=nfu_1");
+        expect(h.transport.calls).toHaveLength(1);
+    });
+
     it("lists and marks the memories of the session's project alone, with ids the mark form takes", async () => {
         const h = harness();
         for (const [object_id, projectRoot] of [
@@ -573,7 +585,7 @@ describe("Pi /eidnara-memory-mark", () => {
         const h = harness({ memoryNotice: "Memory extraction waits for a summarizer model." });
         const empty = await h.run("list");
         expect(empty.text).toContain(
-            `${PROJECT} has no memory to list. A rejected memory is not listed.\nMemory extraction waits for a summarizer model.\nTo store a rule`,
+            `${PROJECT} has no memory to list. A rejected memory is not listed, and files that a session named are no part of this list.\nMemory extraction waits for a summarizer model.\nTo store a rule`,
         );
     });
 });

@@ -33,6 +33,7 @@ import {
     parseAntiMemoryContent,
     renderAntiMemoryContent,
 } from "../../shared/kernel-client/anti-memory";
+import { namedFileAnswer } from "../../shared/memory-mark-command";
 import { MAX_RENDER_FIELD_BYTES, truncateUtf8Bytes } from "../eidnara-search/bounds";
 import { readObjectRowsChunked } from "../eidnara-search/kernel-memory-search";
 import { executeCandidates } from "./candidates";
@@ -324,6 +325,11 @@ function requireTarget(args: EidnaraMemoryArgs): string {
         );
     }
     return objectId;
+}
+
+function refuseNamedFiles(targets: readonly string[]): void {
+    const answer = namedFileAnswer(targets);
+    if (answer !== undefined) throw new MemoryInputError(answer);
 }
 
 /** `objectId` names the written object (the survivor for revise/merge) apart from the retired predecessors that `objects` also lists; `archive` writes none. */
@@ -701,6 +707,7 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
 
     if (action === "archive") {
         const target = requireTarget(args);
+        refuseNamedFiles([target]);
         const read = await readMemoryRows(client, signal, [target]);
         if (!read.ok) return renderEidnaraMemoryStateText(read.state, [target]);
         const archiveMutation = {
@@ -736,6 +743,7 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
 
     if (action === "revise") {
         const target = requireTarget(args);
+        refuseNamedFiles([target]);
         // The successor id rides in the filter so redelivery recovery sees the row this identity already wrote.
         const read = await readMemoryRowsChunked(
             client,
@@ -823,6 +831,7 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
             "merge requires content (with category) or antiMemory for the survivor; the targets' payloads are not combined automatically",
         );
     }
+    refuseNamedFiles(targets);
     // The successor id rides in the filter so redelivery recovery sees the row this identity already wrote.
     const read = await readMemoryRowsChunked(
         client,

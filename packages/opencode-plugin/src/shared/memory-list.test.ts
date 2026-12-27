@@ -253,7 +253,7 @@ describe("renderMemoryList", () => {
         // Every capture row's rationale holds "session" and "memory_capture".
         for (const word of ["session", "memory_capture"]) {
             expect(await h.list(`list ${word}`)).toBe(
-                `No memory of /repo/project has "${word}". A rejected memory is not listed.`,
+                `No memory of /repo/project has "${word}". A rejected memory is not listed, nor one that a correction replaced.`,
             );
         }
     });
@@ -357,10 +357,10 @@ describe("renderMemoryList", () => {
     test("tells the user of an empty project what to do next", async () => {
         const h = harness();
         expect(await h.list("", MEMORY_EXTRACTION_WAITS_NOTICE)).toStartWith(
-            `/repo/project has no memory to list. A rejected memory is not listed.\n${MEMORY_EXTRACTION_WAITS_NOTICE}\nTo store a rule, state it as a plain sentence`,
+            `/repo/project has no memory to list. A rejected memory is not listed, and files that a session named are no part of this list.\n${MEMORY_EXTRACTION_WAITS_NOTICE}\nTo store a rule, state it as a plain sentence`,
         );
         expect(await h.list()).toStartWith(
-            "/repo/project has no memory to list. A rejected memory is not listed.\nTo store a rule, state it as a plain sentence",
+            "/repo/project has no memory to list. A rejected memory is not listed, and files that a session named are no part of this list.\nTo store a rule, state it as a plain sentence",
         );
     });
 

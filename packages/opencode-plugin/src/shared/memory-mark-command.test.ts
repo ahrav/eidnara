@@ -54,6 +54,12 @@ function harness() {
 
 const OID = "0123456789abcdef0123456789abcdef01234567";
 
+/** The README's sentence on a named file. */
+const NAMED_FILE_STAYS =
+    "No mark and no tool takes a named file out: later sessions can be given its path while the file exists, and again when it is back.";
+/** What the replies that take a memory out say of its text. */
+const TEXT_STAYS = "The memory's text stays in the store and is hidden from every read.";
+
 /** A dispute cites a repository file, the evidence `mark_disputed` and `contradict` must carry. */
 function args(event: MemoryMarkArgs["event"], objectId: string, confirmed = false): MemoryMarkArgs {
     return event === "mark_disputed" || event === "contradict"
@@ -119,6 +125,30 @@ describe("parseMemoryMarkArgs", () => {
             message: MEMORY_MARK_USAGE,
         });
         expect(parseMemoryMarkArgs("mark_stale --force").ok).toBe(false);
+    });
+
+    test("answers a named file's id by its prefix, and takes an encoded one and a memory's as before", () => {
+        for (const line of [
+            "explicit_reject nfu_1",
+            "quarantine dnf_1 --yes",
+            "contradict nfu_1",
+        ]) {
+            expect(parseMemoryMarkArgs(line)).toEqual({
+                ok: false,
+                message: `An id that begins with nfu_ or dnf_ is a named file's. ${NAMED_FILE_STAYS}`,
+            });
+        }
+        for (const [word, objectId] of [
+            ["--id=nfu_1", "nfu_1"],
+            ["mem_nfu_1", "mem_nfu_1"],
+            ["nfu", "nfu"],
+            ["nfd_0", "nfd_0"],
+        ] as const) {
+            expect(parseMemoryMarkArgs(`explicit_reject ${word}`)).toEqual({
+                ok: true,
+                args: { event: "explicit_reject", objectId, confirmed: false },
+            });
+        }
     });
 });
 
@@ -452,7 +482,7 @@ describe("runMemoryMarkCommand", () => {
                     ok: true,
                     args: args("mark_stale", objectId),
                 });
-                expect(reply).toContain("To take it back, run:\n/");
+                expect(reply).toContain(`\n${TEXT_STAYS}\nTo take it back, run:\n/`);
                 expect(reply).toContain("refused when this memory has no valid approval.");
                 expect(reply).toContain(
                     "Another copy of the same words that you took out can still",
@@ -464,6 +494,27 @@ describe("runMemoryMarkCommand", () => {
                 expect(reply.includes("the memory may have changed since")).toBe(replayed);
             }
         }
+        const result = {
+            object_id: "mem_rule",
+            event,
+            outcome,
+            previous_disposition: disposition,
+            disposition,
+            denied: false,
+        };
+        const repeated = formatMemoryMarkOutcome(
+            { kind: "unchanged", result },
+            args(event, "mem_rule"),
+        );
+        expect(repeated).toContain(`\n${TEXT_STAYS}\nTo take it back, run:\n/`);
+    });
+
+    test("the reply to mark_stale says nothing of a kept text", async () => {
+        const h = harness();
+        const mark = args("mark_stale", "mem_labeled");
+        const applied = await run(h, mark);
+        expect(applied).toMatchObject({ kind: "applied", result: { disposition: "stale" } });
+        expect(formatMemoryMarkOutcome(applied, mark)).not.toContain("stays in the store");
     });
 
     test("a command to confirm runs as its line stands, for an id and evidence of any shape", async () => {

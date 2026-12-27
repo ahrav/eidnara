@@ -87,6 +87,16 @@ function markedId(word: string): string | undefined {
     return objectId === "" || LONE_SURROGATE.test(objectId) ? undefined : objectId;
 }
 
+/**
+ * The answer to an id of a named file among `ids`, `undefined` where there is none. The daemon gives each record of a
+ * named file these two prefixes and refuses them to every other writer (`crates/daemon/src/named_files.rs`), so no
+ * memory has one. Only the form of the id is read, and the daemon is not asked.
+ */
+export function namedFileAnswer(ids: readonly string[]): string | undefined {
+    if (!ids.some((id) => id.startsWith("nfu_") || id.startsWith("dnf_"))) return undefined;
+    return "An id that begins with nfu_ or dnf_ is a named file's. No mark and no tool takes a named file out: later sessions can be given its path while the file exists, and again when it is back.";
+}
+
 export interface MemoryMarkArgs {
     event: DispositionEvent;
     objectId: string;
@@ -154,6 +164,8 @@ export function parseMemoryMarkArgs(raw: string): ParsedMemoryMarkArgs {
     if (!isDispositionEvent(event)) {
         return { ok: false, message: `Unknown event "${rawEvent}". ${MEMORY_MARK_USAGE}` };
     }
+    const namedFile = namedFileAnswer([word]);
+    if (namedFile !== undefined) return { ok: false, message: namedFile };
     const objectId = markedId(word);
     if (objectId === undefined) {
         return { ok: false, message: `Invalid object id "${word}". ${MEMORY_MARK_USAGE}` };
@@ -480,13 +492,14 @@ export function formatMemoryMarkConfirmation(preview: DispositionPreview): strin
 }
 
 /**
- * The way back for a memory that its user has taken out. Every read hides one that is rejected or quarantined, and
- * holds its words back when they are stated again, so a reply alone has its id. A command in a reply has a line to
- * itself, since a comma copied with an id would be read as part of it.
+ * The kept text and the way back for a memory that its user has taken out. Every read hides one that is rejected or
+ * quarantined, and holds its words back when they are stated again, so a reply alone has its id. A command in a reply
+ * has a line to itself, since a comma copied with an id would be read as part of it.
  */
 function takeBack(disposition: string, objectId: string): string[] {
     if (disposition !== "rejected" && disposition !== "quarantined") return [];
     return [
+        "The memory's text stays in the store and is hidden from every read.",
         "To take it back, run:",
         commandLine({ event: "mark_stale", objectId, confirmed: false }),
         "Once that is applied, state the rule again. A rule stored again has a new id.",
