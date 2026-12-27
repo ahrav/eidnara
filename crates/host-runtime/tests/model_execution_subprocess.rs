@@ -1521,6 +1521,14 @@ fn opencode_argv_env_stdin_contract() {
         let value = env.get(name).map(String::as_str);
         assert_eq!(value, Some("1"), "{name}");
     }
+    // The two settings with which a run of OpenCode 1.19.6 was seen to ask no host but the provider's: without the
+    // first it asked models.opencode.ai, without the second registry.npmjs.org.
+    for (name, set) in [
+        ("OPENCODE_DISABLE_MODELS_FETCH", "1"),
+        ("npm_config_offline", "true"),
+    ] {
+        assert_eq!(env.get(name).map(String::as_str), Some(set), "{name}");
+    }
     assert_eq!(
         env.get(EIDNARA_MODEL_EXECUTION_CHILD_ENV)
             .map(String::as_str),

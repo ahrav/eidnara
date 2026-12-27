@@ -339,6 +339,13 @@ async fn run_opencode(
         OsString::from("OPENCODE_DISABLE_SHARE"),
         OsString::from("1"),
     ));
+    // OpenCode 1.19.6 asks two more hosts at each start under a fresh `HOME`: its list of models, and the npm
+    // registry for a package of the empty configuration directory. The run needs neither.
+    child_env.push((
+        OsString::from("OPENCODE_DISABLE_MODELS_FETCH"),
+        OsString::from("1"),
+    ));
+    child_env.push((OsString::from("npm_config_offline"), OsString::from("true")));
     child_env.push((
         OsString::from(EIDNARA_MODEL_EXECUTION_CHILD_ENV),
         OsString::from("1"),
