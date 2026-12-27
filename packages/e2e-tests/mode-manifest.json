@@ -111,6 +111,14 @@
             ]
         },
         {
+            "path": "tests/gateway-opencode.test.ts",
+            "tier": "rust-only",
+            "rationale": "a provider that the user's OpenCode calls at a gateway: at a daemon with the session's own key and the product's answer to a claim, no summary leaves for the provider's address, nothing typed is queued, and /eidnara-status names the gateway, beside a session at the provider's own address whose summary the same daemon makes, and beside the same session at a daemon that takes its claim, where what is typed is queued and read at the gateway",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
             "path": "tests/incident-pool-green.test.ts",
             "tier": "rust-only",
             "rationale": "baseline-green incident variants executed in isolation through the incident-pool runner",
@@ -138,6 +146,14 @@
             "path": "tests/memory-epoch-pi.test.ts",
             "tier": "pi-rust",
             "rationale": "Pi under native authority: a control tool call shows Pi replaying a tool-use turn's signed thinking; a project memory admitted while the next tool call runs leaves the follow-up's m0 unchanged, so a mock provider that binds signed thinking to its prefix with the error behavior accepts the follow-up, which replays the in-flight signed block and the issued call byte for byte with its exact result, and the next turn, which keeps every signed block and an m0 without the memory",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
+            "path": "tests/opencode-another-plugin.test.ts",
+            "tier": "rust-only",
+            "rationale": "another plugin of OpenCode's that puts its instructions ahead of the first prompt, as Superpowers does, over OpenCode, both plugins and the daemon in both orders of the plugin list: the model gets that text once in each request, also once a summary stands for the first prompt, and neither the summarizer nor the memory takes it for words of the user's",
             "contract_refs": [
                 "U5-PORT"
             ]
@@ -316,7 +332,7 @@
         {
             "path": "tests/rust-native-delivery.test.ts",
             "tier": "rust-only",
-            "rationale": "OpenCode knowledge delivery under native authority against the direct-host fixture: with an empty summarizer chain and OpenCode's own compaction on, a stored project memory reaches m0 exactly once per request over three turns, the provider sees one main request per turn, and the fixture reports no summarizer firing",
+            "rationale": "OpenCode knowledge delivery under native authority against the direct-host fixture: with an empty summarizer chain and OpenCode's own compaction on, a stored project memory reaches m0 exactly once per request over three turns, the provider sees one main request per turn, and the fixture reports no summarizer firing. Under Eidnara's fold authority a subagent has that memory ahead of its task and no history, and OpenCode's summary of its session does not have it",
             "contract_refs": [
                 "U5-PORT"
             ]
@@ -400,6 +416,22 @@
             "path": "tests/command-run-opencode.test.ts",
             "tier": "rust-only",
             "rationale": "a command of Eidnara ends a script that asks for it (owner-queue row 310): `opencode run --command` of the installed OpenCode with the built plugin and the real daemon prints the answer of the status, the flush and the memory list, exits by itself, and sends no model a request",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
+            "path": "tests/drop-waiting-opencode.test.ts",
+            "tier": "rust-only",
+            "rationale": "what waits for memory in a session of the installed OpenCode with the built plugin and no summarizer model: the status counts it, the question names the row up to which its yes holds and says where the review of sessions is on, the yes drops those rows alone, and the first turn behind a restart of OpenCode, which offers the whole session anew, queues none of them again",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
+            "path": "tests/drop-waiting-pi.test.ts",
+            "tier": "pi-rust",
+            "rationale": "what waits for memory from a session of the Pi process with the built extension: `pi -p` asks and drops on standard error, sends nothing to a model, exits, and leaves what came behind the question to the next question",
             "contract_refs": [
                 "U5-PORT"
             ]

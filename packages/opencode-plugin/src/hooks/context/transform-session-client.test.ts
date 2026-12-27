@@ -2926,6 +2926,18 @@ describe("a request that the daemon does not answer", () => {
             expect(await goesOut()).toEqual(again);
         });
 
+        it("says nothing more of a session whose stored state the daemon does not know", async () => {
+            const { goesOut, host, passes, send } = await known();
+            for (let request = 0; request < 2; request += 1) {
+                host.values.push({ id: `u${request}`, text: "go on" });
+                passes.push(() => {
+                    throw new HostCallError("terminal", "refused", "session_state_unsupported");
+                });
+                expect(await send()).toEqual({ ...bare, sessionStateUnsupported: true });
+            }
+            expect(await goesOut()).toEqual(bare);
+        });
+
         it("says nothing where no summary is missing", async () => {
             // The daemon has named no summary of this session yet.
             const host = longHost(9);
@@ -3792,11 +3804,13 @@ const CLIENT_MODULES = [
     "hooks/context/window-cap.ts",
     "shared/atomic-file.ts",
     "shared/bedrock.ts",
+    "shared/bounded-session-map.ts",
     "shared/context-limit-provenance.ts",
     "shared/data-path.ts",
     "shared/error-message.ts",
     "shared/guarded-read.ts",
     "shared/harness-closure-fit.ts",
+    "shared/harness-provider-map.ts",
     "shared/harness.ts",
     "shared/host-client/aws-source.ts",
     "shared/host-client/bytes.ts",
@@ -3834,9 +3848,11 @@ const CLIENT_MODULES = [
     "shared/host-release-layout.ts",
     "shared/log-facts.ts",
     "shared/logger.ts",
+    "shared/moved-address.ts",
     "shared/network-report.ts",
     "shared/open-files.ts",
     "shared/path-spelling.ts",
+    "shared/provider-address.ts",
     "shared/record-type-guard.ts",
     "shared/redaction.ts",
     "shared/regular-file.ts",

@@ -1,5 +1,6 @@
 //! CF2: the manifest of the contract's release, `release/contract-release.json`, against the checkout it stands in,
-//! and its pinned build against the suite. Nothing is rebuilt.
+//! its pinned build against the suite, and what the contract says of that build's connections and of a data root it
+//! refuses against that build. Nothing is rebuilt.
 
 use std::path::{Component, Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -73,6 +74,49 @@ fn part(root: &Path, named: &Value) -> Result<PathBuf, String> {
     holds.then_some(real).ok_or("holds no file".to_owned())
 }
 
+/// Holds `named`, `<file>#<anchor>`, to a file inside `root` with a heading outside its code fences whose anchor on the
+/// page is that one.
+fn install(root: &Path, named: &Value) -> Result<(), String> {
+    let named = named.as_str().ok_or("names no path")?;
+    let (path, anchor) = named.split_once('#').ok_or("names no anchor")?;
+    let text = std::fs::read_to_string(part(root, &json!(path))?)
+        .map_err(|cause| format!("gives {:?}", cause.kind()))?;
+    // A fence is closed by a line of its own sign alone, at least as long as the one that opened it.
+    let mut fence = None::<(char, usize)>;
+    let heads = text.lines().any(|line| {
+        let text = line.trim_start();
+        let sign = text.chars().next().filter(|sign| matches!(sign, '`' | '~'));
+        let behind = sign.map_or(text, |sign| text.trim_start_matches(sign));
+        let (sign, signs) = (sign.unwrap_or(' '), text.len() - behind.len());
+        match fence {
+            None if signs >= 3 => fence = Some((sign, signs)),
+            Some((opened, least)) => {
+                if sign == opened && signs >= least && behind.trim().is_empty() {
+                    fence = None;
+                }
+                return false;
+            }
+            None => {}
+        }
+        let title = line.trim_start_matches('#');
+        let level = line.len() - title.len();
+        fence.is_none()
+            && (1..=6).contains(&level)
+            && title.starts_with(' ')
+            && anchor_of(title) == anchor
+    });
+    heads.then_some(()).ok_or("names no heading".to_owned())
+}
+
+/// The anchor GitHub gives a heading: its letters in lower case, a hyphen for each space, and no other punctuation than
+/// `-` and `_`.
+fn anchor_of(title: &str) -> String {
+    (title.trim().to_lowercase().chars())
+        .filter(|letter| letter.is_alphanumeric() || matches!(letter, ' ' | '-' | '_'))
+        .map(|letter| if letter == ' ' { '-' } else { letter })
+        .collect()
+}
+
 /// What the manifest of the checkout at `root` gets wrong, a line for each fault. The cases a build that lists
 /// `memory` alone leaves unserved are read from a run of the scripted provider that lists the same.
 fn faults(root: &Path) -> Vec<String> {
@@ -90,6 +134,9 @@ fn faults(root: &Path) -> Vec<String> {
         if let Err(fault) = part(root, &manifest[name]) {
             faults.push(format!("{name} {fault}"));
         }
+    }
+    if let Err(fault) = install(root, &manifest["install"]) {
+        faults.push(format!("install {fault}"));
     }
     match part(root, &manifest["build"]["path"]) {
         Err(fault) => faults.push(format!("build {fault}")),
@@ -132,6 +179,8 @@ fn the_release_manifest_names_what_the_checkout_holds() {
         let path = path.canonicalize().map_err(|cause| cause.to_string());
         assert_eq!(part(&root, &manifest[name]), path, "{name}");
     }
+    let install = "README.md#the-contract-releases-pinned-build";
+    assert_eq!(manifest["install"], install);
 }
 
 /// Each planted fault of a manifest over a small checkout is named, and the checkout without one has none.
@@ -151,6 +200,8 @@ fn a_manifest_with_one_fault_fails_the_check() {
         std::fs::copy(case.path(), copy).expect("a case file's copy");
     }
     std::fs::write(root.join("build.b32"), b"MFRGG").expect("a build file");
+    let guide = "# A guide\n\n```bash\n# a comment\n```\n\n````\n```\n# A long fence\n````\n\n~~~\n# A tilde fence\n~~~\n\n```\n~~~\n# A mixed fence\n```\n\n## The build's start\n";
+    std::fs::write(root.join("guide.md"), guide).expect("the install text");
     // `printf MFRGG | sha256sum`
     let pin = "d6ec0367e3b311a901d60c8fb99c3ce7397ba348eb1fff51e88db0f5ee9910e9";
     #[cfg(unix)]
@@ -163,6 +214,7 @@ fn a_manifest_with_one_fault_fails_the_check() {
         "fixtures": "fixtures",
         "reference_client": "build.b32",
         "conformance_tests": "fixtures",
+        "install": "guide.md#the-builds-start",
         "not_served": manifest(&repository())["not_served"],
         "build": {"path": "build.b32", "sha256": pin, "launcher": "build/launcher", "payload_dir": "build"},
     });
@@ -218,6 +270,42 @@ fn a_manifest_with_one_fault_fails_the_check() {
             "conformance_tests holds no file",
         ),
         ("/fixtures", json!("missing"), "fixtures gives NotFound"),
+        ("/install", json!("guide.md"), "install names no anchor"),
+        (
+            "/install",
+            json!("guide.md#the-start"),
+            "install names no heading",
+        ),
+        (
+            "/install",
+            json!("guide.md#a-comment"),
+            "install names no heading",
+        ),
+        (
+            "/install",
+            json!("guide.md#a-long-fence"),
+            "install names no heading",
+        ),
+        (
+            "/install",
+            json!("guide.md#a-tilde-fence"),
+            "install names no heading",
+        ),
+        (
+            "/install",
+            json!("guide.md#a-mixed-fence"),
+            "install names no heading",
+        ),
+        (
+            "/install",
+            json!("missing.md#the-builds-start"),
+            "install gives NotFound",
+        ),
+        (
+            "/install",
+            json!("../outside#the-builds-start"),
+            "install leaves its root",
+        ),
         ("/build/path", json!("../outside"), "build leaves its root"),
         ("/build/path", json!(own), "build leaves its root"),
         ("/build/path", json!("fixtures"), "build is no file"),
@@ -248,6 +336,13 @@ fn a_manifest_with_one_fault_fails_the_check() {
             "{pointer} {value}: {named:?}"
         );
     }
+    let mut without = sound.clone();
+    without
+        .as_object_mut()
+        .expect("a manifest")
+        .remove("install");
+    std::fs::write(root.join(MANIFEST), without.to_string()).expect("the manifest");
+    assert_eq!(faults(&root), ["install names no path"]);
     std::fs::write(root.join("build.b32"), b"MFRGH").expect("a changed byte");
     assert_eq!(
         with("/contract_version", json!("1")),
@@ -280,8 +375,144 @@ fn the_pinned_build_passes_the_suite_but_the_cases_the_manifest_lists() {
     assert_eq!(report.build, manifest["build"]["sha256"]);
 }
 
+/// CF2 on what the contract says of the pinned build: the build binds as many gateways as the document counts
+/// connections and no more, and refuses the data root whose parent its group may write. The provider is made ahead of
+/// that mode, which it refuses itself where the group is not the user's private one.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[test]
+fn the_pinned_build_binds_and_refuses_as_the_contract_says() {
+    use std::os::unix::fs::PermissionsExt;
+
+    use portable_conformance::{BuildProvider, Provider, Sent};
+    use portable_contract::{BindBody, BindRequest, Refusal};
+
+    const NUMBERS: [&str; 17] = [
+        "zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
+        "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen",
+    ];
+    const COUNTED: &str = " connections for all of the daemon's clients together";
+    const EXCEPTION: &str = "The group's write bit alone is no reason to refuse";
+    // Words of three items on a later build. Each stands once and under that build's heading, so neither section on
+    // the pinned build holds these words beside the tag's.
+    const LATER: [&str; 3] = [EXCEPTION, "waits for one that is given back", "62 seconds"];
+
+    let root = repository();
+    let manifest = manifest(&root);
+    let contract = part(&root, &manifest["contract"]).expect("the contract");
+    let contract = std::fs::read_to_string(contract).expect("the contract is text");
+    // On one line, so that no phrase hides behind a line's end.
+    let line = |text: &str| text.split_whitespace().collect::<Vec<_>>().join(" ");
+    for phrase in [COUNTED].into_iter().chain(LATER) {
+        assert_eq!(line(&contract).matches(phrase).count(), 1, "{phrase:?}");
+    }
+    let section = |heading: &str| {
+        let (_, text) = (contract.split_once(&format!("\n## {heading}\n")))
+            .unwrap_or_else(|| panic!("the contract has no section {heading:?}"));
+        line(text.split("\n## ").next().unwrap_or_default())
+    };
+    let served = section("What a build of release 1 serves");
+    let (ahead, _) = served.split_once(COUNTED).expect("the count's sentence");
+    // Everything behind the item's marker, so that no longer number ends in the word.
+    let word = ahead.rsplit(" - ").next();
+    let bound = NUMBERS.iter().position(|number| Some(*number) == word);
+    let bound = bound.unwrap_or_else(|| panic!("{word:?} is no number"));
+
+    // Short names: the data root holds at most 84 bytes.
+    let scratch = Scratch::new("b");
+    let parent = scratch.0.join("p");
+    let data = parent.join("d");
+    std::fs::create_dir_all(&data).expect("the data root");
+    let mode = |path: &Path, mode| {
+        let mode = std::fs::Permissions::from_mode(mode);
+        std::fs::set_permissions(path, mode).expect("a directory's mode");
+    };
+    mode(&data, 0o700);
+    mode(&parent, 0o755);
+    let mut provider = BuildProvider::from_release(&root, &data).expect("the pinned build");
+    assert_eq!(provider.build_identity(), manifest["build"]["sha256"]);
+
+    mode(&parent, 0o775);
+    let refused = provider.open(None).err();
+    // Ahead of the assertions, so that the provider's drop can stop what it started.
+    mode(&parent, 0o755);
+    let refused = refused.expect("no daemon under that parent").to_string();
+    let insecure = r#", "unavailable", "data_dir_insecure""#;
+    assert!(refused.ends_with(insecure), "{refused}");
+    provider.open(None).expect("the daemon starts");
+
+    let mut bind = |count: usize| {
+        let request = BindRequest {
+            request_id: format!("b{count}"),
+            versions: vec![CONTRACT_VERSION],
+            workspace: format!("unmapped-{count}"),
+            principal: "p".into(),
+            host_session: "s".into(),
+            sources: vec!["memory".into()],
+            operations: vec!["find".into(), "read".into()],
+            directory: None,
+            existing_project: false,
+        };
+        let extra = serde_json::Map::new();
+        let sent = Sent { request, extra };
+        let answer = provider.bind(&format!("g{count}"), &sent);
+        let answer = answer.expect("an answer to the Bind");
+        assert_eq!(answer.request_id, Some(sent.request.request_id));
+        answer.body
+    };
+    for count in 1..=bound {
+        let body = bind(count);
+        assert!(
+            matches!(body, BindBody::Bound { .. }),
+            "gateway {count} of the {bound} that the contract states: {body:?}"
+        );
+    }
+    let busy = BindBody::Refused {
+        refusal: Refusal::DaemonBusy,
+        versions: None,
+    };
+    assert_eq!(
+        bind(bound + 1),
+        busy,
+        "a gateway past the {bound} that the contract states"
+    );
+    for count in 1..=bound + 1 {
+        let closed = provider.close(&format!("g{count}"));
+        closed.expect("the gateway closes");
+    }
+    // The pinned build can hold a closed connection's place a moment longer, and refuses a stop meanwhile.
+    let stopped = provider.stop().or_else(|_| provider.stop());
+    stopped.expect("the daemon stops");
+
+    // What follows holds the text alone and runs nothing.
+    assert!(served.contains("Two cases wait longer, up to 30 seconds:"));
+    // A host that stops its daemon by command keeps one of the connections free.
+    let gateways = NUMBERS[bound - 1];
+    assert!(served.contains(&format!("binds at most {gateways} gateways at a time")));
+    // Once, so that no second number of gateways stands behind the tag's.
+    let stated = served.matches(" gateways at a time").count();
+    assert_eq!(stated, 1, "numbers of gateways in the section");
+    let deployment = section("Deployment");
+    let free = "keeps one connection free where it stops the daemon by command, and two where it restarts it by command";
+    assert!(deployment.contains(free));
+    assert!(deployment.contains("is either not writable by group or other, or sticky"));
+    assert!(
+        !deployment.contains(EXCEPTION),
+        "the pinned build knows no private group"
+    );
+    let later = section("What the default branch's build serves");
+    for phrase in LATER {
+        assert!(
+            later.contains(phrase),
+            "{phrase:?} under the later build's heading"
+        );
+    }
+}
+
 /// `from_release` starts no build file but the pinned one. The planted file is no archive, so a provider that unpacked
-/// it ahead of the check would name the unpacking.
+/// it ahead of the check would name the unpacking. With no manifest at all the error says what `repository` is to be,
+/// and no other error does, that of a manifest that stands and is no JSON among them: one that names the missing file
+/// alone leaves a reader with nothing to pass. A manifest of 1 MiB to the byte is read to its end, and one byte more is
+/// refused.
 #[cfg(target_os = "linux")]
 #[test]
 fn a_release_whose_build_file_has_another_sum_gives_no_provider() {
@@ -293,6 +524,42 @@ fn a_release_whose_build_file_has_another_sum_gives_no_provider() {
         std::fs::write(file, b"changed").expect("a build file");
     }
     std::os::unix::fs::symlink(&outside, root.join("link")).expect("a link that leaves");
+    let said = || {
+        let made = portable_conformance::BuildProvider::from_release(&root, &scratch.0);
+        made.err().expect("no provider").to_string()
+    };
+    let way_on = "pass the root of a checkout of the release's tag as `repository`";
+    let missing = said();
+    assert!(
+        missing.contains(MANIFEST) && missing.ends_with(way_on),
+        "{missing}"
+    );
+    let nowhere = portable_conformance::BuildProvider::from_release(&outside, &scratch.0);
+    let nowhere = nowhere.err().expect("no provider").to_string();
+    assert!(nowhere.ends_with(way_on), "{nowhere}");
+    let long = || std::fs::write(root.join(MANIFEST), vec![b' '; (1 << 20) + 1]);
+    // At the bound itself the manifest is read to its end, where a JSON reader finds no value.
+    let full = || std::fs::write(root.join(MANIFEST), vec![b' '; 1 << 20]);
+    let fifo = || {
+        let mut made = std::process::Command::new("mkfifo");
+        made.arg(root.join(MANIFEST)).status().map(drop)
+    };
+    for (plant, fault) in [
+        (
+            &fifo as &dyn Fn() -> std::io::Result<()>,
+            "it is not a regular file",
+        ),
+        (&long, "it is over 1 MiB"),
+        (&full, "at line 1 column 1048576"),
+    ] {
+        plant().expect("a file in the manifest's place");
+        let unread = said();
+        assert!(
+            unread.contains(MANIFEST) && unread.ends_with(fault) && !unread.contains(way_on),
+            "{unread}"
+        );
+        std::fs::remove_file(root.join(MANIFEST)).expect("the file goes");
+    }
     let sum = sha256(&outside).expect("a digest");
     let absolute = outside.to_str().expect("a UTF-8 path");
     for (path, sum, fault) in [
@@ -306,8 +573,10 @@ fn a_release_whose_build_file_has_another_sum_gives_no_provider() {
         let build = json!({"path": path, "sha256": sum, "launcher": "l", "payload_dir": "p"});
         std::fs::write(root.join(MANIFEST), json!({"build": build}).to_string())
             .expect("the manifest");
-        let made = portable_conformance::BuildProvider::from_release(&root, &scratch.0);
-        let said = made.err().expect("no provider").to_string();
-        assert!(said.contains(fault), "{path}: {said}");
+        let said = said();
+        assert!(
+            said.contains(fault) && !said.contains(way_on),
+            "{path}: {said}"
+        );
     }
 }

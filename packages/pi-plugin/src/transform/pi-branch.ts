@@ -7,7 +7,7 @@
  */
 
 import type { ContextEditEntry, SessionEntry } from "@earendil-works/pi-coding-agent";
-import { piTypedRecord } from "@eidnara/opencode/shared/memory-capture";
+import { type PiTyped, piTypedRecord } from "@eidnara/opencode/shared/memory-capture";
 
 type Replacement = ContextEditEntry["replacement"];
 
@@ -59,8 +59,8 @@ export class PiBranchIndex {
     private compactions: number[] = [];
     /** Per target entry id, the replacements of the context edits naming it. */
     private readonly replacements = new EntryRecords<Replacement>();
-    /** Per user entry id, the typed texts of the product's records naming it, `null` for none. */
-    private readonly typed = new EntryRecords<string | null>();
+    /** Per user entry id, what the product's records naming it say was typed. */
+    private readonly typed = new EntryRecords<PiTyped>();
 
     private promptRevision = Symbol();
 
@@ -92,7 +92,7 @@ export class PiBranchIndex {
             if (entry.type === "context_edit")
                 this.replacements.push(this.ids.length, entry.targetId, entry.replacement);
             const typed = piTypedRecord(entry);
-            if (typed) this.typed.push(this.ids.length, typed.entry, typed.text);
+            if (typed) this.typed.push(this.ids.length, typed.entry, typed);
             if (
                 entry.type === "compaction" ||
                 entry.type === "context_edit" ||
@@ -130,10 +130,10 @@ export class PiBranchIndex {
     }
 
     /**
-     * The typed texts of the records on the branch naming user entry `id`, in branch order, as the
-     * checkpoint reads the records among its entries: a string, or `null` for no text.
+     * What the records on the branch naming user entry `id` say was typed, in branch order, as the
+     * checkpoint reads the records among its entries.
      */
-    recordedTexts(id: string): readonly (string | null)[] {
+    recorded(id: string): readonly PiTyped[] {
         return this.typed.all(id);
     }
 

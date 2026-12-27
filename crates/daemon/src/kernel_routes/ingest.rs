@@ -29,10 +29,10 @@ use serde_json::{Value, json};
 use super::project::IntentRequest;
 use super::{
     InvalidReason, KernelOpenCoordinator, KernelOutcome, UnavailableReason, blocking,
-    kernel_response, parse_request_body, state_only,
+    kernel_response, state_only,
 };
 use crate::dispatch::PreparedOutcome;
-use crate::{HandlerCore, sha256_hex};
+use crate::{HandlerCore, SessionBinding, sha256_hex};
 
 const BEGIN: &str = "kernel.artifact.ingest.begin";
 pub(crate) const PAGE: &str = "kernel.artifact.ingest.page";
@@ -584,13 +584,26 @@ fn finish_upload(store: &KernelStore, upload: Upload) -> FinishOutcome {
     }
 }
 
+/// The refusal of each upload step on a route whose memory is off, on a `cli` route too. It comes ahead of the upload's
+/// own state, so the steps of an upload begun under an earlier binding of the route are refused as well.
+fn refused_with_memory_off(_: &SessionBinding) -> Option<PreparedOutcome> {
+    Some(state_only(KernelOutcome::invalid(
+        InvalidReason::AdmissionPolicy,
+    )))
+}
+
 impl HandlerCore {
     pub(crate) async fn handle_kernel_ingest_begin(
         &self,
         channel: RouteHandle,
         request: Value,
     ) -> PreparedOutcome {
-        let (scope, parsed) = match self.kernel_request::<BeginRequest>(channel, request, BEGIN) {
+        let (scope, parsed) = match self.kernel_request_behind_switch::<BeginRequest>(
+            channel,
+            request,
+            BEGIN,
+            refused_with_memory_off,
+        ) {
             Ok(bound) => bound,
             Err(outcome) => return outcome,
         };
@@ -691,11 +704,13 @@ impl HandlerCore {
         channel: RouteHandle,
         request: Value,
     ) -> PreparedOutcome {
-        if let Err(outcome) = self.kernel_route_scope(channel, &request, PAGE) {
-            return outcome;
-        }
-        let parsed = match parse_request_body::<PageRequest>(request, PAGE) {
-            Ok(parsed) => parsed,
+        let (_, parsed) = match self.kernel_request_behind_switch::<PageRequest>(
+            channel,
+            request,
+            PAGE,
+            refused_with_memory_off,
+        ) {
+            Ok(bound) => bound,
             Err(outcome) => return outcome,
         };
         if !is_sha256_hex(&parsed.page_digest) {
@@ -789,7 +804,12 @@ impl HandlerCore {
         channel: RouteHandle,
         request: Value,
     ) -> PreparedOutcome {
-        let (scope, parsed) = match self.kernel_request::<FinishRequest>(channel, request, FINISH) {
+        let (scope, parsed) = match self.kernel_request_behind_switch::<FinishRequest>(
+            channel,
+            request,
+            FINISH,
+            refused_with_memory_off,
+        ) {
             Ok(bound) => bound,
             Err(outcome) => return outcome,
         };

@@ -10,9 +10,9 @@ use portable_conformance::{
     Stored, UNWRITTEN_KEY,
 };
 use portable_contract::{
-    BindAnswer, BindBody, BindRequest, BindingScope, Capability, Coverage, FindAnswer, FindBody,
-    FindRequest, FindResult, Freshness, Gap, Label, MAX_REVISION, Malformed, MemoryContent,
-    Operation, Provenance, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal,
+    BindAnswer, BindBody, BindRequest, BindingScope, Candidate, Capability, Coverage, FindAnswer,
+    FindBody, FindRequest, FindResult, Freshness, Gap, Label, MAX_REVISION, Malformed,
+    MemoryContent, Operation, Provenance, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal,
     SERVED_VERSIONS, Scope, SourceReport, choose_version, decode_request,
 };
 
@@ -92,6 +92,16 @@ pub enum Fault {
     ServesMalformedRead,
     RefusesRead,
     ForgetsOnClose,
+    /// No row behind a restart of the store.
+    ForgetsOnRestart,
+    /// Each retired or hidden row live again behind a close.
+    RevivesOnClose,
+    /// Each retired or hidden row live again behind a restart of the store.
+    RevivesOnRestart,
+    /// The row written last gone behind a restart of the store, a retirement of it with it.
+    LosesTheLatestOnRestart,
+    /// The rows in the opposite order behind a restart of the store, so the one put last ranks as the oldest.
+    ReordersOnRestart,
     UnofferedVersion,
     BindsLowest,
     WrongPrincipal,
@@ -162,6 +172,14 @@ pub enum Fault {
     CandidateOnMemory,
     /// Each result of a source that takes candidates under another key than its candidate's.
     CandidateRekeyed,
+    /// The candidates of earlier Finds, ranked beside each later one's.
+    KeepsCandidates,
+    /// The candidates of the last Find ahead of a close, ranked beside those of a Find behind it.
+    KeepsCandidatesPastAClose,
+    /// The candidates of the last Find ahead of a restart of the store, ranked beside those of a Find behind it.
+    KeepsCandidatesPastARestart,
+    /// Each candidate as the first Find that carried its key gave it.
+    ReusesAKey,
     /// Each result of a bounded or unbounded scan at the revision its row's put returned.
     ResultsAtPut,
     /// `ResultsAtPut` for the row of the first put alone.
@@ -203,6 +221,12 @@ pub struct Stub {
     unavailable: bool,
     behind: Option<String>,
     unresolved: Vec<String>,
+    /// Each candidate the case's Finds carried, once, or under `KeepsCandidatesPastAClose` and
+    /// `KeepsCandidatesPastARestart` those of the last Find ahead of a close or a restart; whether a gateway of the case
+    /// was closed, and whether the case restarted the store.
+    carried: Vec<Candidate>,
+    closed: bool,
+    restarted: bool,
 }
 
 struct Row {
@@ -250,6 +274,9 @@ impl Stub {
             unavailable: false,
             behind: None,
             unresolved: Vec::new(),
+            carried: Vec::new(),
+            closed: false,
+            restarted: false,
         }
     }
 
@@ -269,6 +296,10 @@ impl Stub {
             Some(Fault::FixedLabel) => Some(Label::Inferred),
             _ => Some(row.caution.map_or(Label::Inferred, Caution::label)),
         }
+    }
+
+    fn revive(&mut self) {
+        self.rows.iter_mut().for_each(|row| row.live = true);
     }
 
     fn called(&mut self, call: &'static str) -> Result<(), ProviderError> {
@@ -371,6 +402,9 @@ impl Provider for Stub {
         self.writes = 0;
         self.gateways.clear();
         self.unresolved.clear();
+        self.carried.clear();
+        self.closed = false;
+        self.restarted = false;
         self.unavailable = false;
         self.behind = None;
         Ok(Opened {
@@ -471,6 +505,23 @@ impl Provider for Stub {
         self.called("set_store")?;
         match state {
             StoreState::Unavailable => self.unavailable = true,
+            StoreState::Restarted => {
+                self.gateways.clear();
+                self.restarted = true;
+                if self.is(Fault::ForgetsOnRestart) {
+                    self.rows.clear();
+                }
+                if self.is(Fault::RevivesOnRestart) {
+                    self.revive();
+                }
+                if self.is(Fault::LosesTheLatestOnRestart) {
+                    let latest = self.rows.iter().map(|row| row.written).max();
+                    self.rows.retain(|row| Some(row.written) != latest);
+                }
+                if self.is(Fault::ReordersOnRestart) {
+                    self.rows.reverse();
+                }
+            }
             StoreState::Behind { source } => self.behind = Some(source.clone()),
         }
         Ok(())
@@ -601,12 +652,36 @@ impl Provider for Stub {
             let body = FindBody::Refused { refusal };
             return Ok(FindAnswer { request_id, body });
         }
+        if self.is(Fault::KeepsCandidatesPastAClose) && !self.closed
+            || self.is(Fault::KeepsCandidatesPastARestart) && !self.restarted
+        {
+            self.carried.clear();
+        }
+        for entry in request.candidates.iter().flatten() {
+            if !self.carried.contains(entry) {
+                self.carried.push(entry.clone());
+            }
+        }
+        let keeps = self.is(Fault::KeepsCandidates)
+            || self.closed && self.is(Fault::KeepsCandidatesPastAClose)
+            || self.restarted && self.is(Fault::KeepsCandidatesPastARestart);
+        let candidates = match &request.candidates {
+            Some(_) if keeps => Some(self.carried.clone()),
+            Some(sent) if self.is(Fault::ReusesAKey) => {
+                let first = |entry: &Candidate| {
+                    let mut carried = self.carried.iter();
+                    (carried.find(|held| held.key == entry.key).cloned()).expect("carried")
+                };
+                Some(sent.iter().map(first).collect())
+            }
+            sent => sent.clone(),
+        };
         let binding = self.binding(gateway, &request.handle, Operation::Find);
         let terms: Vec<&str> = request.query.split_whitespace().collect();
         let mut ranked = Vec::new();
         let mut sources = Vec::new();
         for source in &request.sources {
-            let coverage = match (binding, &request.candidates) {
+            let coverage = match (binding, &candidates) {
                 (Some(binding), Some(candidates))
                     if takes(source) && binding.serves(source, Operation::Find) =>
                 {
@@ -802,11 +877,15 @@ impl Provider for Stub {
 
     fn close(&mut self, gateway: &str) -> Result<(), ProviderError> {
         self.called("close")?;
+        self.closed = true;
         if !self.is(Fault::ServesClosed) {
             self.gateways.remove(gateway);
         }
         if self.is(Fault::ForgetsOnClose) {
             self.rows.clear();
+        }
+        if self.is(Fault::RevivesOnClose) {
+            self.revive();
         }
         Ok(())
     }

@@ -11,9 +11,11 @@ mod failures;
 mod head;
 mod native;
 mod reading;
+pub(crate) mod switch;
 #[cfg(test)]
 pub(crate) use cite::CITATION_EVENT_KIND;
 pub(crate) use deleted::{CommitGate, DeletedSessions};
+pub(crate) use failures::entry_row as is_entry_row;
 pub(crate) use failures::is_record_id as is_memory_id;
 pub(crate) use failures::{DeleteFence, FailureMemo, is_failure_lineage};
 #[cfg(test)]
@@ -25,10 +27,13 @@ pub(crate) use native::CaptureWaits;
 pub(crate) use native::LEASE_DURATION;
 pub(crate) use native::NativeCaptureState;
 pub use reading::{STATEMENT_CHANGE_SYSTEM_PROMPT, STATEMENT_READING_SYSTEM_PROMPT};
+use switch::CaptureWord;
 
+use std::collections::hash_map::RandomState;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
+use std::hash::BuildHasher;
 use std::ops::Range;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use context_core::redaction::{
@@ -36,11 +41,12 @@ use context_core::redaction::{
 };
 use host_runtime::RouteHandle;
 use host_runtime::wire::ByteCharge;
+use memory_store::MemoryStore;
 use memory_store::memory_capture::{BesideFragment, CaptureEnqueue, CaptureJob, CaptureSource};
-use memory_store::{MemoryStore, MemoryStoreError};
 use serde_json::{Value, json};
 use tokio_util::sync::CancellationToken;
 
+use crate::config::ReviewReads;
 use crate::dispatch::PreparedOutcome;
 use crate::kernel_routes::{self, KernelOpenCoordinator, ProjectBinding};
 use crate::metered_decode::ResidentReserve;
@@ -82,6 +88,47 @@ pub(crate) const RETAINED_BYTES_BOUND: u64 = MAX_CAPTURE_WORKERS as u64 * WORKER
     + reading::RETAINED_BYTES_BOUND
     + native::RETAINED_BYTES_BOUND;
 
+/// The `through` of a count of what waits: the highest row that it holds, and signs of that row and of the question that
+/// was counted for. Within one process a later message always stands above it.
+struct CountedThrough {
+    row: i64,
+    signs: u64,
+}
+
+impl CountedThrough {
+    /// The count of what waits from `harness` in `project`, or in every project without one. The signs differ from one
+    /// process to the next, which can give the number of a row out again, from one row to another, and from one question to
+    /// another: a yes covers what its own question counted, also where the user takes its line into another project or
+    /// changes it.
+    fn new(row: i64, harness: &str, project: Option<&str>) -> Self {
+        static KEYED: std::sync::LazyLock<RandomState> = std::sync::LazyLock::new(RandomState::new);
+        Self {
+            row,
+            signs: KEYED.hash_one((harness, project, row)),
+        }
+    }
+
+    /// Takes a text that this type writes, and no other spelling of the same numbers.
+    fn parse(text: &str) -> Option<Self> {
+        let (row, signs) = text.split_once('-')?;
+        let read = Self {
+            row: row.parse().ok()?,
+            signs: u64::from_str_radix(signs, 16).ok()?,
+        };
+        (read.row > 0 && read.to_string() == text).then_some(read)
+    }
+
+    fn answers(&self, harness: &str, project: Option<&str>) -> bool {
+        self.signs == Self::new(self.row, harness, project).signs
+    }
+}
+
+impl std::fmt::Display for CountedThrough {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(formatter, "{}-{:016x}", self.row, self.signs)
+    }
+}
+
 /// Text roles admitted to extraction. Tool output and reasoning are not memory
 /// instructions and must not be relabeled as user messages by an adapter.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -105,9 +152,10 @@ pub struct CaptureMessage {
     pub own_id: bool,
 }
 
-/// One message of a `memory.capture` request. `lead` and `tail` are the message's
-/// text beside a fragment of it. They serve the scan of the fragment for
-/// credentials alone, so the message the extraction prompt serializes holds none.
+/// One message of a `memory.capture` request, with what the extraction prompt
+/// does not hold: `lead` and `tail`, the message's text beside a fragment of
+/// it, which serve the scan of the fragment for credentials alone, and the time
+/// its harness gives it.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct OfferedMessage {
@@ -118,6 +166,15 @@ struct OfferedMessage {
     lead: String,
     #[serde(default)]
     tail: String,
+    #[serde(default, deserialize_with = "offered_time")]
+    created_at_ms: Option<i64>,
+}
+
+/// What an [`OfferedMessage`] has beside its [`CaptureMessage`].
+struct OfferedBeside {
+    lead: String,
+    tail: String,
+    said_at_ms: Option<i64>,
 }
 
 impl OfferedMessage {
@@ -133,15 +190,31 @@ impl OfferedMessage {
         2 * (entries.len() * std::mem::size_of::<Self>() + bytes)
     }
 
-    fn split(self) -> (CaptureMessage, [String; 2]) {
+    fn split(self) -> (CaptureMessage, OfferedBeside) {
         let message = CaptureMessage {
             id: self.id,
             role: self.role,
             text: self.text,
             own_id: false,
         };
-        (message, [self.lead, self.tail])
+        let beside = OfferedBeside {
+            lead: self.lead,
+            tail: self.tail,
+            said_at_ms: self.created_at_ms,
+        };
+        (message, beside)
     }
+}
+
+/// A request may leave the time out; one it gives is an integer from 0 to 2^53 - 1.
+fn offered_time<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<i64>, D::Error> {
+    let ms = i64::deserialize(deserializer)?;
+    (0..=crate::window_coverage::MAX_SAFE_INTEGER)
+        .contains(&ms)
+        .then_some(Some(ms))
+        .ok_or_else(|| serde::de::Error::custom("created_at_ms is out of range"))
 }
 
 /// A proposed project memory anchored to the exact source message text.
@@ -2128,6 +2201,7 @@ struct PendingFragment {
     source: Arc<PendingText>,
     /// Where the fragment stands in the source text.
     range: Range<usize>,
+    said_at_ms: Option<i64>,
     digest: FragmentDigest,
     // Dropped with the fragment, after the store owns its bytes.
     _charge: ByteCharge,
@@ -2147,10 +2221,14 @@ impl PendingFragment {
 /// The user-only consent gate shared by checkpointing and draining. Both sides
 /// must agree, or sources accumulate with no drainer, or drain without consent.
 /// The failure recorder reads it beside the source capture consent.
+///
+/// A session that is held for its keys passes: the look at the user's file
+/// that follows says no to it for as long as the models named there are asked
+/// under other keys ([`UserConsent::for_session`]).
 pub(crate) fn capture_enabled(binding: &SessionBinding) -> bool {
-    binding.config.memory_enabled
-        && binding.config.auto_promote
-        && binding.config.memory_auto_capture
+    let config = &binding.config;
+    let consents = config.memory_auto_capture || config.session_keys.held;
+    binding.memory_on() && config.auto_promote && consents
 }
 
 /// The source and memory consent a capture citation needs. With it off, no
@@ -2193,6 +2271,7 @@ fn capture_project(binding: &SessionBinding) -> String {
 /// commit gate; the checkpoint enqueues under the same gate only while its
 /// memo epoch is current, so pre-delete work cannot land after the sweep.
 pub(crate) struct CaptureCheckpoint {
+    consent: UserConsent<CaptureWord>,
     store: Arc<MemoryStore>,
     commit_gate: Arc<CommitGate>,
     project: String,
@@ -2206,6 +2285,7 @@ impl CaptureCheckpoint {
     /// number of fragments handed to the store.
     pub(crate) async fn run(self) -> usize {
         let Self {
+            consent,
             store,
             commit_gate,
             project,
@@ -2214,6 +2294,10 @@ impl CaptureCheckpoint {
             fragments,
         } = self;
         kernel_routes::blocking(move || {
+            // A look can last, so it stands ahead of the gate that a deletion waits for.
+            let CaptureWord::Yes { read_from, .. } = consent.word() else {
+                return 0;
+            };
             let MemoPin {
                 memo,
                 session,
@@ -2221,17 +2305,25 @@ impl CaptureCheckpoint {
                 ..
             } = &pin;
             let (memo, session, epoch) = (Arc::clone(memo), session.clone(), *epoch);
-            let _gate = commit_gate.lock().unwrap_or_else(PoisonError::into_inner);
-            if !memo
-                .lock()
-                .expect("capture memo mutex")
-                .matches(&session, epoch)
+            let deleted = commit_gate.lock().unwrap_or_else(PoisonError::into_inner);
+            // The epoch ends what was handed off ahead of a deletion, and the id what a session that stayed open sends
+            // behind it. Its passes offer the same again, at the price of their copies.
+            if deleted.contains(&session)
+                || !memo
+                    .lock()
+                    .expect("capture memo mutex")
+                    .matches(&session, epoch)
             {
                 return 0;
             }
             let mut accepted = Vec::with_capacity(fragments.len());
             let mut enqueued = 0;
             for fragment in fragments {
+                // What is passed over counts as taken, so no later pass offers it again.
+                if !read_from.takes(fragment.said_at_ms) {
+                    accepted.push(fragment.digest);
+                    continue;
+                }
                 enqueued += 1;
                 match store.enqueue_memory_capture_fragment(
                     CaptureSource {
@@ -2368,6 +2460,7 @@ impl HandlerCore {
                         role: role.to_owned(),
                         source: Arc::clone(&source),
                         range,
+                        said_at_ms: message.ck.meta.created_at_ms,
                         digest,
                         _charge: charge,
                     }
@@ -2384,6 +2477,9 @@ impl HandlerCore {
             memo.epoch(&binding.session)
         };
         Some(CaptureCheckpoint {
+            consent: self
+                .capture_consent
+                .for_session(&binding.config.session_keys),
             store,
             commit_gate: Arc::clone(&self.capture_commit_gate),
             project: project.clone(),
@@ -2396,6 +2492,23 @@ impl HandlerCore {
             },
             fragments,
         })
+    }
+
+    /// Has the user's file looked at for a session that was opened with capture off. Its harness offers nothing meanwhile,
+    /// so a pass, which every message to the model brings, is what shows the daemon that capture is off. A look that found
+    /// a no does for every such session for a minute, since the mark is the user's ([`switch`]).
+    pub(super) fn look_at_the_switch(&self, binding: &SessionBinding) {
+        if capture_enabled(binding) {
+            return;
+        }
+        let Some(look) = self.capture_switch.begin_in_background() else {
+            return;
+        };
+        let consent = self.capture_consent.clone();
+        let _ = self.admission().spawn_blocking(move || {
+            let _look = look;
+            consent.word();
+        });
     }
 
     #[cfg(test)]
@@ -2440,9 +2553,11 @@ impl HandlerCore {
         let Ok(offered) = <Vec<OfferedMessage>>::deserialize(received) else {
             return invalid_params_error("memory.capture requires messages");
         };
-        let (messages, beside): (Vec<CaptureMessage>, Vec<[String; 2]>) =
+        let (messages, beside): (Vec<CaptureMessage>, Vec<OfferedBeside>) =
             offered.into_iter().map(OfferedMessage::split).unzip();
-        let sizes = beside.iter().flatten().map(String::len);
+        let sizes = beside
+            .iter()
+            .flat_map(|beside| [beside.lead.len(), beside.tail.len()]);
         if sizes.clone().any(|bytes| bytes > FRAGMENT_CONTEXT_BYTES)
             || sizes.sum::<usize>() > 2 * FRAGMENT_CONTEXT_BYTES
         {
@@ -2451,8 +2566,9 @@ impl HandlerCore {
             );
         }
         // The id tells every later reader that the text is a part, whose edges are not the user's.
-        let named = |(message, sides): (&CaptureMessage, &[String; 2])| {
-            sides.iter().all(String::is_empty) || cite::is_hashed_source_id(&message.id)
+        let named = |(message, beside): (&CaptureMessage, &OfferedBeside)| {
+            (beside.lead.is_empty() && beside.tail.is_empty())
+                || cite::is_hashed_source_id(&message.id)
         };
         if !messages.iter().zip(&beside).all(named) {
             return invalid_params_error(
@@ -2479,16 +2595,31 @@ impl HandlerCore {
         let gate = Arc::clone(&self.capture_commit_gate);
         // Session deletion sweeps under the same gate and leaves the session's id there. So none
         // comes between two messages of a batch, and a batch behind one stores nothing.
+        let consent = self
+            .capture_consent
+            .for_session(&binding.config.session_keys);
         kernel_routes::blocking(move || {
             // The first local is dropped last, behind the copies that the charge is for.
             let _charge = charge;
             let offered = messages.into_iter().zip(beside);
+            // A look can last, so it stands ahead of the gate that a deletion waits for.
+            let word = consent.word();
             let deleted = gate.lock().unwrap_or_else(PoisonError::into_inner);
             if deleted.contains(&session) {
                 return respond(json!({"state":"accepted","jobs":[]}));
             }
+            let read_from = match word {
+                CaptureWord::Yes { read_from, .. } => read_from,
+                CaptureWord::Failed => {
+                    return respond(json!({"state":"store_failed","accepted":[]}));
+                }
+                _ => return word.refusal(),
+            };
             let mut accepted = Vec::new();
-            for (message, [lead, tail]) in offered {
+            for (message, beside) in offered {
+                if !read_from.takes(beside.said_at_ms) {
+                    continue;
+                }
                 match store.enqueue_memory_capture_fragment(
                     CaptureSource {
                         project: &project,
@@ -2502,8 +2633,8 @@ impl HandlerCore {
                         text: &message.text,
                     },
                     BesideFragment {
-                        lead: &lead,
-                        tail: &tail,
+                        lead: &beside.lead,
+                        tail: &beside.tail,
                     },
                     now_ms(),
                 ) {
@@ -2535,6 +2666,11 @@ impl HandlerCore {
                 Ok(value) => value,
                 Err(error) => return error,
             };
+        if !binding.memory_on() {
+            return respond(
+                json!({"state":"available","pending":0,"prepared":0,"completed":0,"failed":0}),
+            );
+        }
         let Some(store) = self.store() else {
             return store_unavailable_error();
         };
@@ -2544,6 +2680,150 @@ impl HandlerCore {
             ),
             Err(_) => respond(json!({"state":"store_failed"})),
         }
+    }
+
+    /// Drops what waits for a model, or counts it, as the user asked with `/eidnara-memory-mark drop-waiting`. A count
+    /// says through which row it goes, and the drop of a user who was asked takes none above it. No tool of a model
+    /// reaches this.
+    pub(crate) async fn handle_memory_capture_drop(
+        &self,
+        channel: RouteHandle,
+        request: &Value,
+    ) -> PreparedOutcome {
+        let (_, binding) = match self.memory_capture_binding(
+            channel,
+            request,
+            "memory.capture.drop",
+            &["all", "preview", "through"],
+        ) {
+            Ok(value) => value,
+            Err(error) => return error,
+        };
+        let flag = |name: &str| request.get(name).and_then(Value::as_bool);
+        let (Some(all), Some(preview)) = (flag("all"), flag("preview")) else {
+            return invalid_params_error(
+                "memory.capture.drop requires the booleans all and preview",
+            );
+        };
+        let through = match request.get("through") {
+            None => None,
+            Some(bound) => match bound.as_str().and_then(CountedThrough::parse) {
+                Some(bound) if !preview => Some(bound),
+                _ => {
+                    return invalid_params_error(
+                        "memory.capture.drop takes the through of a count, for a drop alone",
+                    );
+                }
+            },
+        };
+        let (project, harness) = (capture_project(&binding), binding.harness);
+        let scope = (!all).then_some(project.as_str());
+        if (through.as_ref()).is_some_and(|bound| !bound.answers(&harness, scope)) {
+            return respond(json!({"state":"outdated"}));
+        }
+        let Some(store) = self.store() else {
+            return store_unavailable_error();
+        };
+        let review_reads = self.review_reads.clone();
+        kernel_routes::blocking(move || {
+            // It takes what the user said from the store of sources, which a drop leaves as it is.
+            let reads = review_reads.word();
+            let answer = if preview {
+                let waiting = store.unprepared_by_project(&project, &harness, all);
+                waiting.map(|waiting| {
+                    let mut answer = json!({"state":"waiting","count":waiting.count,
+                        "elsewhere":waiting.elsewhere});
+                    if let Some(row) = waiting.through {
+                        let scope = (!all).then_some(project.as_str());
+                        let through = CountedThrough::new(row, &harness, scope);
+                        answer["through"] = json!(through.to_string());
+                    }
+                    answer
+                })
+            } else {
+                let through = through.map(|bound| bound.row);
+                let dropped =
+                    store.drop_unprepared_captures(&project, &harness, all, through, now_ms());
+                dropped.map(|dropped| {
+                    json!({"state":"dropped","count":dropped.count,"since":dropped.since,
+                        "elsewhere":dropped.elsewhere})
+                })
+            };
+            let Ok(mut answer) = answer else {
+                return respond(json!({"state":"store_failed"}));
+            };
+            match reads {
+                ReviewReads::Nothing => {}
+                ReviewReads::Unanswered => answer["review_of"] = json!("unanswered"),
+                ReviewReads::Sessions => answer["review_of"] = json!("sessions"),
+                ReviewReads::Memories => answer["review_of"] = json!("memories"),
+            }
+            respond(answer)
+        })
+        .await
+        .unwrap_or_else(|_| respond(json!({"state":"store_failed"})))
+    }
+
+    /// What the user's file says of capture now, for a status that they asked for. Capture takes nothing of a session that
+    /// was deleted, whatever the file says, so there is no word then. The look can wait for a disk, and the gate for a
+    /// writer, so both run off the workers.
+    pub(crate) async fn look_for_a_status(&self, request: &Value) -> Option<CaptureWord> {
+        let session = request.get("session_id").and_then(Value::as_str);
+        let session = session.unwrap_or_default().to_owned();
+        let consent = self.capture_consent.clone();
+        let gate = Arc::clone(&self.capture_commit_gate);
+        let look = move || {
+            let looked = consent.word();
+            let deleted = gate.lock().unwrap_or_else(PoisonError::into_inner);
+            (!deleted.contains(&session)).then_some(looked)
+        };
+        let looked = kernel_routes::blocking(look).await;
+        looked.unwrap_or(Some(CaptureWord::Unanswered))
+    }
+
+    /// `capture` of `session.status`. It is `"off"` where capture takes nothing of this session at the wish of the user: by
+    /// the last look at the user's own file, which each call of capture takes and each status that a user asks for, or by
+    /// what the bind turned off. A project's file that says no behind the bind stops none of these calls. It is `"on"` where
+    /// `looked`, the look of this status, has found a yes, and `"unanswered"` where the file gave none in time. A status that
+    /// took no look says neither, and neither does one of a deleted session. A session with other keys than the daemon's has
+    /// capture off by no wish of anybody, and the others read what waits, so nothing is said of it. Which one that is hangs
+    /// on the models that `looked` has found, as in each call of capture.
+    pub(crate) fn capture_says(
+        looked: Option<CaptureWord>,
+        store: &MemoryStore,
+        binding: &SessionBinding,
+    ) -> Option<&'static str> {
+        let config = &binding.config;
+        let is_off = matches!(looked, Some(CaptureWord::No { .. }))
+            || store.capture_mark().is_ok_and(|mark| mark.off_ms.is_some())
+            || !(config.memory_enabled && config.auto_promote);
+        if is_off {
+            return Some("off");
+        }
+        match looked? {
+            CaptureWord::Yes { models, .. } if capture_enabled(binding) => {
+                (!models.hold_back(&config.session_keys)).then_some("on")
+            }
+            CaptureWord::Unanswered if config.memory_auto_capture => Some("unanswered"),
+            _ => None,
+        }
+    }
+
+    /// `waiting_messages` of `session.status`: what a session of this project and harness sends to a model once it asks
+    /// for work, under the key that it has then. `None` where nothing waits so.
+    pub(crate) fn waiting_messages(
+        &self,
+        store: &MemoryStore,
+        binding: &SessionBinding,
+    ) -> Option<Value> {
+        let keeps_to = (binding.config.capture_keeps_to_session).then_some(&*binding.session);
+        let queue = store.unprepared_for(&capture_project(binding), &binding.harness, keeps_to);
+        let (count, oldest, others) = queue.ok()?;
+        let mut waiting = json!({"count": count, "oldest_at_ms": oldest?});
+        if others > 0 {
+            waiting["in_other_sessions"] = json!(others);
+        }
+        Some(waiting)
     }
 
     fn memory_capture_binding(
@@ -2608,51 +2888,130 @@ struct CaptureWork {
     commit_wait: Duration,
     /// How long one publication scans the project's statement records.
     statement_scan: Duration,
+    /// How long the word of the user's file holds behind the look.
+    word_holds: Duration,
     judging: crate::block_order::Starter,
-    pasted_text: PastedTextKey,
+    pasted_text: UserConsent,
+    capture_consent: UserConsent<CaptureWord>,
 }
 
-/// The user's `memory.pasted_text.enabled` as it stands when it is asked.
-///
-/// Capture asks when it freezes the plans of a submission and again when it
-/// publishes a plan, and does not read the copy a route saved at its bind:
-/// the capture queue is shared by the sessions of a project and harness, so
-/// a route bound before the user turned the key off would otherwise store
-/// the pasted blocks of messages sent after it. The key is user-only, so
-/// the user tier alone decides it for every project.
-#[derive(Clone)]
-pub(crate) struct PastedTextKey(Arc<dyn Fn() -> bool + Send + Sync>);
+/// How long capture waits for the user's configuration file.
+const USER_FILE_ANSWERS: Duration = Duration::from_secs(2);
 
-impl PastedTextKey {
-    /// Reads the user tier of the configuration under the base directories
-    /// `base` names (`XDG_CONFIG_HOME` and `HOME`), on each call
-    /// ([`crate::config::ConfigCache::pasted_text_enabled`]): the key's
-    /// default while there is no file, `false` for a file the daemon cannot
-    /// resolve, and a file status call and no read while the file is
-    /// unchanged.
-    pub(crate) fn of_user_tier(
+/// The looks of one [`UserConsent`] at the user's file.
+struct Looks<Held, Answer> {
+    /// What the last look kept of the file. A look that runs has it.
+    held: Option<Held>,
+    begun: u64,
+    ended: u64,
+    /// The answer of the last look that ended.
+    answer: Answer,
+}
+
+/// A consent of the user's own configuration file as it stands when it is asked.
+///
+/// Capture does not go by the copy a route saved at its bind: the capture
+/// queue is shared by the sessions of a project and harness, so a route bound
+/// before the user turned a key off would otherwise act for every one of
+/// them. It asks for its own consent ahead of what it stores, hands out, or
+/// takes back, and for `memory.pasted_text.enabled` when it freezes the plans
+/// of a submission and again when it publishes one. The user tier alone
+/// decides, for every project.
+pub(crate) struct UserConsent<Answer = bool>(Arc<dyn Fn() -> Answer + Send + Sync>);
+
+impl<Answer> Clone for UserConsent<Answer> {
+    fn clone(&self) -> Self {
+        Self(Arc::clone(&self.0))
+    }
+}
+
+/// Nobody to ask gives the default, which is no yes.
+impl<Answer: Default + 'static> Default for UserConsent<Answer> {
+    fn default() -> Self {
+        Self(Arc::new(Answer::default))
+    }
+}
+
+impl<Answer: Clone + Default + Send + 'static> UserConsent<Answer> {
+    /// Puts `asks` ([`crate::config::CaptureConsent::says`] or
+    /// [`crate::config::ConfigCache::pasted_text_enabled`]) to the
+    /// configuration under the base directories `base` names
+    /// (`XDG_CONFIG_HOME` and `HOME`), on each call: the default while there
+    /// is no file, a no for a file the daemon cannot read, and a file
+    /// status call and no read while the file is unchanged.
+    ///
+    /// A file system can hold a look for good. So one look runs at a time, on
+    /// a thread of its own, and whoever asks has the answer of one that began
+    /// behind the question, or after [`USER_FILE_ANSWERS`] the default, which
+    /// is no yes. A caller can wait that long, so it is no task of the async
+    /// runtime.
+    pub(crate) fn of_user_tier<Held: Default + Send + 'static>(
         base: impl Fn() -> (Option<String>, Option<String>) + Send + Sync + 'static,
+        asks: impl Fn(&mut Held, Option<&str>, Option<&str>) -> Answer + Send + Sync + 'static,
     ) -> Self {
-        let config = Mutex::new(crate::config::ConfigCache::default());
+        let asks = Arc::new(asks);
+        let looks = Looks {
+            held: Some(Held::default()),
+            begun: 0,
+            ended: 0,
+            answer: Answer::default(),
+        };
+        let looks = Arc::new((Mutex::new(looks), Condvar::new()));
         Self(Arc::new(move || {
-            let (xdg_config_home, home) = base();
-            config
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner)
-                .pasted_text_enabled(xdg_config_home.as_deref(), home.as_deref())
+            let until = Instant::now() + USER_FILE_ANSWERS;
+            let mut state = looks.0.lock().unwrap_or_else(PoisonError::into_inner);
+            let mine = state.begun + 1;
+            loop {
+                // An answer that comes later is none, and nobody starts a look that he would not wait for.
+                let left = until.saturating_duration_since(Instant::now());
+                if left.is_zero() {
+                    return Answer::default();
+                }
+                if state.ended >= mine {
+                    return state.answer.clone();
+                }
+                if state.begun < mine
+                    && let Some(mut held) = state.held.take()
+                {
+                    state.begun = mine;
+                    let (shared, (xdg_config_home, home)) = (Arc::clone(&looks), base());
+                    let asks = Arc::clone(&asks);
+                    let look = move || {
+                        let answer = asks(&mut held, xdg_config_home.as_deref(), home.as_deref());
+                        let mut state = shared.0.lock().unwrap_or_else(PoisonError::into_inner);
+                        (state.held, state.ended, state.answer) = (Some(held), mine, answer);
+                        shared.1.notify_all();
+                    };
+                    if std::thread::Builder::new().spawn(look).is_err() {
+                        state.held = Some(Held::default());
+                        return Answer::default();
+                    }
+                }
+                let waited = looks.1.wait_timeout(state, left);
+                state = waited.unwrap_or_else(PoisonError::into_inner).0;
+            }
         }))
     }
 
+    #[cfg(test)]
+    pub(crate) fn of(answers: impl Fn() -> Answer + Send + Sync + 'static) -> Self {
+        Self(Arc::new(answers))
+    }
+
+    pub(crate) fn word(&self) -> Answer {
+        (self.0)()
+    }
+}
+
+impl UserConsent {
     /// Reads `switch`, for a handler whose configuration a test fixes.
     #[cfg(test)]
     pub(crate) fn of_switch(switch: Arc<std::sync::atomic::AtomicBool>) -> Self {
-        Self(Arc::new(move || {
-            switch.load(std::sync::atomic::Ordering::SeqCst)
-        }))
+        Self::of(move || switch.load(std::sync::atomic::Ordering::SeqCst))
     }
 
     pub(crate) fn enabled(&self) -> bool {
-        (self.0)()
+        self.word()
     }
 }
 
@@ -2687,7 +3046,8 @@ impl CaptureWork {
         let Some(model) = self.models.first().map(String::as_str) else {
             return;
         };
-        if !valid_capture_model(model) {
+        // The drain can have waited for the store since it was let in.
+        if !valid_capture_model(model) || !self.capture_consent.enabled() {
             return;
         }
         self.judging.start(crate::block_order::Run {
@@ -2699,6 +3059,7 @@ impl CaptureWork {
             harness: self.binding.harness.clone(),
             credential_fingerprints: self.binding.credential_fingerprints.clone(),
             model: model.to_owned(),
+            consent: self.capture_consent.clone(),
         });
     }
 }
@@ -5693,7 +6054,8 @@ pub(crate) fn states_current_work(decision: &kernel::DecisionRow) -> bool {
 
 /// Retires the live memory a replaced statement recorded as restated, when
 /// it belongs to the project and to a source a correction may replace, is
-/// not approved, and states the statement's fact: each holds at least half
+/// unapproved, has neither a rejection nor a quarantine, and states the
+/// statement's fact: each holds at least half
 /// of the other's content words. The extractor named the pair when the
 /// statement was recorded. The word test keeps a note that is mostly about
 /// something else, such as one that holds the fact among several others; a
@@ -5726,7 +6088,14 @@ fn retire_restated(
     if state.object.invalidated_commit_seq.is_none()
         && is_replaceable(&state.object)
         && !approved(envelope, restated)?
+        && !matches!(
+            envelope
+                .subject_admission(restated)?
+                .map(|(own, _)| own.disposition),
+            Some(kernel::Disposition::Rejected | kernel::Disposition::Quarantined)
+        )
     {
+        // A retired row no longer supplies the veto that keeps a fresh repeat out.
         envelope.retire_decision(restated)?;
         return Ok(true);
     }
@@ -16300,6 +16669,115 @@ mod tests {
         );
     }
 
+    /// Correcting the restatement can retire an ordinary stale row beside it. A newer strong mark on that row
+    /// must stay live and veto a later repeat, even if it was made after the correction read the old rows.
+    #[test]
+    fn retiring_a_restatement_does_not_erase_the_user_mark_beside_it() {
+        use kernel::{Disposition, EventKind};
+
+        let rule = "The cache TTL is ten minutes.";
+        let correction = "The cache TTL is now twenty minutes.";
+        let stated = |text: &str| format!("{USER_STATED}: {text}");
+        for (mark, keeps) in [
+            (None, None),
+            (Some(EventKind::Quarantine), Some(Disposition::Quarantined)),
+            (Some(EventKind::ExplicitReject), Some(Disposition::Rejected)),
+        ] {
+            let dir = tempfile::tempdir().unwrap();
+            let project = ProjectBinding::new(dir.path());
+            let kernel = kernel::KernelStore::open(dir.path().join("kernel")).unwrap();
+            let (original, plan) = stated_job("original", &[rule.to_owned()]);
+            let category = plan.memories[0].category.clone();
+            publish_plan(&kernel, &project, &original, &plan);
+            let original = published_id(&original, 0);
+            dispose(&kernel, &project, &original, "stale", EventKind::MarkStale);
+            assert_eq!(
+                dispositions(&kernel, &[&original]),
+                [Some(Disposition::Stale)]
+            );
+            let existing = |id: &str, automatic| {
+                let state = object_state(&kernel, id).unwrap();
+                ExistingCaptureMemory {
+                    id: id.to_owned(),
+                    category: category.clone(),
+                    content: stated(rule),
+                    can_replace: true,
+                    source_revision: state.object.source_revision,
+                    created_commit_seq: state.object.created_commit_seq,
+                    automatic,
+                    contested: false,
+                    current_work: false,
+                    lead: None,
+                }
+            };
+            let (mut repeated, mut plan) = stated_job("repeated", &[rule.to_owned()]);
+            repeated.session_id = "repeat-session".into();
+            plan.existing = vec![existing(&original, false)];
+            plan.memories[0].duplicate_of = Some(original.clone());
+            publish_plan(&kernel, &project, &repeated, &plan);
+            let repeated = published_id(&repeated, 0);
+            let row = kernel
+                .decisions_for_objects_as_of(std::slice::from_ref(&repeated), kernel.tip().unwrap())
+                .unwrap()
+                .pop()
+                .unwrap();
+            assert_eq!(
+                capture_rationale(&row).restates.as_deref(),
+                Some(original.as_str())
+            );
+            assert_eq!(delivered_rows(&kernel, &project), [stated(rule)]);
+
+            let (corrected, mut plan) = stated_job("corrected", &[correction.to_owned()]);
+            plan.existing = vec![existing(&repeated, true)];
+            plan.memories[0].replaces = Some(repeated.clone());
+            if let Some(mark) = mark {
+                let id = original.clone();
+                let root = dir.path().to_path_buf();
+                // Both rows have been loaded into the plan when this hook runs.
+                AFTER_STATEMENT_READ.with(|hook| {
+                    hook.set(Some(Box::new(move |kernel| {
+                        dispose(
+                            kernel,
+                            &ProjectBinding::new(&root),
+                            &id,
+                            "strong-mark",
+                            mark,
+                        );
+                    })))
+                });
+            }
+            publish_plan(&kernel, &project, &corrected, &plan);
+            let corrected = published_id(&corrected, 0);
+            let state = object_state(&kernel, &repeated).unwrap();
+            assert_eq!(
+                state.object.superseded_by.as_deref(),
+                Some(corrected.as_str())
+            );
+            assert_eq!(delivered_rows(&kernel, &project), [stated(correction)]);
+            let state = object_state(&kernel, &original).unwrap();
+            assert_eq!(
+                state.object.invalidated_commit_seq.is_none(),
+                keeps.is_some()
+            );
+            if let Some(kept) = keeps {
+                assert_eq!(dispositions(&kernel, &[&original]), [Some(kept)]);
+            }
+
+            let (mut again, plan) = stated_job("unlinked-repeat", &[rule.to_owned()]);
+            again.session_id = "another-session".into();
+            publish_plan(&kernel, &project, &again, &plan);
+            let expected = if keeps.is_some() {
+                Disposition::Rejected
+            } else {
+                Disposition::Active
+            };
+            assert_eq!(
+                dispositions(&kernel, &[&published_id(&again, 0)]),
+                [Some(expected)]
+            );
+        }
+    }
+
     /// Writes `count` statement records of the project, newer than every row
     /// `kernel` holds, the one at `index` with the words `text(index)`.
     /// Each has a source message of its own: the Kernel accepts 64 statement
@@ -20834,7 +21312,8 @@ mod tests {
         );
         let lines: Vec<&str> = logged
             .lines()
-            .filter(|line| line.starts_with("daemon:"))
+            .filter_map(|line| line.split_once("Z daemon:"))
+            .map(|(_, text)| text)
             .collect();
         assert_eq!(lines.len(), 1, "{logged}");
         let digits: String = lines[0].chars().filter(char::is_ascii_digit).collect();

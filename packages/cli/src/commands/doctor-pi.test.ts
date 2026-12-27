@@ -6,6 +6,7 @@ import {
     mkdirSync,
     mkdtempSync,
     readFileSync,
+    readlinkSync,
     rmSync,
     symlinkSync,
     writeFileSync,
@@ -16,6 +17,7 @@ import { loadPluginConfigDetailed } from "@eidnara/opencode/config";
 import { EidnaraConfigSchema } from "@eidnara/opencode/config/schema/eidnara";
 import { shownSettings } from "@eidnara/opencode/config/schema/shown-settings";
 import * as hostLifecycle from "@eidnara/opencode/shared/host-lifecycle";
+import { MEMORY_EXTRACTION_WAITS_NOTICE } from "@eidnara/opencode/shared/memory-capture";
 import { plain } from "@eidnara/opencode/testing/plain";
 import { loadPiConfig } from "@eidnara/pi/config";
 import { parse as parseJsonc } from "comment-json";
@@ -515,6 +517,27 @@ describe("Pi doctor", () => {
         );
     });
 
+    it("warns that messages wait for a summarizer and can expire, until a model is named", async () => {
+        const root = makeTempRoot();
+        const cwd = makeTempRoot("eidnara-pi-doctor-cwd-");
+        writeHealthyFiles(setEnv(root, cwd), cwd);
+        const warned = async () => {
+            const prompts = new MockPrompts();
+            await runDoctor(baseOptions(root, cwd, prompts));
+            return prompts.messages.some((message) =>
+                message.includes(
+                    `WARN By the files that doctor reads: ${MEMORY_EXTRACTION_WAITS_NOTICE}`,
+                ),
+            );
+        };
+        expect(await warned()).toBe(true);
+        writeFileSync(
+            join(root, ".config", "eidnara", "eidnara.jsonc"),
+            JSON.stringify({ history_summarizer: { model: "anthropic/claude-haiku-4-5" } }),
+        );
+        expect(await warned()).toBe(false);
+    });
+
     it("fails on a project configuration that does not load, and goes on, from the root and below it", async () => {
         const root = makeTempRoot();
         const repository = makeTempRoot("eidnara-pi-doctor-cwd-");
@@ -625,10 +648,11 @@ describe("Pi doctor", () => {
         const agentDir = setEnv(root, cwd);
         writeFileSync(join(agentDir, "settings.json"), JSON.stringify({ packages: [] }));
         const userConfig = join(root, ".config", "eidnara", "eidnara.jsonc");
-        const resolved = () => ({
-            pi: loadPiConfig({ cwd }),
-            openCode: loadPluginConfigDetailed(cwd).config,
-        });
+        const resolved = () => {
+            // A file that spells out `allow_home_project` answers for the home directory, and one without the key does not.
+            const { isHomeDeclined: _isHomeDeclined, ...pi } = loadPiConfig({ cwd });
+            return { pi, openCode: loadPluginConfigDetailed(cwd).config };
+        };
 
         await runDoctor({ ...baseOptions(root, cwd, new MockPrompts()), force: true });
         const written = resolved();
@@ -656,7 +680,7 @@ describe("Pi doctor", () => {
         expect(todowriteUnderProject()).toBe(true);
     });
 
-    it("leaves a user config that is a dangling link as it is, and says that the repair failed", async () => {
+    it("names a user config that is a dangling link as one that cannot be read, and leaves it as it is", async () => {
         const root = makeTempRoot();
         const cwd = makeTempRoot("eidnara-pi-doctor-cwd-");
         const agentDir = setEnv(root, cwd);
@@ -669,12 +693,13 @@ describe("Pi doctor", () => {
         try {
             const code = await runDoctor({ ...baseOptions(root, cwd, prompts), force: true });
             expect(code).toBe(1);
-            expect(errorSpy.mock.calls.flat().join("\n")).toContain(
-                `FAIL Could not write ${userConfig}: `,
-            );
+            const errors = errorSpy.mock.calls.flat().join("\n");
+            expect(errors).toContain("FAIL user eidnara.jsonc cannot be read: ENOENT");
+            expect(errors).not.toContain("Could not write");
         } finally {
             errorSpy.mockRestore();
         }
+        expect(readlinkSync(userConfig)).toBe(target);
         expect(existsSync(target)).toBe(false);
         expect(prompts.messages.join("\n")).not.toContain("Wrote default Eidnara config");
     });
@@ -2236,15 +2261,27 @@ describe("Pi doctor", () => {
         }
     });
 
-    it("exits non-zero when --force cannot write the default user config", async () => {
-        // Behind a link that leads nowhere no file is there, and none can be made.
-        const { code, output, errors } = await forcedBeside((configDir, root) =>
+    it("makes no user config behind a directory link without a target", async () => {
+        const { code, errors, configDir } = await forcedBeside((configDir, root) =>
             symlinkSync(join(root, "gone"), configDir),
         );
         expect(code).toBe(1);
-        expect(errors).toContain("FAIL Could not write");
-        expect(output).toContain("Repair attempted; 0 item(s) changed, 1 item(s) failed");
-        expect(output).toContain("outro:Doctor could not complete the requested repair");
-        expect(output).not.toContain("Doctor repair complete");
+        expect(errors).toContain("FAIL user eidnara.jsonc cannot be read: ENOENT");
+        expect(errors).not.toContain("Could not write");
+        expect(existsSync(configDir)).toBe(false);
     });
+
+    it.if(process.platform !== "win32" && process.getuid?.() !== 0)(
+        "exits non-zero when --force cannot write the default user config",
+        async () => {
+            const { code, output, errors } = await forcedBeside((configDir) =>
+                mkdirSync(configDir, { mode: 0o500 }),
+            );
+            expect(code).toBe(1);
+            expect(errors).toContain("FAIL Could not write");
+            expect(output).toContain("Repair attempted; 0 item(s) changed, 1 item(s) failed");
+            expect(output).toContain("outro:Doctor could not complete the requested repair");
+            expect(output).not.toContain("Doctor repair complete");
+        },
+    );
 });

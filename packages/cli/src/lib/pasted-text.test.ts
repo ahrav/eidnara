@@ -108,13 +108,13 @@ describe("doctor's line on pasted blocks", () => {
         expect(saidOf(text('{ "enabled": true, "{env:SWITCH}": false }'))).toBe(KEPT);
     });
 
-    it("reads a file behind a link, as the daemon does, and takes a link to nothing as no file", () => {
+    it("reads a file behind a link, as the daemon does, and takes a link to nothing as one that does not read", () => {
         const target = join(root, "dotfiles.jsonc");
         writeFileSync(target, JSON.stringify(ON));
         symlinkSync(target, file);
         expect(said()).toBe(KEPT);
         renameSync(target, join(root, "elsewhere.jsonc"));
-        expect(said()).toStartWith(OFF);
+        expect(said()).toBe(`${BY_THE_FILES} cannot tell: the Eidnara config does not load.`);
     });
 
     it("names a file that no longer reads behind the look that loaded it", () => {

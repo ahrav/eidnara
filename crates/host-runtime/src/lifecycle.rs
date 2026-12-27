@@ -643,6 +643,7 @@ pub enum LifecycleState {
 pub struct PublicationSummary {
     pub daemon_id: String,
     pub daemon_ver: String,
+    pub wire_digest: Option<String>,
     pub pid: u32,
     pub setup_socket: String,
 }
@@ -661,6 +662,12 @@ impl Default for ProbeFreshness {
         }
     }
 }
+
+/// The probe's reason where the lifecycle record failed the security check.
+pub const RECORD_INSECURE: &str = "lifecycle record failed security checks";
+
+/// The probe's reason where the connection file failed the security check.
+pub const PUBLICATION_INSECURE: &str = "publication failed security checks";
 
 #[derive(Debug)]
 pub struct LifecycleProbe {
@@ -777,6 +784,7 @@ fn publication_summary(bytes: &[u8]) -> Option<PublicationSummary> {
     Some(PublicationSummary {
         daemon_id: hex(&info.daemon_id),
         daemon_ver: info.daemon_ver,
+        wire_digest: info.wire_digest,
         pid: info.pid,
         setup_socket: info.setup_socket,
     })
@@ -939,10 +947,10 @@ fn classify(
     }
 
     if sample.record == EvidenceFile::Insecure {
-        return wedged("lifecycle record failed security checks", record);
+        return wedged(RECORD_INSECURE, record);
     }
     if sample.publication == EvidenceFile::Insecure {
-        return wedged("publication failed security checks", record);
+        return wedged(PUBLICATION_INSECURE, record);
     }
     let Some(record) = record else {
         let reason = if sample.record == EvidenceFile::Absent {

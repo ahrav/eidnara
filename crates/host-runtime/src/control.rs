@@ -932,11 +932,24 @@ fn sanitize_context_metrics(
     {
         sanitized_metrics.insert(SUMMARIZER_FAILURES_KEY.to_owned(), failures);
     }
+    if let Some(sessions) = metrics
+        .and_then(|metrics| metrics.get(UNSUPPORTED_SESSIONS_KEY))
+        .filter(|value| {
+            value
+                .as_u64()
+                .is_some_and(|count| count <= MAX_UNSUPPORTED_SESSIONS as u64)
+        })
+    {
+        sanitized_metrics.insert(UNSUPPORTED_SESSIONS_KEY.to_owned(), sessions.clone());
+    }
 }
 
 pub(crate) const SUMMARIZER_FAILURES_KEY: &str = "summarizer_failures";
 /// The most models of one run in `summarizer_failures`.
 pub const MAX_FAILED_MODELS: usize = 4;
+pub(crate) const UNSUPPORTED_SESSIONS_KEY: &str = "session_state_unsupported_sessions";
+/// The most sessions that `session_state_unsupported_sessions` tells apart (`docs/host-wire-protocol.md`, Section 7.6).
+pub const MAX_UNSUPPORTED_SESSIONS: usize = 1024;
 /// The largest place in a chain that every consumer reads exactly, 2^53 - 1.
 const MAX_MODEL_POSITION: u64 = 9_007_199_254_740_991;
 /// The causes that the wire contract names (`docs/host-wire-protocol.md`, `metrics.summarizer_failures`).
@@ -1010,6 +1023,7 @@ pub fn host_shutdown_response_json() -> Vec<u8> {
 pub fn host_status_response_json(
     report: &crate::handler::HealthReport,
     shared_memory: serde_json::Value,
+    wire_digest: Option<&str>,
 ) -> Vec<u8> {
     let health = report.status.as_str();
     let mut components = serde_json::Map::new();
@@ -1086,13 +1100,16 @@ pub fn host_status_response_json(
             }),
         );
     }
-    serde_json::to_vec(&serde_json::json!({
+    let mut response = serde_json::json!({
         "op": OP_HOST_STATUS,
         "health": health,
         "metrics": {"components": components},
         "shared_memory": shared_memory,
-    }))
-    .expect("host status serialization cannot fail")
+    });
+    if let Some(word) = wire_digest {
+        response["wire_digest"] = word.into();
+    }
+    serde_json::to_vec(&response).expect("host status serialization cannot fail")
 }
 
 /// `serde_json` accepts only UTF-8; reject duplicate keys to prevent order-dependent field handling.
@@ -1569,6 +1586,7 @@ mod tests {
         let response: serde_json::Value = serde_json::from_slice(&host_status_response_json(
             &report,
             serde_json::json!({"state": "healthy"}),
+            None,
         ))
         .expect("status JSON");
         assert_eq!(response["op"], "host.status");
@@ -1591,6 +1609,7 @@ mod tests {
             !String::from_utf8(host_status_response_json(
                 &report,
                 serde_json::json!({"state": "healthy"}),
+                None
             ))
             .expect("UTF-8")
             .contains("secret detail"),
@@ -1614,6 +1633,7 @@ mod tests {
             let response: serde_json::Value = serde_json::from_slice(&host_status_response_json(
                 &report,
                 serde_json::json!({"state": "healthy"}),
+                None,
             ))
             .expect("status JSON");
             response["metrics"]["components"]["model_execution"]["metrics"].clone()
@@ -1649,6 +1669,7 @@ mod tests {
             let response: serde_json::Value = serde_json::from_slice(&host_status_response_json(
                 &report,
                 serde_json::json!({"state": "healthy"}),
+                None,
             ))
             .expect("status JSON");
             response["metrics"]["components"]["context"]["metrics"]
@@ -1672,6 +1693,38 @@ mod tests {
     }
 
     #[test]
+    fn host_status_keeps_a_count_of_unsupported_sessions_within_its_bound_alone() {
+        let count = |sessions: serde_json::Value| {
+            let report = crate::handler::HealthReport {
+                status: crate::handler::HealthStatus::Ok,
+                detail: None,
+                metrics: Some(serde_json::json!({"components": {"context": {
+                    "status": "ok",
+                    "metrics": {"session_state_unsupported_sessions": sessions},
+                }}})),
+            };
+            let shared_memory = serde_json::json!({"state": "healthy"});
+            let response = host_status_response_json(&report, shared_memory, None);
+            let response: serde_json::Value = serde_json::from_slice(&response).unwrap();
+            response["metrics"]["components"]["context"]["metrics"]
+                .get("session_state_unsupported_sessions")
+                .cloned()
+        };
+        for kept in [0, 1, 1_024] {
+            assert_eq!(count(kept.into()), Some(kept.into()));
+        }
+        for dropped in [
+            1_025.into(),
+            (-1).into(),
+            1.5.into(),
+            "ses-1".into(),
+            serde_json::Value::Null,
+        ] {
+            assert_eq!(count(dropped), None);
+        }
+    }
+
+    #[test]
     fn host_status_shows_no_more_of_a_bedrock_address_than_its_host() {
         let status = |address: &str| {
             let report = crate::handler::HealthReport {
@@ -1687,6 +1740,7 @@ mod tests {
             let response: serde_json::Value = serde_json::from_slice(&host_status_response_json(
                 &report,
                 serde_json::json!({"state": "healthy"}),
+                None,
             ))
             .expect("status JSON");
             response["metrics"]["components"]["model_execution"]["metrics"].clone()
@@ -1717,6 +1771,7 @@ mod tests {
             let response: serde_json::Value = serde_json::from_slice(&host_status_response_json(
                 &report,
                 serde_json::json!({"state": "healthy"}),
+                None,
             ))
             .expect("status JSON");
             response["metrics"]["components"]["model_execution"]["metrics"].clone()
@@ -1753,6 +1808,7 @@ mod tests {
         let response: serde_json::Value = serde_json::from_slice(&host_status_response_json(
             &report,
             serde_json::json!({"state": "healthy"}),
+            None,
         ))
         .expect("status JSON");
         assert_eq!(response["health"], "failing");
@@ -1785,6 +1841,7 @@ mod tests {
             let response: serde_json::Value = serde_json::from_slice(&host_status_response_json(
                 &report,
                 serde_json::json!({"state": "healthy"}),
+                None,
             ))
             .expect("status JSON");
             response["metrics"]["components"]["context"].clone()
@@ -1823,6 +1880,7 @@ mod tests {
             let response: serde_json::Value = serde_json::from_slice(&host_status_response_json(
                 &report,
                 serde_json::json!({"state": "healthy"}),
+                None,
             ))
             .expect("status JSON");
             assert_eq!(response["metrics"]["components"]["local_embeddings"], lane);
@@ -1849,6 +1907,7 @@ mod tests {
             let response: serde_json::Value = serde_json::from_slice(&host_status_response_json(
                 report,
                 serde_json::json!({"state": "healthy"}),
+                None,
             ))
             .expect("status JSON");
             let metrics = response["metrics"]["components"]["context"]["metrics"]
@@ -2145,6 +2204,7 @@ mod memory_reviewer_block_tests {
         let response: serde_json::Value = serde_json::from_slice(&host_status_response_json(
             report,
             serde_json::json!({"state": "healthy"}),
+            None,
         ))
         .expect("status JSON");
         response["metrics"]["components"]["context"]["metrics"]
@@ -2260,6 +2320,7 @@ mod source_capture_block_tests {
         let response: serde_json::Value = serde_json::from_slice(&host_status_response_json(
             &report,
             serde_json::json!({"state": "healthy"}),
+            None,
         ))
         .expect("status JSON");
         response["metrics"]["components"]["context"]["metrics"]
@@ -2320,6 +2381,7 @@ mod source_capture_block_tests {
             let response: serde_json::Value = serde_json::from_slice(&host_status_response_json(
                 &report,
                 serde_json::json!({"state": "healthy"}),
+                None,
             ))
             .expect("status JSON");
             response["metrics"]["components"]["context"]["metrics"]
@@ -2461,6 +2523,7 @@ mod verifier_block_tests {
         let response: serde_json::Value = serde_json::from_slice(&host_status_response_json(
             &report,
             serde_json::json!({"state": "healthy"}),
+            None,
         ))
         .expect("status JSON");
         response["metrics"]["components"]["context"]["metrics"]
@@ -2536,6 +2599,7 @@ mod kernel_block_tests {
             let response: serde_json::Value = serde_json::from_slice(&host_status_response_json(
                 &report,
                 serde_json::json!({"state": "healthy"}),
+                None,
             ))
             .expect("status JSON");
             response["metrics"]["components"]["context"]["metrics"]["kernel"]

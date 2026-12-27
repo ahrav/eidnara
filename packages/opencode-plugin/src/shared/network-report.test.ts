@@ -159,16 +159,26 @@ describe("the daemon's network settings", () => {
         const gateway = { AWS_ENDPOINT_URL: "https://u:hunter-two@gw.corp/hunter" };
         const lacking = networkNotice({ network, bedrock_endpoint: null }, gateway, "pi") ?? "";
         expect(lacking).toContain(
-            "the daemon sends Pi's Bedrock calls to the public address of the region and this terminal names https://gw.corp, ",
+            "the daemon sends Pi's Bedrock calls to the public address of the region and this terminal names https://gw.corp, " +
+                "so it makes no Bedrock call for this session",
         );
         expect(lacking).toEndWith(STEPS);
         expect(lacking).not.toContain("hunter");
         expect(networkNotice({ network, bedrock_endpoint: "https://gw.corp" }, {}, "pi")).toContain(
-            "calls to https://gw.corp and this terminal names the public address of the region, ",
+            "calls to https://gw.corp and this terminal names the public address of the region, so where a Bedrock model " +
+                "folds this session's history, its text goes to the daemon's address",
         );
         expect(
             networkNotice({ network, bedrock_endpoint: null }, gateway, "opencode"),
         ).toBeUndefined();
+        // Pi goes by its environment as it is now, in which an extension can have named the host.
+        const own = { network, bedrock_endpoint: "https://gw.corp" };
+        expect(networkNotice(own, {}, "pi", gateway)).toBeUndefined();
+        const late = { AWS_ENDPOINT_URL: "https://late.corp" };
+        expect(networkNotice(own, {}, "pi", late)).toContain(
+            "this terminal names https://late.corp, so it makes no Bedrock call for this session",
+        );
+        expect(networkNotice(own, gateway, "pi", {})).toBeUndefined();
         for (const same of ["https://gw.corp:443", "not_shown"]) {
             expect(
                 networkNotice({ network, bedrock_endpoint: same }, gateway, "pi"),
@@ -187,7 +197,7 @@ describe("the daemon's network settings", () => {
     });
 
     it("keeps the doctor command when it is the line that pushes the detail over 512", () => {
-        const shell = { AWS_ENDPOINT_URL: `https://${"x".repeat(35)}.corp` };
+        const shell = { AWS_ENDPOINT_URL: `https://${"x".repeat(83)}.corp` };
         const address = bedrockDifference(null, shell);
         const primary = certificatesNotice("file_missing");
         const unadvised = `${primary} Beside that, ${address}.`;

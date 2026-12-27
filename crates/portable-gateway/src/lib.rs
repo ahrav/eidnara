@@ -1,12 +1,13 @@
 //! The gateway of the portable contract: it connects to a daemon that already runs, answers Bind with a binding
-//! of one workspace or with one refusal word, answers Find and Read over the workspace's memory, and seeds test
-//! memory and erases one memory for an operator through the daemon's commit. [`serve`] frames the three as a process
-//! does, one line in and one line out; [`serve_arrivals`] does the same over the lines an [`Ingress`] reads ahead, and
-//! sheds a line its client gave up.
+//! of one workspace or with one refusal word, answers Find and Read over the workspace's memory and Find over the
+//! records its host sends with it, and seeds test memory and erases one memory for an operator through the daemon's
+//! commit. [`serve`] frames the three as a process does, one line in and one line out; [`serve_arrivals`] does the
+//! same over the lines an [`Ingress`] reads ahead, and sheds a line its client gave up. [`serve_tools`] binds once
+//! from its launch and serves Find and Read as two tools of the Model Context Protocol.
 //!
 //! The gateway is trusted code. It reaches the daemon through the internal client, which holds the daemon's key;
 //! no value this crate returns carries that key, and the crate writes no log of its own.
-//! [`serve`] and [`serve_arrivals`] send diagnostics to the caller's writer.
+//! [`serve`], [`serve_arrivals`] and [`serve_tools`] send diagnostics to the caller's writer.
 //! It never starts a daemon and sends no start request: it connects to the connection file its caller names, and
 //! every route it opens is on the module `context` with harness `cli`, which takes no part in the daemon's
 //! background work.
@@ -156,16 +157,17 @@ mod read;
 mod route;
 mod seed;
 mod serve;
+mod tools;
 
 use std::fmt;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::Ordering;
 
 use portable_contract::{
     BindAnswer, BindBody, BindRequest, BindingScope, Capability, Coverage, FindAnswer, FindBody,
-    FindRequest, Operation, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal,
-    SERVED_VERSIONS, SourceReport, choose_version,
+    FindRequest, HOST_RECORDS_SOURCE, Operation, ReadAnswer, ReadBody, ReadOutcome, ReadRequest,
+    Refusal, SERVED_VERSIONS, SourceReport, choose_version,
 };
 use subtle::ConstantTimeEq as _;
 
@@ -179,22 +181,21 @@ pub use route::{
     Wire,
 };
 pub use seed::{
-    NO_MARKER, SEEDING_MARKER, SeedError, SeedLine, SeedMemory, SeedStatement, Written, seed,
+    FOREIGN_PUBLICATION, NO_MARKER, SEEDING_MARKER, SeedError, SeedLine, SeedMemory, SeedStatement,
+    Written, seed,
 };
-pub use serve::{Arrival, Ingress, Served, serve, serve_arrivals};
+pub use serve::{ANOTHER_BUILD, Arrival, Ingress, Served, serve, serve_arrivals};
+pub use tools::{ToolLaunch, serve_tools};
 
-use find::Clock;
+use find::{Clock, Met};
 use identity::Identity;
 
-/// The one source a build of release 1 serves: the workspace's memory.
+/// The source of the workspace's memory, the one source a build of release 1 serves.
 pub const MEMORY_SOURCE: &str = "memory";
 
 const MEMORY_DOMAIN: &str = "memory";
 
 const AVAILABLE: &str = "available";
-
-/// The operations the build serves on [`MEMORY_SOURCE`].
-const SERVED_OPERATIONS: [Operation; 2] = [Operation::Find, Operation::Read];
 
 /// Where a gateway finds its daemon and the paths its identity rules read.
 #[derive(Debug, Clone)]
@@ -314,8 +315,8 @@ pub struct Binding<D: Daemon = Wire> {
     handle: String,
     version: u32,
     scope: BindingScope,
-    /// The operations of [`MEMORY_SOURCE`] the host allowed and the build serves.
-    served: Vec<Operation>,
+    /// The build's capabilities on the sources the host allowed, each with the operations the host allowed.
+    served: Vec<Capability>,
     project_root: PathBuf,
     route: D::Route,
 }
@@ -350,7 +351,9 @@ impl<D: Daemon> Binding<D> {
 
     /// Whether the binding serves `operation` on `source`: the host allowed both, and the build serves them.
     pub fn allows(&self, source: &str, operation: Operation) -> bool {
-        source == MEMORY_SOURCE && self.served.contains(&operation)
+        self.served.iter().any(|capability| {
+            capability.source == source && capability.operations.contains(&operation)
+        })
     }
 }
 
@@ -363,13 +366,34 @@ pub(crate) fn word(value: &impl serde::Serialize) -> String {
     }
 }
 
-/// What the build serves, whatever a request allowed: [`MEMORY_SOURCE`] with Find and Read.
+/// What the build serves, whatever a request allowed: [`MEMORY_SOURCE`] with Find and Read, and [`HOST_RECORDS_SOURCE`]
+/// with Find over the candidates a request carries.
 pub fn capabilities() -> Vec<Capability> {
-    vec![Capability {
-        source: MEMORY_SOURCE.to_owned(),
-        operations: SERVED_OPERATIONS.to_vec(),
-        candidates: false,
-    }]
+    vec![
+        Capability {
+            source: MEMORY_SOURCE.to_owned(),
+            operations: vec![Operation::Find, Operation::Read],
+            candidates: false,
+        },
+        Capability {
+            source: HOST_RECORDS_SOURCE.to_owned(),
+            operations: vec![Operation::Find],
+            candidates: true,
+        },
+    ]
+}
+
+/// The ranges step of a Find's `candidates`: absent, or each entry names a source that takes candidates and the Find
+/// asks one that does.
+fn takes_candidates(request: &FindRequest) -> bool {
+    let Some(entries) = &request.candidates else {
+        return true;
+    };
+    let served = capabilities();
+    let takes = |source: &String| {
+        (served.iter()).any(|capability| capability.candidates && capability.source == *source)
+    };
+    request.sources.iter().any(takes) && entries.iter().all(|entry| takes(&entry.source))
 }
 
 /// A gateway: one daemon, reached through the seam `D`, and at most one binding.
@@ -379,8 +403,9 @@ pub struct Gateway<D: Daemon = Wire> {
     clock: Clock,
     scan_bound: usize,
     binding: Option<Binding<D>>,
-    /// Set where a Find or a Read finds the daemon lost, as [`Gateway::lost`] states.
-    lost: AtomicBool,
+    met: Met,
+    /// The gateway's log has named the daemon's other build, which it does once.
+    named_another_build: bool,
 }
 
 impl<D: Daemon> fmt::Debug for Gateway<D> {
@@ -419,7 +444,8 @@ impl<D: Daemon> Gateway<D> {
             clock: Arc::new(std::time::Instant::now),
             scan_bound: DEFAULT_SCAN_BOUND,
             binding: None,
-            lost: AtomicBool::new(false),
+            met: Met::default(),
+            named_another_build: false,
         }
     }
 
@@ -505,18 +531,18 @@ impl<D: Daemon> Gateway<D> {
         let (route, project_root) = match route::open(&self.daemon, &self.config, &identity).await {
             Ok(opened) => opened,
             Err((refusal, why)) => {
+                if why == Some(Cause::AnotherBuild) {
+                    *self.met.another_build.get_mut() = true;
+                }
                 *cause = why;
                 return refused(refusal, None);
             }
         };
-        let served = if request.sources.iter().any(|source| source == MEMORY_SOURCE) {
-            SERVED_OPERATIONS
-                .into_iter()
-                .filter(|operation| request.allows(*operation))
-                .collect()
-        } else {
-            Vec::new()
-        };
+        let mut served = capabilities();
+        served.retain(|capability| request.sources.contains(&capability.source));
+        for capability in &mut served {
+            (capability.operations).retain(|operation| request.allows(*operation));
+        }
         let handle = identity::new_handle();
         let scope = BindingScope {
             workspace: request.workspace.clone(),
@@ -550,16 +576,37 @@ impl<D: Daemon> Gateway<D> {
             .ok_or(Denied)
     }
 
-    /// A Find or Read marks the daemon lost when it detects a closed connection.
-    pub(crate) fn lost(&self) -> bool {
-        self.lost.load(Ordering::Relaxed)
+    /// Whether the log is to name the daemon's other build now: at the first call behind the mark, and never again.
+    pub(crate) fn take_another_build(&mut self) -> bool {
+        *self.met.another_build.get_mut() && !std::mem::replace(&mut self.named_another_build, true)
     }
 
-    /// Answers a Find received at `received`, checked in the contract's order: a request that carries
-    /// `candidates` is refused with `malformed_request`, since no source of this build takes them; an unknown
-    /// handle, a Find before Bind and a binding that does not allow Find answer `denied` for every requested
-    /// source; then each source the binding does not serve Find on answers `denied`, and the memory source is
-    /// searched. Nothing is sent to the daemon before the search.
+    /// The instant a request is taken up: on the gateway's clock, and as wall time.
+    pub(crate) fn received(&self) -> Received {
+        Received {
+            at: (self.clock)(),
+            ..Received::now()
+        }
+    }
+
+    /// A Find or Read marks the daemon lost when it detects a closed connection.
+    pub(crate) fn lost(&self) -> bool {
+        self.met.lost.load(Ordering::Relaxed)
+    }
+
+    /// Answers a Find received at `received`, checked in the contract's order: a request whose `candidates` the build's
+    /// [`capabilities`] do not take is refused with `malformed_request`; an unknown handle, a Find before Bind and a
+    /// binding that does not allow Find answer `denied` for every requested source; then each source the binding does
+    /// not serve Find on answers `denied`, and the others are searched. A Find sends the daemon nothing before it
+    /// searches the memory source, and nothing at all where it does not search it.
+    ///
+    /// The candidates are ranked first, from the request alone and against the terms the memory is searched with, and
+    /// their source reports `complete`, or `unavailable` where the budget ends before they are ranked. Their results
+    /// and the memory's are one list, cut once at the limit: more distinct terms first, then a memory ahead of a
+    /// candidate. A memory within the cut that the search leaves out leaves its place empty; where the deadline ends the
+    /// scan no memory is ranked, and the candidates' results stand alone, as they do beside `unavailable` where a first
+    /// page fails or the daemon refuses the binding's root in the scan. A daemon lost during the search answers no
+    /// result, the candidates' among them, and `unavailable` for each of the two sources that was searched.
     ///
     /// The search takes its terms from the query, without the stop words that the contract's document lists for this
     /// build where another term stands and the other terms, joined by spaces, take at most 4,096 bytes. It counts the
@@ -588,7 +635,7 @@ impl<D: Daemon> Gateway<D> {
     #[must_use = "the answer is Find's only output"]
     pub async fn find(&self, request: &FindRequest, received: Received) -> FindAnswer {
         let request_id = Some(request.request_id.clone());
-        if request.candidates.is_some() {
+        if !takes_candidates(request) {
             return FindAnswer {
                 request_id,
                 body: FindBody::Refused {
@@ -596,34 +643,53 @@ impl<D: Daemon> Gateway<D> {
                 },
             };
         }
-        let binding = self
-            .binding(&request.handle)
-            .ok()
-            .filter(|binding| binding.allows(MEMORY_SOURCE, Operation::Find));
-        let (results, coverage) = match binding {
-            Some(binding) if request.sources.iter().any(|source| source == MEMORY_SOURCE) => {
+        // The binding, where it serves Find on `source` and the request asks it.
+        let searching = |source: &str| {
+            let asked = request.sources.iter().any(|asked| asked == source);
+            (self.binding(&request.handle).ok())
+                .filter(|binding| asked && binding.allows(source, Operation::Find))
+        };
+        let query = find::Query::new(request, received);
+        let ranked = searching(HOST_RECORDS_SOURCE)
+            .map(|_| find::candidates(&query, &self.clock, &self.met));
+        let (candidates, mut of_candidates) = match ranked {
+            None => (Vec::new(), Coverage::Denied),
+            Some(None) => (Vec::new(), Coverage::Unavailable),
+            Some(Some(ranked)) => (ranked, find::COMPLETE),
+        };
+        let searched = match searching(MEMORY_SOURCE) {
+            Some(binding) => {
                 find::search(
                     &self.daemon,
                     &binding.route,
                     &self.clock,
-                    &self.lost,
-                    request,
-                    received,
+                    &self.met,
+                    &query,
+                    &candidates,
                     self.scan_bound,
                 )
                 .await
             }
-            _ => (Vec::new(), Coverage::Denied),
+            None => Ok((Vec::new(), Coverage::Denied)),
+        };
+        let (results, of_memory) = match searched {
+            Ok((memories, coverage)) => (find::joined(&query, memories, candidates), coverage),
+            Err(_) => {
+                if of_candidates != Coverage::Denied {
+                    of_candidates = Coverage::Unavailable;
+                }
+                (Vec::new(), Coverage::Unavailable)
+            }
         };
         let sources = request
             .sources
             .iter()
             .map(|source| SourceReport {
                 source: source.clone(),
-                coverage: if source == MEMORY_SOURCE {
-                    coverage
-                } else {
-                    Coverage::Denied
+                coverage: match source.as_str() {
+                    MEMORY_SOURCE => of_memory,
+                    HOST_RECORDS_SOURCE => of_candidates,
+                    _ => Coverage::Denied,
                 },
             })
             .collect();
@@ -676,7 +742,7 @@ impl<D: Daemon> Gateway<D> {
                     &self.daemon,
                     &binding.route,
                     &self.clock,
-                    &self.lost,
+                    &self.met,
                     request,
                     received,
                 )

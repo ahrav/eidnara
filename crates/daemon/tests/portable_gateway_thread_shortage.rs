@@ -45,6 +45,7 @@ use std::time::{Duration, Instant};
 use rustix::process::{Pid, Resource, Rlimit, prlimit};
 use serde_json::{Value, json};
 use support::gateway_process::{GatewayProcess, bind, find, handle_of, read};
+use support::log_time::text_of;
 
 const BIN: &str = env!("CARGO_BIN_EXE_eidnara-host");
 const WORKSPACE: &str = "ws-h78";
@@ -386,7 +387,8 @@ async fn gateways_and_integrations_are_served_behind_a_moment_with_no_new_thread
     assert_eq!(inside["error"], "host.kernel_unavailable", "{inside}");
     let logged = within(Duration::from_secs(10), || {
         (build.log().lines())
-            .any(|line| line == "daemon: use-outcome lifecycle write: delete_kernel_unavailable")
+            .filter_map(text_of)
+            .any(|text| text == "daemon: use-outcome lifecycle write: delete_kernel_unavailable")
     });
     assert!(logged, "{}", build.log());
 
@@ -422,7 +424,8 @@ fn warned(build: &Build, line: usize) -> bool {
     let fault = format!("at line {line} column");
     within(Duration::from_secs(10), || {
         (build.log().lines())
-            .any(|line| line.starts_with("daemon: config warning: ") && line.contains(&fault))
+            .filter_map(text_of)
+            .any(|text| text.starts_with("daemon: config warning: ") && text.contains(&fault))
     })
 }
 

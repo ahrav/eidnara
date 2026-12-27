@@ -55,7 +55,8 @@ export function knownSessionDirectory(deps: SessionDirectoryDeps, sessionId: str
  * of routing and gets one retry after a first read that failed or, where the caller keeps
  * `sessionOrigins`, did not name the session. A record of another session is a failed read. A
  * deletion drops the read's state, and an answer that comes behind it installs nothing; while the
- * deletion is remembered, no read begins.
+ * deletion is remembered, no read begins. `recordSession` drops it too for a session whose word is
+ * forgotten behind a thousand others, and the next caller reads its record again.
  */
 export async function resolveSessionDirectory(
     deps: SessionDirectoryDeps,
@@ -109,28 +110,30 @@ export async function resolveSessionDirectory(
         metadataStates === undefined || metadataStates.get(sessionId)?.inFlight === inFlight;
     const installed = (directory: string): string =>
         deps.sessionDirectoryBySession?.get(sessionId) ?? directory;
+    const settleWithoutWord = (): void => {
+        if (metadataStates?.get(sessionId)?.isForgotten) metadataStates.delete(sessionId);
+        else
+            metadataStates?.set(sessionId, {
+                attempts,
+                retryAfterMs: Date.now() + sessionMetadataRetryDelayMs,
+            });
+    };
     try {
         const session = await inFlight;
         const directory = nonEmptyDirectory(session?.directory) ?? fallback;
         if (!isLive()) return installed(directory);
         if (session) recordSession(deps, sessionId, session);
         const complete = session !== null && (deps.sessionOrigins?.has(sessionId) ?? true);
-        metadataStates?.set(
-            sessionId,
-            complete
-                ? {
-                      attempts: MAX_SESSION_METADATA_READ_ATTEMPTS,
-                      retryAfterMs: Number.POSITIVE_INFINITY,
-                  }
-                : { attempts, retryAfterMs: Date.now() + sessionMetadataRetryDelayMs },
-        );
+        if (complete)
+            metadataStates?.set(sessionId, {
+                attempts: MAX_SESSION_METADATA_READ_ATTEMPTS,
+                retryAfterMs: Number.POSITIVE_INFINITY,
+            });
+        else settleWithoutWord();
         return pin(deps, sessionId, directory);
     } catch {
         if (!isLive()) return installed(fallback);
-        metadataStates?.set(sessionId, {
-            attempts,
-            retryAfterMs: Date.now() + sessionMetadataRetryDelayMs,
-        });
+        settleWithoutWord();
         // Routing falls back to the launch directory without failing the caller.
     }
     return pin(deps, sessionId, fallback);

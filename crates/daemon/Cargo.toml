@@ -36,7 +36,7 @@ name = "eidnara-host"
 path = "src/bin/eidnara-host.rs"
 
 [dependencies]
-rustix = { workspace = true, features = ["fs", "process"] }
+rustix = { workspace = true, features = ["fs", "process", "thread"] }
 memmap2 = { workspace = true }
 cache-stability = { workspace = true }
 context-core = { workspace = true }

@@ -181,9 +181,38 @@ shows a larger one through two excerpts.
 
 `<call>` is the call's `TC:` summary: `TC: <description>`, `TC: <name>(<key
 arg>)`, or `TC: <name>`, and `TC: <tool name>` for a result whose call is
-not in the chunk. The summary's whitespace runs collapse to single spaces,
-as normalized message text does, so a description or argument holding a
-newline stays on the summary's transcript line.
+not among the messages that the build reads. A call with neither a description
+nor a key argument shows its `command`, or else its `cmd`, up to 140
+characters. A path in which the scan for secrets finds something is no key
+argument, since the end that is shown can be the rest of a masked value. Pi's `bash` and the shell calls recorded from OpenCode 1.19.0 have
+no description, so without the command a summary cannot say what was run. A
+command is shown up to its first `<<`, since the text of a heredoc can be a
+secret without a name or a form, and up to its first web address that is not
+plain (`crates/daemon/src/plain_address.rs#plain_end`): one that holds more
+than a host, a port, and a path, or one with a quote ahead of it that is not
+the one around it. A login, a query, and a fragment can be a key that the scan
+for secrets does not know. A description, a file path, a pattern, a query, and
+a symbol end at such an address too. The scan reads a command with the lines
+joined that a backslash joins. It takes the end of a line for the end of a
+value, so where it finds anything in such a command as it was typed, the
+command is not shown. A shell joins no lines inside of single quotes, in a
+comment, or ahead of a carriage return, so the shown text ends with `…` at such
+a line, and at each one behind a single quote. The `url` of a fetched page is shown in the place of a
+command, with its scheme, host, port, and path
+(`crates/daemon/src/plain_address.rs#plain_address`), and without the path
+where the scan of the whole address finds something in it. Where a part of the
+path is not shown, a `…` stands behind it. One that does not read as a web
+address, or holds an `@`, as it is or as `%40`, also encoded again, is not
+shown. A command or a `url` that is longer than a scan reads is not shown
+either, and a longer description is one mark. A call's summary on a message
+without the result shows neither, since the digest that follows does; a call
+that no result ever answers has no digest, and shows neither anywhere. Where
+the text of a chunk is over the budget of its prompt with commands and
+addresses, `presented_chunk` renders it without them before
+`presented_input` cuts it. The
+summary's whitespace runs collapse to single spaces, as normalized message text
+does, so a description or argument holding a newline stays on the summary's
+transcript line.
 `crates/daemon/src/tool_outcome.rs` reads the result's
 status and text from its wire block with `from_output`, and `outcome_digest`
 and `digest` render the rest:
@@ -208,8 +237,9 @@ and `digest` render the rest:
   run that ran into its time limit, halves its
   budget, down to a sixteenth (500 tokens for the smallest chunk), and one
   message may hold several results; when a message's parts outgrow the
-  firing budget, `presented_input` cuts the text and withdraws every alias
-  the cut reaches, as it does for any oversized message.
+  firing budget, `presented_chunk` leaves commands and addresses out, and
+  where that is not enough `presented_input` cuts the text and withdraws every
+  alias the cut reaches, as it does for any oversized message.
   The limit reads the smallest budget, so a result's digest is the same
   under every summarizer configuration and the boundary's per-block digest
   cache stays valid when the configuration changes.
@@ -233,28 +263,7 @@ and `digest` render the rest:
   that already carried the full tool output; secret redaction applies where
   the kernel writes durable text and where evaluator cassettes record a
   frame.
-- The transcript the store keeps for a chunk is the chunk's text with each
-  tool result rendered by `stored_output_outcome`
-  (`stored_chunk_transcript`). The durable secret scan reads the output as
-  the tool printed it, and the digest renders the scanned text with the
-  printed output's `bytes` and its whole or excerpt form. The scan runs
-  before the digest collapses line breaks and rewrites double quotes,
-  because scanner rules match a quoted credential by its delimiter and its
-  line. A whole output is scanned as its text joined by newlines, and the
-  scanned text is cut at 2,000 bytes on a character boundary, because a
-  placeholder can be longer than the credential it replaces. An excerpt's
-  line is scanned with its neighbouring text. The head's scan reads the
-  output from the head's start for 98,820 bytes, which cover the bytes the
-  excerpt reads and the scanner's longest finding. The tail's scan reads up
-  to 98,304 bytes before the tail and 98,820 bytes of it, 197,124 bytes at
-  most, so a value on the tail whose key is on the line before it is
-  replaced. A finding that touches a line replaces it with the scanned
-  line, which the excerpt then clips; any other line is the printed line. A
-  tail whose scanned line begins inside the line before it is withheld. An
-  output with no finding has the digest the summarizer read.
-  The scan ledger's receipt for the transcript counts the findings of the
-  store's scan of the text it receives. A credential the as-printed scan
-  replaced arrives as a placeholder, so that receipt counts zero for it.
+- The store keeps no text of a chunk. A summary stands there alone.
 - The summarizer's system prompt documents these fields in its `TC:`
   notation, and a test pins them to the claim-value bound and the
   whole-output limit.

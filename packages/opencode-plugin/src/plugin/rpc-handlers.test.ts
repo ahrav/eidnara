@@ -70,10 +70,11 @@ function register(
     directory = process.cwd(),
     /** The directory that OpenCode names for a session, by default this instance's; `null` where it names none. */
     named: (sessionId: string) => string | null = () => directory,
-): { handlers: Map<string, Handler>; calls: string[]; roots: string[] } {
+): { handlers: Map<string, Handler>; calls: string[]; roots: string[]; looks: unknown[] } {
     const handlers = new Map<string, Handler>();
     const calls: string[] = [];
     const roots: string[] = [];
+    const looks: unknown[] = [];
     const server = {
         handle(method: string, handler: Handler) {
             handlers.set(method, handler);
@@ -83,6 +84,7 @@ function register(
         async call(args) {
             calls.push(args.method);
             roots.push(args.projectRoot);
+            looks.push((args.body as { looks?: unknown }).looks);
             if (status instanceof Error) throw status;
             return { ok: true, result: status };
         },
@@ -99,7 +101,7 @@ function register(
         foldAuthority,
         lifetime,
     });
-    return { handlers, calls, roots };
+    return { handlers, calls, roots, looks };
 }
 
 /** OpenCode's client as the polls use it: it answers with the session's record, or fails where `named` gives `null`. */
@@ -165,8 +167,8 @@ describe("registerRpcHandlers", () => {
         expect(await handlers.get("toast-duration")?.({})).toEqual({ toastDurationMs: 1234 });
     });
 
-    test("sidebar-snapshot maps the daemon status and status-detail reuses the cached daemon answer", async () => {
-        const { handlers, calls } = register({}, DAEMON_STATUS);
+    test("sidebar-snapshot maps the daemon status, and status-detail alone has the daemon look at the user's file", async () => {
+        const { handlers, calls, looks } = register({}, DAEMON_STATUS);
         const sessionId = "ses-handler-sidebar";
         const snapshot = (await handlers.get("sidebar-snapshot")?.({
             sessionId,
@@ -184,7 +186,8 @@ describe("registerRpcHandlers", () => {
         const detail = (await handlers.get("status-detail")?.({
             sessionId,
         })) as unknown as StatusDetail;
-        expect(calls).toEqual(["session.status"]);
+        expect(calls).toEqual(["session.status", "session.status"]);
+        expect(looks).toEqual([undefined, true]);
         expect(detail.history_segmentCount).toBe(4);
     });
 
@@ -256,6 +259,33 @@ describe("registerRpcHandlers", () => {
             })) as unknown as StatusDetail;
             expect(detail.memoryNotice).toBe(notice);
             expect(detail.awsCredentials).toBeDefined();
+        }
+    });
+
+    test("status-detail says how many messages wait for a model, and since when", async () => {
+        const waiting_messages = { count: 2, oldest_at_ms: Date.now() - 60_000 };
+        const chain = { history_summarizer: { model: "provider/summarizer" } };
+        const { handlers } = register(chain, { ...DAEMON_STATUS, waiting_messages });
+        const detail = (await handlers.get("status-detail")?.({
+            sessionId: "ses-handler-waiting-messages",
+        })) as unknown as StatusDetail;
+        expect(detail.memoryNotice).toStartWith(
+            "2 messages wait to be read for memory, the oldest",
+        );
+    });
+
+    test("status-detail says that capture is on, and not where this instance was started with it off", async () => {
+        for (const auto_capture of [true, false]) {
+            const config = {
+                history_summarizer: { model: "provider/summarizer" },
+                memory: { auto_capture },
+            };
+            const { handlers } = register(config, { ...DAEMON_STATUS, capture: "on" });
+            const detail = (await handlers.get("status-detail")?.({
+                sessionId: `ses-handler-capture-${auto_capture}`,
+            })) as unknown as StatusDetail;
+            expect(detail.captureStatus?.startsWith("Capture is on: ") === true).toBe(auto_capture);
+            expect(detail.memoryNotice).toBeUndefined();
         }
     });
 
@@ -501,7 +531,8 @@ describe("registerRpcHandlers", () => {
                 try {
                     const sessionId = `ses-owned-${at.length}`;
                     expect(await poll(sessionId)).toEqual(OF_OTHER);
-                    expect([terminal.calls, other.calls]).toEqual([[], ["session.status"]]);
+                    const both = ["session.status", "session.status"];
+                    expect([terminal.calls, other.calls]).toEqual([[], both]);
                     expect(terminal.published).toEqual([]);
                     expect(other.published).toEqual([[undefined, sessionId]]);
                 } finally {
@@ -513,7 +544,7 @@ describe("registerRpcHandlers", () => {
         test("is shown with none of the terminal's settings where no instance runs its directory, or none is named", async () => {
             const elsewhere = two(() => join(work, "elsewhere"));
             expect(await elsewhere.poll("ses-elsewhere")).toEqual(OF_NOBODY);
-            expect(elsewhere.terminal.calls).toEqual(["session.status"]);
+            expect(elsewhere.terminal.calls).toEqual(["session.status", "session.status"]);
             expect(elsewhere.terminal.published).toEqual([]);
             elsewhere.end();
 
@@ -559,7 +590,7 @@ describe("registerRpcHandlers", () => {
         await handlers.get("sidebar-snapshot")?.({ sessionId, directory: "" });
         await handlers.get("status-detail")?.({ sessionId, directory: 7 });
 
-        expect(roots).toEqual([process.cwd()]);
+        expect(roots).toEqual([process.cwd(), process.cwd()]);
     });
 
     test("a session keeps its first route root when a later poll supplies another directory", async () => {
@@ -572,9 +603,9 @@ describe("registerRpcHandlers", () => {
         await handlers.get("sidebar-snapshot")?.({ sessionId, directory: rootB });
         await handlers.get("status-detail")?.({ sessionId, directory: rootB });
 
-        // Every call routes to the pinned root, so the cached status answers the later polls.
-        expect(calls).toEqual(["session.status"]);
-        expect(roots).toEqual([rootA]);
+        // Every call routes to the pinned root, so the cached status answers the later poll. The detail asks for itself.
+        expect(calls).toEqual(["session.status", "session.status"]);
+        expect(roots).toEqual([rootA, rootA]);
     });
 
     test("the host-reported session directory routes the poll, not the caller's directory", async () => {
@@ -757,15 +788,11 @@ describe("registerRpcHandlers", () => {
         });
 
         const first = handlers.get("sidebar-snapshot")?.({ sessionId });
-        const second = handlers.get("status-detail")?.({ sessionId });
+        const second = handlers.get("sidebar-snapshot")?.({ sessionId });
         release?.();
-        const [snapshot, detail] = (await Promise.all([first, second])) as unknown as [
-            SidebarSnapshot,
-            StatusDetail,
-        ];
+        const shown = (await Promise.all([first, second])) as unknown as SidebarSnapshot[];
         expect(calls).toBe(1);
-        expect(snapshot.history_segmentCount).toBe(4);
-        expect(detail.history_segmentCount).toBe(4);
+        expect(shown.map((snapshot) => snapshot.history_segmentCount)).toEqual([4, 4]);
     });
 
     test("an assistant message.updated drops the cached status so the refresh it triggers reads the daemon", async () => {
@@ -1093,11 +1120,12 @@ describe("buildSidebarSnapshot — daemon status", () => {
     });
 
     test("carries why the summarizer gave nothing, and nothing where it works", () => {
+        const live = createLiveSessionState();
         const snapshot = (history_summarizer: Record<string, unknown>) =>
             buildSidebarSnapshot(
                 "ses-sidebar-summarizer",
                 process.cwd(),
-                createLiveSessionState(),
+                live,
                 undefined,
                 undefined,
                 { ...DAEMON_STATUS, history_summarizer },
@@ -1109,6 +1137,12 @@ describe("buildSidebarSnapshot — daemon status", () => {
             first: expect.stringContaining("Check the model's name in eidnara.jsonc"),
         });
         expect(Object.hasOwn(snapshot({}), "summarizerNotice")).toBe(false);
+        live.unservedAddresses = { openai: "https://gateway.example" };
+        expect(snapshot({ model_failures: [failure] }).summarizerNotice?.short).toBe(
+            "Last summary failed: the daemon does not call openai/gpt-6 at your address",
+        );
+        live.unservedAddresses = "unknown";
+        expect(snapshot({}).summarizerNotice?.short).toStartWith("No summaries: OpenCode has");
     });
 
     test("an absent daemon yields a successful zero snapshot with idle progress flags", () => {

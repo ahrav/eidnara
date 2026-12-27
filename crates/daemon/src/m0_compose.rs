@@ -1,6 +1,7 @@
 //! This module reads a session's durable state.
 //! The durable state includes history_segments, the user profile, and project docs; the caller supplies the pass's canonical memory rows.
-//! This module composes frozen m0 bytes and watermarks that HARD persists.
+//! A HARD pass persists m0 bytes and watermarks together. A `Defer` plan with `memory_disable_due` serves freshly
+//! composed m0 bytes for one response and preserves the stored composition.
 //!
 //! This module produces bytes but does not classify HARD versus SOFT.
 //! `apply_once` feeds these bytes into the cache core.
@@ -30,7 +31,6 @@ use crate::memory_render::{
 use crate::project_docs::{LAST_FILE_CLOSE, WITHHELD_PROJECT_DOCS, read_project_docs_canonical};
 use crate::served_text::served;
 
-/// Frozen m0 bytes and watermarks persisted atomically by a HARD pass.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct M0Composition {
     /// `m0_bytes` contains docs, the profile, decayed history_segments, and memories.
@@ -75,6 +75,8 @@ pub struct M0ComposeInputs<'a> {
     pub temporal_awareness: bool,
     /// The persisted legacy sequence list; `None` captures it with one scan.
     pub legacy_history_segment_seqs: Option<&'a [i64]>,
+    /// The highest sequence m0 renders; `None` renders every stored segment, as a HARD does.
+    pub through_history_segment_seq: Option<i64>,
 }
 
 /// What one trim of a block charges for the handles of the lines it
@@ -597,6 +599,7 @@ pub fn compose_m0(
     let fold = store.load_history_segment_fold_planned(
         inputs.session_id,
         inputs.legacy_history_segment_seqs,
+        inputs.through_history_segment_seq,
         PRESSURE_WINDOW,
         |newest| {
             let importances: Vec<i32> = newest.iter().map(|row| row.importance).collect();
@@ -1344,6 +1347,7 @@ mod bounded_read_tests {
             document_reads: None,
             temporal_awareness: true,
             legacy_history_segment_seqs: legacy,
+            through_history_segment_seq: None,
         }
     }
 
@@ -2199,6 +2203,7 @@ mod correction_compose_tests {
                 document_reads: None,
                 temporal_awareness: true,
                 legacy_history_segment_seqs: None,
+                through_history_segment_seq: None,
             },
             &[],
             RowHandle::ObjectId,

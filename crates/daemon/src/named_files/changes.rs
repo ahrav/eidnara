@@ -2194,6 +2194,7 @@ mod tests {
         let mut ended = false;
         let logged: Vec<String> = std::io::BufRead::lines(log)
             .map_while(Result::ok)
+            .map(|line| (line.split_once("Z ")).map_or(line.clone(), |(_, text)| text.to_owned()))
             .take_while(|line| {
                 ended = line == END;
                 !ended

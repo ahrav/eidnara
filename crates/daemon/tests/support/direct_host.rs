@@ -217,7 +217,10 @@ pub fn write_summarizer_user_tier(root: &Path) -> PathBuf {
 
 impl FixtureProcess {
     pub fn start() -> Self {
-        Self::start_in(tempfile::tempdir().expect("fixture state root"))
+        // Owner-only from its first moment: discovery refuses a root that others can write, as an open umask makes one.
+        let owner_only = std::os::unix::fs::PermissionsExt::from_mode(0o700);
+        let root = tempfile::Builder::new().permissions(owner_only).tempdir();
+        Self::start_in(root.expect("fixture state root"))
     }
 
     pub fn start_in(root: tempfile::TempDir) -> Self {
@@ -428,11 +431,12 @@ impl FixtureProcess {
         assert!(status.success(), "SIGTERM delivery failed");
     }
 
-    /// SIGKILL terminates the fixture before its exit handlers run.
-    pub fn kill(&mut self) {
+    /// SIGKILL terminates the fixture before its exit handlers run. Returns how it ended, which names another end than the
+    /// signal where the fixture had ended by itself.
+    pub fn kill(&mut self) -> ExitStatus {
         let mut child = self.child.take().expect("fixture child");
         child.kill().expect("send SIGKILL");
-        child.wait().expect("reap the fixture");
+        child.wait().expect("reap the fixture")
     }
 
     pub fn shutdown(self) -> CapturedOutput {

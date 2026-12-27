@@ -13,7 +13,6 @@ import {
     readTierFile,
 } from "@eidnara/opencode/config/fold-authority";
 import { resolveProjectRootDirectory } from "@eidnara/opencode/features/context/project-identity";
-import { detectConfigFile } from "@eidnara/opencode/shared/jsonc-parser";
 import { openFilesText } from "@eidnara/opencode/shared/open-files";
 import { sanitizeDiagnosticText } from "@eidnara/opencode/shared/redaction";
 import { lastFailedRun, summarizerDoctorText } from "@eidnara/opencode/shared/summarizer-failure";
@@ -50,6 +49,7 @@ import { isPromptCancelledError, type PromptIO, promptIO } from "../lib/prompts"
 import { standaloneVersion } from "../lib/semver";
 import { printableBlock, printableLine } from "../lib/terminal-text";
 import { compareVersionStrings } from "../lib/version";
+import { waitingExtractionWarning } from "../lib/waiting-extraction";
 import {
     type DaemonStorageCheck,
     type DaemonStorageObservation,
@@ -449,6 +449,8 @@ async function runHealthChecks(options: {
             ? "doctor found no entry in Pi's user settings that loads Eidnara"
             : undefined;
     add(results, "info", describePastedText(loadedConfig, inPi));
+    const waiting = waitingExtractionWarning(loadedConfig, inPi);
+    if (waiting !== undefined) add(results, "warn", waiting);
     if (loading.length > 1) {
         add(
             results,
@@ -565,16 +567,17 @@ function repair(plan: RepairPlan, prompts: PromptIO): RepairOutcome {
 
     if (plan.writeUserConfig) {
         const userConfigBase = eidnaraUserConfigBasePath();
-        const detected = userConfigBase === undefined ? null : detectConfigFile(userConfigBase);
-        if (detected !== null && detected.format === "none") {
+        const standing = userConfigBase === undefined ? undefined : findTierFile(userConfigBase);
+        if (userConfigBase !== undefined && standing === undefined) {
+            const path = `${userConfigBase}.jsonc`;
             try {
-                writeEmptyUserConfig(detected.path);
-                prompts.log.success(`Wrote default Eidnara config to ${detected.path}`);
+                writeEmptyUserConfig(path);
+                prompts.log.success(`Wrote default Eidnara config to ${path}`);
                 outcome.fixed += 1;
             } catch (error) {
                 outcome.failed += 1;
                 console.error(
-                    `FAIL Could not write ${detected.path}: ${error instanceof Error ? error.message : String(error)}`,
+                    `FAIL Could not write ${path}: ${error instanceof Error ? error.message : String(error)}`,
                 );
             }
         }

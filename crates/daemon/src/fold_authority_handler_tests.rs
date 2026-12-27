@@ -6,7 +6,7 @@ pub(super) fn native_config() -> DaemonConfig {
     config
 }
 
-fn bind_with(handler: &Handler, project: &Path, channel: u16, config: DaemonConfig) {
+pub(super) fn bind_with(handler: &Handler, project: &Path, channel: u16, config: DaemonConfig) {
     let mut bound = binding(project.to_str().unwrap(), "ses");
     bound.config = config;
     handler.bind_route(test_route(channel), bound);
@@ -934,7 +934,7 @@ async fn a_sibling_bound_during_the_change_keeps_it_pending() {
     );
 }
 
-async fn restarted(dir: &tempfile::TempDir) -> (Handler, Arc<MemoryStore>) {
+pub(super) async fn restarted(dir: &tempfile::TempDir) -> (Handler, Arc<MemoryStore>) {
     let data_home = dir.path().join("data");
     let store = Arc::new(reopen_store_after_restart(data_home.to_str().unwrap()).await);
     let handler = Handler::with_producer_factory_and_config(

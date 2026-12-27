@@ -1,8 +1,11 @@
 import { createHash } from "node:crypto";
+import { resolveEidnaraUserConfigPath } from "../config/config-paths";
 import { normalizeSummarizerChain } from "../config/fold-authority";
+import { shownFilePath } from "../config/schema/eidnara";
 import type { RustModeModuleClient } from "../hooks/context/transform-session-client";
 import { caughtField } from "./guarded-read";
 import { isHostCallError } from "./host-client/errors";
+import { MEMORY_MARK_COMMAND } from "./memory-mark-command";
 import { HOST_SDK_READ_TIMEOUT_MS, withTimeout } from "./with-timeout";
 
 export interface CaptureMessage {
@@ -12,6 +15,12 @@ export interface CaptureMessage {
     // What was split once is split no more: it would get another id and lose the text beside it.
     lead?: never;
     tail?: never;
+    /**
+     * When the message was said, by its harness, in epoch milliseconds. In a session that was open while
+     * the user had capture off, the daemon passes over what was said before it was on again, and over a
+     * message that names no time.
+     */
+    created_at_ms?: number;
 }
 
 /** A message as it goes to the daemon. One with a side is a fragment, and the sides are the message's text
@@ -59,8 +68,8 @@ export function* captureFragments(message: CaptureMessage): Generator<OfferedMes
             const lead = bytes.subarray(from, start).toString("utf8");
             const tail = bytes.subarray(end, to).toString("utf8");
             yield {
+                ...message,
                 id: `${source}:${start}`,
-                role: message.role,
                 text,
                 ...(lead ? { lead } : {}),
                 ...(tail ? { tail } : {}),
@@ -85,37 +94,67 @@ export const CAPTURE_MAX_AGE_MS = 48 * 60 * 60 * 1000;
  */
 export const TYPED_RECORD = "eidnara-typed";
 
+/**
+ * The key, in the `metadata` of an OpenCode text part, of the time at which the user typed a prompt
+ * that the plugin sent as a message later. OpenCode hands a command over once its own preparation and
+ * the hooks of earlier plugins are over, and that is the time the plugin has. The daemon reads it too.
+ */
+export const TYPED_AT = "eidnara-typed-at";
+
+/** The earliest of the times known, `undefined` where none is. A transcript can give more than a call takes arguments. */
+function earliest(times: Iterable<number | undefined>): number | undefined {
+    let first: number | undefined;
+    for (const time of times) {
+        if (time !== undefined && (first === undefined || time < first)) first = time;
+    }
+    return first;
+}
+
 /** A record's typed text: a nonempty string, else `null`, which offers nothing for its message. */
 function typedText(value: unknown): string | null {
     return typeof value === "string" && value.trim() ? value : null;
 }
 
-/** The data of a Pi record: the user entry it belongs to and its typed text, none for nothing. */
-export type PiTypedRecordData = { entry: string; text?: string };
-
-export function piTypedRecordData(entry: string, text: string | null): PiTypedRecordData {
-    return text === null ? { entry } : { entry, text };
+/**
+ * What the user typed for a Pi entry, `null` for nothing. `at` is when Pi took the input, or the command where
+ * `/eidnara-aug` sent it, in epoch milliseconds. It is absent where the plugin does not know the entry's input, and where
+ * the message is offered as stored and its own stamp is at most a second later.
+ */
+export interface PiTyped {
+    text: string | null;
+    at?: number;
 }
 
-/** A Pi record's user entry and its typed text, `undefined` for an entry that is no record. */
-export function piTypedRecord(value: unknown): { entry: string; text: string | null } | undefined {
+/** The data of a Pi record: the user entry it belongs to, its typed text, none for nothing, and its `at`. */
+export type PiTypedRecordData = { entry: string; text?: string; at?: number };
+
+export function piTypedRecordData(
+    entry: string,
+    text: string | null,
+    at?: number,
+): PiTypedRecordData {
+    return { entry, ...(text === null ? {} : { text }), ...(at === undefined ? {} : { at }) };
+}
+
+/** A Pi record's user entry and what was typed for it, `undefined` for an entry that is no record. */
+export function piTypedRecord(value: unknown): (PiTyped & { entry: string }) | undefined {
     const custom = record(value);
     if (custom?.type !== "custom" || custom.customType !== TYPED_RECORD) return undefined;
     const data = record(custom.data);
     return typeof data?.entry === "string"
-        ? { entry: data.entry, text: typedText(data.text) }
+        ? { entry: data.entry, text: typedText(data.text), at: wireTime(data.at) }
         : undefined;
 }
 
-/** The typed texts the Pi records name, in entry order, by the id of the user entry they belong to. */
-function piTypedRecords(entries: Iterable<unknown>): Map<string, (string | null)[]> {
-    const records = new Map<string, (string | null)[]>();
+/** What the Pi records say was typed, in entry order, by the id of the user entry they belong to. */
+function piTypedRecords(entries: Iterable<unknown>): Map<string, PiTyped[]> {
+    const records = new Map<string, PiTyped[]>();
     for (const value of entries) {
         const typed = piTypedRecord(value);
         if (!typed) continue;
         const named = records.get(typed.entry);
-        if (named) named.push(typed.text);
-        else records.set(typed.entry, [typed.text]);
+        if (named) named.push(typed);
+        else records.set(typed.entry, [typed]);
     }
     return records;
 }
@@ -128,18 +167,16 @@ function piTypedRecords(entries: Iterable<unknown>): Map<string, (string | null)
  * that holds the stored text hides no other. A later record that holds a start of the stored text
  * offers that start. For `paired` and a record a string offers and `null` offers
  * nothing; `paired` is `undefined` where there is no pairing. The result `null` offers nothing.
+ * Its `at` is the earliest that any of them names, whichever of them gives the text.
  */
 export function piUserOffer(
     stored: string,
-    paired: string | null | undefined,
-    recorded: readonly (string | null)[],
-): string | null {
-    if (paired !== undefined) return paired;
-    for (let index = recorded.length - 1; index >= 0; index -= 1) {
-        const text = recorded[index] as string | null;
-        if (text !== stored) return text;
-    }
-    return stored;
+    paired: PiTyped | undefined,
+    recorded: readonly PiTyped[],
+): PiTyped {
+    const latest = [...recorded].reverse().find((typed) => typed.text !== stored);
+    const { text } = paired ?? latest ?? { text: stored };
+    return { text, at: earliest([paired?.at, ...recorded.map((typed) => typed.at)]) };
 }
 
 /** Absent flags enable capture; only an explicit `false` disables it. */
@@ -154,8 +191,115 @@ export function memoryAutoCaptureEnabled(config: {
     );
 }
 
-export const MEMORY_EXTRACTION_WAITS_NOTICE =
-    "Memory extraction waits for a summarizer model. To configure one, run: eidnara setup";
+const EXTRACTION_WAITS = "Memory extraction waits for a summarizer model.";
+/** The daemon clears a queued text that no model has read in seven days, at a later turn (`CAPTURE_UNPREPARED_MAX_AGE_MS`). */
+export const WAITING_MESSAGES_EXPIRE =
+    "Messages that wait can expire after seven days; memories already saved are unaffected.";
+
+/** For a footer, which has one line and cuts what is longer. */
+export const MEMORY_EXTRACTION_WAITS_STATUS = `${EXTRACTION_WAITS} To configure one, run: eidnara setup`;
+
+export const MEMORY_EXTRACTION_WAITS_NOTICE = `${EXTRACTION_WAITS} ${WAITING_MESSAGES_EXPIRE} To configure a model, run: eidnara setup`;
+
+/** Behind a count of what waits: the queue holds each part of a long message as a source of its own. */
+export function countsParts(count: number): string {
+    return count === 1 ? " It can be a part of a longer one." : " A long one counts as several.";
+}
+
+/** Why a session gets its own messages alone: the daemon cannot tell which key the others were typed under. */
+const OTHER_KEY = "shows a key that Eidnara's daemon was started without";
+
+/**
+ * What a status says of memory: how many messages wait for a model and since when, by `waiting_messages` of
+ * `session.status`, how many of them this session does not get, and then `notice`, whose command stands last.
+ * `undefined` where neither is. While capture is off, by `capture`, it says so, also where nothing waits: the user
+ * has no other place to see it. This session gives nothing to a model for it then, so a model that is missing does not
+ * matter. What the store of sources and the reviews do goes by switches of their own, of which this says nothing.
+ */
+export function memoryStatusText(status: unknown, notice: string | undefined): string | undefined {
+    const {
+        count,
+        oldest_at_ms: oldest,
+        in_other_sessions: others,
+    } = record(record(status)?.waiting_messages) ?? {};
+    const isOff = record(status)?.capture === "off";
+    const off = "Automatic capture is off: it takes nothing from what you say in this session now.";
+    if (typeof count !== "number" || count < 1 || typeof oldest !== "number") {
+        return isOff ? off : notice;
+    }
+    const since = new Date(oldest).toLocaleString(undefined, {
+        dateStyle: "medium",
+        timeStyle: "short",
+    });
+    const elsewhere =
+        typeof others === "number" && others > 0
+            ? ` ${others} of ${count} ${others === 1 ? "waits for its" : "wait for their"} own session, since this one ${OTHER_KEY}.`
+            : "";
+    if (isOff) {
+        const [messages, them] = count === 1 ? ["message is", "it"] : ["messages are", "them"];
+        return `${off} ${count} earlier ${messages} still stored for it, the oldest since ${since}.${countsParts(count)}${elsewhere} This session gives ${them} to no model for it while it is off. To drop ${them}, run: /${MEMORY_MARK_COMMAND} drop-waiting`;
+    }
+    const waiting = `${count} ${count === 1 ? "message waits" : "messages wait"} to be read for memory, the oldest since ${since}.${countsParts(count)}${elsewhere}`;
+    return notice === undefined ? waiting : `${waiting} ${notice}`;
+}
+
+/**
+ * What a status says of capture that is on, or of which nobody could tell: `capture` of `session.status`. `offers` is
+ * whether this process hands in what is said in the session, which it does not for a subagent, nor where it was started
+ * with capture off. `undefined` where one of the two says nothing, and where capture is off, which
+ * {@link memoryStatusText} tells.
+ */
+export function captureStatusText(status: unknown, offers: boolean): string | undefined {
+    if (!offers) return undefined;
+    const capture = record(status)?.capture;
+    if (capture === "on")
+        return "Capture is on: Eidnara takes in what you say in this session for memory.";
+    if (capture === "unanswered")
+        return "Eidnara cannot tell now whether capture is on, since your settings file gave no answer in time.";
+    return undefined;
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+/** Three days are left then, and a weekend alone is no reason to speak. */
+const UNREAD_DAYS_BEFORE_NOTICE = 4;
+/** `/reload` of Pi evaluates this module anew, and each directory of OpenCode has its own instance of the plugin. */
+const UNREAD_NOTICE_SHOWN = Symbol.for("eidnara.unread-notice-shown");
+
+/** Text that waits and that no model has read. `model` is the one that gave no answer; without it none is configured. */
+export interface UnreadText {
+    oldestAtMs: number;
+    model?: string;
+}
+
+/**
+ * Tells the user, once in a process, that what no model has read since `oldestAtMs` will be dropped. `show` answers
+ * whether the user could see it, and where that takes a while no other pass tells it meanwhile.
+ */
+export function noticeUnreadText(
+    { oldestAtMs, model }: UnreadText,
+    show: (notice: string) => boolean | Promise<boolean>,
+): void {
+    const shown = globalThis as Record<symbol, unknown>;
+    const days = Math.floor((Date.now() - oldestAtMs) / DAY_MS);
+    if (days < UNREAD_DAYS_BEFORE_NOTICE || shown[UNREAD_NOTICE_SHOWN] === true) return;
+    // One message alone can be without an answer, where the provider refuses it each time, while all others are read.
+    const why =
+        model === undefined
+            ? "Eidnara cannot make memories of what you say yet, because no model is set for that."
+            : `Eidnara gets no answer from ${model} about what it should make memories of.`;
+    const ways =
+        model === undefined
+            ? "If you want no memories, set memory.auto_capture to false in eidnara.jsonc. To set a model, run: eidnara setup"
+            : "Check your key or sign-in for that model. To set another one, run: eidnara setup";
+    const settle = (isShown: boolean) => {
+        shown[UNREAD_NOTICE_SHOWN] = isShown;
+    };
+    const isShown = show(
+        `${why} The oldest message has waited ${days} days; after seven it is not kept. ${ways}`,
+    );
+    settle(isShown !== false);
+    if (typeof isShown !== "boolean") void isShown.then(settle, () => settle(false));
+}
 
 /** Memory extraction requires a summarizer model even when auto-capture is enabled. */
 export function memoryExtractionNotice(config: {
@@ -175,10 +319,10 @@ export interface CaptureSourceOptions {
 
 export interface PiCaptureSourceOptions extends CaptureSourceOptions {
     /**
-     * The text this process paired with a user entry: a string to offer, `null` to offer nothing,
-     * `undefined` where it paired none. It outranks a record among the entries read.
+     * What this process paired with a user entry, `undefined` where it paired nothing. Its text
+     * outranks that of a record among the entries read.
      */
-    typed?: (entryId: string) => string | null | undefined;
+    typed?: (entryId: string) => PiTyped | undefined;
 }
 
 /** `undefined` means the age is unknown, which never excludes a message. */
@@ -193,6 +337,24 @@ function createdAtMs(value: unknown): number | undefined {
 
 function tooOld(createdAt: number | undefined, notBefore: number | undefined): boolean {
     return createdAt !== undefined && notBefore !== undefined && createdAt < notBefore;
+}
+
+/** `value` where it is a time that the wire takes: a safe integer from 0. */
+function wireTime(value: unknown): number | undefined {
+    return Number.isSafeInteger(value) && (value as number) >= 0 ? (value as number) : undefined;
+}
+
+/**
+ * The wire's time of a message, which its harness created at `createdAt`: the time at which the user
+ * typed it, where the plugin knows an earlier one. The daemon refuses a request with any but a safe
+ * integer from 0.
+ */
+function saidAt(
+    createdAt: number | undefined,
+    typedAt?: number,
+): Pick<CaptureMessage, "created_at_ms"> {
+    const said = earliest([wireTime(createdAt), typedAt]);
+    return said === undefined ? {} : { created_at_ms: said };
 }
 
 /** The text of a Pi message's text blocks, joined by newlines as the daemon's capture joins them. */
@@ -242,11 +404,13 @@ export function* piCaptureMessages(
         )
             continue;
         const stored = piMessageText(message);
-        const text =
+        const { text, at }: PiTyped =
             message.role === "user"
                 ? piUserOffer(stored, options.typed?.(entry.id), records.get(entry.id) ?? [])
-                : stored;
-        if (text?.trim()) yield { id: entry.id, role: message.role, text };
+                : { text: stored };
+        // The message's own time ahead of its entry's: the entry of an answer is written at its end.
+        const said = saidAt(createdAtMs(message.timestamp) ?? createdAtMs(entry.timestamp), at);
+        if (text?.trim()) yield { id: entry.id, role: message.role, text, ...said };
     }
 }
 
@@ -280,7 +444,8 @@ export function* openCodeCaptureMessages(
         if (info.role !== "user" && info.role !== "assistant") continue;
         if (info.summary === true || info.error !== undefined) continue;
         if (info.role === "assistant" && typeof record(info.time)?.completed !== "number") continue;
-        if (tooOld(openCodeCreatedAtMs(info), options.notBefore)) continue;
+        const createdAt = openCodeCreatedAtMs(info);
+        if (tooOld(createdAt, options.notBefore)) continue;
         const parts = message.parts.flatMap((part: unknown) => {
             const block = sourceTextPart(part);
             return block ? [block] : [];
@@ -301,7 +466,12 @@ export function* openCodeCaptureMessages(
         const text =
             marks.find((line): line is string => typeof line === "string") ??
             parts.map((part) => part.text).join("\n");
-        if (text.trim()) yield { id: info.id, role: info.role, text };
+        const typedAt =
+            info.role === "user"
+                ? earliest(parts.map((part) => wireTime(record(part.metadata)?.[TYPED_AT])))
+                : undefined;
+        if (text.trim())
+            yield { id: info.id, role: info.role, text, ...saidAt(createdAt, typedAt) };
     }
 }
 
@@ -505,6 +675,73 @@ function nativeWork(response: unknown): { lease: string; work: NativeCaptureWork
     };
 }
 
+/** What the user is told of a configuration file that the daemon cannot read. It is the daemon's own file, which another
+ * user's can be where the settings name a daemon by its `connectionFile`. */
+export function unreadConfigurationNotice(connectionFile: string | undefined): string {
+    const [file, doctor] =
+        connectionFile === undefined
+            ? [
+                  `your configuration file (most likely ${likelyUserFile()})`,
+                  "Run `eidnara doctor` to see what is wrong with the file. A daemon that was started with another " +
+                      "`XDG_CONFIG_HOME` or `HOME` reads the file there.",
+              ]
+            : [
+                  "the configuration file of the daemon that `host.connection_file` names",
+                  "To see what is wrong with the file, run `eidnara doctor` with the `XDG_CONFIG_HOME` and `HOME` of " +
+                      "that daemon.",
+              ];
+    return (
+        `Eidnara cannot read ${file} or does not know a key in it, so it takes nothing of what you say into memory ` +
+        "until that file is right. " +
+        `What you say until then is not read later either. ${doctor}`
+    );
+}
+
+/** The daemon's answer names no file. This process looks where its own daemon does, unless the two were started with
+ * other bases. */
+function likelyUserFile(): string {
+    const own = resolveEidnaraUserConfigPath();
+    return own === undefined ? "$XDG_CONFIG_HOME/eidnara/eidnara.jsonc" : shownFilePath(own);
+}
+
+/** The states behind which the daemon has read the file. `pending` can come ahead of the question, and `disabled` from
+ * a session that was opened with capture off or a file that did not answer in time. */
+const FILE_WAS_READ = new Set(["accepted", "ready", "work"]);
+
+/** `client` for the calls of capture, which gives `show` the notice of a file that the daemon cannot read. The daemon
+ * answers `disabled` then as behind the user's own no, and `unread` tells the two apart. The notice comes once, and once
+ * more where the file was read in between. One that `show` fails on, or answers `false` for since nobody was shown it,
+ * comes again with the next answer, and `isFirst` is false then. No call waits for it. */
+export function tellingOfUnreadConfiguration(
+    client: Pick<RustModeModuleClient, "call">,
+    connectionFile: string | undefined,
+    show: (notice: string, isFirst: boolean) => boolean | Promise<boolean>,
+): Pick<RustModeModuleClient, "call"> {
+    let stretch: { isTold: boolean } | undefined;
+    const tell = async (told: { isTold: boolean }, isFirst: boolean) => {
+        told.isTold = true;
+        try {
+            told.isTold = await show(unreadConfigurationNotice(connectionFile), isFirst);
+        } catch {
+            // An interface that is gone stops no capture.
+            told.isTold = false;
+        }
+    };
+    return {
+        call: async (request) => {
+            const answer = await client.call(request);
+            if (record(answer)?.unread !== true) {
+                if (FILE_WAS_READ.has(stateOf(answer) ?? "")) stretch = undefined;
+            } else if (!stretch?.isTold) {
+                const isFirst = stretch === undefined;
+                stretch ??= { isTold: false };
+                void tell(stretch, isFirst);
+            }
+            return answer;
+        },
+    };
+}
+
 /** Bounds one flush to a fixed number of work items, readings and extraction batches alike; the
  * next flush resumes the rest. A window holds at most 32 sources, and a source's statement
  * reading and its change reading are each issued at most twice, so a flush that starts a full
@@ -535,20 +772,42 @@ function flushOutcome(state: string | undefined): MemoryCaptureFlushResult | "wo
     }
 }
 
+/** What the user is told of messages that the daemon gave up. The count takes a part of a long
+ * message for one, and can hold messages of another project. `unopened` of them waited for their own session, which the
+ * daemon did not see ask for them. It does not see each one, so the notice says nothing of what the user opened. */
+export function givenUpNotice(count: number, unopened = 0): string {
+    const waited =
+        unopened > 0
+            ? `${unopened} of ${count} waited for ${unopened === 1 ? "its" : "their"} own session, since another one that asked ${OTHER_KEY}. `
+            : "";
+    return (
+        `Eidnara gave up on ${count} ${count === 1 ? "message or part of a long one" : "messages or parts of long ones"}: ` +
+        "saving memories from them failed nine times, or they waited for more than seven days. " +
+        waited +
+        "Capture saved no memory from them. Run `eidnara setup` to choose the model that reads them."
+    );
+}
+
 /** Native auth/model execution stays in the harness. Only bounded proposals go
  * back to the daemon; its confirmed receipts, not model success, finish capture.
- * An aborted `signal` stops before the next batch and cancels the batch in flight. */
+ * An aborted `signal` stops before the next batch and cancels the batch in flight.
+ * `onGivenUp` gets each count of given-up messages that an answer carries: the
+ * daemon names each message in one answer alone. */
 export async function flushMemoryCapture(
     client: Pick<RustModeModuleClient, "call">,
     input: { sessionId: string; projectRoot: string; model?: string },
     execute: NativeCaptureExecutor,
     signal?: AbortSignal,
+    onUnread?: (unread: UnreadText) => void,
+    onGivenUp?: (count: number, unopened: number) => void,
 ): Promise<MemoryCaptureFlushResult> {
-    const call = (
+    // A toast of OpenCode covers the one before it, so what is lost is told alone, and what waits by a later pass.
+    let hasToldOfLoss = false;
+    const call = async (
         method: "memory.capture.next" | "memory.capture.submit",
         extra: Record<string, unknown> = {},
-    ) =>
-        client.call({
+    ): Promise<unknown> => {
+        const answer: unknown = await client.call({
             sessionId: input.sessionId,
             projectRoot: input.projectRoot,
             method,
@@ -560,19 +819,32 @@ export async function flushMemoryCapture(
                 ...extra,
             },
         });
+        const givenUp = record(answer)?.given_up;
+        if (boundedInteger(givenUp, Number.MAX_SAFE_INTEGER)) {
+            hasToldOfLoss = true;
+            const unopened = record(answer)?.given_up_unopened;
+            onGivenUp?.(givenUp, boundedInteger(unopened, givenUp) ? unopened : 0);
+        }
+        return answer;
+    };
     const unfinished = () =>
         new Error("Memory capture has unfinished work; durable facts are not yet confirmed saved.");
+    const tellUnread = (answer: unknown, model?: string) => {
+        const oldest = record(answer)?.oldest_unread_at_ms;
+        if (typeof oldest === "number" && !hasToldOfLoss) onUnread?.({ oldestAtMs: oldest, model });
+    };
     // Losing this notification leaves an expiring lease, not a successful capture. The result is
-    // the state the daemon answered, or `undefined` when the notification was lost.
+    // the daemon's answer, or `undefined` when the notification was lost.
     const release = (lease: string, code: NativeCaptureError["code"]) =>
         withTimeout(
             call("memory.capture.submit", { lease, error: code }),
             HOST_SDK_READ_TIMEOUT_MS,
             "capture failure notification timed out",
-        ).then(stateOf, () => undefined);
+        ).catch(() => undefined);
     for (let batch = 0; batch < FLUSH_MAX_WORK_ITEMS; batch++) {
         if (signal?.aborted) return "pending";
         const response = await call("memory.capture.next", { model: input.model });
+        tellUnread(response);
         const outcome = flushOutcome(stateOf(response));
         if (outcome === "failed") throw unfinished();
         if (outcome !== "work") return outcome;
@@ -617,7 +889,8 @@ export async function flushMemoryCapture(
             // The daemon answers `processed` to the failure of a reading it settled: the reading
             // adds nothing to the message's extraction, which follows once the batch's other
             // readings are done, so the drain goes on.
-            if (settled === "processed" && !signal?.aborted) continue;
+            if (stateOf(settled) === "processed" && !signal?.aborted) continue;
+            tellUnread(settled, work.model);
             throw new NativeCaptureError(code);
         } finally {
             signal?.removeEventListener("abort", cancel);
@@ -645,8 +918,13 @@ export interface MemoryCaptureScope {
 export interface MemoryCaptureDrainHooks {
     /** Receives every settled pass, including quiet `"pending"` outcomes. */
     onSettled(scope: MemoryCaptureScope, result: MemoryCaptureFlushResult): void;
-    /** Receives only failures thrown by `flushMemoryCapture`. */
-    onFailed(scope: MemoryCaptureScope, error: unknown): void;
+    /** Receives only failures thrown by `flushMemoryCapture`, and whether the same pass has called `onGivenUp`. */
+    onFailed(scope: MemoryCaptureScope, error: unknown, isLossTold: boolean): void;
+    /** Receives the text that waits without a model to read it, ahead of `onFailed` where a model gave no answer. */
+    onUnread?(scope: MemoryCaptureScope, unread: UnreadText): void;
+    /** Receives how many messages the daemon gave up, of any project, while the pass still runs. The daemon says each
+     * number once, so one that arrives during a close is received as well. */
+    onGivenUp(scope: MemoryCaptureScope, count: number, unopened: number): void;
 }
 
 export interface MemoryCaptureDrain {
@@ -657,7 +935,7 @@ export interface MemoryCaptureDrain {
     /** Settles once every project is idle, including drains scheduled while waiting. */
     settle(): Promise<void>;
     /** Cancels the batch in flight, refuses later schedules, and settles once every drain has
-     * stopped. Hooks are not notified for drains a close interrupted. */
+     * stopped. Of a drain that a close interrupted no hook hears but `onGivenUp`. */
     close(): Promise<void>;
 }
 
@@ -673,23 +951,36 @@ export function createMemoryCaptureDrain(
     }
     const running = new Map<string, Running>();
     const closing = new AbortController();
-    function notify(report: () => void): void {
-        if (closing.signal.aborted) return;
+    function guarded(report: () => void): void {
         try {
             report();
         } catch {
             // A failing hook must not stop the queued rerun.
         }
     }
+    function notify(report: () => void): void {
+        if (!closing.signal.aborted) guarded(report);
+    }
     async function drain(entry: Running, first: MemoryCaptureScope): Promise<void> {
         let scope = first;
         try {
             for (;;) {
                 let result: MemoryCaptureFlushResult | undefined;
+                let isLossTold = false;
                 try {
-                    result = await flushMemoryCapture(client, scope, execute, closing.signal);
+                    result = await flushMemoryCapture(
+                        client,
+                        scope,
+                        execute,
+                        closing.signal,
+                        (unread) => notify(() => hooks.onUnread?.(scope, unread)),
+                        (count, unopened) => {
+                            isLossTold = true;
+                            guarded(() => hooks.onGivenUp(scope, count, unopened));
+                        },
+                    );
                 } catch (error) {
-                    notify(() => hooks.onFailed(scope, error));
+                    notify(() => hooks.onFailed(scope, error, isLossTold));
                 }
                 if (result !== undefined) notify(() => hooks.onSettled(scope, result));
                 const next = entry.rerun;

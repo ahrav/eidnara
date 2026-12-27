@@ -10,6 +10,7 @@ import {
     formatCompactionTimingLines,
     summarizeCompactionTiming,
 } from "../../shared/compaction-timing";
+import { dropWaitingMessages, parseDropWaitingArgs } from "../../shared/drop-waiting";
 import { FLUSH_STATUS_TIMEOUT_MS, flushAnswer } from "../../shared/flush-answer";
 import {
     foldAuthorityStatus,
@@ -18,7 +19,11 @@ import {
     withDiskAuthority,
 } from "../../shared/fold-authority-status";
 import { type KernelClientResolver, renderToolStateText } from "../../shared/kernel-client";
-import { markOpenCodeCommandParts } from "../../shared/memory-capture";
+import {
+    captureStatusText,
+    markOpenCodeCommandParts,
+    memoryStatusText,
+} from "../../shared/memory-capture";
 import {
     MEMORY_LIST_UNAVAILABLE_TITLE,
     type MemoryList,
@@ -34,6 +39,7 @@ import {
     runMemoryMarkCommand,
 } from "../../shared/memory-mark-command";
 import type { ModelLimits } from "../../shared/models-dev-cache";
+import type { UnservedAddresses } from "../../shared/moved-address";
 import { RECOMP_OFF } from "../../shared/recomp-command";
 import { answerSession, dropGivenBackPrompt, notifySession } from "../../shared/rpc-notifications";
 import { awsCredentialsHealth, formatAwsCredentialsHealth } from "../../shared/source-health";
@@ -290,7 +296,10 @@ function plural(count: number, noun: string): string {
 
 const MAX_STATUS_REJECT_ERROR_CHARS = 160;
 
-function formatRustStatusText(value: Record<string, unknown>): string {
+function formatRustStatusText(
+    value: Record<string, unknown>,
+    unserved: UnservedAddresses | undefined,
+): string {
     const usage = statusUsage(value);
     const tokens = statusInputTokens(value);
     const limit = typeof usage.context_limit_tokens === "number" ? usage.context_limit_tokens : 0;
@@ -313,7 +322,7 @@ function formatRustStatusText(value: Record<string, unknown>): string {
         history_summarizer.publish_health_degraded === true
             ? `degraded (${publishFailures} consecutive publish failures)`
             : `ok (${plural(publishFailures, "consecutive publish failure")})`;
-    const notice = summarizerNotice(history_summarizer, "OpenCode");
+    const notice = summarizerNotice(history_summarizer, "OpenCode", undefined, unserved);
     const passTrace = statusObject(value, "pass_trace");
     const rejectError =
         typeof passTrace.last_reject_error === "string" && passTrace.last_reject_error !== ""
@@ -348,7 +357,7 @@ function formatRustStatusText(value: Record<string, unknown>): string {
 }
 
 /**
- * /eidnara-aug uses ContextResearcher to augment the user's prompt and sends the prompt as a user message, with the researcher's block, when it returns one, in a second, synthetic text part that the model receives and that the capture readers named at `sendUserPrompt` leave out of the user's text.
+ * /eidnara-aug uses ContextResearcher to augment the user's prompt and sends the prompt as a user message, with the researcher's block, when it returns one, in a second, synthetic text part that the model receives and that the capture readers named at `sendUserPrompt` leave out of the user's text. The researcher takes its time, and capture can have been off when the prompt was typed, so the message keeps that time.
  */
 async function executeAugmentation(
     deps: ReplyDeps & {
@@ -365,6 +374,7 @@ async function executeAugmentation(
     userPrompt: string,
     promptContext: NotificationParams,
 ): Promise<never> {
+    const typedAt = Date.now();
     const target = { command: "eidnara-aug", sessionId };
     if (!deps.context_researcher?.config) {
         reply(
@@ -424,6 +434,7 @@ async function executeAugmentation(
             prompt,
             promptContext,
             augmentation,
+            typedAt,
         );
     } catch (error) {
         const reason = error instanceof Error ? error.message : String(error);
@@ -522,6 +533,8 @@ interface CommandHandlerDeps extends ReplyDeps {
     /** This instance's model limits; without them the status names no window. */
     modelLimits?: ModelLimits;
     memoryNotice?: string;
+    /** Whether this instance hands in what is said in its sessions, its subagents aside. */
+    offersCapture?: () => boolean;
     /** The `session.wrapup` request carries no subagent flag, so the handler gates `/eidnara-wrapup` on this predicate. */
     isSubagentSession: (sessionId: string) => boolean | Promise<boolean>;
     /** Prevents a command whose route lookup lost to session deletion from recreating daemon state. */
@@ -531,6 +544,8 @@ interface CommandHandlerDeps extends ReplyDeps {
     onFlush?: (sessionId: string) => void;
     /** Whether the provider refused a request of the session as too long and has answered none since. */
     refusedForLength?: (sessionId: string) => boolean;
+    /** What the daemon does not call for this instance's sessions, by its answer to their latest route. */
+    unservedAddresses?: () => UnservedAddresses | undefined;
     /** Takes the typed line of a command that runs in a subagent, whose message cannot carry it. */
     offerCommandLine?: (sessionId: string, line: string) => void;
     moduleClient: RustModeModuleClient;
@@ -538,6 +553,8 @@ interface CommandHandlerDeps extends ReplyDeps {
     kernelClient?: KernelClientResolver;
     /** The daemon keys session state by `(session, project_root)`; commands route by the same directory the transform resolved for the session. */
     resolveProjectRoot?: (sessionId: string) => Promise<string> | string;
+    /** The same directory, where OpenCode itself named it for the session and it is no fallback. */
+    namedProjectRoot?: (sessionId: string) => Promise<string | undefined>;
     context_researcher?: {
         config: ContextResearcherConfig;
         projectPath: string;
@@ -625,11 +642,34 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
 
             if (isMemoryMark) {
                 const listed = parseMemoryListArgs(input.arguments);
-                const answer = await lifetimes.run(sessionId, async (signal) =>
-                    listed
-                        ? memoryListReply(await executeMemoryList(deps, sessionId, listed, signal))
-                        : executeMemoryMark(deps, sessionId, input.arguments, signal),
-                );
+                const drops = parseDropWaitingArgs(input.arguments);
+                const answer = await lifetimes.run(sessionId, async (signal) => {
+                    if (listed) {
+                        return memoryListReply(
+                            await executeMemoryList(deps, sessionId, listed, signal),
+                        );
+                    }
+                    if (!drops) return executeMemoryMark(deps, sessionId, input.arguments, signal);
+                    if (!drops.ok)
+                        return `## Eidnara Memory: Invalid Arguments\n\n${drops.message}`;
+                    const method = "memory.capture.drop";
+                    const project = await deps.namedProjectRoot?.(sessionId);
+                    const dropped = await dropWaitingMessages({
+                        args: drops.args,
+                        project,
+                        harness: "OpenCode",
+                        call: (body) =>
+                            callRust(
+                                method,
+                                { method, session_id: sessionId, ...body },
+                                undefined,
+                                project,
+                            ),
+                        isCancelled: () =>
+                            signal.aborted || deps.isSessionDeleted?.(sessionId) === true,
+                    });
+                    return dropped?.text ?? throwSentinel(input.command);
+                });
                 reply(deps, target, answer, "text");
             }
 
@@ -672,6 +712,7 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
                         {
                             method: "session.status",
                             session_id: sessionId,
+                            looks: true,
                         },
                         undefined,
                         projectRoot,
@@ -706,7 +747,7 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
                     );
                 }
                 if (rustStatus) {
-                    lines.push("", formatRustStatusText(rustStatus));
+                    lines.push("", formatRustStatusText(rustStatus, deps.unservedAddresses?.()));
                     if (deps.foldAuthority) {
                         lines.push(
                             "",
@@ -742,7 +783,13 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
                         "- Reasoning is excluded from both terms.",
                     );
                 }
-                if (deps.memoryNotice) lines.push("", `**Memory:** ${deps.memoryNotice}`);
+                const offers =
+                    deps.offersCapture?.() === true && !(await deps.isSubagentSession(sessionId));
+                const memory = [
+                    captureStatusText(rustStatus, offers),
+                    memoryStatusText(rustStatus, deps.memoryNotice),
+                ].filter((text) => text !== undefined);
+                if (memory.length > 0) lines.push("", `**Memory:** ${memory.join(" ")}`);
                 const combinedStatus = lines.join("\n");
                 result += result ? `\n\n${combinedStatus}` : combinedStatus;
             }
