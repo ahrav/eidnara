@@ -675,6 +675,29 @@ async function sessionStatus(w: World, s: Session): Promise<Json> {
     return Object.fromEntries(keep.filter((key) => key in status).map((key) => [key, status[key]]));
 }
 
+/**
+ * `--distance N`: B states one rule, A takes N typed turns with the note of it standing (the first of them
+ * carries the note), then B retires the rule and A takes the turn that sees the withdrawal. It measures what
+ * the withdrawal of a told row costs by its distance from the note.
+ */
+async function playDistance(w: World, distance: number): Promise<void> {
+    const { a, b } = w;
+    run.act = "WARMUP";
+    for (const s of [a, a, a, b, b, b]) await turn(s);
+    run.act = "STATE";
+    await store(w, "STATE", b, a, "zorvex");
+    for (let n = 0; n < distance; n += 1) await turn(a);
+    await turn(b);
+    run.act = "RETIRE";
+    await retire(w, b, a, "zorvex");
+    await turn(a);
+    await turn(a);
+    await turn(b);
+    run.act = "CLOSING";
+    await turn(a);
+    await turn(b);
+}
+
 async function playActs(w: World, fold: boolean, foldInfo: Json): Promise<void> {
     const { a, b } = w;
     const turns = async (...order: Session[]) => {
@@ -1018,7 +1041,9 @@ async function main(): Promise<void> {
         console.log(
             `sessions: A ${w.a.harness} ${w.a.id}, B ${w.b.harness} ${w.b.id}, project ${w.workdir}`,
         );
-        await playActs(w, !process.argv.includes("--no-fold"), foldInfo);
+        const distance = argument("--distance");
+        if (distance !== undefined) await playDistance(w, Number(distance));
+        else await playActs(w, !process.argv.includes("--no-fold"), foldInfo);
         await Bun.sleep(1_000);
     } catch (failure) {
         error = failure instanceof Error ? (failure.stack ?? failure.message) : String(failure);
