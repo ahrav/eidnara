@@ -60,16 +60,17 @@ impl ProjectBinding {
     }
 
     /// The same project as a route reads it that names `principal`: its scope names the workspace's rows and the
-    /// rows that `principal` alone reads. With none it is the project as it stands.
+    /// rows that `principal` alone reads. With none it is the project alone, whatever principal it was read by before.
     pub(crate) fn read_by(mut self, principal: Option<&str>) -> Self {
-        if let Some(name) = principal {
-            let term = principal_term(name);
-            self.scope = self.scope.with_entity(&term);
-            self.principal = Some(Principal {
-                name: name.to_owned(),
-                term,
-            });
-        }
+        self.principal = principal.map(|name| Principal {
+            name: name.to_owned(),
+            term: principal_term(name),
+        });
+        let alone = ProjectScope::new(&self.digest).expect("a sha256 hex digest is a project term");
+        self.scope = match &self.principal {
+            Some(principal) => alone.with_entity(&principal.term),
+            None => alone,
+        };
         self
     }
 
@@ -431,6 +432,7 @@ pub(crate) mod tests {
         assert_eq!(walked(project), ["object-shared"]);
         assert_eq!(walked(&reader), ["object-hers", "object-shared"]);
 
+        assert_eq!(reader.clone().read_by(None), *project);
         let (shared, hers) = (reader.scope_id(), reader.reader_id());
         let names = |mut filter: ScopeFilter| {
             [&shared, &hers].map(|scope| {
