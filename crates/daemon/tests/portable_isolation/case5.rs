@@ -202,6 +202,9 @@ async fn case5_a_revoked_membership() {
     let (mut hers, handle) = site.bound(1, &alice).await;
     assert_eq!(found(&mut hers, &handle, "rotation"), BTreeSet::new());
     assert_missing(&mut hers, &handle, &rota);
+    ended(hers);
+    let (mut hers, handle) = site.bound(1, &carol).await;
+    assert_eq!(found(&mut hers, &handle, "rotation"), set(&[&theirs]));
     table.same(
         "5.8",
         "the team drops bob's note: its operator erases it with `eidnara-host workspace erase-record`, and the team \

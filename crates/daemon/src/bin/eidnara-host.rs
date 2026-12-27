@@ -43,6 +43,7 @@ use std::os::unix::process::CommandExt as _;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
+use daemon::kernel_routes::commit::MAX_OPERATOR_ID_BYTES;
 use daemon::release_contract;
 use host_runtime::generation::{
     GenerationError, GenerationManifest, GenerationStore, SourceSpec, StageMeta,
@@ -497,7 +498,8 @@ fn parse_search(args: &[&str]) -> Result<SearchOperation, String> {
     }
 }
 
-/// Parses the arguments of `workspace`. A value is never repeated: the key and the ids are the operator's own words.
+/// Parses the arguments of `workspace`. A value is never repeated: the key and the ids are the operator's own words. One
+/// of the four names in a value's place is a value left out, since an erase has no way back.
 fn parse_workspace(args: &[&str]) -> Result<portable_gateway::RecordErase, String> {
     let ["erase-record", rest @ ..] = args else {
         return Err("workspace takes erase-record --workspace <id> [--directory <dir>] --key <key> --operator <id>".to_owned());
@@ -509,7 +511,7 @@ fn parse_workspace(args: &[&str]) -> Result<portable_gateway::RecordErase, Strin
         let at = names.iter().position(|name| name == arg);
         let at = at.ok_or_else(|| refusal("unknown workspace argument", arg))?;
         let value = (rest.next())
-            .filter(|value| !value.is_empty() && !asks_help(value))
+            .filter(|value| !value.is_empty() && !asks_help(value) && !names.contains(value))
             .ok_or_else(|| format!("{} requires a value", names[at]))?;
         if values[at].replace((*value).to_owned()).is_some() {
             return Err(format!("duplicate {}", names[at]));
@@ -528,10 +530,12 @@ fn parse_workspace(args: &[&str]) -> Result<portable_gateway::RecordErase, Strin
     if erase.workspace.len() > portable_contract::NAME_BYTES.1 {
         return Err("--workspace requires 1 to 256 bytes".to_owned());
     }
-    if (erase.directory.as_deref()).is_some_and(|directory| !directory.starts_with('/')) {
-        return Err("--directory requires an absolute path".to_owned());
+    if (erase.directory.as_deref()).is_some_and(|directory| {
+        !directory.starts_with('/') || directory.len() > portable_contract::MAX_DIRECTORY_BYTES
+    }) {
+        return Err("--directory requires an absolute path of at most 4096 bytes".to_owned());
     }
-    if erase.operator.trim().is_empty() || erase.operator.len() > 512 {
+    if erase.operator.trim().is_empty() || erase.operator.len() > MAX_OPERATOR_ID_BYTES {
         return Err("--operator requires 1 to 512 bytes that are not all blank".to_owned());
     }
     Ok(erase)
@@ -793,7 +797,8 @@ impl Write for QueuedLog {
 }
 
 /// The managed directory under the default data root and the connection file in it, or why a command that writes through
-/// its daemon takes none: no data root is named, its path is too long, or the rule of owner, mode and link refuses it.
+/// its daemon takes none: no data root is named, its path is too long, or the rule of owner, mode and link refuses it. The
+/// reason is one line, whatever the path holds.
 fn admitted_paths() -> Result<(PathBuf, PathBuf), String> {
     let unnamed = |error| match error {
         InstanceError::DataDirTooLong(_) => error.to_string(),
@@ -804,7 +809,7 @@ fn admitted_paths() -> Result<(PathBuf, PathBuf), String> {
     let look = || NamespaceAnchor::capture(None).err();
     let refused = look_within(host_runtime::CLIENT_HANDSHAKE_TIMEOUT, look);
     match refused.filter(refuses_data_root) {
-        Some(error) => Err(error.to_string()),
+        Some(error) => Err(error.to_string().replace(char::is_control, "?")),
         None => Ok((managed, connection_file)),
     }
 }

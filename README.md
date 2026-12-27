@@ -677,13 +677,15 @@ where it was started, and what it stored is there. Then delete what follows. The
 for one project.
 
 - `~/.local/share/eidnara`: the memory and the history of every project, and the daemon's own files.
+- `~/.local/share/search-families` and `~/.local/share/search-lifecycle`, where they stand: the search files built from
+  that memory.
 - `~/.local/share/.eidnara-coordination`: the daemon's log, `eidnara.log`, and the full one before it, `eidnara.log.1`.
 - In `/tmp` each file and directory of yours whose name begins with `eidnara-`: the logs of the plugins, for each harness
   an `eidnara.log` and at most one full `eidnara.log.1`, the reports of `eidnara doctor --issue`, and what a run that was
   cut off left there.
 
-Where `XDG_DATA_HOME` is set, the first two are in that directory and not in `~/.local/share`; where `TMPDIR` is set,
-the third are there and not in `/tmp`. The settings are apart, in `~/.config/eidnara`, or in `eidnara` under
+Where `XDG_DATA_HOME` is set, the first three are in that directory and not in `~/.local/share`; where `TMPDIR` is set,
+the fourth are there and not in `/tmp`. The settings are apart, in `~/.config/eidnara`, or in `eidnara` under
 `$XDG_CONFIG_HOME`, and in the `.eidnara` directory of a project. What stays are the harness's own transcripts, which on
 Pi hold the folds too, and your backups. While the plugin is on, the next session begins to store again.
 
@@ -695,13 +697,14 @@ There is no way back. `eidnara-host` is `payload/bin/eidnara-host` in the instal
 `@eidnara/host-linux-x64-gnu`; run it with the `HOME` and `XDG_DATA_HOME` that the daemon was started with. The
 contract release's pinned build does not have the command. `--key` is the memory's object id, or the object id of
 any correction of it. The harness's `/eidnara-memory-mark list` shows object ids for the records it lists; the list
-is not exhaustive. For a memory of a project that a harness works in, add `--directory` with a directory of that
-project and give any id for `--workspace`: the directory alone then names the project, as in a Bind with
-`existing_project` set to `true`, so a project that has moved is named by a directory at its old path. The project
-is the Git worktree root that holds the directory, or the directory itself outside a repository. So the command does
-not reach what OpenCode captured in a session started below a checkout's root, or the memory of a home directory.
-`--operator` names who ordered the erase, in 1 to 512 bytes; it is stored with the erase, nothing checks it and no
-erase removes it, so put no text of the memory there.
+is not exhaustive; one that it shows as `--id=` stands behind that prefix percent-encoded, and `--key` takes it
+without the prefix, decoded, as one quoted argument. For a memory of a project that a harness works in, add
+`--directory` with a directory of that project and give any id for `--workspace`: the directory alone then names the
+project, as in a Bind with `existing_project` set to `true`, so a project that has moved is named by a directory at
+its old path. The project is the Git worktree root that holds the directory, or the directory itself outside a
+repository. So the command does not reach what OpenCode captured in a session started below a checkout's root, or
+the memory of a home directory. `--operator` names who ordered the erase, in 1 to 512 bytes; it is stored with the
+erase, nothing checks it and no erase removes it, so put no text of the memory there.
 
 Where the erase is applied, the command prints one JSON line on standard output, and behind it one line on standard
 error that says what an erase leaves; that line is no error. The command exits 0 for `"state":"done"` alone, which
@@ -725,9 +728,10 @@ The same command, with the same `--key` and `--operator`, does not erase a secon
 lists the object ids of the memories that this one was merged into and that were merged into it. Each is another
 memory, and this erase left its text as it was.
 
-Where the command prints nothing on standard output, standard error says why. A line that ends in
-`nothing was written` is a refusal, and the store is as it was. A line with `outcome unknown` leaves open whether
-the erase was applied: run the same command again. Status 2 is for arguments that the command does not take.
+Where the command prints nothing on standard output, standard error says why. A line that says `nothing was written`
+is a refusal of this run, and settles nothing of an earlier run whose outcome was unknown. A line that says that the
+erase was applied and not printed, or `outcome unknown`, asks for the same command again. Status 2 is for arguments
+that the command does not take.
 
 An erase does not reach the stored history and prompt text of the sessions that were shown the memory, a source
 message that the memory cites, which is stored only where source capture or memory review was turned on, or a page

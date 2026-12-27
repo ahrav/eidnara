@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 
 use crate::identity::{Identity, tagged_digest};
 use crate::route::{self, Failure, Wire};
-use crate::seed::{Intent, SOURCE_KIND, commit, rejection, worded};
+use crate::seed::{Intent, SOURCE_KIND, WITHHELD, commit, committed, rejection, worded};
 use crate::{AVAILABLE, GatewayConfig, MEMORY_SOURCE, word};
 
 /// The domain tag of the digest an erase's operation key is taken from.
@@ -21,20 +21,21 @@ const CAUSE: &str = "workspace_erase_record";
 
 /// One erase, as an operator orders it. It has no `Debug`, since no log line may hold its values.
 pub struct RecordErase {
+    /// The workspace, as a Bind names it, in 1 to 256 bytes; also beside a directory.
     pub workspace: String,
     /// A directory of an existing project, which alone then names the project.
     pub directory: Option<String>,
     /// The object id of any revision of the memory.
     pub key: String,
-    /// Who ordered the erase; the daemon stores it.
+    /// Who ordered the erase, in 1 to 512 bytes that are not all blank; the daemon stores it.
     pub operator: String,
 }
 
 impl RecordErase {
     /// Sends the erase over a route of its own and returns the member `erase` of the daemon's answer, which says
     /// `done` or `pending` of an applied erase. The error is the operator's line for every other end: it says whether
-    /// this call wrote nothing or its outcome is unknown, and settles nothing of an earlier call's. None of the erase's
-    /// values is put into it; a reason of the daemon's stands in it only where it is a word. The same erase is the same
+    /// this call wrote nothing or its outcome is unknown, and settles nothing of an earlier call's. It holds
+    /// none of the erase's values; a reason of the daemon's stands in it only where it is a word and no such value. The same erase is the same
     /// request on each call, so the daemon applies it once and answers anew. The connection is as a [`seed`](crate::seed)
     /// call's: a busy connect is tried again, and the return starts the connection's end.
     ///
@@ -72,7 +73,7 @@ impl RecordErase {
         };
         let answer = commit(&route, &intent, SOURCE_KIND, operation).await;
         route.close().await;
-        applied(answer)
+        applied(answer, &[&self.workspace, &self.key, &self.operator])
     }
 
     fn operation_key(&self) -> String {
@@ -87,10 +88,18 @@ fn refused_with(word: &str) -> String {
 
 /// The member `erase` of an answer that applied the erase, or the operator's line. The daemon decides `invalid` and
 /// `conflict` before it writes; an `unavailable` answer can stand behind a commit, and so can an answer of any other
-/// form, so each of those leaves the outcome unknown.
-fn applied(answer: Result<Value, Failure>) -> Result<Value, String> {
+/// form, so each of those leaves the outcome unknown. So does an answer that lacks a part of an applied erase's. No line holds one
+/// of `values`: a reason or a code that is spelled as one is withheld.
+fn applied(answer: Result<Value, Failure>, values: &[&str]) -> Result<Value, String> {
+    let said = |text: &str| {
+        worded(if values.contains(&text) {
+            WITHHELD
+        } else {
+            text
+        })
+    };
     let unknown = |kind: &str, reason: &str| {
-        let reason = worded(reason);
+        let reason = said(reason);
         format!(
             "erase outcome unknown ({kind}: {reason}); the erase may be applied, so run the same command again"
         )
@@ -100,23 +109,28 @@ fn applied(answer: Result<Value, Failure>) -> Result<Value, String> {
             "erase rejected (host.invalid_params); nothing was written; a daemon older than this command answers so"
                 .to_owned()
         }
-        Failure::NoEffect(code) => refused_with(&worded(&code)),
-        Failure::Unknown(code) => unknown(&worded(&code), ""),
+        Failure::NoEffect(code) => refused_with(&said(&code)),
+        Failure::Unknown(code) => unknown(&said(&code), WITHHELD),
     })?;
     if let Some((kind, reason)) = rejection(&answer) {
         return Err(if (kind, reason) == ("invalid", "not_found") {
             "no memory of that workspace or project has that key; nothing was written".to_owned()
         } else {
-            let reason = worded(reason);
+            let reason = said(reason);
             format!("erase rejected ({kind}: {reason}); nothing was written")
         });
     }
     let state = &answer["state"];
-    match (state["kind"].as_str(), answer["erase"]["state"].as_str()) {
-        (Some(AVAILABLE), Some("done" | "pending")) => Ok(answer["erase"].take()),
-        (Some(kind @ ("unavailable" | "invalid" | "conflict")), _) => {
-            Err(unknown(kind, state["reason"].as_str().unwrap_or_default()))
+    let erase = &answer["erase"];
+    let joined = erase["joined"].as_array();
+    let whole = committed(&answer).is_some()
+        && joined.is_some_and(|joined| joined.iter().all(Value::is_string))
+        && (erase["state"] == "done" || erase["state"] == "pending" && erase["cause"].is_string());
+    match state["kind"].as_str() {
+        Some(AVAILABLE) if whole => Ok(answer["erase"].take()),
+        Some(kind @ ("unavailable" | "invalid" | "conflict")) => {
+            Err(unknown(kind, state["reason"].as_str().unwrap_or(WITHHELD)))
         }
-        _ => Err(unknown("unrecognized_answer", "")),
+        _ => Err(unknown("unrecognized_answer", WITHHELD)),
     }
 }

@@ -238,8 +238,9 @@ pub fn erase_command(data_root: &Path, args: &[&str]) -> Command {
 pub fn ended(mut command: Command) -> (i32, String, String) {
     let output = command.stdin(Stdio::null()).output();
     let output = output.expect("eidnara-host runs");
+    let status = output.status.code();
+    let status = status.unwrap_or_else(|| panic!("{command:?}: {output:?}"));
     let text = |bytes| String::from_utf8(bytes).expect("UTF-8 output");
-    let status = output.status.code().expect("an exit by itself");
     (status, text(output.stdout), text(output.stderr))
 }
 

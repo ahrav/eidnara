@@ -4,8 +4,9 @@
 //! repeated erase or write takes effect once.
 //!
 //! These are not the daemon's own lifecycle tests (`lifecycle_cli.rs`, `lifecycle_status_query.rs`). Two daemons
-//! serve them: the fixture daemon in a process of its own, with a gateway process beside it, and a handler in the
-//! test's process where a test needs the daemon's open Kernel store. A needle is a piece of the stored text as its
+//! serve them: the fixture daemon in a process of its own, with a gateway process or the operator's command beside it,
+//! and a handler in the test's process where a test needs the daemon's open Kernel store. One test runs the command
+//! against a host of its own that answers as told. A needle is a piece of the stored text as its
 //! row holds it ahead of the erase, and each scan that must find nothing stands behind one that found the needles.
 //!
 //! `cargo +1.98 nextest run --profile ci -p daemon --all-features --locked --test workspace_lifecycle`

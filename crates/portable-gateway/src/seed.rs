@@ -352,7 +352,7 @@ pub(crate) async fn commit(
     source_kind: &str,
     operation: Value,
 ) -> Result<Value, Failure> {
-    let operations = json!([operation]);
+    let operations = Value::Array(vec![operation]);
     let mut body = route.body("kernel.commit");
     body["intent"] = json!({
         "producer": intent.producer,
@@ -367,12 +367,25 @@ pub(crate) async fn commit(
     route.request(&body).await
 }
 
+/// The sequence of the commit that an answer's receipt names, where the receipt is whole: `commit_seq` a `u64`,
+/// `replayed` a boolean, the answer's `known_as_of` that same sequence, and its `tokens` and `merged` arrays, as the
+/// daemon answers a commit and its replay.
+pub(crate) fn committed(answer: &Value) -> Option<u64> {
+    let receipt = &answer["receipt"];
+    let sequence = receipt["commit_seq"].as_u64();
+    let whole = receipt["replayed"].is_boolean()
+        && answer["known_as_of"].as_u64() == sequence
+        && answer["tokens"].is_array()
+        && answer["merged"].is_array();
+    sequence.filter(|_| whole)
+}
+
 /// The kind and the reason of an answer that rejected the commit, which the daemon decides before it writes: the state
 /// `conflict` or `invalid` with a reason that is a non-empty string other than `internal`, where the answer carries
-/// nothing a commit's answer carries: no `receipt`, `known_as_of`, `tokens` or `merged` with a value.
+/// nothing a commit's answer carries: no `receipt`, `known_as_of`, `tokens`, `merged` or `erase` with a value.
 pub(crate) fn rejection(answer: &Value) -> Option<(&str, &str)> {
     let state = &answer["state"];
-    let bare = ["receipt", "known_as_of", "tokens", "merged"]
+    let bare = ["receipt", "known_as_of", "tokens", "merged", "erase"]
         .iter()
         .all(|member| answer[*member].is_null());
     match (state["kind"].as_str(), state["reason"].as_str()) {
@@ -407,11 +420,8 @@ fn outcome_of(answer: Result<Value, Failure>, object_id: &str) -> Result<(), See
         Failure::Unknown(code) => SeedError::Unknown(worded(&code)),
     })?;
     let state = &answer["state"];
-    let sequence = answer["receipt"]["commit_seq"].as_u64();
-    let replayed = answer["receipt"]["replayed"].as_bool();
+    let sequence = committed(&answer);
     let confirmed = sequence.is_some()
-        && replayed.is_some()
-        && answer["known_as_of"].as_u64() == sequence
         && answer["tokens"].as_array().is_some_and(|tokens| {
             tokens.iter().all(|token| {
                 token["known_as_of"].as_u64() == sequence
@@ -449,8 +459,11 @@ pub(crate) fn worded(text: &str) -> String {
         && text
             .bytes()
             .all(|byte| matches!(byte, b'a'..=b'z' | b'0'..=b'9' | b'_' | b'.' | b'-'));
-    if word { text } else { "reason_withheld" }.to_owned()
+    if word { text } else { WITHHELD }.to_owned()
 }
+
+/// What stands in the place of a reason that is not printed.
+pub(crate) const WITHHELD: &str = "reason_withheld";
 
 // The module stays here, between the seeding function it tests and the seeding mode, so neither block moves.
 #[allow(clippy::items_after_test_module)]

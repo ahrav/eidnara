@@ -6,7 +6,7 @@ use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use daemon::kernel_route_fixtures::route_identity;
+use daemon::kernel_route_fixtures::{read_request, route_identity};
 use host_runtime::{
     BindOutcome, HealthReport, HostConfig, HostHandler, HostInit, InitError, ManifestSnapshot,
     RequestCtx, RequestOutcome, RouteHandle, RouteIdentity, RouteTarget, TargetKind,
@@ -18,8 +18,10 @@ use tokio_util::sync::CancellationToken;
 use super::files::{commit, send, start};
 use super::scene::*;
 use super::support::data_files::rows_holding;
-use super::support::direct_host::{Launch, request_json, wait_for_store};
-use super::support::gateway_process::{ended, erase_command};
+use super::support::direct_host::{FixtureProcess, request_json, wait_for_store};
+use super::support::gateway_process::{
+    GatewayProcess, bind, ended, erase_command, find, handle_of, read,
+};
 
 const DONE: &str = "eidnara-host workspace: the erase is applied; it does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed\n";
 const PENDING: &str = "eidnara-host workspace: the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed\n";
@@ -33,14 +35,14 @@ fn erase_in(root: &Path, workspace: &[&str], key: &str) -> (i32, Value, String) 
     (status, printed(&stdout), stderr)
 }
 
-/// The one line of `stdout` as JSON, `null` where there is none.
+/// The one line of `stdout` as a JSON object, `null` where there is none.
 fn printed(stdout: &str) -> Value {
-    let lines: Vec<&str> = stdout.lines().collect();
-    match lines[..] {
-        [] => Value::Null,
-        [line] => serde_json::from_str(line).expect("a JSON line"),
-        _ => panic!("more than one line: {stdout}"),
+    if stdout.is_empty() {
+        return Value::Null;
     }
+    let line = stdout.strip_suffix('\n').expect("a whole line");
+    assert!(line.starts_with('{') && !line.contains('\n'), "{stdout}");
+    serde_json::from_str(line).expect("a JSON line")
 }
 
 fn applied(status: i32, erase: Value) -> (i32, Value, String) {
@@ -96,6 +98,8 @@ async fn the_command_erases_one_record_once_and_is_pending_beside_a_reader() {
     assert_eq!(held, 2);
     let pending = applied(1, pending("write_ahead_log"));
     assert_eq!(erase_in(&root, &ours, "note-2"), pending);
+    assert_eq!(payload(&root, "note-2"), marker());
+    assert_eq!(commits(&root).len(), 1);
     assert_holds(&root, &texts, KERNEL_LOG);
     drop(reader);
     for _ in 0..2 {
@@ -108,7 +112,52 @@ async fn the_command_erases_one_record_once_and_is_pending_beside_a_reader() {
     daemon.shutdown();
 }
 
-/// A record that two others were merged into is `done` with their ids in `joined`, and the status is 0.
+/// I4: the daemon is killed behind the erase's commit and ahead of its answer, while a reader holds the log back. The
+/// outcome is unknown, and the same command on the next daemon is `done` with no further commit.
+#[tokio::test]
+async fn an_answer_lost_behind_the_commit_is_unknown_and_the_same_command_settles_it() {
+    let state = tempfile::tempdir().expect("a state root");
+    let root = std::fs::canonicalize(state.path()).expect("the root resolves");
+    let mut daemon = start(&root);
+    let project = unmapped_root("workspace-a");
+    let request = commit(&project, "note", vec![insert("note", "note")]);
+    let answer = send(&daemon, &project, request).await;
+    assert_eq!(answer["state"]["kind"], "available", "{answer}");
+    let texts = needles(&root, &["note"]);
+    let reader = kernel(&root);
+    let snapshot = "BEGIN; SELECT COUNT(*) FROM decisions";
+    reader.execute_batch(snapshot).unwrap();
+
+    let workspace = ["--workspace", "workspace-a"];
+    let erase = std::thread::spawn({
+        let root = root.clone();
+        move || erase_in(&root, &workspace, "note")
+    });
+    let deadline = std::time::Instant::now() + Duration::from_secs(20);
+    while commits(&root).is_empty() {
+        assert!(std::time::Instant::now() < deadline, "no commit");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    daemon.kill();
+    let (status, printed, stderr) = erase.join().unwrap();
+    assert_eq!((status, printed), (1, Value::Null), "{stderr}");
+    let end = "; the erase may be applied, so run the same command again\n";
+    let unknown = stderr.starts_with("eidnara-host workspace: erase outcome unknown (");
+    assert!(unknown && stderr.ends_with(end), "{stderr}");
+    drop(reader);
+
+    let daemon = start(&root);
+    // The read waits until the store is open.
+    let request = read_request(&project, "operator", "explicit_search", None);
+    send(&daemon, &project, request).await;
+    assert_eq!(erase_in(&root, &workspace, "note"), applied(0, done()));
+    assert_eq!(commits(&root).len(), 1);
+    assert_gone(&root, &texts);
+    daemon.shutdown();
+}
+
+/// A record that two others were merged into is `done` with their ids in `joined`, and the status is 0. The erase of one
+/// that was merged into it leaves its key `changed` with the survivor's key and revision, and the survivor's text.
 #[tokio::test]
 async fn a_done_erase_with_joined_records_exits_0() {
     let state = tempfile::tempdir().expect("a state root");
@@ -119,21 +168,40 @@ async fn a_done_erase_with_joined_records_exits_0() {
     let merge = |from: &str| supersede(from, "whole", 2, &merged);
     for (key, operations) in [
         ("write", vec![insert("one", "one"), insert("two", "two")]),
+        ("spaced", vec![insert("a key/1", "spaced")]),
         ("merge", vec![merge("one"), merge("two")]),
     ] {
         let answer = send(&daemon, &project, commit(&project, key, operations)).await;
         assert_eq!(answer["state"]["kind"], "available", "{answer}");
     }
-    let joined = json!({"state": "done", "joined": ["one", "two"]});
-    let erased = erase_in(&root, &["--workspace", "workspace-a"], "whole");
-    assert_eq!(erased, applied(0, joined));
-    assert_eq!(payload(&root, "whole"), marker());
-    assert_eq!(payload(&root, "one")["summary"], prose("one", 12));
+    let erased = |key, joined: &[&str]| {
+        let erase = erase_in(&root, &["--workspace", "workspace-a"], key);
+        assert_eq!(
+            erase,
+            applied(0, json!({"state": "done", "joined": joined}))
+        );
+        assert_eq!(payload(&root, key), marker());
+    };
+    // A key is taken as it stands: in its decoded form it is found, and percent-encoded, as a list can show it, it is not.
+    let encoded = erase_in(&root, &["--workspace", "workspace-a"], "a%20key%2F1");
+    assert_eq!(encoded, (1, Value::Null, NO_MEMORY.to_owned()));
+    erased("a key/1", &[]);
+    erased("one", &["whole"]);
+    let mut gateway = GatewayProcess::start(&root, &[]);
+    let handle = handle_of(&gateway.exchange(&bind("b-1", "workspace-a")), "b-1");
+    let survivor = gateway.exchange(&read("r-1", &handle, "one", 1));
+    let changed = json!({"request_id": "r-1", "outcome": "changed", "key": "whole", "revision": 2});
+    assert_eq!(survivor, changed);
+    let content = gateway.exchange(&read("r-2", &handle, "whole", 2));
+    assert_eq!(content["content"]["summary"], merged, "{content}");
+    assert_eq!(gateway.finish().0, 0);
+    erased("whole", &["one", "two"]);
+    assert_eq!(payload(&root, "two")["summary"], prose("two", 12));
     daemon.shutdown();
 }
 
 /// With `--directory` the directory alone names the project: a directory below a checkout's root names the project at
-/// that root, with any workspace id, also where the project's memory is turned off. The home directory is refused as
+/// that root, with any workspace id, also where the project's memory is turned off, as a Find of it shows. The home directory is refused as
 /// Bind refuses it, and without `--directory` the same id names a workspace of its own.
 #[tokio::test]
 async fn a_directory_alone_names_the_project() {
@@ -154,6 +222,14 @@ async fn a_directory_alone_names_the_project() {
     let answer = send(&daemon, &checkout, request).await;
     assert_eq!(answer["state"]["kind"], "available", "{answer}");
     let texts = needles(&root, &["note"]);
+    let mut gateway = GatewayProcess::start(&root, &[]);
+    let mut mapped = bind("b-1", "any id");
+    mapped["bind"]["directory"] = json!(checkout);
+    mapped["bind"]["existing_project"] = json!(true);
+    let handle = handle_of(&gateway.exchange(&mapped), "b-1");
+    let off = gateway.exchange(&find("f-1", &handle, "note0001"));
+    assert_eq!(off["results"], json!([]), "{off}");
+    assert_eq!(gateway.finish().0, 0);
 
     let below = below.to_str().unwrap();
     let named = |home: &Path| {
@@ -182,6 +258,7 @@ async fn a_directory_alone_names_the_project() {
     );
     let unmapped = erase_in(&root, &["--workspace", "any id"], "note");
     assert_eq!(unmapped, (1, Value::Null, NO_MEMORY.to_owned()));
+    assert_eq!(commits(&root), Vec::<[String; 3]>::new());
     assert_eq!(named(scratch.path()), applied(0, done()));
     assert_gone(&root, &texts);
     daemon.shutdown();
@@ -196,12 +273,7 @@ async fn a_captured_statement_and_its_correction_are_erased_by_the_id_of_either(
     for erased in [0, 1] {
         let state = tempfile::tempdir().expect("a state root");
         let root = std::fs::canonicalize(state.path()).expect("the root resolves");
-        let home = tempfile::tempdir().expect("a config home");
-        let tier = home.path().join("eidnara");
-        std::fs::create_dir(&tier).unwrap();
-        let model = json!({"history_summarizer": {"model": "test/model"}}).to_string();
-        std::fs::write(tier.join("eidnara.jsonc"), model).unwrap();
-        let daemon = Launch::at(root.clone()).config_home(home.path()).start();
+        let daemon = FixtureProcess::start_folding_at(root.clone());
         let project = unmapped_root("workspace-a");
         let client = daemon.client().await;
         let target = RouteTarget {
@@ -277,7 +349,7 @@ const MARKED: [&str; 8] = [
     "--key",
     "zebrine-key",
     "--operator",
-    "zebrine-operator",
+    "zebrine-op\u{e9}rator",
 ];
 
 /// The arguments of [`MARKED`] with `value` in the place of the value of `name`, and without the directory.
@@ -299,6 +371,8 @@ fn a_wrong_argument_is_a_usage_error_with_no_value_repeated() {
     let long = |count| format!("zebrine{}", "\u{e9}".repeat(count));
     let (long_operator, long_workspace) = (long(253), long(125));
     assert_eq!((long_operator.len(), long_workspace.len()), (513, 257));
+    let long_directory = format!("/{}", "zebrine/".repeat(512));
+    let directory = "--directory requires an absolute path of at most 4096 bytes";
     let blank = "--operator requires 1 to 512 bytes that are not all blank";
     let mut rows = vec![
         (marked("--operator", " \t"), blank),
@@ -307,9 +381,11 @@ fn a_wrong_argument_is_a_usage_error_with_no_value_repeated() {
             marked("--workspace", &long_workspace),
             "--workspace requires 1 to 256 bytes",
         ),
+        (marked("--directory", "zebrine/below"), directory),
+        (marked("--directory", &long_directory), directory),
         (
-            marked("--directory", "zebrine/below"),
-            "--directory requires an absolute path",
+            marked("--operator", "--directory"),
+            "--operator requires a value",
         ),
         (marked("--key", ""), "--key requires a value"),
         (marked("--key", "--help"), "--key requires a value"),
@@ -348,11 +424,13 @@ fn a_wrong_argument_is_a_usage_error_with_no_value_repeated() {
     }
 }
 
-/// A host in the daemon's place that answers each request with `answer` and keeps the requests.
+/// A host in the daemon's place that answers each request with `answer` and keeps the requests and the harness of each
+/// route it opened.
 #[derive(Clone)]
 struct Scripted {
     answer: Arc<Mutex<Result<Value, &'static str>>>,
     requests: Arc<Mutex<Vec<Value>>>,
+    routes: Arc<Mutex<Vec<String>>>,
 }
 
 impl HostHandler for Scripted {
@@ -376,11 +454,8 @@ impl HostHandler for Scripted {
         Ok(())
     }
 
-    async fn activate(&self) -> Result<(), InitError> {
-        Ok(())
-    }
-
-    async fn bind(&self, _: RouteHandle, _: RouteTarget, _: RouteIdentity) -> BindOutcome {
+    async fn bind(&self, _: RouteHandle, _: RouteTarget, identity: RouteIdentity) -> BindOutcome {
+        self.routes.lock().unwrap().push(identity.harness);
         BindOutcome::Accept
     }
 
@@ -409,9 +484,9 @@ impl HostHandler for Scripted {
 }
 
 /// Each answer that a daemon can give, and each end ahead of the request, has its one line on standard error with the
-/// status 1 and no line on standard output, and neither stream holds a value of the arguments, also where the text of an
-/// error or a reason that is no word holds one. An applied erase is printed as the daemon sent it, with a cause and a
-/// member that this build does not know. Each run sends one request, the one the ticket states; its digest is worked by
+/// status 1 and no line on standard output, and neither stream holds a value of the arguments, also where the
+/// text of an error or a reason holds one. An applied erase is printed as the daemon sent it, with a cause and a
+/// member that this build does not know. Each run opens one route with the harness `cli` and sends one request, the one the ticket states; its digest is worked by
 /// `sha256sum`.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn each_end_without_a_line_says_whether_anything_was_written() {
@@ -440,18 +515,20 @@ async fn each_end_without_a_line_says_whether_anything_was_written() {
     let mut rootless = erase_command(&root, &args);
     rootless.env("XDG_DATA_HOME", "relative");
     check(rootless, &nothing("no data directory"));
-    let open = root.join("open");
-    std::fs::create_dir(&open).unwrap();
+    // A line feed in the root's own name leaves the refusal one line.
+    let open = tempfile::Builder::new().prefix("a\nb").tempdir().unwrap();
+    let open = std::fs::canonicalize(open.path()).unwrap();
     std::fs::set_permissions(&open, std::fs::Permissions::from_mode(0o777)).unwrap();
     let insecure = format!(
         "refusing insecure managed directory ancestor at {}: wrong type, owner, mode, or link count",
-        open.display()
+        open.display().to_string().replace('\n', "?")
     );
     check(erase_command(&open, &args), &nothing(&insecure));
 
     let host = Scripted {
         answer: Arc::new(Mutex::new(Ok(Value::Null))),
         requests: Arc::default(),
+        routes: Arc::default(),
     };
     let config = HostConfig {
         data_dir: Some(root.clone()),
@@ -471,10 +548,18 @@ async fn each_end_without_a_line_says_whether_anything_was_written() {
         .expect("the host answers");
 
     let state = |kind: &str, reason: &str| Ok(json!({"state": {"kind": kind, "reason": reason}}));
-    let applied = json!({"state": {"kind": "available"}, "erase": done()});
-    let none = json!({"state": {"kind": "available"}, "receipt": {"commit_seq": 7}});
-    let receipt =
-        json!({"state": {"kind": "invalid", "reason": "not_found"}, "receipt": {"commit_seq": 7}});
+    let whole = json!({"state": {"kind": "available"}, "receipt": {"commit_seq": 7, "replayed": false},
+        "known_as_of": 7, "tokens": [], "merged": [], "erase": done()});
+    // The whole answer with `value` at the pointer `at`.
+    let with = |at: &str, value: Value| {
+        let mut answer = whole.clone();
+        *answer.pointer_mut(at).unwrap() = value;
+        Ok(answer)
+    };
+    let applied = |erase: Value| with("/erase", erase);
+    let rejected = |member: &str, value: Value| {
+        Ok(json!({"state": {"kind": "invalid", "reason": "not_found"}, member: value}))
+    };
     let withheld = "unrecognized_answer: reason_withheld";
     for (answer, line) in [
         (
@@ -492,25 +577,38 @@ async fn each_end_without_a_line_says_whether_anything_was_written() {
         (state("unavailable", "store_busy"), unknown("unavailable: store_busy")),
         (state("unavailable", "Zebrine: zebrine-key"), unknown("unavailable: reason_withheld")),
         (state("invalid", "internal"), unknown("invalid: internal")),
-        (Ok(receipt), unknown("invalid: not_found")),
+        (state("invalid", "zebrine-key"), nothing("erase rejected (invalid: reason_withheld)")),
+        (rejected("receipt", json!({"commit_seq": 7})), unknown("invalid: not_found")),
+        (rejected("erase", done()), unknown("invalid: not_found")),
         (Err("handler_failed"), unknown("host.handler_failed: reason_withheld")),
         (state("stale", "lag"), unknown(withheld)),
-        (Ok(none), unknown(withheld)),
+        (with("/receipt", Value::Null), unknown(withheld)),
+        (with("/receipt/replayed", Value::Null), unknown(withheld)),
+        (with("/known_as_of", json!(8)), unknown(withheld)),
+        (with("/tokens", Value::Null), unknown(withheld)),
+        (with("/merged", json!("one")), unknown(withheld)),
+        (applied(json!({"state": "done", "joined": [1]})), unknown(withheld)),
+        (applied(Value::Null), unknown(withheld)),
+        (applied(json!({"state": "done"})), unknown(withheld)),
+        (applied(json!({"state": "pending", "joined": []})), unknown(withheld)),
+        (applied(json!({"state": "begun", "joined": []})), unknown(withheld)),
     ] {
         println!("{answer:?}");
         *host.answer.lock().unwrap() = answer;
         host.requests.lock().unwrap().clear();
+        host.routes.lock().unwrap().clear();
         check(erase_command(&root, &args), &line);
         assert_eq!(host.requests.lock().unwrap().len(), 1);
+        assert_eq!(*host.routes.lock().unwrap(), ["cli"]);
     }
 
     let later = json!({"state": "pending", "cause": "a_later_cause", "joined": ["one"], "more": 1});
-    *host.answer.lock().unwrap() = Ok(json!({"state": {"kind": "available"}, "erase": later}));
+    *host.answer.lock().unwrap() = applied(later.clone());
     let (status, stdout, stderr) = ended(erase_command(&root, &args));
     let erase = (status, printed(&stdout), stderr);
     assert_eq!(erase, (1, later, PENDING.to_owned()));
 
-    *host.answer.lock().unwrap() = Ok(applied);
+    *host.answer.lock().unwrap() = applied(done());
     let (reader, writer) = std::io::pipe().unwrap();
     drop(reader);
     let output = erase_command(&root, &args).stdout(writer).output().unwrap();
@@ -536,8 +634,8 @@ async fn each_end_without_a_line_says_whether_anything_was_written() {
             "method": "kernel.commit",
             "intent": {
                 "producer": "eidnara-host",
-                "operation_key": "erase-7037babbcfc714f282ffd0b49af819b20405c63d229a02c128a0bddbfc7c9dc2",
-                "request_digest": "6f8c50ef5e01dadeb7b44f06f43f6959e6699c7cf6333819ce1ec53e09c165dc",
+                "operation_key": "erase-152f6a9c141c81bd13e72f5a45f499bc31a540726539df070127840053e0deb0",
+                "request_digest": "83c35abf913868ae57abe50ddf33d8b32d3316a6fee6507f94bb3186ebbca844",
                 "actor": "operator",
                 "cause": "workspace_erase_record",
             },
@@ -545,7 +643,7 @@ async fn each_end_without_a_line_says_whether_anything_was_written() {
             "operations": [{
                 "op": "erase_decision",
                 "object_id": "zebrine-key",
-                "operator_id": "zebrine-operator",
+                "operator_id": "zebrine-op\u{e9}rator",
             }],
             "source_kind": "assistant",
         })

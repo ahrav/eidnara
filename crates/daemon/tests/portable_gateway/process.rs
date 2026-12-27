@@ -1148,6 +1148,12 @@ fn help_exits_0_with_the_usage_in_lines() {
         );
     }
     assert!(usage.lines().count() >= 8, "{usage}");
+    let erase = "
+  workspace erase-record --workspace <id> [--directory <dir>] --key <key> --operator <id>
+      (erases one memory's text; --directory names an existing project, which is then meant)
+      (prints a line only where the erase is applied, and exits 0 only where that line says done)
+";
+    assert!(usage.contains(erase), "{usage}");
     assert!(usage.lines().all(|line| line.len() <= 110), "{usage}");
     let named = |command: &str| {
         let starts = |line: &&str| {
