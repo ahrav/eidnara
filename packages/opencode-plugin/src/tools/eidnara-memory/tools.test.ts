@@ -3,8 +3,9 @@ import { CONTEXT_RESEARCHER_AGENT } from "../../agents/context-researcher";
 import { resolveEidnaraUserConfigPath } from "../../config/config-paths";
 import { resolveSessionDirectory } from "../../hooks/context/session-directory";
 import { HostCallError } from "../../shared/host-client/errors";
-import { KernelClient, TokenCache } from "../../shared/kernel-client";
+import { KernelClient, renderToolStateText, TokenCache } from "../../shared/kernel-client";
 import { FakeKernel, FakeKernelTransport } from "../../shared/kernel-client-testing/fake-kernel";
+import { parseMemoryMarkArgs } from "../../shared/memory-mark-command";
 import { createEidnaraMemoryTools } from "./tools";
 import {
     EIDNARA_MEMORY_ACTIONS,
@@ -631,27 +632,25 @@ describe("eidnara_memory lifecycle and merge", () => {
 
     test("a write that the admission policy refuses names a likely cause and the user's ways for a named memory alone", async () => {
         const kernel = new FakeKernel();
-        for (const object_id of ["mem_a", "mem_b", "my rule"])
+        for (const object_id of ["mem_a", "mem_b", "my rule", "one\ntwo, three"])
             kernel.seedDecision({ object_id, decision_kind: "NAMING", summary: object_id });
         const tool = harness(kernel);
+        const refusal = { kind: "invalid", reason: "admission_policy" } as const;
         const refused = (args: Record<string, unknown>) => {
-            kernel.nextCommitState = { kind: "invalid", reason: "admission_policy" };
+            kernel.nextCommitState = refusal;
             return tool.execute(args, `call-${args.action}`);
         };
         const written = { category: "NAMING", content: "C." };
-        // A create names no memory, so its text is the state's alone, which is what the others begin with.
-        const state = await refused({ action: "create", ...written });
-        expect(state).toStartWith("Error: Admission policy rejected the request");
-        expect(state).not.toContain("user's own statement");
-        expect(state).not.toContain("/eidnara-memory-mark");
+        const state = `Error: ${renderToolStateText(refusal)}`;
+        expect(await refused({ action: "create", ...written })).toBe(state);
         for (const [args, rests, id] of [
             [{ action: "archive", objectId: "mem_a" }, "mem_a rests", "mem_a"],
             // The command takes back an id with a space in this form alone.
-            [{ action: "archive", objectId: "my rule" }, "my rule rests", "--id=my%20rule"],
+            [{ action: "archive", objectId: "my rule" }, "--id=my%20rule rests", "--id=my%20rule"],
             [{ action: "revise", objectId: "mem_a", ...written }, "mem_a rests", "mem_a"],
             [
-                { action: "merge", objectIds: ["mem_a", "mem_b"], ...written },
-                "one of mem_a, mem_b rests",
+                { action: "merge", objectIds: ["mem_a", "mem_b", "one\ntwo, three"], ...written },
+                "mem_a or mem_b or --id=one%0Atwo%2C%20three rests",
                 "<object_id>",
             ],
         ] as const) {
@@ -666,6 +665,15 @@ describe("eidnara_memory lifecycle and merge", () => {
                 ["explicit_reject", "hides it from every list and search"],
             ])
                 expect(added).toContain(`/eidnara-memory-mark ${mark} ${id} ${effect}`);
+            expect(added).toContain("in a session opened at the root of this project: /");
+            const named = added.split("the likely cause is that ")[1]?.split(" rests on ")[0] ?? "";
+            const targets = "objectIds" in args ? args.objectIds : [args.objectId];
+            expect(
+                named.split(" or ").map((word) => parseMemoryMarkArgs(`mark_stale ${word}`)),
+            ).toMatchObject(targets.map((objectId) => ({ ok: true, args: { objectId } })));
+            expect(added.includes(" The daemon names none of them, so the user picks one.")).toBe(
+                targets.length > 1,
+            );
             expect(added).toEndWith("stays in the store either way.");
             // The state's sentence has said it.
             expect(added).not.toMatch(/wrote nothing|nothing was written/i);

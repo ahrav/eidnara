@@ -180,11 +180,11 @@ export function renderEidnaraMemoryStateText(
         return `Error: ${text} Re-read ${objectIds.join(", ")} with eidnara_memory get, then retry.`;
     }
     if (stateKey(state) === "invalid:admission_policy" && objectIds.length > 0) {
-        const [only] = objectIds.length === 1 ? objectIds : [];
-        const named = only ?? `one of ${objectIds.join(", ")}`;
-        const id = only === undefined ? "<object_id>" : markableId(only);
+        const named = objectIds.map(markableId).join(" or ");
+        const id = objectIds.length === 1 ? named : "<object_id>";
+        const which = named === id ? "" : " The daemon names none of them, so the user picks one.";
         // The same reason answers a failure lineage and a sensitivity floor, so the cause is only likely.
-        return `Error: ${text} If memory is on for this session, the likely cause is that ${named} rests on the user's own statement or approval, which this tool cannot lower. Tell the user the two ways: /${MEMORY_MARK_COMMAND} mark_stale ${id} takes it out of the <project-memory> block, and /${MEMORY_MARK_COMMAND} explicit_reject ${id} hides it from every list and search. Its text stays in the store either way.`;
+        return `Error: ${text} If memory is on for this session, the likely cause is that ${named} rests on the user's own statement or approval, which this tool cannot lower. Tell the user the two ways, in a session opened at the root of this project: /${MEMORY_MARK_COMMAND} mark_stale ${id} takes it out of the <project-memory> block, and /${MEMORY_MARK_COMMAND} explicit_reject ${id} hides it from every list and search.${which} Its text stays in the store either way.`;
     }
     return `Error: ${text}`;
 }
