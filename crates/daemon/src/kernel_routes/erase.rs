@@ -15,8 +15,9 @@ use kernel::{
 };
 use serde_json::{Value, json};
 
-use super::commit::{caller_target, names_bound_project};
+use super::commit::{caller_target, names_bound_project, scoped_object_state};
 use super::project::{ProjectBinding, ScopeFilter};
+use crate::attestation_verifier::attest::Identity;
 use crate::claim_sources::{CLAIM_CONSUMER, published_ids};
 use crate::harness_sources::retire_descriptors;
 use crate::memory_capture::{STATEMENT_DOMAIN_ID, approving_statement};
@@ -32,8 +33,9 @@ const READ_WAIT: Duration = Duration::from_secs(5);
 struct Record {
     /// Oldest first; each passed the bound project's scope test.
     revisions: Vec<ObjectRow>,
-    /// The statement records on whose approval a revision was admitted.
-    statements: Vec<ObjectRow>,
+    /// The other decisions that hold a revision's text: the statement records on whose approval one was admitted, and
+    /// the verifier's attestations of one.
+    copies: Vec<ObjectRow>,
     /// The first ids of the records merged or folded into this one, and of the one it was merged or folded into.
     joined: BTreeSet<String>,
 }
@@ -148,10 +150,16 @@ impl Record {
                     record.joined.extend(first_id(envelope, filter, other)?);
                 }
             }
-            if let Some(statement) = approving_statement(envelope, &id)?
-                && !record.statements.contains(&statement)
-            {
-                record.statements.push(statement);
+            let mut copies: Vec<_> = approving_statement(envelope, &id)?.into_iter().collect();
+            if let Some(commit) = envelope.anchored_commit(&id)? {
+                let attestation = envelope.object_state(&Identity::of(&id, &commit).object_id)?;
+                copies.extend(attestation.map(|state| state.object));
+            }
+            for copy in copies {
+                if !record.copies.contains(&copy) {
+                    scoped_object_state(envelope, filter, &copy.object_id)?;
+                    record.copies.push(copy);
+                }
             }
             record.revisions.push(revision);
         }
@@ -159,7 +167,7 @@ impl Record {
     }
 }
 
-/// Overwrites the text of the record `object_id` names in each revision and in each statement record that approved
+/// Overwrites the text of the record `object_id` names in each revision and in each copy the daemon wrote of
 /// one, retires what is live of them, and returns the revision it retired. Each text goes ahead of its row's
 /// retirement, one row a statement, so that no statement's journal of old pages leaves memory.
 pub(super) fn erase(
@@ -170,7 +178,7 @@ pub(super) fn erase(
 ) -> Result<Option<String>, KernelError> {
     let record = Record::read(envelope, filter, object_id)?;
     let erased_at = crate::now_ms();
-    for row in record.revisions.iter().chain(&record.statements) {
+    for row in record.revisions.iter().chain(&record.copies) {
         let target = RemediationTarget::DecisionPayload {
             object_id: row.object_id.clone(),
         };
@@ -178,8 +186,8 @@ pub(super) fn erase(
     }
     // Each revision but the last was left through its successor, so no other is live.
     let head = record.revisions.last().filter(|row| is_live(row));
-    let statements = record.statements.iter().filter(|row| is_live(row));
-    for row in head.into_iter().chain(statements) {
+    let copies = record.copies.iter().filter(|row| is_live(row));
+    for row in head.into_iter().chain(copies) {
         envelope.retire_decision(&row.object_id)?;
     }
     Ok(head.map(|row| row.object_id.clone()))
@@ -204,16 +212,21 @@ pub(super) fn settle(
     // The claim consumer's checkpoint is read ahead of the artifacts: behind it the consumer publishes nothing more of
     // the record. Read the other way round, a late publication could land between the two.
     let budget = EvalBudget::new(Some(Instant::now() + READ_WAIT), Arc::default());
-    let consumer = store.capture_consumer_tip_within_budget(&budget, CLAIM_CONSUMER)?;
-    let passed = (consumer.consumer_checkpoint).is_none_or(|checkpoint| checkpoint >= commit_seq);
+    let consumer = store
+        .capture_consumer_tip_within_budget(&budget, CLAIM_CONSUMER)
+        .ok();
+    let passed = consumer.as_ref().is_some_and(|read| {
+        let written = commit_seq..=read.target.through_commit;
+        (read.consumer_checkpoint).is_none_or(|checkpoint| written.contains(&checkpoint))
+    });
     // The artifacts are asked ahead of the projection's files: a build whose snapshot holds one of them pins it until
     // its own files stand. The checkpoint comes behind the commits of this step.
     let (artifacts_gone, clean_from) =
-        clear_claims(store, &record, commit_seq, deadline).unwrap_or((false, i64::MAX));
+        clear_claims(store, &record, commit_seq, deadline).unwrap_or((false, commit_seq));
     let log_is_empty = store.checkpoint_truncate(deadline) == Ok(true);
-    let incarnation = &consumer.database_incarnation_id;
-    let projection_is_clean =
-        data_home.is_some_and(|home| built_from(home, incarnation, clean_from).unwrap_or(false));
+    let projection_is_clean = data_home
+        .zip(consumer)
+        .is_some_and(|(home, read)| built_from(home, &read, clean_from).unwrap_or(false));
     let cause = if !projection_is_clean {
         "search_projection"
     } else if !passed || !artifacts_gone {
@@ -236,7 +249,7 @@ fn clear_claims(
     commit_seq: i64,
     deadline: Instant,
 ) -> Result<(bool, i64), KernelError> {
-    let (descriptors, evidence) = published_ids(&record.revisions)?;
+    let (descriptors, evidence) = published_ids(record.revisions.iter().chain(&record.copies))?;
     let (tip, (owed, digests)) = store.preview(Instant::now() + READ_WAIT, |preview| {
         let mut owed = false;
         for id in &descriptors {

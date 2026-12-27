@@ -104,8 +104,7 @@ async fn an_erase_leaves_no_file_with_the_text_of_any_revision() {
     );
     assert_eq!(answer["tokens"], held_back["tokens"]);
     assert_eq!(commits(&kernel(&root)), Ok(before + 1));
-    let log = std::fs::metadata(root.join(KERNEL_LOG)).map_or(0, |log| log.len());
-    assert_eq!(log, 0);
+    assert!(std::fs::metadata(root.join(KERNEL_LOG)).is_ok_and(|log| log.len() == 0));
     assert_gone(&root, &texts);
     assert_holds(&root, &neighbour, KERNEL_STORE);
     daemon.shutdown();

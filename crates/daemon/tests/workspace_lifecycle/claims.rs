@@ -101,13 +101,14 @@ fn live(root: &Path, kind: &str) -> i64 {
 async fn an_erase_removes_what_the_claim_materializer_published() {
     let daemon = start().await;
     let (root, store) = (daemon.data_home(), daemon.store());
-    write(&daemon, "note", vec![insert("note-1", "note")]).await;
-    write(
-        &daemon,
-        "correct",
-        vec![supersede("note-1", "note-2", 2, &prose("newer", 12))],
-    )
-    .await;
+    // Of a kind that is published as a promoted memory too: two units hold the summary.
+    let kind = |mut operation: serde_json::Value| {
+        operation["spec"]["decision_kind"] = json!("PROJECT_RULES");
+        operation
+    };
+    write(&daemon, "note", vec![kind(insert("note-1", "note"))]).await;
+    let newer = kind(supersede("note-1", "note-2", 2, &prose("newer", 12)));
+    write(&daemon, "correct", vec![newer]).await;
     materialize(&store);
     let texts = needles(root, &["note-1", "note-2"]);
     let written = [prose("note", 12), prose("notewhy", 12), prose("newer", 12)];
@@ -115,14 +116,17 @@ async fn an_erase_removes_what_the_claim_materializer_published() {
         assert!(published(&daemon, text));
     }
 
+    assert_eq!(live(root, "evidence"), 5, "three units and two");
+    // A reader holds the log as well: the claims are named ahead of it.
+    let reader = kernel(root);
+    let snapshot = "BEGIN; SELECT COUNT(*) FROM commit_log;";
+    reader.execute_batch(snapshot).unwrap();
     let first = write(&daemon, "erase", vec![erase("note-2")]).await;
     assert_eq!(first["erase"], pending("claim_artifacts"));
+    drop(reader);
     write(&daemon, "next", vec![insert("next", "next")]).await;
     materialize(&store);
-    assert!(
-        object(&daemon, &prose("next", 12)).is_file(),
-        "the next record is published"
-    );
+    assert!(published(&daemon, &prose("next", 12)));
     let again = write(&daemon, "erase", vec![erase("note-2")]).await;
     assert_eq!(again["erase"], done());
     assert_gone(root, &texts);
@@ -195,12 +199,8 @@ async fn a_late_publication_is_pending_and_a_repeat_clears_it() {
 async fn an_artifact_that_a_live_record_cites_stays() {
     let daemon = start().await;
     let (root, store) = (daemon.data_home(), daemon.store());
-    write(
-        &daemon,
-        "notes",
-        vec![insert("note", "note"), insert("citer", "citer")],
-    )
-    .await;
+    let operations = vec![insert("note", "note"), insert("citer", "citer")];
+    write(&daemon, "notes", operations).await;
     materialize(&store);
     let cited: String = {
         let sql = "SELECT evidence_id FROM evidence_meta WHERE artifact_digest=?1";
@@ -228,21 +228,47 @@ async fn an_artifact_that_a_live_record_cites_stays() {
 
     let answer = write(&daemon, "erase", vec![erase("note")]).await;
     assert_eq!(answer["erase"], pending("claim_artifacts"));
-    assert_eq!(
-        daemon.tip(),
-        tip + 2,
-        "the erase's commit and one for the claims"
-    );
+    assert_eq!(daemon.tip(), tip + 2, "one more for the claims");
     let left = (live(root, "observation"), live(root, "evidence"));
     let citers = 2;
     assert_eq!((descriptors, evidence), (2 * citers, 2 * citers));
     assert_eq!(left, (citers, citers + 1));
     assert!(object(&daemon, &prose("notewhy", 12)).is_file());
     materialize(&store);
+    let tip = daemon.tip();
     let again = write(&daemon, "erase", vec![erase("note")]).await;
     assert_eq!(again["erase"], pending("claim_artifacts"));
+    assert_eq!(daemon.tip(), tip, "nothing is left to retire");
     assert!(object(&daemon, &prose("notewhy", 12)).is_file());
     assert!(!object(&daemon, &prose("note", 12)).exists());
+}
+
+/// The claims' own commit is refused, its operation key spent by a direct writer, while the log is clear and no
+/// consumer has yet to pass the erase. The answer names the claims, and a repeat at a later tip clears them.
+#[tokio::test]
+async fn a_claims_commit_that_failed_is_pending() {
+    let daemon = start().await;
+    let store = daemon.store();
+    write(&daemon, "note", vec![insert("note", "note")]).await;
+    materialize(&store);
+    let next = daemon.tip() + 2;
+    let mut spent = intent(&format!("claims:{next}@{next}"));
+    spent.producer = "eidnara-daemon/kernel-erase".to_string();
+    let leave = store.commit(spent, |envelope| {
+        envelope.deregister_outbox_consumer(CLAIM_CONSUMER, NOW)?;
+        Ok(String::new())
+    });
+    leave.unwrap();
+    let published = live(daemon.data_home(), "evidence");
+    let refused = write(&daemon, "erase", vec![erase("note")]).await;
+    assert_eq!(refused["erase"], pending("claim_artifacts"));
+    assert_eq!(live(daemon.data_home(), "evidence"), published);
+    ClaimMaterializer::register(&store, NOW).unwrap();
+    materialize(&store);
+    write(&daemon, "erase", vec![erase("note")]).await;
+    materialize(&store);
+    let again = write(&daemon, "erase", vec![erase("note")]).await;
+    assert_eq!(again["erase"], done());
 }
 
 /// Another record's live evidence that names the same bytes keeps the artifact, and the erase is done.
@@ -333,10 +359,6 @@ async fn a_deadline_that_passed_ahead_of_the_checkpoint_is_pending() {
 /// An object file whose directory cannot be read is one the daemon cannot tell to be gone.
 #[tokio::test]
 async fn an_object_file_that_cannot_be_read_is_pending() {
-    assert!(
-        !rustix::process::geteuid().is_root(),
-        "root reads every directory"
-    );
     let data = {
         let daemon = start().await;
         write(&daemon, "note", vec![insert("note", "note")]).await;

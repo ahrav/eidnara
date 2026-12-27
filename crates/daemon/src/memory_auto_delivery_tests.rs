@@ -8756,6 +8756,8 @@ async fn an_erased_record_ends_the_recording_of_its_command() {
     assert_eq!(erased["state"]["kind"], "available", "{erased}");
     let later = [first(), failed_run("call-2", "cargo test -p api", 2_000)];
     assert_eq!(record_failures(&handler, &project, "s3", &later).await, 0);
+    let served = served_memory_rows(&handler, (SECOND, "s2"), &project).await;
+    assert!(served.is_empty(), "{served:?}");
     let other = [failed_run("call-3", "cargo build", 3_000)];
     assert_eq!(record_failures(&handler, &project, "s3", &other).await, 1);
 }

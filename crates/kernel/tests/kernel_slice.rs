@@ -154,7 +154,7 @@ fn a_decisions_text_is_overwritten_once_and_its_row_kept() {
         rows.map(Result::unwrap).collect()
     };
     let others =
-        "SELECT json_array(decision_id,object_id,scope_id,decision_kind,created_commit_seq,
+        "SELECT json_array(decision_id,object_id,proposition_id,scope_id,anchor_id,evidence_id,decision_kind,created_commit_seq,
                          invalidated_commit_seq,superseded_by,sensitivity_class) FROM decisions";
     let before = list(others);
     let erase = |key: &str, object_id: &str| {
@@ -182,6 +182,12 @@ fn a_decisions_text_is_overwritten_once_and_its_row_kept() {
                   FROM change_event WHERE change_kind='operator_remediation' ORDER BY ordinal";
     let event = |index: i64| format!(r#"[{first},"decision-object-{index}","operator-1",42]"#);
     assert_eq!(list(events), [event(1), event(2)]);
+
+    let raw = Connection::open(directory.path().join("kernel.sqlite")).unwrap();
+    raw.execute_batch("PRAGMA foreign_keys=OFF; DELETE FROM decisions;")
+        .unwrap();
+    let without_a_row = erase("no-row", "decision-object-1");
+    assert_eq!(without_a_row, Err(KernelError::NotFound));
 }
 
 #[test]

@@ -7153,7 +7153,11 @@ async fn a_plugin_route_cannot_write_rows_under_the_verifier_id_prefixes() {
     witness_object["spec"]["object_id"] = json!(ids.witness_object_id);
     let mut successor = decision_spec(6);
     successor["object_id"] = json!(ids.object_id);
+    // An erase retires the evidence it finds under the ids that a claim unit's key derives.
+    let mut evidence = observation_implementing(7, "decision-object-1");
+    evidence["spec"]["object_id"] = json!(format!("srcev-object:{}", "a".repeat(64)));
     let operations = [
+        ("evidence", evidence),
         (
             "object",
             json!({"op": "insert_decision", "spec": decision_object}),

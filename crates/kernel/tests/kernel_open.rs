@@ -597,6 +597,16 @@ fn a_truncating_checkpoint_says_whether_it_left_an_empty_log() {
     reader.execute_batch("BEGIN IMMEDIATE").unwrap();
     assert_eq!(store.checkpoint_truncate(later()), Ok(false));
     assert_eq!(log(), 0);
+    reader.execute_batch("COMMIT").unwrap();
+    // Another entry under the log's name is not the file that was truncated.
+    let moved = root.path().join("moved");
+    fs::rename(wal_path(root.path()), &moved).unwrap();
+    assert_eq!(store.checkpoint_truncate(later()), Err(KernelError::Io));
+    let fifo = std::process::Command::new("mkfifo")
+        .arg(wal_path(root.path()))
+        .status();
+    assert!(fifo.unwrap().success());
+    assert_eq!(store.checkpoint_truncate(later()), Err(KernelError::Io));
 }
 
 /// A2 and A3: behind a writer that ended with no close, a store that lost an acknowledged commit with a part of its

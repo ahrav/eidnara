@@ -2045,6 +2045,11 @@ fn an_erased_decision_takes_the_text_of_the_proposal_that_wrote_it() {
         .unwrap();
 
     assert_eq!(holds("text of an accepted"), 0);
+    let soon = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    assert_eq!(fixture.store.checkpoint_truncate(soon), Ok(true));
+    let file = std::fs::read(fixture._directory.path().join("kernel.sqlite")).unwrap();
+    let file = String::from_utf8_lossy(&file);
+    assert!(!file.contains("text of an accepted") && file.contains("left alone"));
     assert_eq!(holds("text of a proposal left alone"), 1);
     let tip = fixture.store.tip();
     for (staged, settlement, _) in &settled {
@@ -2059,7 +2064,8 @@ fn an_erased_decision_takes_the_text_of_the_proposal_that_wrote_it() {
 }
 
 /// An erase takes the row of the proposal's id only while it holds the payload that was settled: the id can come again
-/// behind the cleanup, and such a row wrote no decision. A settlement that does not decode refuses the erase.
+/// behind the cleanup, and such a row wrote no decision. A settlement that names another decision, or does not decode,
+/// refuses the erase.
 #[test]
 fn an_erase_takes_only_the_payload_that_its_settlement_names() {
     let fixture = Fixture::open();
@@ -2089,9 +2095,16 @@ fn an_erase_takes_only_the_payload_that_its_settlement_names() {
     let left: String = store.query_row(left, id, |row| row.get(0)).unwrap();
     assert_eq!(left, "another proposal");
 
-    let torn = "UPDATE operation_receipts SET result_payload=CAST('{}' AS BLOB) WHERE producer=?1";
-    assert_eq!(store.execute(torn, [kernel::SETTLEMENT_PRODUCER]), Ok(1));
-    assert_eq!(erase("again").map(drop), Err(kernel::KernelError::Io));
+    for torn in [
+        "json_set(CAST(result_payload AS TEXT),'$.effect.object_id','another')",
+        "'{}'",
+    ] {
+        let torn = format!(
+            "UPDATE operation_receipts SET result_payload=CAST({torn} AS BLOB) WHERE producer=?1"
+        );
+        assert_eq!(store.execute(&torn, [kernel::SETTLEMENT_PRODUCER]), Ok(1));
+        assert_eq!(erase("again").map(drop), Err(kernel::KernelError::Io));
+    }
 }
 
 /// Two callers accepting one proposal at once settle it once: one applies, the other replays the same settlement.

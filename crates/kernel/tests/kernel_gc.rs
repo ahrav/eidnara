@@ -7,7 +7,7 @@
 #![cfg(feature = "test-support")]
 
 use std::fs::{self, File, FileTimes};
-use std::os::unix::fs::PermissionsExt;
+use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::time::{Duration, UNIX_EPOCH};
 
 use kernel::{
@@ -1115,6 +1115,34 @@ fn a_named_artifact_leaves_its_staged_bytes_and_can_be_published_again() {
     let again = store.ingest_artifact(request("again", b"bytes")).unwrap();
     assert_eq!(again.digest, first.digest);
     assert_eq!(store.read_artifact(&again).unwrap(), b"bytes");
+}
+
+/// A reclaim that failed behind its unlink left the digest `Reclaiming`, which refuses the same bytes. The next one
+/// ends that, though the file is gone, and says that the artifact is not settled where the writer is not free.
+#[test]
+fn a_named_reclaim_ends_what_a_failed_one_left() {
+    let root = tempfile::tempdir().unwrap();
+    let store = KernelStore::open(root.path()).unwrap();
+    seed_domain(&store);
+    let first = store.ingest_artifact(request("first", b"bytes")).unwrap();
+    invalidate(root.path(), &first.evidence_id, 0);
+    store.on_storage_step_for_test(kernel::ArtifactStorageStep::UnlinkSync, || {
+        Some(rustix::io::Errno::NOSPC.raw_os_error())
+    });
+    assert_eq!(
+        reclaimed(&store, &first.digest, now_ms()),
+        Err(KernelError::Io)
+    );
+    assert!(!object_path(root.path(), &first.digest).exists());
+    store.on_storage_step_for_test(kernel::ArtifactStorageStep::UnlinkSync, || None);
+    let late = store.reclaim_artifact(&first.digest, now_ms(), std::time::Instant::now());
+    assert_eq!(late, Ok(false));
+    assert_eq!(reclaimed(&store, &first.digest, now_ms()), Ok(true));
+    let shard = object_path(root.path(), &first.digest);
+    let shard = fs::metadata(shard.parent().unwrap()).unwrap();
+    let synced = kernel::last_synced_directory_for_test();
+    assert_eq!(synced, Some((shard.dev(), shard.ino())));
+    store.ingest_artifact(request("again", b"bytes")).unwrap();
 }
 
 fn insert_backup_pin(

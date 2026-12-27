@@ -46,7 +46,7 @@ fn rows(root: &Path) -> BTreeMap<String, Vec<String>> {
 }
 
 /// The answer lines to a fixed list of Finds and Reads in `workspace`, by a gateway of their own.
-fn answers(root: &Path, workspace: &str, queries: &[&str], keys: &[(&str, u64)]) -> Vec<Value> {
+fn answers(root: &Path, workspace: &str, queries: &[&str], keys: &[(&str, u64)]) -> Vec<String> {
     let mut gateway = GatewayProcess::start(root, &[]);
     let handle = handle_of(&gateway.exchange(&bind("b-1", workspace)), "b-1");
     let finds = (queries.iter().enumerate())
@@ -55,10 +55,18 @@ fn answers(root: &Path, workspace: &str, queries: &[&str], keys: &[(&str, u64)])
     let reads = (keys.iter().enumerate())
         .map(|(at, (key, revision))| read(&format!("r-{at}"), &handle, key, *revision));
     let lines = (finds.into_iter().chain(reads))
-        .map(|line| gateway.exchange(&line))
+        .map(|line| {
+            gateway.send(line.to_string().as_bytes());
+            gateway.answer_line()
+        })
         .collect();
     assert_eq!(gateway.finish().0, 0);
     lines
+}
+
+fn parsed(lines: &[String]) -> Vec<Value> {
+    let line = |line: &String| serde_json::from_str(line).expect("an answer line is JSON");
+    lines.iter().map(line).collect()
 }
 
 fn missing(answer: &Value) -> bool {
@@ -110,8 +118,10 @@ async fn an_erase_leaves_the_other_workspace_as_it_was_and_its_own_key_missing()
         ("b-retired", 1),
     ];
     let before = answers(&root, "workspace-b", &queries, &theirs_keys);
-    assert_eq!(before[0]["results"][0]["key"], "b-note", "{before:?}");
+    let control = &parsed(&before)[0]["results"][0]["key"];
+    assert_eq!(control, "b-note", "{before:?}");
     let served = answers(&root, "workspace-a", &["corrected"], &[("a-note", 2)]);
+    let served = parsed(&served);
     assert_eq!(served[0]["results"][0]["key"], "a-note", "{served:?}");
     assert_eq!(served[1]["outcome"], "content", "{served:?}");
     let rows_before = rows(&root);
@@ -138,6 +148,14 @@ async fn an_erase_leaves_the_other_workspace_as_it_was_and_its_own_key_missing()
             assert!(line.contains("a-note"), "a row of {table} changed: {line}");
         }
     }
+    for (table, lines) in &rows_after {
+        for line in lines
+            .iter()
+            .filter(|line| !rows_before[table].contains(line))
+        {
+            assert!(!line.contains("b-"), "a row of {table} is new: {line}");
+        }
+    }
     // Both payloads, and the head's retirement in its two rows.
     assert_eq!(
         changed,
@@ -156,6 +174,7 @@ async fn an_erase_leaves_the_other_workspace_as_it_was_and_its_own_key_missing()
         &["shared corrected", "redacted operator"],
         &keys,
     );
+    let own = parsed(&own);
     for find in &own[..2] {
         assert_eq!(find["results"], json!([]), "{find}");
     }

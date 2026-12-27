@@ -820,15 +820,12 @@ impl KernelStore {
         if held_back {
             return Ok(false);
         }
-        // SQLite does not sync the truncation, and a power cut could bring the frames back. The length is read ahead
-        // of the writer's release, so no later commit of this store stands in the log.
-        let log = File::open(suffix_path(&self.db_path, "-wal"))
+        // SQLite does not sync the truncation, and a power cut could bring the frames back. The writer holds the log
+        // open, so a name that is gone or leads to no regular file is not the file it truncated. The length is read
+        // ahead of the writer's release, so no later commit of this store stands in the log.
+        let log = open_main_file(&suffix_path(&self.db_path, "-wal"))
             .and_then(|log| log.sync_all().and_then(|()| log.metadata()));
-        match log {
-            Ok(log) => Ok(log.len() == 0),
-            Err(error) if error.kind() == ErrorKind::NotFound => Ok(true),
-            Err(_) => Err(KernelError::Io),
-        }
+        log.map(|log| log.len() == 0).map_err(|_| KernelError::Io)
     }
 
     /// Opens a window in which stored artifact classification may change.
@@ -1688,7 +1685,7 @@ pub(super) fn apply_preclassification_profile(conn: &Connection) -> rusqlite::Re
     conn.pragma_update(None, "recursive_triggers", "ON")?;
     // Set for every write and not for an erase alone: a delete or a shorter update ahead of the erase would else
     // leave a copy of a text that no later statement reaches. `FAST` leaves a page that joins the free list as it is.
-    // One kind of copy outlasts the setting: a row that balancing moves to another page can leave one in the gap.
+    // One kind of copy outlasts the setting: where balancing repacks a page or moves a row to another, the gap can keep one.
     conn.pragma_update(None, "secure_delete", "ON")?;
     Ok(())
 }

@@ -80,12 +80,8 @@ fn places(root: &Path, texts: &[Needles]) -> BTreeSet<&'static str> {
 async fn an_erase_waits_for_the_projection_to_be_rebuilt() {
     let daemon = start().await;
     let store = daemon.store();
-    write(
-        &daemon,
-        "notes",
-        vec![insert("note", "note"), insert("kept", "kept")],
-    )
-    .await;
+    let operations = vec![insert("note", "note"), insert("kept", "kept")];
+    write(&daemon, "notes", operations).await;
     materialize(&store);
     rebuild(&daemon).await;
     let root = daemon.data_home();
@@ -93,12 +89,15 @@ async fn an_erase_waits_for_the_projection_to_be_rebuilt() {
     let all = BTreeSet::from([FAMILIES, SEEDS]);
     assert_eq!(places(root, &texts), all);
 
+    let attempt = || ProjectionLifecycle::open(root).map(|record| format!("{:?}", record.read()));
+    let stood = attempt().unwrap();
     let first = write(&daemon, "erase", vec![erase("note")]).await;
     assert_eq!(first["erase"], pending("search_projection"));
     materialize(&store);
     let second = write(&daemon, "erase", vec![erase("note")]).await;
     assert_eq!(second["erase"], pending("search_projection"));
     assert_eq!(places(root, &texts), all);
+    assert_eq!(attempt().unwrap(), stood, "no rebuild was asked for");
 
     rebuild(&daemon).await;
     materialize(&store);
@@ -106,6 +105,33 @@ async fn an_erase_waits_for_the_projection_to_be_rebuilt() {
     assert_eq!(answer["erase"], done());
     assert_gone(root, &texts);
     assert_eq!(places(root, &kept), all);
+
+    // The family's certificate, of another store, of a commit the store has not reached, and beside another family.
+    let families = root.join(FAMILIES);
+    let entries = std::fs::read_dir(&families).unwrap();
+    let mut certificates = entries.map(|entry| entry.unwrap().path().join("bootstrap.json"));
+    let certificate = certificates.find(|path| path.is_file()).unwrap();
+    let written = std::fs::read(&certificate).unwrap();
+    for (member, value) in [
+        ("kernel_incarnation_id", json!("0".repeat(32))),
+        ("snapshot_commit_seq", json!(daemon.tip() + 100)),
+    ] {
+        let mut changed: serde_json::Value = serde_json::from_slice(&written).unwrap();
+        changed["seed"][member] = value;
+        std::fs::write(&certificate, changed.to_string()).unwrap();
+        let answer = write(&daemon, "erase", vec![erase("note")]).await;
+        assert_eq!(answer["erase"], pending("search_projection"), "{member}");
+    }
+    std::fs::write(&certificate, &written).unwrap();
+    let another = families.join("0".repeat(64));
+    std::fs::create_dir_all(another.join("search")).unwrap();
+    std::fs::copy(&certificate, another.join("bootstrap.json")).unwrap();
+    std::fs::write(another.join("search/search.sqlite"), b"").unwrap();
+    let answer = write(&daemon, "erase", vec![erase("note")]).await;
+    assert_eq!(answer["erase"], pending("search_projection"));
+    std::fs::remove_dir_all(&another).unwrap();
+    let answer = write(&daemon, "erase", vec![erase("note")]).await;
+    assert_eq!(answer["erase"], done());
     daemon.shutdown().await;
 }
 
@@ -143,9 +169,17 @@ async fn a_projection_file_of_unknown_origin_is_pending() {
     let daemon = KernelDaemon::start().await;
     write(&daemon, "note", vec![insert("note", "note")]).await;
     let root = daemon.data_home();
+    // A report that no read of it would end.
+    let generation = root.join(SEEDS).join("tmp-0123456789abcdef");
+    std::fs::create_dir_all(&generation).unwrap();
+    let fifo = std::process::Command::new("mkfifo")
+        .arg(generation.join("seed-report.json"))
+        .status();
+    assert!(fifo.unwrap().success());
     for (place, database) in [
         (FAMILIES, "lost/search/search.sqlite"),
         (FAMILIES, "lost/search/search.sqlite-wal"),
+        (FAMILIES, "lost/search/.inspect-0123-1-1"),
         (SEEDS, "tmp-0123456789abcdef/search.sqlite"),
         (REPLACEMENT, "search/search.sqlite"),
     ] {

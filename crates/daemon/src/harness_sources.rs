@@ -1337,9 +1337,11 @@ fn receipt_key(occurrence_id: &str, revision: i64, representation: Representatio
     lower_hex(&hasher.finalize())
 }
 
+pub(crate) const EVIDENCE_ID_PREFIX: &str = "srcev-object:";
+
 /// The object id of the evidence a unit's receipt key retains its bytes under.
 pub(crate) fn evidence_object_id(key: &str) -> String {
-    format!("srcev-object:{key}")
+    format!("{EVIDENCE_ID_PREFIX}{key}")
 }
 
 /// Writes inside a commit and returns the result recorded under the write's key.

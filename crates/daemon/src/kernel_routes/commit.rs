@@ -87,11 +87,15 @@ use crate::dispatch::PreparedOutcome;
 const OPERATION: &str = "kernel.commit";
 /// Namespace of this route's receipts within a project.
 const RECEIPT_FAMILY: &str = "commit";
+/// Namespace of an erase's receipts: the steps behind its commit act on the object the request names, so no receipt of
+/// another operation may answer it.
+const ERASE_FAMILY: &str = "erase";
 const DEFAULT_DEADLINE: Duration = Duration::from_secs(5);
 const MAX_DEADLINE: Duration = Duration::from_secs(30);
 /// The whole envelope runs inside one exclusive-writer transaction and
 /// `deadline_ms` bounds only writer acquisition, so the operation count is
-/// what bounds how long the writer is held.
+/// what bounds how long the writer is held, but for an erase, which rewrites
+/// each revision of its record.
 const MAX_OPERATIONS: usize = 256;
 /// Each token is one registry lookup inside the same writer transaction.
 const MAX_TOKENS: usize = 1024;
@@ -1313,9 +1317,8 @@ fn run_and_settle(
     else {
         return Ok((run(store, &plan)?, None));
     };
-    // Nothing binds a caller's digest to its operations, and the steps behind the commit act on the object the request
-    // names: the receipt of another request under the same key and digest must not replay as this one. The Kernel
-    // refuses a digest of another form.
+    // Nothing binds a caller's digest to its operations: the receipt of another erase under the same key and digest must
+    // not replay as this one. The Kernel refuses a digest of another form.
     let digest = &mut plan.intent.request_digest;
     if is_lower_hex(digest, 64) {
         *digest = identity_digest(
@@ -1407,7 +1410,11 @@ impl HandlerCore {
                 return state_only(KernelOutcome::invalid(reason));
             }
         }
-        let Some(intent) = parsed.intent.into_intent(&scope.project, RECEIPT_FAMILY) else {
+        let family = match parsed.operations.as_slice() {
+            [Operation::EraseDecision { .. }] => ERASE_FAMILY,
+            _ => RECEIPT_FAMILY,
+        };
+        let Some(intent) = parsed.intent.into_intent(&scope.project, family) else {
             return crate::invalid_params_error(format!(
                 "{OPERATION} intent.operation_key must not be blank"
             ));

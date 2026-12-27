@@ -955,20 +955,28 @@ pub(super) fn overwrite_accepted_text(
     tx: &rusqlite::Transaction<'_>,
     object_id: &str,
 ) -> Result<(), KernelError> {
-    let settlement: Option<String> = tx
+    let settlement: Option<(String, i64)> = tx
         .query_row_cached(
-            "SELECT CAST(r.result_payload AS TEXT)
+            "SELECT CAST(r.result_payload AS TEXT),r.commit_seq
              FROM decisions d JOIN operation_receipts r ON r.commit_seq=d.created_commit_seq
              WHERE d.object_id=?1 AND r.producer=?2",
             [object_id, SETTLEMENT_PRODUCER],
-            |row| row.get(0),
+            |row| Ok((row.get(0)?, row.get(1)?)),
         )
         .optional()
         .map_err(map_sqlite)?;
-    let Some(settlement) = settlement else {
+    let Some((settlement, commit_seq)) = settlement else {
         return Ok(());
     };
     let settlement = decode(&settlement).map_err(|_| KernelError::Io)?;
+    let wrote = match &settlement.effect {
+        SettlementEffect::Created { object_id, .. }
+        | SettlementEffect::Revised { object_id, .. } => object_id,
+        _ => return Err(KernelError::Io),
+    };
+    if wrote != object_id || settlement.commit_seq != commit_seq {
+        return Err(KernelError::Io);
+    }
     let stored: Option<Vec<u8>> = tx
         .query_row_cached(
             "SELECT payload FROM candidates WHERE candidate_id=?1",

@@ -1199,6 +1199,7 @@ pub(crate) fn is_writer_reserved_id(id: &str) -> bool {
         .any(|prefix| id.starts_with(prefix))
         || crate::named_files::is_reserved_id(id)
         || crate::block_order::is_reserved_id(id)
+        || id.starts_with(crate::harness_sources::EVIDENCE_ID_PREFIX)
 }
 
 /// Whether `domain_id` is a domain whose records the daemon alone writes
