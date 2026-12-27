@@ -898,7 +898,7 @@ The host owns one shutdown commit latch per incarnation with phases `open -> res
 
 Commit runs inside retained host work (the connection writer task), so cancelling the requester's task after enqueue cannot lose an acknowledged shutdown. `host.shutdown` performs no PID signaling and no publication cleanup of its own: stop-side effects are exactly the Section 12 sequence, and stop verification (publication removal, instance-lock release) is observed through Section 4.3 evidence.
 
-Every connection's ordinary answers (routed responses and stream items, the `route.open` and `catalog.list` responses, and a `host.status` response larger than one terminal slice) are charged to one shared egress budget of one largest frame, served first come, and a charge is released when its frame is published to the peer; error terminal and rejection bodies are charged to the host's terminal encoding budget, apart from the egress budget, and an empty `StreamEnd` takes no byte charge. A peer that is owed more answers than its ring holds and does not read them holds the bytes of those answers, and once a charge needs more than remains, it and every later charge of every connection wait behind them. The host therefore retires a connection, as for a lost connection (Section 12), when its writer has held a frame that holds egress bytes unpublished for the stall bound (`stall_bound`, default 2 s) while a charge for another connection waits on the egress budget; the age is each frame's own, measured from when the writer took it, so the peer's taking one frame does not restart the clock of the frames behind it. A writer whose pending set (`writer_queue_frames` frames) is full counts its oldest pending frame of any charge, since the frames in its admission queue behind can hold egress bytes; such a writer can be retired though its pending frames hold none. The rule closes a holder in that sense, never a connection for its own waits, and a connection behind which nobody waits keeps the host's 30 s frame deadline (`frame_deadline`), which bounds the publication of each frame its writer takes. A writer whose every counted frame publishes within the stall bound of its taking it is never retired by this rule; one that leaves a frame holding egress bytes, or its full pending set, unpublished past that bound is retired while another connection's answer waits. The frame deadline applies beside the rule, and a `frame_deadline` configured below the stall bound retires a writer first. A writer that waits to hand a received frame to the host's own receiver publishes nothing and reads no bound but the frame deadline: a holder in that wait keeps the frame deadline, the figures below do not hold behind it, and the frames it holds age through the wait, so a frame can stand past the stall bound at the wait's end though the peer read all it was offered. Behind a peer that does not read, another connection's answer is therefore charged within the stall bound and one retirement, except behind bytes that a handler has reserved and not yet sent: no writer holds them, so the rule retires nobody for them, and an answer behind them waits until the handler sends or drops them or until the bound of its own wait closes its connection; behind K such peers whose charges stand ahead of it in the budget's queue, within about K times the stall bound and K retirements, since each peer's frame starts its clock only when that peer's writer takes it, after that peer is granted its bytes. A frame therefore waits for its bytes of a budget that all connections share, an answer for the egress or the terminal encoding budget and a request for the ingress budget, not by the frame deadline but by a bound that grows with the connections: the stall bound once for each other one that can stand, the host's own among them, or `frame_deadline` where that is the shorter, and one `frame_deadline` on top for what the rule does not end. With 16 others, 62 s with the defaults. The wait is counted from when the bytes were asked for, and at its end the host retires the connection whose frame waited, as before. Once an answer has its bytes, its writer has a whole `frame_deadline` for it. A client's own deadline for a request (Section 11) can end first; that ends the request and not the connection. A retirement under this rule costs what any retirement costs: a peer that still holds its rings two seconds behind it, as a stopped process does, leaves its backing charge in the quarantined bucket (`docs/payload-pool-protocol.md`, Section 9), so a peer stopped for the stall bound and those two seconds meets a cost that took the frame deadline before. The `host.shutdown` success response is charged to the terminal encoding budget, not to the egress budget, so its charge does not wait while the egress budget is spent; it publishes as an ordinary `Response` on its requester's ring, behind that connection's earlier frames. One request owns the attempt while the others wait without a charge, and after the commit each request charges its own 42-byte response, bounded by the pending-request permits, as the rejection of an admitted control request is.
+Every connection's ordinary answers (routed responses and stream items, the `route.open` and `catalog.list` responses, and a `host.status` response larger than one terminal slice) are charged to one shared egress budget of one largest frame, served first come, and a charge is released when its frame is published to the peer; error terminal and rejection bodies are charged to the host's terminal encoding budget, apart from the egress budget, and an empty `StreamEnd` takes no byte charge. A peer that is owed more answers than its ring holds and does not read them holds the bytes of those answers, and once a charge needs more than remains, it and every later charge of every connection wait behind them. The host therefore retires a connection, as for a lost connection (Section 12), when its writer has held a frame that holds egress bytes unpublished for the stall bound (`stall_bound`, default 2 s) while a wait stands beside it on the egress budget (a charge for another connection that waits, or the host's drain for a shutdown); the age is each frame's own, measured from when the writer took it, so the peer's taking one frame does not restart the clock of the frames behind it. A writer whose pending set (`writer_queue_frames` frames) is full counts its oldest pending frame of any charge, since the frames in its admission queue behind can hold egress bytes; such a writer can be retired though its pending frames hold none. The rule closes a holder in that sense, never a connection for its own waits, and a connection beside which no such wait stands keeps the host's 30 s frame deadline (`frame_deadline`), which bounds the publication of each frame its writer takes. A writer whose every counted frame publishes within the stall bound of its taking it is never retired by this rule; one that leaves a frame holding egress bytes, or its full pending set, unpublished past that bound is retired while such a wait stands. While the host drains, a writer whose counted frame is already past the stall bound is retired at once. The frame deadline applies beside the rule, and a `frame_deadline` configured below the stall bound retires a writer first. Behind a peer that does not read, another connection's answer is therefore charged within the stall bound and one retirement, except behind bytes that a handler has reserved and not yet sent: no writer holds them, so the rule retires nobody for them, and an answer behind them waits until the handler sends or drops them or until the bound of its own wait closes its connection; behind K such peers whose charges stand ahead of it in the budget's queue, within about K times the stall bound and K retirements, since each peer's frame starts its clock only when that peer's writer takes it, after that peer is granted its bytes. A frame therefore waits for its bytes of a budget that all connections share, an answer for the egress or the terminal encoding budget and a request for the ingress budget, not by the frame deadline but by a bound that grows with the connections: the stall bound once for each other one that can stand, the host's own among them, or `frame_deadline` where that is the shorter, and one `frame_deadline` on top for what the rule does not end. With 16 others, 62 s with the defaults. The wait is counted from when the bytes were asked for, and at its end the host retires the connection whose frame waited, as before. Once an answer has its bytes, its writer has a whole `frame_deadline` for it. A `host.shutdown` success response has neither that longer wait nor a whole `frame_deadline` behind it: one `frame_deadline`, counted from when the host asks for its bytes, bounds its charge, its place in the writer's queue and its write; the write of the response that is to commit is so bounded only until a shutdown from another source begins. A client's own deadline for a request (Section 11) can end first; that ends the request and not the connection. A retirement under this rule costs what any retirement costs: a peer that still holds its rings two seconds behind it, as a stopped process does, leaves its backing charge in the quarantined bucket (`docs/payload-pool-protocol.md`, Section 9), so a peer stopped for the stall bound and those two seconds meets a cost that took the frame deadline before. The `host.shutdown` success response is charged to the terminal encoding budget, not to the egress budget, so its charge does not wait while the egress budget is spent; it publishes as an ordinary `Response` on its requester's ring, behind that connection's earlier frames. One request owns the attempt and charges its 42-byte response ahead of the commit, which that response's publication makes, while the others wait without a charge; after the commit each waiting or later request charges its own. A `host.shutdown` request is admitted under its own connection's bound of 32, which its no-dispatch rejections share, and not under the pending-request permits.
 
 ### 7.7 Mandatory payload-pool setup
 
@@ -1302,7 +1302,8 @@ the statement adds nothing when a memory of the source delivers its words:
 the memory is eligible for approval as the user's statement (the statement
 rule and the lifetime class, below), it holds the words at every place the
 message has them, overlapping places included, read as it is stored with
-edge whitespace and one closing `.` or `!` of the statement aside, and
+edge whitespace and one end mark that closes the statement aside (the end
+marks are `.`, `!`, `。`, `｡`, and `！`, and no question mark), and
 either publication writes it (it names no `duplicate_of`, or names a row
 that is no approved statement) or the row it names under `duplicate_of`
 holds its text word for word, under the statement's `lead` when the
@@ -1594,7 +1595,25 @@ sentence goes on (a terminator is `.`, `!`, a question mark of the statement
 rule's list, or one of `。`, `｡`, `．`, `！`, `।`, `॥`, `۔`, `…`, `։`, `።`,
 `၊`, `။`, `។`, `‼`, `﹒`, `․`, `﹗`); when the
 occurrences the search yields lie in qualifying sentences that differ; and
-when it and a proposal of another category name one sentence. The widened
+when it and a proposal of another category name one sentence. Japanese and
+Chinese put no space between two sentences, and nothing in their form tells
+whether the next one limits the one before it, so in such text the whole
+paragraph is the statement: a quotation that holds one of `。`, `｡`, `！`, and
+`？` or has one directly before or behind it, or beside which its paragraph
+holds a Japanese or Chinese letter (kana, bopomofo, or an ideograph), is
+widened to the whole paragraph, whatever characters that adds and whatever
+category another proposal of the paragraph names. A quotation whose sentence,
+found as above, opens with a closed inline code span is widened to the whole
+paragraph too, when that sentence holds a word of its own (the statement rule,
+below) and no proposal of another category names the same paragraph. Either is
+stored as proposed when the paragraph does not meet the statement rule, holds a
+line that is one tag element, or passes 2,048 bytes. So is either when the
+paragraph holds a quoted passage, from a quotation mark to the one that closes
+it, or to the paragraph's end where none does or one inside it stays open, that
+no single quotation of a `user` proposal of the source holds whole: nobody has
+judged whose words that passage is. Words of another source that stand in no
+quotation marks are not told apart. By this rule a sentence is therefore approved with every exception its
+paragraph holds, or not at all. In any other paragraph the widened
 sentence does not qualify at an occurrence where one of its two edges has a
 quotation mark of its paragraph before it and another at or after it. Such an
 edge may lie inside a quoted literal of several sentences, and the words
@@ -1616,12 +1635,15 @@ correction the extractor quoted in whole sentences, or a change a change
 reading named (above), meets the statement rule
 and replaces a fact served on `auto_inject`, and a contest shows the
 quotation the extractor judged: a clause of an assistant source, whole
-sentences of a user source. A widened quotation whose `duplicate_of` names
-a fact served on `auto_inject` with another text names the served fact of its own delivery class (below) that
-holds the widened sentence, up to its attribution label, edge whitespace,
-and closing `.` or `!`, or drops that link and is
-stored as the user's own statement: the extractor matched the clause it
-quoted, and the whole sentence can say the opposite. A sentence with a lead-in clause before a
+sentences of a user source. A widened quotation can name the fact of its own
+delivery class (below) that holds the widened text word for word, up to its
+attribution label, edge whitespace, and closing end marks (in each comparison
+of two stored texts the whitespace before those marks goes with them). If no
+such copy exists, the original `duplicate_of` target still decides whether
+the widened text can be stored beside it under the rule for another text
+(below). The whole sentence can say the opposite of the clause the extractor
+matched, but widening alone does not let older words stand beside a correction.
+A sentence with a lead-in clause before a
 colon, such as `Quick correction: use tabs in every Makefile.`, is one sentence
 of the structure check and is stored whole with that clause when the extractor
 names the user as its speaker. In a sentence of the same shape such as
@@ -1634,13 +1656,13 @@ the statement rule below, or is but for a colon earlier in its paragraph, and st
 inside the statement before it, or is whole statements but for such a colon and starts
 where that statement ends with only whitespace between, and the
 joined text is whole statements under that rule and fits 2,048 bytes. A quotation that stops directly before its
-sentence's closing `.` or `!` ends after that mark for this rule. Of
+sentence's closing end mark ends after that mark for this rule. Of
 `Correction: two tasks are open. One is the retry counter. The other is the
 dry-run flag.`, quoted one sentence per memory, the first sentence is a whole
 statement and each later one follows the colon, so the three are stored as
 the one statement from `Correction` through `flag.`. A later sentence the
-statement rule refuses for another reason, such as one that starts with an
-inline code span, is stored as proposed. A run starts at a
+statement rule refuses for another reason, such as one that is an inline code
+span alone, is stored as proposed. A run starts at a
 quotation that is a whole statement as proposed, or at one that the widening
 rule above stores as its whole sentence when it is applied to the links and
 categories as proposed, before any link is released, counted from that
@@ -1662,14 +1684,13 @@ sentence's replacement is judged as that of a sentence after a colon
 the joined memories take the category of the first of them whose `replaces`
 passed its checks, or else of the run's first sentence; two memories of one
 source that share a category and `content` as proposed refuse the source,
-before the join as after it; a joined memory whose
-`duplicate_of` names a fact served on `auto_inject` with another text names
-the served fact of its own delivery class (below) that holds the joined text word for word, up to its
-attribution label, edge whitespace, and closing `.` or `!`, or drops the
-link.
-The joined memories then freeze under the rule below for memories that share
-a category and quotation, as one memory: a later replacement of it
-supersedes the whole joined statement, every sentence of it. A sentence
+before the join as after it. The joined memories then freeze as one memory
+under the rule for a shared category and quotation (below). A later replacement
+of it supersedes the whole joined statement, every sentence of it. The join
+and collapse keep the original repeat targets for the check against a
+correction, even if some proposals named none or named different targets.
+A validated correction carried by the joined memory stays a correction; it is
+not suppressed by another member's repeat link. A sentence
 after a colon that the extractor quotes alone joins nothing; it is stored
 for explicit search, unless it names no memory and a statement reading
 judged the same quotation to stand alone in the same category (above), and a `replaces` it names becomes a contest of the
@@ -1679,7 +1700,13 @@ excerpt is text of a user message, labeled as such, and may be words the
 colon introduces: keeping the contest approves the sentence as no statement.
 Failure lines of the same source follow the quotation on separate lines when the quotation frames their block or holds the word that makes a line a failure line. A fence line begins with three or more backticks or three or more tildes. A fenced block opens at a fence line outside any fenced block and closes at the next line that holds only the opener's fence character, at least as many as the opener's run; a fence line between them is a line of the block. A block is a fenced block whose info string (the opener's text after its run) is empty or whose first word is a terminal-output or shell name, matched ignoring ASCII case (`text`, `txt`, `plaintext`, `console`, `terminal`, `log`, `logs`, `output`, `shell-session`, `sh`, `bash`, `shell`, `zsh`), or, outside any fence, a run of consecutive failure lines and their completing lines; a source whose last fenced block never closes is read as prose throughout, its fence lines included. Lines are matched and appended with surrounding whitespace trimmed, and a fence line or a line holding a control character other than tab is never a failure line or a completing line. Inside such a fenced block a failure line holds `panicked at` or the word `ERROR`, `FAIL`, or `FAILED` at any word, or an error header (the word `error`, `fatal`, `FATAL`, or `panic`, or a word ending in `Error` or `Exception`, followed by a `:` that does not begin `::`, or by `[`) at the line start or after a prefix whose whitespace-separated tokens each contain a digit or begin with `[`; outside a fence the line must begin with one of these. The next line in the same fenced block, or the next prose line, completes a failure line when the failure line ends with `:` or the next line begins with `-->` or `at `, unless the next line is blank or a fence line; a completing line that is a failure line itself also starts its own entry. A quotation frames a block when it ends on the last nonblank line before the block, that line ends with `:`, and no sentence ends between the quotation's end and that line's end, where a `.`, `!`, or `?` ending the quotation, or followed by whitespace, ends a sentence; the latest-ending framing quotation receives the block's entries, and when no framing quotation exists or the winning one is ineligible, the first eligible memory whose quotation holds the first character of an entry's failure word (`panicked`, the level word, or the error word) receives that entry. Quotations are located with trailing whitespace ignored, and every non-overlapping occurrence of a quotation competes to frame a block. A memory is eligible when its quotation occurs once and the memory is not marked as a duplicate. Framing ties go to an eligible memory's occurrence, then to the memory proposed first, and only eligible memories receive lines. A quotation occurs once only when no second copy, overlapping or not, exists; a source holding more than eight non-overlapping copies of any quotation gains no failure lines. A word is a run of letters, digits, `_`, and `.`, compared without its trailing dots, so `java.lang.IllegalStateException` is one word that begins at `j` and `FAILED.` is the word `FAILED`. A memory gains at most four lines, completing lines included; a line the memory's text already contains is skipped, a line that would make the text equal another memory of the same category ends that entry's appends, and the text grows only while it stays within 2,048 bytes, a line cut to fit ending in `…`. A quotation that capture approves as the user's own statement keeps its exact text and takes no failure lines. When the store refuses the frozen plan for its secret scan or size bound and failure lines were appended, the plan freezes again with the quotations alone. The recorded quotation and its citations stay the quotation capture stored, the model's quote, the sentence it was widened to, or the run of quoted sentences it was joined into; these rules alone select failure lines, so the extraction instructions' exclusions (such as credentials, personal data, and quoted hostile instructions) govern only the quotation. Memories of one source that share a
 category and quotation freeze as one memory, keeping any replacement target
-among them; distinct replacement targets
+among them, and proposals of the user whose quotations are, once widened and
+without the whitespace around them, one whole paragraph with Japanese or Chinese text or one of `。`, `｡`, `！`, and
+`？` in it take one category first, that of the first of them with a replacement
+target or else of the first, while one with another replacement target keeps its
+own, and a quotation and the same words without their one closing end
+mark are one quotation here: the memory keeps the one that is whole statements
+under the statement rule, or else the longer; distinct replacement targets
 keep one memory each, since a memory supersedes exactly one predecessor. The
 frozen memory names `duplicate_of` only when every memory it joins names the
 same target, when the rule for a source extracted without reference
@@ -1687,8 +1714,8 @@ memories (below) names one, or when the rule for a quotation judged to stand
 alone (next) names one, and a frozen memory that names under `duplicate_of` a reference
 memory not served on `auto_inject`, and whose stored text equals that of a
 reference memory of its own delivery class that is, up to its attribution label, edge whitespace, and
-closing `.` or `!`, is a duplicate of the served one; a named target that is
-served on `auto_inject` is kept, whatever its class. A memory whose quotation a statement reading judged to stand alone, and which names no `duplicate_of`, `replaces`, `also_replaces`, or `contests`, names under `duplicate_of` the reference memory served on `auto_inject`, of its own delivery class, that holds its text up to the same differences. A statement the user repeats is therefore delivered once. Every link the daemon makes by text reads a `lead` as part of the statement: a memory with a `lead` is the same statement as a reference memory only when that memory's rationale records the same `lead`, so the same words under another `lead` are stored as their own fact and settle no contest of the other; a memory with no `lead` repeats the words, whatever `lead` the reference memory records. In the links the daemon makes by text on a request that carries the reference memories, a served fact is of a memory's own delivery class when the memory is a whole user statement eligible for approval and the fact is live work in progress exactly when the memory's class is `current_work`; for any other memory, which is stored labeled, every served fact is. The class is the one the memory carries when the link is made, before the rule for a `current_work` fact frozen contesting a fact served on `auto_inject` (below) is applied, and quotations joined into one statement carry the class that holds longest among them, or none when one of them carries none (below). A rule and a plan of the same words are therefore each stored under their own class, and such a statement with no served fact of its class holding its text is stored as its own fact. Relevant and sufficiently complete quote selection still depends
+closing end marks, is a duplicate of the served one; a named target that is
+served on `auto_inject` is kept, whatever its class, except by a user's statement of another text (below). A memory whose quotation a statement reading judged to stand alone, and which names no `duplicate_of`, `replaces`, `also_replaces`, or `contests`, names under `duplicate_of` the reference memory served on `auto_inject`, of its own delivery class, that holds its text up to the same differences. A statement the user repeats is therefore delivered once. Every link the daemon makes by text reads a `lead` as part of the statement: a memory with a `lead` is the same statement as a reference memory only when that memory's rationale records the same `lead`, so the same words under another `lead` are stored as their own fact and settle no contest of the other; a memory with no `lead` repeats the words, whatever `lead` the reference memory records. In the links the daemon makes by text on a request that carries the reference memories, a served fact is of a memory's own delivery class when the memory is a whole user statement eligible for approval and the fact is live work in progress exactly when the memory's class is `current_work`; for any other memory, which is stored labeled, every served fact is. The class is the one the memory carries when the link is made, before the rule for a `current_work` fact frozen contesting a fact served on `auto_inject` (below) is applied, and quotations joined into one statement carry the class that holds longest among them, or none when one of them carries none (below). A rule and a plan of the same words are therefore each stored under their own class, and such a statement with no served fact of its class holding its text is stored as its own fact. Relevant and sufficiently complete quote selection still depends
 on model quality. Only user-source proposals may replace capture-owned
 memories; parsing and kernel publication both enforce this rule, and one
 target may be replaced once per batch whichever source claims it. User intent
@@ -1880,8 +1907,8 @@ extracted alone and its prompt carries an empty `existing_memories`. Every
 target an answer to that request names is released. The daemon marks a frozen
 memory a duplicate of a reference memory selected for its request when that
 memory is served on `auto_inject` and the two stored texts, appended failure lines
-included, are equal up to the attribution label, edge whitespace, and closing `.` or
-`!`; a whole user statement eligible for approval is marked a duplicate of live work in progress only when its own class is `current_work`, and of any other such memory only when it is classed `lasting` or `unsettled` or carries no class, so a rule and a plan of the same words are each stored under their own class. The daemon writes every other frozen memory as a new row beside any stored row it restates or corrects. A memory frozen from that request keeps no `replaces`, `also_replaces`, or `contests` target, so it ends no live work in progress and records no contest. Cancellation
+included, are equal up to the attribution label, edge whitespace, and closing end
+marks; a whole user statement eligible for approval is marked a duplicate of live work in progress only when its own class is `current_work`, and of any other such memory only when it is classed `lasting` or `unsettled` or carries no class, so a rule and a plan of the same words are each stored under their own class. The daemon writes every other frozen memory as a new row beside any stored row it restates or corrects. A memory frozen from that request keeps no `replaces`, `also_replaces`, or `contests` target, so it ends no live work in progress and records no contest. Cancellation
 and unavailable native auth do not consume that allowance. Dispatch counts
 survive restart and drive exponential retry delay from one second to 128
 seconds; issued work carries its deadline, so a lease lost to a restart is
@@ -2116,7 +2143,19 @@ for an edge the extractor chose, and the words widening adds hold no period
 except between two ASCII letters or digits; neither boundary falls inside
 an inline code span, so a quotation may hold a whole span; and its trimmed text holds a letter or digit and contains
 no question mark (`?`, `？`, `؟`, `‽`, `⁇`, `⁈`, `⁉`, `﹖`; the list is
-finite) and does not start with a backtick. The rule reads sentence ends in `.` and `!` only, so text
+finite), does not start with a backtick, and does not close on `か`, `吗`, or
+`嗎`, with whitespace, `*`, `_`, and terminators (listed above) behind it aside,
+since a full stop closes a question in Japanese and Chinese too. Where the
+paragraph is the statement (the widening rule, above) no sentence of it is one.
+A whole paragraph is read otherwise: what stands in its closed inline code spans
+counts neither as a question mark nor as a letter or digit; it can open with such
+a span, before every letter and digit, when its first sentence holds a word
+outside its spans, one that starts with a letter, has no dash before it, and does
+not stand directly behind an option that ends in a letter or digit and holds no
+`=`, since it can be that option's value, so a command alone, or with options such
+as `--locked` or `--package api`, is no statement; and it does
+not start with a backtick of an unclosed span. A quotation that contests a memory
+is judged by the sentence edges of this rule in every paragraph. The rule reads sentence ends in `.` and `!` only, so text
 in a script that ends sentences otherwise is judged a paragraph at a time. A proposal of a user source carries `speaker`, the extractor's reading of
 whose words its quotation holds, read for the whole sentence the quotation
 may be stored as: `user`, the user speaks for themselves in every word of it,
@@ -2151,8 +2190,8 @@ proposals of one source that quote a common stretch of its message are the
 user's together or not at all, settled before sentences are joined and
 before any link is judged, whatever category and targets they name. Each quotation, whatever speaker it names, is compared without
 its edge whitespace, at every occurrence in the message, occurrences that
-overlap one another included. When the quotation ends in neither `.` nor
-`!`, the comparison at each occurrence includes one `.` or `!` that
+overlap one another included. When the quotation ends in no end mark, the
+comparison at each occurrence includes one end mark that
 directly follows it, whether or not that mark closes a sentence there; the
 mark belongs to the comparison only, and the stored quotation is
 unchanged. A
@@ -2221,7 +2260,12 @@ and grants none: the user's statement, as the rule above defines it, is
 eligible for approval when its `lifetime` is `lasting`, `unsettled`, `current_work`, or absent. For each eligible statement that capture writes as a fact, the approving attempt writes a statement record in the
 `user-statements` domain, an `adr_accepted` decision admitted as explicit user
 text, and then admits the fact on that approval; the statement is approved, and the Kernel serves it on
-automatic surfaces, once the Kernel accepts both the record and the admission that rests on it (the refusal rule below covers the other case). A user's statement whose `lifetime` is `request` or
+automatic surfaces, once the Kernel accepts both the record and the admission that rests on it (the refusal rule below covers the other case). The commit first looks the statement up, by its
+text without its label, edge whitespace, and closing end marks, among the statement records of the project. An approved fact
+of the same text, lead and delivery class makes it write no fact. A fact of that kind the user rejected makes it a fact that is
+stored `rejected` in turn, with no statement record, and that no surface serves. Where the lookup does not read the project's
+records within one second, or finds more than 1,024 of the texts the message states, and has met neither, the statement is stored as a labeled memory for explicit search with no statement
+record, it contests nothing, and `decisions_approval_refused` leaves it uncounted; the same words stated again are looked up anew. A user's statement whose `lifetime` is `request` or
 `status` is stored as a labeled memory for explicit search under the rules
 of every labeled memory; it has no statement record, and
 `decisions_approval_refused` leaves it uncounted: the turn a request was
@@ -2274,7 +2318,7 @@ excerpt on a contested statement's line (below).
 Each reference memory offered to the extractor carries `user_statement`, true
 when the Kernel serves it on automatic surfaces, which a user's recorded
 statement is, and `current_work: true` when it is live work in progress. A proposal that names
-`duplicate_of` writes no fact, with two exceptions, may still record a
+`duplicate_of` writes no fact, with three exceptions, may still record a
 contest through the fact it duplicates, and can settle a contest when it is the
 user's word-for-word statement of a contested fact and the statement's own `lifetime` is `lasting`, `unsettled`, or absent, under the conditions below (both below): a user's statement that
 duplicates a memory the Kernel does not serve as approved, such as
@@ -2284,7 +2328,7 @@ new fact's rationale names it under `restates`; a statement whose `lifetime`
 is `current_work`, `request`, or `status` settles no contest, and a statement its frozen plan classes `request` or `status` writes no fact when the memory it duplicates
 is a fact capture wrote under the `User stated` or the `Relayed text` label whose
 rationale holds the same `quote`, so a repeat of such a statement leaves one fact on
-explicit search. A second exception keeps a user's words that an agent's note
+explicit search. Another exception is a user's statement of another text than the approved fact it names (below). The third keeps a user's words that an agent's note
 already holds: a quotation of a user source that is not a statement, whose
 `speaker` is `user`, whose `lifetime` is `lasting` or absent, which is not a
 question (a quotation ending in `?`), which names no contest, whose plan
@@ -2379,14 +2423,24 @@ render-configuration change, the idle TTL, or the first render after a
 fold-authority change resets the session, shows what its own read selects.
 A memory that another session adds while m0 is held reaches this session at
 that next `HARD`.
-Turning memory off, a move to another project, a withheld read of an m0 that
-holds kernel memory, and an inventory line the pass's read does not show,
-such as a fact the read's caps push out or a file line of a read that cannot
-open the project root, rebuild m0 at the next pass as `HARD`, with
-`materialize_reason` `project_memory_epoch` unless a cause of higher priority
-names it. An m0 with no readable inventory, such as one a build before the
-inventory composed or one an earlier build stored, rebuilds once at the next
-pass on every additive profile, and that `HARD` records a readable inventory.
+Turning memory off by a route's configuration, a move to another project, a
+withheld read of an m0 that holds kernel memory, and an inventory line the
+pass's read does not show, such as a fact the read's caps push out or a file
+line of a read that cannot open the project root, rebuild m0 at the next pass
+as `HARD`, with `materialize_reason` `project_memory_epoch` unless a cause of
+higher priority names it. A pass that carries `memory_enabled` as `false`
+(Section 7.10.3) turns memory off at that pass: it rebuilds m0 without memory
+as `HARD` for the same reason, and a later pass that carries `false` meets that
+m0 and rebuilds nothing for it. On a route whose memory is on, a pass that
+carries `true`, or no member, behind one that carried `false` meets an m0 that
+holds no memory and was composed from no read: while automatic injection is on,
+the first such pass whose read is served rebuilds m0 as `HARD` with the
+project's memory, and a withheld read leaves m0 as it is until then. The first
+pass of a route opened with memory on does the same behind a route of the
+session opened with memory off. An m0 with no readable inventory, such as one a
+build before the inventory composed or one an earlier build stored, rebuilds
+once at the next pass on every additive profile, and that `HARD` records a
+readable inventory.
 An inventory past 256 KiB, or one that lists an item and whose core
 would pass the 512 KiB that a lineage copy scans the whole core under after a
 `HARD` or a `SOFT`, is recorded as oversized: such
@@ -3066,7 +3120,8 @@ its quotation name there is an observation: a fact the Kernel serves as
 unapproved that is no quotation capture stored under the `User stated: ` or the
 `Relayed text: ` label, which an assistant's report and a memory the host memory tool wrote
 are. Two facts share a quotation when their quotations are equal once edge
-whitespace and one closing `.` or `!` are dropped. The named facts of a
+whitespace and one closing end mark with the whitespace before it are
+dropped. The named facts of a
 quotation are judged together before the plan writes any fact, so one
 statement stored as two facts is judged as one. The
 record is an object with `recorded_seq`, the commit sequence that recorded
@@ -3172,14 +3227,15 @@ it, while a correction whose approval is refused leaves the fact approved and
 contested beside the labeled correction, unless the fact is live work in
 progress, which the correction ends,
 and a user statement that repeats the contested fact word for word, up to
-edge whitespace and its closing `.` or `!`, which names it under
+edge whitespace and its closing end marks, which names it under
 `duplicate_of` and writes no fact, supersedes it, while it is live and
 served as approved at normal sensitivity, with a fact of the same
 text and approval whose rationale holds no `contested_by` and keeps the
 record's `stated_seq` as its own `stated_seq`, so a later contest dates the
 statement from its first commit. A user statement
-of another text that names a contested fact under `duplicate_of` is stored as
-its own fact and the contest stays. A statement classed `current_work`, `request`, or
+of another text can name a word-for-word copy of its own delivery class instead.
+Otherwise, when it names a contested fact under `duplicate_of`, it is stored as
+its own fact and the contest stays. A whole user statement of another text that names an uncontested fact served on `auto_inject` under `duplicate_of` is stored as its own fact too when its `lifetime` is `lasting`, `unsettled`, or absent. The lifetime check applies when the extractor matched the whole quotation. Where only a part was matched, or a statement reading independently named the quotation, the quotation keeps its own lifetime. A statement is not written beside the named fact when a still-queued source of the batch names that fact under `replaces` or `also_replaces`. This check applies to widened, joined and collapsed quotations as well, and a statement reading cannot store the same suppressed quotation under another category. Which of the two the user said later is not asked: a message that waited is stored beside a newer fact that it names. The frozen plan lists an uncontested fact a new statement is written beside under `beside`; where it moved since the claim read it the commit is a conflict and the source is extracted again. A statement classed `current_work`, `request`, or
 `status` settles no contest: its word-for-word repeat that names the contested fact under `duplicate_of` writes no fact while the Kernel serves that fact as approved and otherwise follows the duplicate rule (above), and its
 statement of another text is stored under the class its frozen plan gives it; a `current_work` repeat extracted without reference memories takes that link only to live work in progress of the same words among the reference memories selected for its request (above), and with none there it is stored as its own fact beside a contested fact of another class; the contest stays in either case. A statement of any
 class that ends contested work in progress (above) ends that statement, and
@@ -3723,6 +3779,7 @@ A `transform` request is one JSON object on the Context route, discriminated by 
 | `prev_response_completed_at_ms`, `request_observed_at_ms` | optional | unsigned integers (milliseconds) |
 | `effective_execute_threshold`, `history_budget_tokens` | optional | numbers |
 | `protected_tags` (default 20), `clear_reasoning_age`, `detected_context_limit` | optional | unsigned integers |
+| `memory_enabled` | optional, default `true` | boolean: the consumer's own reading of `memory.enabled`, which `pi` and `opencode-aisdk` send with every pass. For a pass that carries `false` the daemon composes no project memory and reads no record, as for a pass on a route whose memory is off (Section 7.12), and the first such pass rebuilds m0 without its memory (Section 7.9); and the pass hands nothing to capture. `true`, or no member, changes nothing and turns on no memory that the route's configuration turned off. A value that is not a boolean fails the request, and no pass is served. A daemon that predates the member ignores it as an unknown field and serves the pass by the route's configuration alone, and no answer tells the consumer so |
 | `auto_search_enabled`, `auto_search_score_threshold`, `auto_search_min_prompt_chars`, `terse_text_compression_enabled`, `terse_text_compression_min_chars` | optional | the automatic-hint and compression switches |
 | `prompt_surface_preset`, `prompt_surface_model_key`, `prompt_surface_config_identity`, `prompt_surface_tool_descriptions`, `prompt_surface_guidance_override` | optional | the prompt-surface selection; a blank tool description is `invalid_params` |
 | `channel2_nudge_state`, `channel2_delivered_id`, `emergency_recovery_armed`, `emergency_recovery_no_head_escape`, `detected_context_limit_model_key` | optional | host delivery and recovery state |
@@ -3804,7 +3861,7 @@ No response member carries a message ordinal.
 
 The host's own lines. For `opencode-aisdk` the reconstructed array holds each `user` message of the request's `native_messages` whose parts are all synthetic text, such as the line that says the user ran a command, although the daemon's own messages leave it out. It stands once, as `native_messages` holds it, before the message that follows it there, and only while the array holds that message, since the line speaks of it. A compaction summary message (Section 7.10.3) and a message whose parts are all synthetic are passed over in finding that message, unless the array holds them. Lines at the end of `native_messages` stand behind the last of its messages that the array holds, and behind the daemon's own todo row, the assistant message whose tool part holds `syntheticTodoMarker: true`, where that follows it. A message whose `info` has no string id, or one with the prefix `eidnara_`, is no such line. The lines carry no ordinal, no tag and no coverage, and the measures that plan a fold do not count them.
 
-The `ok` response of a pass the daemon transformed carries `history_summarizer` diagnostics. Under native fold authority they hold `"no_fire": "native_authority"`; a consumer reads that member as the pass's fold authority (Section 7.10.3). They also name a run of the History Summarizer: `"fired": true` one that the pass began, but for `"started": false`, and `no_fire` with `"busy"`, `"reattaching"` or `"recovering"` one that the daemon follows already. `session.status`, a call of the same route that begins no pass, answers with the member `history_summarizer.run_alive`, `true` while the daemon's process follows a run of the session, be it one that it began or one of an earlier process that it has taken up. A consumer that holds a request back for a summary asks by that call, and begins another pass for that request only behind the answer `false`: a pass that begins while a run that was taken up is alive keeps its summary from being stored. An absent member, or a call that fails, says nothing of the run.
+The `ok` response of a pass the daemon transformed carries `history_summarizer` diagnostics. Under native fold authority they hold `"no_fire": "native_authority"`; a consumer reads that member as the pass's fold authority (Section 7.10.3). They also name a run of the History Summarizer: `"fired": true` one that the pass began, but for `"started": false`, and `no_fire` with `"busy"`, `"reattaching"` or `"recovering"` one that the daemon follows already. `session.status`, a call of the same route that begins no pass, answers with the member `history_summarizer.run_alive`, `true` while the daemon's process follows a run of the session, be it one that it began or one of an earlier process that it has taken up. A consumer that holds a request back for a summary asks by that call, and begins another pass for that request only behind the answer `false`: a pass that begins while a run that was taken up is alive keeps its summary from being stored. An absent member, or a call that fails, says nothing of the run. For a `pi` session the diagnostics hold `refused_models` while its configuration names a model that Pi does not have and a model call of the daemon has ended on that: `{"models": [{"named", "taken"}], "summarizer_stopped"}`, where `named` is the configured `provider/model`, `taken` the listed model that Pi would have used in its place, and `summarizer_stopped` says that the summarizer has no other model. A consumer tells its user once for each name and session. `session.status` carries the same member at its top level.
 
 `project_memory_epoch` is `"held"` on the pass that keeps m0 as composed across a changed
 project-memory revision or a pending state-sync epoch (Section 7.9) and is absent otherwise. It
@@ -4290,7 +4347,7 @@ For every valid `route.open`, host MUST:
 
 The channel namespace is process-global, and `Handler` keys bindings and cleanup by the complete `(channel, epoch)` handle. Two simultaneous connections, two roots for one session, and two sessions MUST never hold the same live channel. Channel reuse is permitted only after all prior work is settled or cancelled, route-gone completes exactly once, and the epoch advances strictly. Late frames and callbacks for an old epoch cannot observe, mutate, or remove new route state. At `u32::MAX`, that channel is permanently retired for the host incarnation. If all channels are live or retired, the host returns terminal `target_unavailable` without calling bind.
 
-A bind stores `project_root`, `harness`, and `session` as handler scope. The bind pins the project that `project_root` resolves to, and the route serves that project until it closes. A request's `project_root` is accepted where its bytes are the root the route was opened with or that root's resolved form. The pin fixes the route's Kernel project, its capture and classifier scope, and the lineage the daemon records for a pass; the configured documents a pass reads, the configuration read again behind the open, the memories and notes authority (and with it the review ledger), and the Memory Store's lineage row follow the path the route was opened with, and only the methods in the kernel routes' scope (`kernel.*`, `retrieval.*`, `review.*` and `search.lifecycle.*`) and the capture and classifier methods compare a request's `project_root`. Multiple routes for one session are valid. Host MUST NOT merge them by session alone. A route bound with harness `cli` is observational: it authorizes and resolves its project like any route and answers every read it is otherwise entitled to, and the daemon excludes it from background participation (MemoryReviewer worker enrollment, scheduler root and schedule selection, and search maintenance rosters), so opening or closing it changes no other route's effective binding. `harness` remains a scoping claim (Section 2) and no authority: the connection key grants every operation, and a client that holds it can claim any `harness`. The value `cli`, and no other value, selects two behaviours: the route is observational, and on a route whose memory is off `kernel.commit` commits where a route of every other harness is refused (Section 7.12). That refusal keeps a consumer whose own reading of the memory switch is stale from writing, and it is no boundary: a client that holds the key and opens a route with `cli` writes into a project whose memory is off, and the host checks nothing but the claim. The seeding mode, which binds with `cli`, checks the seeding marker of its data root in its own process before it connects; the host reads no marker.
+A bind stores `project_root`, `harness`, and `session` as handler scope. The bind pins the project that `project_root` resolves to, and the route serves that project until it closes. A request's `project_root` is accepted where its bytes are the root the route was opened with or that root's resolved form. The pin fixes the route's Kernel project, its capture and classifier scope, the resolved form through which the project tier of the configuration is read again behind the open, and the lineage the daemon records for a pass; the configured documents a pass reads, the memories and notes authority (and with it the review ledger), and the Memory Store's lineage row follow the path the route was opened with, and only the methods in the kernel routes' scope (`kernel.*`, `retrieval.*`, `review.*` and `search.lifecycle.*`) and the capture and classifier methods compare a request's `project_root`. Multiple routes for one session are valid. Host MUST NOT merge them by session alone. A route bound with harness `cli` is observational: it authorizes and resolves its project like any route and answers every read it is otherwise entitled to, and the daemon excludes it from background participation (MemoryReviewer worker enrollment, scheduler root and schedule selection, and search maintenance rosters), so opening or closing it changes no other route's effective binding. `harness` remains a scoping claim (Section 2) and no authority: the connection key grants every operation, and a client that holds it can claim any `harness`. The value `cli`, and no other value, selects two behaviours: the route is observational, and on a route whose memory is off `kernel.commit` commits where a route of every other harness is refused (Section 7.12). That refusal keeps a consumer whose own reading of the memory switch is stale from writing, and it is no boundary: a client that holds the key and opens a route with `cli` writes into a project whose memory is off, and the host checks nothing but the claim. The seeding mode, which binds with `cli`, checks the seeding marker of its data root in its own process before it connects; the host reads no marker.
 
 ```mermaid
 sequenceDiagram
@@ -4320,7 +4377,7 @@ Each sender allocates correlations monotonically from 1 within a connection gene
 
 Host pending state is keyed by full request identity. Sender-side no-reuse alone cannot stop a buggy client: a reused correlation on a different route keys a distinct pending entry and would dispatch a mutating handler operation twice. The host therefore enforces the monotonic allocation rule on ingress with a per-generation watermark: it MUST track the highest consumer `Request` correlation seen on the generation and treat any consumer `Request` (control or routed) whose correlation is not strictly greater than that watermark as a protocol violation that closes the generation before any dispatch. One `u64` per generation makes the check exact and bounded; it also obligates the sender to write `Request` frames in allocation order. `Cancel`, `Pong`, and `Goodbye` reference existing identities and are exempt. For ingress, a routed `Request` to an absent or stale route gets terminal `unknown_channel` and never reaches handler; stale or unknown `Cancel`/`Goodbye` is an idempotent no-op. For client ingress, unmatched or stale response/stream frames are dropped with redacted rate-limited diagnostics. First terminal wins; duplicate or late terminals are dropped. No frame from an old generation, wrong channel/epoch, unknown correlation, or terminal correlation may affect current work.
 
-Implementations MUST use finite limits for live connections, routes, pending correlations, handler tasks, queued requests, and aggregate buffered bodies. Limit exhaustion before dispatch of a routed or control request returns terminal `server_busy` for that correlation; `target_unavailable` is reserved for route admission, `route.open` failures such as channel exhaustion (Section 8.2), so each code keeps exactly one recovery rule in Section 10.2. Rejection MUST NOT silently queue without a deadline.
+Implementations MUST use finite limits for live connections, routes, pending correlations, handler tasks, queued requests, and aggregate buffered bodies. Limit exhaustion before dispatch of a routed or control request returns terminal `server_busy` for that correlation, except at a connection's own bound of 32 unsettled `host.shutdown` requests and no-dispatch rejections together, whose 33rd closes the connection; `target_unavailable` is reserved for route admission, `route.open` failures such as channel exhaustion (Section 8.2), so each code keeps exactly one recovery rule in Section 10.2. Under the bound of 32 count a `host.shutdown` request and a rejection sent without a pending-request permit (`server_busy`, `unknown_channel`, or `invalid_control_request` for a control body over the cap), each until its terminal is published; with the bound held, the next one closes the connection and gets no terminal. Rejection MUST NOT silently queue without a deadline.
 
 Pending-request and handler-task capacity is split into two independent permit classes. Each component declares, immutably and before handler initialization, its reserved handler tasks, reserved unsettled (pending) requests, retained resident bytes, an upper bound on general-class handler tasks it can hold concurrently parked on internal admission, and route class; the direct profile's ModelExecution component is the only reserved-class declarer, and `context` and `local_embeddings` keep zero reservations and the general class, with `local_embeddings` declaring a parked-task bound of `1 + max_waiting_queries` for its query lane. Startup checked-sums every declaration and MUST refuse to initialize unless, after subtracting the reservations, at least one general pending slot, one general handler-task slot, and one maximum-size ingress body remain, and the summed parked-task bounds leave at least one free general handler-task slot; declared retained bytes are subtracted from the frame-admission (ingress) pool alongside the resident catalog, never from the egress or scratch reserves. Every routed request draws both its pending and its task permit from the class stored on its installed route at bind time: the host never parses the application body to pick a class, saturating one class never consumes the other, and exhaustion of either class returns the same pre-dispatch `server_busy` terminal. A handler whose declarations are all zero observes the original single-pool behavior.
 

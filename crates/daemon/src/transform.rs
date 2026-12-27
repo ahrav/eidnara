@@ -892,6 +892,9 @@ pub struct TransformRequest {
         skip_serializing_if = "is_default_auto_search_enabled"
     )]
     pub auto_search_enabled: bool,
+    /// The consumer's own reading of `memory.enabled`. `false` turns memory off for this pass; `true` turns on none that the route's configuration turned off.
+    #[serde(skip_serializing_if = "is_default_memory_enabled")]
+    pub memory_enabled: bool,
     /// The module admits an automatic memory hint only when its normalized rank score meets `auto_search_score_threshold`.
     #[serde(
         default = "default_auto_search_score_threshold",
@@ -1018,6 +1021,14 @@ fn is_default_auto_search_enabled(value: &bool) -> bool {
     *value
 }
 
+fn default_memory_enabled() -> bool {
+    true
+}
+
+fn is_default_memory_enabled(value: &bool) -> bool {
+    *value
+}
+
 fn default_auto_search_score_threshold() -> f64 {
     DEFAULT_AUTO_SEARCH_SCORE_THRESHOLD
 }
@@ -1072,6 +1083,8 @@ struct TransformRequestWire {
     effective_execute_threshold: Option<f64>,
     #[serde(default = "default_auto_search_enabled")]
     auto_search_enabled: bool,
+    #[serde(default = "default_memory_enabled")]
+    memory_enabled: bool,
     #[serde(default = "default_auto_search_score_threshold")]
     auto_search_score_threshold: f64,
     #[serde(default = "default_auto_search_min_prompt_chars")]
@@ -1185,6 +1198,7 @@ impl<'de> Deserialize<'de> for TransformRequest {
             cache_ttl: wire.cache_ttl,
             effective_execute_threshold: wire.effective_execute_threshold,
             auto_search_enabled: wire.auto_search_enabled,
+            memory_enabled: wire.memory_enabled,
             auto_search_score_threshold: wire.auto_search_score_threshold,
             auto_search_min_prompt_chars: wire.auto_search_min_prompt_chars,
             terse_text_compression_enabled: wire.terse_text_compression_enabled,
@@ -1831,6 +1845,24 @@ pub struct HistorySummarizerDiagnostics {
     /// A withheld read keeps its verdict here, distinct from a served read with no rows.
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub project_memory: Option<ProjectMemoryComposition>,
+    /// The configured models that a Pi session's daemon calls ended on because Pi does not have them; absent where there are none.
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub refused_models: Option<RefusedModels>,
+}
+
+/// The configured models that Pi does not have.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct RefusedModels {
+    pub models: Vec<RefusedModel>,
+    /// Whether the summarizer has no model besides these.
+    pub summarizer_stopped: bool,
+}
+
+/// A configured model that Pi does not have, and the model Pi would have used in its place, both as `provider/id`.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct RefusedModel {
+    pub named: String,
+    pub taken: String,
 }
 
 impl HistorySummarizerDiagnostics {
@@ -1844,6 +1876,7 @@ impl HistorySummarizerDiagnostics {
             progress: None,
             last_failure: None,
             project_memory: None,
+            refused_models: None,
         }
     }
 }
@@ -14685,6 +14718,7 @@ pub(crate) mod tests {
             cache_ttl: None,
             effective_execute_threshold: None,
             auto_search_enabled: true,
+            memory_enabled: true,
             auto_search_score_threshold: DEFAULT_AUTO_SEARCH_SCORE_THRESHOLD,
             auto_search_min_prompt_chars: 0,
             kind: "transform".to_string(),

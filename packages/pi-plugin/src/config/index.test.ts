@@ -1135,6 +1135,7 @@ describe("loadPiConfig", () => {
                 expect({
                     project,
                     enabled: config.memory.enabled,
+                    sentMemory: sent.memory_enabled,
                     autoSearch: sent.auto_search_enabled,
                     rejected: switchWarnings(result.warnings),
                     userLeaf: result.warnings.includes(userLeaf),
@@ -1144,6 +1145,7 @@ describe("loadPiConfig", () => {
                 }).toEqual({
                     project,
                     enabled: false,
+                    sentMemory: false,
                     autoSearch: project.memory.auto_search?.enabled ?? true,
                     rejected: [rejection("enabled")],
                     userLeaf: true,
