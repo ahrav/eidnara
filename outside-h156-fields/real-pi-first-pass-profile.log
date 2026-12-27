@@ -1,8 +1,0 @@
-h156-profile served_classes_selected statement_rows=10475 drafts=10475 sql_step=67.45 fold_history_row=14.13 draft_approvals=729.54 finish=1.33
-h156-profile visible_selected_as_of shape=domain_index rows=8821 kept_scopes=0.05 rows_are_few=10.25 served_rows=812.89 sort=0.03
-h156-profile served_classes_selected statement_rows=10475 drafts=10475 sql_step=72.14 fold_history_row=12.64 draft_approvals=676.34 finish=1.49
-h156-profile visible_selected_as_of shape=domain_index rows=8821 kept_scopes=0.17 rows_are_few=14.82 served_rows=763.00 sort=0.06
-h156-profile read_other_sessions candidates=8821 pages=2 list_in_serving_order=1521.69 payload_sizes=24.64 payload_rows=782.71 judge_and_rest=9.16 total=2338.20
-h156-profile read_at_tip rows=8192 facts=2338.22 leads=4.74 named_files=7.53 unread_docs=0.06 contests=1.27 dates=0.00 marks=19.13 snapshot_trim=12.90 total=2383.86
-h156-profile read_other_sessions candidates=8821 pages=2 list_in_serving_order=780.94 payload_sizes=13.78 payload_rows=23.86 judge_and_rest=9.78 total=828.37
-eidnara-pass-timing session=01a2b6e2-cc4e-742a-9d01-17bc1552ab53 total=6.0 handler_total=2395.4
