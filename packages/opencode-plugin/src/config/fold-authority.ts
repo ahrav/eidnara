@@ -2,10 +2,11 @@ import { lstatSync, statSync } from "node:fs";
 
 import { visit } from "jsonc-parser";
 
-import { parseConfigJsonc } from "../shared/jsonc-parser";
+import { parseConfigJsonc, parseJsoncTree, repeatedKeyPaths } from "../shared/jsonc-parser";
 import { isRecord } from "../shared/record-type-guard";
 import { readRegularFileBytesSync } from "../shared/regular-file";
 import { MAX_CONFIG_TIER_BYTES } from "./config-paths";
+import { redactConfigIssuePath } from "./schema/issue-path";
 
 export type ConfigAdmission = { status: "admitted" } | { status: "unresolved"; reason: string };
 
@@ -221,7 +222,11 @@ export function screenUserTier(rawText: string): {
         };
     }
     let text = rawText;
-    const warnings: string[] = [];
+    // Whoever writes a second "memory" to turn one switch off loses the first, or is not heard where theirs stands ahead.
+    const warnings = repeatedKeyPaths(parseJsoncTree(rawText)).map(
+        (path) =>
+            `${redactConfigIssuePath(path).join(".")} stands more than once. Only the last one counts, and nothing of the others does.`,
+    );
     for (const { offset, length, warning, replacement } of excludedModelValues(rawText).reverse()) {
         text = `${text.slice(0, offset)}${JSON.stringify(replacement)}${text.slice(offset + length)}`;
         warnings.push(warning);

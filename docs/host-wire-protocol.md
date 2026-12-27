@@ -2939,8 +2939,9 @@ superseded or retired fact. When a capture-owned fact that a correction
 supersedes or retires, as its `replaces` target or one of its `also_replaces`
 targets, names a memory under `restates`, that memory is retired with it if it
 is live, belongs to the project, was written by capture or the host memory
-tool, is not served on `auto_inject`, and states the replaced fact: each of
-the two holds at least half of the other's distinct content words. A memory that holds the
+tool, is not served as approved on `explicit_search`, has no current
+`rejected` or `quarantined` mark of its own, and states the replaced fact:
+each of the two holds at least half of the other's distinct content words. A memory that holds the
 fact among several others is kept, and one with a few more words is retired
 whole. The extractor is offered at most 64 reference memories. In this
 comparison build, the private daemon constant `COMPACT_CAPTURE_REFERENCES`

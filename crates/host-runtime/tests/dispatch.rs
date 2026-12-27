@@ -1651,9 +1651,18 @@ async fn leave_an_answer_unread(
     client: &mut RawClient,
 ) -> (RawClient, (u16, u32)) {
     let route = open(client, "still").await;
+    let filled = host.handler.output_fill_count();
     for _ in 0..3 {
         hold_egress_budget(host, client, route).await;
         host.handler.release_completion();
+    }
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(30);
+    while host.handler.output_fill_count() < filled + 3 {
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "the third answer was never filled"
+        );
+        tokio::time::sleep(Duration::from_millis(1)).await;
     }
     (host.client().await, route)
 }
