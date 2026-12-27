@@ -669,8 +669,14 @@ Read gives:
   with the same key and the new revision, and content is answered only for the current pair.
 - **A merge or a fold** leaves one surviving record. Read of a merged key answers `changed` naming the
   survivor's key and revision, also when the revision numbers match; the survivor's own key does not change.
-- **A retirement** removes the record: Find leaves it out and Read of its key answers `missing`, before and after
-  any restart.
+- **A retirement** takes the record out of every answer and leaves its text in the store: Find leaves it out and
+  Read of its key answers `missing`, before and after any restart.
+- **An erase** is an operator's act, not an operation of this contract; see [Deployment](#deployment). It replaces
+  the stored summary and rationale of every revision of the record and retires the record. An erased record takes
+  no later correction, merge or fold. Under the usual Find and Read rules, Find leaves it out and Read of its key
+  answers `missing`, before and after a restart, unless an existing merge or fold leads to a survivor that Read
+  serves, in which case Read answers `changed` with that survivor's key and revision. Records directly merged or
+  folded into this record, and the record it was directly merged or folded into, keep their text.
 
 The key follows the stored link between a record and the record that replaced it, and only to a record the binding
 may see, as the section on Read gives. A writer that retires a memory
@@ -1212,6 +1218,24 @@ Release 1 pins one build of this product. That build's gateway serves:
   stands outside that switch: it is no operation of this contract, it writes only under a data root whose managed
   directory holds the seeding marker, and there it writes also into a project or a workspace whose memory is turned
   off, where only a binding made while memory is on finds or reads what it wrote.
+- On builds that support it, an operator uses `eidnara-host workspace erase-record`, as
+  [Erasing one memory](../README.md#erasing-one-memory) describes. It is not an operation of this contract and works
+  even where memory is turned off. Both `done` and `pending` mean the erase committed: it replaces the record's stored
+  summary and rationale in every revision and retires the record. `done` means that this call's checkpoint was not
+  held back, the Kernel's write-ahead log is empty, and every search projection family file under the data root
+  belongs to a family the daemon can tell was built from Kernel state at or after the erase commit, and no artifact
+  that the daemon published from the record still stands, unless other live evidence names the same bytes. An applied
+  erase that does not pass those checks answers `pending`, with `search_projection` if the projection check fails,
+  `claim_artifacts` if the artifact check fails, and `write_ahead_log` otherwise. A repeat of the same request under
+  the same operation key makes no further commit of the request and checks again.
+
+  Neither answer certifies that the text is absent from every file. The erase does not reach copies in Kernel pages
+  freed by earlier builds, stored histories or prompts of sessions that were shown the record, cited source messages,
+  or host copies such as backups. The store keeps object ids, source kind, source id, decision kind and links, and
+  each commit's operation key, `request_digest`, `actor` and `cause`. A party that holds the store's file or the
+  daemon's key can confirm a guess of an erased text by that digest, where the writer made it over the text, or by a
+  write repeated under the operation key; the id of a captured memory is a digest too, over the text it was taken from
+  among other members.
 - A data root, with the daemon that serves it and that daemon's key, belongs to one organization: within one data root
   the contract keeps workspaces apart and knows no organization, so a host that serves two organizations gives each a
   data root of its own, served by a daemon that runs as a user of that organization alone.
