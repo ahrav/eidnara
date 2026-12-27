@@ -154,8 +154,15 @@ impl ScriptedProvider {
         }
     }
 
-    fn lists(&self, source: &str, operation: Operation) -> bool {
-        self.capabilities.iter().any(|capability| {
+    /// What the provider lists on a binding of the version: `memory` alone for version 2, where every other source name
+    /// is an alias the host chose.
+    fn listed(&self, version: u32) -> impl Iterator<Item = &Capability> {
+        (self.capabilities.iter())
+            .filter(move |of| version == CONTRACT_VERSION || of.source == MEMORY_SOURCE)
+    }
+
+    fn lists(&self, version: u32, source: &str, operation: Operation) -> bool {
+        self.listed(version).any(|capability| {
             capability.source == source && capability.operations.contains(&operation)
         })
     }
@@ -166,15 +173,13 @@ impl ScriptedProvider {
     }
 
     /// Whether the binding serves the operation on the source: the host allowed both, and the provider lists them. An
-    /// alias that a `reach` mapped is served as `memory` is, and a binding of version 2 serves no other source name.
+    /// alias that a `reach` mapped is served as `memory` is.
     fn serves(&self, binding: &Binding, source: &str, operation: Operation) -> bool {
-        let listed = if binding.aliases.contains_key(source) {
-            self.lists(MEMORY_SOURCE, operation)
-        } else {
-            (binding.version == CONTRACT_VERSION || source == MEMORY_SOURCE)
-                && self.lists(source, operation)
-        };
-        listed && binding.request.allows(operation) && binding.names(source)
+        let alias = binding.aliases.contains_key(source);
+        let listed = if alias { MEMORY_SOURCE } else { source };
+        binding.request.allows(operation)
+            && binding.names(source)
+            && self.lists(binding.version, listed, operation)
     }
 
     /// The memory a workspace reaches, or the word that refuses it: for Bind's own workspace and for an entry of
@@ -197,9 +202,12 @@ impl ScriptedProvider {
         Ok(owner)
     }
 
-    /// The memory each alias of a well-formed `reach` would reach, in the order of its entries, or the answer of a
-    /// `reach` that maps nothing.
-    fn mapping(&self, gateway: &str, request: &ReachRequest) -> Result<Vec<Owner>, ReachBody> {
+    /// The memory each alias of a well-formed `reach` would reach, or the answer of a `reach` that maps nothing.
+    fn mapping(
+        &self,
+        gateway: &str,
+        request: &ReachRequest,
+    ) -> Result<HashMap<String, Owner>, ReachBody> {
         let allowed = |binding: &&Binding| {
             let mut operations = binding.request.operations.iter();
             binding.version == CONTRACT_VERSION_2
@@ -211,18 +219,18 @@ impl ScriptedProvider {
             let outcome = ReachOutcome::Denied;
             return Err(ReachBody::Answered { outcome });
         };
-        let mut owners = Vec::new();
+        let mut aliases = HashMap::new();
         for entry in &request.sources {
             let (directory, mapped) = (entry.directory.as_ref(), entry.existing_project);
             let owner = (self.resolved(&entry.workspace, directory, mapped))
                 .map_err(|refusal| ReachBody::Refused { refusal })?;
-            if owner == binding.owner || owners.contains(&owner) {
+            if owner == binding.owner || aliases.values().any(|other| *other == owner) {
                 let refusal = Refusal::MalformedRequest;
                 return Err(ReachBody::Refused { refusal });
             }
-            owners.push(owner);
+            aliases.insert(entry.source.clone(), owner);
         }
-        Ok(owners)
+        Ok(aliases)
     }
 
     fn write(&mut self) -> u64 {
@@ -292,7 +300,7 @@ impl ScriptedProvider {
 
     /// The row a caution or a hide names, where the provider lists the source that serves both.
     fn marked(&mut self, key: &str, revision: u64) -> Result<&mut Row, ProviderError> {
-        if !self.lists(CAUTIONED_SOURCE, Operation::Find) {
+        if !self.lists(CONTRACT_VERSION, CAUTIONED_SOURCE, Operation::Find) {
             return Err(ProviderError(format!(
                 "{CAUTIONED_SOURCE:?} is no source this provider serves"
             )));
@@ -487,7 +495,8 @@ impl Provider for ScriptedProvider {
         match state {
             StoreState::Unavailable => self.store.unavailable = true,
             StoreState::Behind { source }
-                if source == DERIVED_SOURCE && self.lists(source, Operation::Find) =>
+                if source == DERIVED_SOURCE
+                    && self.lists(CONTRACT_VERSION, source, Operation::Find) =>
             {
                 self.store.behind = Some(self.store.rows.clone());
             }
@@ -548,10 +557,7 @@ impl Provider for ScriptedProvider {
         let body = BindBody::Bound {
             version,
             handle,
-            capabilities: (self.capabilities.iter())
-                .filter(|listed| version == CONTRACT_VERSION || listed.source == MEMORY_SOURCE)
-                .cloned()
-                .collect(),
+            capabilities: self.listed(version).cloned().collect(),
             scope,
         };
         Ok(BindAnswer { request_id, body })
@@ -572,10 +578,9 @@ impl Provider for ScriptedProvider {
             return Ok(ReachAnswer { request_id, body });
         }
         let body = match self.mapping(gateway, request) {
-            Ok(owners) => {
-                let aliases = request.sources.iter().map(|entry| entry.source.clone());
+            Ok(aliases) => {
                 let binding = self.store.gateways.get_mut(gateway).expect("it is bound");
-                binding.aliases = aliases.zip(owners).collect();
+                binding.aliases = aliases;
                 let outcome = ReachOutcome::Reached;
                 ReachBody::Answered { outcome }
             }

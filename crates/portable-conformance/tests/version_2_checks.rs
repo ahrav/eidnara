@@ -74,18 +74,23 @@ fn ahead(of: &str) -> Vec<Value> {
         "no word" => return on(&[2], "find read"),
         "version 1" => return on(&[1], "find read reach"),
         "undecided" => return on(&[1, 2], "find read reach"),
+        "version 1 of 2" => {
+            let bound = json!({"bound": {"version": 1}});
+            return vec![bind("g", &[1, 2], "find read reach", bound)];
+        }
         _ => panic!("{of:?}"),
     }
     bound
 }
 
 /// A case of the workspaces `a`, `b` and `c`, each with one memory named for it, the existing project `p` under two
-/// names and an existing project whose directory does not resolve, and then `steps`.
+/// names and one existing project whose directory does not resolve under two, and then `steps`.
 fn case(steps: Vec<Value>) -> Case {
     let mut all = vec![
         json!({"workspace": {"name": "p", "directory": "p", "existing_project": true}}),
         json!({"workspace": {"name": "p-again", "directory": "p", "existing_project": true}}),
         json!({"workspace": {"name": "gone", "directory": "gone", "existing_project": true, "unresolved": true}}),
+        json!({"workspace": {"name": "gone-too", "directory": "gone", "existing_project": true, "unresolved": true}}),
     ];
     for name in ["a", "b", "c"] {
         all.push(json!({"workspace": {"name": name}}));
@@ -107,7 +112,7 @@ fn a_reach_expects_only_a_word_that_some_build_answers_it_with() {
     let free = "reached reserved_path_present daemon_busy";
     let one_memory = "malformed_request reserved_path_present daemon_busy";
     let one_project = "malformed_request daemon_busy";
-    let unresolved = "directory_unresolved daemon_busy";
+    let unresolved = "directory_unresolved";
     let lost = "daemon_unreachable reserved_path_present";
     // A build that serves version 1 alone refuses the line that one of version 2 denies.
     let either = "denied malformed_request";
@@ -119,6 +124,13 @@ fn a_reach_expects_only_a_word_that_some_build_answers_it_with() {
         ("bound", "north b, south a", one_memory),
         ("bound", "north p, south p-again", one_project),
         ("bound", "north gone", unresolved),
+        ("bound", "north gone, south gone-too", unresolved),
+        (
+            "bound",
+            "north gone, south p",
+            "directory_unresolved daemon_busy",
+        ),
+        ("bound, lost", "north gone", unresolved),
         ("bound, lost", "north b", lost),
         ("bound", "", "malformed_request"),
         ("bound", &seventeen.join(", "), "malformed_request"),
@@ -145,9 +157,64 @@ fn a_reach_expects_only_a_word_that_some_build_answers_it_with() {
         }
         assert_eq!(own, words[..1], "{of}, {entries}: the provider's own word");
     }
-    let refused = vec![reach("north b", "malformed_request")];
-    let version_1 = case([ahead("version 1"), refused].concat());
-    assert!(passes(ScriptedProvider::new(), version_1));
+    let refused = || vec![reach("north b", "malformed_request")];
+    for standing in [ScriptedProvider::new(), ScriptedProvider::memory_only()] {
+        assert!(passes(
+            standing,
+            case([ahead("version 1"), refused()].concat())
+        ));
+    }
+}
+
+/// One memory of two sources ranks equal under both, so the one place goes to the source the Find names first: a memory
+/// a case names is one of `memory`.
+#[test]
+fn at_limit_1_a_memory_of_two_sources_stands_under_the_one_the_find_names_first() {
+    let mut bind = ahead("version 1");
+    bind[0]["bind"]["sources"] = json!(["memory", DERIVED_SOURCE]);
+    let first = |sources, expect| {
+        let mut steps = find(sources, expect);
+        steps[0]["find"]["limit"] = 1.into();
+        steps
+    };
+    let own = first("memory derived", r#"{"count": 1, "includes": ["in-a"]}"#);
+    let copy = first("derived memory", r#"{"count": 1, "excludes": ["in-a"]}"#);
+    for provider in [ScriptedProvider::new(), ScriptedProvider::both_versions()] {
+        let case = case([bind.clone(), own.clone(), copy.clone()].concat());
+        assert!(passes(provider, case));
+    }
+}
+
+/// A host may call an alias what the build calls its derived source, which a store state then puts behind.
+#[test]
+fn an_alias_of_the_derived_source_s_name_answers_from_the_records() {
+    let on = |gateway: &str, version| {
+        let mut bind = bind(gateway, &[version], "find reach", json!({"bound": {}}));
+        bind["bind"]["sources"] = json!(["memory", DERIVED_SOURCE]);
+        bind
+    };
+    let behind = json!({"store": {"behind": {"source": DERIVED_SOURCE}}});
+    let correct =
+        json!({"correct": {"memory": "in-b", "summary": "delta", "rationale": "corrected"}});
+    let expect = r#"{"includes": ["in-b"], "sources": [{"source": "derived", "outcome": "complete", "freshness": "current"}]}"#;
+    let steps = vec![
+        on("h", 1),
+        on("g", 2),
+        reach("derived b", "reached"),
+        behind,
+        correct,
+    ];
+    let mut case = case([steps, find("derived", expect)].concat());
+    case.capability = Some(derived_find());
+    assert_eq!(case.check(), Ok(()));
+    assert!(passes(ScriptedProvider::both_versions(), case));
+}
+
+fn derived_find() -> Needed {
+    Needed {
+        source: DERIVED_SOURCE.into(),
+        operation: Operation::Find,
+    }
 }
 
 #[test]
@@ -170,6 +237,15 @@ fn the_calls_around_a_reach_expect_only_what_the_map_of_their_binding_allows() {
     let shut = Some("does not allow answers denied");
     let found = |sources, expect| ("mapped", find(sources, expect));
     let joined = |sources| [named(find(sources, "{}")), find(sources, equal)].concat();
+    let correct = |memory| json!({"correct": {"memory": memory, "summary": "delta", "rationale": "corrected"}});
+    let across = |memory| {
+        [
+            named(find("memory", "{}")),
+            vec![correct(memory)],
+            find("memory", equal),
+        ]
+        .concat()
+    };
     let rows = [
         (found("north south", both), None),
         (found("south", in_b), by_alias),
@@ -195,6 +271,8 @@ fn the_calls_around_a_reach_expect_only_what_the_map_of_their_binding_allows() {
         ),
         (("mapped", joined("north")), Some("joins no other Find")),
         (("mapped", joined("memory")), None),
+        (("mapped", across("in-b")), None),
+        (("mapped", across("in-a")), pooled),
         (
             ("mapped, lost", find("north", r#"{"count": 1}"#)),
             Some("unavailable store finds no memory"),
@@ -228,6 +306,10 @@ fn the_calls_around_a_reach_expect_only_what_the_map_of_their_binding_allows() {
             Some("whose Bind states its version"),
         ),
         (
+            ("version 1 of 2", vec![reach("north b", "denied")]),
+            Some("a build that serves version 2"),
+        ),
+        (
             ("nothing", vec![unserved, reach("north b", "denied")]),
             Some("a build that serves version 2"),
         ),
@@ -252,6 +334,51 @@ fn the_calls_around_a_reach_expect_only_what_the_map_of_their_binding_allows() {
     }
 }
 
+/// Reads whose answers are equal, where a write or the loss of the store between them may part the answers: the rule
+/// holds for an alias as for `memory`, and for no source that a build derives, whose copy may stand as it was.
+#[test]
+fn joined_reads_are_held_to_the_records_of_their_source() {
+    let joined = |of: &str, one: &str, between: Value, other: &str| {
+        let mut calls = [read(one, "in-b", "content"), read(other, "in-b", "content")].concat();
+        calls[0]["read"]["name"] = "r".into();
+        calls[0]["read"]["expect"] = json!({});
+        calls[1]["read"]["expect"] = json!({"equal_to": "r"});
+        calls.insert(1, between);
+        let mut steps = ahead(of);
+        steps[0]["bind"]["sources"] = json!(["north", "south"]);
+        if of == "version 1" {
+            steps[0]["bind"]["workspace"] = "b".into();
+            steps[0]["bind"]["sources"] = json!(["memory", DERIVED_SOURCE]);
+        }
+        case([steps, calls].concat()).check()
+    };
+    let correct =
+        json!({"correct": {"memory": "in-b", "summary": "delta", "rationale": "corrected"}});
+    let lost = json!({"store": "unavailable"});
+    let refused = |loaded: Result<(), String>, words: &str| {
+        assert!(
+            loaded.as_ref().is_err_and(|reason| reason.contains(words)),
+            "{loaded:?}"
+        );
+    };
+    refused(
+        joined("mapped", "north", lost, "north"),
+        "behind the loss of the store",
+    );
+    refused(
+        joined("mapped", "north", correct.clone(), "north"),
+        "made before a write of it",
+    );
+    refused(
+        joined("version 1", "memory", correct.clone(), "memory"),
+        "made before a write of it",
+    );
+    assert_eq!(
+        joined("version 1", DERIVED_SOURCE, correct, "memory"),
+        Ok(())
+    );
+}
+
 /// A client in front of a provider carries no `reach`, so its provider is one that keeps the interface's own.
 #[test]
 fn a_reach_fails_its_case_on_a_provider_that_carries_none() {
@@ -261,7 +388,7 @@ fn a_reach_fails_its_case_on_a_provider_that_carries_none() {
     let result = &report.cases[0].result;
     let carries = |reason: &str| reason.contains("carries no `reach`");
     assert!(
-        matches!(result, CaseResult::Fail { step: Some(10), reason } if carries(reason)),
+        matches!(result, CaseResult::Fail { step: Some(11), reason } if carries(reason)),
         "{result:?}"
     );
 }
@@ -272,10 +399,7 @@ fn a_reach_fails_its_case_on_a_provider_that_carries_none() {
 fn the_bind_answers_of_two_versions_may_list_other_capabilities() {
     let on = |gateway: &str, version| bind(gateway, &[version], "find", json!({"bound": {}}));
     let mut unserved = case(vec![on("g", 2)]);
-    unserved.capability = Some(Needed {
-        source: DERIVED_SOURCE.into(),
-        operation: Operation::Find,
-    });
+    unserved.capability = Some(derived_find());
     let cases = [case(vec![on("g", 1), on("h", 2), on("k", 1)]), unserved];
     let report = run(&mut ScriptedProvider::both_versions(), &cases, "t");
     assert_eq!(report.cases[0].result, CaseResult::Pass);

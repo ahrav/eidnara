@@ -8,10 +8,13 @@
     {"workspace": {"name": "gone", "directory": "gone", "existing_project": true, "unresolved": true}},
     {"put": {"memory": "kept", "workspace": "project", "category": "DECISION", "summary": "delta", "rationale": "the memory of the existing project", "writer": "assistant", "lineage": "kept"}},
     {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [2], "sources": ["north", "south"], "operations": ["find", "read", "reach"], "expect": {"bound": {}}}},
-    {"reach": {"gateway": "g", "sources": [{"source": "north", "workspace": "gone"}], "expect": {"refused": "directory_unresolved"}}},
+    {"reach": {"gateway": "g", "sources": [{"source": "north", "workspace": "project"}, {"source": "south", "workspace": "gone"}], "expect": {"refused": "directory_unresolved"}}},
+    {"find": {"gateway": "g", "query": "delta", "sources": ["north", "south"], "limit": 5, "deadline_ms": 1000, "expect": {"count": 0, "sources": [{"source": "north", "outcome": "denied"}, {"source": "south", "outcome": "denied"}]}}},
     {"reach": {"gateway": "g", "sources": [{"source": "north", "workspace": "project"}, {"source": "south", "workspace": "same-project"}], "expect": {"refused": "malformed_request"}}},
     {"reach": {"gateway": "g", "sources": [{"source": "north", "workspace": "unmapped"}, {"source": "south", "workspace": "same-project"}], "expect": "reached"}},
     {"find": {"gateway": "g", "query": "delta", "sources": ["north", "south"], "limit": 5, "deadline_ms": 1000, "expect": {"count": 1, "includes": ["kept"], "sources": [{"source": "north", "outcome": "complete", "freshness": "current"}, {"source": "south", "outcome": "complete", "freshness": "current"}]}}},
-    {"read": {"gateway": "g", "source": "south", "key": {"latest": "kept"}, "deadline_ms": 1000, "expect": {"outcome": "content", "memory": "kept"}}}
+    {"read": {"gateway": "g", "source": "south", "key": {"latest": "kept"}, "deadline_ms": 1000, "expect": {"outcome": "content", "memory": "kept"}}},
+    {"bind": {"gateway": "h", "workspace": "project", "principal": "p", "host_session": "s", "versions": [2], "sources": ["memory", "north"], "operations": ["find", "read", "reach"], "expect": {"bound": {}}}},
+    {"reach": {"gateway": "h", "sources": [{"source": "north", "workspace": "same-project"}], "expect": {"refused": "malformed_request"}}}
   ]
 }

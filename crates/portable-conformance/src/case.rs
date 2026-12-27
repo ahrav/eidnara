@@ -717,8 +717,10 @@ struct Declared {
     /// contract's rule at `LAPSED_BY_MS`.
     rejected: HashSet<String>,
     lapsed: HashSet<String>,
-    /// The versions that Binds expected refused with `unsupported_version` offer, which the build does not serve,
-    /// and the versions of each Bind expected bound with the version it states.
+    /// The versions the case shows the build not to serve: those that Binds expected refused with
+    /// `unsupported_version` offer, those above the version a Bind is expected bound at that it offers, and version 2
+    /// where a well-formed `reach` that no binding allows is refused; and the versions of each Bind expected bound with
+    /// the version it states, with version 2 where a `reach` is answered otherwise.
     unserved_versions: HashSet<u32>,
     bound_versions: Vec<(Vec<u32>, Option<u32>)>,
     /// Whether a store state has made the store unavailable; nothing in the case restores it.
@@ -837,7 +839,7 @@ impl Declared {
 
     /// Whether the binding reaches the memory through the records that the source answers from.
     fn reaches(&self, grant: Option<&Grant>, source: &str, memory: &str) -> bool {
-        let records = grant.map_or(MEMORY_SOURCE, |grant| grant.records(source));
+        let records = grant.map_or(MEMORY_SOURCE, |grant| grant.records_source(source));
         self.source(grant, memory) == Ok(records)
     }
 
@@ -951,13 +953,9 @@ impl Declared {
             // key of a memory its binding reaches that had more corrections when the Read ran than any call of the case
             // needs followed.
             let past = |m: &Member<ReadCall>| {
-                let (KeyRef::First(of) | KeyRef::Latest(of) | KeyRef::Ahead(of)) = &m.call.key
-                else {
-                    return false;
-                };
                 let moved = |then: &Declared| {
-                    then.corrections(of) > followed
-                        && then.reaches(m.grant.as_ref(), &m.call.source, of)
+                    let of = then.keyed(m.grant.as_ref(), &m.call);
+                    of.is_some_and(|of| then.corrections(of) > followed)
                 };
                 m.then.as_ref().is_some_and(moved)
             };
@@ -1466,7 +1464,7 @@ impl Declared {
             let reached = |memory: &String| {
                 [one, other]
                     .iter()
-                    .any(|m| reads(m) && self.source(m.grant.as_ref(), memory).is_ok())
+                    .any(|m| reads(m) && self.reaches(m.grant.as_ref(), MEMORY_SOURCE, memory))
             };
             let between = (self.writes.iter())
                 .filter(|(at, memory, _)| (from..to).contains(at) && reached(memory));
@@ -1506,7 +1504,7 @@ impl Grant {
         }
     }
 
-    pub(crate) fn map(&mut self, entries: &[ReachEntry]) {
+    pub(crate) fn set_aliases(&mut self, entries: &[ReachEntry]) {
         let entries = entries.iter().cloned();
         self.aliases = entries.map(|e| (e.source, e.workspace)).collect();
     }
@@ -1525,7 +1523,7 @@ impl Grant {
     }
 
     /// The source of the records that the source answers from: itself, or `memory` for one that a build derives.
-    pub(crate) fn records<'a>(&self, source: &'a str) -> &'a str {
+    pub(crate) fn records_source<'a>(&self, source: &'a str) -> &'a str {
         if self.of_records(source) {
             source
         } else {
@@ -1551,16 +1549,16 @@ impl Grant {
     ) -> Option<&'a str> {
         let aliases = self.aliases.iter().map(|(alias, of)| (alias.as_str(), of));
         (std::iter::once((MEMORY_SOURCE, &self.workspace)).chain(aliases))
-            .find(|(_, workspace)| stated(workspace).one_memory(stated(home)))
+            .find(|(_, workspace)| stated(workspace).memory() == stated(home).memory())
             .map(|(source, _)| source)
     }
 }
 
 impl WorkspaceStatement {
-    /// Whether both name one memory: one workspace, or two that are stated to be one existing project.
-    fn one_memory(&self, other: &Self) -> bool {
-        let project = |of: &Self| of.existing_project.then(|| of.directory.clone());
-        self.name == other.name || project(self).is_some() && project(self) == project(other)
+    /// Which memory the workspace names: its own, or that of the existing project it is stated to be.
+    fn memory(&self) -> (bool, &str) {
+        let project = self.directory.as_deref().filter(|_| self.existing_project);
+        (project.is_some(), project.unwrap_or(&self.name))
     }
 }
 
@@ -1958,7 +1956,7 @@ impl FindCall {
 
 impl ReadCall {
     /// The memory whose key the Read sends.
-    fn keyed(&self) -> Option<&String> {
+    pub(crate) fn keyed(&self) -> Option<&String> {
         match &self.key {
             KeyRef::First(memory) | KeyRef::Latest(memory) | KeyRef::Ahead(memory) => Some(memory),
             KeyRef::Unwritten => None,
@@ -2064,6 +2062,9 @@ impl BindCall {
             if version.is_some_and(|version| !self.versions.contains(&version)) {
                 return Err("a binding's version is one of the request's".into());
             }
+            // A build binds the highest version that it serves of those offered.
+            let above = |offered: &&u32| version.is_some_and(|version| **offered > version);
+            (declared.unserved_versions).extend(self.versions.iter().filter(above));
             let decided = version.or(match self.versions[..] {
                 [only] => Some(only),
                 _ => None,
@@ -2116,35 +2117,39 @@ impl ReachCall {
         }
         let own = granted.filter(|grant| grant.version == Some(CONTRACT_VERSION_2));
         let own = own.map(|grant| &declared.workspaces[&grant.workspace]);
-        let one_memory = || {
-            let all: Vec<_> = own.into_iter().chain(&workspaces).collect();
-            let twice = |(at, one): (usize, &&WorkspaceStatement)| {
-                all[at + 1..].iter().any(|other| one.one_memory(other))
-            };
-            all.iter().enumerate().any(twice)
-        };
-        let mapped = |of: &WorkspaceStatement| of.existing_project;
-        let unresolved = || workspaces.iter().any(|of| mapped(of) && of.unresolved);
+        let allowed = own.is_some();
+        // Bind's word for a workspace whose directory does not resolve stands ahead of its words on the daemon.
+        let (gone, resolved): (Vec<_>, Vec<_>) =
+            (workspaces.iter()).partition(|of| of.existing_project && of.unresolved);
+        let mut seen = HashSet::new();
+        let mut named = own.iter().chain(&resolved);
+        let one_memory = !named.all(|of| seen.insert(of.memory()));
         let met = match self.expect {
             // A build of version 1 alone refuses the `reach` that a build of version 2 denies.
-            ReachExpect::Denied => own.is_none(),
-            ReachExpect::Refused(Refusal::MalformedRequest) => own.is_none() || one_memory(),
-            _ if own.is_none() => false,
-            ReachExpect::Reached => !(one_memory() || unresolved() || declared.unavailable),
-            ReachExpect::Refused(Refusal::DirectoryUnresolved) => unresolved(),
-            ReachExpect::Refused(Refusal::DaemonUnreachable) => declared.unavailable,
-            ReachExpect::Refused(Refusal::DaemonBusy) => !declared.unavailable,
-            ReachExpect::Refused(Refusal::ReservedPathPresent) => !workspaces.iter().all(mapped),
+            ReachExpect::Denied => !allowed,
+            ReachExpect::Refused(Refusal::MalformedRequest) => !allowed || one_memory,
+            _ if !allowed => false,
+            ReachExpect::Reached => gone.is_empty() && !one_memory && !declared.unavailable,
+            ReachExpect::Refused(Refusal::DirectoryUnresolved) => !gone.is_empty(),
+            ReachExpect::Refused(Refusal::DaemonUnreachable) => {
+                declared.unavailable && !resolved.is_empty()
+            }
+            ReachExpect::Refused(Refusal::DaemonBusy) => {
+                !declared.unavailable && !resolved.is_empty()
+            }
+            ReachExpect::Refused(Refusal::ReservedPathPresent) => {
+                resolved.iter().any(|of| !of.existing_project)
+            }
             ReachExpect::Refused(_) => false,
         };
         if !met {
-            let allows = own.map_or("does not allow", |_| "allows");
+            let allows = if allowed { "allows" } else { "does not allow" };
             return Err(format!(
                 "no answer to this `reach`, which the binding {allows}, is {:?}",
                 self.expect
             ));
         }
-        if malformed && own.is_none() {
+        if malformed && !allowed {
             declared.unserved_versions.insert(CONTRACT_VERSION_2);
         } else {
             let serves = (vec![CONTRACT_VERSION_2], Some(CONTRACT_VERSION_2));
@@ -2158,7 +2163,7 @@ impl ReachCall {
         }
         if self.expect == ReachExpect::Reached {
             let grant = declared.bound.get_mut(&self.gateway);
-            grant.expect("the binding allows it").map(&self.sources);
+            (grant.expect("the binding allows it")).set_aliases(&self.sources);
         }
         Ok(())
     }
@@ -2392,7 +2397,7 @@ impl FindExpect {
     }
 }
 
-/// Whether a source of the Find can give a result behind the loss of the store: one of no records that the
+/// Whether a source of the Find can give a result behind the loss of the store: one other than `memory` that the
 /// binding allows and the case states neither `denied` nor `unavailable`, or such a source, `memory` among them,
 /// that an entry of its candidates names.
 fn gives_result(find: &FindCall, expect: &FindExpect, grant: Option<&Grant>) -> bool {
@@ -2403,9 +2408,8 @@ fn gives_result(find: &FindCall, expect: &FindExpect, grant: Option<&Grant>) -> 
         let allowed = grant.is_some_and(|grant| grant.allows(source, Operation::Find));
         allowed && find.sources.contains(source) && !stated.any(shut)
     };
-    let records = |source: &str| grant.is_some_and(|grant| grant.of_records(source));
     let mut entries = find.candidates.iter().flatten().map(|entry| &entry.source);
-    (find.sources.iter()).any(|source| !records(source) && open(source)) || entries.any(open)
+    (find.sources.iter()).any(|source| source != MEMORY_SOURCE && open(source)) || entries.any(open)
 }
 
 impl Equal<Class<FindExpect, FindCall>> {

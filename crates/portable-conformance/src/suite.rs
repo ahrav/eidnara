@@ -6,7 +6,7 @@
 //! each other call by a provider-set timeout. Behind an answer its gateway may end behind, a provider over a process
 //! first waits a bound of its own for that gateway's exit, ahead of the next call's wait.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
 
 use portable_contract::{
@@ -194,11 +194,11 @@ struct CaseState {
     workspaces: HashMap<String, BindTarget>,
     memories: HashMap<String, Remembered>,
     handles: HashMap<String, String>,
-    /// What each gateway's binding allows, with the source-and-operation pairs its Bind answer listed.
-    grants: HashMap<String, (Grant, HashSet<Needed>)>,
+    /// What each gateway's binding allows.
+    grants: HashMap<String, Grant>,
     /// By version, the source-and-operation pairs, and the sources listed with `candidates`, of the case's first
     /// accepted Bind answer of that version, which every later one of it lists alike.
-    first: HashMap<u32, (HashSet<Needed>, HashSet<String>)>,
+    listings: BTreeMap<u32, (HashSet<Needed>, HashSet<String>)>,
     /// Whether a store state has made the store unavailable.
     lost: bool,
     /// The sources a store state has put behind, which depend on the store as `memory` does.
@@ -350,7 +350,7 @@ impl Run<'_> {
             memories: HashMap::new(),
             handles: HashMap::new(),
             grants: HashMap::new(),
-            first: HashMap::new(),
+            listings: BTreeMap::new(),
             lost: false,
             behind: HashSet::new(),
             finds: HashMap::new(),
@@ -635,12 +635,13 @@ impl Run<'_> {
                     taking.insert(find.source);
                 }
                 state.handles.insert(bind.gateway.clone(), handle);
-                let grant = (Grant::new(bind, Some(bound)), offered.clone());
+                let grant = Grant::new(bind, Some(bound));
                 state.grants.insert(bind.gateway.clone(), grant);
                 self.listed
                     .extend(offered.iter().map(|needed| (bound, needed.clone())));
                 let listing = (offered.clone(), taking);
-                if *state.first.entry(bound).or_insert_with(|| listing.clone()) != listing {
+                let first = state.listings.entry(bound);
+                if *first.or_insert_with(|| listing.clone()) != listing {
                     return Err("the build's capabilities are the same for every binding, and this Bind answer lists others than the case's first of its version".into());
                 }
                 let needs = state.pending.take().into_iter().flatten();
@@ -704,9 +705,9 @@ impl Run<'_> {
             ));
         }
         if reach.expect == ReachExpect::Reached
-            && let Some((grant, _)) = state.grants.get_mut(&reach.gateway)
+            && let Some(grant) = state.grants.get_mut(&reach.gateway)
         {
-            grant.map(&reach.sources);
+            grant.set_aliases(&reach.sources);
         }
         Ok(())
     }
@@ -759,21 +760,22 @@ impl CaseState {
         operation: Operation,
     ) -> bool {
         let own = handle_of.is_none_or(|other| other == gateway);
-        self.grants.get(gateway).is_some_and(|(grant, offered)| {
+        self.grants.get(gateway).is_some_and(|grant| {
+            let needed = grant.needs(source, operation);
+            let listing = self.listing(gateway);
             own && grant.allows(source, operation)
-                && offered.contains(&grant.needs(source, operation))
+                && listing.is_some_and(|(offered, _)| offered.contains(&needed))
         })
     }
 
-    /// The sources that take candidates, as the gateway's binding lists them, or where it holds none, as the case's
-    /// lowest version bound so far does; `None` ahead of every binding.
-    fn taking(&self, gateway: &str) -> Option<&HashSet<String>> {
-        let version = self
-            .grants
-            .get(gateway)
-            .and_then(|(grant, _)| grant.version);
-        let version = version.or_else(|| self.first.keys().min().copied())?;
-        self.first.get(&version).map(|(_, taking)| taking)
+    /// What the build lists for the version of the gateway's binding, or where it holds none, for the lowest version
+    /// that the case has bound; `None` ahead of every binding.
+    fn listing(&self, gateway: &str) -> Option<&(HashSet<Needed>, HashSet<String>)> {
+        let own = self.grants.get(gateway).and_then(|grant| grant.version);
+        own.map_or_else(
+            || self.listings.values().next(),
+            |version| self.listings.get(&version),
+        )
     }
 
     fn handle(&self, gateway: &str) -> String {
@@ -803,20 +805,17 @@ impl CaseState {
 
     /// Whether the source answers from the records of a workspace, as `Grant::of_records` says.
     fn of_records(&self, gateway: &str, source: &str) -> bool {
-        let grant = self.grants.get(gateway);
-        grant.map_or(source == MEMORY_SOURCE, |(grant, _)| {
-            grant.of_records(source)
-        })
+        (self.grants.get(gateway)).map_or(source == MEMORY_SOURCE, |grant| grant.of_records(source))
     }
 
     /// Whether the gateway's binding reaches the memory through the records that the source answers from: one of the
     /// workspace that the source stands for, or of one mapped to the same directory, which names one project.
     fn reaches(&self, gateway: &str, source: &str, memory: &Remembered) -> bool {
-        let Some((grant, _)) = self.grants.get(gateway) else {
+        let Some(grant) = self.grants.get(gateway) else {
             return true;
         };
         let stated = |name: &str| &self.workspaces[name].statement;
-        grant.source(&memory.home, stated) == Some(grant.records(source))
+        grant.source(&memory.home, stated) == Some(grant.records_source(source))
     }
 
     fn unwritten_key(&self) -> String {
@@ -849,7 +848,7 @@ impl Run<'_> {
         encodes(&answer.body)?;
         // A Find's candidates pass only where each names a source that takes them and the Find asks one that does.
         let request = &sent.request;
-        let taking = state.taking(&find.gateway);
+        let taking = state.listing(&find.gateway).map(|(_, taking)| taking);
         let passes = request.candidates.as_ref().zip(taking);
         let passes = passes.map(|(candidates, takes)| {
             request.sources.iter().any(|source| takes.contains(source))
@@ -1271,12 +1270,7 @@ fn read_met(
     let source = request.source.as_str();
     let of_records = state.of_records(&read.gateway, source);
     // A Read of a memory's own key is held to the pair the suite remembers, whatever the case states of it.
-    let own = match &read.key {
-        KeyRef::First(memory) | KeyRef::Latest(memory) | KeyRef::Ahead(memory) if of_records => {
-            Some(&state.memories[memory])
-        }
-        _ => None,
-    };
+    let own = (read.keyed().filter(|_| of_records)).map(|memory| &state.memories[memory]);
     match (outcome, own) {
         (ReadOutcome::Content { .. } | ReadOutcome::Changed { .. }, Some(memory))
             if memory.gone

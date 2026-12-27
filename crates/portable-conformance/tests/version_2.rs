@@ -7,32 +7,32 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use portable_conformance::{
-    CaseResult, DERIVED_SOURCE, Memory, Opened, Provider, ProviderError, ScriptedProvider, Sent,
-    Statement, StoreState, Stored, fixtures_dir, load_cases, run, run_dir,
+    CaseResult, Opened, Provider, ProviderError, ScriptedProvider, Sent, Statement, StoreState,
+    Stored, fixtures_dir, load_cases, run, run_dir,
 };
 use portable_contract::{
-    BindAnswer, BindBody, BindRequest, Coverage, FindAnswer, FindBody, FindRequest, MemoryContent,
-    ReachAnswer, ReachBody, ReachOutcome, ReachRequest, ReachSource, ReadAnswer, ReadBody,
-    ReadOutcome, ReadRequest, Refusal,
+    BindAnswer, BindBody, BindRequest, Coverage, FindAnswer, FindBody, FindRequest, ReachAnswer,
+    ReachBody, ReachOutcome, ReachRequest, ReachSource, ReadAnswer, ReadBody, ReadOutcome,
+    ReadRequest, Refusal,
 };
-use serde_json::Map;
+use serde_json::{Value, json};
 
 fn version_2() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/cases/version-2")
 }
 
+/// The first Find of `four-workspaces` ranks four workspaces at once: it names a memory of each, and the judge takes each
+/// under the alias that reaches it alone.
 #[test]
 fn version_2s_cases_pass_beside_the_release_whose_results_stand_as_on_the_provider_of_version_1() {
     let mut cases = load_cases(&version_2()).expect("the cases load");
     assert_eq!(cases.len(), 9);
     cases.extend(load_cases(&fixtures_dir()).expect("the release's cases load"));
-    let mut provider = Faulty::new(None);
-    let both = run(&mut provider, &cases, "both");
+    let both = run(&mut ScriptedProvider::both_versions(), &cases, "both");
     for case in &both.cases {
         assert_eq!(case.result, CaseResult::Pass, "{}", case.name);
     }
     assert!(both.passed, "{both:?}");
-    assert_eq!(provider.most_sources, 4, "four workspaces rank in one Find");
     let release = run_dir(&mut ScriptedProvider::new(), &fixtures_dir(), "one").unwrap();
     assert_eq!(both.cases[9..], release.cases);
 }
@@ -61,12 +61,18 @@ enum Fault {
     ReadsAcrossSources,
     /// The limit is filled source by source, in the order of the Find's sources, before the results are ranked.
     FillsTheLimitBySource,
+    KeepsOneResultOfEachSource,
+    /// Bind's `operations` close nothing.
+    AllowsEveryOperation,
     NamesTheFirstSource,
     /// Each source searched reports what the first of them does.
     ReportsOneCoverage,
     /// An entry's directory maps it with no statement, or never maps it.
     TakesADirectoryForAStatement,
     PassesOverTheStatement,
+    NamesAnotherRevision,
+    /// The store answers on behind its loss.
+    PassesOverTheLoss,
 }
 
 #[test]
@@ -107,14 +113,17 @@ fn each_case_of_version_2_fails_on_a_provider_with_one_planted_fault() {
         (Fault::MapsUnderAnotherHandle, "reach-denied", 9),
         (Fault::MapsWithoutTheWord, "reach-denied", 13),
         (Fault::MapsListedEntriesAlone, "reach-denied", 15),
-        (Fault::TellsAnUnwrittenKey, "sources-not-reached", 12),
+        (Fault::TellsAnUnwrittenKey, "sources-not-reached", 14),
         (Fault::ReadsAcrossSources, "sources-not-reached", 22),
-        (Fault::NamesTheFirstSource, "four-workspaces", 12),
-        (Fault::FillsTheLimitBySource, "four-workspaces", 13),
+        (Fault::NamesTheFirstSource, "four-workspaces", 13),
+        (Fault::KeepsOneResultOfEachSource, "four-workspaces", 13),
+        (Fault::FillsTheLimitBySource, "four-workspaces", 14),
+        (Fault::AllowsEveryOperation, "four-workspaces", 16),
         (Fault::ReportsOneCoverage, "coverage-of-each-source", 8),
         (Fault::MapsOnVersion1, "version-1-binding", 6),
         (Fault::PassesOverTheStatement, "existing-project", 7),
-        (Fault::TakesADirectoryForAStatement, "existing-project", 9),
+        (Fault::MapsAheadOfRefusal(1), "existing-project", 8),
+        (Fault::TakesADirectoryForAStatement, "existing-project", 10),
     ];
     let mut files: BTreeSet<PathBuf> = (std::fs::read_dir(version_2()).unwrap())
         .map(|entry| entry.unwrap().path())
@@ -172,17 +181,70 @@ fn a_wrong_answer_to_a_reach_fails_its_case_at_that_step() {
 }
 
 fn one_result(provider: &mut Faulty, file: &str) -> CaseResult {
+    let case = serde_json::from_value(text_of(file)).expect("the case file decodes");
+    run(provider, &[case], "faulty").cases.remove(0).result
+}
+
+fn text_of(file: &str) -> Value {
     let file = version_2().join(file).with_extension("json");
     let text = std::fs::read(&file).expect("the case file reads");
-    let case = serde_json::from_slice(&text).expect("the case file decodes");
-    run(provider, &[case], "faulty").cases.remove(0).result
+    serde_json::from_slice(&text).expect("the case file parses")
+}
+
+/// The judge holds the answers of an alias to its records also where the case states no memory and no outcome: each row
+/// puts calls that state less in the place of a case's own, from the step on that fails.
+#[test]
+fn an_answer_of_an_alias_is_held_to_its_records_where_the_case_states_less() {
+    let find = |expect: Value| json!({"find": {"gateway": "g", "query": "delta", "sources": ["south"], "limit": 5, "deadline_ms": 1000, "expect": expect}});
+    let read = |more: [(&str, Value); 2]| {
+        let mut read = json!({"gateway": "g", "source": "south", "key": {"latest": "alone"}, "deadline_ms": 1000});
+        more.into_iter()
+            .for_each(|(member, value)| read[member] = value);
+        json!({ "read": read })
+    };
+    let reads = vec![
+        read([("name", json!("r")), ("expect", json!({}))]),
+        read([("name", json!("s")), ("expect", json!({"equal_to": "r"}))]),
+    ];
+    let lost = Fault::PassesOverTheLoss;
+    let rows = [
+        (
+            Fault::NamesAnotherRevision,
+            8,
+            vec![find(json!({"count": 1}))],
+            "revision its memory never held",
+        ),
+        (
+            lost,
+            10,
+            vec![find(json!({"excludes": ["older"]}))],
+            "unavailable store finds no memory",
+        ),
+        (
+            lost,
+            10,
+            reads,
+            "behind the loss of the store answers unavailable",
+        ),
+    ];
+    for (fault, step, calls, words) in rows {
+        let mut case = text_of("coverage-of-each-source");
+        let steps = case["steps"].as_array_mut().expect("the steps");
+        steps.truncate(step);
+        steps.extend(calls);
+        let case = serde_json::from_value(case).expect("the case decodes");
+        let report = run(&mut Faulty::new(Some(fault)), &[case], "faulty");
+        let result = &report.cases[0].result;
+        assert!(
+            matches!(result, CaseResult::Fail { step: Some(at), reason } if *at == step && reason.contains(words)),
+            "{fault:?}: {result:?}"
+        );
+    }
 }
 
 struct Faulty {
     inner: ScriptedProvider,
     fault: Option<Fault>,
-    /// The most sources that the results of one Find named, over the run.
-    most_sources: usize,
     /// The Bind of each bound gateway, as the suite sent it, and its handle.
     binds: HashMap<String, (Sent<BindRequest>, String)>,
     /// The gateway and the handle that answer in a gateway's place once a second `reach` mapped it.
@@ -201,7 +263,6 @@ impl Faulty {
         Self {
             inner: ScriptedProvider::both_versions(),
             fault,
-            most_sources: 0,
             binds: HashMap::new(),
             moved: HashMap::new(),
             waiting: None,
@@ -251,7 +312,6 @@ impl Provider for Faulty {
 
     fn open(&mut self, scan_bound: Option<u32>) -> Result<Opened, ProviderError> {
         *self = Self {
-            most_sources: self.most_sources,
             planted: self.planted.take(),
             ..Self::new(self.fault)
         };
@@ -269,6 +329,9 @@ impl Provider for Faulty {
     }
 
     fn set_store(&mut self, state: &StoreState) -> Result<(), ProviderError> {
+        if self.has(Fault::PassesOverTheLoss) && *state == StoreState::Unavailable {
+            return Ok(());
+        }
         self.inner.set_store(state)
     }
 
@@ -284,6 +347,9 @@ impl Provider for Faulty {
         let operations = &mut altered.request.operations;
         if self.fault == Some(Fault::MapsWithoutTheWord) && !operations.contains(&"reach".into()) {
             operations.push("reach".into());
+        }
+        if self.fault == Some(Fault::AllowsEveryOperation) {
+            *operations = vec!["find".into(), "read".into(), "reach".into()];
         }
         let mut answer = self.inner.bind(gateway, &altered)?;
         if let BindBody::Bound {
@@ -401,6 +467,13 @@ impl Provider for Faulty {
             if self.has(Fault::FillsTheLimitBySource) {
                 results.retain(|r| places.contains(&(r.source.clone(), r.key.clone())));
             }
+            if self.has(Fault::KeepsOneResultOfEachSource) {
+                let mut kept = HashSet::new();
+                results.retain(|result| kept.insert(result.source.clone()));
+            }
+            if self.has(Fault::NamesAnotherRevision) {
+                results.iter_mut().for_each(|result| result.revision += 1);
+            }
             if self.has(Fault::NamesTheFirstSource) {
                 let first = &sent.request.sources[0];
                 results
@@ -414,8 +487,6 @@ impl Provider for Faulty {
                     .filter(|r| r.coverage != Coverage::Denied);
                 searched.for_each(|report| report.coverage = first);
             }
-            let named: HashSet<&String> = results.iter().map(|result| &result.source).collect();
-            self.most_sources = self.most_sources.max(named.len());
         }
         Ok(answer)
     }
@@ -453,107 +524,5 @@ impl Provider for Faulty {
 
     fn close(&mut self, gateway: &str) -> Result<(), ProviderError> {
         self.inner.close(gateway)
-    }
-}
-
-fn sent<T>(request: T) -> Sent<T> {
-    let extra = Map::new();
-    Sent { request, extra }
-}
-
-/// Binds the gateway `g` of a fresh store that holds one memory in the workspace `a`, and gives the handle.
-fn bound(provider: &mut ScriptedProvider, versions: Vec<u32>, sources: &[&str]) -> String {
-    provider.open(None).expect("a store opens");
-    let statement = Statement::Workspace {
-        workspace: "a".into(),
-        directory: None,
-        existing_project: false,
-        resolves: true,
-    };
-    provider.seed(&statement).expect("the workspace applies");
-    let content = MemoryContent {
-        category: "DECISION".into(),
-        summary: "delta".into(),
-        rationale: "one memory".into(),
-    };
-    let memory = Memory {
-        content,
-        writer: "assistant".into(),
-        lineage: "one".into(),
-    };
-    let workspace = "a".into();
-    let put = Statement::Put { workspace, memory };
-    provider.seed(&put).expect("the memory applies");
-    let request = BindRequest {
-        request_id: "bind".into(),
-        versions,
-        workspace: "a".into(),
-        principal: "p".into(),
-        host_session: "s".into(),
-        sources: sources.iter().map(|&source| source.into()).collect(),
-        operations: vec!["find".into(), "read".into(), "reach".into()],
-        directory: None,
-        existing_project: false,
-    };
-    match provider.bind("g", &sent(request)).unwrap().body {
-        BindBody::Bound { handle, .. } => handle,
-        refused => panic!("{refused:?}"),
-    }
-}
-
-/// One memory that two sources return ranks equal under both, so the source the Find names first holds the one place.
-#[test]
-fn at_limit_1_a_memory_of_two_sources_stands_under_the_one_the_find_names_first() {
-    for mut provider in [ScriptedProvider::new(), ScriptedProvider::both_versions()] {
-        let handle = bound(&mut provider, vec![1], &["memory", DERIVED_SOURCE]);
-        for sources in [["memory", DERIVED_SOURCE], [DERIVED_SOURCE, "memory"]] {
-            let request = FindRequest {
-                request_id: "find".into(),
-                handle: handle.clone(),
-                query: "delta".into(),
-                sources: sources.map(String::from).into(),
-                limit: 1,
-                deadline_ms: 1000,
-                candidates: None,
-            };
-            let answer = provider.find("g", &sent(request)).unwrap();
-            let FindBody::Found { results, .. } = answer.body else {
-                panic!("{answer:?}");
-            };
-            let named: Vec<&str> = results.iter().map(|r| r.source.as_str()).collect();
-            assert_eq!(named, [sources[0]]);
-        }
-    }
-}
-
-/// A build of version 1 alone refuses every `reach`, a well-formed one under its id, where one of version 2 denies it.
-#[test]
-fn the_standing_constructors_refuse_a_reach_that_the_provider_of_both_versions_denies() {
-    let malformed = ReachBody::Refused {
-        refusal: Refusal::MalformedRequest,
-    };
-    let providers = [
-        (ScriptedProvider::new(), malformed.clone()),
-        (ScriptedProvider::memory_only(), malformed),
-        (
-            ScriptedProvider::both_versions(),
-            answered(ReachOutcome::Denied),
-        ),
-    ];
-    for (mut provider, body) in providers {
-        let entry = ReachSource {
-            source: "north".into(),
-            workspace: "b".into(),
-            directory: None,
-            existing_project: false,
-        };
-        let request = ReachRequest {
-            request_id: "reach".into(),
-            handle: bound(&mut provider, vec![1], &["north"]),
-            sources: vec![entry],
-        };
-        let request_id = Some("reach".to_owned());
-        let answer = provider.reach("g", &sent(request)).unwrap();
-        assert_eq!(answer, ReachAnswer { request_id, body });
     }
 }
