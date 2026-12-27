@@ -104,7 +104,7 @@ impl ProjectBinding {
     }
 
     /// What keeps the receipts and the capture queue of one reader apart from another's: the project's digest, and
-    /// behind it the term of the route's principal, where it names one. [`digest_of_key`] takes the digest out again.
+    /// behind it the term of the route's principal, where it names one.
     pub(crate) fn reader_key(&self) -> String {
         match &self.principal {
             Some(principal) => format!("{}:{}", self.digest, principal.term),
@@ -112,10 +112,10 @@ impl ProjectBinding {
         }
     }
 
-    /// Whether a row under `scope_id` is one that capture leaves as it is for this route: the route names a principal,
-    /// and the row is the workspace's, which others read.
-    pub(crate) fn leaves_as_it_is(&self, scope_id: Option<&str>) -> bool {
-        self.principal.is_some() && scope_id != Some(self.reader_id().as_str())
+    /// Whether what capture writes for this route may change a row under `scope_id` that the route reads. Where the
+    /// route names a principal, a row of the workspace stays as it is: others read it.
+    pub(crate) fn may_change(&self, scope_id: Option<&str>) -> bool {
+        self.principal.is_none() || scope_id == Some(self.reader_id().as_str())
     }
 
     /// The receipt key the store sees. `(producer, operation_key)` is unique
@@ -184,11 +184,6 @@ impl ProjectBinding {
 /// [`ProjectBinding::reader_key`] that names a principal the one of the rows that principal alone reads.
 fn scope_id_of(key: &str) -> String {
     format!("project:{key}")
-}
-
-/// The project's digest in a [`ProjectBinding::reader_key`].
-pub(crate) fn digest_of_key(key: &str) -> &str {
-    key.split_once(':').map_or(key, |(digest, _)| digest)
 }
 
 /// What a principal's `entity` term opens with.

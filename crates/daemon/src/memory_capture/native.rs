@@ -266,7 +266,7 @@ enum NextStep {
 impl HandlerCore {
     /// What each job session's source publish reached before this submit's
     /// citation lookups, or `None` when the daemon was cancelled during a
-    /// wait. A plan spans its project's pending jobs, so every distinct job
+    /// wait. A plan spans its queue's pending jobs, so every distinct job
     /// session is observed, all under one lock: one publication slot means at
     /// most one of them is `Running`, so the waits end by its deadline. No
     /// wait runs for an error submit, for the submit of a statement
@@ -277,7 +277,7 @@ impl HandlerCore {
         plan: &NativePlan,
         error: bool,
     ) -> Option<JobSettlements> {
-        if error || plan.kind != PlanKind::Extraction || !citation_consent(&binding.config) {
+        if error || plan.kind != PlanKind::Extraction || !citation_consent(binding) {
             return Some(JobSettlements::new());
         }
         let mut sessions = Vec::new();
@@ -1056,7 +1056,7 @@ fn widen_cut_quotations(
 
 impl CaptureWork {
     fn project(&self) -> String {
-        capture_project(&self.binding)
+        self.reader.reader_key()
     }
 
     /// Leaves of the models that the route was opened with those that the user's file still names, in their order. A
@@ -1222,8 +1222,7 @@ impl CaptureWork {
         Ok(true)
     }
 
-    /// The key of this project's and harness's queue among the held
-    /// readings.
+    /// The key of this work's queue among the held readings.
     fn reading_queue(&self) -> u64 {
         use std::hash::{Hash, Hasher};
         let mut hasher = std::collections::hash_map::DefaultHasher::new();
@@ -2097,7 +2096,8 @@ impl CaptureWork {
             // with, behind the last strip. A class changes nothing on a memory
             // of an assistant source, which keeps the class its proposal carried.
             if user {
-                super::class_contesting_work(&mut quoted, &plan.existing);
+                let named = self.reader.principal().is_some();
+                super::class_contesting_work(&mut quoted, &plan.existing, named);
             }
             let waits = gave_way.iter().any(|target| kept.contains(target));
             // A statement a reading named adds nothing when the row that

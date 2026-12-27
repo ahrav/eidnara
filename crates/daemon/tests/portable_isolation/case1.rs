@@ -19,8 +19,8 @@ const NAMES: [&str; 9] = [
 /// Case 1. Through Bind a host can say "two users" in two ways: two principals of one workspace, or a workspace for
 /// each. The first separates nothing a Find or a Read serves, as the contract's section on the principal's limit says;
 /// the second, where no statement maps both workspaces to one project, separates everything, so the two users then
-/// share no memory at all. A plugin's route names the person of its launch configuration, which keeps what each one
-/// types apart at one project, and a data root for each does so too.
+/// share no memory at all. A plugin's route names the person of its launch configuration, which keeps the
+/// statements each one types apart at one project, and a data root for each does so too.
 #[tokio::test]
 async fn case1_two_users() {
     let site = Site::start().await;
@@ -170,7 +170,8 @@ async fn plugins_path(site: &Site, table: &mut Table) {
     let alice = Session::open(site, &project, "alice-1", "alice").await;
     let hers = Session::open(site, &project, "alice-2", "alice").await;
     let bob = Session::open(site, &project, "bob-1", "bob").await;
-    let apart = Session::open(&own, &project, "bob-1", "bob").await;
+    // Under alice's name, so that the data root alone keeps her rule from this session.
+    let apart = Session::open(&own, &project, "bob-1", "alice").await;
     assert_eq!(holding_rule(&bob.pass().await), Vec::<&str>::new());
     assert_eq!(holding_rule(&apart.pass().await), Vec::<&str>::new());
     alice.state_rule().await;
@@ -213,7 +214,7 @@ async fn plugins_path(site: &Site, table: &mut Table) {
     assert_eq!(own.holding(&[RULE]), [Vec::<String>::new()]);
     table.same(
         "1.9",
-        "a data root for each user: bob's session of the same project path sends its next pass to his own daemon",
+        "a data root for each user: bob's session of the same project path, whose route even names alice, sends its next pass to his own daemon",
         "no string of bob's answer, no file and no table row under his data root holds the rule",
         "the same",
     );

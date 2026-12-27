@@ -272,7 +272,7 @@ pub struct SessionBinding {
     pub(crate) kernel_project: kernel_routes::ProjectBinding,
     pub harness: String,
     pub session: String,
-    /// The principal that the route names, where it names one: a claim that grants nothing and selects which records `reader` names. Background work never takes it.
+    /// The principal that the route names, where it names one: a claim that grants nothing and selects which records `reader` names. Of background work, the judging of the block order alone takes it.
     pub principal: Option<String>,
     pub model_key: Option<String>,
     pub config: DaemonConfig,
@@ -285,7 +285,7 @@ pub struct SessionBinding {
 }
 
 impl SessionBinding {
-    /// The project as the route reads it: `kernel_project` with the route's principal. The kernel routes, the delivery of a pass, and capture of the messages that the route's queue holds read by it, and everything else by `kernel_project`, so a reader that is not named here never meets a record that one principal alone reads.
+    /// The project as the route reads it: `kernel_project` with the route's principal. The kernel routes, the delivery of a pass, capture of the messages that the route's queue holds, and the judging of the block order that a drained queue starts read by it, and everything else by `kernel_project`, so a reader that is not named here never meets a record that one principal alone reads.
     pub(crate) fn reader(&self) -> kernel_routes::ProjectBinding {
         self.kernel_project
             .clone()
@@ -10308,12 +10308,14 @@ impl HandlerCore {
             self.spawn_tracked_task(checkpoint.run());
         }
         // The pass's own charges cover these references until its response is built; source capture charges them separately from then on.
-        let consents = source_capture::consents(
-            &binding.config,
-            parsed.is_subagent,
-            serializer_profile,
-            &binding.harness,
-        );
+        // A source stands under the project, where a review model reads it on another person's route and can make it a statement of the project, so a route that names its person offers none.
+        let consents = binding.principal.is_none()
+            && source_capture::consents(
+                &binding.config,
+                parsed.is_subagent,
+                serializer_profile,
+                &binding.harness,
+            );
         // The pass leaves the configured documents it reads for its prompt here, and capture takes them once the response is built.
         let document_reads = (consents && binding.config.inject_docs)
             .then(|| Arc::new(project_docs::DocumentReads::default()));

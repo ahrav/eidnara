@@ -222,6 +222,7 @@ impl CapturePrune {
 
 /// One native completed text message, scoped by the host's route.
 pub struct CaptureSource<'a> {
+    /// The key of a queue of the project, as the host makes it; the store reads nothing out of it.
     pub project: &'a str,
     pub harness: &'a str,
     pub session_id: &'a str,
@@ -246,6 +247,7 @@ pub enum CaptureEnqueue {
 #[derive(Clone)]
 pub struct CaptureJob {
     pub job_id: String,
+    /// [`CaptureSource::project`].
     pub project: String,
     pub harness: String,
     pub session_id: String,
@@ -611,7 +613,7 @@ impl MemoryStore {
     /// their arrival: frozen plans awaiting a kernel commit, then sources awaiting
     /// extraction. A stored wait further ahead of `now_ms` than its writer could
     /// set it holds nothing, so the caller reads `now_ms` after the pair's last
-    /// wait was stored: the daemon's one lease per project and harness orders the two.
+    /// wait was stored: the daemon's one lease per queue orders the two.
     /// A window holds at most 32 jobs and 1 MiB of retained text and plan bytes; the
     /// extraction window also holds at most 64 KiB of source text. The windows are
     /// independent, so a plan whose commit keeps failing takes no slot from a source

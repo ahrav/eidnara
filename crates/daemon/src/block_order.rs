@@ -176,13 +176,6 @@ pub(crate) fn record(
         let mut ready = false;
         let mut refusal = None;
         kernel_routes::commit::ensure_writer_domain(envelope, DOMAIN_ID, DOMAIN_ROW_PREFIX)?;
-        kernel_routes::commit::ensure_scope(
-            envelope,
-            project,
-            &mut ready,
-            &mut domains,
-            &mut refusal,
-        )?;
         let mut written = 0_usize;
         for (memory, mark) in marks {
             let suffix = mark_suffix(project, memory);
@@ -190,21 +183,24 @@ pub(crate) fn record(
             if envelope.object_state(&object_id)?.is_some() {
                 continue;
             }
-            // A mark names its memory, so who reads the one reads the other: only a memory seen under the workspace's
-            // scope has its mark there.
-            let memory_row = envelope.decisions_for_objects(std::slice::from_ref(memory))?;
-            let shared = project.scope_id();
-            let is_shared = (memory_row.iter()).any(|row| row.scope_id.as_ref() == Some(&shared));
+            // A mark names its memory, so who reads the one reads the other. For a route that names a principal, only
+            // a memory seen under the workspace's scope has its mark there; one that is gone by now is not seen.
+            let row = envelope.decisions_for_objects(std::slice::from_ref(memory))?;
+            let shared = Some(project.scope_id());
+            let (scope_id, _) = kernel_routes::commit::decision_scope(
+                envelope,
+                project,
+                project.principal().is_some() && row.iter().all(|row| row.scope_id != shared),
+                &mut ready,
+                &mut domains,
+                &mut refusal,
+            )?;
             envelope.insert_decision(kernel::DecisionSpec {
                 decision_id: format!("{}{suffix}", ID_PREFIXES[1]),
                 object_id: object_id.clone(),
                 domain_id: DOMAIN_ID.into(),
                 proposition_id: None,
-                scope_id: Some(if is_shared {
-                    shared
-                } else {
-                    project.reader_id()
-                }),
+                scope_id: Some(scope_id),
                 anchor_id: None,
                 evidence_id: None,
                 decision_kind: DECISION_KIND.into(),

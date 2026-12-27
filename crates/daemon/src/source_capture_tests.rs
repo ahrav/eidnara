@@ -90,7 +90,7 @@ pub(super) async fn pass(handler: &Handler, request: Value) -> Value {
     pass_on(handler, test_route(7), request).await
 }
 
-async fn pass_on(handler: &Handler, route: RouteHandle, request: Value) -> Value {
+pub(super) async fn pass_on(handler: &Handler, route: RouteHandle, request: Value) -> Value {
     let request = handler.test_client_prepare_request(request);
     let mut outcome = handler
         .handle_transform_for_test(route, request.clone())
@@ -153,7 +153,7 @@ fn capture_tip(handler: &Handler) -> i64 {
     kernel_store(handler).tip().unwrap() - i64::try_from(serves).unwrap()
 }
 
-fn live(store: &KernelStore, class: OccurrenceClass) -> Vec<LiveDescriptor> {
+pub(super) fn live(store: &KernelStore, class: OccurrenceClass) -> Vec<LiveDescriptor> {
     let budget = kernel::applicability::EvalBudget::new(
         Some(Instant::now() + Duration::from_secs(5)),
         Arc::new(std::sync::atomic::AtomicBool::new(false)),

@@ -112,6 +112,29 @@ impl Rig {
         explicit_search(&self.handler, (channel, session), &self.project).await
     }
 
+    /// Rejects the one live memory that holds `text`, as its user does on `route`.
+    async fn reject(&self, (channel, session, _): Route, text: &str) {
+        let kernel = self.handler.kernel.kernel_store().unwrap();
+        let tip = kernel.tip().unwrap();
+        let mut ids: Vec<String> = Vec::new();
+        for object in kernel.known_as_of(tip).unwrap().objects {
+            let id = [object.object_id];
+            let held = kernel.decisions_for_objects_as_of(&id, tip).unwrap();
+            let holds = |row: &kernel::DecisionRow| row.payload.summary.contains(text);
+            if object.domain_id == "memory" && held.first().is_some_and(holds) {
+                ids.extend(id);
+            }
+        }
+        assert_eq!(ids.len(), 1, "{ids:?}");
+        let operations = vec![disposition_of(&ids[0], "explicit_reject")];
+        let commit = kernel_route_fixtures::commit_request;
+        let mut request = commit(&self.project, session, "reject", operations, Vec::new());
+        request["source_kind"] = json!("user");
+        let route = test_route(channel);
+        let answer = body(self.handler.dispatch_value_for_test(route, request).await);
+        assert_eq!(answer["state"]["kind"], "available", "{answer}");
+    }
+
     /// Lets each queued source be issued again at once.
     fn end_backoff(&self) {
         let sql = "UPDATE memory_capture_jobs SET retry_at_ms=0";
@@ -307,12 +330,6 @@ async fn a_persons_correction_stands_beside_the_workspaces_statement_and_changes
     };
     let before = served().await;
 
-    rig.state(ALICE, ("m1", "user", THURSDAY), |_| {
-        classed(THURSDAY, "lasting")
-    })
-    .await;
-    assert_eq!(rig.page(ALICE).await, before.2, "a repeat is stored once");
-
     rig.state(ALICE, ("m2", "user", TUESDAY), |existing| {
         assert_eq!(existing.len(), 2, "{existing:?}");
         for listed in existing {
@@ -340,6 +357,18 @@ async fn a_persons_correction_stands_beside_the_workspaces_statement_and_changes
     }
     assert!(!block.contains("contested"), "{block}");
     assert_eq!(served().await, before);
+    // Her repeat of a statement of theirs is hers as well, and is stored once.
+    for (id, linked) in [("m4", false), ("m5", true)] {
+        rig.state(ALICE, (id, "user", THURSDAY), |existing| Extracted {
+            duplicate_of: linked.then(|| ids_containing(existing, THURSDAY).remove(0)),
+            ..classed(THURSDAY, "lasting")
+        })
+        .await;
+        let page = rig.page(ALICE).await;
+        let held = page.iter().filter(|(text, _)| *text == stated(THURSDAY));
+        assert_eq!(held.count(), 2, "{page:?}");
+        assert_eq!(served().await, before);
+    }
     for (_, scope, said) in rig.rows_of(TUESDAY) {
         assert_eq!((scope, said), (rig.reader(ALICE).reader_id(), by("alice")));
     }
@@ -348,6 +377,124 @@ async fn a_persons_correction_stands_beside_the_workspaces_statement_and_changes
         (&status["pending"], &status["failed"]),
         (&json!(0), &json!(0))
     );
+}
+
+/// What the workspace's row says of itself holds nothing of hers back: her repeat of a statement that a report contests,
+/// or that somebody rejected, is stored and delivered as hers, and so is her work in progress beside a statement that
+/// it contradicts. The workspace's rows stay as they are.
+#[tokio::test]
+async fn a_contested_or_rejected_row_of_the_workspace_keeps_no_statement_of_hers_out_of_her_block()
+{
+    const REPORT: &str = "The release workflow cuts branches from main every Tuesday.";
+    const WORK: &str = "I am moving the pnpm installs of this repository to bun right now.";
+    let rig = Rig::new().await;
+    for (id, text) in [("m1", THURSDAY), ("m2", PNPM), ("m3", RULE)] {
+        rig.state(NOBODY, (id, "user", text), |_| classed(text, "lasting"))
+            .await;
+    }
+    rig.state(NOBODY, ("m4", "assistant", REPORT), |existing| Extracted {
+        contests: ids_containing(existing, "every Thursday"),
+        speaker: Voice::Absent,
+        ..fact(REPORT)
+    })
+    .await;
+    rig.reject(NOBODY, RULE).await;
+    let before = (rig.block(BOB).await, rig.page(BOB).await);
+    assert!(before.0.as_ref().unwrap().contains("contested"));
+    assert!(!before.0.as_ref().unwrap().contains(RULE));
+
+    rig.state(ALICE, ("m1", "user", THURSDAY), |existing| Extracted {
+        duplicate_of: Some(ids_containing(existing, "every Thursday").remove(0)),
+        ..classed(THURSDAY, "lasting")
+    })
+    .await;
+    rig.state(ALICE, ("m2", "user", RULE), |_| classed(RULE, "lasting"))
+        .await;
+    rig.state(ALICE, ("m3", "user", WORK), |existing| Extracted {
+        contests: ids_containing(existing, "pnpm"),
+        ..classed(WORK, "current_work")
+    })
+    .await;
+    let block = rig.block(ALICE_LATER).await.expect("her statements");
+    for text in [THURSDAY, RULE, WORK] {
+        let line = stated(text);
+        assert!(
+            block.lines().any(|held| held.ends_with(&line)),
+            "{text}: {block}"
+        );
+        let mine = rig.rows_of(text).into_iter();
+        let mine = mine.filter(|(.., said)| *said == by("alice")).count();
+        assert_eq!(mine, 2, "{text}: the memory and its approval");
+    }
+    assert_eq!((rig.block(BOB).await, rig.page(BOB).await), before);
+}
+
+/// An agent's note is the workspace's. The user's own statement beside it takes the note along when it is corrected,
+/// where nobody is named; a named person's leaves it.
+#[tokio::test]
+async fn a_persons_correction_of_her_own_statement_leaves_the_note_it_was_recorded_beside() {
+    const NOTE: &str = "Release branches are cut from main on Thursdays.";
+    for (first, second, kept) in [(NOBODY, NOBODY_LATER, false), (ALICE, ALICE_LATER, true)] {
+        let rig = Rig::new().await;
+        let note = json!({"op": "insert_decision", "spec": {
+            "decision_id": "dec-agent", "object_id": "mem-agent", "domain_id": "memory",
+            "decision_kind": "PROJECT_RULES", "payload": {"summary": NOTE, "rationale": ""},
+            "source_id": "eidnara_memory", "source_revision": 1,
+        }});
+        let commit = kernel_route_fixtures::commit_request;
+        let request = commit(&rig.project, first.1, "note", vec![note], Vec::new());
+        let route = test_route(first.0);
+        let written = body(rig.handler.dispatch_value_for_test(route, request).await);
+        assert_eq!(written["state"]["kind"], "available", "{written}");
+
+        rig.state(first, ("m1", "user", THURSDAY), |existing| Extracted {
+            duplicate_of: Some(offered_id(existing, NOTE, None)),
+            ..classed(THURSDAY, "lasting")
+        })
+        .await;
+        rig.state(second, ("m2", "user", TUESDAY), |existing| {
+            replacing(
+                TUESDAY,
+                &ids_containing(existing, &stated(THURSDAY)).remove(0),
+            )
+        })
+        .await;
+        for reader in [BOB, second] {
+            let page = rig.page(reader).await;
+            let holds = page.iter().any(|(text, _)| text == NOTE);
+            assert_eq!(holds, kept, "{reader:?}: {page:?}");
+        }
+        let page = rig.page(second).await;
+        assert!(
+            page.iter().any(|(text, _)| *text == stated(TUESDAY)),
+            "{page:?}"
+        );
+        assert!(
+            !page.iter().any(|(text, _)| *text == stated(THURSDAY)),
+            "{page:?}"
+        );
+    }
+}
+
+/// The lookup of what a person said before reads her own records: a rule that she rejected and types again stays out of
+/// her block, and one that she repeats is stored once.
+#[tokio::test]
+async fn a_persons_repeat_of_her_own_statement_is_judged_by_her_own_records() {
+    let rig = Rig::new().await;
+    for route in [ALICE, ALICE_LATER] {
+        rig.state(route, ("m1", "user", RULE), |_| classed(RULE, "lasting"))
+            .await;
+        assert_eq!(
+            rig.page(route).await,
+            [(stated(RULE), "visible".to_owned())]
+        );
+    }
+    rig.reject(ALICE, RULE).await;
+    rig.state(ALICE_LATER, ("m2", "user", RULE), |_| {
+        classed(RULE, "lasting")
+    })
+    .await;
+    assert_eq!(rig.block(ALICE_LAST).await, None);
 }
 
 /// A session belongs to the queue that first took a source of it: under another name, or under none, it is told
@@ -419,10 +566,16 @@ async fn a_full_queue_refuses_its_own_routes_and_no_other_queue_of_the_project()
 }
 
 /// With no route of its queue, a source that no model has read expires, though another queue's enqueue brings the prune.
-/// One with a frozen plan stays, and no other queue's claim publishes it. The deletion of its session removes it, on a
-/// route that names nobody.
+/// One with a frozen plan stays, and no other queue's claim publishes it. A claim of its own queue does, once a route
+/// of it opens, and the deletion of its session removes one that stands, on a route that names nobody.
 #[tokio::test]
-async fn a_queue_that_no_route_opens_keeps_its_frozen_plans_until_their_session_is_deleted() {
+async fn a_queue_that_no_route_opens_keeps_its_frozen_plans_until_one_does_or_their_session_goes() {
+    for comes_back in [true, false] {
+        leave_a_frozen_plan(comes_back).await;
+    }
+}
+
+async fn leave_a_frozen_plan(comes_back: bool) {
     let rig = Rig::new().await;
     for (id, text) in [("m1", RULE), ("m2", PNPM)] {
         assert_eq!(rig.offer(ALICE, id, text).await["state"], "accepted");
@@ -440,7 +593,7 @@ async fn a_queue_that_no_route_opens_keeps_its_frozen_plans_until_their_session_
             .begin_memory_capture_attempt(frozen.row(), due)
             .unwrap()
     );
-    let plan = json!({"version": 1, "model": "test/model", "memories": []}).to_string();
+    let plan = json!({"version": 3, "model": "test/model", "memories": []}).to_string();
     let kept = rig.store.prepare_memory_capture(frozen.row(), &plan);
     assert!(kept.unwrap().is_some());
 
@@ -459,15 +612,26 @@ async fn a_queue_that_no_route_opens_keeps_its_frozen_plans_until_their_session_
         let at = late + hours * 60 * 60 * 1_000;
         rig.store.enqueue_memory_capture(source, at).unwrap();
     }
-    let status = rig.store.memory_capture_status(&project).unwrap();
-    let counts = (status.pending, status.prepared, status.failed);
-    assert_eq!(counts, (1, 1, 1), "{status:?}");
+    let counts = || {
+        let status = rig.store.memory_capture_status(&project).unwrap();
+        (
+            status.pending,
+            status.prepared,
+            status.failed,
+            status.completed,
+        )
+    };
+    assert_eq!(counts(), (1, 1, 1, 0));
     for other in [BOB, NOBODY] {
         rig.next(other).await;
+        assert_eq!(counts(), (1, 1, 1, 0), "{other:?}");
     }
-    let status = rig.store.memory_capture_status(&project).unwrap();
-    assert_eq!((status.pending, status.completed), (1, 0), "{status:?}");
-
+    if comes_back {
+        rig.open(ALICE_LATER);
+        rig.next(ALICE_LATER).await;
+        assert_eq!(counts(), (0, 0, 1, 1));
+        return;
+    }
     let deleting = (43, ALICE.1, None);
     rig.open(deleting);
     let request = json!({"method": "session.delete", "session_id": ALICE.1});
@@ -476,8 +640,7 @@ async fn a_queue_that_no_route_opens_keeps_its_frozen_plans_until_their_session_
         .handle_session_delete_value(test_route(deleting.0), &request)
         .await;
     assert_eq!(body(deleted)["ok"], true);
-    let status = rig.store.memory_capture_status(&project).unwrap();
-    assert_eq!((status.pending, status.failed), (0, 0), "{status:?}");
+    assert_eq!(counts(), (0, 0, 0, 0));
 }
 
 /// `docs/host-wire-protocol.md` gives a capture work item 90 seconds.

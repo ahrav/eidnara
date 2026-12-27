@@ -477,12 +477,34 @@ async fn a_run_on_a_persons_route_judges_her_statement_and_marks_it_for_her_alon
         let reader = scope(&project).read_by(name);
         block_order::marks(&store, &reader, store.tip().unwrap()).unwrap()
     };
-    assert_eq!(marks_of(Some("alice")).len(), 3);
+    let mut expected = marks_of(Some("alice"));
+    let hers = scope(&project).read_by(Some("alice"));
+    let read = canonical_memory::read_project_memory(&handler.kernel, &hers, "reader", UNBOUNDED);
+    let her_row = id_of(&read.rows().to_vec(), TEST_NAMES);
+    assert_eq!(expected.remove(&her_row), Some(Mark::Episode));
+    assert_eq!(expected.len(), 2, "{expected:?}");
     for other in [Some("bob"), None] {
-        let read = marks_of(other);
-        assert_eq!(read.len(), 2, "{other:?}: {read:?}");
-        assert!(shared.iter().all(|(id, mark)| read.get(id) == Some(mark)));
+        assert_eq!(marks_of(other), expected, "{other:?}");
     }
+}
+
+/// A named person who has stored nothing has no scope object yet. Where a memory of the workspace goes while the model
+/// is asked about it, the reply's other marks are recorded all the same, each for the readers of its memory.
+#[tokio::test]
+async fn a_memory_that_goes_during_a_named_persons_run_costs_the_reply_no_other_mark() {
+    let (handler, _producer, _dir, project) = project().await;
+    seed(&handler, &project, 0..2);
+    let store = handler.kernel.kernel_store().unwrap();
+    let retired = store.commit(kernel_route_fixtures::intent("gone"), |envelope| {
+        envelope.retire_decision(&convention_id(0))?;
+        Ok(String::new())
+    });
+    retired.unwrap();
+    let hers = scope(&project).read_by(Some("alice"));
+    let judged = [0, 1].map(|index| (convention_id(index), Mark::Episode));
+    let deadline = Instant::now() + Duration::from_secs(5);
+    block_order::record(&store, &hers, &judged, MODEL, deadline).unwrap();
+    assert_eq!(stored_marks(&handler, &project), [judged[1].clone()].into());
 }
 
 #[tokio::test]

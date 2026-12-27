@@ -556,14 +556,21 @@ fn has_eligible_lifetime(memory: &CapturedMemory) -> bool {
 /// line of the memory it contests.
 ///
 /// It runs on the links a source keeps after the batch is settled, so the
-/// class follows the contests the plan is frozen with.
-fn class_contesting_work(memories: &mut [CapturedMemory], existing: &[ExistingCaptureMemory]) {
+/// class follows the contests the plan is frozen with. On a route that names a
+/// principal (`named`), a contest of a row that cannot be replaced is shown on
+/// no line ([`ProjectBinding::may_change`]) and leaves the class as it is.
+fn class_contesting_work(
+    memories: &mut [CapturedMemory],
+    existing: &[ExistingCaptureMemory],
+    named: bool,
+) {
     for memory in memories {
         if memory.lifetime == Some(Lifetime::CurrentWork)
             && memory.contests.iter().any(|target| {
                 existing
                     .iter()
-                    .any(|previous| previous.id == *target && previous.automatic)
+                    .filter(|previous| previous.automatic && (previous.can_replace || !named))
+                    .any(|previous| previous.id == *target)
             })
         {
             memory.lifetime = Some(Lifetime::Request);
@@ -2181,10 +2188,12 @@ pub(crate) fn capture_enabled(binding: &SessionBinding) -> bool {
     binding.memory_on() && binding.config.auto_promote && binding.config.memory_auto_capture
 }
 
-/// The source and memory consent a capture citation needs. With it off, no
-/// submit waits on a source publish and no decision is looked up.
-fn citation_consent(config: &crate::config::DaemonConfig) -> bool {
-    config.source_capture_enabled && config.memory_enabled
+/// The source and memory consent a capture citation needs, on a route that
+/// names nobody: one that names a principal publishes no source. With it off,
+/// no submit waits on a source publish and no decision is looked up.
+fn citation_consent(binding: &SessionBinding) -> bool {
+    let config = &binding.config;
+    binding.principal.is_none() && config.source_capture_enabled && config.memory_enabled
 }
 
 /// Each job session's settlement outcome for one submit; a plan holds at most
@@ -2971,7 +2980,7 @@ impl CaptureWork {
         let Ok(output) = serde_json::from_str::<PreparedCapture>(prepared) else {
             return Err((Unpublished::Refused("invalid_preparation"), Some(frozen)));
         };
-        let settlement = if citation_consent(&self.binding.config) {
+        let settlement = if citation_consent(&self.binding) {
             settlement
         } else {
             SettlementOutcome::Off
@@ -3748,16 +3757,17 @@ fn is_statement_record(object: &kernel::ObjectRow) -> bool {
             })
 }
 
-/// Writes a row of capture, whose `scope_id` is the project's
-/// [`ProjectBinding::reader_id`], in the place of the row `replaced` where one
-/// is named. Where the route names a principal, the row says that the
-/// principal wrote it and that it applies to that principal.
+/// Writes a row of capture in the place of the row `replaced`, where one is
+/// named. The row stands under the project's [`ProjectBinding::reader_id`].
+/// Where the route names a principal, it says that the principal wrote it and
+/// that it applies to that principal.
 fn write_row(
     envelope: &mut kernel::Envelope<'_>,
     project: &ProjectBinding,
     replaced: Option<&str>,
-    spec: kernel::DecisionSpec,
+    mut spec: kernel::DecisionSpec,
 ) -> Result<(), kernel::KernelError> {
+    spec.scope_id = Some(project.reader_id());
     let attribution = kernel::DecisionAttribution {
         author: project.principal().map(str::to_owned),
         applies_to: project.principal().map(str::to_owned),
@@ -3791,7 +3801,7 @@ fn record_statement(
         object_id: id.clone(),
         domain_id: STATEMENT_DOMAIN_ID.into(),
         proposition_id: None,
-        scope_id: Some(project.reader_id()),
+        scope_id: None,
         anchor_id: None,
         evidence_id: None,
         decision_kind: ACCEPTED_DECISION_KIND.into(),
@@ -5541,7 +5551,7 @@ fn select_existing_memories(
                 category: decision.decision_kind.clone(),
                 content: summary.into_owned(),
                 can_replace: is_replaceable(&row.object)
-                    && !project.leaves_as_it_is(decision.scope_id.as_deref()),
+                    && project.may_change(decision.scope_id.as_deref()),
                 automatic: row.visibility == kernel::SurfaceVisibility::Visible,
                 contested: is_capture_memory(&row.object)
                     && decision.payload.rationale.contains("contested_by")
@@ -5895,9 +5905,8 @@ pub(crate) fn states_current_work(decision: &kernel::DecisionRow) -> bool {
 
 /// Retires the live memory a replaced statement recorded as restated, when
 /// it belongs to the project and to a source a correction may replace, is
-/// unapproved, has neither a rejection nor a quarantine, is no workspace's row
-/// beside a principal's statement
-/// ([`ProjectBinding::leaves_as_it_is`]), and states the
+/// unapproved, has neither a rejection nor a quarantine, is one that the
+/// route's capture may change ([`ProjectBinding::may_change`]), and states the
 /// statement's fact: each holds at least half
 /// of the other's content words. The extractor named the pair when the
 /// statement was recorded. The word test keeps a note that is mostly about
@@ -5930,7 +5939,7 @@ fn retire_restated(
     };
     if state.object.invalidated_commit_seq.is_none()
         && is_replaceable(&state.object)
-        && !plan.project.leaves_as_it_is(state.scope_id.as_deref())
+        && plan.project.may_change(state.scope_id.as_deref())
         && !approved(envelope, restated)?
         && !matches!(
             envelope
@@ -6097,7 +6106,7 @@ fn rewrite_statement(
             object_id: id.into(),
             domain_id: "memory".into(),
             proposition_id: None,
-            scope_id: Some(project.reader_id()),
+            scope_id: None,
             anchor_id: statement.anchor_id.clone(),
             evidence_id: None,
             decision_kind: statement.decision_kind.clone(),
@@ -6660,24 +6669,23 @@ struct PendingContest<'a> {
 /// Records each pending contest on its capture-owned targets that are still
 /// the rows the plan named. The contests run after every replacement and
 /// duplicate check of the commit, so a target is checked before any contest
-/// rewrites it. A target the commit replaced, retired, or settled is passed
-/// over, and a target is contested once, by the first memory that names it.
+/// rewrites it. A target of `passed_over` takes no contest: the commit replaced,
+/// retired, or settled it, or the route's capture may not change it. A target is contested once, by the first memory that names it.
 /// `renamed` maps each statement this commit rewrote to the row that
 /// superseded it, so a contest names the observation's live row.
 fn contest_statements(
     envelope: &mut kernel::Envelope<'_>,
     plan: &Publication<'_>,
     pending: &[PendingContest<'_>],
-    removed: &HashSet<String>,
+    passed_over: &HashSet<String>,
     mut renamed: HashMap<String, String>,
     recorded_at: i64,
 ) -> Result<(), kernel::KernelError> {
-    // A target the commit replaced, retired, or settled takes no contest
-    // and makes none wait.
+    // A target that is passed over makes no contest wait.
     let mut remaining: Vec<(&PendingContest<'_>, &String)> = pending
         .iter()
         .flat_map(|contest| contest.targets.iter().map(move |target| (contest, target)))
-        .filter(|(_, target)| !removed.contains(target.as_str()))
+        .filter(|(_, target)| !passed_over.contains(target.as_str()))
         .collect();
     let mut contested = HashSet::new();
     // A statement one contest targets and another names as its observation
@@ -6822,8 +6830,8 @@ struct Recorded {
     unreadable: bool,
 }
 
-/// The project's statement records whose text is one of a plan's checked
-/// statements, as one commit serves them.
+/// The statement records under the project's [`ProjectBinding::reader_id`] whose
+/// text is one of a plan's checked statements, as one commit serves them.
 #[derive(Default)]
 struct StatementRecords {
     by_key: HashMap<String, Recorded>,
@@ -6875,8 +6883,9 @@ fn checked_texts(output: &PreparedCapture) -> HashSet<&str> {
 }
 
 /// `recorded_statements` maps each of `keys`, the [`statement_text`] of a
-/// checked statement, to the memory ids of the project's visible statement
-/// records with that text, at the committed tip. Each id is the record's
+/// checked statement, to the memory ids of the visible statement records under
+/// the project's [`ProjectBinding::reader_id`] with that text, at the committed
+/// tip. Each id is the record's
 /// `rationale.memory` field, whatever the memory's current disposition.
 fn recorded_statements(
     kernel: &kernel::KernelStore,
@@ -6969,31 +6978,25 @@ impl StatementRecords {
         };
         let budget = time.budget();
         let mut matches = self.matched.len();
-        // A statement of the workspace and one of the route's principal can each hold the text. The two scans share
-        // one time.
-        let until = Instant::now() + time.statement_scan;
-        for scope_id in BTreeSet::from([project.scope_id(), project.reader_id()]) {
-            let scan = kernel.scan_decision_payloads(
-                STATEMENT_DOMAIN_ID,
-                &scope_id,
-                (after, as_of),
-                &budget,
-                until.saturating_duration_since(Instant::now()),
-                // A payload that does not decode is matched, so the read below
-                // meets it and fails as every read of a damaged row does.
-                |payload| {
-                    let matched = serde_json::from_slice::<Stored<'_>>(payload)
-                        .map_or(true, |stored| {
-                            keys.contains(statement_text(&stored.summary))
-                        });
-                    matches += usize::from(matched);
-                    matched && matches <= MATCHED_RECORDS
-                },
-            )?;
-            self.cut |= !scan.complete;
-            self.matched.extend(scan.object_ids);
-        }
-        self.cut |= matches > MATCHED_RECORDS;
+        let scan = kernel.scan_decision_payloads(
+            STATEMENT_DOMAIN_ID,
+            &project.reader_id(),
+            (after, as_of),
+            &budget,
+            time.statement_scan,
+            // A payload that does not decode is matched, so the read below
+            // meets it and fails as every read of a damaged row does.
+            |payload| {
+                let matched = serde_json::from_slice::<Stored<'_>>(payload)
+                    .map_or(true, |stored| {
+                        keys.contains(statement_text(&stored.summary))
+                    });
+                matches += usize::from(matched);
+                matched && matches <= MATCHED_RECORDS
+            },
+        )?;
+        self.cut |= !scan.complete || matches > MATCHED_RECORDS;
+        self.matched.extend(scan.object_ids);
         let ids: Vec<String> = self.matched.iter().cloned().collect();
         let mut pending: Vec<&[String]> = ids
             .chunks(kernel_routes::read::MAX_READ_OBJECT_IDS)
@@ -7428,15 +7431,15 @@ fn write_captured_memories(
     let recorded_at = now_ms();
     let mut written = 0;
     let mut pending = Vec::new();
-    let mut removed: HashSet<String> = HashSet::new();
-    // Each link is judged ahead of any other answer about its target. One to
-    // a row that the route's principal leaves as it is acts on nothing, as
-    // one to a removed row does: the statement is written beside that row.
+    // The rows that no contest and no repeat of this commit rewrites: those it
+    // replaces, retires, or settles, and those the route's capture may not change.
+    let mut passed_over: HashSet<String> = HashSet::new();
+    // Each link is judged ahead of any other answer about its target.
     let mut filter = kernel_routes::project::ScopeFilter::new(project);
     for target in output.memories.iter().flat_map(link_targets) {
         let (_, state) = judged_capture_target(envelope, &mut filter, output, target)?;
-        if project.leaves_as_it_is(state.scope_id.as_deref()) {
-            removed.insert(target.clone());
+        if !project.may_change(state.scope_id.as_deref()) {
+            passed_over.insert(target.clone());
         }
     }
     // The statements this plan's replacements remove that were recorded
@@ -7522,7 +7525,13 @@ fn write_captured_memories(
             // user's own statement of it, beside a memory that is not one.
             // The memory that holds it is then the observation that
             // contests what the message contradicts.
-            if (!stated && !keeps_user_words) || repeats_stored_words || approved(envelope, target)?
+            // A row that the route's capture may not change does not answer for
+            // the user's own statement, which is written beside it.
+            let beside = (earlier.get(target))
+                .is_some_and(|held| !project.may_change(held.scope_id.as_deref()));
+            if (!stated && !keeps_user_words)
+                || repeats_stored_words
+                || (!beside && approved(envelope, target)?)
             {
                 if earlier.contains_key(target) {
                     pending.push(PendingContest {
@@ -7684,7 +7693,7 @@ fn write_captured_memories(
             object_id: id.into(),
             domain_id: "memory".into(),
             proposition_id: None,
-            scope_id: Some(project.reader_id()),
+            scope_id: None,
             anchor_id: anchor_id.clone(),
             evidence_id: None,
             decision_kind: memory.category.clone(),
@@ -7706,7 +7715,7 @@ fn write_captured_memories(
         }
         for target in superseded.into_iter().chain(retired) {
             retire_statement(envelope, target)?;
-            removed.insert(target.clone());
+            passed_over.insert(target.clone());
         }
         for (target, statement, revision) in ended {
             let end = Rewrite::Ended(End {
@@ -7725,7 +7734,7 @@ fn write_captured_memories(
                 envelope.retire_decision(target)?;
                 retire_statement(envelope, target)?;
             }
-            removed.insert(target.clone());
+            passed_over.insert(target.clone());
         }
         // A statement recorded beside an agent's note names the note it
         // restates; replacing or retiring the statement retires that note
@@ -7794,14 +7803,14 @@ fn write_captured_memories(
         written += 1;
     }
     for (statement, note) in restated_notes {
-        if !removed.contains(&note) && retire_restated(envelope, plan, statement, &note)? {
+        if !passed_over.contains(&note) && retire_restated(envelope, plan, statement, &note)? {
             pending.retain(|contest| contest.observation != note);
-            removed.insert(note);
+            passed_over.insert(note);
         }
     }
     let mut renamed = HashMap::new();
     for (target, text) in reaffirmed {
-        if removed.contains(target) {
+        if passed_over.contains(target) {
             continue;
         }
         // A queued repeat settles a contest only when the target is still
@@ -7823,10 +7832,10 @@ fn write_captured_memories(
             )? {
                 renamed.insert(target.clone(), id);
             }
-            removed.insert(target.clone());
+            passed_over.insert(target.clone());
         }
     }
-    contest_statements(envelope, plan, &pending, &removed, renamed, recorded_at)?;
+    contest_statements(envelope, plan, &pending, &passed_over, renamed, recorded_at)?;
     Ok(written.to_string())
 }
 
@@ -11605,7 +11614,7 @@ mod tests {
                 serde_json::to_value(parsed[0].lifetime).unwrap(),
                 json!(lifetime)
             );
-            class_contesting_work(&mut parsed, &existing);
+            class_contesting_work(&mut parsed, &existing, false);
             let parsed = parsed.remove(0);
             (parsed.lifetime, parsed.replaces, parsed.contests)
         };

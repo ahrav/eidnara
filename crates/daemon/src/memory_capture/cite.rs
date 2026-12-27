@@ -13,7 +13,6 @@ use sha2::{Digest, Sha256};
 
 use super::FrozenHead;
 use crate::harness_sources::{Harness, SessionIdentity};
-use crate::kernel_routes::project::digest_of_key;
 use crate::source_capture::{Count, SettlementOutcome};
 
 /// Block indexes a message's citation lookup probes, `0..MAX_CITATION_BLOCKS`.
@@ -126,7 +125,7 @@ pub(super) fn settlement_key(job: &CaptureJob) -> Option<SessionIdentity> {
         return None;
     }
     Some(SessionIdentity {
-        project_id: digest_of_key(&job.project).to_owned(),
+        project_id: job.project.clone(),
         harness: Harness::parse(&job.harness)?,
         session_id: job.session_id.clone(),
     })
@@ -153,7 +152,7 @@ pub(super) fn is_hashed_source_id(id: &str) -> bool {
 fn message_lineages(job: &CaptureJob, blocks: Range<usize>) -> Vec<String> {
     let indexes: Vec<String> = blocks.clone().map(|block| block.to_string()).collect();
     let identity = crate::harness_sources::message_identity(
-        digest_of_key(&job.project),
+        &job.project,
         &job.harness,
         &job.session_id,
         &job.message_id,
