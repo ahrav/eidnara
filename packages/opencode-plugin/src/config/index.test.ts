@@ -1843,6 +1843,27 @@ describe("fold-authority parity fixture", () => {
         );
     });
 
+    it("tells of a key that stands more than once in the user file, wherever it does, and takes the last one", () => {
+        const told = (text: string) => {
+            const { config } = loadDetailedWithTierFiles({ "eidnara.jsonc": text }, {});
+            const warnings = (config.configWarnings ?? []).flatMap(
+                (warning) =>
+                    /: (\S+) stands more than once\. Only the last one/.exec(warning)?.[1] ?? [],
+            );
+            return { captures: config.memory.auto_capture, warnings };
+        };
+        const off = '"memory": { "auto_capture": false }';
+        const old = '"memory": { "pasted_text": { "enabled": true } }';
+        // The line of README ahead of an older one is not heard, and behind it the older one is lost.
+        expect(told(`{ ${off}, ${old} }`)).toEqual({ captures: true, warnings: ["memory"] });
+        expect(told(`{ ${old}, ${off} }`)).toEqual({ captures: false, warnings: ["memory"] });
+        const inside = '{ "memory": { "auto_capture": true, "auto_capture": false } }';
+        expect(told(inside)).toEqual({ captures: false, warnings: ["memory.auto_capture"] });
+        // Two objects can hold the same key.
+        const once = '{ "memory": { "enabled": true, "pasted_text": { "enabled": true } } }';
+        expect(told(once)).toEqual({ captures: true, warnings: [] });
+    });
+
     it("skips substitution of an excluded chain value, so a FIFO target never blocks", () => {
         const fifoDir = mkdtempSync(join(tmpdir(), "eidnara-config-fifo-"));
         try {
