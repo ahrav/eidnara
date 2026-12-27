@@ -16,6 +16,7 @@ import { pathToFileURL } from "node:url";
 import hostRelease from "../../../../../release/host-release.json";
 import productionInputs from "../../../../../release/production-inputs.lock.json";
 import { FLUSH_STATUS_TIMEOUT_MS } from "../../shared/flush-answer";
+import { _resetHarnessForTesting, setHarness } from "../../shared/harness";
 import {
     _resetProcessAwsSourceForTesting,
     Deadline,
@@ -43,6 +44,7 @@ import { HostLifecyclePolicy, WaiterDetachedError } from "../../shared/host-life
 import { createMemoryCaptureCheckpoint, flushMemoryCapture } from "../../shared/memory-capture";
 import { createReviewClassifierPump } from "../../shared/memory-review-classifier";
 import { type DaemonWay, networkNotice } from "../../shared/network-report";
+import { type AddressSource, watchAddresses } from "../../shared/provider-address";
 import { answerOf } from "../../testing/command-answer";
 import { createEidnaraCommandHandler } from "./command-handler";
 import {
@@ -3139,6 +3141,292 @@ describe("credential rotation during a route bind", () => {
         } finally {
             if (previous === undefined) delete process.env[credentialName];
             else process.env[credentialName] = previous;
+        }
+    });
+});
+
+describe("a provider whose address the harness moved", () => {
+    /** A transport with its own source, and a daemon that has a credential for Anthropic alone. */
+    function claiming(source: AddressSource) {
+        const told: unknown[] = [];
+        const moved: string[] = [];
+        const closed: RouteHandle[] = [];
+        let onOpen = () => {};
+        const credentialDifferences = { anthropic: "differs" };
+        const client = {
+            ...ownBuild,
+            routeOpen: async (
+                _target: unknown,
+                _identity: unknown,
+                options: { moved: readonly string[] },
+            ) => {
+                moved.push(options.moved.join());
+                onOpen();
+                return {
+                    channel: moved.length,
+                    epoch: 1,
+                    credentialDifferences,
+                } as unknown as RouteHandle;
+            },
+            closeRoute: async (route: RouteHandle) => {
+                closed.push(route);
+            },
+        } as unknown as HostClient;
+        const transport = internals(
+            new HostModuleTransport({
+                connectionFile: "/tmp/unused-eidnara-host.json",
+                addresses: source,
+                onRouteAnswer: (answer, _daemon, addresses) =>
+                    told.push([Object.keys(answer.credentialDifferences ?? {}).join(), addresses]),
+            }),
+        );
+        transport.client = client;
+        transport.ensureConnected = async () => over(transport, client);
+        return {
+            told,
+            moved,
+            closed,
+            client,
+            transport,
+            meanwhile: (then: () => void) => {
+                onOpen = then;
+            },
+            open: () => transport.ensureRoute("s", tmpdir(), Deadline.start(5_000)),
+        };
+    }
+    const GATEWAY = "https://gateway.example";
+    const EVERY = "anthropic,google,openai,amazon-bedrock";
+
+    test("claims what the instance calls elsewhere, and opens anew once that is another provider", async () => {
+        let addresses: Record<string, string> | undefined;
+        const answered = Promise.withResolvers<void>();
+        const { told, moved, closed, open } = claiming({
+            current: () => addresses,
+            known: answered.promise,
+        });
+        // The first call waits for the harness.
+        const first = open();
+        await Bun.sleep(20);
+        expect(moved).toEqual([]);
+        addresses = { anthropic: GATEWAY };
+        answered.resolve();
+        await first;
+        await open();
+        expect(moved).toEqual(["anthropic"]);
+        addresses = {};
+        const third = await open();
+        expect(moved).toEqual(["anthropic", ""]);
+        expect(closed).toHaveLength(1);
+        expect(third.route).not.toBe(closed[0] as RouteHandle);
+        expect(told).toEqual([
+            ["anthropic", { anthropic: GATEWAY }],
+            ["anthropic", {}],
+        ]);
+        // While nothing is known every provider can be elsewhere, and the user is told of no other credentials.
+        addresses = undefined;
+        const fourth = await open();
+        expect((await open()).route).toBe(fourth.route);
+        expect(moved.slice(2)).toEqual([EVERY]);
+        expect(told.at(-1)).toEqual(["", undefined]);
+        // A gateway for all of them claims the same, and is told all the same.
+        addresses = Object.fromEntries(EVERY.split(",").map((provider) => [provider, GATEWAY]));
+        await open();
+        expect(moved.slice(3)).toEqual([EVERY]);
+        expect(told.at(-1)).toEqual(["anthropic", addresses]);
+    });
+
+    test("are read behind the connection, and anew at each try of the bind", async () => {
+        let addresses: Record<string, string> = {};
+        const { moved, transport, open, meanwhile } = claiming({ current: () => addresses });
+        const connected = transport.ensureConnected;
+        transport.ensureConnected = async (...args: Parameters<typeof connected>) => {
+            await Bun.sleep(1);
+            addresses = { anthropic: GATEWAY };
+            return await connected(...args);
+        };
+        let tries = 0;
+        meanwhile(() => {
+            tries += 1;
+            if (tries > 1) return;
+            addresses = { google: GATEWAY };
+            throw new HostCallError("terminal", "not yet", "module_reloading");
+        });
+        await open();
+        expect(moved).toEqual(["anthropic", "google"]);
+    });
+
+    test("never uses a route whose address changed while it opened", async () => {
+        let addresses: Record<string, string> | undefined;
+        const { told, moved, closed, open, meanwhile } = claiming({ current: () => addresses });
+        meanwhile(() => {
+            addresses = { openai: GATEWAY };
+        });
+        const { route } = await open();
+        expect(moved).toEqual([EVERY, "openai"]);
+        expect(closed).toHaveLength(1);
+        expect(closed[0]).not.toBe(route);
+        expect(told).toEqual([["anthropic", { openai: GATEWAY }]]);
+    });
+
+    test("have Bedrock's in a Pi whose variable names a host that the daemon does not call", async () => {
+        setHarness("pi");
+        const environment = { AWS_ENDPOINT_URL: "https://u:secret@gw.corp/v1" };
+        const status = (bedrock_endpoint?: string) => ({
+            components: {
+                model_execution: { metrics: bedrock_endpoint ? { bedrock_endpoint } : {} },
+            },
+        });
+        const bedrock = { "amazon-bedrock": environment.AWS_ENDPOINT_URL };
+        let id = 100;
+        const at = (metrics: () => Record<string, unknown>, source: AddressSource) => {
+            const claims = claiming(source);
+            const asked: unknown[] = [];
+            id += 1;
+            Object.assign(claims.client, {
+                authenticated: { daemonVer: "test", daemonId: Uint8Array.of(id) },
+                hostStatus: async () => {
+                    asked.push(id);
+                    return { ...(await ownBuildStatus()), metrics: metrics() };
+                },
+            });
+            claims.transport.ensureConnected = async () => ({
+                ...over(claims.transport, claims.client),
+                expectedDaemonId: Uint8Array.of(id),
+            });
+            return { ...claims, asked };
+        };
+        const pi = { current: () => ({}), environment };
+        try {
+            const without = at(() => status(), pi);
+            await without.open();
+            await without.open();
+            expect(without.moved).toEqual(["amazon-bedrock"]);
+            expect(without.told).toEqual([["anthropic", bedrock]]);
+            // What a daemon has told holds for as long as it runs.
+            expect(without.asked).toHaveLength(1);
+
+            const same = at(() => status("https://gw.corp"), pi);
+            await same.open();
+            expect(same.moved).toEqual([""]);
+
+            // One that has not measured its model calls yet is asked again.
+            let metrics: Record<string, unknown> = {};
+            const young = at(() => metrics, pi);
+            await young.open();
+            metrics = status("https://gw.corp");
+            await young.open();
+            expect(young.moved).toEqual(["amazon-bedrock", ""]);
+
+            // The memory tools' transport serves every session of the process.
+            const stop = watchAddresses(tmpdir(), pi);
+            const shared = at(() => status(), undefined as unknown as AddressSource);
+            await shared.open();
+            stop();
+            expect(shared.moved).toEqual(["amazon-bedrock"]);
+
+            // Models.json goes first, the public address of the region is none, and without a variable nobody is asked.
+            const both = at(() => status(), {
+                ...pi,
+                current: () => ({ "amazon-bedrock": GATEWAY }),
+            });
+            await both.open();
+            expect(both.told).toEqual([["anthropic", { "amazon-bedrock": GATEWAY }]]);
+            const own = "https://bedrock-runtime.eu-central-1.amazonaws.com";
+            for (const [AWS_REGION, moved] of [
+                ["eu-central-1", ""],
+                ["us-east-1", "amazon-bedrock"],
+            ] as const) {
+                const environment = { AWS_ENDPOINT_URL: own, AWS_REGION };
+                const written = at(() => status(), { ...pi, environment });
+                await written.open();
+                expect([AWS_REGION, written.moved]).toEqual([AWS_REGION, [moved]]);
+            }
+            // The AWS SDK of a Pi takes the FIPS host by a setting that the daemon is not started with.
+            const fips = at(() => status(), {
+                ...pi,
+                environment: { AWS_USE_FIPS_ENDPOINT: "true", AWS_REGION: "us-east-1" },
+            });
+            await fips.open();
+            expect(fips.moved).toEqual(["amazon-bedrock"]);
+            const atFips = at(
+                () => status("https://bedrock-runtime-fips.us-east-1.amazonaws.com"),
+                {
+                    ...pi,
+                    environment: { AWS_USE_FIPS_ENDPOINT: "true", AWS_REGION: "us-east-1" },
+                },
+            );
+            await atFips.open();
+            expect(atFips.moved).toEqual([""]);
+            const plain = at(() => status(), { ...pi, environment: {} });
+            await plain.open();
+            expect([plain.moved, plain.asked]).toEqual([[""], []]);
+            // An extension of Pi's sets the variable behind the start, and Pi's client reads it at its next call.
+            process.env.AWS_ENDPOINT_URL_BEDROCK_RUNTIME = "https://late.corp";
+            await plain.open();
+            expect(plain.moved).toEqual(["", "amazon-bedrock"]);
+            expect(plain.told.at(-1)).toEqual([
+                "anthropic",
+                { "amazon-bedrock": "https://late.corp" },
+            ]);
+            const atLate = at(() => status("https://late.corp"), { ...pi, environment: {} });
+            await atLate.open();
+            expect(atLate.moved).toEqual([""]);
+            // Either of the two counts: the daemon calls the late address and not that of the start.
+            const twice = at(() => status("https://late.corp"), pi);
+            await twice.open();
+            expect(twice.moved).toEqual(["amazon-bedrock"]);
+            delete process.env.AWS_ENDPOINT_URL_BEDROCK_RUNTIME;
+            // OpenCode asks none of these variables.
+            _resetHarnessForTesting();
+            const other = at(() => status(), pi);
+            await other.open();
+            expect([other.moved, other.asked]).toEqual([[""], []]);
+        } finally {
+            delete process.env.AWS_ENDPOINT_URL_BEDROCK_RUNTIME;
+            _resetHarnessForTesting();
+        }
+    });
+
+    test("are those of the instance that a transport serves, and by the directory where it serves several", async () => {
+        const stop = watchAddresses(tmpdir(), { current: () => ({ google: GATEWAY }) });
+        try {
+            const own = claiming({ current: () => ({}) });
+            await own.open();
+            expect(own.moved).toEqual([""]);
+            const shared = claiming(undefined as unknown as AddressSource);
+            await shared.open();
+            expect(shared.moved).toEqual(["google"]);
+        } finally {
+            stop();
+        }
+    });
+
+    test("are for a session those of its own instance, also over the transport that serves several", async () => {
+        const root = realpathSync(tmpdir());
+        const plain: AddressSource = { current: () => ({}) };
+        const behind: AddressSource = { current: () => ({ anthropic: GATEWAY }) };
+        const stop = watchAddresses(root, plain);
+        const stopNested = watchAddresses(join(root, "service"), behind);
+        try {
+            const shared = claiming(undefined as unknown as AddressSource);
+            // The sidebar can ask ahead of the session's first message. Nobody knows then whose session it is.
+            await shared.open();
+            expect(shared.moved).toEqual(["anthropic"]);
+            // The daemon takes the newest route of a session for its keys, so this one must not say another thing than
+            // the session's own.
+            await claiming(plain).open();
+            await shared.open();
+            expect(shared.moved).toEqual(["anthropic", ""]);
+            await claiming(behind).open();
+            await shared.open();
+            expect(shared.moved).toEqual(["anthropic", "", "anthropic"]);
+            // Its instance has ended, so the session goes by those that are left.
+            stopNested();
+            await shared.open();
+            expect(shared.moved).toEqual(["anthropic", "", "anthropic", ""]);
+        } finally {
+            stop();
+            stopNested();
         }
     });
 });

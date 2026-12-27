@@ -1,10 +1,13 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { DEFAULT_CONTEXT_LIMIT } from "./hooks/context/event-resolvers";
+import * as moduleTransport from "./hooks/context/module-transport";
 import { HostModuleTransport } from "./hooks/context/module-transport";
+import { askAddresses, movedAddresses } from "./shared/provider-address";
 import * as rpcServer from "./shared/rpc-server";
+import { answerOf } from "./testing/command-answer";
 import {
     freshPluginServer,
     HOST_CONFIG_ENV,
@@ -145,6 +148,68 @@ describe("two directories of one process", () => {
         } finally {
             for (const [, hooks] of instances) await (hooks.dispose as () => Promise<void>)();
         }
+    });
+
+    test("each instance says where OpenCode sends the calls of its directory, until it ends", async () => {
+        const moved = "https://gateway.example";
+        const chain = { model: "fixture/deterministic", fallback_models: ["anthropic/m"] };
+        writeFileSync(
+            join(root, "config/eidnara/eidnara.jsonc"),
+            JSON.stringify({ history_summarizer: chain }),
+        );
+        // OpenCode's list can have a model on another host that the user has not named for the daemon.
+        const models = {
+            m: { limit: { context: 1_000, output: 100 } },
+            grown: { api: { url: "https://new.example" } },
+        };
+        const provider = (options: object) => [{ id: "anthropic", options, models }];
+        const saved = process.env.ANTHROPIC_BASE_URL;
+        delete process.env.ANTHROPIC_BASE_URL;
+        const server = await freshPluginServer();
+        const clientSpy = spyOn(moduleTransport, "createHostModuleClient");
+        const folds = await start(server, "folds", provider({ baseURL: moved }));
+        const leaves = await start(server, "leaves", provider({}));
+        // Each instance's transport goes by that instance, whatever directory a session has.
+        const clients = clientSpy.mock.calls.slice(-2);
+        const own = clients.map(([, , addresses]) => addresses);
+        clientSpy.mockRestore();
+        const model_failures = [{ model: "anthropic/m", cause: "harness_unavailable" }];
+        const statusOf = (hooks: Record<string, unknown>, sessionID: string) => {
+            callSpy.mockImplementation(async () => ({ history_summarizer: { model_failures } }));
+            const command = hooks["command.execute.before"] as Hook;
+            return answerOf(
+                command(
+                    { command: "eidnara-status", sessionID, arguments: "" },
+                    { parts: [] },
+                ) as Promise<void>,
+            );
+        };
+        try {
+            for (const [name, addresses] of [
+                ["folds", { anthropic: moved }],
+                ["leaves", {}],
+            ] as const) {
+                const directory = realpathSync(join(root, name));
+                await askAddresses(directory);
+                expect(movedAddresses(directory)).toEqual(addresses);
+            }
+            expect(own.map((source) => source?.current())).toEqual([{ anthropic: moved }, {}]);
+
+            // The status of each goes by what the daemon answered to that instance.
+            const daemon = Uint8Array.of(1);
+            clients[0]?.[1]?.({ credentialDifferences: { anthropic: "differs" } }, daemon, {
+                anthropic: moved,
+            });
+            clients[1]?.[1]?.({ credentialDifferences: {} }, daemon, {});
+            const elsewhere = "sends the calls to anthropic to gateway.example";
+            expect(await statusOf(folds, "ses_folds")).toContain(elsewhere);
+            expect(await statusOf(leaves, "ses_leaves")).not.toContain(elsewhere);
+        } finally {
+            await (folds.dispose as () => Promise<void>)();
+            await (leaves.dispose as () => Promise<void>)();
+            if (saved !== undefined) process.env.ANTHROPIC_BASE_URL = saved;
+        }
+        expect(movedAddresses(join(root, "folds"))).toEqual({});
     });
 
     /** An instance ends once, however often it is asked to. */

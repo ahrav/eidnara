@@ -1120,11 +1120,12 @@ describe("buildSidebarSnapshot — daemon status", () => {
     });
 
     test("carries why the summarizer gave nothing, and nothing where it works", () => {
+        const live = createLiveSessionState();
         const snapshot = (history_summarizer: Record<string, unknown>) =>
             buildSidebarSnapshot(
                 "ses-sidebar-summarizer",
                 process.cwd(),
-                createLiveSessionState(),
+                live,
                 undefined,
                 undefined,
                 { ...DAEMON_STATUS, history_summarizer },
@@ -1136,6 +1137,12 @@ describe("buildSidebarSnapshot — daemon status", () => {
             first: expect.stringContaining("Check the model's name in eidnara.jsonc"),
         });
         expect(Object.hasOwn(snapshot({}), "summarizerNotice")).toBe(false);
+        live.unservedAddresses = { openai: "https://gateway.example" };
+        expect(snapshot({ model_failures: [failure] }).summarizerNotice?.short).toBe(
+            "Last summary failed: the daemon does not call openai/gpt-6 at your address",
+        );
+        live.unservedAddresses = "unknown";
+        expect(snapshot({}).summarizerNotice?.short).toStartWith("No summaries: OpenCode has");
     });
 
     test("an absent daemon yields a successful zero snapshot with idle progress flags", () => {

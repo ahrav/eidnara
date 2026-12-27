@@ -390,13 +390,43 @@ impl RouteBindings {
     }
 
     /// [`Self::insert`] for a session with other keys than the daemon. The review switch is off for this session alone,
-    /// so the user's setting for the root stays in force.
+    /// so the user's setting for the root stays in force. A binding of its own that was kept for the reviews has the keys
+    /// that it showed before, so it goes, and the newest one of another session that has the switch on takes its place.
     fn insert_with_other_keys(
         &mut self,
         channel: RouteHandle,
         binding: SessionBinding,
     ) -> Option<SessionBinding> {
-        self.place(channel, binding, true)
+        let is_its_own = |(_, (_, kept)): &(&PathBuf, &(u64, SessionBinding))| {
+            kept.harness == binding.harness && kept.session == binding.session
+        };
+        let kept = self.reviewed.iter().filter(is_its_own);
+        let roots: Vec<PathBuf> = kept.map(|(root, _)| root.clone()).collect();
+        let replaced = self.place(channel, binding, true);
+        for root in roots {
+            let switched = self.latest_for_root(&root);
+            match switched.filter(|(_, caller)| caller.config.memory_reviewer.enabled) {
+                Some((seq, caller)) => {
+                    let caller = (seq, caller.clone());
+                    self.reviewed.insert(root, caller);
+                }
+                None => {
+                    self.reviewed.remove(&root);
+                }
+            }
+        }
+        replaced
+    }
+
+    /// Whether the session of `route` has bound behind it with other keys than the daemon. A session has a route by each
+    /// of its harness's transports, and one that is not in use keeps the keys that it was opened with.
+    fn has_other_keys_since(&self, route: &BoundRoute) -> bool {
+        self.by_route.values().any(|later| {
+            later.other_keys
+                && later.seq > route.seq
+                && later.binding.harness == route.binding.harness
+                && later.binding.session == route.binding.session
+        })
     }
 
     fn place(
@@ -484,6 +514,7 @@ impl RouteBindings {
         self.by_route
             .values()
             .filter(|route| !route.binding.is_observational() && !route.other_keys)
+            .filter(|route| !self.has_other_keys_since(route))
             .map(|route| (route.seq, &route.binding))
     }
 
@@ -3803,6 +3834,15 @@ struct PassReceipt {
 }
 
 impl PassReceipt {
+    fn owed(store: &Arc<MemoryStore>, session_id: &str, received_at_ms: i64) -> Self {
+        Self {
+            store: Arc::clone(store),
+            session_id: session_id.to_owned(),
+            received_at_ms,
+            owed: std::sync::atomic::AtomicBool::new(true),
+        }
+    }
+
     /// Writes the receipt on this thread unless it was written or handed off, as the receive
     /// breadcrumb before the transform always was: it clears `first_divergence`.
     fn write_now(&self) {
@@ -5006,6 +5046,11 @@ impl HandlerCore {
         let mut config = Arc::unwrap_or_clone(config);
         let other_keys =
             differences.is_some_and(|found| config.asks_under_other_keys(&identity.harness, found));
+        config.session_keys = config::SessionKeys {
+            harness: identity.harness.clone(),
+            differences: differences.cloned().unwrap_or_default(),
+            held: other_keys && config.memory_auto_capture,
+        };
         if other_keys {
             config.keep_text_from_models();
         }
@@ -10767,6 +10812,10 @@ impl HandlerCore {
         // snapshot and lease made of it, carries the directory no further.
         parsed.working_directory = None;
         if let Err(error) = transform::resolve_window(&store, &mut parsed) {
+            if let transform::TransformError::SessionStateUnsupported = error {
+                let receipt = PassReceipt::owed(&store, &parsed.session_id, now_ms());
+                return Err(self.reject_transform(&receipt, &parsed, error));
+            }
             return Err(window_refusal(&parsed, error));
         }
         let route_project_root = binding.project_root.to_string_lossy().to_string();
@@ -10785,12 +10834,7 @@ impl HandlerCore {
         // The receipt is written after the response, or when the pass ends another way.
         // `trace_received` stays in the timing line at zero: the receive write left the reply
         // path, and the pass writes its receipt when it ends.
-        let receipt = PassReceipt {
-            store: Arc::clone(&store),
-            session_id: parsed.session_id.clone(),
-            received_at_ms: pass_now,
-            owed: std::sync::atomic::AtomicBool::new(true),
-        };
+        let receipt = PassReceipt::owed(&store, &parsed.session_id, pass_now);
         let trace_received_ms = 0.0;
         // One canonical read per pass: every memory surface of the pass (m0, the
         // m1 revision signal, and a history_summarizer firing this pass triggers), and
@@ -11084,23 +11128,24 @@ impl HandlerCore {
 
     fn reject_transform(
         &self,
-        env: &PassEnv,
+        receipt: &PassReceipt,
+        request: &TransformRequest,
         error: crate::transform::TransformError,
     ) -> PreparedOutcome {
         // The receipt lands before the reject breadcrumb, as a received pass's did.
-        env.receipt.write_now();
+        receipt.write_now();
         if let transform::TransformError::BoundaryUnknown
         | transform::TransformError::InvalidWindow(_) = error
         {
-            return window_refusal(&env.parsed, error);
+            return window_refusal(request, error);
         }
         if let transform::TransformError::SessionStateUnsupported = error {
-            self.count_unsupported_session(&env.parsed.session_id);
+            self.count_unsupported_session(&request.session_id);
         }
         let message = error.to_string();
-        let _ = env
+        let _ = receipt
             .store
-            .trace_pass_rejected(&env.parsed.session_id, &message, now_ms());
+            .trace_pass_rejected(&request.session_id, &message, now_ms());
         PreparedOutcome::Error {
             code: error.code().to_string(),
             message,
@@ -11122,7 +11167,7 @@ impl HandlerCore {
         let first_run_reads = project_docs::take_reads(env.document_reads.as_deref());
         pass.result = self
             .run_transform(env, PassState::Reload, derived.as_ref())
-            .map_err(|error| self.reject_transform(env, error))?;
+            .map_err(|error| self.reject_transform(&env.receipt, &env.parsed, error))?;
         project_docs::restore_reads(env.document_reads.as_deref(), first_run_reads);
         pass.native_attached = false;
         drop(derived);
@@ -11193,7 +11238,7 @@ impl HandlerCore {
         } = start;
         let result = self
             .run_transform(env, PassState::from(&pass_load), derived.as_ref())
-            .map_err(|error| self.reject_transform(env, error))?;
+            .map_err(|error| self.reject_transform(&env.receipt, &env.parsed, error))?;
         drop(derived);
         // Dropping the load makes `Reload` the only state a rerun can name.
         drop(pass_load);
@@ -20696,6 +20741,8 @@ mod tests {
     mod source_recovery_tests;
     #[path = "tool_vocabulary_tests.rs"]
     mod tool_vocabulary_tests;
+    #[path = "unknown_shape_tests.rs"]
+    mod unknown_shape_tests;
     #[path = "use_outcome_lifecycle_tests.rs"]
     mod use_outcome_lifecycle_tests;
     #[path = "use_outcome_writer_tests.rs"]
@@ -31651,6 +31698,7 @@ mod tests {
             memory_numbered_block: false,
             memory_auto_capture: false,
             capture_keeps_to_session: false,
+            session_keys: config::SessionKeys::default(),
             memory_pasted_text: false,
             source_capture_enabled: false,
             contradiction_candidates_enabled: false,
@@ -35264,7 +35312,7 @@ mod tests {
             .expect("the count")
     }
 
-    /// Gives the stored frozen set of `session` one more unit, under `key`, as another build can write one.
+    /// Gives the stored frozen set of `session` one more unit under `key`.
     async fn with_foreign_unit(handler: &Handler, store: &MemoryStore, session: &str, key: &str) {
         let mut body = request(vec![ck("m1", 1, "turn 1")]);
         body["session_id"] = json!(session);
@@ -35277,51 +35325,6 @@ mod tests {
         store
             .commit(session, loaded.row_version, &loaded.core, &loaded.meta)
             .unwrap();
-    }
-
-    #[tokio::test(flavor = "current_thread")]
-    async fn a_stored_frozen_set_of_an_unknown_shape_refuses_each_pass_and_counts_its_session_once()
-    {
-        for switched in [false, true] {
-            let (handler, store, _dir, project) =
-                handler_with_store(Arc::new(ProducerState::default()), default_test_config());
-            with_foreign_unit(&handler, &store, "ses", "of-a-newer-build").await;
-            let stored = store.load("ses").unwrap().core;
-            assert_eq!(unsupported_sessions(&handler.health().await), 0);
-            let received = (store.load_pass_trace("ses").unwrap().unwrap()).receive_count;
-            for pass in 1..=2 {
-                let mut body = request(vec![ck("m1", 1, "turn 1"), ck("m2", 2, "turn 2")]);
-                if switched {
-                    body["lineage_switched"] = json!(true);
-                    body["descent_edge_id"] = json!(101);
-                    body["prior_conversation_key"] = json!("prior");
-                    body["prior_epoch"] = json!(0);
-                    body["new_epoch"] = json!(1);
-                    body["constituents"] = json!([["prior", "ses", 1]]);
-                }
-                let (code, _) = error_frame(call_transform_outcome(&handler, body).await);
-                assert_eq!(code, "session_state_unsupported", "switched: {switched}");
-                let after = store.load("ses").unwrap();
-                assert_eq!(after.core, stored, "switched: {switched}");
-                if switched {
-                    assert_eq!(
-                        after.meta.lineage_descent_edge_id, 101,
-                        "the switch is recorded"
-                    );
-                }
-                let trace = store.load_pass_trace("ses").unwrap().unwrap();
-                assert_eq!(trace.reject_count, pass);
-                assert_eq!(trace.receive_count, received + pass);
-                assert_eq!(unsupported_sessions(&handler.health().await), 1);
-            }
-            handler.bind_route(test_route(7), binding(project.to_str().unwrap(), "other"));
-            with_foreign_unit(&handler, &store, "other", "of-a-newer-build").await;
-            let mut body = request(vec![ck("m1", 1, "turn 1")]);
-            body["session_id"] = json!("other");
-            let (code, _) = error_frame(call_transform_outcome(&handler, body).await);
-            assert_eq!(code, "session_state_unsupported");
-            assert_eq!(unsupported_sessions(&handler.health().await), 2);
-        }
     }
 
     #[tokio::test(flavor = "current_thread")]
@@ -42884,6 +42887,72 @@ mod tests {
         assert_eq!(views(), (true, pi.clone(), 1, pi));
         harness.handler.unbind_route(test_route(7));
         assert_eq!(views(), (true, None, 0, None));
+    }
+
+    /// A session that binds with other keys than the daemon takes the binding with it that was kept for the reviews of its
+    /// root, whose keys are those that it showed before. Neither that one nor an idle route of the session that another
+    /// transport opened under them lends itself to a review. The binding of another session that has the switch on does.
+    #[tokio::test(flavor = "current_thread")]
+    async fn no_review_runs_under_the_keys_that_a_session_had_before() {
+        let producer = Arc::new(ProducerState::default());
+        let harness = MemoryClassifierHarness::start(&producer).await;
+        harness.handler.unbind_route(test_route(7));
+        let root = PathBuf::from(&harness.route_root);
+        let mut config = default_test_config();
+        config.model_chain = vec!["anthropic/claude-sonnet-5".to_string()];
+        config.memory_reviewer.enabled = true;
+        let bind = |channel: u16, session: &str, differs: bool| {
+            let found = differs.then(|| {
+                BTreeMap::from([("anthropic", host_runtime::CredentialDifference::Differs)])
+            });
+            harness.handler.bind_session(
+                test_route(channel),
+                kernel_route_fixtures::route_identity(&root, "opencode", session),
+                found.as_ref(),
+                (
+                    Arc::new(config.clone()),
+                    kernel_routes::ProjectBinding::new(&root),
+                ),
+            );
+        };
+        let reviewed_under = || {
+            let bindings = harness.handler.bindings.lock().unwrap();
+            let roots = bindings.review_roots();
+            let found = roots.get(root.as_path());
+            found.map(|(_, binding)| binding.session.clone())
+        };
+        let close = |channel: u16| harness.handler.unbind_route(test_route(channel));
+
+        // A route that closed under the switch keeps the reviews of its root going.
+        bind(8, "ses-moves", false);
+        close(8);
+        assert_eq!(reviewed_under().as_deref(), Some("ses-moves"));
+
+        bind(8, "ses-moves", true);
+        assert_eq!(reviewed_under(), None);
+        close(8);
+        assert_eq!(reviewed_under(), None, "nothing of the session is kept");
+
+        // The kernel transport of the plugin opened its route before the address moved, and has not called since.
+        bind(9, "ses-moves", false);
+        bind(8, "ses-moves", true);
+        assert_eq!(reviewed_under(), None);
+        // Another session of the root lends its keys, while it is open and behind that.
+        bind(10, "ses-stays", false);
+        assert_eq!(reviewed_under().as_deref(), Some("ses-stays"));
+        bind(11, "ses-moves", false);
+        bind(12, "ses-moves", true);
+        assert_eq!(reviewed_under().as_deref(), Some("ses-stays"));
+        close(10);
+        assert_eq!(reviewed_under().as_deref(), Some("ses-stays"));
+
+        // The session has its own address again.
+        for channel in [8, 9, 11, 12] {
+            close(channel);
+        }
+        bind(8, "ses-moves", false);
+        close(8);
+        assert_eq!(reviewed_under().as_deref(), Some("ses-moves"));
     }
 
     /// A project whose authority its owner recorded stays under the owner's record while any of its
@@ -51087,13 +51156,24 @@ mod tests {
     #[tokio::test(flavor = "current_thread")]
     async fn an_emergency_pass_reports_its_live_wait_after_the_rerun_and_other_passes_report_none()
     {
+        // The hook stands under the session's name for the whole process.
+        const SESSION: &str = "ses-live-wait";
+        const CHANNEL: u16 = 8;
         let producer = Arc::new(ProducerState::default());
         producer.block_output.store(true, Ordering::SeqCst);
-        let (handler, _store, _dir, _project) =
+        let (handler, _store, _dir, project) =
             handler_with_store(Arc::clone(&producer), default_test_config());
-        let messages = big_messages();
+        handler.bind_route(
+            test_route(CHANNEL),
+            binding_with_harness(project.to_str().unwrap(), "daemon-test", SESSION),
+        );
+        let transform_at = |used: u64| {
+            let mut request = request_with_usage(big_messages(), used, 50_000);
+            request["session_id"] = json!(SESSION);
+            call_transform_request_on_channel(&handler, CHANNEL, request)
+        };
 
-        let first = call_transform(&handler, messages.clone()).await;
+        let first = transform_at(45_000).await;
         assert_eq!(first["history_summarizer"]["fired"], true);
         assert_eq!(first["timings"]["emergency_wait"], json!(0.0));
         wait_for_count(&producer.starts, 1).await;
@@ -51102,7 +51182,8 @@ mod tests {
             let producer = Arc::clone(&producer);
             let (armed_tx, armed_rx) = tokio::sync::oneshot::channel();
             let armed_tx = Mutex::new(Some(armed_tx));
-            transform::install_transform_attempt_hook("emergency_wait:ses", move || {
+            let hook = format!("emergency_wait:{SESSION}");
+            transform::install_transform_attempt_hook(&hook, move || {
                 if let Some(tx) = armed_tx.lock().unwrap().take() {
                     let _ = tx.send(());
                 }
@@ -51116,7 +51197,7 @@ mod tests {
                 producer.notify.notify_waiters();
             })
         };
-        let emergency = call_transform_with_usage(&handler, messages, 48_000, 50_000).await;
+        let emergency = transform_at(48_000).await;
         release.await.unwrap();
         let waited = emergency["timings"]["emergency_wait"].as_f64().unwrap();
         assert!(
@@ -51866,6 +51947,15 @@ mod tests {
         messages: &[IngressMessage],
         producer_harness: Option<&str>,
     ) {
+        seed_awaiting_in(store, "ses", messages, producer_harness);
+    }
+
+    fn seed_awaiting_in(
+        store: &MemoryStore,
+        session: &str,
+        messages: &[IngressMessage],
+        producer_harness: Option<&str>,
+    ) {
         let canonical_messages = transform_request(messages.to_vec(), 1, 200_000).messages;
         let projection = crate::wire::project_messages(&canonical_messages).unwrap();
         let chunk = history_summarizer_chunk::build_history_summarizer_chunk(
@@ -51887,8 +51977,8 @@ mod tests {
                 },
             )
             .collect();
-        store.upsert_block_identities_for_test("ses", projection.identity_by_mid);
-        let loaded = store.load("ses").unwrap();
+        store.upsert_block_identities_for_test(session, projection.identity_by_mid);
+        let loaded = store.load(session).unwrap();
         let mut meta = loaded.meta;
         meta.history_summarizer = HistorySummarizerDurableState {
             state: HistorySummarizerPhase::AwaitingProducer,
@@ -51924,7 +52014,7 @@ mod tests {
             model_failures: None,
         };
         store
-            .commit("ses", loaded.row_version, &loaded.core, &meta)
+            .commit(session, loaded.row_version, &loaded.core, &meta)
             .unwrap();
     }
 
@@ -52469,8 +52559,13 @@ mod tests {
 
     /// A run that was taken up tells of three messages, and it is stored while a pass is under way that has `second`
     /// in the place of the second one and has not said so yet. The pass begins anew behind the publication, takes the
-    /// fold away ahead of its first use, and sends `second` itself.
-    async fn a_run_is_stored_inside_a_pass_with(second: IngressMessage) -> ModuleMeta {
+    /// fold away ahead of its first use, and sends `second` itself. The hook that stores the run inside of the pass
+    /// stands under `session` for the whole process, so each caller names one of its own.
+    async fn a_run_is_stored_inside_a_pass_with(
+        session: &'static str,
+        second: IngressMessage,
+    ) -> ModuleMeta {
+        const CHANNEL: u16 = 8;
         let producer = Arc::new(ProducerState::default());
         producer.block_output.store(true, Ordering::SeqCst);
         producer
@@ -52478,45 +52573,57 @@ mod tests {
             .lock()
             .unwrap()
             .push_back(history_summarizer_output(1, 3, "what the run told"));
-        let (handler, store, _dir, _project) =
+        let (handler, store, _dir, project) =
             handler_with_store(Arc::clone(&producer), default_test_config());
+        handler.bind_route(
+            test_route(CHANNEL),
+            binding_with_harness(project.to_str().unwrap(), "daemon-test", session),
+        );
+        let pass = |messages: Vec<IngressMessage>| {
+            let mut request = request(messages);
+            request["session_id"] = json!(session);
+            call_transform_request_on_channel(&handler, CHANNEL, request)
+        };
         let mut messages = big_messages();
-        seed_awaiting(&store, &messages);
-        let first = call_transform(&handler, messages.clone()).await;
+        seed_awaiting_in(&store, session, &messages, None);
+        let first = pass(messages.clone()).await;
         assert_eq!(first["history_summarizer"]["no_fire"], "reattaching");
         wait_for_count(&producer.await_outputs, 1).await;
 
         let (inside, published) = (Arc::clone(&producer), Arc::clone(&store));
-        transform::install_transform_attempt_hook("ses", move || {
+        let (tells, told) = std::sync::mpsc::channel();
+        transform::install_transform_attempt_hook(session, move || {
             inside.block_output.store(false, Ordering::SeqCst);
             inside.notify.notify_waiters();
             let deadline = std::time::Instant::now() + TEST_WAIT_BUDGET;
-            while published.load_history_segments("ses").unwrap().is_empty() {
-                assert!(
-                    std::time::Instant::now() < deadline,
-                    "the run was not stored inside the pass"
-                );
+            let folds = || published.load_history_segments(session).unwrap().len();
+            while folds() == 0 && std::time::Instant::now() < deadline {
                 std::thread::sleep(TEST_WAIT_POLL);
             }
             // The pass begins a run of its own behind the fold that it takes away, and that one is not to be stored.
             inside.block_output.store(true, Ordering::SeqCst);
+            tells.send(folds()).unwrap();
         });
         messages[1] = second;
-        let later = call_transform(&handler, messages).await;
+        let later = pass(messages).await;
 
+        // Without the fold every line below holds, and says nothing.
+        let stored_inside: Vec<usize> = told.try_iter().collect();
+        assert_eq!(stored_inside, [1], "the folds that the pass met");
         assert_eq!(later["status"], "ok", "{later}");
         assert_eq!(later["boundary"], Value::Null, "{later}");
         let served = serde_json::to_string(&later["messages"]).unwrap();
         assert!(served.contains("another text"));
         assert!(!served.contains("what the run told"));
-        assert!(store.load_history_segments("ses").unwrap().is_empty());
-        store.load("ses").unwrap().meta
+        assert!(store.load_history_segments(session).unwrap().is_empty());
+        store.load(session).unwrap().meta
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn a_run_that_is_stored_inside_a_pass_with_an_edited_message_goes_ahead_of_its_first_use()
     {
-        let meta = a_run_is_stored_inside_a_pass_with(ck("m2", 2, "another text")).await;
+        let edited = ck("m2", 2, "another text");
+        let meta = a_run_is_stored_inside_a_pass_with("ses-edited-inside", edited).await;
         let counters = meta.history_summarizer.counters;
         assert_eq!(counters.superseded_before_activation, 1);
     }
@@ -52525,7 +52632,8 @@ mod tests {
     /// the new message has no stored identity that would tell of an edit.
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn a_run_that_is_stored_inside_a_pass_with_a_replaced_message_hides_it_from_no_request() {
-        a_run_is_stored_inside_a_pass_with(ck("n2", 2, "another text")).await;
+        let another = ck("n2", 2, "another text");
+        a_run_is_stored_inside_a_pass_with("ses-replaced-inside", another).await;
     }
 
     /// A wrapup over 80 messages whose run waits in `held_call`, for a model that does not answer.

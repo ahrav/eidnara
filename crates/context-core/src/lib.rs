@@ -24,7 +24,7 @@ pub enum PersistedShape {
     /// The shape contains one valid `m0` and no `m1`.
     /// A missing m1 is a recoverable cache shape, not an unknown schema, so it is rebuilt with Hard rather than rejected.
     CachedM1Missing,
-    /// An initialized shape that is neither legacy, `m1`-missing, nor valid.
+    /// An initialized shape that is neither legacy, `m1`-missing, nor valid, or any set with a unit that the consuming module does not know.
     /// Unknown frozen-set shapes are rejected and never cleared.
     #[default]
     Unknown,
@@ -74,9 +74,9 @@ pub enum PassPlan {
 
 /// Selects one pass without rendering or mutating state.
 ///
-/// Check order defines precedence. Bootstrap and recognized migration shapes
-/// precede unknown-shape rejection. Hard triggers precede reconciliation, which
-/// precedes soft deltas. This function does not panic or perform I/O.
+/// Check order defines precedence. The caller's shape decides first, and the caller has judged a
+/// set with a unit that it does not know as [`PersistedShape::Unknown`]. Hard triggers precede
+/// reconciliation, which precedes soft deltas. This function does not panic or perform I/O.
 pub fn classify(input: &ClassifierInput) -> PassPlan {
     match input.shape {
         PersistedShape::Fresh => return PassPlan::Hard,
