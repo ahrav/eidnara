@@ -242,13 +242,14 @@ until `eidnara daemon stop`. Check this condition before you join it from anothe
   for both harnesses, run `eidnara daemon stop`, and open the harness again. Upgrading just Pi or OpenCode is not an
   Eidnara payload change.
 
-A daemon from before 26 December 2026 can lose turns when you go back to an earlier prompt in Pi and return. If you
-work on behind `/tree` until Eidnara has made a summary there, and then return, the agent can miss turns of the branch
-that you return to. This can also happen with a nearly empty context, once a long stretch stands behind the newest
-summary. Pi still shows these turns, and nothing says that the agent does not have them. Update, or take `/fork` in
-place of `/tree` for a second try that can grow long: it makes a session of its own, and `/resume` brings the first one
-back. A session that has already lost turns heals by the update alone where it comes before your next request. Later, go
-back to a prompt from before the missing turns. That leaves what came after this prompt behind.
+A daemon from before 26 December 2026 can lose turns when you go back to an earlier prompt in Pi and return. If you work
+on behind `/tree` until Eidnara has made a summary there, and then return, the agent can miss turns of the branch that
+you return to. This can also happen with a nearly empty context, once a long stretch stands behind the newest summary.
+Pi still shows these turns, and nothing says that the agent does not have them. Update to the release
+`eidnara-2026.12.27` or a newer one, or take `/fork` in place of `/tree` for a second try that can grow long: it makes a
+session of its own, and `/resume` brings the first one back. A session that has already lost turns heals by the update
+alone where it comes before your next request. Later, go back to a prompt from before the missing turns. That leaves
+what came after this prompt behind.
 
 ## Install
 
