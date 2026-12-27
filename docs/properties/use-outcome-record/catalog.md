@@ -26,7 +26,10 @@ gate run. The `canonical_memory.rs` line numbers this catalog cites, in
 `uo-composition-revision-digests-exactly-the-rendered-rows`,
 `uo-p-served-ids-equal-frozen-composition`, and
 `uo-known-as-of-is-the-tip-bound-read-sequence`, are the exception: they
-are the lines of `70f28772b`. The five tests of that file that
+are the lines of `70f28772b`. The line numbers into
+`crates/daemon/src/transform.rs`, `crates/daemon/src/lib.rs`, and
+`crates/kernel/src/open.rs` are those of `1a18b44f8`. The five tests of
+`canonical_memory.rs` that
 `existing-checks.md` names as added by later changes are outside the #1157
 gate run, and that run held
 `rows_past_the_memory_budget_are_neither_injected_nor_digested` with its
