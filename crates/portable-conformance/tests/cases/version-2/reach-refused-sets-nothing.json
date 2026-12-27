@@ -1,0 +1,25 @@
+{
+  "name": "a refused reach maps none of its entries and leaves the binding open to a later one",
+  "steps": [
+    {"workspace": {"name": "a"}},
+    {"workspace": {"name": "b"}},
+    {"workspace": {"name": "c"}},
+    {"workspace": {"name": "d"}},
+    {"workspace": {"name": "e"}},
+    {"workspace": {"name": "f"}},
+    {"workspace": {"name": "g"}},
+    {"workspace": {"name": "h"}},
+    {"workspace": {"name": "i"}},
+    {"workspace": {"name": "j"}},
+    {"put": {"memory": "in-b", "workspace": "b", "category": "DECISION", "summary": "delta", "rationale": "the memory of the first entry's workspace", "writer": "assistant", "lineage": "in-b"}},
+    {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [2], "sources": ["s1", "s2", "s3", "s4", "s5", "s6", "s7", "s8", "s9"], "operations": ["find", "read", "reach"], "expect": {"bound": {}}}},
+    {"reach": {"gateway": "g", "sources": [{"source": "s1", "workspace": "b"}, {"source": "s2", "workspace": "b"}], "expect": {"refused": "malformed_request"}}},
+    {"find": {"gateway": "g", "query": "delta", "sources": ["s1", "s2"], "limit": 5, "deadline_ms": 1000, "expect": {"count": 0, "sources": [{"source": "s1", "outcome": "denied"}, {"source": "s2", "outcome": "denied"}]}}},
+    {"reach": {"gateway": "g", "sources": [{"source": "s1", "workspace": "b"}, {"source": "s2", "workspace": "a"}], "expect": {"refused": "malformed_request"}}},
+    {"find": {"gateway": "g", "query": "delta", "sources": ["s1", "s2"], "limit": 5, "deadline_ms": 1000, "expect": {"count": 0, "sources": [{"source": "s1", "outcome": "denied"}, {"source": "s2", "outcome": "denied"}]}}},
+    {"reach": {"gateway": "g", "sources": [{"source": "s1", "workspace": "b"}, {"source": "s2", "workspace": "c"}, {"source": "s3", "workspace": "d"}, {"source": "s4", "workspace": "e"}, {"source": "s5", "workspace": "f"}, {"source": "s6", "workspace": "g"}, {"source": "s7", "workspace": "h"}, {"source": "s8", "workspace": "i"}, {"source": "S9", "workspace": "j"}], "expect": {"refused": "malformed_request"}}},
+    {"find": {"gateway": "g", "query": "delta", "sources": ["s1", "s2", "s3", "s4", "s5", "s6", "s7", "s8"], "limit": 5, "deadline_ms": 1000, "expect": {"count": 0, "sources": [{"source": "s1", "outcome": "denied"}, {"source": "s2", "outcome": "denied"}, {"source": "s3", "outcome": "denied"}, {"source": "s4", "outcome": "denied"}, {"source": "s5", "outcome": "denied"}, {"source": "s6", "outcome": "denied"}, {"source": "s7", "outcome": "denied"}, {"source": "s8", "outcome": "denied"}]}}},
+    {"reach": {"gateway": "g", "sources": [{"source": "s1", "workspace": "b"}, {"source": "s9", "workspace": "j"}], "expect": "reached"}},
+    {"find": {"gateway": "g", "query": "delta", "sources": ["s1", "s2", "s9"], "limit": 5, "deadline_ms": 1000, "expect": {"count": 1, "includes": ["in-b"], "sources": [{"source": "s1", "outcome": "complete", "freshness": "current"}, {"source": "s2", "outcome": "denied"}, {"source": "s9", "outcome": "complete", "freshness": "current"}]}}}
+  ]
+}

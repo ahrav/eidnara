@@ -1,0 +1,17 @@
+{
+  "name": "a second reach behind reached is denied and changes nothing: the first map stands, and an alias it left out stays denied",
+  "steps": [
+    {"workspace": {"name": "a"}},
+    {"workspace": {"name": "b"}},
+    {"workspace": {"name": "c"}},
+    {"put": {"memory": "in-b", "workspace": "b", "category": "DECISION", "summary": "delta", "rationale": "the memory the first reach maps", "writer": "assistant", "lineage": "in-b"}},
+    {"put": {"memory": "in-c", "workspace": "c", "category": "DECISION", "summary": "delta", "rationale": "the memory a second reach would map", "writer": "assistant", "lineage": "in-c"}},
+    {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [2], "sources": ["north", "south"], "operations": ["find", "read", "reach"], "expect": {"bound": {}}}},
+    {"reach": {"gateway": "g", "sources": [{"source": "north", "workspace": "b"}], "expect": "reached"}},
+    {"reach": {"gateway": "g", "sources": [{"source": "south", "workspace": "c"}], "expect": "denied"}},
+    {"find": {"gateway": "g", "query": "delta", "sources": ["north", "south"], "limit": 5, "deadline_ms": 1000, "expect": {"count": 1, "includes": ["in-b"], "excludes": ["in-c"], "sources": [{"source": "north", "outcome": "complete", "freshness": "current"}, {"source": "south", "outcome": "denied"}]}}},
+    {"reach": {"gateway": "g", "sources": [{"source": "north", "workspace": "c"}], "expect": "denied"}},
+    {"read": {"gateway": "g", "source": "north", "key": {"latest": "in-b"}, "deadline_ms": 1000, "expect": {"outcome": "content", "memory": "in-b"}}},
+    {"read": {"gateway": "g", "source": "north", "key": {"latest": "in-c"}, "deadline_ms": 1000, "expect": {"outcome": "missing"}}}
+  ]
+}
