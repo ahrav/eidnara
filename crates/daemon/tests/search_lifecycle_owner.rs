@@ -7463,25 +7463,8 @@ async fn leave_the_disable_pending(
         .disable(&slice_budget(), &mut move |event| {
             if event == DisableEvent::BeforeDeregister && !committed {
                 committed = true;
-                store
-                    .commit(
-                        kernel::CommitIntent {
-                            producer: "test".to_string(),
-                            operation_key: "outrun-the-disable".to_string(),
-                            request_digest: "d".repeat(64),
-                            actor: "test".to_string(),
-                            cause: "seed".to_string(),
-                        },
-                        |envelope| {
-                            envelope.insert_decision(seed_decision(
-                                "operator-late",
-                                "project:operator",
-                            ))?;
-                            admitted(envelope, "operator-late")?;
-                            Ok(String::new())
-                        },
-                    )
-                    .unwrap();
+                let intent = daemon::kernel_route_fixtures::intent("outrun-the-disable");
+                store.commit(intent, |_| Ok(String::new())).unwrap();
             }
         })
         .await;
@@ -7547,6 +7530,11 @@ async fn an_abandonment_after_the_cleanup_envelope_ends_releases_the_consumer_an
     assert_eq!(live_source_holds(&home, &consumer), 0);
     let retried = operator_call(&daemon, route, "search.lifecycle.abandon", abandon).await;
     assert_eq!(retried["terminal"], "nothing_to_abandon", "{retried}");
+    // A slice of the daemon's that ran while the records were aside dropped the selection a recovery needs.
+    let (owner, started) = (daemon.handler().search_lifecycle().unwrap(), Instant::now());
+    while !matches!(owner.run_slice(&slice_budget()), SliceOutcome::Disabled) {
+        assert!(started.elapsed() < Duration::from_secs(10));
+    }
     let recovered = operator_call(
         &daemon,
         route,
@@ -7607,9 +7595,15 @@ async fn a_late_retry_of_a_released_consumer_marks_the_record_and_abandons_once(
         operator_status(&daemon, route).await["record"]["deregistered"],
         false
     );
-    envelope_ends(&home).await;
     // Another reason than the stored commit's: a retry that reached the commit would be refused as a conflict.
     let abandon = serde_json::json!({ "operator_id": "operator-1", "reason": "another call" });
+    // Inside the envelope a retry runs the disable's cleanup, and one that cannot read the admission records is refused.
+    let (records, aside) = (home.join(ADMISSION_DIR), home.join("records-aside"));
+    std::fs::rename(&records, &aside).unwrap();
+    let early = operator_call(&daemon, route, "search.lifecycle.abandon", abandon.clone()).await;
+    std::fs::rename(&aside, &records).unwrap();
+    assert_eq!(early["terminal"], "refused", "{early}");
+    envelope_ends(&home).await;
     let retried = operator_call(&daemon, route, "search.lifecycle.abandon", abandon.clone()).await;
     assert_eq!(retried["kind"], "abandoned", "{retried}");
     assert_eq!(retried["consumer_id"], consumer.as_str());
@@ -7620,9 +7614,9 @@ async fn a_late_retry_of_a_released_consumer_marks_the_record_and_abandons_once(
     daemon.shutdown().await;
 }
 
-/// The record is marked only where the consumer is gone from the kernel the record names. A record of another kernel is refused with nothing released, and behind the envelope's end it stays unmarked also where this kernel holds no such consumer. A consumer registered again behind the abandonment that a retry replays is refused too.
+/// Nothing is released for a record of another kernel, for one with no cleanup envelope, or while the record cannot be made durable. A consumer registered again behind the abandonment that a retry replays is refused, and behind the envelope's end a record of another kernel stays unmarked also where this kernel holds no such consumer.
 #[tokio::test(flavor = "multi_thread", worker_threads = 3)]
-async fn a_late_abandonment_marks_no_record_whose_consumer_it_cannot_tell_released() {
+async fn an_abandonment_settles_no_record_whose_consumer_it_cannot_tell_released() {
     let (daemon, route, home) = operator_daemon_with(&[("B_recovery_ms", 6_000)]).await;
     let owner = daemon.handler().search_lifecycle().unwrap();
     let store = daemon.store();
@@ -7634,18 +7628,28 @@ async fn a_late_abandonment_marks_no_record_whose_consumer_it_cannot_tell_releas
     let abandon = serde_json::json!({ "operator_id": "operator-1", "reason": "released once" });
     let record = home.join("search-lifecycle/intent.json");
     let written = std::fs::read_to_string(&record).unwrap();
-    let kernel = &disabled.handoff.as_ref().unwrap().kernel_incarnation_id;
-    let foreign = written.replace(kernel, &"0".repeat(32));
-    let refused_of_another_kernel = async || {
-        std::fs::write(&record, &foreign).unwrap();
+    // The refusal's reason for a record of these bytes, which stand unchanged behind it.
+    let refusal = async |bytes: &str| {
+        std::fs::write(&record, bytes).unwrap();
         let answer =
             operator_call(&daemon, route, "search.lifecycle.abandon", abandon.clone()).await;
-        let reason = BuildError::from(retrieval::ProjectionError::IdentityMismatch).to_string();
-        assert_eq!(answer["reason"], reason, "{answer}");
-        assert_eq!(std::fs::read_to_string(&record).unwrap(), foreign);
+        assert_eq!(answer["terminal"], "refused", "{answer}");
+        assert_eq!(std::fs::read_to_string(&record).unwrap(), bytes);
         std::fs::write(&record, &written).unwrap();
+        answer["reason"].as_str().unwrap().to_owned()
     };
-    refused_of_another_kernel().await;
+    let kernel = &disabled.handoff.as_ref().unwrap().kernel_incarnation_id;
+    let foreign = written.replace(kernel, &"0".repeat(32));
+    let another_kernel = BuildError::from(retrieval::ProjectionError::IdentityMismatch).to_string();
+    assert_eq!(refusal(&foreign).await, another_kernel);
+    let mut bare: Value = serde_json::from_str(&written).unwrap();
+    bare["episodes"] = Value::Null;
+    let reason = refusal(&bare.to_string()).await;
+    assert!(reason.contains("missing cleanup envelope"), "{reason}");
+    let directory = std::fs::File::open(home.join("search-lifecycle")).unwrap();
+    rustix::fs::flock(&directory, rustix::fs::FlockOperation::LockExclusive).unwrap();
+    refusal(&written).await;
+    drop(directory);
     assert_eq!(abandonments(&home, &consumer), []);
 
     let first = owner
@@ -7653,19 +7657,82 @@ async fn a_late_abandonment_marks_no_record_whose_consumer_it_cannot_tell_releas
         .unwrap()
         .expect("an eligible record");
     assert!(first.settled.is_none(), "it ran inside the envelope");
-    envelope_ends(&home).await;
-    refused_of_another_kernel().await;
-    let register = daemon::kernel_route_fixtures::intent("register-again");
-    let registered = store.commit(register, |envelope| {
-        envelope.register_outbox_consumer(&consumer, now())?;
-        Ok(String::new())
+    let change =
+        |key: &str,
+         change: &dyn Fn(&mut kernel::Envelope<'_>) -> Result<(), kernel::KernelError>| {
+            let intent = daemon::kernel_route_fixtures::intent(key);
+            let changed = store.commit(intent, |envelope| change(envelope).map(|()| String::new()));
+            changed.unwrap();
+        };
+    change("register-again", &|envelope| {
+        envelope
+            .register_outbox_consumer(&consumer, now())
+            .map(drop)
     });
-    registered.unwrap();
-    let again = operator_call(&daemon, route, "search.lifecycle.abandon", abandon).await;
-    assert_eq!(again["terminal"], "refused", "{again}");
-    let reason = again["reason"].as_str().unwrap();
-    assert!(reason.contains("registered again"), "{again}");
-    assert_eq!(control(&home), stood);
+    let reason = refusal(&written).await;
+    assert!(reason.contains("registered again"), "{reason}");
+    assert!(envelope_end(&home) - now() > 1_500, "it ran inside");
+    change("release-again", &|envelope| {
+        let abandonment = kernel::ConsumerAbandonment {
+            operator_id: "test".to_owned(),
+            reason: "test".to_owned(),
+            abandoned_at: 1,
+            barrier_id: None,
+        };
+        envelope.abandon_outbox_consumer(&consumer, abandonment)
+    });
+    envelope_ends(&home).await;
+    assert_eq!(refusal(&foreign).await, another_kernel);
+    daemon.shutdown().await;
+}
+
+/// The kernel is restored between an abandonment's snapshot and its commit. The call neither releases the restored kernel's consumer nor takes that kernel's word that the consumer is gone; the next call reads the restored history and settles the record.
+#[tokio::test(flavor = "multi_thread", worker_threads = 3)]
+async fn an_abandonment_is_refused_where_the_kernel_is_restored_behind_its_snapshot() {
+    use std::os::unix::fs::PermissionsExt;
+    let (daemon, route, home) = operator_daemon().await;
+    let owner = daemon.handler().search_lifecycle().unwrap();
+    let store = daemon.store();
+    let consumer = leave_the_disable_pending(&daemon, route).await;
+    let backups = tempfile::tempdir().unwrap();
+    std::fs::set_permissions(backups.path(), std::fs::Permissions::from_mode(0o700)).unwrap();
+    let restore: Arc<std::sync::Mutex<Option<std::path::PathBuf>>> = Arc::default();
+    owner.tap_slice_events_for_test({
+        let (store, restore) = (Arc::clone(&store), Arc::clone(&restore));
+        move |event| {
+            if matches!(event, SliceEvent::AbandonmentAuthorized)
+                && let Some(backup) = restore.lock().unwrap().take()
+            {
+                store.restore(&backup).unwrap();
+            }
+        }
+    });
+    let stood = control(&home);
+    let abandon = || {
+        let body = serde_json::json!({ "operator_id": "operator-1", "reason": "restored" });
+        operator_call(&daemon, route, "search.lifecycle.abandon", body)
+    };
+    for released in [false, true] {
+        let backup = store.backup(kernel::BackupRequest {
+            destination_directory: backups.path().to_path_buf(),
+            deadline: Instant::now() + Duration::from_secs(10),
+            capture_pin_expires_at: None,
+        });
+        *restore.lock().unwrap() = Some(backup.unwrap().destination_path);
+        let refused = abandon().await;
+        assert_eq!(refused["terminal"], "refused", "{refused}");
+        assert_eq!(control(&home), stood);
+        let checkpoint = store.outbox_consumer_checkpoint(&consumer).unwrap();
+        assert_eq!(checkpoint.is_none(), released);
+        if !released {
+            owner
+                .abandon_disabled_consumer("operator-1", "restored", 1, &slice_budget())
+                .unwrap()
+                .expect("an eligible record");
+        }
+    }
+    let settled = abandon().await;
+    assert_eq!(settled["record"]["deregistered"], true, "{settled}");
     daemon.shutdown().await;
 }
 
@@ -7716,7 +7783,7 @@ async fn an_erase_held_by_a_disabled_consumer_is_done_behind_a_late_abandonment(
     envelope_ends(&home).await;
     assert_eq!(erase().await["erase"], pending);
     let artifact = format!("{objects}/{}/{}", &digest[..2], &digest[2..]);
-    assert_eq!(holding(&home, &[&text]), [[artifact]]);
+    assert_eq!(holding(&home, &[&text]), [[artifact.as_str()]]);
 
     let abandoned = operator_call(
         &daemon,
@@ -7734,6 +7801,7 @@ async fn an_erase_held_by_a_disabled_consumer_is_done_behind_a_late_abandonment(
     );
     assert_eq!(answer["receipt"]["replayed"], true);
     assert_eq!(holding(&home, &[&text]), [Vec::<String>::new()]);
+    assert!(!home.join(&artifact).try_exists().unwrap());
     let audit = (
         "operator-1".to_owned(),
         "an erase waits".to_owned(),

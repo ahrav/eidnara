@@ -94,18 +94,21 @@ fn evidence_of(root: &Path, text: &str) -> String {
 
 /// Has the live decision `decision_id` cite the evidence.
 fn cite(store: &KernelStore, decision_id: &str, evidence: &str) {
-    let cite = store.commit(intent("cite"), |envelope| {
-        let event = DecisionEventSpec {
-            event_kind: "support".to_string(),
-            payload: DecisionEventPayload {
-                summary: "cited".to_string(),
-            },
-            evidence_id: Some(evidence.to_string()),
-            recorded_at: NOW,
-        };
-        envelope.append_decision_event(decision_id, event)?;
-        Ok(String::new())
-    });
+    let cite = store.commit(
+        intent(&format!("cite:{decision_id}:{evidence}")),
+        |envelope| {
+            let event = DecisionEventSpec {
+                event_kind: "support".to_string(),
+                payload: DecisionEventPayload {
+                    summary: "cited".to_string(),
+                },
+                evidence_id: Some(evidence.to_string()),
+                recorded_at: NOW,
+            };
+            envelope.append_decision_event(decision_id, event)?;
+            Ok(String::new())
+        },
+    );
     cite.unwrap();
 }
 
@@ -305,6 +308,7 @@ async fn evidence_that_a_rejected_decision_cites_stays_until_the_decision_is_ret
     let held = write(&daemon, "erase", vec![erase("note")]).await;
     assert_eq!(held["erase"], pending("claim_artifacts"));
     assert!(object(&daemon, &prose("notewhy", 12)).is_file());
+    assert!(!object(&daemon, &prose("note", 12)).exists());
     write(&daemon, "retire", vec![retire_decision("citer")]).await;
     write(&daemon, "erase", vec![erase("note")]).await;
     materialize(&store);

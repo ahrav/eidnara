@@ -264,7 +264,7 @@ pub enum SliceEvent {
     Idle,
     /// A request has taken its entry clock reading and is about to wait for the manager.
     RequestEntered,
-    /// An abandonment has read the Disabled record that authorizes it and is about to release its consumer through the kernel.
+    /// An abandonment has read the Disabled record that authorizes it and the kernel's snapshot, and is about to release its consumer through the kernel.
     AbandonmentAuthorized,
 }
 
@@ -1107,11 +1107,11 @@ impl SearchLifecycleOwner {
         }
     }
 
-    /// Explicit operator abandonment releases the Disabled record's consumer through the kernel's audited `ConsumerAbandonment`, recording `operator_id` and `reason` and returning the consumer id. Eligibility requires the disable to have released the local family, recorded its prefix, and left deregistration pending; only the kernel release of a consumer behind its tip remains. A retry replays the same kernel commit. An eligible record with an already-absent consumer is settled without another commit. Ineligible records return `None`. The manager lock spans the record read through the kernel release and the mark, ordering a recovery intent recorded under the manager before or after the abandonment. After release, the consumer's absence refuses recovery until the record is marked deregistered, by the disable's cleanup inside its envelope and without that cleanup from `DEADLINE_MARGIN_MS` ahead of the envelope's end.
+    /// Explicit operator abandonment releases the Disabled record's consumer through the kernel's audited `ConsumerAbandonment`, recording `operator_id` and `reason` and returning [`Abandoned`], which says whether the disable's cleanup is still the caller's to run. Eligibility requires the disable to have released the local family, recorded its prefix, and left deregistration pending; only the kernel release of a consumer behind its tip remains. A retry replays the same kernel commit. An eligible record with an already-absent consumer needs no other commit. Ineligible records return `None`. The manager lock spans the record read through the kernel release and the mark, ordering a recovery intent recorded under the manager before or after the abandonment. After release, the consumer's absence refuses recovery until the record is marked deregistered, by the disable's cleanup inside its envelope and without that cleanup from `DEADLINE_MARGIN_MS` ahead of the envelope's end.
     ///
     /// # Errors
     ///
-    /// Returns [`BuildError::Invalid`] if `operator_id` or `reason` is empty after trimming or exceeds 512 bytes. Returns [`BuildError::Expired`] if acquiring the manager exhausts `budget`. Propagates the kernel's abandonment refusal. Returns [`ProjectionError::IdentityMismatch`], with nothing released, if the record names another kernel. An error can also follow the release and leave the record unmarked; a retry goes on from there, unless the consumer is registered again, which each retry refuses.
+    /// Returns [`BuildError::Invalid`] if `operator_id` or `reason` is empty after trimming or exceeds 512 bytes, and, with nothing released, if the record has no cleanup envelope, which a repeated disable gives it. Returns [`BuildError::Expired`] if acquiring the manager exhausts `budget`. Propagates the kernel's abandonment refusal. Returns [`BuildError::Mutation`] with [`ProjectionError::IdentityMismatch`], and nothing released, if the record names another kernel. An error can also follow the release and leave the record unmarked; a retry goes on from there, unless it finds the consumer registered again, which it refuses. A kernel restored ahead of the last reading of the call is refused as well, and a retry reads it anew.
     pub fn abandon_disabled_consumer(
         &self,
         operator_id: &str,
@@ -1138,21 +1138,29 @@ impl SearchLifecycleOwner {
         ) else {
             return Ok(None);
         };
-        #[cfg(feature = "test-support")]
-        self.tap(SliceEvent::AbandonmentAuthorized);
+        // Only the envelope's presence is asked ahead of the release; the time it leaves is read behind it.
+        if disabled.episodes.is_none() {
+            return Err(BuildError::Invalid("missing cleanup envelope"));
+        }
+        // Opening syncs the directory, so the record that authorizes the release is durable ahead of it.
+        let lifecycle = ProjectionLifecycle::open(&self.home)?;
+        if lifecycle.read() != ControlState::Disabled(disabled.clone()) {
+            return Err(IntentRefusal::Disabled.into());
+        }
         let consumer = handoff.consumer.consumer_id.clone();
-        // As the disable's cleanup does, another kernel than the record's is refused ahead of any write to it: its consumer can have the same name.
-        if self.kernel.database_incarnation_id_within_budget(budget)?
-            != handoff.kernel_incarnation_id
-        {
+        // As the disable's cleanup does, another kernel than the record's is refused ahead of any write to it: its consumer can have the same name. The release, and the reading that the mark rests on, are refused in another history than this snapshot's.
+        let snapshot = || {
+            self.kernel
+                .capture_consumer_tip_within_budget(budget, &consumer)
+        };
+        let ahead = snapshot()?;
+        if ahead.database_incarnation_id != handoff.kernel_incarnation_id {
             return Err(ProjectionError::IdentityMismatch.into());
         }
-        let registered = || {
-            self.kernel
-                .outbox_consumer_checkpoint_within_budget(budget, &consumer)
-                .map(|checkpoint| checkpoint.is_some())
-        };
-        if registered()? {
+        let history = ahead.target.incarnation;
+        #[cfg(feature = "test-support")]
+        self.tap(SliceEvent::AbandonmentAuthorized);
+        if ahead.consumer_checkpoint.is_some() {
             self.kernel.commit_within_budget(
                 budget,
                 kernel::CommitIntent {
@@ -1163,6 +1171,7 @@ impl SearchLifecycleOwner {
                     cause: "operator consumer abandonment".to_owned(),
                 },
                 |envelope| {
+                    self.kernel.require_incarnation(history)?;
                     envelope.abandon_outbox_consumer(
                         &consumer,
                         kernel::ConsumerAbandonment {
@@ -1176,6 +1185,16 @@ impl SearchLifecycleOwner {
                 },
             )?;
         }
+        let behind = snapshot()?;
+        if behind.target.incarnation != history {
+            return Err(ProjectionError::IdentityMismatch.into());
+        }
+        // A consumer registered again behind its abandonment is not released by the replay of that commit.
+        if behind.consumer_checkpoint.is_some() {
+            return Err(BuildError::Invalid(
+                "abandoned consumer is registered again",
+            ));
+        }
         // The disable's cleanup runs only while more than DEADLINE_MARGIN_MS of its envelope remains; from there on this call marks the record itself. The envelope is read behind the release, whose wait can use it up.
         let cleanup_follows = match cleanup_end(&disabled) {
             Ok(end) => end > Instant::now() + Duration::from_millis(DEADLINE_MARGIN_MS),
@@ -1188,15 +1207,9 @@ impl SearchLifecycleOwner {
                 settled: None,
             }));
         }
-        // A consumer registered again behind its abandonment is not released by the replay of that commit.
-        if registered()? {
-            return Err(BuildError::Invalid(
-                "abandoned consumer is registered again",
-            ));
-        }
         let mut settled = disabled.clone();
         settled.deregistered = true;
-        ProjectionLifecycle::open(&self.home)?.update_disabled(&disabled, &settled)?;
+        lifecycle.update_disabled(&disabled, &settled)?;
         Ok(Some(Abandoned {
             consumer_id: consumer,
             settled: Some(settled),
