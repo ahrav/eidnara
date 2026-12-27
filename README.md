@@ -326,8 +326,11 @@ the context window, however old. It can also read a message with more than 16 Ki
 `/eidnara-memory-mark drop-waiting`. To prevent that, begin a new session in its place. Or set `memory.auto_capture` to
 `false` in your own file before you open the harness, and leave it so for as long as you go on with such a session.
 Where you turned `memory_reviewer.enabled` on, turn it off first in either case, since the review of that release can
-send your model what was said while capture was off. Where `host.connection_file` names a daemon that reads another user
-file, set both in that file as well. A secret that an earlier release stored in the clear, and that only the newer one
+send your model what was said while capture was off. Releases up to `eidnara-2026.12.27.2` do not read
+`history_summarizer.disable`: with a model named beside it they make summaries and memories again, also of the messages
+that waited meanwhile. Take each summarizer model out of your file before you go back, and drop what waits with
+`/eidnara-memory-mark drop-waiting all`. Where `host.connection_file` names a daemon that reads another user file, set
+all of these in that file as well. A secret that an earlier release stored in the clear, and that only the newer one
 masks, can show again.
 
 For Pi, register the installed package by its path and let `doctor` write the user configuration. The file it writes

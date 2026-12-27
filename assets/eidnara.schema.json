@@ -684,7 +684,7 @@
       "properties": {
         "enabled": {
           "default": false,
-          "description": "User-only: review the project's memories with the configured models, through the host's model execution, as memory_reviewer.review says: by default the review model reads each session that ended beside the statements the project delivers and marks the statements a later user message changed; with review memory the daemon selects a memory when later messages may have changed it, asks a small model whether they did, and for a memory that model flags asks the review model for a cited proposal to retain, revise, or retire it (default: false). Also turns on source_capture and contradiction_candidates, whose rows a review reads. Project values are ignored with a warning.",
+          "description": "User-only: review the project's memories with the configured models, through the host's model execution, as memory_reviewer.review says: by default the review model reads each session that ended beside the statements the project delivers and marks the statements a later user message changed; with review memory the daemon selects a memory when later messages may have changed it, asks a small model whether they did, and for a memory that model flags asks the review model for a cited proposal to retain, revise, or retire it (default: false). Also turns on source_capture and contradiction_candidates, whose rows a review reads. history_summarizer.disable turns it off. Project values are ignored with a warning.",
           "type": "boolean"
         },
         "model": {
@@ -914,7 +914,7 @@
             "enabled": false,
             "changes": false
           },
-          "description": "Capture's statement reading. The daemon reads these keys itself.",
+          "description": "Capture's statement reading. The daemon reads these keys itself. history_summarizer.disable turns it off.",
           "type": "object",
           "properties": {
             "enabled": {
