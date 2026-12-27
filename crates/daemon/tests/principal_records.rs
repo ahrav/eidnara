@@ -463,6 +463,39 @@ async fn the_shared_projections_publisher_leaves_the_record_out() {
     daemon.shutdown().await;
 }
 
+/// RM1. The ranked search behind the plugins' tool returns no record of one principal, on her own route's scope either:
+/// with her record in the store it answers what it answered without it, though the record holds the words of the
+/// question. A record of the workspace with the same words is returned.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_ranked_search_returns_no_record_of_one_principal() {
+    use support::query_route::{Fixture, entry_ids, request_budget};
+    let mut fixture = Fixture::build().await;
+    let ask = |fixture: &Fixture| {
+        let hers = fixture.project.clone().with_entity(ALICE);
+        [&hers, &fixture.project].map(|scope| {
+            let (_token, budget) = request_budget(10_000);
+            let answer = fixture.run_with_scope(scope, budget.shared()).unwrap();
+            entry_ids(&answer.body)
+        })
+    };
+    let commit = async |fixture: &Fixture, id: &str, spec: Value| {
+        let project = fixture.daemon.project();
+        let alice = Reader::open(&fixture.daemon, 21, project, "a", Some("alice")).await;
+        alice.committed(id, vec![insert(spec)]).await;
+    };
+    let before = ask(&fixture);
+    let text = "Keep the public contract explicit.";
+    commit(&fixture, "hers", alone(row("hers", 1, text))).await;
+    fixture.rebuild_projection();
+    assert_eq!(ask(&fixture), before);
+    commit(&fixture, "ours", row("ours", 1, text)).await;
+    fixture.rebuild_projection();
+    for (with, without) in ask(&fixture).iter().zip(&before) {
+        assert!(with.len() > without.len(), "{with:?}");
+    }
+    fixture.daemon.shutdown().await;
+}
+
 /// Every row of the tables that hold a record, as text.
 fn stored_rows(store: &Path) -> Vec<String> {
     let db = rusqlite::Connection::open(store).unwrap();
