@@ -110,9 +110,10 @@ async fn an_erase_waits_for_the_projection_to_be_rebuilt() {
 
     // A second family beside the first, in the directory that its certificate's digest names or in another. One of
     // another store, one of a commit the store has not reached, and the first's own certificate in another directory
-    // are not known to be clean. Nor is one built a commit short of the first that a clean projection can be built
-    // from, the later of the erase's and of the one that ended the record's last descriptor; one built at that commit
-    // is. The last two differ from the first family's in one member more, so that the digest names another directory.
+    // are not known to be clean. Nor is one built a commit short of the first commit that a clean projection can be
+    // built from, the later of the erase's and of the one that ended the record's last descriptor; one built at that
+    // commit is. The last two differ from the first family's in one member more, so that the digest names another
+    // directory.
     let families = root.join(FAMILIES);
     let entries = std::fs::read_dir(&families).unwrap();
     let mut certificates = entries.map(|entry| entry.unwrap().path().join("bootstrap.json"));
@@ -123,32 +124,29 @@ async fn an_erase_waits_for_the_projection_to_be_rebuilt() {
         "SELECT MAX(invalidated_commit_seq) FROM object_registry WHERE object_kind='observation'";
     let ended: i64 = kernel(root).query_row(ended, [], |row| row.get(0)).unwrap();
     let clean_from = ended.max(first["receipt"]["commit_seq"].as_i64().unwrap());
-    let with = |members: &[(&str, serde_json::Value)]| {
+    let with = |member: &str, value: serde_json::Value| {
         let mut seed = written["seed"].clone();
-        for (member, value) in members {
-            seed[*member] = value.clone();
-        }
+        seed[member] = value;
         seed
     };
     let built_at = |commit: i64| {
-        with(&[
-            ("snapshot_commit_seq", json!(commit)),
-            ("generation_id", json!("another")),
-        ])
+        let mut seed = with("snapshot_commit_seq", json!(commit));
+        seed["generation_id"] = json!("another");
+        seed
     };
     let (unknown, clean) = (pending("search_projection"), done());
     for (seed, named, answers) in [
         (
-            with(&[("kernel_incarnation_id", json!("0".repeat(32)))]),
+            with("kernel_incarnation_id", json!("0".repeat(32))),
             true,
             &unknown,
         ),
         (
-            with(&[("snapshot_commit_seq", json!(daemon.tip() + 100))]),
+            with("snapshot_commit_seq", json!(daemon.tip() + 100)),
             true,
             &unknown,
         ),
-        (with(&[]), false, &unknown),
+        (written["seed"].clone(), false, &unknown),
         (built_at(clean_from - 1), true, &unknown),
         (built_at(clean_from), true, &clean),
     ] {
@@ -171,6 +169,10 @@ async fn an_erase_waits_for_the_projection_to_be_rebuilt() {
     }
     let answer = write(&daemon, "erase", vec![erase("note")]).await;
     assert_eq!(answer["erase"], done());
+    // A record that no claim was published of: the family that stands was built ahead of its erase's commit.
+    write(&daemon, "late", vec![insert("late", "late")]).await;
+    let answer = write(&daemon, "erase-late", vec![erase("late")]).await;
+    assert_eq!(answer["erase"], unknown);
     daemon.shutdown().await;
 }
 
@@ -236,6 +238,10 @@ async fn a_projection_file_of_unknown_origin_is_pending() {
         let answer = write(&daemon, "erase", vec![erase("note")]).await;
         assert_eq!(answer["erase"], done(), "{database:?}");
     }
+    assert!(
+        !rustix::process::geteuid().is_root(),
+        "the mode below stops no read of root's"
+    );
     for directory in [
         root.join(FAMILIES),
         root.join(FAMILIES).join("lost/search"),

@@ -106,18 +106,16 @@ async fn an_erase_names_no_joined_record_of_another_project() {
     let root = daemon.data_home();
     let foreign = payload(root, "theirs-1");
     let left = |id: &str| payload(root, id)["summary"].clone();
-    let stood = (daemon.tip(), left("left-1"), left("left-2"));
-    assert_eq!(
-        (&stood.1, &stood.2),
-        (&json!(prose("left", 12)), &json!("theirs now"))
-    );
+    let stands = || (daemon.tip(), left("left-1"), left("left-2"));
+    let stood = (daemon.tip(), json!(prose("left", 12)), json!("theirs now"));
+    assert_eq!(stands(), stood);
     // The chain of the first record starts in the other project, as `kernel.chain` reads it, and that of the second
     // ends there.
     for id in ["moved", "left-1"] {
         let refused = daemon.commit(&format!("erase-{id}"), vec![erase(id)]).await;
         assert_eq!(state_reason(&refused), Some("not_found"), "{id}");
     }
-    assert_eq!((daemon.tip(), left("left-1"), left("left-2")), stood);
+    assert_eq!(stands(), stood);
 
     let answer = write(&daemon, "erase", vec![erase("ours-1")]).await;
     assert_eq!(answer["erase"], done());
@@ -297,7 +295,7 @@ async fn an_erase_leaves_an_approval_that_is_no_statement_record() {
     assert_eq!(answer["erase"], done());
     assert_eq!(payload(root, "mem"), marker());
     assert_eq!(payload(root, "adr")["summary"], "the approval's words");
-    let live = "SELECT object_id FROM decisions WHERE invalidated_commit_seq IS NULL";
+    let live = "SELECT group_concat(object_id) FROM decisions WHERE invalidated_commit_seq IS NULL";
     let live = kernel(root).query_row(live, [], |row| row.get::<_, String>(0));
     assert_eq!(live.as_deref(), Ok("adr"));
 }
