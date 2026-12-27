@@ -189,8 +189,6 @@ describe.skipIf(!rustPrereqs.ok)("rust compaction timing", () => {
                 expect(segments).toBeGreaterThan(0);
 
                 await session.revertAfterFirstSegment();
-                const observing = await session.turn(HOLD);
-                expect(observing.pass?.decision).toBe("SOFT+");
                 const reconcile = await session.turn(HOLD);
                 expect(reconcile.pass?.decision).toBe("HARD");
                 expect(reconcile.pass?.reason).toBe("reconcile");
@@ -214,7 +212,6 @@ describe.skipIf(!rustPrereqs.ok)("rust compaction timing", () => {
                 await session.turnsUntil(HOLD, (firings) => firings.length >= 2, "firing");
 
                 await session.revertAfterFirstSegment();
-                await session.turn(HOLD);
                 const reconcile = await session.turn(HOLD);
                 expect(reconcile.pass?.decision).toBe("HARD");
                 expect(reconcile.pass?.reason).toBe("reconcile");
@@ -230,7 +227,9 @@ describe.skipIf(!rustPrereqs.ok)("rust compaction timing", () => {
                 const summarizer = (await session.durableStatus()).history_summarizer as {
                     last_failure?: string;
                 };
-                expect(summarizer.last_failure).toContain("left the window after firing");
+                expect(summarizer.last_failure).toContain(
+                    "left its place in the window after firing",
+                );
                 const counters = (await session.timing()).counters;
                 expect(counters?.bestEffort.invalidated).toBe(before + 1);
                 expect(counters?.exact.published).toBe(1);
