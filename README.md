@@ -154,7 +154,10 @@ sessions, and a long session keeps working inside its context window.
   compaction, and nothing says so. For all of them take `/fork` and choose the last prompt from before the compaction:
   the new session has everything that stood ahead of that prompt. This helps behind an `/undo` as well.
 - **One local store.** The daemon, `eidnara-host`, keeps everything under the user's data directory on the machine.
-  Text is redacted for secrets before it is stored. Your harness reads the memories out of your messages, at the address
+  Text is redacted for secrets before it is stored. The model that summarizes gets what you and the agent wrote, and the
+  pieces of a tool's output that it is shown, as they stand, with the secrets in them. In the command, the path or the
+  description of a call it gets a mark in the place of each secret that the scan knows.
+  Your harness reads the memories out of your messages, at the address
   and with the sign-in that it has itself. Every other model call of Eidnara's, as for a summary, is the daemon's: it
   goes to the provider's own address, or for Bedrock to the one that your AWS variables name, with the credentials that
   the daemon was started with, and not for a session whose harness calls that provider elsewhere. One memory can be
