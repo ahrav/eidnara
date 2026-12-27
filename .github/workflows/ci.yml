@@ -1171,6 +1171,36 @@ jobs:
             --features direct-host-fixture --locked \
             -- --ignored --test-threads 1
 
+      - name: Starts and joins with the installed OpenCode
+        if: matrix.part == 'payload'
+        # The jobs that run the Rust tests install no OpenCode, so these four
+        # are ignored there. They copy the pinned release from the directory
+        # that the step `OpenCode` filled.
+        # `cargo test` exits zero when a name matches no test, so each one must
+        # also report `ok`.
+        # The features are those of the step before, so one library serves both.
+        run: |
+          set -euo pipefail
+          EIDNARA_OPENCODE_CLOSURE_RUNTIME_ROOT="$(npm root -g)/opencode-ai/bin"
+          export EIDNARA_OPENCODE_CLOSURE_RUNTIME_ROOT
+          tests=(
+            a_fresh_start_behind_an_upgrade_of_opencode_selects_the_copy_it_has
+            a_join_brings_no_harness_to_a_daemon_of_another_inputs_lock
+            a_join_leaves_the_selection_of_a_successor
+            a_start_makes_a_copy_anew_that_a_power_failure_tore
+          )
+          log="$RUNNER_TEMP/installed-opencode.log"
+          cargo +1.98 test -p daemon --test lifecycle_cli \
+            --features direct-host-fixture --locked \
+            -- --ignored --exact --test-threads 1 "${tests[@]}" 2>&1 |
+            tee "$log"
+          for test in "${tests[@]}"; do
+            grep -Fq "test $test ... ok" "$log" || {
+              echo "required test did not run and pass: $test" >&2
+              exit 1
+            }
+          done
+
       # actions/cache v6.1.0
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         if: >-
