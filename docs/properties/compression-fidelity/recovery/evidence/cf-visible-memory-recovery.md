@@ -28,12 +28,14 @@ Do not build a second fixture or a second three-way disposition oracle.
   [registry, lines 34-59](../../../../../packages/opencode-plugin/src/plugin/tool-registry.ts#L34)
   registers search with a kernel client and session/project resolvers when
   enabled; search is not removed by the compaction-off branch.
-- [Search schema/wrapper, lines 13-41](../../../../../packages/opencode-plugin/src/tools/eidnara-search/tools.ts#L13)
-  exposes `query`, `limit`, and memory-only `sources`, then invokes
+- The search schema and wrapper,
+  `packages/opencode-plugin/src/tools/eidnara-search/tools.ts#createEidnaraSearchTool`,
+  exposes `query`, `limit`, and `sources` of memory and session, then invokes
   `executeEidnaraSearch` and returns its text.
-- [Execution, lines 153-192](../../../../../packages/opencode-plugin/src/tools/eidnara-search/execute.ts#L153)
-  resolves the session/project and creates the kernel client. At
-  [lines 259-305](../../../../../packages/opencode-plugin/src/tools/eidnara-search/execute.ts#L259)
+- The execution,
+  `packages/opencode-plugin/src/tools/eidnara-search/execute.ts#executeEidnaraSearch`,
+  resolves the session/project and creates the kernel client. In
+  `packages/opencode-plugin/src/tools/eidnara-search/execute.ts#searchPass`
   object IDs use chunked filtered reads, text queries use `explicit_search`,
   and nonavailable states remain explicit unless the stale or no-consumer
   fallback succeeds with its freshness note.
@@ -47,11 +49,11 @@ Do not build a second fixture or a second three-way disposition oracle.
   uses memory decision summaries/rationales. Exact object-id matching is a
   lookup mode. [Lines 213-221, 408-455](../../../../../packages/opencode-plugin/src/tools/eidnara-search/kernel-memory-search.ts#L213)
   render rejected approaches distinctly and carry their rationale.
-- [Delivery, lines 162-181, 320-336](../../../../../packages/opencode-plugin/src/tools/eidnara-search/execute.ts#L162)
+- The delivery, in the same `executeEidnaraSearch`,
   separates pre-pack ranking from delivered results. The
   [search tests, lines 218-255, 497-517](../../../../../packages/opencode-plugin/src/tools/eidnara-search/tools.test.ts#L218)
   assert memory text, rationale, and packing behavior using a fake kernel.
-- [Hint rendering, lines 8609-8634](../../../../../crates/daemon/src/transform.rs#L8609)
+- [Hint rendering, lines 8609-8634](../../../../../crates/daemon/src/transform.rs#L8610)
   compresses snippets and offers a project-memory search for their topic.
   That wording is a lead to test, not evidence that the registered tool
   supplies the source.

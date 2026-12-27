@@ -56,7 +56,7 @@ sessions, and a long session keeps working inside its context window.
   that capture had approved for the block, the same words stated again are normally kept out as well; a memory stored
   for search alone is only hidden. To take that back, run the command that the reply to it names, then state the rule
   again: it is normally stored as a new memory with its own id. That command is refused if the memory has no valid
-  approval.
+  approval. Another copy of the same words that you took out can still hold them back.
   In OpenCode the answers of Eidnara's commands are no part of the conversation. In its terminal they open through
   Eidnara's terminal plugin. An answer that comes while the terminal shows another session or an open dialog waits
   until that is over, and of one command in one session the newest waits alone. Where no terminal has shown it at
@@ -71,27 +71,32 @@ sessions, and a long session keeps working inside its context window.
   a long session away from the model. It says so and changes nothing.
   When you change a convention that a document of the project states, change the document too: Eidnara does not compare
   the two, and a session can be given both.
-- **Search.** The agent searches stored memory through the `eidnara_search` tool, including the statements and
-  open work a block leaves out. A rule marked stale leaves the block and the tool's ranked results; for a question of
-  more than 16 words, and while ranked search is not available, the tool reads the stored rows and can still return it.
-  The list of named files is not searchable. On Pi the tool searches the session's project, the one its block and
-  capture use. On OpenCode it searches the project of the Git worktree root that holds the session's directory, or of
-  that directory outside a repository, while the block and capture use the directory itself, so a session started below
-  a checkout's root searches another project than its block and capture use. A question of more than 16 words is
-  searched by its first 16 different words of two letters or more, and the answer says when it left some out. A
-  question may have at most 4,096 bytes and 512 tokens. The search by words takes a run of letters with no space in it
-  as one word, so in Chinese or Japanese text it finds a whole clause and no word inside one.
-  The agent edits memory through `eidnara_memory`, which binds the same project as `eidnara_search`.
+- **Search.** The agent searches stored memory through the `eidnara_search` tool, including the statements and open work
+  a block leaves out. Where Eidnara folds the session, the tool also searches the summaries of its earlier messages,
+  those among them that have left the request. An answer has up to three of them behind the memories, and says that a
+  model wrote them and that a later message holds over them. Where memory is off or gives no answer, it says so and has
+  the summaries alone. A rule marked stale leaves the block and the tool's ranked results; for a question of more than
+  16 words, and while ranked search is not available, the tool reads the stored rows and can still return it. The list
+  of named files is not searchable. On Pi the tool searches the session's project, the one its block and capture use. On
+  OpenCode it searches the project of the Git worktree root that holds the session's directory, or of that directory
+  outside a repository, while the block and capture use the directory itself, so a session started below a checkout's
+  root searches another project than its block and capture use. In the memories a question of more than 16 words is
+  searched by its first 16 different words of two letters or more, and the answer says when it left some out. In the
+  summaries each word of three letters or more counts, apart from common ones. A question may have at most 4,096 bytes
+  and 512 tokens. The search by words takes a run of letters with no space in it as one word, so in Chinese or Japanese
+  text it finds a whole clause and no word inside one. The agent edits memory through `eidnara_memory`, which binds the
+  same project as `eidnara_search`.
 - **Context management.** Earlier turns of a long session are folded into a summarized history, and the agent
   drops spent tool output with `eidnara_reduce`. Setting `compaction.enabled` to `false` stops Eidnara's folding and
   leaves the memory layer on; the harness's own compaction then runs as its settings stand, and
   [Turning Eidnara off](#turning-eidnara-off) lists the settings Eidnara changes.
   The summaries have a limit of their own: 15 percent of what a session may fill before Eidnara folds it, some 19,500
   tokens of a window of 200,000 (`history_budget_percentage`). In a very long session the older ones get shorter, and
-  then the oldest leave the request, the one of your first task among them. They stay in the store, but in Pi and
-  OpenCode the agent cannot look them up: `eidnara_search` reads the project's memory there and no summary. Beside a
-  message of yours that shares words with one of the newest 100, Eidnara can put up to three short pieces of them.
-  Repeat in a message what must still hold.
+  then the oldest leave the request, the one of your first task among them. They stay in the store, and the
+  agent can look them up with `eidnara_search`. The history says which messages those are. Beside a message of yours
+  that shares words with one of the newest 100, Eidnara can put up to three short pieces of them.
+  Repeat in a message what must still hold. A summary can be wrong, and you cannot change one: say in a message what is
+  right. The agent is told that the later statement holds, beside the history and in the tool's answer.
   Where the next request would pass the model's limit while a summary is being made, it waits for that summary, for 90
   seconds at most. A notice says so, and Escape ends the wait. A return to a long branch can bring that wait too, since
   an edit takes away the summaries of what stood behind it.
@@ -811,6 +816,12 @@ session that starts before it reads, since nobody can tell whether it says `"ena
 in every project. An earlier version that the running daemon accepted stands in for the file, with its own switches.
 Once the file is repaired, start a new session. In OpenCode start the server anew first, also one that
 `opencode attach` clients use, since the plugin reads the file when the server starts. In Pi a new session is enough.
+
+To turn `memory.auto_capture` off, write `"memory": { "auto_capture": false }` into your own file. That counts for
+sessions that you open afterwards. A session that is open goes on storing what is said in it and sending it to the
+summarizer model, until you quit Pi or OpenCode, or stop the server that `opencode attach` clients use. To turn it on
+again, start Pi or that server anew behind the edit and open a session: Eidnara can then read what was said in the last
+48 hours while it was off.
 
 With `memory.auto_capture` on, whoever posts a message or a command to your OpenCode server speaks as you, since
 OpenCode does not say who posted. A script that uses `opencode run --attach` or the SDK, and another plugin that sends

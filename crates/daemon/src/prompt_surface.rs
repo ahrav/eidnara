@@ -53,7 +53,7 @@ const TOOL_LIGHT_DESCRIPTIONS: Option<&[(&str, &str)]> = Some(&[
     ),
     (
         "eidnara_search",
-        "Before answering from memory, keyword-search saved memories, notes, and compacted summaries; this Claude Code leg is literal, not semantic.",
+        "Before answering from memory, keyword-search this session's notes and compacted summaries; this Claude Code leg is literal or by words, not semantic.",
     ),
     (
         EIDNARA_NOTE_TOOL,
