@@ -258,6 +258,14 @@
             ]
         },
         {
+            "path": "tests/pi-todowrite-name.test.ts",
+            "tier": "pi-rust",
+            "rationale": "Pi's own process, started as the user starts it, beside another extension that brings a tool named todowrite: Pi starts in either order, each session of the process, also a new one, has that tool alone, Eidnara says once that it adds none and which key ends the notice, and with the key or without the other extension it says nothing",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
             "path": "tests/rust-eidnara-reduce-roundtrip.test.ts",
             "tier": "rust-only",
             "rationale": "an agent eidnara_reduce drop enters the daemon queued-drop ledger and is consumed on the next producer-backed bust",

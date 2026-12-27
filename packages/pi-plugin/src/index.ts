@@ -148,7 +148,7 @@ import { stripStreamedTags } from "./stream-tag-strip";
 import { stripTagPrefixFromAssistantMessage } from "./strip-tag-prefix";
 import { configurePiSubagentExtensions, EIDNARA_PI_SUBAGENT_ENV } from "./subagent-runner";
 import { clearPiSystemPromptSession, observePiSystemPrompt } from "./system-prompt";
-import { hostKeepsTool, registerEidnaraTools } from "./tools";
+import { hostKeepsTool, isTodowriteTaken, keepsOwnTodowrite, registerEidnaraTools } from "./tools";
 import {
     parseTodos,
     registerTodoOverlay,
@@ -290,6 +290,26 @@ function notifyHomeDirectorySession(
         "warning",
     );
     (globalThis as Record<symbol, unknown>)[PI_HOME_NOTICE_SHOWN] = true;
+}
+
+/** As the one above, for the notice that another extension has the task list's name. */
+const PI_TODOWRITE_NOTICE_SHOWN = Symbol.for("eidnara.pi.todowrite-notice-shown");
+
+/** Told once in a process, so that nobody looks for a list that is not there. The key ends it for good. */
+function notifyTodowriteTaken(ctx: ExtensionContext): void {
+    const shown = globalThis as Record<symbol, unknown>;
+    if (!ctx.hasUI || shown[PI_TODOWRITE_NOTICE_SHOWN] === true) return;
+    const configPath = resolveEidnaraUserConfigPath();
+    const file =
+        configPath === undefined
+            ? "$XDG_CONFIG_HOME/eidnara/eidnara.jsonc"
+            : shownFilePath(configPath);
+    ctx.ui.notify(
+        "Another extension has a tool named todowrite, so Eidnara adds no to-do list of its own. " +
+            `To end this notice, set "todowrite": { "enabled": false } in ${file}.`,
+        "warning",
+    );
+    shown[PI_TODOWRITE_NOTICE_SHOWN] = true;
 }
 
 const PI_FACTORY_SEEN = Symbol.for("eidnara.pi.factory-seen");
@@ -757,6 +777,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         memoryToolEnabled: true,
         resolveProjectIdentity: (ctx) => resolveCurrentProjectDeps(ctx).projectIdentity,
         sessionScopedToolsDisabled: false,
+        isLoading: true,
         todowriteEnabled,
         todowriteCommandEnabled: true,
         compactionOff,
@@ -782,6 +803,16 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
 
     if (todowriteEnabled) {
         registerTodoStateLifecycle(pi);
+        // Behind the handler of the tools, which has asked for the name by then.
+        pi.on("session_start", (_event, ctx) => {
+            if (!isTodowriteTaken(pi)) return;
+            info("todowrite is a tool of another extension, so Eidnara adds none");
+            try {
+                notifyTodowriteTaken(ctx);
+            } catch (error) {
+                warnFailed(readableSessionId(ctx), "todowrite notice not shown:", error);
+            }
+        });
     }
     const todoOverlay = todowriteOverlayEnabled ? registerTodoOverlay(pi) : undefined;
     info(
@@ -1162,7 +1193,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                         modelKey,
                         systemPromptHash,
                         reduceRegistered: !compactionOff && hostKeepsTool(pi, "eidnara_reduce"),
-                        todowriteRegistered: todowriteEnabled && hostKeepsTool(pi, "todowrite"),
+                        todowriteRegistered: keepsOwnTodowrite(pi),
                         messages,
                         completedAtMs,
                         now: Date.now(),
