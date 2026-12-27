@@ -284,6 +284,18 @@ describe("Pi /eidnara-memory-mark", () => {
         expect(applied.level).toBe("success");
         expect(applied.text).toContain("Receipt #");
         expect(h.kernel.objects.get("mem_verified")?.disposition).toBe("quarantined");
+
+        // A memory whose id no word can hold is read by the id that is stored, and shown in the form the mark takes.
+        h.kernel.seedDecision({
+            object_id: "note one",
+            decision_kind: "PROJECT_RULES",
+            summary: "Use tabs.",
+            labeled: false,
+        });
+        await h.run("mark_stale --id=note%20one");
+        expect(h.confirmations[2]?.message).toStartWith(
+            "The memory, as the list shows it:\n- --id=note%20one\n  block: Use tabs.\n\nmark_stale on --id=note%20one changes what is served",
+        );
     });
 
     it("asks in the dialog with the id alone where the memory cannot be read", async () => {

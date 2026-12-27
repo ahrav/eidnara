@@ -1408,6 +1408,10 @@ describe("createEidnaraCommandHandler", () => {
             });
             const [, id = ""] = (await answer("list tabs")).match(/^- (\S+)$/m) ?? [];
             expect(id).toBe("--id=note%20one%3A%20100%25");
+            // The question ahead of its mark reads it by the id that is stored, and shows the same line.
+            expect(await answer(`mark_stale ${id}`)).toContain(
+                `\nThe memory, as the list shows it:\n- ${id}\n  block: User stated: Use tabs.\n`,
+            );
             expect(await answer(`mark_stale ${id} --yes`)).toContain("active -> stale");
             expect(kernel.objects.get(odd)?.disposition).toBe("stale");
             expect(await answer("list tabs")).toContain(
