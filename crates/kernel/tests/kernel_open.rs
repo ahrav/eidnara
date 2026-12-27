@@ -2378,3 +2378,40 @@ fn a_first_open_cut_between_its_page_writes_is_made_again() {
     lay(&root, half_a_schema, no_page);
     assert_ne!(recovered_incarnation(&root), INCARNATION);
 }
+
+/// A store whose file the user may not write is refused, and the daemon's log names that file. Once the user has
+/// made the file writable again, the store opens: the refused open leaves no file of its own making that the next
+/// open fails on. A wrong implementation lets SQLite make `kernel.sqlite-shm` with the read-only mode of the store,
+/// so the open fails again on a file that no line names.
+#[test]
+fn a_store_refused_as_read_only_opens_once_its_file_is_writable_again() {
+    let dir = tempfile::tempdir().unwrap();
+    drop(KernelStore::open(dir.path()).unwrap());
+    let store = core_path(dir.path());
+
+    fs::set_permissions(&store, fs::Permissions::from_mode(0o400)).unwrap();
+    assert_eq!(KernelStore::open(dir.path()).unwrap_err(), KernelError::Io);
+
+    fs::set_permissions(&store, fs::Permissions::from_mode(0o600)).unwrap();
+    let family: BTreeMap<OsString, String> = fs::read_dir(dir.path())
+        .unwrap()
+        .map(|entry| entry.unwrap())
+        .filter(|entry| {
+            entry
+                .file_name()
+                .to_string_lossy()
+                .starts_with("kernel.sqlite")
+        })
+        .map(|entry| {
+            let mode = format!(
+                "{:o}",
+                entry.metadata().unwrap().permissions().mode() & 0o777
+            );
+            (entry.file_name(), mode)
+        })
+        .collect();
+    assert!(
+        KernelStore::open(dir.path()).is_ok(),
+        "the store's file is the owner's to write again, and the open is still refused; the family: {family:?}"
+    );
+}
