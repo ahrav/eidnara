@@ -1380,7 +1380,7 @@ struct CompletedTransformPage {
     generation: u64,
     page_total: usize,
     final_digest: String,
-    /// See [`transform_page_scalar_digest`].
+    /// See [`transform_page_scalar_digest`]. The root of the route that was answered stands behind it.
     scalar_digest: String,
     result: PreparedOutput,
     /// Measured wire length, charged against the coordinator's completed-response budget.
@@ -12210,7 +12210,11 @@ impl HandlerCore {
                 "transform page content digest did not match the supplied digest",
             );
         }
-        let scalar_digest = page_complete.then(|| transform_page_scalar_digest(&request));
+        // A retained answer replays to a route of the same root alone, since the notes in it are of that root's project.
+        let scalar_digest = page_complete.then(|| {
+            let scalars = transform_page_scalar_digest(&request);
+            format!("{scalars} {:?}", binding.project_root)
+        });
         let page_bytes = match serde_json::to_vec(&request) {
             Ok(bytes) => bytes.len(),
             Err(error) => {

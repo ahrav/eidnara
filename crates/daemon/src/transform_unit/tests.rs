@@ -1490,3 +1490,35 @@ async fn waiting_unpaged_pass_is_refused_when_a_page_stream_started_meanwhile() 
     assert_eq!(runner.submitted.load(Ordering::SeqCst), 1);
     assert!(handler.transform_session_lanes.0.lock().unwrap().is_empty());
 }
+
+/// The notes in a retained answer are of the project of the root that it was made for.
+#[tokio::test(flavor = "current_thread")]
+async fn a_retained_answer_replays_to_no_route_of_another_root() {
+    let (handler, store, dir, project) =
+        handler_with_store(Arc::new(ProducerState::default()), default_test_config());
+    let runner = JoinedUnitRunner::default();
+    let call = |route: u16, page: Value| {
+        watchdog(handler.handle_transform_with_runner(test_route(route), page, &runner))
+    };
+    crate::transform::deferred_notes::ready_note(&store, project.to_str().unwrap(), "alpha note");
+    let other = dir.path().join("other");
+    std::fs::create_dir(&other).unwrap();
+    let full = same_session_pass(&handler, &project, 31, "a prompt");
+    same_session_pass(&handler, &project, 32, "a prompt");
+    same_session_pass(&handler, &other, 33, "a prompt");
+
+    let staged = tool_body(call(31, page_of_two(&full, "series", 0)).await);
+    assert_eq!(staged["staged"], true);
+    let tail = request(vec![ck("m2", 2, "another prompt")]);
+    let last = page_of_two(&tail, "series", 1);
+    let applied = tool_body(call(31, last.clone()).await);
+    assert!(applied.to_string().contains("alpha note"), "{applied}");
+    assert_eq!(
+        error_code(call(33, last.clone()).await),
+        "authority_transform_page_digest_mismatch"
+    );
+    for route in [31, 32] {
+        assert_eq!(tool_body(call(route, last.clone()).await), applied);
+    }
+    runner.join_all().await;
+}
