@@ -1226,6 +1226,11 @@ describe("createEidnaraCommandHandler", () => {
                 expect(unknown).toContain(
                     "In another session, also one that a shell command starts",
                 );
+                // A stale memory stays listed, so the list proves nothing of the mark.
+                expect(unknown).toContain(
+                    "none that is rejected, contradicted or quarantined, and not whether this mark did",
+                );
+                expect(unknown).toContain("after a restart, the line is a new mark");
                 expect(unknown).toContain(`run the same command again in this session:${slash}`);
                 expect(unknown).not.toContain("opencode run");
                 expect(sent).toEqual([expect.any(String), sent[0]]);
@@ -1236,6 +1241,7 @@ describe("createEidnaraCommandHandler", () => {
                     const asked = await answer(`mark_stale ${RULE}`);
                     expect(asked).toStartWith("Eidnara Memory: Confirmation Needed\n\n");
                     expect(asked).toContain("Only this session can settle it.");
+                    expect(asked).toContain("after a restart, the line is a new mark");
                     expect(asked).toContain(slash);
                     expect(asked).not.toContain("opencode run");
                     expect(kernel.receipts.size).toBe(0);
