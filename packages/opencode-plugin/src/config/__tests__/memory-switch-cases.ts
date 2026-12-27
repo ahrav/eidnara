@@ -161,16 +161,6 @@ export const PLUGIN_DIFFERS: ReadonlyArray<{
         rows: ["project: a link to an object that names no switch"],
     },
     {
-        why: "A user's eidnara.jsonc that cannot be looked at beside an eidnara.json. To the daemon the first is a file that gives no object, so both switches are off (D38), and it takes no more than a false from the second; a plugin reads the second whole.",
-        reads: { auto_promote: "on", admission: "admitted", user_keys: true },
-        rows: ["user: a self-linked eidnara.jsonc beside a false eidnara.json"],
-    },
-    {
-        why: "The same two files in a project.",
-        reads: { auto_promote: "on", admission: "admitted", project_keys: true },
-        rows: ["project: a self-linked eidnara.jsonc beside a false eidnara.json"],
-    },
-    {
         why: "A user's false, and then no file or none that gives an object. In the daemon the document it holds stands in for the file; a plugin that loads then holds none and takes the defaults. Where the file is gone, a route's open waits, loads once more and takes a file that is still gone for removed; the table holds no such third load.",
         reads: { memory: "on", user_keys: false },
         rows: [

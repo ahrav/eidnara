@@ -5,7 +5,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { parseConfigJsonc } from "../shared/jsonc-parser";
-import { isCompactionEnabled } from "./agent-disable";
+import {
+    isCompactionEnabled,
+    isContextResearcherRunnable,
+    isHistorySummarizerRunnable,
+} from "./agent-disable";
 import { MAX_CONFIG_TIER_BYTES } from "./config-paths";
 import {
     type ConfigAdmission,
@@ -309,6 +313,38 @@ describe("loadPluginConfig — secret redaction", () => {
         );
         expect(result.context_researcher?.disable).toBe(true);
         expect(result.configWarnings?.join("\n")).toContain("injection_budget_tokens");
+    });
+
+    it("does not run a context_researcher whose disable has a wrong form", () => {
+        for (const disable of ["true", 1, null]) {
+            const result = loadWithUserConfig(
+                JSON.stringify({ context_researcher: { model: "a/b", disable } }),
+            );
+
+            expect({ disable, runs: isContextResearcherRunnable(result) }).toEqual({
+                disable,
+                runs: false,
+            });
+        }
+    });
+
+    it("leaves a history_summarizer whose disable has a wrong form on, as Pi's loader does", () => {
+        const result = loadWithUserConfig(
+            JSON.stringify({ history_summarizer: { model: "a/b", disable: "true" } }),
+        );
+
+        expect(isHistorySummarizerRunnable(result)).toBe(true);
+    });
+
+    it("keeps the block of a context_researcher whose disable has a wrong form, turned off, and says so", () => {
+        const result = loadWithUserConfig(
+            JSON.stringify({ context_researcher: { model: "a/b", disable: "true" } }),
+        );
+
+        expect(result.context_researcher).toMatchObject({ model: "a/b", disable: true });
+        expect(result.configWarnings).toEqual([
+            '[user config] "context_researcher": invalid nested field(s) "disable", using defaults for those. The agent stays off.',
+        ]);
     });
 
     it("recovers an invalid NESTED field without wiping valid siblings in the same block", () => {
@@ -959,6 +995,19 @@ describe("tier readers name the refused file and key path", () => {
             fs.rmSync(`${base}.jsonc`);
             fs.symlinkSync("eidnara.jsonc", `${base}.jsonc`);
             expect(findTierFile(base)).toBe(`${base}.jsonc`);
+            // A whole `eidnara.json` beside it is not the tier's file.
+            fs.rmSync(`${base}.json`);
+            writeFileSync(`${base}.json`, "{}");
+            expect(findTierFile(base)).toBe(`${base}.jsonc`);
+
+            writeFileSync(`${base}.json`, '{"memory": {"enabled": false}, "no_such_key": 1}');
+            const { config, admission } = loadUserTierConfigDetailed(`${base}.jsonc`);
+            expect(config.memory.enabled).toBe(false);
+            for (const refused of [admission, loadProjectTierAdmission(dir)]) {
+                expect(refused.status === "unresolved" && refused.reason).toContain(
+                    `"no_such_key" in ${base}.json.`,
+                );
+            }
         });
     });
 });

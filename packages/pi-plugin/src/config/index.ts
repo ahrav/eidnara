@@ -17,6 +17,7 @@ import {
     constrainProjectThresholdOverrides,
     keepMemorySwitchOptOuts,
     type MemoryOptOutTier,
+    optOutsBeside,
     PROJECT_TIER_IGNORED,
     stripUnsafeProjectConfigFields,
 } from "@eidnara/opencode/config/project-security";
@@ -146,11 +147,9 @@ function loadConfigFile(path: string, scope: "user" | "project"): LoadedConfigFi
         const message = [...(read?.rejections ?? []), failure].join("; ");
         const warning = `${path}: failed to load config: ${message}; using defaults for this file.`;
         return {
-            path,
-            writtenText: "",
+            ...optOutsBeside(path, (beside) => loadConfigFile(beside, scope)),
             tokensSubstituted: scope === "user",
             scope,
-            config: {},
             warnings: [warning],
             substitutionFailures: [],
             authorityRejections: [warning],
@@ -260,6 +259,8 @@ function overlaySuppliesIssue(
     return depth > 0 && hasOwnPath(overlay, path.slice(0, depth));
 }
 
+const OWNED_BY_USER = " in the user config";
+
 function parsePiConfig(
     rawConfig: Record<string, unknown>,
     { recoveredTopLevelKeys = [], tier = "user", merged, source }: ParsePiConfigOptions = {},
@@ -368,7 +369,7 @@ function parsePiConfig(
             }
             if (prunedBlock !== undefined) {
                 patched[key] = prunedBlock;
-                const owner = merged !== undefined && !projectIssue ? " in the user config" : "";
+                const owner = merged !== undefined && !projectIssue ? OWNED_BY_USER : "";
                 warnings.push(
                     `"${key}": invalid nested field(s) ${prunedLeaves.map((l) => `"${l}"`).join(", ")}${owner}, using defaults for those.`,
                 );
@@ -462,7 +463,8 @@ export function loadPiConfigDetailed(opts: LoadPiConfigOptions = {}): LoadPiConf
         );
     }
     // A cloned repository may delay compaction but must not lower thresholds enough to increase history_summarizer work for the user's account.
-    const trustedBaseConfig = parsePiConfig(userRaw ?? {}, { source: userLoaded }).config;
+    const trustedBase = parsePiConfig(userRaw ?? {}, { source: userLoaded });
+    const trustedBaseConfig = trustedBase.config;
     let merged: ParsePiConfigOptions["merged"];
     let projectRaw: Record<string, unknown> = {};
 
@@ -514,6 +516,11 @@ export function loadPiConfigDetailed(opts: LoadPiConfigOptions = {}): LoadPiConf
     });
     setOutputReserveConfig(parsed.config.output_reserve);
     setWindowOverlayPath(parsed.config.models?.window_overlay_path);
+    // A project override can hide an invalid user field from the merged parse, which names one that it sees as the user's.
+    const told = new Set(parsed.warnings.map((warning) => warning.replace(OWNED_BY_USER, "")));
+    for (const warning of trustedBase.warnings) {
+        if (!told.has(warning)) warnings.push(`[user config] ${warning}`);
+    }
     warnings.push(...parsed.warnings.map((warning) => `[merged config] ${warning}`));
     for (const warning of keepMemorySwitchOptOuts(parsed.config, [
         { tier: "user", raw: userRaw ?? {} },

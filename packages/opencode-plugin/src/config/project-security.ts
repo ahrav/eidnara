@@ -1,10 +1,16 @@
+import { existsSync } from "node:fs";
+
 import { modelKeyLookupOrder } from "../shared/prompt-surface";
 import {
     DEFAULT_EXECUTE_THRESHOLD_PERCENTAGE,
+    dropRemovedConfigKeys,
+    type EidnaraConfig,
     MAX_EXECUTE_THRESHOLD_PERCENTAGE,
     MAX_EXECUTE_THRESHOLD_TOKENS,
     MIN_EXECUTE_THRESHOLD_PERCENTAGE,
     MIN_EXECUTE_THRESHOLD_TOKENS,
+    parseEidnaraConfig,
+    unknownConfigKeyGroups,
 } from "./schema/eidnara";
 
 /**
@@ -669,14 +675,19 @@ export interface MemoryOptOutTier {
  * `config` takes a literal `false` for `memory.enabled` or `memory.auto_promote` from any of
  * `tiers` when its own value differs, with one warning per restored switch that names every tier
  * holding that `false`. Restoring the switches keeps each tier's opt-out through a schema recovery
- * that replaced the value the tier set.
+ * that replaced the value the tier set. The user tier's literal `false` of `enabled` and of
+ * `memory.auto_capture`, which no project may set, is kept the same way.
  */
 export function keepMemorySwitchOptOuts(
-    config: { memory: { enabled: boolean; auto_promote: boolean } },
+    config: Pick<EidnaraConfig, "enabled" | "memory">,
     tiers: readonly MemoryOptOutTier[],
 ): string[] {
     const warnings: string[] = [];
-    for (const leaf of PROJECT_TURN_OFF_ONLY_MEMORY_SWITCHES) {
+    if (config.enabled && tiers.some(({ tier, raw }) => tier === "user" && raw.enabled === false)) {
+        config.enabled = false;
+        warnings.push("Config recovery kept enabled false, as the user config sets it to false.");
+    }
+    for (const leaf of [...PROJECT_TURN_OFF_ONLY_MEMORY_SWITCHES, "auto_capture"] as const) {
         if (config.memory[leaf] === false) continue;
         const sources = tiers
             .filter(({ raw }) => isPlainObject(raw.memory) && raw.memory[leaf] === false)
@@ -690,6 +701,32 @@ export function keepMemorySwitchOptOuts(
         warnings.push(`Config recovery kept memory.${leaf} false because ${holders} it to false.`);
     }
     return warnings;
+}
+
+type TierText = { path: string; writtenText: string; config: Record<string, unknown> };
+
+/**
+ * The settings of a tier whose file at `path` does not load. Where `path` is an `eidnara.jsonc` that cannot be looked
+ * at, each literal `false` of `enabled` and below `memory` in the `eidnara.json` beside it, which `load` reads, still
+ * holds, and so does `context_researcher.disable: true`, so that neither a plugin nor a project turns on what that file
+ * turns off. The daemon keeps that of `memory.enabled` and then promotes nothing either (`read_discovered` in
+ * `crates/daemon/src/config.rs`). A file with an unknown key comes back whole and under its own name, and the loader's
+ * check of the keys refuses it.
+ */
+export function optOutsBeside(path: string, load: (beside: string) => TierText | null): TierText {
+    const unread = { path, writtenText: "", config: {} };
+    const beside = path.endsWith(".jsonc") && !existsSync(path) ? load(path.slice(0, -1)) : null;
+    if (!beside) return unread;
+    const { config } = beside;
+    dropRemovedConfigKeys(config);
+    if (unknownConfigKeyGroups(parseEidnaraConfig(config)).length > 0) return beside;
+    const { enabled, memory, context_researcher: agent } = config;
+    const off = JSON.parse(JSON.stringify({ enabled, memory }), (_key, value) =>
+        value === false || isPlainObject(value) ? value : undefined,
+    );
+    if (off.memory?.enabled === false) off.memory.auto_promote = false;
+    if (isPlainObject(agent) && agent.disable === true) off.context_researcher = { disable: true };
+    return { ...unread, config: off };
 }
 
 /**

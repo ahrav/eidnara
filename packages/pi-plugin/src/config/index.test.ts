@@ -4,7 +4,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { loadPluginConfigDetailed } from "@eidnara/opencode/config";
-import { isCompactionEnabled } from "@eidnara/opencode/config/agent-disable";
+import {
+    isCompactionEnabled,
+    isContextResearcherRunnable,
+} from "@eidnara/opencode/config/agent-disable";
 import * as foldAuthority from "@eidnara/opencode/config/fold-authority";
 import { normalizeSummarizerChain } from "@eidnara/opencode/config/fold-authority";
 import {
@@ -1052,6 +1055,9 @@ describe("loadPiConfig", () => {
 
         it("keeps a USER file's memory false when its own command fails recovery, and rejects a PROJECT true against it", () => {
             const user = { memory: switches(false, false), command: { review: { template: 7 } } };
+            const userKept = bothLeaves.map((leaf) =>
+                kept(leaf, "user").replace("[merged config]", "[user config]"),
+            );
             const row = (project: Record<string, unknown> | undefined) => {
                 const result = load(user, project);
                 const { memory } = result.config;
@@ -1076,7 +1082,7 @@ describe("loadPiConfig", () => {
                     {
                         switches: switches(false, false),
                         rejected: bothLeaves.map(rejection),
-                        kept: [],
+                        kept: userKept,
                     },
                 ]);
             }
@@ -1084,8 +1090,17 @@ describe("loadPiConfig", () => {
             expect(row(accepted)).toEqual({
                 switches: switches(false, false),
                 rejected: [],
-                kept: [],
+                kept: userKept,
             });
+        });
+
+        it("prints the warning of an invalid USER switch that a PROJECT value hides", () => {
+            const result = load({ memory: { enabled: "false" } }, { memory: { enabled: true } });
+
+            expect(result.config.memory.enabled).toBe(true);
+            expect(result.warnings).toEqual([
+                '[user config] "memory": invalid nested field(s) "enabled", using defaults for those.',
+            ]);
         });
 
         it("keeps each PROJECT false when an invalid PROJECT memory leaf restores the USER memory block", () => {
@@ -1142,7 +1157,9 @@ describe("loadPiConfig", () => {
                     sentMemory: sent.memory_enabled,
                     autoSearch: sent.auto_search_enabled,
                     rejected: switchWarnings(result.warnings),
-                    userLeaf: result.warnings.includes(userLeaf),
+                    userLeaf: result.warnings.filter((warning) =>
+                        warning.includes("injection_budget_tokens"),
+                    ),
                     blamesProject: result.warnings.some((warning) =>
                         warning.includes("Check the project's eidnara.jsonc"),
                     ),
@@ -1152,7 +1169,7 @@ describe("loadPiConfig", () => {
                     sentMemory: false,
                     autoSearch: project.memory.auto_search?.enabled ?? true,
                     rejected: [rejection("enabled")],
-                    userLeaf: true,
+                    userLeaf: [userLeaf],
                     blamesProject: false,
                 });
             }
@@ -1396,6 +1413,140 @@ describe("project-docs parity fixture", () => {
                 files: row.expected_files,
                 warned: row.expected_project_warning ? 1 : 0,
             });
+        }
+    });
+});
+
+describe("what a file turns off stays off in both loaders", () => {
+    const loaders = {
+        opencode: (cwd: string) => {
+            const { config } = loadPluginConfigDetailed(cwd);
+            return { config, warnings: config.configWarnings ?? [] };
+        },
+        pi: (cwd: string) => loadPiConfigDetailed({ cwd }),
+    };
+
+    it("a user's enabled false, through a recovery that fails", () => {
+        for (const [loader, load] of Object.entries(loaders)) {
+            for (const broken of [{ host: {} }, { command: { x: { template: 5 } } }]) {
+                for (const enabled of [false, true]) {
+                    const home = makeTempRoot("eidnara-pi-home-");
+                    withHome(home);
+                    writeUserConfig(home, JSON.stringify({ enabled, ...broken }));
+
+                    const { config } = load(makeTempRoot("eidnara-pi-cwd-"));
+
+                    expect({ loader, broken, enabled: config.enabled }).toEqual({
+                        loader,
+                        broken,
+                        enabled,
+                    });
+                }
+            }
+            const home = makeTempRoot("eidnara-pi-home-");
+            withHome(home);
+            writeUserConfig(home, '{"enabled": false, "command": {"x": {"template": 5}}}');
+            expect(load(makeTempRoot("eidnara-pi-cwd-")).warnings.join("\n")).toContain(
+                "] Config recovery kept enabled false, as the user config sets it to false.",
+            );
+        }
+    });
+
+    it("a user's auto_capture false, through a recovery that fails", () => {
+        for (const [loader, load] of Object.entries(loaders)) {
+            const home = makeTempRoot("eidnara-pi-home-");
+            withHome(home);
+            writeUserConfig(
+                home,
+                '{"memory": {"auto_capture": false}, "command": {"x": {"template": 5}}}',
+            );
+
+            const { config } = load(makeTempRoot("eidnara-pi-cwd-"));
+
+            expect({ loader, captures: config.memory.auto_capture }).toEqual({
+                loader,
+                captures: false,
+            });
+        }
+    });
+
+    it("a context_researcher that an eidnara.json beside an eidnara.jsonc that cannot be looked at disables, also where a project names one", () => {
+        for (const [loader, load] of Object.entries(loaders)) {
+            const home = makeTempRoot("eidnara-pi-home-");
+            const cwd = makeTempRoot("eidnara-pi-cwd-");
+            withHome(home);
+            const beside = writeUserConfig(
+                home,
+                '{"context_researcher": {"model": "a/b", "disable": true}}',
+                "json",
+            );
+            symlinkSync("eidnara.jsonc", `${beside}c`);
+            writeProjectConfig(cwd, '{"context_researcher": {"model": "a/b"}}');
+
+            expect({ loader, runs: isContextResearcherRunnable(load(cwd).config) }).toEqual({
+                loader,
+                runs: false,
+            });
+        }
+    });
+
+    it("each false of an eidnara.json beside an eidnara.jsonc that cannot be looked at, and none of its other settings", () => {
+        const on = {
+            enabled: true,
+            memory: true,
+            autoPromote: true,
+            autoCapture: true,
+            autoInject: true,
+            budget: 4000,
+            smartDrops: false,
+        };
+        process.env.EIDNARA_TEST_PI_SWITCH = "false";
+        try {
+            for (const [loader, load] of Object.entries(loaders)) {
+                for (const [settings, off] of [
+                    ['"memory": {"enabled": true, "injection_budget_tokens": 900}', {}],
+                    ['"memory": {"enabled": false}', { memory: false, autoPromote: false }],
+                    [
+                        '"memory": {"enabled": {env:EIDNARA_TEST_PI_SWITCH}}',
+                        { memory: false, autoPromote: false },
+                    ],
+                    ['"memory": {"auto_promote": false}', { autoPromote: false }],
+                    ['"memory": {"auto_capture": false}', { autoCapture: false }],
+                    ['"memory": {"auto_inject": {"enabled": false}}', { autoInject: false }],
+                    ['"enabled": false', { enabled: false }],
+                ] as const) {
+                    const home = makeTempRoot("eidnara-pi-home-");
+                    withHome(home);
+                    const beside = writeUserConfig(
+                        home,
+                        `{"smart_drops": true, "transform_mode": "rust", ${settings}}`,
+                        "json",
+                    );
+                    symlinkSync("eidnara.jsonc", `${beside}c`);
+
+                    const { config } = load(makeTempRoot("eidnara-pi-cwd-"));
+
+                    expect({
+                        loader,
+                        settings,
+                        enabled: config.enabled,
+                        memory: config.memory.enabled,
+                        autoPromote: config.memory.auto_promote,
+                        autoCapture: config.memory.auto_capture,
+                        autoInject: config.memory.auto_inject.enabled,
+                        budget: config.memory.injection_budget_tokens,
+                        smartDrops: config.smart_drops,
+                    }).toEqual({ loader, settings, ...on, ...off });
+                }
+
+                const home = makeTempRoot("eidnara-pi-home-");
+                withHome(home);
+                const beside = writeUserConfig(home, '{"no_such_key": 1}', "json");
+                symlinkSync("eidnara.jsonc", `${beside}c`);
+                expect(() => load(home)).toThrow(`"no_such_key" in ${beside}.`);
+            }
+        } finally {
+            delete process.env.EIDNARA_TEST_PI_SWITCH;
         }
     });
 });

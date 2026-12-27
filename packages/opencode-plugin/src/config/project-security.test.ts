@@ -1132,6 +1132,7 @@ describe("constrainProjectThresholdOverrides", () => {
 
 describe("keepMemorySwitchOptOuts", () => {
     const config = (enabled: boolean, auto_promote: boolean) => ({
+        enabled: true,
         memory: { enabled, auto_promote },
     });
 
@@ -1151,8 +1152,11 @@ describe("keepMemorySwitchOptOuts", () => {
         const untouched = config(true, false);
         expect(
             keepMemorySwitchOptOuts(untouched, [
-                { tier: "user", raw: { memory: { enabled: "false", auto_promote: true } } },
-                { tier: "project", raw: { memory: false } },
+                {
+                    tier: "user",
+                    raw: { enabled: "false", memory: { enabled: "false", auto_promote: true } },
+                },
+                { tier: "project", raw: { enabled: false, memory: false } },
             ]),
         ).toEqual([]);
         expect(untouched).toEqual(config(true, false));

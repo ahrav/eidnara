@@ -19,6 +19,7 @@ import {
     constrainProjectThresholdOverrides,
     keepMemorySwitchOptOuts,
     type MemoryOptOutTier,
+    optOutsBeside,
     PROJECT_TIER_IGNORED,
     stripUnsafeProjectConfigFields,
 } from "./project-security";
@@ -99,10 +100,8 @@ function failedLoad(
     outcome: LoadOutcome,
 ): LoadedConfigFileDetailed {
     return {
-        path: configPath,
-        writtenText: "",
+        ...optOutsBeside(configPath, (beside) => loadConfigFileDetailed(beside, source)),
         tokensSubstituted: source === "user",
-        config: {},
         warnings: [warning],
         outcome,
         source,
@@ -381,10 +380,12 @@ function pluginConfigFromParse(
                               .join("."),
                       ],
             );
-            patched[key] = pruned.block;
+            // A `disable` in a wrong form keeps the agent off. Pi's loader drops the agent's whole block.
+            const staysOff = key === "context_researcher" && prunedLeaves.includes("disable");
+            patched[key] = staysOff ? { ...pruned.block, disable: true } : pruned.block;
             const reason = customMessagesByKey.get(key);
             warnings.push(
-                `"${key}": invalid nested field(s) ${prunedLeaves.map((l) => `"${l}"`).join(", ")}, using defaults for those.${reason ? ` ${reason}` : ""}`,
+                `"${key}": invalid nested field(s) ${prunedLeaves.map((l) => `"${l}"`).join(", ")}, using defaults for those.${staysOff ? " The agent stays off." : ""}${reason ? ` ${reason}` : ""}`,
             );
             continue;
         }
