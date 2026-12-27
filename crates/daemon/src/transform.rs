@@ -655,7 +655,7 @@ impl ProducerContext<'_> {
             .and_then(CanonicalMemoryRead::revision)
     }
 
-    /// The composition record a HARD freezes beside its m0 bytes; `None` when no read was taken or automatic injection is off.
+    /// The composition used when freezing m0 at a HARD or writing a folding child's block; `None` when no read was taken or delivery is off.
     fn project_memory_composition(&self) -> Option<ProjectMemoryComposition> {
         self.injected_memory().map(CanonicalMemoryRead::composition)
     }
@@ -669,7 +669,7 @@ fn memory_render_identity(base: String, ctx: &ProducerContext<'_>) -> String {
     }
 }
 
-/// Assigns the pinned read's composition to `meta` at a HARD freeze site and reports that this attempt froze one; the caller of the pass checks whether the read was Available.
+/// Assigns the pinned read's composition at a HARD or when a folding child's block is first written or rebuilt. A committed Available read is still required to record a serve.
 fn freeze_project_memory(meta: &mut ModuleMeta, ctx: &ProducerContext<'_>) -> bool {
     meta.project_memory = ctx.project_memory_composition();
     true
@@ -733,8 +733,15 @@ fn memory_disable_due(meta: &ModuleMeta, ctx: &ProducerContext<'_>) -> bool {
         && (!meta.memory_disabled || meta.project_memory.is_some())
 }
 
-/// The m0 inventory an additive HARD froze beside m0; `None` when the core holds none or it does
-/// not parse, as for a session stored before the inventory existed.
+/// Whether what is stored of a session proves that passes served it as the user's own: an m1, or a
+/// history that stands for messages. An m0 without either and without an inventory proves nothing:
+/// an earlier build stored a subagent's block so.
+fn was_served_as_own_session(core: &CoreState, meta: &ModuleMeta) -> bool {
+    meta.coverage_ordinal.is_some() || core.frozen_units.iter().any(|unit| unit.key == "m1")
+}
+
+/// The m0 inventory an additive HARD or a subagent's pass froze beside m0; `None` when the core
+/// holds none or it does not parse, as for a session stored before the inventory existed.
 fn m0_inventory(core: &CoreState) -> Option<MemoryInventory> {
     let unit = core
         .frozen_units
@@ -743,10 +750,28 @@ fn m0_inventory(core: &CoreState) -> Option<MemoryInventory> {
     serde_json::from_str(&unit.frozen_payload).ok()
 }
 
-/// The m0 inventory unit an additive HARD freezes: the pass's project and what that read's block
-/// serves, or the oversized form past [`MAX_M0_INVENTORY_BYTES`].
-fn m0_inventory_unit(ctx: &ProducerContext<'_>) -> FrozenUnit {
+/// Whether a pass serves the block of a subagent's m0 as it is stored: memory is still injected, the
+/// block is of the pass's project, and the pass's read does not prove that a memory of it is gone. A
+/// withheld read proves nothing, nor does any read for an oversized inventory, which lists no line.
+/// This is not the hold of an own session, which rebuilds its m0 wherever a read does not show each
+/// line: a subagent has nothing else that would bring back a rule that a capped read did not reach.
+fn subagent_block_stands(core: &CoreState, ctx: &ProducerContext<'_>) -> bool {
+    let Some(inventory) = m0_inventory(core).filter(|stored| stored.project == ctx.memory_project)
+    else {
+        return false;
+    };
+    match ctx.injected_memory() {
+        Some(CanonicalMemoryRead::Available(read)) => !read.disproves(&inventory),
+        Some(CanonicalMemoryRead::Withheld(_)) | None => ctx.injects_memory(),
+    }
+}
+
+/// The m0 inventory unit that an additive HARD freezes, and a subagent's pass beside its block: the
+/// pass's project and what that read's block serves, for a subagent its memories alone, or the
+/// oversized form past [`MAX_M0_INVENTORY_BYTES`].
+fn m0_inventory_unit(ctx: &ProducerContext<'_>, is_subagent: bool) -> FrozenUnit {
     let mut inventory = match ctx.injected_memory() {
+        Some(CanonicalMemoryRead::Available(read)) if is_subagent => read.memory_inventory(),
         Some(CanonicalMemoryRead::Available(read)) => read.inventory().clone(),
         _ => MemoryInventory::default(),
     };
@@ -860,7 +885,7 @@ pub struct TransformRequest {
     /// The module treats `upgrade_state` changes as render-configuration changes.
     #[serde(default)]
     pub upgrade_state: String,
-    /// Primary sessions compose the cache prefix; subagents retain only reduction plumbing.
+    /// Primary sessions compose the cache prefix. Where Eidnara folds, a subagent takes the project-memory block alone, and keeps its reduction plumbing.
     #[serde(default)]
     pub is_subagent: bool,
     /// `protected_tags` protects the newest active tag rows from emergency reduction.
@@ -1710,8 +1735,8 @@ pub struct TransformResponse {
         deserialize_with = "crate::deserialize_nullable"
     )]
     pub boundary: Option<Option<BoundaryAnchor>>,
-    /// The project-memory composition the served m0 was frozen with; while that read is withheld,
-    /// the verdict of the latest pass. Absent until the first HARD and when memory is disabled.
+    /// The composition frozen with m0 (including a folding child's first or rebuilt block),
+    /// or a withheld verdict without a block. Absent when there is neither, or delivery is off.
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub project_memory: Option<ProjectMemoryComposition>,
     /// [`HELD_PROJECT_MEMORY_EPOCH`] on an additive Pi or OpenCode pass that kept m0 as rendered
@@ -1906,7 +1931,7 @@ pub struct TransformWithProjection {
     pub fold_authority: AppliedFoldAuthority,
     pub(crate) derived: Option<ProposedDerivedState>,
     pub(crate) boundary_read_error: Option<TransformError>,
-    /// Whether this attempt assigned the pinned read's composition to session meta in a `Hard` or `MigrateHard` arm; with `response.committed`, the composition is frozen and durable.
+    /// Whether this attempt assigned the pinned read's composition at a HARD or while writing or rebuilding a folding child's block. It is durable only with `response.committed`.
     pub(crate) froze_composition: bool,
 }
 
@@ -3866,7 +3891,7 @@ fn apply_additive_only(
             };
             let mut rendered_units = vec![synth_region("m0", composition.m0_bytes)];
             rendered_units.push(m1_unit);
-            rendered_units.push(m0_inventory_unit(ctx));
+            rendered_units.push(m0_inventory_unit(ctx, false));
             core.frozen_units.clear();
             core.pending_changes.clear();
             core.step(PassInput {
@@ -4666,6 +4691,14 @@ fn apply_once(
         remove_moved_folds(store, &req.session_id, keep, coverage_row_version)?;
         return Err(TransformError::HistorySegmentSetMoved);
     }
+    // The plugin can learn late that a session has a parent. What it got as the user's own is not
+    // for a subagent, and the messages under its history have to come back with that history gone.
+    if req.is_subagent && was_served_as_own_session(&loaded.core, &loaded.meta) {
+        let cause = "a head from before the session was known as a subagent's";
+        require_ordered_history_for_removal(store, &req.session_id)?;
+        reset_coverage(store, &req.session_id, coverage_row_version, cause)?;
+        return Err(TransformError::HistorySegmentSetMoved);
+    }
     // Ahead of the plan, so that the pass composes, compares and commits as if they had never been frozen.
     let outdated_units = &identity_enforcement.outdated_units;
     (loaded.core.frozen_units).retain(|unit| !outdated_units.contains(&unit.key));
@@ -5431,21 +5464,56 @@ fn apply_once(
         through_history_segment_seq: None,
     };
     if req.is_subagent {
-        if !matches!(scheduler_outcome.pass, scheduler::PassDecision::Defer) {
+        let is_stored = core.frozen_units.iter().any(|unit| unit.key == "m0");
+        let stands = is_stored && subagent_block_stands(&core, ctx);
+        if is_stored && !stands {
+            core.frozen_units
+                .retain(|unit| unit.key != "m0" && unit.key != M0_INVENTORY_KEY);
+        }
+        let mut rendered_units = Vec::new();
+        // The first pass that the store keeps decides, also where the scheduler defers it: a short
+        // child may see no other pass, and a block that came later would move the head of a prompt
+        // the child has built on. A pass that takes a block out moves that head by itself, so it
+        // renders what its own read still holds.
+        let is_start = loaded.meta.last_committed_pass_at_ms == 0;
+        if !stands && (is_stored || is_start) {
+            let (rows, row_handle) = ctx.project_memory_block();
+            let block = render_delivered_memory_block_with(rows, row_handle);
+            if !block.is_empty() {
+                rendered_units.push(synth_region("m0", block));
+                rendered_units.push(m0_inventory_unit(ctx, true));
+                froze_composition = freeze_project_memory(&mut meta, ctx);
+            }
+        }
+        let applies = !matches!(scheduler_outcome.pass, scheduler::PassDecision::Defer);
+        if applies {
+            rendered_units.extend(new_reduction_units(
+                &core,
+                &selected_reductions,
+                &live,
+                None,
+                suppress_bootstrap_reduction_tag_overlay,
+            ));
+        }
+        if applies || !rendered_units.is_empty() {
             core.step(PassInput {
                 proposed: cache_stability::Action::Soft,
                 boundary_present: boundary_token,
-                rendered_units: new_reduction_units(
-                    &core,
-                    &selected_reductions,
-                    &live,
-                    None,
-                    suppress_bootstrap_reduction_tag_overlay,
-                ),
+                rendered_units,
                 new_boundary_id: None,
                 queued: Vec::new(),
                 run_started: false,
             })?;
+        }
+        if froze_composition {
+            bound_core_with_inventory(&mut core);
+        }
+        if !core.frozen_units.iter().any(|unit| unit.key == "m0") {
+            // No later pass composes, so the verdict is that of this pass's own read. A served one
+            // leaves nothing to report, as where the project holds nothing.
+            let read = ctx.project_memory_composition();
+            meta.project_memory =
+                read.filter(|read| matches!(read, ProjectMemoryComposition::Withheld { .. }));
         }
     } else {
         match plan {
@@ -13241,17 +13309,18 @@ fn build_output_with_tags(
     }
     let mut prev_assistant = false;
 
-    if !req.is_subagent {
-        if let Some(unit) = frozen_units.by_key("m0") {
-            out.push(ServedSlot::Ready(ServedMessage::from_message(
-                synthetic_m0_message(unit.frozen_payload.clone()),
-            )));
-        }
-        if let Some(unit) = frozen_units.by_key("m1") {
-            out.push(ServedSlot::Ready(ServedMessage::from_message(
-                WireMessage::synthetic_user_text(unit.frozen_payload.clone()),
-            )));
-        }
+    // A subagent's `m0` holds the project-memory block alone, and no `m1` follows it.
+    if let Some(unit) = frozen_units.by_key("m0") {
+        out.push(ServedSlot::Ready(ServedMessage::from_message(
+            synthetic_m0_message(unit.frozen_payload.clone()),
+        )));
+    }
+    if !req.is_subagent
+        && let Some(unit) = frozen_units.by_key("m1")
+    {
+        out.push(ServedSlot::Ready(ServedMessage::from_message(
+            WireMessage::synthetic_user_text(unit.frozen_payload.clone()),
+        )));
     }
 
     let blocks_by_mid_started_at = Instant::now();
@@ -15568,6 +15637,468 @@ pub(crate) mod tests {
             store.load("canonical-memory").unwrap().meta.project_memory,
             response.project_memory
         );
+    }
+
+    pub(crate) fn subagent_req(
+        session: &str,
+        used: u64,
+        messages: Vec<IngressMessage>,
+    ) -> TransformRequest {
+        let mut request = with_usage(req(session, "cfg", messages), used, 100_000);
+        request.is_subagent = true;
+        request
+    }
+
+    fn text_of(message: &ServedMessage) -> &str {
+        match message.content()[0].kind() {
+            wire::BlockKind::Text { text } => text,
+            other => panic!("no text block: {other:?}"),
+        }
+    }
+
+    /// Where Eidnara folds, a subagent's first pass puts the project-memory block at the head of
+    /// its prompt, also where the scheduler defers that pass. The block is all of that message:
+    /// no document, profile, or history stands beside it and no `m1` follows. A later pass serves
+    /// the same bytes, whatever the project holds by then.
+    #[test]
+    fn a_folding_subagent_takes_the_memory_block_once_at_its_start() {
+        for (session, used, action) in [
+            ("child-deferred", 1_000, "SOFT+"),
+            ("child-executes", 70_000, "SOFT"),
+        ] {
+            let dir = tempfile::tempdir().unwrap();
+            std::fs::write(dir.path().join("ARCHITECTURE.md"), "# Layers\n").unwrap();
+            let store = store(dir.path());
+            store
+                .with_fenced_conn_for_test(|tx| {
+                    tx.execute(
+                        "INSERT INTO user_memories (id, content, status, promoted_at)
+                         VALUES (1, 'Prefers short commit subjects.', 'active', 1)",
+                        [],
+                    )?;
+                    Ok(())
+                })
+                .unwrap();
+            let mut ctx = pctx("git:proj", dir.path().to_str().unwrap(), 1);
+            let rule = [(
+                "mem_rule",
+                "PROJECT_RULES",
+                "Never edit an applied migration.",
+            )];
+            ctx.project_memory = canonical_read(5, &rule);
+            let block = crate::memory_render::render_delivered_memory_block(
+                ctx.project_memory.as_ref().unwrap().rows(),
+            );
+
+            let first = subagent_req(session, used, vec![item("u1", 1, "change the schema")]);
+            let first = transform(&store, &first, &ctx).unwrap();
+            assert_eq!(first.action, action);
+            assert!(first.committed);
+            assert_eq!(first.messages().len(), 2);
+            assert_eq!(text_of(&first.messages()[0]), block);
+            assert!(first.messages()[0].meta.synthetic);
+            assert_eq!(first.project_memory, ctx.project_memory_composition());
+
+            ctx.project_memory = canonical_read(
+                9,
+                &[
+                    rule[0],
+                    ("mem_later", "PROJECT_RULES", "Use pnpm for installs."),
+                ],
+            );
+            let later = subagent_req(
+                session,
+                used,
+                vec![
+                    item("u1", 1, "change the schema"),
+                    item("u2", 2, "and its test"),
+                ],
+            );
+            let later = transform(&store, &later, &ctx).unwrap();
+            assert_eq!(later.messages().len(), 3);
+            assert_eq!(text_of(&later.messages()[0]), block);
+            assert_eq!(later.project_memory, first.project_memory);
+        }
+    }
+
+    /// A subagent that had no block at its start gets none later: no statement was stored, the
+    /// store could not be read, or automatic delivery was off. While the store cannot be read the
+    /// response says so, with the verdict of its own pass, and no longer once it can.
+    #[test]
+    fn a_folding_subagent_without_a_block_at_its_start_gets_none_later() {
+        let rule = canonical_read(9, &[("mem_rule", "PROJECT_RULES", "First rule.")]);
+        let withheld = Some(CanonicalMemoryRead::Withheld(
+            crate::kernel_routes::KernelOutcome::unavailable(
+                crate::kernel_routes::UnavailableReason::StoreStarting,
+            ),
+        ));
+        let opening = Some(ProjectMemoryComposition::Withheld {
+            state: "unavailable:store_starting".to_string(),
+        });
+        for (session, read, auto_inject, reported) in [
+            ("child-empty", canonical_read(1, &[]), true, None),
+            ("child-withheld", withheld.clone(), true, opening),
+            ("child-switched-off", rule.clone(), false, None),
+            ("child-withheld-off", withheld, false, None),
+        ] {
+            let dir = tempfile::tempdir().unwrap();
+            let store = store(dir.path());
+            let mut ctx = pctx("git:proj", dir.path().to_str().unwrap(), 1);
+            ctx.project_memory = read;
+            ctx.memory_auto_inject = auto_inject;
+            let request = subagent_req(session, 1_000, vec![item("u1", 1, "live prompt")]);
+            let first = transform_with_projection(&store, &request, &ctx).unwrap();
+            assert!(!first.froze_composition, "{session}: no block was served");
+            let first = first.response;
+            assert_eq!(first.messages().len(), 1, "{session}");
+            assert_eq!(first.project_memory, reported, "{session}");
+
+            ctx.project_memory = Some(CanonicalMemoryRead::Withheld(
+                crate::kernel_routes::KernelOutcome::unavailable(
+                    crate::kernel_routes::UnavailableReason::StoreUnavailable,
+                ),
+            ));
+            let failed = transform(&store, &request, &ctx).unwrap();
+            assert_eq!(failed.messages().len(), 1, "{session}");
+            let failed = failed.project_memory;
+            assert_eq!(failed, ctx.project_memory_composition(), "{session}");
+            assert_eq!(failed.is_some(), auto_inject, "{session}");
+
+            ctx.project_memory = rule.clone();
+            ctx.memory_auto_inject = true;
+            let later = transform(&store, &request, &ctx).unwrap();
+            assert_eq!(later.messages().len(), 1, "{session}");
+            assert_eq!(later.project_memory, None, "{session}");
+        }
+    }
+
+    /// A subagent resumed with memory off, or with automatic delivery off, is served no block from
+    /// before, and none comes back with the switch.
+    #[test]
+    fn a_folding_subagent_loses_its_block_once_memory_is_switched_off() {
+        for (memory_enabled, auto_inject) in [(false, true), (true, false)] {
+            let dir = tempfile::tempdir().unwrap();
+            let store = store(dir.path());
+            let mut ctx = pctx("git:proj", dir.path().to_str().unwrap(), 1);
+            let rule = canonical_read(5, &[("mem_rule", "PROJECT_RULES", "First rule.")]);
+            ctx.project_memory = rule.clone();
+            let request = subagent_req("child-off", 1_000, vec![item("u1", 1, "live prompt")]);
+            let first = transform(&store, &request, &ctx).unwrap();
+            assert_eq!(first.messages().len(), 2);
+
+            ctx.project_memory = None;
+            ctx.memory_enabled = memory_enabled;
+            ctx.memory_auto_inject = auto_inject;
+            let off = transform(&store, &request, &ctx).unwrap();
+            assert_eq!(off.messages().len(), 1, "memory_enabled: {memory_enabled}");
+            assert_eq!(off.project_memory, None);
+
+            ctx.project_memory = rule;
+            ctx.memory_enabled = true;
+            ctx.memory_auto_inject = true;
+            let on = transform(&store, &request, &ctx).unwrap();
+            assert_eq!(on.messages().len(), 1, "memory_enabled: {memory_enabled}");
+        }
+    }
+
+    /// The plugin can learn late that a session has a parent. From then on nothing of the head that
+    /// the session got as the user's own is served: no document, profile, history or `m1`. The
+    /// messages that the history stood for are served again, also to a window that began behind them.
+    #[test]
+    fn a_session_known_late_as_a_subagents_keeps_nothing_of_its_own_head() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("ARCHITECTURE.md"), "# Layers\n").unwrap();
+        let store = store(dir.path());
+        store
+            .with_fenced_conn_for_test(|tx| {
+                tx.execute(
+                    "INSERT INTO user_memories (id, content, status, promoted_at)
+                     VALUES (1, 'Prefers short commit subjects.', 'active', 1)",
+                    [],
+                )?;
+                Ok(())
+            })
+            .unwrap();
+        store
+            .replace_history_segments("late", &[comp(1, 1, 2, "u2", "What was settled.")])
+            .unwrap();
+        let mut ctx = pctx("git:proj", dir.path().to_str().unwrap(), 1);
+        ctx.project_memory = canonical_read(5, &[("mem_rule", "PROJECT_RULES", "First rule.")]);
+        let block = crate::memory_render::render_delivered_memory_block(
+            ctx.project_memory.as_ref().unwrap().rows(),
+        );
+        let window = || {
+            vec![
+                item("u1", 1, "change the schema"),
+                item("u2", 2, "and its test"),
+                item("u3", 3, "and the docs"),
+            ]
+        };
+
+        let own = transform(&store, &req("late", "cfg", window()), &ctx).unwrap();
+        assert_eq!(own.action, "HARD");
+        let head = text_of(&own.messages()[0]);
+        for text in [
+            "# Layers",
+            "Prefers short commit subjects.",
+            "What was settled.",
+            "First rule.",
+        ] {
+            assert!(head.contains(text), "{text}: {head}");
+        }
+        assert_eq!(text_of(&own.messages()[1]), M1_PLACEHOLDER);
+        assert_eq!(own.messages().len(), 3);
+
+        let mut behind = subagent_req("late", 1_000, window().split_off(1));
+        behind.boundary = Some(Some(BoundaryAnchor {
+            mid: "u2".to_string(),
+            sequence: 1,
+        }));
+        assert!(matches!(
+            transform(&store, &behind, &ctx),
+            Err(TransformError::BoundaryUnknown)
+        ));
+        let known = transform(&store, &subagent_req("late", 1_000, window()), &ctx).unwrap();
+        let texts: Vec<&str> = known.messages().iter().map(text_of).collect();
+        assert_eq!(texts.len(), 4, "{texts:?}");
+        assert_eq!(texts[0], block);
+        for (text, said) in
+            texts[1..]
+                .iter()
+                .zip(["change the schema", "and its test", "and the docs"])
+        {
+            assert!(text.contains(said), "{texts:?}");
+        }
+        assert_eq!(known.boundary, Some(None));
+        assert_eq!(known.project_memory, ctx.project_memory_composition());
+    }
+
+    /// A line of a subagent's block that the project no longer holds is in no later request: the
+    /// block is rendered again from the read that shows it, and goes where nothing is left. A line
+    /// that is only added changes no byte, and neither does a read that is withheld or that its caps
+    /// cut short.
+    #[test]
+    fn a_folding_subagents_block_loses_a_line_that_was_withdrawn() {
+        let kept = ("mem_kept", "PROJECT_RULES", "Kept rule.");
+        let gone = ("mem_gone", "PROJECT_RULES", "Withdrawn rule.");
+        let added = ("mem_new", "PROJECT_RULES", "Rule in its place.");
+        let withheld = Some(CanonicalMemoryRead::Withheld(
+            crate::kernel_routes::KernelOutcome::unavailable(
+                crate::kernel_routes::UnavailableReason::StoreStarting,
+            ),
+        ));
+        let rendered = |rows: &[(&str, &str, &str)]| {
+            crate::memory_render::render_delivered_memory_block(
+                canonical_read(1, rows).unwrap().rows(),
+            )
+        };
+        let whole = [kept, gone];
+        let capped = CanonicalMemoryRead::Available(
+            crate::canonical_memory::CanonicalMemorySnapshot::new(
+                9,
+                true,
+                canonical_read(9, &[kept]).unwrap().rows().to_vec(),
+            )
+            .showing_its_rows(),
+        );
+        for (session, read, block) in [
+            (
+                "child-withdrawn",
+                canonical_read(9, &[kept]),
+                rendered(&[kept]),
+            ),
+            (
+                "child-corrected",
+                canonical_read(9, &[kept, added]),
+                rendered(&[kept, added]),
+            ),
+            ("child-emptied", canonical_read(9, &[]), String::new()),
+            (
+                "child-added",
+                canonical_read(9, &[kept, gone, added]),
+                rendered(&whole),
+            ),
+            ("child-unread", withheld, rendered(&whole)),
+            ("child-capped", Some(capped), rendered(&whole)),
+        ] {
+            let dir = tempfile::tempdir().unwrap();
+            let store = store(dir.path());
+            let mut ctx = pctx("git:proj", dir.path().to_str().unwrap(), 1);
+            ctx.project_memory = canonical_read(5, &whole);
+            let request = subagent_req(session, 1_000, vec![item("u1", 1, "live prompt")]);
+            let first = transform(&store, &request, &ctx).unwrap();
+            assert_eq!(text_of(&first.messages()[0]), rendered(&whole), "{session}");
+
+            ctx.project_memory = read;
+            let stands = block == rendered(&whole);
+            let composed = if stands {
+                first.project_memory.clone()
+            } else if block.is_empty() {
+                None
+            } else {
+                ctx.project_memory_composition()
+            };
+            for _ in 0..2 {
+                let later = transform(&store, &request, &ctx).unwrap();
+                let texts: Vec<&str> = later.messages().iter().map(text_of).collect();
+                if block.is_empty() {
+                    assert_eq!(texts.len(), 1, "{session}: {texts:?}");
+                } else {
+                    assert_eq!(texts.len(), 2, "{session}: {texts:?}");
+                    assert_eq!(texts[0], block, "{session}");
+                }
+                assert_eq!(later.project_memory, composed, "{session}");
+            }
+        }
+    }
+
+    /// Newer uses of other files push a file off the list, and nobody took it back. So its line stands in
+    /// a subagent's block, and the block is not made anew for it.
+    #[test]
+    fn a_folding_subagents_block_stands_where_a_named_file_left_the_list() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = store(dir.path());
+        let mut ctx = pctx("git:proj", dir.path().to_str().unwrap(), 1);
+        let rule = ("mem_rule", "PROJECT_RULES", "First rule.");
+        let files = crate::memory_render::NAMED_FILES_SECTION;
+        let file = ("nfu_1", files, "src/lib.rs (the agent used it before)");
+        ctx.project_memory = canonical_read(5, &[file, rule]);
+        let request = subagent_req("child-file", 1_000, vec![item("u1", 1, "live prompt")]);
+        let first = served_bytes(&transform(&store, &request, &ctx).unwrap());
+        assert!(first.contains("src/lib.rs"), "{first}");
+
+        ctx.project_memory = canonical_read(9, &[rule]);
+        let later = transform(&store, &request, &ctx).unwrap();
+        assert_eq!(served_bytes(&later), first);
+    }
+
+    /// A block whose inventory is too large to list stands, since no read can prove that a line of it is
+    /// gone. It goes with the switch as any other.
+    #[test]
+    fn a_folding_subagents_block_with_an_oversized_inventory_stands() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = store(dir.path());
+        let mut ctx = pctx("git:proj", dir.path().to_str().unwrap(), 1);
+        let rule = ("mem_rule", "PROJECT_RULES", "First rule.");
+        ctx.project_memory = canonical_read(5, &[rule]);
+        let request = subagent_req("child-large", 1_000, vec![item("u1", 1, "live prompt")]);
+        let first = transform(&store, &request, &ctx).unwrap();
+        let loaded = store.load("child-large").unwrap();
+        let mut core = loaded.core.clone();
+        let unit = core
+            .frozen_units
+            .iter_mut()
+            .find(|unit| unit.key == M0_INVENTORY_KEY)
+            .expect("the inventory stands beside the block");
+        *unit = inventory_unit(&MemoryInventory::oversized(PROJECT_DIGEST.to_string()));
+        store
+            .commit("child-large", loaded.row_version, &core, &loaded.meta)
+            .unwrap();
+
+        let added = ("mem_other", "PROJECT_RULES", "Second rule.");
+        for rows in [&[rule, added][..], &[added][..]] {
+            ctx.project_memory = canonical_read(9, rows);
+            let later = transform(&store, &request, &ctx).unwrap();
+            assert_eq!(served_bytes(&later), served_bytes(&first), "{rows:?}");
+        }
+        ctx.memory_auto_inject = false;
+        let off = transform(&store, &request, &ctx).unwrap();
+        assert_eq!(off.messages().len(), 1);
+    }
+
+    /// An earlier build stored a subagent's block without an inventory. It names no project, so the block
+    /// is composed anew, and the session is not reset for it: what it had reduced stays reduced.
+    #[test]
+    fn a_subagents_block_without_an_inventory_is_replaced_and_its_reductions_stay() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = store(dir.path());
+        let mut ctx = pctx("git:proj", dir.path().to_str().unwrap(), 1);
+        ctx.project_memory = canonical_read(5, &[("mem_rule", "PROJECT_RULES", "First rule.")]);
+        let window = || {
+            vec![
+                item("u1", 1, "list the files"),
+                assistant_tool_call("call", 2, "call_1"),
+                tool_result("result", 3, "call_1", "a long listing"),
+                item("u2", 4, "and now?"),
+            ]
+        };
+        ctx.injected_reductions = vec![reduce("result#0", "drop", "[dropped 1]")];
+        let request = subagent_req("child-before", 70_000, window());
+        let first = served_bytes(&transform(&store, &request, &ctx).unwrap());
+        // A dropped result goes with its call, and nothing stands in their place.
+        assert!(!first.contains("a long listing"), "{first}");
+        assert!(first.contains("and now?"), "{first}");
+        ctx.injected_reductions.clear();
+
+        let loaded = store.load("child-before").unwrap();
+        let mut core = loaded.core.clone();
+        core.frozen_units
+            .retain(|unit| unit.key != M0_INVENTORY_KEY);
+        for unit in &mut core.frozen_units {
+            if unit.key == "m0" {
+                unit.frozen_payload = "a block of an unknown project".to_string();
+            }
+        }
+        store
+            .commit("child-before", loaded.row_version, &core, &loaded.meta)
+            .unwrap();
+        let request = subagent_req("child-before", 1_000, window());
+        let later = served_bytes(&transform(&store, &request, &ctx).unwrap());
+        assert_eq!(later, first);
+        let after = store.load("child-before").unwrap();
+        assert_eq!(after.meta.revert_epoch, loaded.meta.revert_epoch);
+        assert!(m0_inventory(&after.core).is_some());
+    }
+
+    /// A subagent whose session comes back under another project is served what that one holds, and
+    /// nothing where it holds nothing or could not be read. Without a block it then gets none later.
+    #[test]
+    fn a_folding_subagent_is_served_no_block_of_another_project() {
+        let first = canonical_read(5, &[("mem_rule", "PROJECT_RULES", "First rule.")]);
+        let withheld = Some(CanonicalMemoryRead::Withheld(
+            crate::kernel_routes::KernelOutcome::unavailable(
+                crate::kernel_routes::UnavailableReason::StoreStarting,
+            ),
+        ));
+        for (session, read, holds_block) in [
+            (
+                "child-moved",
+                canonical_read(7, &[("mem_other", "PROJECT_RULES", "Second rule.")]),
+                true,
+            ),
+            ("child-moved-empty", canonical_read(7, &[]), false),
+            ("child-moved-withheld", withheld, false),
+        ] {
+            let dir = tempfile::tempdir().unwrap();
+            let store = store(dir.path());
+            let mut ctx = pctx("git:proj", dir.path().to_str().unwrap(), 1);
+            ctx.project_memory = first.clone();
+            let request = subagent_req(session, 1_000, vec![item("u1", 1, "live prompt")]);
+            let start = transform(&store, &request, &ctx).unwrap();
+            assert!(served_bytes(&start).contains("First rule."), "{session}");
+
+            ctx.memory_project = "another-project-digest";
+            ctx.project_memory = read;
+            let moved = transform(&store, &request, &ctx).unwrap();
+            let served = served_bytes(&moved);
+            assert!(!served.contains("First rule."), "{session}: {served}");
+            assert_eq!(served.contains("Second rule."), holds_block, "{session}");
+            assert_eq!(
+                moved.messages().len(),
+                1 + usize::from(holds_block),
+                "{session}"
+            );
+            assert!(moved.committed, "{session}");
+
+            ctx.memory_project = PROJECT_DIGEST;
+            ctx.project_memory = if holds_block {
+                canonical_read(9, &[])
+            } else {
+                first.clone()
+            };
+            let back = transform(&store, &request, &ctx).unwrap();
+            assert_eq!(back.messages().len(), 1, "{session}");
+        }
     }
 
     #[test]

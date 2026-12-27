@@ -9,7 +9,7 @@ use memory_store::{MemoryStore, StoredHistorySegment};
 
 use super::tests::{
     canonical_read, comp, item, m0_bytes, pctx, plugin_window, req, served_bytes as served, store,
-    switched, system_item, with_usage,
+    subagent_req, switched, system_item, with_usage,
 };
 use super::*;
 
@@ -102,6 +102,18 @@ impl Session {
     fn switched_pass_over(&self, ids: &[&str]) -> TransformResponse {
         let request = switched(self.request_over(ids, 1_000, false));
         transform(&self.store, &request, &self.ctx).unwrap()
+    }
+
+    /// The first pass of a subagent over what the session got as the user's own takes that history away. The window
+    /// that began behind it is refused, and the next one is whole.
+    fn assert_history_goes_with_a_subagents_pass(&self, window: &TransformRequest) {
+        let refused = transform(&self.store, window, &self.ctx);
+        assert!(
+            matches!(refused, Err(TransformError::BoundaryUnknown)),
+            "{}: {refused:?}",
+            self.profile
+        );
+        assert_eq!(self.meta().coverage_ordinal, None, "{}", self.profile);
     }
 
     fn request_over(&self, ids: &[&str], input_tokens: u64, subagent: bool) -> TransformRequest {
@@ -593,16 +605,37 @@ fn a_stored_inventory_reads_back_as_written_and_an_oversized_one_is_marked() {
     );
 }
 
-#[test]
-fn an_inventory_that_would_pass_the_lineage_copy_limit_is_stored_oversized() {
-    // Each fact fits the block, and the whole inventory fits its own bound.
+/// A read whose facts fit the block and whose whole inventory fits its own bound, while a core with
+/// both passes the lineage copy limit.
+fn read_past_the_core_bound() -> Option<CanonicalMemoryRead> {
     let ids: Vec<String> = (0..4_000).map(|n| format!("mem_{n:064x}")).collect();
     let content = "keep the rendered block within the lineage copy limit ";
     let rows: Vec<(&str, &str, &str)> = ids
         .iter()
         .map(|id| (id.as_str(), "PROJECT_RULES", content))
         .collect();
-    let s = Session::first_read("claude-code-anthropic", false, canonical_read(5, &rows));
+    canonical_read(5, &rows)
+}
+
+/// The first pass of a subagent asks the core bound as a HARD does, or its commit would fail.
+#[test]
+fn a_subagents_first_pass_stores_an_inventory_past_the_core_bound_oversized() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = store(dir.path());
+    let mut ctx = pctx("git:proj", "/nonexistent-docs", 1);
+    ctx.project_memory = read_past_the_core_bound();
+    let request = subagent_req("child", 1_000, vec![item("u1", 1, "live prompt")]);
+    let first = transform(&store, &request, &ctx).unwrap();
+    assert_eq!(first.messages().len(), 2);
+    let core = store.load("child").unwrap().core;
+    let inventory = m0_inventory(&core).unwrap();
+    assert!(inventory.oversized && inventory.lines.is_empty());
+    assert!(serde_json::to_string(&core).unwrap().len() <= MAX_CORE_WITH_INVENTORY_BYTES);
+}
+
+#[test]
+fn an_inventory_that_would_pass_the_lineage_copy_limit_is_stored_oversized() {
+    let s = Session::first_read("claude-code-anthropic", false, read_past_the_core_bound());
     let core = s.store.load("epoch").unwrap().core;
     let Some(CanonicalMemoryRead::Available(read)) = &s.ctx.project_memory else {
         unreachable!("the session reads its rows");
@@ -920,12 +953,16 @@ fn a_pass_with_memory_off_that_defers_serves_no_memory() {
             s.assert_rebuilt_without_memory(&WINDOW);
         }
 
-        // A subagent is served neither unit.
+        // A subagent is served neither unit. The history that the session got as the user's own goes first, so the
+        // plugin sends the whole window.
         let mut subagent = Session::folded(profile);
         subagent.rewrite_meta(|meta| meta.descent_completed = true);
         subagent.turn_memory_off();
+        let request = subagent.request_over(&WINDOW, 1_000, true);
+        let window = plugin_window(&subagent.store, &request);
+        subagent.assert_history_goes_with_a_subagents_pass(&window);
         let answer = subagent.pass_over(&WINDOW, 1_000, true);
-        assert_eq!(outcome(&answer), DEFERRED, "{profile}");
+        assert_eq!(outcome(&answer), ("SOFT+", None, None), "{profile}");
         let bytes = served(&answer);
         let mut units = MEMORIES.iter().chain(&SUMMARIES);
         assert!(!units.any(|text| bytes.contains(text)), "{profile}");
@@ -1070,7 +1107,6 @@ fn a_failed_compose_of_the_answer_m0_fails_the_deferred_pass() {
         let stored = s.store.load("epoch").unwrap();
         let run = |sql: &str| s.store.execute_tag_sql_for_test(sql).unwrap();
         let window = plugin_window(&s.store, &s.request_over(&WINDOW, 1_000, false));
-        let of_subagent = plugin_window(&s.store, &s.request_over(&WINDOW, 1_000, true));
         run("UPDATE history_segments SET title = CAST(title AS BLOB)");
         let failed = transform(&s.store, &window, &s.ctx);
         assert!(
@@ -1083,13 +1119,17 @@ fn a_failed_compose_of_the_answer_m0_fails_the_deferred_pass() {
             (stored.row_version, stored.core, stored.meta),
             "{profile}"
         );
-        // A subagent's pass is served neither unit and composes none, so the same store answers it.
-        let subagent = transform(&s.store, &of_subagent, &s.ctx);
-        assert!(subagent.is_ok(), "{profile}: {subagent:?}");
         run("UPDATE history_segments SET title = CAST(title AS TEXT)");
         let answer = s.pass_over(&WINDOW, 1_000, false);
         assert!(answer.reconcile_pending, "{profile}");
         assert_history_without_memory(&answer, profile);
+        // A subagent's pass is served neither unit and composes none, so the failing store answers it.
+        let request = s.request_over(&WINDOW, 1_000, true);
+        let window = plugin_window(&s.store, &request);
+        run("UPDATE history_segments SET title = CAST(title AS BLOB)");
+        s.assert_history_goes_with_a_subagents_pass(&window);
+        let subagent = transform(&s.store, &request, &s.ctx);
+        assert!(subagent.is_ok(), "{profile}: {subagent:?}");
     }
 }
 

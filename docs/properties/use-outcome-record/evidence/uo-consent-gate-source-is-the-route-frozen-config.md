@@ -31,7 +31,7 @@ References were first verified at the #1157 branch tip. Those into
   `only_an_available_composition_is_recorded`
   (`crates/daemon/src/use_outcome_writer_tests.rs:181`);
   `a_wrapup_under_a_config_that_differs_from_the_binding_records_no_serve`
-  (`crates/daemon/src/use_outcome_writer_tests.rs:600`);
+  (`crates/daemon/src/use_outcome_writer_tests.rs#a_wrapup_under_a_config_that_differs_from_the_binding_records_no_serve`);
   `a_pass_that_carries_memory_off_composes_reads_and_hands_off_nothing`
   (`crates/daemon/src/memory_off_tests.rs#a_pass_that_carries_memory_off_composes_reads_and_hands_off_nothing`).
   Status: unaudited.

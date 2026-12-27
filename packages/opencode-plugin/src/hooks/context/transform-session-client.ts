@@ -908,6 +908,11 @@ export interface TransformPassSource {
      * Runs once per attempt, before discovery.
      */
     preflight(): Promise<string>;
+    /**
+     * Called behind each wait of the pass and ahead of what it publishes. It throws {@link PassDeclined} where
+     * what `preflight` found of the session holds no more.
+     */
+    assertCurrent?(): void;
     /** Copies host slots `[start, end)`; `undefined` when a slot cannot be read as plain data. */
     readWindow(start: number, end: number): unknown[] | undefined;
     /** The message id of one window value. */
@@ -996,7 +1001,7 @@ export interface TransformPassSource {
      * absent. It is asked once for a window, and one read of the slots has to do.
      */
     restStart?(index: number): number;
-    /** `false` for a harness that keeps its own array on a failed pass instead of the last applied output. */
+    /** `false` where the harness's own array goes out on a failed pass instead of the last applied output. */
     readonly failOpen?: boolean;
     /**
      * Publishes `values` in the place of the host slots before `end`, and leaves the slots from `end`
@@ -1545,6 +1550,7 @@ export function createTransformSessionClient(
         const assertCurrentPass = (): void => {
             if (states.get(sessionId) !== state) throw new PassDeclined(sessionId, "cleared");
             if (lease.signal.aborted) throw new PassDeclined(sessionId, "superseded");
+            source.assertCurrent?.();
             // The time is read as well, since a timer does not fire within a long synchronous step.
             const isOver = signal.aborted || performance.now() >= (waitsUntil ?? Infinity);
             if (isOver && !isLate) throw endOfWait();

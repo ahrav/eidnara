@@ -1,5 +1,19 @@
 # uo-composition-freeze-persists-at-every-hard-fold-site
 
+<!-- line anchors: pinned -->
+
+## Dated note (2026-12-26, D83)
+
+The three HARD freeze sites stay. `crates/daemon/src/transform.rs#apply_additive_only`
+freezes in the additive HARD arm, and `crates/daemon/src/transform.rs#apply_once`
+freezes in the folding arm and at a pressure refold. The latter now also
+calls `crates/daemon/src/transform.rs#freeze_project_memory` when a folding
+subagent's first kept pass renders a nonempty block, and when a rebuild
+renders one: behind a proved withdrawal, for a session that moved to another
+project, or for a block stored without one. This fourth site is not a HARD.
+Handoff still requires a committed freeze; replay alone does not count.
+See `crates/daemon/src/use_outcome_writer_tests.rs#the_session_role_follows_the_pass_subagent_flag_on_each_engine`.
+
 ## Discovery trigger
 
 Spec #1145 K3: the plan's line references named a wire field and a predicate;

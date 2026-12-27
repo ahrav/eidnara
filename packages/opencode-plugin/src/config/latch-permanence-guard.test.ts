@@ -26,6 +26,10 @@ const KNOWN_SLOTS: Record<string, KnownSlot> = {
             classification: "VERDICT",
             reason: "Correct by contract: the first persisted user message freezes that session's tool surface.",
         },
+    "packages/opencode-plugin/src/hooks/context/eidnara-reduce-availability.ts:reduceBySubagent": {
+        classification: "VERDICT",
+        reason: "Correct by contract: the first read of a subagent's rules that succeeds freezes its tool surface, and a failed read stores nothing.",
+    },
     "packages/opencode-plugin/src/hooks/context/eidnara-reduce-availability.ts:permissionDeniedBySession":
         {
             classification: "DIAGNOSTIC",
