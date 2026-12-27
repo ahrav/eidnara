@@ -29,7 +29,7 @@ export function literalChainModel(value: unknown): string | undefined {
 
 /** The user's own word against the summarizer, as every notice of it names the key. */
 export const SUMMARIZER_DISABLED = "history_summarizer.disable is true";
-export const SUMMARIZER_DISABLED_NOTICE = `${SUMMARIZER_DISABLED}: no history is folded, and no memory is taken from new messages. The harness's own compaction may be off as well.`;
+export const SUMMARIZER_DISABLED_NOTICE = `${SUMMARIZER_DISABLED}: no history is folded, no memory is taken from new messages, and none is reviewed. The harness's own compaction may be off as well.`;
 
 /** The models that a loaded `history_summarizer` names; none where its `disable` is true. */
 export function normalizeSummarizerChain(block: unknown): string[] {
@@ -289,7 +289,7 @@ export function foldAuthorityOf(load: {
     if (cause === SUMMARIZER_DISABLED) {
         return {
             kind: "native",
-            reason: `${cause}: no memory is taken from new messages either, and OpenCode's own compaction may be off as well`,
+            reason: `${cause}: no memory is taken from new messages or reviewed either, and OpenCode's own compaction may be off as well`,
             disabled: true,
         };
     }

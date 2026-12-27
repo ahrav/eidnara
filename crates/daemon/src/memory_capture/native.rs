@@ -209,7 +209,8 @@ impl PlanKind {
     fn permits(self, named: &CaptureModels, model: &str) -> bool {
         match self {
             Self::Extraction => named.permits(model),
-            Self::Reading | Self::Changes => named.permits_reading(model),
+            Self::Reading => named.permits_reading(model),
+            Self::Changes => named.readings().1 && named.permits_reading(model),
         }
     }
 }
@@ -1122,10 +1123,13 @@ impl CaptureWork {
     }
 
     /// Leaves of the models that the route was opened with those that the user's file still names, in their order. A
-    /// statement reading whose own model is gone is asked of the chain, and with no model left the queue waits for a
-    /// session that was opened behind the change.
+    /// statement reading whose own model is gone is asked of the chain, and one that the file turns off is asked of
+    /// nobody, as is a change reading. With no model left the queue waits for a session that was opened behind the change.
     fn keep_named_models(&mut self, named: &CaptureModels) {
         self.models.retain(|model| named.permits(model));
+        let (reads, reads_changes) = named.readings();
+        self.reading.enabled &= reads;
+        self.reading.changes &= reads_changes;
         (self.reading.model).take_if(|model| !named.permits_reading(model));
     }
 

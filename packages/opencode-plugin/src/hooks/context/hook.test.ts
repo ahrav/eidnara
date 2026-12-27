@@ -4055,7 +4055,7 @@ describe("eidnara hook", () => {
 
         it("is answered with OpenCode's own compaction where the daemon can make no summary", async () => {
             const { toasts, refuse, flush, liveSessionState } = refusing();
-            liveSessionState.foldsNothing = true;
+            liveSessionState.foldsNothing = () => true;
             const received: unknown[] = [];
             const disconnect = registerNotificationSink({
                 sessionId: "ses-unfolded-shown",
@@ -4081,7 +4081,7 @@ describe("eidnara hook", () => {
             );
 
             // The daemon has the session's credential again.
-            liveSessionState.foldsNothing = false;
+            liveSessionState.foldsNothing = () => false;
             await refuse("ses-folded-again", "m-1");
             expect(toasts.mock.calls.at(-1) as unknown).toEqual([TOAST]);
             expect(await flush("ses-folded-again")).toContain("Eidnara tries to make room");

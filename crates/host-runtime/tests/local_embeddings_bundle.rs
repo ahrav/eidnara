@@ -99,6 +99,226 @@ fn disabled_reason(component: &LocalEmbeddingsComponent) -> String {
     }
 }
 
+/// The ordinary lane, with real tiny fixture bytes; either file fails before native inference.
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn a_checked_start_waits_to_verify_assets_but_never_loads_changed_bytes() {
+    use host_runtime::generation::{DEFERRED_MODEL, DEFERRED_ORT};
+
+    checked_start_load_refuses_changed(DEFERRED_MODEL, "artifact hash mismatch: model.onnx").await;
+    checked_start_load_refuses_changed(DEFERRED_ORT, "ONNX Runtime library hash mismatch").await;
+}
+
+#[cfg(target_os = "linux")]
+fn stage_check_fixture(root: &Path, store: &host_runtime::generation::GenerationStore) -> String {
+    use host_runtime::generation::{DEFERRED_MODEL, DEFERRED_ORT, SourceSpec, StageMeta};
+
+    let source = |rel_path: String, source: PathBuf| SourceSpec {
+        rel_path,
+        source,
+        executable: false,
+        expected_size: None,
+        expected_sha256: None,
+    };
+    let bundle = Path::new(DEFERRED_MODEL).parent().unwrap();
+    let mut sources: Vec<_> = std::fs::read_dir(fixture_dir())
+        .unwrap()
+        .map(|entry| {
+            let entry = entry.unwrap();
+            source(
+                bundle.join(entry.file_name()).to_str().unwrap().to_owned(),
+                entry.path(),
+            )
+        })
+        .collect();
+    let ort_stub = root.join("ort-stub");
+    std::fs::write(&ort_stub, b"must never be loaded in this test").unwrap();
+    sources.push(source(DEFERRED_ORT.to_owned(), ort_stub));
+    store
+        .stage_and_promote(
+            &sources,
+            &StageMeta {
+                target: "linux-x64-gnu".into(),
+                release_contract_sha256: "a".repeat(64),
+                inputs_lock_sha256: "b".repeat(64),
+                source_payload_manifest_sha256: "c".repeat(64),
+            },
+            &Default::default(),
+        )
+        .unwrap()
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn a_full_start_repairs_only_masked_owner_permissions_on_the_check_directory() {
+    use std::os::unix::fs::{PermissionsExt as _, symlink};
+
+    use host_runtime::generation::GenerationStore;
+    use host_runtime::lifecycle::LifecycleTransactionLock;
+
+    let root = tempfile::tempdir().unwrap();
+    let tx = LifecycleTransactionLock::acquire_exclusive(Some(root.path())).unwrap();
+    let store = GenerationStore::open(Some(root.path())).unwrap();
+    let digest = stage_check_fixture(root.path(), &store);
+    let full = store.validate(&digest).unwrap();
+    let checks = store.root().join("generation-checks");
+    std::fs::create_dir(&checks).unwrap();
+    let set_mode = |path: &Path, mode| {
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).unwrap();
+    };
+    let mode = |path: &Path| std::fs::metadata(path).unwrap().permissions().mode() & 0o7777;
+    for masked in [0o500, 0o000] {
+        set_mode(&checks, masked);
+        assert!(store.validate_checked_start(&digest).is_none());
+        assert_eq!(mode(&checks), masked, "the reader does not repair it");
+        store.remember_start_check(&full, &tx).unwrap();
+        assert_eq!(mode(&checks), 0o700);
+        let reopened = GenerationStore::open_probe(Some(root.path()))
+            .unwrap()
+            .unwrap();
+        assert!(reopened.validate_checked_start(&digest).is_some());
+    }
+    for unsafe_mode in [0o755, 0o1700] {
+        set_mode(&checks, unsafe_mode);
+        assert!(store.remember_start_check(&full, &tx).is_err());
+        assert_eq!(mode(&checks), unsafe_mode);
+        assert!(store.validate_checked_start(&digest).is_none());
+    }
+    set_mode(&checks, 0o700);
+    std::fs::remove_dir_all(&checks).unwrap();
+    let other = root.path().join("not-checks");
+    std::fs::create_dir(&other).unwrap();
+    set_mode(&other, 0o500);
+    symlink(&other, &checks).unwrap();
+    assert!(store.remember_start_check(&full, &tx).is_err());
+    assert_eq!(mode(&other), 0o500);
+    assert!(store.validate_checked_start(&digest).is_none());
+}
+
+#[cfg(target_os = "linux")]
+async fn checked_start_load_refuses_changed(rel_path: &str, mismatch: &str) {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    use host_runtime::generation::{
+        DEFERRED_MODEL, DEFERRED_ORT, EMBEDDING_BUNDLE, GenerationStore,
+    };
+    use host_runtime::lifecycle::LifecycleTransactionLock;
+    use host_runtime::local_embeddings::GenerationLoadCheck;
+
+    let root = tempfile::tempdir().unwrap();
+    let tx = LifecycleTransactionLock::acquire_exclusive(Some(root.path())).unwrap();
+    let store = GenerationStore::open(Some(root.path())).unwrap();
+    let digest = stage_check_fixture(root.path(), &store);
+    let bundle = Path::new(DEFERRED_MODEL).parent().unwrap();
+    let current = store.root().join("generations").join(&digest);
+    let stamp = store
+        .root()
+        .join("generation-checks")
+        .join(format!("{digest}.v1"));
+    let full = store.validate(&digest).unwrap();
+    assert!(store.validate_checked_start(&digest).is_none());
+    store.remember_start_check(&full, &tx).unwrap();
+    let recorded = std::fs::read(&stamp).expect("full check records its stamp");
+    let restore_stamp = |bytes: &[u8]| {
+        std::fs::write(&stamp, bytes).unwrap();
+        std::fs::set_permissions(&stamp, std::fs::Permissions::from_mode(0o600)).unwrap();
+    };
+    let shape = store.validate_checked_start(&digest).unwrap();
+    assert!(
+        store.validate(&digest).is_ok(),
+        "the old full checker accepts the same tree"
+    );
+
+    store.forget_start_check(&digest).unwrap();
+    store.remember_start_check(&shape, &tx).unwrap();
+    assert!(
+        !stamp.exists(),
+        "a shape check cannot issue a full-check stamp"
+    );
+    store.remember_start_check(&full, &tx).unwrap();
+
+    let path = current.join(rel_path);
+    let mut changed = std::fs::read(&path).unwrap();
+    changed[0] ^= 1;
+    std::fs::write(&path, &changed).unwrap();
+    assert!(
+        store.validate_checked_start(&digest).is_some(),
+        "the stamp defers content, not shape"
+    );
+    assert!(store.validate(&digest).is_err());
+    assert!(stamp.exists(), "general validation is read-only");
+    assert!(
+        store
+            .confirm_for_start(&digest, &tx, &mut |_| Ok(()), false)
+            .unwrap()
+            .is_none(),
+        "restart still checks the bytes"
+    );
+    assert!(!stamp.exists(), "a rejected full start retires the stamp");
+    restore_stamp(&recorded);
+    std::fs::write(&path, &changed[1..]).unwrap();
+    assert!(
+        store.validate_checked_start(&digest).is_none(),
+        "shape still checks the size"
+    );
+    std::fs::write(&path, &changed).unwrap();
+    let mut wrong = recorded.clone();
+    wrong[0] = if wrong[0] == b'0' { b'1' } else { b'0' };
+    restore_stamp(&wrong);
+    assert!(
+        store
+            .confirm_for_start(&digest, &tx, &mut |_| Ok(()), true)
+            .unwrap()
+            .is_none(),
+        "a stamp naming another digest cannot defer a check"
+    );
+    assert!(
+        !stamp.exists(),
+        "a rejected fallback full check retires the stamp"
+    );
+    restore_stamp(&recorded);
+    let stamped = store.validate_checked_start(&digest).unwrap();
+    let pin = |name: &str| {
+        stamped
+            .manifest
+            .files
+            .iter()
+            .find(|file| file.path == name)
+            .unwrap()
+    };
+    let mut config = config_for(
+        &stamped.descriptor_root_path().join(bundle),
+        &(
+            stamped.descriptor_root_path().join(DEFERRED_ORT),
+            pin(DEFERRED_ORT).sha256.clone(),
+        ),
+    );
+    config.bundle_manifest_sha256 = Some(pin(EMBEDDING_BUNDLE).sha256.clone());
+    let component = LocalEmbeddingsComponent::with_generation_check(
+        Some(config),
+        Some(GenerationLoadCheck {
+            generation: digest,
+            deferred_model: Some(pin(DEFERRED_MODEL).clone()),
+            store,
+        }),
+    );
+    component.initialize().await.unwrap();
+    assert!(matches!(component.status(), LocalEmbeddingsStatus::Idle));
+    component.load_for_test().await;
+    let reason = disabled_reason(&component);
+    assert!(reason.contains(mismatch), "{reason}");
+    assert!(
+        !stamp.exists(),
+        "a failed load removes its stamp, even with the lifecycle lock held"
+    );
+    assert!(tx.is_exclusive());
+    assert_eq!(
+        std::fs::read(path).unwrap(),
+        changed,
+        "the loader never deletes payload bytes"
+    );
+}
+
 async fn expect_disabled_with(mutate: impl FnOnce(&Path), expected_fragment: &str) {
     let dir = tempfile::tempdir().expect("temp bundle dir");
     copy_fixture_to(dir.path());

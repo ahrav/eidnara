@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
     type AskedModelsConfig,
+    activeReviewer,
     askedModels,
     namedForDaemon as namedBehind,
     userFileMark,
@@ -53,6 +54,15 @@ describe("the models that the daemon can be asked for", () => {
             "typesafe/jev",
         ]);
         expect(askedModels(reviewer({ ...all, enabled: false }))).toHaveLength(2);
+        // The key that turns the summarizer off ends the reading and the review as well.
+        const off = {
+            ...reviewer(all),
+            ...reading(true),
+            history_summarizer: { ...CHAIN, disable: true },
+        };
+        expect(askedModels(off)).toEqual([]);
+        expect(activeReviewer(off)).toBeUndefined();
+        expect(activeReviewer(reviewer(all))).toMatchObject(all);
         // The daemon takes the white space around the slash away, wherever the name stands, and asks that model.
         const spaced = { stage1_model: " google / small", classifier: "google/ big " };
         expect(askedModels(reviewer(spaced)).slice(3)).toEqual(["google/small", "google/big"]);

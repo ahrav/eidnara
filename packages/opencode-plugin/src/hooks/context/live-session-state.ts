@@ -62,8 +62,11 @@ export interface LiveSessionState {
     unservedAddresses?: () => UnservedAddresses;
     /** Whether `host.connection_file` names the daemon, which `eidnara daemon stop` does not end then. */
     isNamedDaemon?: boolean;
-    /** Whether the daemon can make no summary for this instance's sessions, by its answer to their latest route. */
-    foldsNothing?: boolean;
+    /**
+     * Whether no summary can come for this instance's sessions: by the daemon's answer to their latest route, or since the
+     * process got no daemon behind it.
+     */
+    foldsNothing?: () => boolean;
 }
 
 /** Hidden Eidnara child sessions carry this title prefix at creation. */

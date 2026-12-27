@@ -1,6 +1,6 @@
 import { isCompactionEnabled } from "../config/agent-disable";
 import { normalizeSummarizerChain } from "../config/fold-authority";
-import { type AskedModelsConfig, askedModels } from "./asked-models";
+import { type AskedModelsConfig, activeReviewer, askedModels } from "./asked-models";
 import { getHarness, type HarnessId } from "./harness";
 import { piModelRefToCanonical } from "./harness-provider-map";
 import { MODEL_EXECUTION_PROVIDERS } from "./host-client/credential-fingerprint";
@@ -129,10 +129,9 @@ function loss(
         return lacks.length > 0 ? `this session ${lacks.join(" and ")}` : undefined;
     }
     const chain = providersOf(normalizeSummarizerChain(config.history_summarizer));
-    const reviewer = config.memory_reviewer;
     const asked = new Set(providersOf(askedModels(config)));
     const kept = difference === "differs" && (chain.length === 0 || asked.has(provider));
-    const reviews = reviewer?.enabled === true && config.memory?.enabled !== false;
+    const reviews = activeReviewer(config) !== undefined && config.memory?.enabled !== false;
     const jobs = [
         ...(runs && isCompactionEnabled(config) && chain.includes(provider) ? [FOLD_HISTORY] : []),
         ...(runs && captures && difference !== "differs" && chain[0] === provider

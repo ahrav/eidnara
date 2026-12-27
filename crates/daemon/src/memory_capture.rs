@@ -2219,7 +2219,8 @@ impl PendingFragment {
     }
 }
 
-/// The user-only consent gate shared by checkpointing and draining. Both sides
+/// The consent gate shared by checkpointing and draining. A project's file can
+/// close it and not open it. Both sides
 /// must agree, or sources accumulate with no drainer, or drain without consent.
 /// The failure recorder reads it beside the source capture consent.
 ///
@@ -2836,12 +2837,12 @@ impl HandlerCore {
         let config = &binding.config;
         let is_off = matches!(looked, Some(CaptureWord::No { .. }))
             || store.capture_mark().is_ok_and(|mark| mark.off_ms.is_some())
-            || !(config.memory_enabled && config.auto_promote);
+            || !capture_enabled(binding);
         if is_off {
             return Some("off");
         }
         match looked? {
-            CaptureWord::Yes { models, .. } if capture_enabled(binding) => {
+            CaptureWord::Yes { models, .. } => {
                 (!models.hold_back(&config.session_keys)).then_some("on")
             }
             CaptureWord::Unanswered if config.memory_auto_capture => Some("unanswered"),

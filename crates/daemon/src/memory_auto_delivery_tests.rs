@@ -21669,7 +21669,7 @@ async fn a_session_is_held_by_the_models_that_the_users_file_names_now() {
         );
         let named = crate::config::CaptureModels::Named {
             chain: [format!("{now}/test")].into(),
-            reader: None,
+            reading: Default::default(),
             reviewers: Vec::new(),
         };
         *handler.named_models.lock().unwrap() = [named].into();
@@ -21715,7 +21715,8 @@ async fn a_session_is_held_by_the_models_that_the_users_file_names_now() {
 
         let looked = Some(handler.capture_consent.word());
         let says = HandlerCore::capture_says(looked, &store, &binding);
-        assert_eq!(says, taken.then_some("on"), "{case}");
+        let off = (!on).then_some("off");
+        assert_eq!(says, off.or(taken.then_some("on")), "{case}");
     }
 }
 

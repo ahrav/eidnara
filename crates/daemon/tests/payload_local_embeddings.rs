@@ -2,10 +2,12 @@
 
 #![cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
 
+use std::os::unix::fs::{FileExt as _, MetadataExt as _};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Duration;
 
+use host_runtime::generation::{CurrentProfile, DEFERRED_MODEL, GenerationStore};
 use host_runtime::{Client, ClientRoute, RequestOptions, RouteIdentity, RouteTarget, TargetKind};
 use serde_json::Value;
 use sha2::Digest as _;
@@ -57,26 +59,46 @@ fn lifecycle(data: &Path, args: &[&str]) -> Value {
     })
 }
 
+fn generation_args<'a>(
+    command: &'a str,
+    digest: &'a str,
+    source: Option<&'a Path>,
+) -> Vec<&'a str> {
+    let mut args = vec![command, "--payload-manifest-digest", digest];
+    if let Some(source) = source {
+        args.extend(["--payload-dir", source.to_str().expect("payload path")]);
+    }
+    args
+}
+
 struct Daemon {
     data: tempfile::TempDir,
 }
 
 impl Daemon {
     fn start(payload: &Path) -> Self {
-        let data = tempfile::tempdir().expect("data root");
+        let daemon = Self {
+            data: tempfile::tempdir().expect("data root"),
+        };
         let digest = manifest_digest(payload);
         let result = lifecycle(
-            data.path(),
-            &[
-                "start",
-                "--payload-dir",
-                payload.to_str().expect("payload path"),
-                "--payload-manifest-digest",
-                &digest,
-            ],
+            daemon.data.path(),
+            &generation_args("start", &digest, Some(payload)),
         );
-        assert_eq!(result["ok"], true, "start failed: {result}");
-        Self { data }
+        assert_eq!(result["reason"], "started", "start failed: {result}");
+        daemon
+    }
+
+    fn stop(&self) {
+        let result = lifecycle(self.data.path(), &["stop"]);
+        assert_eq!(result["reason"], "stopped", "stop failed: {result}");
+    }
+
+    fn log(&self) -> String {
+        let log = host_runtime::coordination_dir_path(Some(self.data.path()))
+            .expect("coordination directory")
+            .join("eidnara.log");
+        std::fs::read_to_string(log).expect("daemon log")
     }
 
     async fn client(&self) -> Client {
@@ -97,6 +119,80 @@ impl Drop for Daemon {
             .env("XDG_DATA_HOME", self.data.path())
             .output();
     }
+}
+
+struct StagedCheck {
+    store: GenerationStore,
+    digest: String,
+    model: PathBuf,
+    stamp: PathBuf,
+}
+
+impl StagedCheck {
+    fn read(daemon: &Daemon) -> Self {
+        let store = GenerationStore::open_probe(Some(daemon.data.path()))
+            .expect("generation store")
+            .expect("a start staged the store");
+        let CurrentProfile::Current(digest) = store.read_current().expect("current profile") else {
+            panic!("a start must select a generation");
+        };
+        let model = store
+            .root()
+            .join("generations")
+            .join(&digest)
+            .join(DEFERRED_MODEL);
+        let stamp = store
+            .root()
+            .join("generation-checks")
+            .join(format!("{digest}.v1"));
+        Self {
+            store,
+            digest,
+            model,
+            stamp,
+        }
+    }
+
+    fn assert_recorded(&self) {
+        assert!(
+            self.stamp.is_file(),
+            "a full ordinary start wrote its stamp"
+        );
+        assert!(self.store.validate_checked_start(&self.digest).is_some());
+    }
+
+    fn assert_forgotten(&self) {
+        assert!(!self.stamp.exists(), "the launch retired its stamp");
+        assert!(self.store.validate_checked_start(&self.digest).is_none());
+        assert_eq!(
+            self.store.read_current().unwrap(),
+            CurrentProfile::Current(self.digest.clone())
+        );
+    }
+}
+
+fn first_byte(path: &Path) -> u8 {
+    let mut byte = [0];
+    std::fs::File::open(path)
+        .unwrap()
+        .read_exact_at(&mut byte, 0)
+        .unwrap();
+    byte[0]
+}
+
+/// Changes only bytes in a disposable staged copy. Neither the recorded digest nor the file shape changes.
+fn change_model_byte(path: &Path) -> u8 {
+    let file = std::fs::OpenOptions::new().write(true).open(path).unwrap();
+    let before = file.metadata().unwrap();
+    let original = first_byte(path);
+    file.write_all_at(&[original ^ 1], 0).unwrap();
+    file.sync_data().unwrap();
+    let after = file.metadata().unwrap();
+    assert_eq!(
+        (after.dev(), after.ino(), after.len(), after.mode()),
+        (before.dev(), before.ino(), before.len(), before.mode())
+    );
+    original
 }
 
 async fn lane_state(client: &Client) -> String {
@@ -215,6 +311,105 @@ async fn a_built_payload_reaches_ready_and_serves_a_certified_embedding() {
     }
 }
 
+#[tokio::test]
+#[ignore = "requires EIDNARA_HOST_TEST_PAYLOAD_DIR; run with --ignored"]
+async fn a_checked_start_reaches_the_child_and_repairs_only_on_a_later_full_start() {
+    const MODEL_REFUSAL: &str = "artifact hash mismatch: model.onnx";
+    let source = payload_dir();
+    let digest = manifest_digest(&source);
+    let daemon = Daemon::start(&source);
+    let data = daemon.data.path();
+    for (index, package) in [None, Some(source.as_path())].into_iter().enumerate() {
+        let staged = StagedCheck::read(&daemon);
+        staged.assert_recorded();
+        daemon.stop();
+        let original = change_model_byte(&staged.model);
+        staged.assert_recorded();
+
+        let result = lifecycle(data, &generation_args("start", &digest, package));
+        assert_eq!(
+            result["reason"], "started",
+            "the checked child must publish: {result}"
+        );
+        assert_eq!(
+            first_byte(&staged.model),
+            original ^ 1,
+            "start did not restage the model"
+        );
+        let client = daemon.client().await;
+        assert_eq!(lane_state(&client).await, "idle");
+        assert!(staged.stamp.exists(), "no asset has been needed yet");
+        let refused = settled_route(&daemon, &client)
+            .await
+            .expect_err("the changed model must not load");
+        assert_eq!(refused, "host.artifact_invalid");
+        staged.assert_forgotten();
+        assert_eq!(
+            first_byte(&staged.model),
+            original ^ 1,
+            "first use did not alter the model"
+        );
+        let log = daemon.log();
+        assert_eq!(log.matches(MODEL_REFUSAL).count(), index + 1, "{log}");
+        assert!(
+            log.lines()
+                .any(|line| line.contains(MODEL_REFUSAL) && line.contains("stop the daemon"))
+        );
+        drop(client);
+        daemon.stop();
+
+        let refused = lifecycle(data, &generation_args("start", &digest, None));
+        assert_eq!(refused["reason"], "native_payload_invalid", "{refused}");
+        assert_eq!(refused["state"], "stopped", "{refused}");
+        assert_eq!(lifecycle(data, &["probe"])["reason"], "not_running");
+        let repaired = lifecycle(data, &generation_args("start", &digest, Some(&source)));
+        assert_eq!(
+            repaired["reason"], "started",
+            "the package can repair a stopped generation: {repaired}"
+        );
+        assert_eq!(
+            first_byte(&staged.model),
+            original,
+            "the full start restores the staged bytes"
+        );
+        staged.assert_recorded();
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires EIDNARA_HOST_TEST_PAYLOAD_DIR; run with --ignored"]
+async fn a_refused_restart_retires_the_check_without_touching_the_incumbent() {
+    let source = payload_dir();
+    let digest = manifest_digest(&source);
+    for package in [None, Some(source.as_path())] {
+        let daemon = Daemon::start(&source);
+        let staged = StagedCheck::read(&daemon);
+        let client = daemon.client().await;
+        assert_eq!(lane_state(&client).await, "idle");
+        let original = change_model_byte(&staged.model);
+        staged.assert_recorded();
+        let refused = lifecycle(
+            daemon.data.path(),
+            &generation_args("restart", &digest, package),
+        );
+        assert_eq!(refused["reason"], "native_payload_invalid", "{refused}");
+        assert_eq!(refused["state"], "running", "{refused}");
+        assert_eq!(refused["effects"]["stop_committed"], false, "{refused}");
+        assert_eq!(refused["effects"]["start_committed"], false, "{refused}");
+        staged.assert_forgotten();
+        assert_eq!(
+            first_byte(&staged.model),
+            original ^ 1,
+            "a protected model is not replaced"
+        );
+        assert_eq!(
+            lane_state(&client).await,
+            "idle",
+            "the original connection still answers"
+        );
+    }
+}
+
 fn copy_payload(source: &Path, into: &Path) {
     let status = Command::new("cp")
         .args(["-a", "--reflink=auto"])
@@ -257,6 +452,16 @@ async fn a_valid_payload_whose_runtime_fails_to_initialize_reports_degraded() {
         .await
         .expect_err("a lane that failed to load serves no route");
     assert_eq!(refused, "host.artifact_invalid");
+    let log = daemon.log();
+    let cause = log
+        .lines()
+        .find(|line| line.contains("the search model could not be loaded"))
+        .expect("the owner log names the failure");
+    assert!(
+        cause.contains("ONNX Runtime library failed to load"),
+        "{cause}"
+    );
+    assert!(!cause.contains("stop the daemon"), "{cause}");
     // Nothing starts any more, so the next health poll is one health interval away.
     let deadline = tokio::time::Instant::now() + Duration::from_secs(60);
     loop {
