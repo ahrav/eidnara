@@ -234,6 +234,8 @@ struct Versions {
     release: Option<&'static str>,
     proof: Option<&'static str>,
     daemon: Option<String>,
+    /// The running daemon's wire word, `wire_digest` in its publication; `None` where it names none.
+    wire: Option<String>,
     context: Option<String>,
     local_embeddings: Option<String>,
     model_execution: Option<String>,
@@ -248,6 +250,12 @@ impl Versions {
             local_embeddings: Some(release_contract::LOCAL_EMBEDDINGS_MODULE_VERSION.to_owned()),
             model_execution: Some(release_contract::MODEL_EXECUTION_MODULE_VERSION.to_owned()),
             ..Versions::default()
+        }
+    }
+
+    fn set_daemon(&mut self, daemon: Option<DaemonBuild>) {
+        if let Some(DaemonBuild { version, wire }) = daemon {
+            (self.daemon, self.wire) = (Some(version), wire);
         }
     }
 }
@@ -517,6 +525,11 @@ fn search_lifecycle(operation: &SearchOperation) -> i32 {
                     .to_owned()
                 })?;
                 let answer = async {
+                    let status = client.host_status().await;
+                    let word = status.map_err(|error| error.to_string())?.wire_digest;
+                    if !host_runtime::is_own_wire(word.as_deref()) {
+                        return Err(portable_gateway::ANOTHER_BUILD.to_owned());
+                    }
                     let route = client
                         .open_route(
                             host_runtime::RouteTarget {
@@ -1300,10 +1313,17 @@ enum Unconnected {
     Failed,
 }
 
-/// Connects to and authenticates against `path` before `deadline`.
-async fn connect_by(path: &Path, deadline: Instant) -> Result<Client, Unconnected> {
+/// `connect_by` authenticates the daemon named by the publication at `path` before `deadline`. When `daemon` is `Some(id)`, the published daemon ID must match `id` before dialing.
+async fn connect_by(
+    path: &Path,
+    deadline: Instant,
+    daemon: Option<u128>,
+) -> Result<Client, Unconnected> {
     let deadline = tokio::time::Instant::from_std(deadline);
-    match tokio::time::timeout_at(deadline, Client::connect(path)).await {
+    let named = |info: &ConnectionInfo| {
+        daemon.is_none_or(|daemon| u128::from_be_bytes(info.daemon_id) == daemon)
+    };
+    match tokio::time::timeout_at(deadline, Client::connect_accepting(path, named)).await {
         Ok(Ok(client)) => Ok(client),
         Ok(Err(error)) if error.code() == "handshake_timeout" => Err(Unconnected::Unanswered),
         Ok(Err(error)) if error.is_daemon_full() => Err(Unconnected::Full),
@@ -1362,6 +1382,7 @@ impl Runtime {
         &self,
         publication: &Path,
         deadline: Instant,
+        daemon: Option<u128>,
     ) -> Result<(String, u128), Unconnected> {
         if deadline <= Instant::now() {
             return Err(Unconnected::Failed);
@@ -1369,7 +1390,7 @@ impl Runtime {
         let path = publication.to_path_buf();
         self.inner.block_on(async move {
             // `client.close()` uses `CLOSE_GRACE`, runs after the answer is saved and cannot change it.
-            let client = connect_by(&path, deadline).await?;
+            let client = connect_by(&path, deadline, daemon).await?;
             let answered = (
                 client.daemon_ver().to_owned(),
                 u128::from_be_bytes(client.daemon_id()),
@@ -1394,11 +1415,13 @@ impl Runtime {
         self.inner.block_on(async move {
             // The connect and the call each run under the caller's deadline, in addition to the client's timeouts, so a stalled peer cannot let an attempt exceed the caller's reserved budget.
             // A connect that got no answer sent no request; a timeout of the call reports an unknown outcome because the request may already have been written.
-            let client = connect_by(&path, deadline).await.map_err(|why| match why {
-                Unconnected::Unanswered => SHUTDOWN_UNANSWERED,
-                Unconnected::Full => CONNECTIONS_FULL,
-                Unconnected::Failed => SHUTDOWN_AUTHENTICATION_FAILED,
-            })?;
+            let client = connect_by(&path, deadline, None)
+                .await
+                .map_err(|why| match why {
+                    Unconnected::Unanswered => SHUTDOWN_UNANSWERED,
+                    Unconnected::Full => CONNECTIONS_FULL,
+                    Unconnected::Failed => SHUTDOWN_AUTHENTICATION_FAILED,
+                })?;
             #[cfg(feature = "test-support")]
             test_gate("EIDNARA_SHUTDOWN_CALL_GATE");
             let remaining = deadline.saturating_duration_since(Instant::now());
@@ -1418,15 +1441,15 @@ impl Runtime {
         })
     }
 
-    /// Asks `host.status` once, authenticated as [`Self::shutdown`] is, and answers the context component's metrics in the
-    /// reply; `None` where no usable reply came before `deadline`, or discovery read another daemon's id than `daemon`,
-    /// the probe's. After the call the client closes within [`CLOSE_GRACE`], outside `deadline`. The query writes nothing.
-    fn context_metrics(
+    /// Asks `host.status` once, authenticated as [`Self::shutdown`] is; `None` where no usable reply came before `deadline`,
+    /// or discovery read another daemon's id than `daemon`, the probe's. After the call the client closes within
+    /// [`CLOSE_GRACE`], outside `deadline`. The query writes nothing.
+    fn host_status(
         &self,
         publication: &Path,
         daemon: u128,
         deadline: Instant,
-    ) -> Option<serde_json::Value> {
+    ) -> Option<host_runtime::HostStatusSnapshot> {
         let path = publication.to_path_buf();
         self.inner.block_on(async move {
             let deadline = tokio::time::Instant::from_std(deadline);
@@ -1438,21 +1461,44 @@ impl Runtime {
                     .ok()?;
             let status = tokio::time::timeout_at(deadline, client.host_status()).await;
             let _ = tokio::time::timeout(CLOSE_GRACE, client.close()).await;
-            let metrics = status.ok()?.ok()?.metrics;
-            Some(metrics["components"]["context"]["metrics"].clone())
+            status.ok()?.ok()
         })
     }
 }
 
-/// The publication daemon version is unauthenticated: the daemon wrote it, but no handshake proved it.
-///
-/// `status` reads the unauthenticated version fail-closed, so a forged value can withhold `ok` but never grant it.
-/// Start, stop, and selection commit authenticate first and use the handshake's version.
-fn publication_daemon_ver(observed: &LifecycleProbe) -> Option<String> {
-    observed
-        .publication
-        .as_ref()
-        .map(|publication| publication.daemon_ver.clone())
+/// What a running daemon's publication names of its build. The daemon wrote both and no handshake proves them; `start` and
+/// `restart` take the version of the handshake in the place of the published one.
+struct DaemonBuild {
+    version: String,
+    wire: Option<String>,
+}
+
+impl DaemonBuild {
+    fn published(observed: &LifecycleProbe) -> Option<Self> {
+        let publication = observed.publication.as_ref()?;
+        Some(Self {
+            version: publication.daemon_ver.clone(),
+            wire: publication.wire_digest.clone(),
+        })
+    }
+
+    /// Whether the daemon speaks this build's wire and its version is in the contract's range.
+    fn compatible(&self) -> bool {
+        host_runtime::is_own_wire(self.wire.as_deref()) && daemon_version_compatible(&self.version)
+    }
+
+    fn foreign(observed: &LifecycleProbe) -> Option<Self> {
+        if observed.state != LifecycleState::Running {
+            return None;
+        }
+        Self::published(observed).filter(|build| !host_runtime::is_own_wire(build.wire.as_deref()))
+    }
+
+    fn refused(self, command: &'static str) -> DaemonResult {
+        let mut result = DaemonResult::new(command, false, "running", "incompatible_daemon");
+        result.versions.set_daemon(Some(self));
+        result
+    }
 }
 
 /// Applies the strict semantic-version shape and half-open range the harness lifecycle client mirrors in `evaluateDaemonCompatibility`.
@@ -1497,8 +1543,8 @@ fn daemon_version_compatible(daemon_ver: &str) -> bool {
 
 /// Observes the daemon without creating an instance or opening a connection.
 ///
-/// `running` with a contract-conforming publication whose version is inside `supported_daemon_range` is `healthy` with `ok:true`.
-/// A running incarnation outside that range is `incompatible_daemon`.
+/// `running` with a contract-conforming publication that names this build's wire word and a version inside `supported_daemon_range` is `healthy` with `ok:true`.
+/// Any other running incarnation is `incompatible_daemon`.
 /// Proof stays null and the result carries no readiness object. `versions.daemon` is unauthenticated publication diagnostics.
 fn cmd_probe() -> DaemonResult {
     probed().0
@@ -1523,16 +1569,19 @@ fn probed() -> (DaemonResult, Option<String>) {
     };
     let (ok, reason) = probe_verdict(&observed);
     let mut result = DaemonResult::new(command, ok, probe_state(observed.state), reason);
-    result.versions.daemon = publication_daemon_ver(&observed);
+    result
+        .versions
+        .set_daemon(DaemonBuild::published(&observed));
+    if observed.state != LifecycleState::Running {
+        result.versions.wire = None;
+    }
     (result, observed.publication.map(|judged| judged.daemon_id))
 }
 
 fn probe_verdict(observed: &LifecycleProbe) -> (bool, &'static str) {
     match observed.state {
-        LifecycleState::Running => match publication_daemon_ver(observed) {
-            Some(daemon_ver) if !daemon_version_compatible(&daemon_ver) => {
-                (false, "incompatible_daemon")
-            }
+        LifecycleState::Running => match DaemonBuild::published(observed) {
+            Some(build) if !build.compatible() => (false, "incompatible_daemon"),
             _ => (true, "healthy"),
         },
         LifecycleState::Stopped => (false, "not_running"),
@@ -1561,6 +1610,7 @@ const HOST_STATUS_UNOBSERVED: &str = "host_status_unobserved";
 /// filesystem holds past the bound does not hold the result: the process exits behind its one line. The query dials only
 /// the daemon whose publication the probe judged: where discovery reads a successor's, the query has no usable reply and
 /// the verdict stays the probe's.
+/// A reply with a mismatched or absent `wire_digest` fails the result with `incompatible_daemon`.
 fn cmd_status() -> DaemonResult {
     let (mut result, id) = probed();
     if !result.ok || result.state != "running" {
@@ -1572,10 +1622,22 @@ fn cmd_status() -> DaemonResult {
     let observed = publication_path().ok().and_then(|publication| {
         let id = u128::from_str_radix(&id?, 16).ok()?;
         let runtime = Runtime::for_gateway().ok()?;
-        let context =
-            runtime.context_metrics(&publication, id, Instant::now() + STATUS_QUERY_BOUND);
+        let status = runtime.host_status(&publication, id, Instant::now() + STATUS_QUERY_BOUND);
         runtime.inner.shutdown_background();
-        context
+        status
+    });
+    if let Some(status) = &observed
+        && !host_runtime::is_own_wire(status.wire_digest.as_deref())
+    {
+        let build = DaemonBuild {
+            version: result.versions.daemon.unwrap_or_default(),
+            wire: status.wire_digest.clone(),
+        };
+        return build.refused(result.command);
+    }
+    let observed = observed.map(|status| {
+        let context = &status.metrics["components"]["context"];
+        context["metrics"].clone()
     });
     let findings = match observed {
         Some(context) => readiness_findings(&context),
@@ -1638,7 +1700,7 @@ struct StartOutcome {
     start_committed: bool,
     state: &'static str,
     reason: &'static str,
-    daemon_ver: Option<String>,
+    daemon: Option<DaemonBuild>,
     generation_check: Option<(&'static str, &'static str)>,
 }
 
@@ -1666,7 +1728,7 @@ fn start_phase(
         start_committed: false,
         state,
         reason,
-        daemon_ver: None,
+        daemon: None,
         generation_check: Some(("fail", reason)),
     };
     let resolved_but_failed = |state: &'static str, reason: &'static str| StartOutcome {
@@ -1674,7 +1736,7 @@ fn start_phase(
         start_committed: false,
         state,
         reason,
-        daemon_ver: None,
+        daemon: None,
         generation_check: Some(("pass", "healthy")),
     };
 
@@ -1748,19 +1810,26 @@ fn start_phase(
         // `probe()` returning `LifecycleState::Running` proves that a lock-held incarnation exists at this root.
         // The daemon publishes only after taking its fences.
         // A daemon whose connections others took ahead of this command has proved itself as well: it says so behind a proof that holds, for the version that its publication names.
-        let answer = publication
-            .exists()
-            .then(|| runtime.authenticate(&publication, deadline));
-        let proven = match answer {
-            Some(Ok((daemon_ver, _))) => Some(Some(daemon_ver)),
-            Some(Err(Unconnected::Full)) => Some(None),
-            _ => None,
-        };
-        if let Some(named) = proven
+        let dialed = probe()
+            .ok()
+            .filter(|observed| observed.state == LifecycleState::Running)
+            .and_then(|observed| recorded_daemon(&observed));
+        let proven = dialed.and_then(|daemon| {
+            match runtime.authenticate(&publication, deadline, Some(daemon)) {
+                Ok((daemon_ver, _)) => Some((daemon, Some(daemon_ver))),
+                Err(Unconnected::Full) => Some((daemon, None)),
+                Err(_) => None,
+            }
+        });
+        if let Some((dialed, named)) = proven
             && let Ok(observed) = probe()
-            && observed.state == LifecycleState::Running
-            && let Some(daemon_ver) = named.or_else(|| publication_daemon_ver(&observed))
+            && runs_as(&observed, dialed)
+            && let Some(published) = DaemonBuild::published(&observed)
         {
+            let daemon = DaemonBuild {
+                version: named.unwrap_or(published.version),
+                wire: published.wire,
+            };
             // A predecessor launcher's orphaned child can win the instance lock, with any generation or harness envelope; `started` is claimed only for the incarnation this command spawned, identified by its unreaped child's PID in the lifecycle record.
             let own_incarnation = observed
                 .record
@@ -1768,16 +1837,21 @@ fn start_phase(
                 .is_some_and(|record| record.pid == child.pid());
             if !own_incarnation {
                 child.terminate(phase_cap(STOP_TEARDOWN));
+                let is_own_wire = host_runtime::is_own_wire(daemon.wire.as_deref());
                 return StartOutcome {
                     ok: false,
                     start_committed: false,
                     state: "running",
-                    reason: "lifecycle_busy",
-                    daemon_ver: Some(daemon_ver),
+                    reason: if is_own_wire {
+                        "lifecycle_busy"
+                    } else {
+                        "incompatible_daemon"
+                    },
+                    daemon: Some(daemon),
                     generation_check: Some(("pass", "healthy")),
                 };
             }
-            if !daemon_version_compatible(&daemon_ver) {
+            if !daemon.compatible() {
                 // The incarnation is this command's child, so it is terminated directly; leaving it running would block a corrected start behind a daemon this command reported as a failure.
                 child.terminate(phase_cap(STOP_TEARDOWN));
                 return StartOutcome {
@@ -1785,7 +1859,7 @@ fn start_phase(
                     start_committed: true,
                     state: "stopped",
                     reason: "incompatible_daemon",
-                    daemon_ver: Some(daemon_ver),
+                    daemon: Some(daemon),
                     generation_check: Some(("pass", "healthy")),
                 };
             }
@@ -1798,7 +1872,7 @@ fn start_phase(
                     start_committed: true,
                     state: "wedged",
                     reason: "wedged",
-                    daemon_ver: Some(daemon_ver),
+                    daemon: Some(daemon),
                     generation_check: Some(("pass", "healthy")),
                 };
             }
@@ -1821,7 +1895,7 @@ fn start_phase(
                         start_committed: true,
                         state: "stopped",
                         reason: "internal_error",
-                        daemon_ver: Some(daemon_ver),
+                        daemon: Some(daemon),
                         generation_check: Some(("pass", "healthy")),
                     },
                     Err((state, reason)) => StartOutcome {
@@ -1829,7 +1903,7 @@ fn start_phase(
                         start_committed: true,
                         state,
                         reason,
-                        daemon_ver: Some(daemon_ver),
+                        daemon: Some(daemon),
                         generation_check: Some(("pass", "healthy")),
                     },
                 };
@@ -1839,7 +1913,7 @@ fn start_phase(
                 start_committed: true,
                 state: "running",
                 reason: "started",
-                daemon_ver: Some(daemon_ver),
+                daemon: Some(daemon),
                 generation_check: Some(("pass", "healthy")),
             };
         }
@@ -1863,7 +1937,7 @@ fn start_phase(
                 start_committed: false,
                 state,
                 reason: "startup_timeout",
-                daemon_ver: None,
+                daemon: None,
                 generation_check: Some(("pass", "healthy")),
             };
         }
@@ -2650,7 +2724,7 @@ fn cmd_start(
                         start_committed: false,
                         state,
                         reason,
-                        daemon_ver: None,
+                        daemon: None,
                         generation_check: Some(("fail", reason)),
                     };
                     return start_outcome_result(command, refused, None);
@@ -2674,16 +2748,26 @@ fn cmd_start(
     };
     match observed.state {
         LifecycleState::Running => {
+            // A daemon of another wire is named ahead of any connection to it: no credential or free connection changes that answer.
+            if let Some(build) = DaemonBuild::foreign(&observed) {
+                return build.refused(command);
+            }
             let publication = match publication_path() {
                 Ok(path) => path,
                 Err(_) => return DaemonResult::new(command, false, "running", "internal_error"),
             };
+            #[cfg(feature = "test-support")]
+            test_gate("EIDNARA_START_JOIN_GATE");
             let auth_deadline = phase_deadline(outer, phase_cap(SPAWN_PUBLICATION_AUTH));
-            let (daemon_ver, daemon_id) = match runtime.authenticate(&publication, auth_deadline) {
+            let answer = runtime.authenticate(&publication, auth_deadline, None);
+            let (daemon_ver, daemon_id) = match answer {
                 Ok(answered) => answered,
                 Err(why) => {
-                    let fresh = probe().ok().map(|fresh| fresh.state);
-                    return match (fresh, why) {
+                    let fresh = probe().ok();
+                    if let Some(build) = fresh.as_ref().and_then(DaemonBuild::foreign) {
+                        return build.refused(command);
+                    }
+                    return match (fresh.map(|fresh| fresh.state), why) {
                         (Some(LifecycleState::Stopped), _) => start_from_stopped(launcher_envelope),
                         (Some(LifecycleState::Running), Unconnected::Unanswered) => {
                             DaemonResult::unanswered(command, "startup_timeout")
@@ -2695,17 +2779,30 @@ fn cmd_start(
                     };
                 }
             };
-            if !daemon_version_compatible(&daemon_ver) {
-                let mut result =
-                    DaemonResult::new(command, false, "running", "incompatible_daemon");
-                result.versions.daemon = Some(daemon_ver);
-                return result;
+            let is_settled = runs_as(&observed, daemon_id);
+            let observed = if is_settled {
+                observed
+            } else {
+                match probe() {
+                    Ok(fresh) if runs_as(&fresh, daemon_id) => fresh,
+                    fresh => {
+                        let state = fresh.map_or("running", |fresh| probe_state(fresh.state));
+                        return DaemonResult::new(command, false, state, "lifecycle_busy");
+                    }
+                }
+            };
+            let daemon = DaemonBuild {
+                version: daemon_ver,
+                wire: DaemonBuild::published(&observed).and_then(|build| build.wire),
+            };
+            if !daemon.compatible() {
+                return daemon.refused(command);
             }
             if let Some(expected) = payload_manifest_digest
                 && let Err(reason) = running_generation_matches(&observed, expected)
             {
                 let mut result = DaemonResult::new(command, false, "running", reason);
-                result.versions.daemon = Some(daemon_ver);
+                result.versions.set_daemon(Some(daemon));
                 result.checks.push(Check {
                     id: "artifact.current_generation",
                     status: "fail",
@@ -2728,9 +2825,8 @@ fn cmd_start(
                 };
             // Three reads name the daemon: the probe ahead of the authentication, whose record holds the generation, the
             // authentication, and the file that the key came from. A harness is brought where all three mean one daemon.
-            let takes_harnesses = key_of == daemon_id
-                && runs_as(&observed, daemon_id)
-                && running_generation_has_own_inputs(&observed);
+            let takes_harnesses =
+                key_of == daemon_id && is_settled && running_generation_has_own_inputs(&observed);
             let prepared = match prepare_launcher_envelope(
                 launcher_envelope,
                 serve::SelectionMode::Running {
@@ -2754,7 +2850,7 @@ fn cmd_start(
             }
             let left_out = prepared.commit_joined_harness(daemon_id);
             let mut result = DaemonResult::new(command, true, "running", "already_running");
-            result.versions.daemon = Some(daemon_ver);
+            result.versions.set_daemon(Some(daemon));
             result.versions.proof = Some("current");
             warn_left_out(&mut result, left_out);
             result
@@ -2788,7 +2884,7 @@ fn start_outcome_result(
     effects: Option<Effects>,
 ) -> DaemonResult {
     let mut result = DaemonResult::new(command, outcome.ok, outcome.state, outcome.reason);
-    result.versions.daemon = outcome.daemon_ver;
+    result.versions.set_daemon(outcome.daemon);
     if outcome.ok {
         result.versions.proof = Some("current");
     }
@@ -3020,7 +3116,7 @@ fn cmd_restart(
             }
         };
         let auth_deadline = phase_deadline(outer, phase_cap(SPAWN_PUBLICATION_AUTH));
-        match runtime.authenticate(&publication, auth_deadline) {
+        match runtime.authenticate(&publication, auth_deadline, None) {
             Ok(_) => match serve::credential_identity_key(&publication) {
                 Ok(read) => Some(read),
                 Err(_) => {
@@ -4751,6 +4847,7 @@ mod tests {
             publication: daemon_ver.map(|daemon_ver| host_runtime::PublicationSummary {
                 daemon_id: "00".repeat(16),
                 daemon_ver: daemon_ver.to_owned(),
+                wire_digest: Some(host_runtime::wire_digest().to_owned()),
                 pid: 1,
                 setup_socket: "setup.sock".to_owned(),
             }),
@@ -4890,6 +4987,7 @@ mod tests {
             daemon_id: [7; host_runtime::DAEMON_ID_LEN],
             pid: std::process::id(),
             daemon_ver: release_contract::DAEMON_VERSION.to_owned(),
+            wire_digest: Some(host_runtime::wire_digest().to_owned()),
         };
         std::fs::OpenOptions::new()
             .write(true)
@@ -4903,7 +5001,7 @@ mod tests {
 
         let asked = Instant::now();
         assert_eq!(
-            runtime.authenticate(&publication, asked + own),
+            runtime.authenticate(&publication, asked + own, None),
             Err(Unconnected::Unanswered)
         );
         assert_eq!(
@@ -4917,7 +5015,7 @@ mod tests {
         );
 
         assert_eq!(
-            runtime.authenticate(&publication, Instant::now()),
+            runtime.authenticate(&publication, Instant::now(), None),
             Err(Unconnected::Failed)
         );
         assert_eq!(
@@ -4928,7 +5026,7 @@ mod tests {
         std::fs::remove_file(&socket).expect("the setup socket is removed");
         let ample = || Instant::now() + SPAWN_PUBLICATION_AUTH;
         assert_eq!(
-            runtime.authenticate(&publication, ample()),
+            runtime.authenticate(&publication, ample(), None),
             Err(Unconnected::Failed)
         );
         assert_eq!(

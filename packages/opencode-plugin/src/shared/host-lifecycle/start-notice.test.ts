@@ -18,6 +18,7 @@ import {
     KERNEL_UNAVAILABLE_NOTICE,
     KERNEL_UNSUPPORTED_NOTICE,
     managedStartNotice,
+    NAMED_DAEMON_OF_ANOTHER_BUILD_NOTICE,
     STORAGE_UNAVAILABLE_NOTICE,
 } from "./start-notice";
 
@@ -579,6 +580,16 @@ describe("managed start notice", () => {
         );
         expect(seen[1]).toContain("run `eidnara daemon restart`");
         expect(seen[1]).not.toContain("empty store");
+    });
+
+    it("announces a named daemon of another build once", () => {
+        const announcer = createStartRefusalAnnouncer(() => ({}));
+        const seen: string[] = [];
+        announcer.listen((notice) => seen.push(notice));
+        announcer.foreignDaemon();
+        announcer.foreignDaemon();
+        expect(seen).toEqual([NAMED_DAEMON_OF_ANOTHER_BUILD_NOTICE]);
+        expect(seen[0]).toContain("host.connection_file names is of another build");
     });
 
     it("names a reset by a heading of the document that it sends the user to", () => {

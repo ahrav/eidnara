@@ -1,5 +1,7 @@
 # uo-served-rows-are-the-frozen-m0-rows-between-hard-folds
 
+<!-- line anchors: pinned -->
+
 ## Discovery trigger
 
 Spec #1145 surface S1: the record writer (#1155) stores the ids of the frozen
@@ -18,6 +20,11 @@ revision.
 - Soft and Defer passes keep the frozen m0 unit and the stored
   `meta.project_memory`; the response field `project_memory` is read from meta
   (`apply_additive_only` (`crates/daemon/src/transform.rs:2871`)).
+- A folding pass of a route whose memory is off that defers while
+  `crates/daemon/src/transform.rs#memory_disable_due` holds keeps both as well,
+  and serves neither: its answer holds an m0 composed without memory and no
+  `project_memory`
+  (`crates/daemon/src/transform/memory_epoch.rs#a_pass_with_memory_off_that_defers_serves_no_memory`).
 - Each pass still reads the Kernel (`project_memory_read`
   (`crates/daemon/src/lib.rs:5590`)); the read feeds only the m1 revision
   signal, and a changed revision requests a HARD fold
@@ -30,7 +37,8 @@ revision.
 
 - Guarantee under test: Between two HARD folds of a session, the served
   `<project-memory>` rows are the composition frozen into session meta at the
-  last HARD fold (m0), not the result of a later Kernel read.
+  last HARD fold (m0), not the result of a later Kernel read. The memory-off
+  deferral named above serves no such row.
 - Existing check:
   `transform_composes_project_memory_from_canonical_rows_and_observes_absence`
   (`crates/daemon/tests/transform_canonical_memory.rs:46`) (third pass keeps

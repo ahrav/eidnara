@@ -9,6 +9,7 @@ import { createLazyManagedDemandStart } from "../../hooks/context/module-transpo
 import type { CatalogEntry } from "../host-client";
 import { log } from "../logger";
 import type { PlatformReaders } from "./bootstrap";
+import { WIRE_DIGEST } from "./compatibility";
 import { parseDaemonResult } from "./contract";
 import * as hostLifecycle from "./index";
 import {
@@ -189,6 +190,7 @@ const compatibleCatalog = [
 function compatibleObservation() {
     return {
         authenticatedPeer: authenticatedPeerAt(hostRelease.versions.daemon),
+        wireDigest: WIRE_DIGEST,
         catalog: compatibleCatalog,
         epochs: { ...hostRelease.epochs },
     };
@@ -610,7 +612,10 @@ describe("native invocation mapping", () => {
         }
     });
 
-    test("status and doctor pass a daemon whose embedding lane is idle", async () => {
+    test.each([
+        ["idle", "healthy", "pass"],
+        ["unsupported", "local_embeddings_unsupported", "skip"],
+    ] as const)("status and doctor pass a daemon whose embedding lane is %s", async (state, reason, status) => {
         const root = tempDir("eidnara-policy-readiness-idle-");
         const { binary } = fakeBinary(root);
         try {
@@ -622,7 +627,7 @@ describe("native invocation mapping", () => {
                     readiness: {
                         transport: { state: "ready", reason: "healthy" },
                         storage: { state: "ready", reason: "healthy" },
-                        local_embeddings: { state: "idle", reason: "healthy" },
+                        local_embeddings: { state, reason },
                     },
                 }),
             });
@@ -630,15 +635,53 @@ describe("native invocation mapping", () => {
             for (const result of [await policy.status(), await policy.doctor()]) {
                 expect(result.ok).toBe(true);
                 expect(result.reason).toBe("healthy");
-                expect(result.readiness?.local_embeddings?.state).toBe("idle");
+                expect(result.versions.wire).toBe(WIRE_DIGEST);
+                expect(result.readiness?.local_embeddings?.state).toBe(state);
                 expect(
                     result.checks.find((check) => check.id === "readiness.local_embeddings"),
-                ).toEqual({
-                    id: "readiness.local_embeddings",
-                    status: "pass",
-                    reason: "healthy",
-                    remediation: null,
+                ).toEqual({ id: "readiness.local_embeddings", status, reason, remediation: null });
+            }
+        } finally {
+            rmSync(root, { recursive: true, force: true });
+        }
+    });
+
+    test("status of another build's daemon tells its Bedrock address and keeps the refusal", async () => {
+        const root = tempDir("eidnara-policy-foreign-");
+        const { binary } = fakeBinary(root);
+        const wire = "0".repeat(64);
+        const native = JSON.parse(startResultJson("status"));
+        const refused = {
+            ...native,
+            ok: false,
+            reason: "incompatible_daemon",
+            remediation: "align_versions",
+            readiness: null,
+            versions: { ...native.versions, wire },
+        };
+        writeFileSync(binary, `#!/bin/sh\necho '${JSON.stringify(refused)}'\nexit 1\n`);
+        const settings = {
+            network: { taken: [], left_out: {} },
+            bedrock_endpoint: "https://gw.corp",
+        };
+        const readiness = { transport: { state: "ready", reason: "healthy" } } as const;
+        try {
+            for (const isRead of [true, false]) {
+                const policy = policyFor({
+                    env: { XDG_DATA_HOME: root },
+                    launchTarget: { kind: "test-binary", path: binary },
+                    readinessProbe: async () => {
+                        if (!isRead) throw new Error("the daemon is full");
+                        const seen = { wireDigest: wire, evaluatedThrough: "daemon" } as const;
+                        return { ...compatibleObservation(), ...seen, ...settings, readiness };
+                    },
                 });
+                const status = await policy.status();
+                const told = isRead ? settings : {};
+                expect(status).toMatchObject({ ok: false, reason: "incompatible_daemon", ...told });
+                expect(status.versions.wire).toBe(wire);
+                const ids = status.checks.map((check) => check.id);
+                expect(ids.includes("readiness.transport")).toBe(isRead);
             }
         } finally {
             rmSync(root, { recursive: true, force: true });

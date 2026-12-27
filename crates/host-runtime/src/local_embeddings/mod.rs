@@ -979,7 +979,7 @@ const SHUT_DOWN_REASON: &str = "the local_embeddings lane is shut down";
 /// The reason of a lane that `initialize` has not seen.
 const NOT_INITIALIZED: &str = "not initialized";
 
-/// The disabled reason the host passes to `LocalEmbeddingsComponent::unsupported` on a platform with no lane.
+/// The disabled reason the host passes to `LocalEmbeddingsComponent::unsupported` on a platform with no lane and for a generation that ships none.
 /// Both the `local_embeddings_state` health metric and `LaneUnavailableState` classify a disabled lane by this reason, so the two projections cannot disagree.
 const UNSUPPORTED_REASON: &str = "local_embeddings_unsupported";
 
