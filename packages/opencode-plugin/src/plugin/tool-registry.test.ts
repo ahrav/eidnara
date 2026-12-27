@@ -115,12 +115,17 @@ describe("createToolRegistry — registered tool set", () => {
 });
 
 describe("createToolRegistry — memory off", () => {
-    it("both tools name the file that the loaded configuration names, and none where it names none", async () => {
-        const path = "/repo/.eidnara/eidnara.jsonc";
+    it("both tools name each file that the loaded configuration names, and none where it names none", async () => {
+        const user = { tier: "user", shownPath: "/home/u/eidnara.jsonc" } as const;
+        const project = { tier: "project", shownPath: "/repo/.eidnara/eidnara.jsonc" } as const;
+        const own = ` in your own file ${user.shownPath}`;
+        const repo = ` in the project's file ${project.shownPath}`;
         const memory = { enabled: false } as EidnaraPluginConfig["memory"];
         const context = { sessionID: "ses-off", directory: "/repo", callID: "call-off" } as never;
         for (const [memoryOffSources, cause] of [
-            [[{ tier: "project" as const, path }], ` in the project's file ${path}`],
+            [[user], own],
+            [[project], repo],
+            [[user, project], `${own} and${repo}`],
             [undefined, ""],
         ] as const) {
             const registry = buildRegistry({ memory, memoryOffSources });

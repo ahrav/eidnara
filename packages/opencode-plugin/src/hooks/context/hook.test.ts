@@ -1526,7 +1526,7 @@ describe("eidnara hook", () => {
         const file = "/project/.eidnara/eidnara.jsonc";
         const deps = createDeps({ client: createClientMock(undefined, "/project") });
         const memory = { enabled: false, injection_budget_tokens: 4_000 };
-        const memoryOffSources = [{ tier: "project" as const, path: file }];
+        const memoryOffSources = [{ tier: "project" as const, shownPath: file }];
         const hook = requireHook(
             createEidnaraHook({ ...deps, config: { ...deps.config, memory, memoryOffSources } }),
         );

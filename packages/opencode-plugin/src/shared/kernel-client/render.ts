@@ -13,7 +13,7 @@ export function isServedMemoryDecisionRow(row: ReadRow, nowMs: number): boolean 
     }
 }
 
-/** One sentence for a tool result. */
+/** The text of a tool result. */
 export function renderToolStateText(state: MemoryState): string {
     return guidanceFor(state).tool;
 }

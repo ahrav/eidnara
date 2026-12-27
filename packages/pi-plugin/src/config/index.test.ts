@@ -910,7 +910,9 @@ describe("loadPiConfig", () => {
         };
         const { config } = loadPiConfig({ cwd });
         expect(config.memory.enabled).toBe(tiers === undefined);
-        expect(config.memoryOffSources).toEqual(tiers?.map((tier) => ({ tier, path: path[tier] })));
+        expect(config.memoryOffSources).toEqual(
+            tiers?.map((tier) => ({ tier, shownPath: path[tier] })),
+        );
     });
 
     describe("project memory switches", () => {

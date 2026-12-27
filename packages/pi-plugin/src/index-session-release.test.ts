@@ -6,6 +6,7 @@ import {
     mkdirSync,
     mkdtempSync,
     readFileSync,
+    realpathSync,
     rmSync,
     truncateSync,
     writeFileSync,
@@ -27,6 +28,7 @@ import { FakeKernel } from "@eidnara/opencode/shared/kernel-client-testing/fake-
 import * as loggerModule from "@eidnara/opencode/shared/logger";
 import {
     type CaptureMessage,
+    MEMORY_EXTRACTION_WAITS_NOTICE,
     MEMORY_EXTRACTION_WAITS_STATUS,
     piCaptureMessages,
 } from "@eidnara/opencode/shared/memory-capture";
@@ -360,6 +362,65 @@ describe("Pi daemon transport across runtime teardown", () => {
         }
     });
 
+    /** A project of its own, also where the temporary directory lies in a checkout. */
+    function projectDirectory(): string {
+        const root = realpathSync.native(mkdtempSync(join(tmpdir(), "eidnara-pi-memory-off-")));
+        tempRoots.push(root);
+        mkdirSync(join(root, ".git"));
+        mkdirSync(join(root, ".eidnara"));
+        return root;
+    }
+
+    it("the footer follows the project's root within a session, ahead of a prompt and at a run's end", async () => {
+        const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(async () => ({
+            state: "disabled",
+        }));
+        try {
+            const { registrations, shutdown } = await registeredHandlers();
+            const outer = projectDirectory();
+            writeFileSync(
+                join(outer, ".eidnara", "eidnara.jsonc"),
+                '{ "memory": { "enabled": false } }',
+            );
+            const cwd = join(outer, "nested");
+            mkdirSync(cwd);
+            const setStatus = mock((_key: string, _text: string | undefined) => undefined);
+            const ctx = { ...captureContext({ setStatus }), cwd, hasUI: false };
+            const shown = () =>
+                setStatus.mock.calls.filter(([key]) => key === MEMORY_STATUS_KEY).at(-1)?.[1];
+            const emit = async (name: string) => {
+                for (const handler of registrations.allHandlers.get(name) ?? [])
+                    await (handler as (event: unknown, ctx: unknown) => unknown)(
+                        { reason: "startup", systemPrompt: "", systemPromptOptions: {} },
+                        ctx,
+                    );
+            };
+            /** What `/eidnara-status` says of the project of now. */
+            const status = async () => {
+                const texts: string[] = [];
+                Object.assign(registrations.pi, {
+                    appendEntry: (_type: string, data: { text: string }) => texts.push(data.text),
+                });
+                await registrations.commandHandlers.get("eidnara-status")?.("", ctx);
+                return texts.join("\n");
+            };
+            await emit("session_start");
+            expect(shown()).toStartWith("Memory is off (");
+            // The directory gets a repository of its own, whose memory is on and waits for a summarizer.
+            mkdirSync(join(cwd, ".git"));
+            await emit("before_agent_start");
+            expect(shown()).toBe(MEMORY_EXTRACTION_WAITS_STATUS);
+            expect(await status()).toContain(`**Memory:** ${MEMORY_EXTRACTION_WAITS_NOTICE}`);
+            rmSync(join(cwd, ".git"), { recursive: true });
+            await emit("agent_end");
+            expect(shown()).toStartWith("Memory is off (");
+            expect(await status()).toContain("**Memory:** Memory is off (");
+            await shutdown({ reason: "quit" }, ctx);
+        } finally {
+            call.mockRestore();
+        }
+    });
+
     it("says from the session's start, and in the status, that a project's file turns memory off", async () => {
         // The daemon says that capture is off, as on each route whose memory is off.
         const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(async () => ({
@@ -369,10 +430,8 @@ describe("Pi daemon transport across runtime teardown", () => {
         try {
             // No summarizer is configured, so the notice for one would stand here with memory on.
             const { registrations, shutdown } = await registeredHandlers();
-            const cwd = mkdtempSync(join(tmpdir(), "eidnara-pi-memory-off-"));
-            tempRoots.push(cwd);
+            const cwd = projectDirectory();
             const file = join(cwd, ".eidnara", "eidnara.jsonc");
-            mkdirSync(join(cwd, ".eidnara"));
             writeFileSync(file, '{ "memory": { "enabled": false } }');
             const said = `Memory is off (memory.enabled = false in the project's file ${file}), and nothing you say in this session is stored as a memory while it is off.`;
             const setStatus = mock((_key: string, _text: string | undefined) => undefined);
@@ -390,10 +449,25 @@ describe("Pi daemon transport across runtime teardown", () => {
             await registrations.commandHandlers.get("eidnara-status")?.("", ctx);
             expect(texts).toHaveLength(1);
             expect(texts[0]).toContain(`**Memory:** ${said} Automatic capture is off`);
-            // The clients of the memory surfaces get the file from the same load.
+            // The command and both tools get the file from the same load.
+            const cause = `(memory.enabled = false in the project's file ${file})`;
             const mark = registrations.commandHandlers.get("eidnara-memory-mark");
             await mark?.("mark_stale mem_a", ctx);
-            expect(texts[1]).toContain(`(memory.enabled = false in the project's file ${file})`);
+            expect(texts[1]).toContain(cause);
+            for (const [name, params] of [
+                ["eidnara_memory", { action: "get", objectIds: ["mem_a"] }],
+                ["eidnara_search", { query: "clippy", sources: ["memory"] }],
+            ] as const) {
+                const tool = registrations.toolDefinitions.get(name);
+                const answer = await tool?.execute(
+                    "call",
+                    params,
+                    undefined,
+                    undefined,
+                    ctx as never,
+                );
+                expect(JSON.stringify(answer?.content)).toContain(cause);
+            }
             await shutdown({ reason: "quit" }, ctx);
         } finally {
             call.mockRestore();

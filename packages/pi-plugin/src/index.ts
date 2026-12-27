@@ -933,12 +933,13 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         },
     });
     info("registered /eidnara-status");
-    registerStatusLine(pi, {
+    const paintMemoryNotice = registerStatusLine(pi, {
         projectIdentity,
-        memoryNotice: (ctx) =>
-            memoryOffNotice(resolveCurrentProjectDeps(ctx).config) ??
-            (memoryExtractionNotice(resolveCurrentProjectDeps(ctx).config) &&
-                MEMORY_EXTRACTION_WAITS_STATUS),
+        memoryNotice: (ctx) => {
+            const { config: cfg } = resolveCurrentProjectDeps(ctx);
+            const waits = memoryExtractionNotice(cfg) && MEMORY_EXTRACTION_WAITS_STATUS;
+            return memoryOffNotice(cfg) ?? waits;
+        },
     });
     pi.on("session_start", (_event, ctx) => {
         startNoticeContext = ctx;
@@ -1182,6 +1183,8 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         dropOpeningDrains();
         scheduleMemoryDrainFor(ctx);
         runPromptModes.set(ctx.sessionManager, new WeakRef(event.systemPromptOptions));
+        // Last, so that an interface that fails costs the prompt nothing.
+        paintMemoryNotice(ctx);
     });
     pi.on("agent_start", (_event, ctx) => {
         const reader = ctx.sessionManager;

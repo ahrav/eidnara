@@ -62,7 +62,7 @@ export type MemoryState =
     | { kind: "unavailable"; reason: UnavailableReason }
     | { kind: "conflict"; reason: ConflictReason }
     | { kind: "invalid"; reason: InvalidReason }
-    | { kind: "disabled"; sources?: MemoryOffSource[] }
+    | { kind: "disabled"; sources?: readonly MemoryOffSource[] }
     | { kind: "cancelled" };
 
 /** `kind` for members without a reason, `kind:reason` for members with one. */
@@ -79,20 +79,20 @@ export function stateKey(state: MemoryState): StateKey {
 }
 
 export interface Guidance {
-    /** One sentence for a tool result. */
+    /** The text of a tool result. */
     tool: string;
 }
 
 /** The switch, with each file in which the plugin's own load read its `false`. */
-export function memoryOffCause(sources: MemoryOffSource[] = []): string {
+export function memoryOffCause(sources: readonly MemoryOffSource[] = []): string {
     const files = sources.map(
-        ({ tier, path }) =>
-            ` in ${tier === "user" ? "your own file" : "the project's file"} ${path}`,
+        ({ tier, shownPath }) =>
+            ` in ${tier === "user" ? "your own file" : "the project's file"} ${shownPath}`,
     );
     return `memory.enabled = false${files.join(" and")}`;
 }
 
-function memoryOffSentence(sources?: MemoryOffSource[]): string {
+function memoryOffSentence(sources?: readonly MemoryOffSource[]): string {
     return `Memory is disabled by configuration (${memoryOffCause(sources)}). The plugin read this when it was loaded. After a change of the setting, memory is back in a new session in Pi, and in OpenCode once the server is started anew.`;
 }
 
@@ -221,7 +221,7 @@ export const unavailable = (reason: UnavailableReason): MemoryState => ({
 });
 export const conflict = (reason: ConflictReason): MemoryState => ({ kind: "conflict", reason });
 export const invalid = (reason: InvalidReason): MemoryState => ({ kind: "invalid", reason });
-export const disabled = (sources?: MemoryOffSource[]): MemoryState => ({
+export const disabled = (sources?: readonly MemoryOffSource[]): MemoryState => ({
     kind: "disabled",
     sources,
 });

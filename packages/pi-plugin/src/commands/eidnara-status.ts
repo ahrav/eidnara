@@ -50,6 +50,7 @@ export function registerCtxStatusCommand(pi: ExtensionAPI, deps: RegisterCtxStat
                 unservedAddresses: deps.unservedAddresses,
                 isNamedDaemon: deps.isNamedDaemon,
                 ...deps.resolveProjectSettings(ctx),
+                projectSettings: () => deps.resolveProjectSettings(ctx),
             };
 
             const readDaemonStatus = async (looks: boolean) =>
@@ -134,8 +135,8 @@ export function registerCtxStatusCommand(pi: ExtensionAPI, deps: RegisterCtxStat
                     );
                 }
                 const memory = [
-                    dialogDeps.memoryOff ??
-                        captureStatusText(daemonStatus, dialogDeps.offersCapture === true),
+                    dialogDeps.memoryOff,
+                    captureStatusText(daemonStatus, dialogDeps.offersCapture === true),
                     memoryStatusText(daemonStatus, dialogDeps.memoryNotice),
                 ].filter((text) => text !== undefined);
                 if (memory.length > 0) lines.push("", `**Memory:** ${memory.join(" ")}`);

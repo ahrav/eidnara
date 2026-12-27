@@ -1367,9 +1367,9 @@ describe("loadPluginConfigDetailed: the files that turn memory off", () => {
         );
         expect(config.memory.enabled).toBe(sources === undefined);
         expect(
-            config.memoryOffSources?.map(({ tier, path }) => [
+            config.memoryOffSources?.map(({ tier, shownPath }) => [
                 tier,
-                path.split("/").slice(-2).join("/"),
+                shownPath.split("/").slice(-2).join("/"),
             ]),
         ).toEqual(sources);
     });

@@ -139,7 +139,7 @@ export interface EidnaraDeps {
             enabled: boolean;
             min_chars: number;
         };
-        memoryOffSources?: MemoryOffSource[];
+        memoryOffSources?: readonly MemoryOffSource[];
         host?: { connection_file: string };
         /** Compaction-off mode gate. Resolved ONCE here at the
          *  session-hook construction boundary via isCompactionEnabled; the

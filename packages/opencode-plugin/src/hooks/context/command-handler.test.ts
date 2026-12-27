@@ -1169,12 +1169,15 @@ describe("createEidnaraCommandHandler", () => {
             expect(await answer("list")).toContain("disabled");
         });
 
-        it("says with memory off which file did it, and that a mark needs memory on, and sends nothing", async () => {
+        it("says with memory off which files did it, and that a mark needs memory on, and sends nothing", async () => {
             const path = "/repo/project/.eidnara/eidnara.jsonc";
-            const memoryOffSources = [{ tier: "project" as const, path }];
+            const memoryOffSources = [
+                { tier: "user" as const, shownPath: "/home/u/eidnara.jsonc" },
+                { tier: "project" as const, shownPath: path },
+            ];
             const transport = new FakeKernelTransport(new FakeKernel());
             const client = { transport, enabled: false, memoryOffSources };
-            const off = `Memory is disabled by configuration (memory.enabled = false in the project's file ${path}). The plugin read this when it was loaded. After a change of the setting, memory is back in a new session in Pi, and in OpenCode once the server is started anew.`;
+            const off = `Memory is disabled by configuration (memory.enabled = false in your own file /home/u/eidnara.jsonc and in the project's file ${path}). The plugin read this when it was loaded. After a change of the setting, memory is back in a new session in Pi, and in OpenCode once the server is started anew.`;
             const cited = `--path src/a.ts@${"b".repeat(40)}`;
             for (const deps of [
                 { memoryOffSources },
@@ -1183,7 +1186,7 @@ describe("createEidnaraCommandHandler", () => {
                         new KernelClient({ ...client, ...scope }),
                 },
             ]) {
-                const { run } = setup(undefined, deps);
+                const { run, calls } = setup(undefined, deps);
                 const answer = (args: string) => answerOf(run(COMMAND, "ses-mark", args));
                 expect(await answer("list")).toStartWith(`Eidnara Memory: Unavailable\n\n${off}`);
                 for (const mark of [
@@ -1197,6 +1200,7 @@ describe("createEidnaraCommandHandler", () => {
                         `Eidnara Memory: Preview Refused\n\n${off} A mark needs memory on. (disabled)`,
                     );
                 }
+                expect(calls).toEqual([]);
             }
             expect(transport.calls).toEqual([]);
             const { answer } = marked();

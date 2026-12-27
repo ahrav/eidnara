@@ -9,7 +9,7 @@ import {
 import { MEMORY_EXTRACTION_WAITS_NOTICE } from "@eidnara/opencode/shared/memory-capture";
 import { refusedModelNotices } from "@eidnara/opencode/shared/summarizer-failure";
 import { fakeContext, fakeKernelResolver } from "../__tests__/test-utils";
-import { buildPiStatusDetail, showStatusDialog } from "./status-dialog";
+import { buildPiStatusDetail, type StatusDialogDeps, showStatusDialog } from "./status-dialog";
 
 const DAEMON_STATUS: RustSessionStatus = {
     usage: { current_total_input_tokens: 42_000, context_limit_tokens: 100_000 },
@@ -360,18 +360,36 @@ describe("Pi status dialog", () => {
 
     it("says that the plugin reads memory as off, also where the daemon says that capture is off", async () => {
         const memoryOff = "Memory is off, by /repo/.eidnara/eidnara.jsonc.";
+        let settings: Partial<StatusDialogDeps> = { memoryOff };
         const { ctx, text, reset, refresh, dispose } = renderingContext("ses-off", 120, true);
+        let isGone = true;
         const daemon = daemonSource({ ...DAEMON_STATUS, capture: "off" }, async () => {
-            throw new Error("the daemon is gone");
+            if (isGone) throw new Error("the daemon is gone");
+            return { ...DAEMON_STATUS, capture: "on" };
         });
-        await showStatusDialog(fakePi, ctx as never, { ...deps(), memoryOff }, daemon);
+        const projectSettings = () => settings;
+        const opened = { ...deps(), ...settings, projectSettings };
+        await showStatusDialog(fakePi, ctx as never, opened, daemon);
         try {
             expect(text()).toContain(memoryOff);
             expect(text()).toContain("Automatic capture is off");
             // The plugin knows it from its own load, so a read of the daemon that fails takes nothing away.
             reset();
             await refresh();
+            expect(text()).toContain("HistorySummarizer: unknown");
             expect(text()).toContain(memoryOff);
+            // The project's root changed under the open dialog, to one whose memory is on.
+            settings = {
+                offersCapture: true,
+                memoryNotice: "No model reads yet.",
+                memoryOff: undefined,
+            };
+            isGone = false;
+            reset();
+            await refresh();
+            expect(text()).toContain("Capture is on");
+            expect(text()).toContain("No model reads yet.");
+            expect(text()).not.toContain("Memory is off");
         } finally {
             dispose();
         }

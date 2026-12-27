@@ -85,8 +85,10 @@ export interface StatusDialogDeps {
         default?: number;
         [modelKey: string]: number | undefined;
     };
-    /** Says that the plugin reads memory as off. It stands in the place of the line on capture, which has nothing to say then. */
+    /** Says that the plugin's own load reads memory as off, so it stands whatever the daemon answers. */
     memoryOff?: string;
+    /** The settings of the project of now, whose root can change under an open dialog. Each refresh asks for them. */
+    projectSettings?: () => Partial<StatusDialogDeps>;
     memoryNotice?: string;
     /** Whether this process hands in what is said in the session. */
     offersCapture?: boolean;
@@ -140,6 +142,7 @@ interface StatusDialogDetail {
     tailHygiene?: TailHygieneStatus;
     memoryNotice?: string;
     captureStatus?: string;
+    memoryOff?: string;
     newWorkTokens: number;
     totalInputTokens: number;
 }
@@ -243,6 +246,8 @@ class StatusDialogComponent implements Component {
         if (this.closed || this.refreshing) return;
         this.refreshing = true;
         try {
+            // Ahead of the two reads, which resolve the root as they begin: all three tell of one project.
+            const deps = { ...this.props.deps, ...this.props.deps.projectSettings?.() };
             const [memory, answer] = await Promise.all([
                 readStatusMemory(
                     this.props.deps,
@@ -257,16 +262,15 @@ class StatusDialogComponent implements Component {
             this.detail = buildPiStatusDetail(
                 this.props.pi,
                 this.props.ctx,
-                this.props.deps,
+                deps,
                 this.props.sessionId,
                 memory,
                 this.daemonStatus,
             );
-            // Whether a summary runs, and whether capture is on, is known from an answer of now alone. That memory is off is
-            // known from the plugin's own load.
+            // Whether a summary runs, and whether capture is on, is known from an answer of now alone.
             if (!answer) {
                 this.detail.history_summarizerRunning = undefined;
-                this.detail.captureStatus = this.props.deps.memoryOff;
+                this.detail.captureStatus = undefined;
             }
             this.props.tui.requestRender();
         } catch {
@@ -401,6 +405,7 @@ function renderInner(s: StatusDialogDetail, theme: Theme, innerWidth: number): s
             lines.push(theme.fg("warning", line));
         }
     }
+    if (s.memoryOff) lines.push(...wrapTextWithAnsi(s.memoryOff, innerWidth));
     if (s.captureStatus) lines.push(...wrapTextWithAnsi(s.captureStatus, innerWidth));
     if (s.memoryNotice) {
         for (const line of wrapTextWithAnsi(s.memoryNotice, innerWidth))
@@ -564,8 +569,7 @@ export function buildPiStatusDetail(
             ? Math.floor(contextLimit * (threshold.percentage / 100) * historyBudgetPercentage)
             : null;
     const memoryText = memoryStatusText(daemonStatus, deps.memoryNotice);
-    const captureText =
-        deps.memoryOff ?? captureStatusText(daemonStatus, deps.offersCapture === true);
+    const captureText = captureStatusText(daemonStatus, deps.offersCapture === true);
 
     return {
         sessionId,
@@ -609,6 +613,7 @@ export function buildPiStatusDetail(
         ...(tailHygiene === undefined ? {} : { tailHygiene }),
         ...(memoryText === undefined ? {} : { memoryNotice: memoryText }),
         ...(captureText === undefined ? {} : { captureStatus: captureText }),
+        memoryOff: deps.memoryOff,
         newWorkTokens: 0,
         totalInputTokens: 0,
     };

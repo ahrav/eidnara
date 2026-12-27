@@ -1145,14 +1145,14 @@ describe("memoryOffSources", () => {
                 { tier: "user", raw: { memory: { enabled: user } }, path: path.user },
                 { tier: "project", raw: { memory: { enabled: project } }, path: path.project },
             ]),
-        ).toEqual(tiers?.map((tier) => ({ tier, path: path[tier] })));
+        ).toEqual(tiers?.map((tier) => ({ tier, shownPath: path[tier] })));
     });
 
     it("gives a path in the form that a text shows", () => {
         const raw = { memory: { enabled: false } };
         const path = "/repo\nMemory is on./.eidnara/eidnara.jsonc";
         expect(memoryOffSources([{ tier: "project", raw, path }])).toEqual([
-            { tier: "project", path: "/repo\\nMemory is on./.eidnara/eidnara.jsonc" },
+            { tier: "project", shownPath: "/repo\\nMemory is on./.eidnara/eidnara.jsonc" },
         ]);
     });
 });

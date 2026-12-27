@@ -24,6 +24,8 @@ import { MEMORY_MARK_COMMAND, markableId } from "./memory-mark-command";
 const MEMORY_LIST_TITLE = "Eidnara Memory";
 export const MEMORY_LIST_UNAVAILABLE_TITLE = `${MEMORY_LIST_TITLE}: Unavailable`;
 
+const DAEMON_MAY_READ_OFF =
+    "The daemon may read memory as off for this project. Its log names your own configuration file at its start and at each change of whether that file turns memory off, and warns of a file that it could not read whole.";
 const LIST_WORD = "list";
 const PAGE_ROWS = 5;
 const MAX_SHOWN_TEXT_CHARS = 90;
@@ -126,7 +128,7 @@ export interface MemoryList {
     text: string;
 }
 
-/** The page as plain text, or one sentence for a store that cannot be read; `undefined` once cancelled. */
+/** The page as plain text, or the state's text for a store that cannot be read; `undefined` once cancelled. */
 export async function renderMemoryList(input: MemoryListInput): Promise<MemoryList | undefined> {
     const read = await input.client.read({
         surface: "explicit_search",
@@ -163,7 +165,8 @@ async function renderPage(input: MemoryListInput, read: ReadPayload): Promise<st
     if (stored.length === 0) {
         return [
             `${project} has no memory to list. A rejected memory is not listed.`,
-            "The daemon may read memory as off for this project. Its log names your own configuration file at its start and at each change of whether that file turns memory off, and warns of a file that it could not read whole.",
+            // A read of a route whose memory is off gives no row of any kind.
+            ...(read.rows.length > 0 ? [] : [DAEMON_MAY_READ_OFF]),
             ...(input.memoryNotice === undefined ? [] : [input.memoryNotice]),
             'To store a rule, state it as a plain sentence in a message of its own, such as "From now on always run clippy." With memory.auto_capture on and a summarizer model configured, that model can read it after the turn, and a rule it finds is normally listed here.',
         ].join("\n");

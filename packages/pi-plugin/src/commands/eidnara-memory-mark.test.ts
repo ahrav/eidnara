@@ -3,6 +3,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type ExtensionAPI, SessionManager } from "@earendil-works/pi-coding-agent";
+import type { MemoryOffSource } from "@eidnara/opencode/config/project-security";
 import { kernelClientResolver } from "@eidnara/opencode/hooks/context/kernel-transport";
 import { createCommandLifetimes } from "@eidnara/opencode/shared/command-lifetimes";
 import * as loggerModule from "@eidnara/opencode/shared/logger";
@@ -39,8 +40,8 @@ async function loggedBy(act: () => Promise<unknown>): Promise<unknown[][]> {
 function harness(
     options: {
         memoryNotice?: string;
-        /** The project's file whose `false` the plugin read. */
-        memoryOffIn?: string;
+        /** With these the plugin reads memory as off. */
+        memoryOffSources?: readonly MemoryOffSource[];
         /** Pi refuses to register the renderer of our entries. */
         rendererFails?: boolean;
         project?: string | null;
@@ -91,10 +92,10 @@ function harness(
             },
         },
         drawsEntries: registerCtxStatusEntryRenderer(pi),
-        kernelClient: options.memoryOffIn
+        kernelClient: options.memoryOffSources
             ? kernelClientResolver({
                   memory: { enabled: false },
-                  memoryOffSources: [{ tier: "project", path: options.memoryOffIn }],
+                  memoryOffSources: options.memoryOffSources,
               })
             : resolver.kernelClient,
         lifetimes,
@@ -577,10 +578,16 @@ describe("Pi /eidnara-memory-mark", () => {
         expect(h.notified).toEqual([]);
     });
 
-    it("says with memory off which file did it, and that a mark needs memory on", async () => {
+    it("says with memory off which files did it, and that a mark needs memory on, and sends nothing", async () => {
+        const own = "/home/u/eidnara.jsonc";
         const path = `${PROJECT}/.eidnara/eidnara.jsonc`;
-        const h = harness({ memoryOffIn: path });
-        const off = `Memory is disabled by configuration (memory.enabled = false in the project's file ${path}). The plugin read this when it was loaded. After a change of the setting, memory is back in a new session in Pi, and in OpenCode once the server is started anew.`;
+        const h = harness({
+            memoryOffSources: [
+                { tier: "user", shownPath: own },
+                { tier: "project", shownPath: path },
+            ],
+        });
+        const off = `Memory is disabled by configuration (memory.enabled = false in your own file ${own} and in the project's file ${path}). The plugin read this when it was loaded. After a change of the setting, memory is back in a new session in Pi, and in OpenCode once the server is started anew.`;
         expect((await h.run("list")).text).toBe(
             `## Eidnara Memory: Unavailable\n\n${off} (disabled)`,
         );
@@ -596,6 +603,7 @@ describe("Pi /eidnara-memory-mark", () => {
                 `## Eidnara Memory: Preview Refused\n\n${off} A mark needs memory on. (disabled)`,
             );
         }
+        expect(h.drops).toEqual([]);
         const unknown = (await harness().run("mark_stale mem_unknown")).text;
         expect(unknown).toContain("(invalid:not_found)");
         expect(unknown).not.toContain("needs memory on");

@@ -239,7 +239,7 @@ export type PreviewResult = KernelResult<PreviewPayload>;
 export interface KernelClientOptions {
     transport: KernelTransport;
     enabled: boolean;
-    memoryOffSources?: MemoryOffSource[];
+    memoryOffSources?: readonly MemoryOffSource[];
     sessionId: string;
     projectRoot: string;
     /** `intent.producer` on every write; part of the `(producer, operation_key)` identity. */
@@ -363,7 +363,7 @@ function isSnapshotDiverged(state: MemoryState): boolean {
 export class KernelClient {
     private readonly transport: KernelTransport;
     private readonly enabled: boolean;
-    private readonly memoryOffSources?: MemoryOffSource[];
+    private readonly memoryOffSources?: readonly MemoryOffSource[];
     private readonly sessionId: string;
     readonly projectRoot: string;
     private readonly producer: string;

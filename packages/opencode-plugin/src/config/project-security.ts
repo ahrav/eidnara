@@ -660,29 +660,27 @@ export function constrainProjectMemorySwitches(args: {
     return warnings;
 }
 
-/** A decoded config tier and the name a restored-switch warning gives it. */
+/** A decoded config tier, the name a restored-switch warning gives it, and its file's path as the loader opened it. */
 export interface MemoryOptOutTier {
     tier: "user" | "project";
     raw: Record<string, unknown>;
     path?: string;
 }
 
-/** A file that turns memory off. `path` is in the form that a text shows, as `shownFilePath` gives it. */
-export type MemoryOffSource = { tier: MemoryOptOutTier["tier"]; path: string };
+/** A file that turns memory off. `shownPath` is for a text alone: `shownFilePath` has escaped and clipped it. */
+export type MemoryOffSource = Readonly<{ tier: MemoryOptOutTier["tier"]; shownPath: string }>;
 
 function tiersTurningOff(tiers: readonly MemoryOptOutTier[], leaf: "enabled" | "auto_promote") {
     return tiers.filter(({ raw }) => isPlainObject(raw.memory) && raw.memory[leaf] === false);
 }
 
 /**
- * The files among `tiers` that hold a literal `false` at `memory.enabled`, `undefined` where none does. It reads the
- * raw tiers, since the merged value names no file.
+ * The files among `tiers` that hold a `false` at `memory.enabled`, as the load read them; `undefined` where it can name
+ * no file, which says nothing of whether memory is on. It reads the raw tiers, since the merged value names no file.
  */
-export function memoryOffSources(
-    tiers: readonly MemoryOptOutTier[],
-): MemoryOffSource[] | undefined {
+export function memoryOffSources(tiers: readonly MemoryOptOutTier[]) {
     const sources = tiersTurningOff(tiers, "enabled").flatMap(({ tier, path }) =>
-        path === undefined ? [] : [{ tier, path: shownFilePath(path) }],
+        path === undefined ? [] : [{ tier, shownPath: shownFilePath(path) }],
     );
     return sources.length > 0 ? sources : undefined;
 }

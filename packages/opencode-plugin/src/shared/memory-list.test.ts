@@ -368,6 +368,19 @@ describe("renderMemoryList", () => {
         );
     });
 
+    test("does not say that the daemon may read memory as off where its read gave a row", async () => {
+        const h = harness();
+        h.kernel.seedDecision({
+            object_id: "adr_1",
+            decision_kind: "adr_accepted",
+            summary: "Approved by the user.",
+            domain_id: "decisions",
+        });
+        const text = await h.list();
+        expect(text).toStartWith("/repo/project has no memory to list.");
+        expect(text).not.toContain("may read memory as off");
+    });
+
     test("does not call a project empty when a cut read holds rows of other kinds alone", async () => {
         const h = harness();
         h.capture(1, "User stated: Always run clippy.", false);

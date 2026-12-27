@@ -6,8 +6,10 @@
  */
 import {
     chmodSync,
+    existsSync,
     mkdirSync,
     mkdtempSync,
+    readdirSync,
     readFileSync,
     rmSync,
     symlinkSync,
@@ -16,7 +18,9 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { parseConfigJsonc } from "../../shared/jsonc-parser";
 import type { ConfigAdmission } from "../fold-authority";
+import type { MemoryOffSource } from "../project-security";
 import { type EidnaraConfig, UnknownConfigKeyError } from "../schema/eidnara";
 
 type FileSpec =
@@ -41,7 +45,7 @@ interface Reading {
 
 /** The part of a plugin loader's result that a reading is taken from. */
 interface Loaded {
-    config: EidnaraConfig;
+    config: EidnaraConfig & { memoryOffSources?: readonly MemoryOffSource[] };
     admission: ConfigAdmission;
 }
 
@@ -224,6 +228,27 @@ function place(dir: string, files: Record<string, FileSpec>): void {
     }
 }
 
+/**
+ * The files of the state that hold a `false` at `memory.enabled` and that a plugin reads: of each tier the `eidnara.jsonc`
+ * where one stands, else the `eidnara.json`. It opens each file itself, so a file that gives no object is none of them.
+ */
+function filesTurningOff(dirs: Record<MemoryOffSource["tier"], string>): MemoryOffSource[] {
+    return (["user", "project"] as const).flatMap((tier) => {
+        const names = existsSync(dirs[tier]) ? readdirSync(dirs[tier]) : [];
+        const name = ["eidnara.jsonc", "eidnara.json"].find((each) => names.includes(each));
+        if (name === undefined) return [];
+        const shownPath = join(dirs[tier], name);
+        try {
+            const written = parseConfigJsonc<{ memory?: { enabled?: unknown } }>(
+                readFileSync(shownPath, "utf8"),
+            );
+            return written.memory?.enabled === false ? [{ tier, shownPath }] : [];
+        } catch {
+            return [];
+        }
+    });
+}
+
 /** What `load` reads, `refused` where it throws for an unknown key, or the text of any other error, which no state should read as. */
 function readingOf(load: () => Loaded): Reading | string {
     try {
@@ -257,10 +282,22 @@ export function misread(load: (project: string) => Loaded) {
             place(join(root, "config", "eidnara"), state.user);
             place(join(project, ".eidnara"), state.project);
             process.env.XDG_CONFIG_HOME = join(root, "config");
-            const reads = readingOf(() => load(project));
+            let named: readonly MemoryOffSource[] | undefined;
+            const reads = readingOf(() => {
+                const loaded = load(project);
+                named = loaded.config.memoryOffSources ?? [];
+                return loaded;
+            });
             const shouldRead = pluginShouldRead(state.name);
             if (!Bun.deepEquals(reads, shouldRead))
                 misread.push({ name: state.name, reads, shouldRead });
+            const shouldName = filesTurningOff({
+                user: join(root, "config", "eidnara"),
+                project: join(project, ".eidnara"),
+            });
+            // A loader that refuses a file for an unknown key returns no configuration.
+            if (named !== undefined && !Bun.deepEquals(named, shouldName))
+                misread.push({ name: state.name, named, shouldName });
         } finally {
             if (configHome === undefined) delete process.env.XDG_CONFIG_HOME;
             else process.env.XDG_CONFIG_HOME = configHome;

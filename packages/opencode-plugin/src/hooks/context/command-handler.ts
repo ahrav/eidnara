@@ -464,7 +464,7 @@ export const MEMORY_MARK_ACTOR = "user:opencode";
 async function executeMemoryMark(
     deps: {
         kernelClient?: KernelClientResolver;
-        memoryOffSources?: MemoryOffSource[];
+        memoryOffSources?: readonly MemoryOffSource[];
         isSessionDeleted?: (sessionId: string) => boolean;
         resolveProjectRoot?: (sessionId: string) => Promise<string> | string;
     },
@@ -551,7 +551,7 @@ interface CommandHandlerDeps extends ReplyDeps {
     moduleClient: RustModeModuleClient;
     /** Resolves the kernel client `/eidnara-memory-mark` previews and commits through; the command answers `disabled` when absent. */
     kernelClient?: KernelClientResolver;
-    memoryOffSources?: MemoryOffSource[];
+    memoryOffSources?: readonly MemoryOffSource[];
     /** The daemon keys session state by `(session, project_root)`; commands route by the same directory the transform resolved for the session. */
     resolveProjectRoot?: (sessionId: string) => Promise<string> | string;
     /** The same directory, where OpenCode itself named it for the session and it is no fallback. */

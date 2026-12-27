@@ -50,7 +50,7 @@ export type { LoadOutcome } from "./load-outcome";
 
 export interface EidnaraPluginConfig extends EidnaraConfig {
     disabled_hooks?: string[];
-    memoryOffSources?: MemoryOffSource[];
+    memoryOffSources?: readonly MemoryOffSource[];
     command?: Record<
         string,
         {
