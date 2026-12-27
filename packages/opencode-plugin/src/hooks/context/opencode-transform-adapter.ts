@@ -6,6 +6,7 @@
  * `transform-session-client`.
  */
 
+import { shownPlainText } from "../../config/schema/eidnara";
 import { DEFAULT_PROTECTED_TAGS } from "../../features/context/defaults";
 import { BoundedSessionMap } from "../../shared/bounded-session-map";
 import { piModelRefToCanonical } from "../../shared/harness-provider-map";
@@ -26,6 +27,7 @@ import {
 import type { ContextUsageEntry } from "./event-handler";
 import type { ContextUsage } from "./event-payloads";
 import {
+    DEFAULT_CONTEXT_LIMIT,
     resolveCacheTtl,
     resolveContextWindowGeometry,
     resolveExecuteThreshold,
@@ -48,6 +50,7 @@ import {
     defaultTransformCaptureAdmission,
     fnv1a32,
     hidesNone,
+    inspectReferenceableMessages,
     messageId,
     readOwnDataProperty,
     rootArrayRejection,
@@ -94,11 +97,19 @@ export interface RustModeTransformDeps extends SessionDirectoryDeps {
     promptSurface?: PromptSurfaceConfig;
     promptSurfaceRuntime?: PromptSurfaceRuntime;
     terse_text_compressionTextCompression?: { enabled: boolean; minChars: number };
+    memoryEnabled?: boolean;
     autoSearch?: { enabled: boolean; scoreThreshold: number; minPromptChars: number };
     cacheTtl: string | Record<string, string>;
     compactionOff?: boolean;
     /** Called when a request of the session begins to wait for a running summary, and when that wait ended without it. */
     onSummaryWait?: (sessionId: string, wait: SummaryWait) => void;
+    /**
+     * Called with each request that goes out without the history, with the first prompt that it still has and the message
+     * at which the history ends.
+     */
+    onNoHistory?: (sessionId: string, prompt: string | undefined, end: string | undefined) => void;
+    /** Called with each other request, which goes out with its history or whole. OpenCode's own summary call is none. */
+    onHistory?: (sessionId: string) => void;
     /** This instance's model limits; without them no model has a trusted limit. */
     modelLimits?: ModelLimits;
     isSubagentSession: (sessionId: string) => boolean;
@@ -108,6 +119,8 @@ export interface RustModeTransformDeps extends SessionDirectoryDeps {
     onSessionDeletedDuringPreflight?: (sessionId: string) => void;
     /** Hidden `eidnara-` children run Eidnara's own prompts and receive no transform. */
     isInternalChildSession?: (sessionId: string) => boolean;
+    /** Aborted when this OpenCode instance is disposed, ahead of the transport. */
+    lifetime?: AbortSignal;
 }
 
 function nonEmptyString(value: unknown): string | undefined {
@@ -259,6 +272,47 @@ function openCodeUserBytes(row: unknown): number | null | undefined {
     return typed ? bytes : undefined;
 }
 
+/** The most of a prompt that a notice shows. */
+const MAX_SHOWN_PROMPT_CHARS = 60;
+
+/** The first text in `messages` that the user typed. */
+function firstPrompt(messages: readonly unknown[]): string | undefined {
+    const read = readOwnDataProperty;
+    for (const message of messages) {
+        const parts = read(message, "parts");
+        if (read(read(message, "info"), "role") !== "user" || !Array.isArray(parts)) continue;
+        const typed = parts.find((part) => {
+            const text = read(part, "text");
+            const isOwn = read(part, "synthetic") === true || read(part, "ignored") === true;
+            return !isOwn && typeof text === "string" && text.trim() !== "";
+        });
+        if (typed !== undefined) return String(read(typed, "text"));
+    }
+    return undefined;
+}
+
+/**
+ * What the user reads in a terminal that shows the session where the model gets no history, with the first `prompt` that it
+ * still has.
+ */
+export function noHistoryNotice(prompt: string | undefined): string {
+    const line = (prompt ?? "").slice(0, 1_000).replace(/\s+/g, " ").trim();
+    const shown = shownPlainText(line, MAX_SHOWN_PROMPT_CHARS);
+    const kept =
+        shown === "" ? "the last messages alone" : `every message from your prompt “${shown}” on`;
+    return (
+        "Eidnara could not check its summaries of this conversation for passwords and keys, and the whole " +
+        `conversation is too long for the model. The model has ${kept}, and not all of what came before. ` +
+        "Tell it what it needs from there, or go on in a new session."
+    );
+}
+
+/** The same for the terminals of other sessions, where none shows that one. They get no word of the prompt. */
+export const NO_HISTORY_ELSEWHERE_NOTICE =
+    "Eidnara could not check its summaries of a conversation for passwords and keys, and the whole of it is too long " +
+    "for the model. The model has the last messages there, and not all of what came before. Tell it there what it " +
+    "needs, or go on in a new session.";
+
 function observeSyntheticTurn(state: SyntheticTurnState, messages: MessageLike[]): boolean {
     const newest = newestUserMessage(messages);
     const info = messageInfo(newest);
@@ -304,9 +358,44 @@ function assertNativeBoundary(
     );
 }
 
-function modelFromMessages(
-    messages: MessageLike[],
-): { providerID: string; modelID: string } | undefined {
+type PassModel = { providerID: string; modelID: string };
+
+/** How many slots ahead of the window are read for the user row that this request goes by. */
+const USER_MODEL_LOOKBACK = 64;
+
+/** How many slots from the end of the array are read for it at most, so that no pass costs more in a longer session. */
+const USER_MODEL_SLOTS = 4096;
+
+/**
+ * The model of the newest user row that names one, among the window, what stands behind it and the
+ * slots just ahead of it. OpenCode asks that model next, whatever model answered last: a sub-task
+ * leaves an assistant row of its own model in the parent session. The newest row is the one that
+ * OpenCode takes for it, by the time and then by the id, and not by its place in the array. A turn
+ * that has run for more slots than are read has none here: the newest answer then names the model.
+ */
+function lastUserModel(messages: readonly unknown[], windowStart: number): PassModel | undefined {
+    let latest: { model: PassModel; created: number; id: string } | undefined;
+    const start = Math.max(
+        0,
+        windowStart - USER_MODEL_LOOKBACK,
+        messages.length - USER_MODEL_SLOTS,
+    );
+    for (let index = messages.length - 1; index >= start; index -= 1) {
+        const info = readOwnDataProperty(readOwnDataProperty(messages, index), "info");
+        if (readOwnDataProperty(info, "role") !== "user") continue;
+        const value = readOwnDataProperty(info, "model");
+        const providerID = nonEmptyString(readOwnDataProperty(value, "providerID"));
+        const modelID = nonEmptyString(readOwnDataProperty(value, "modelID"));
+        if (!providerID || !modelID) continue;
+        const created = countOf(readOwnDataProperty(readOwnDataProperty(info, "time"), "created"));
+        const id = nonEmptyString(readOwnDataProperty(info, "id")) ?? "";
+        if (!latest || created > latest.created || (created === latest.created && id > latest.id))
+            latest = { model: { providerID, modelID }, created, id };
+    }
+    return latest?.model;
+}
+
+function modelFromMessages(messages: readonly MessageLike[]): PassModel | undefined {
     for (let index = messages.length - 1; index >= 0; index -= 1) {
         const info = messages[index]?.info as Record<string, unknown> | undefined;
         const model = isRecord(info?.model) ? info.model : undefined;
@@ -405,13 +494,6 @@ function sizeByRows(
 
 function countOf(value: unknown): number {
     return typeof value === "number" && isCount(value) ? value : 0;
-}
-
-function loadContextUsage(
-    deps: RustModeTransformDeps,
-    sessionId: string,
-): ContextUsage | undefined {
-    return deps.contextUsageMap.get(sessionId)?.usage;
 }
 
 /** The previous response's reported cache counts, from the same snapshot as its pressure usage; absent until a response reports them. */
@@ -567,12 +649,13 @@ export function createRustModeTransform(
         summarizes: boolean,
         turn: AbortSignal,
     ): TransformPassSource => {
-        let model: { providerID: string; modelID: string } | undefined;
+        let model: PassModel | undefined;
         let preflightError: unknown;
         let resolvedContextLimit: number | undefined;
         let resolvedWindowGeometry: WindowGeometryResult | undefined;
         /** The refusal that this pass makes room for, by the attempt that was prepared last. */
         let refusal: string | undefined;
+        let promptSent: (() => string | undefined) | undefined;
         /** The captured window and the newest messages behind it, so that the last one is the newest. */
         const throughNewest = (members: readonly unknown[], end: number): MessageLike[] => {
             const from = Math.max(end, target.length - NEWEST_SLOTS);
@@ -616,6 +699,13 @@ export function createRustModeTransform(
                     ? undefined
                     : openCodeSlotSizes(target),
             idOf: messageId,
+            // OpenCode gives each of its messages an id, and the daemon gives none to those that it puts ahead of them.
+            textAhead(value) {
+                const parts = readOwnDataProperty(value, "parts");
+                if (messageId(value) !== undefined || !Array.isArray(parts)) return undefined;
+                return parts.map((part) => readOwnDataProperty(part, "text") ?? "").join("");
+            },
+            isRefused: () => refusal !== undefined,
             liveWindow: (start, end, hostLength) =>
                 readOwnDataProperty(output, "messages") === target &&
                 rootArrayRejection(target) === undefined &&
@@ -636,12 +726,28 @@ export function createRustModeTransform(
                 ),
             waits: (wait) => deps.onSummaryWait?.(sessionId, wait),
             turn,
+            longestInput() {
+                // A pass can fail ahead of the look at its messages, or because of it. Nothing of a message is
+                // read here that has not passed that look.
+                const trusted =
+                    resolvedContextLimit ??
+                    (inspectReferenceableMessages(throughNewest([], 0)).ok
+                        ? this.contextLimit([], 0)
+                        : undefined);
+                if (trusted === undefined) return undefined;
+                const { usableHard = 0, derivation } = resolvedWindowGeometry ?? {};
+                return Math.max(trusted, usableHard, derivation?.window ?? 0);
+            },
+            askedModel: () => model && `${model.providerID}/${model.modelID}`,
             contextLimit(members, end) {
                 // Each attempt resolves afresh; a rediscovery rerun calls this again.
                 preflightError = undefined;
                 resolvedContextLimit = undefined;
                 resolvedWindowGeometry = undefined;
-                model = modelFromMessages(throughNewest(members, end));
+                // A compaction can ask the model of its own agent, which no user row names.
+                model =
+                    (summarizes ? undefined : lastUserModel(target, end - members.length)) ??
+                    modelFromMessages(throughNewest(members, end));
                 if (!model) {
                     try {
                         model = findLastAssistantModelFromOpenCodeDb(sessionId) ?? undefined;
@@ -687,7 +793,13 @@ export function createRustModeTransform(
                         `rust synthetic-turn cascade: ${turn.syntheticTurnCount} consecutive synthetic user turns with no real user message`,
                     );
                 }
-                const passUsageSnapshot = loadContextUsage(deps, sessionId);
+                const usageEntry = deps.contextUsageMap.get(sessionId);
+                const usage = usageEntry?.usage;
+                const usageModel = usageEntry?.model;
+                const sameModel =
+                    model?.providerID === usageModel?.providerID &&
+                    model?.modelID === usageModel?.modelID;
+                const usageForWindow = sameModel ? usage : undefined;
                 // Both verdicts come from the session's earliest persisted user row, never the window's first user; a missing database freezes fail-open, and an unpersisted row or a read error stays provisional and fails closed.
                 const reduceAvailability = resolveEidnaraReduceAvailability(
                     sessionId,
@@ -717,13 +829,15 @@ export function createRustModeTransform(
                 );
                 assertCurrent();
                 if (preflightError) throw preflightError;
-                const usage = passUsageSnapshot;
-                // The usage sample's percentage was computed against `resolveContextLimit`, which substitutes the 128k default for a model models.dev cannot name, so inverting it recovers that default rather than a host report.
+                // A percentage belongs to the answering model. The input count still measures text after a model switch.
+                const sampledLimit =
+                    usageForWindow && usageForWindow.percentage > 0
+                        ? Math.round(usageForWindow.inputTokens / (usageForWindow.percentage / 100))
+                        : undefined;
                 const contextLimit =
                     reportedContextLimit ??
-                    (usage && usage.percentage > 0
-                        ? Math.round(usage.inputTokens / (usage.percentage / 100))
-                        : 128_000);
+                    sampledLimit ??
+                    (usage && !sameModel ? 0 : DEFAULT_CONTEXT_LIMIT);
                 const threshold = resolveExecuteThreshold(
                     deps.executeThresholdPercentage ?? 65,
                     modelKey ?? undefined,
@@ -732,7 +846,7 @@ export function createRustModeTransform(
                 );
                 const historyBudgetTokens = resolveHistoryBudgetTokens(
                     deps.historyBudgetPercentage,
-                    usage ?? { percentage: 0, inputTokens: 0 },
+                    usageForWindow ?? { percentage: 0, inputTokens: 0 },
                     deps.executeThresholdPercentage,
                     modelKey ?? undefined,
                     deps.executeThresholdTokens,
@@ -742,6 +856,7 @@ export function createRustModeTransform(
                 const requestObservedAtMs = Date.now();
                 const passInputs: Record<string, unknown> = {
                     effective_execute_threshold: threshold,
+                    memory_enabled: deps.memoryEnabled,
                     auto_search_enabled: deps.autoSearch?.enabled ?? true,
                     auto_search_score_threshold: deps.autoSearch?.scoreThreshold ?? 0.6,
                     auto_search_min_prompt_chars: deps.autoSearch?.minPromptChars ?? 20,
@@ -762,22 +877,23 @@ export function createRustModeTransform(
                     ),
                     protected_tags: deps.protectedTags ?? DEFAULT_PROTECTED_TAGS,
                 };
-                const usageEntry = deps.contextUsageMap.get(sessionId);
                 let tokens = usage?.inputTokens ?? byRows?.tokens;
+                let usageLimit = contextLimit;
                 refusal = undefined;
                 if (byRows?.refusedId !== undefined && !summarizes) {
                     const refused = `${model?.providerID}/${model?.modelID}/${byRows.refusedId}`;
                     if (!madeRoomFor.get(sessionId)?.includes(refused)) {
                         refusal = refused;
-                        // A refused request was over the hard limit, and nothing says by how much. The
-                        // daemon drops old tool output once for one sample of usage, so the id of the
-                        // refused row makes the number: another refusal brings another one, wherever the
-                        // window begins.
                         const hard = Math.max(
                             contextLimit,
                             resolvedWindowGeometry?.usableHard ?? 0,
                         );
-                        tokens = hard + 1 + (fnv1a32(byRows.refusedId) % 1_000);
+                        // A refusal proves overflow even for an unlisted model. Pair the synthetic
+                        // sample with a fallback wall only for this pass, not for its history budget.
+                        if (hard === 0) usageLimit = DEFAULT_CONTEXT_LIMIT;
+                        // The daemon drops old tool output once for one sample of usage, so the id
+                        // of the refused row makes the number, wherever the window begins.
+                        tokens = (hard || usageLimit) + 1 + (fnv1a32(byRows.refusedId) % 1_000);
                     }
                 }
                 return {
@@ -787,7 +903,7 @@ export function createRustModeTransform(
                         usage:
                             tokens === undefined
                                 ? undefined
-                                : passUsage({ inputTokens: tokens }, contextLimit),
+                                : passUsage({ inputTokens: tokens }, usageLimit),
                         prevResponseCacheUsage: prevResponseCacheUsage(usage),
                         geometry: transformGeometry,
                         modelKey: modelKey ?? null,
@@ -809,16 +925,20 @@ export function createRustModeTransform(
             publish(values, window, boundaryIndex, end) {
                 const rest = copyWindow(target, end, target.length);
                 if (!rest) return { detail: "a slot behind the window cannot be read" };
-                return publishInPlace(
-                    target,
-                    [...values, ...rest],
-                    [...window, ...rest],
-                    boundaryIndex,
-                );
+                const sent = [...values, ...rest];
+                const own = [...window, ...rest];
+                // Of OpenCode's own messages, since the daemon can put a tag ahead of a text.
+                promptSent = () => {
+                    const ids = new Set(sent.map(messageId));
+                    return firstPrompt(own.filter((message) => ids.has(messageId(message))));
+                };
+                return publishInPlace(target, sent, own, boundaryIndex);
             },
             // A pass that was declined made no room, and neither did one of a session that OpenCode's own
             // compaction folds, so they use no refusal up.
-            applied() {
+            applied({ isWithoutHistory, boundary }) {
+                if (isWithoutHistory) deps.onNoHistory?.(sessionId, promptSent?.(), boundary?.mid);
+                else if (!summarizes) deps.onHistory?.(sessionId);
                 if (refusal === undefined || client.state(sessionId).nativeAuthority) return;
                 const used = madeRoomFor.get(sessionId) ?? [];
                 madeRoomFor.set(sessionId, [refusal, ...used].slice(0, REFUSALS_KEPT));
@@ -833,8 +953,12 @@ export function createRustModeTransform(
         const summarizes = summarizing.delete(sessionId);
         const target = readOwnDataProperty(output, "messages") as unknown[];
         const turn = new AbortController();
+        const onDispose = (): void => turn.abort();
+        if (deps.lifetime?.aborted) turn.abort();
+        else deps.lifetime?.addEventListener("abort", onDispose);
         const { promise: over, resolve: isOver } = Promise.withResolvers<void>();
-        const pass = { turn, over, prompt: newestPromptId(target) };
+        // OpenCode leaves its newest prompts out of the array for a summary, so none of that array says whose turn it is.
+        const pass = { turn, over, prompt: summarizes ? undefined : newestPromptId(target) };
         try {
             // OpenCode goes on at once when the user stops a turn, and does not end this hook. So the next
             // prompt can come while the pass of the stopped one still has the session's place. Nobody needs
@@ -870,12 +994,16 @@ export function createRustModeTransform(
                 return undefined;
             }
             running.set(sessionId, pass);
-            return await client.run(
+            const outcome = await client.run(
                 sessionId,
                 lease,
                 passSource(sessionId, output, target, summarizes, turn.signal),
             );
+            const isOwn = outcome.kind === "declined" && !outcome.isWithoutHistory;
+            if (isOwn && !summarizes && !turn.signal.aborted) deps.onHistory?.(sessionId);
+            return outcome;
         } finally {
+            deps.lifetime?.removeEventListener("abort", onDispose);
             if (running.get(sessionId) === pass) running.delete(sessionId);
             isOver();
         }

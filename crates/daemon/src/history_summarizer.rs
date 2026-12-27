@@ -1202,7 +1202,7 @@ pub struct RepublishRequest<'a> {
     pub publication_fence: Option<&'a dyn HistorySummarizerPublicationFence>,
     /// The privacy gate as configured now; user observations the firing retained are written only if it was open then and is open still.
     pub collect_user_memory_candidates: bool,
-    /// The memory gate as configured now. Facts accepted under a configuration that has since disabled memory are not handed to the MemoryReviewer: the reservation settles and the firing refires under the current configuration, as the producer reattach drops them through its validation options.
+    /// The memory gate as configured now, off where the recovering pass carries `memory_enabled` as `false`. Facts accepted under a configuration that has since disabled memory are not handed to the MemoryReviewer: the reservation settles and the run goes idle under a backoff, and a later eligible trigger fires by its own gate. The producer reattach drops such facts through its validation options.
     pub memory_enabled: bool,
     /// Told of a model's summary once it is published.
     pub(crate) summarizer_run: Option<&'a AdmittedRun>,
@@ -1286,7 +1286,7 @@ pub fn republish_reserved(
             });
         }
     };
-    // Recovery publishes only against the job the reservation names, as this firing reserved it. A job that is gone under the current authority, reserved for another firing (which adopted it), or already past reservation is not replaced, rebound, or waited for: the reservation settles and the firing refires under the current configuration. Past the deadline a job the sweep already closed still publishes, recording the expiry.
+    // Recovery publishes only against the job the reservation names, as this firing reserved it. A job that is gone under the current authority, reserved for another firing (which adopted it), or already past reservation is not replaced, rebound, or waited for: the reservation settles and the run goes idle under a backoff. Past the deadline a job the sweep already closed still publishes, recording the expiry.
     let names_reserved_job = swept_expired
         || job.as_ref().is_some_and(|job| {
             job.state == MemoryReviewerJobState::Reserved
@@ -1613,12 +1613,10 @@ pub trait HistorySummarizerProducerDriver: Send {
         prompt: &str,
         model: &str,
         _max_output_tokens: u32,
-        _temperature: f64,
     ) -> Result<RunHandle, HistorySummarizerProducerError> {
         self.start(session_id, system, prompt, model).await
     }
     /// [`Self::start_with_generation`] under a send gate: `gate` is asked just before each send of the request's bytes, a replay included, and a send it refuses queues nothing. A driver that sends once asks it once, here.
-    #[allow(clippy::too_many_arguments)]
     async fn start_with_generation_gated(
         &mut self,
         session_id: &str,
@@ -1626,21 +1624,13 @@ pub trait HistorySummarizerProducerDriver: Send {
         prompt: &str,
         model: &str,
         max_output_tokens: u32,
-        temperature: f64,
         gate: &(dyn Fn() -> bool + Sync),
     ) -> Result<RunHandle, HistorySummarizerProducerError> {
         if !gate() {
             return Err(crate::history_summarizer_producer::send_refused());
         }
-        self.start_with_generation(
-            session_id,
-            system,
-            prompt,
-            model,
-            max_output_tokens,
-            temperature,
-        )
-        .await
+        self.start_with_generation(session_id, system, prompt, model, max_output_tokens)
+            .await
     }
     async fn await_output(
         &mut self,
@@ -1709,7 +1699,6 @@ impl HistorySummarizerProducerDriver for HistorySummarizerProducer {
         prompt: &str,
         model: &str,
         max_output_tokens: u32,
-        temperature: f64,
     ) -> Result<RunHandle, HistorySummarizerProducerError> {
         HistorySummarizerProducer::start_with_generation(
             self,
@@ -1718,7 +1707,6 @@ impl HistorySummarizerProducerDriver for HistorySummarizerProducer {
             prompt,
             model,
             max_output_tokens,
-            temperature,
         )
         .await
     }
@@ -1730,7 +1718,6 @@ impl HistorySummarizerProducerDriver for HistorySummarizerProducer {
         prompt: &str,
         model: &str,
         max_output_tokens: u32,
-        temperature: f64,
         gate: &(dyn Fn() -> bool + Sync),
     ) -> Result<RunHandle, HistorySummarizerProducerError> {
         HistorySummarizerProducer::start_with_generation_gated(
@@ -1740,7 +1727,6 @@ impl HistorySummarizerProducerDriver for HistorySummarizerProducer {
             prompt,
             model,
             max_output_tokens,
-            temperature,
             gate,
         )
         .await

@@ -68,7 +68,7 @@ fn opencode_assistant_with_tools(id: &str, completed: u64) -> Value {
     })
 }
 
-fn transform_with(native: &[Value], base: &str) -> Value {
+pub(super) fn transform_with(native: &[Value], base: &str) -> Value {
     let decoded = codec::decode_opencode(native);
     let messages: Vec<IngressMessage> = decoded
         .messages
@@ -86,7 +86,7 @@ fn transform_with(native: &[Value], base: &str) -> Value {
 }
 
 /// Runs one pass as the transport does: the response settles, then its after-response work starts. Returns the response without its timings and its output revisions, which name the daemon incarnation that served them.
-async fn pass(handler: &Handler, request: Value) -> Value {
+pub(super) async fn pass(handler: &Handler, request: Value) -> Value {
     pass_on(handler, test_route(7), request).await
 }
 
@@ -112,7 +112,7 @@ async fn pass_on(handler: &Handler, route: RouteHandle, request: Value) -> Value
     response
 }
 
-async fn settle(handler: &Handler) {
+pub(super) async fn settle(handler: &Handler) {
     for _ in 0..500 {
         if handler.source_capture.is_idle() {
             return;
@@ -122,7 +122,7 @@ async fn settle(handler: &Handler) {
     panic!("the capture job never finished");
 }
 
-fn report(handler: &Handler) -> Value {
+pub(super) fn report(handler: &Handler) -> Value {
     handler.source_capture.report(false, now_ms())
 }
 
@@ -337,6 +337,42 @@ async fn capture_off_memory_off_or_a_subagent_session_runs_no_adapter() {
             }
         }
         assert_eq!(kernel_store(&handler).tip().unwrap(), tip, "{label}");
+    }
+}
+
+/// A session with other keys than the daemon's leaves no text of its own for a review: neither a message nor what a
+/// tool gave back. The same session with the daemon's keys leaves both.
+#[tokio::test]
+async fn a_session_with_other_keys_publishes_no_source() {
+    let mut config = capture_config(true);
+    config.model_chain = vec!["anthropic/claude-sonnet-5".to_string()];
+    let window = [
+        opencode_user("msg_u1", 1_700_000_000_000, "please run the tests"),
+        opencode_assistant_with_tools("msg_a1", 1_700_000_001_000),
+    ];
+    for (differences, publishes) in [
+        (
+            BTreeMap::from([("anthropic", host_runtime::CredentialDifference::Differs)]),
+            false,
+        ),
+        (BTreeMap::new(), true),
+    ] {
+        let (handler, _dir, project) = capture_handler(config.clone(), true).await;
+        handler.bind_session(
+            test_route(7),
+            kernel_route_fixtures::route_identity(&project, "opencode", SESSION),
+            Some(&differences),
+            (
+                Arc::new(config.clone()),
+                kernel_routes::ProjectBinding::new(&project),
+            ),
+        );
+        pass(&handler, transform_with(&window, "base-1")).await;
+        settle(&handler).await;
+        for class in [OccurrenceClass::Messages, OccurrenceClass::RawToolSpans] {
+            let published = !live(&kernel_store(&handler), class).is_empty();
+            assert_eq!(published, publishes, "{differences:?}: {class:?}");
+        }
     }
 }
 
@@ -939,7 +975,7 @@ async fn a_pi_window_publishes_user_text_and_tool_results() {
     assert_eq!(identity_of(&tools[0])[3], ("parent_message_id", "pi-a1"));
 }
 
-fn pi_request(rows: &[Value], base: &str) -> Value {
+pub(super) fn pi_request(rows: &[Value], base: &str) -> Value {
     let decoded =
         codec::pi::decode_pi_rows(&rows.iter().cloned().map(Arc::new).collect::<Vec<_>>()).unwrap();
     let mut request = request_with_usage(decoded.messages, 1_000, 200_000);

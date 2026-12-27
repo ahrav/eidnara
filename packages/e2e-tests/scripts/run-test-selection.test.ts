@@ -55,7 +55,7 @@ describe("test selection arguments", () => {
 
     it("selects exactly the manifest's files", () => {
         const files = selectedTestFiles("rust");
-        expect(files.length).toBe(52);
+        expect(files.length).toBe(55);
         expect(files).toContain("tests/pi-smoke.test.ts");
         expect(files).toContain("tests/pi-rust-delivery.test.ts");
         expect(files).toContain("tests/rust-native-delivery.test.ts");

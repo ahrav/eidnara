@@ -550,7 +550,6 @@ impl Supervisor {
             provider: request.provider,
             model: request.model,
             max_output_tokens: request.max_output_tokens,
-            temperature: request.temperature,
             harness: key.harness,
             session: key.session.clone(),
             run_id: run_id.clone(),
