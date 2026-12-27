@@ -1703,6 +1703,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                         });
                     } catch (error) {
                         warnFailed(sessionId, "memory capture of typed input pending:", error);
+                        markWaiting(sessionId);
                         logFact("capture", { event: "pending", ...errorFields(error) }, sessionId);
                     }
                 })();
@@ -1862,6 +1863,22 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     const REDO_SESSIONS = 8;
     const MAX_REDO_BYTES = 32 * 1024 * 1024;
     /**
+     * The type of the entry that says that this session offered text and got no answer for it. It holds no text. The
+     * redo reads a session file only where it stands: a session whose capture was off, one that the daemon answered
+     * with a no, and one that ran without this plugin never wrote it.
+     */
+    const CAPTURE_WAITS = "eidnara-capture-waits";
+    const waitingMarked = new Set<string>();
+    function markWaiting(sessionId: string | undefined): void {
+        if (!sessionId || waitingMarked.has(sessionId)) return;
+        waitingMarked.add(sessionId);
+        try {
+            pi.appendEntry(CAPTURE_WAITS, { at: Date.now() });
+        } catch (error) {
+            warnFailed(sessionId, "memory capture mark not written:", error);
+        }
+    }
+    /**
      * When a file that can turn capture off was last changed, 0 where none stands. The redo reads nothing typed ahead
      * of it: the daemon holds the user's switch only from its own looks, and it had none while it was not running.
      */
@@ -1932,11 +1949,20 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 .slice(0, REDO_SESSIONS);
             let offered = 0;
             let bytes = 0;
+            let marked = 0;
             for (const { file, size } of files) {
                 const entries = new Map<string, { parentId?: unknown }>();
                 let header: { id?: unknown; cwd?: unknown } | undefined;
                 let last: string | undefined;
-                for (const line of readRegularFileSync(file, MAX_REDO_BYTES).split("\n")) {
+                const stored = readRegularFileSync(file, MAX_REDO_BYTES);
+                bytes += size;
+                if (
+                    process.env.EIDNARA_REDO_MARK !== "none" &&
+                    !stored.includes(`"customType":"${CAPTURE_WAITS}"`)
+                )
+                    continue;
+                marked += 1;
+                for (const line of stored.split("\n")) {
                     try {
                         const entry = JSON.parse(line);
                         if (entry?.type === "session") header = entry;
@@ -1948,7 +1974,6 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                         // A line that does not parse is no entry.
                     }
                 }
-                bytes += size;
                 if (typeof header?.id !== "string" || header.cwd !== ctx.cwd) continue;
                 const branch: unknown[] = [];
                 for (let at = last; at !== undefined && branch.length < entries.size; ) {
@@ -1963,7 +1988,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 await captureCheckpoint({ ...scope, sessionId: header.id, messages });
             }
             info(
-                `memory capture redo: ${offered} message(s) of ${files.length} earlier session file(s), ${bytes} bytes, ${Date.now() - began} ms`,
+                `memory capture redo: ${offered} message(s) of ${marked} marked among ${files.length} earlier session file(s), ${bytes} bytes, ${Date.now() - began} ms`,
             );
             logFact(
                 "capture",
@@ -2020,6 +2045,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             }
         } catch (error) {
             warnFailed(sessionId, "memory capture checkpoint pending:", error);
+            markWaiting(sessionId);
             logFact("capture", { event: "pending", ...errorFields(error) }, sessionId);
             if (scope) unconfirmedCheckpoints.add(scope.projectRoot);
             setCaptureStatus(ctx, "Memory capture: unconfirmed");

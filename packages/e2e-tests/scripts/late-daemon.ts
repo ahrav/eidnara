@@ -64,9 +64,16 @@ const SECOND_AT = Number(args.get("second-at") ?? "330");
  * `other-project`: the second session is one of another project. `deleted`: the first session is deleted ahead of
  * the second. `many`: the first session types `--count` messages, the three rules first. `erase`: the memory of
  * the first rule is erased with `eidnara-host workspace erase-record` in the second session, behind its first request.
+ * `other-key` (Pi): a session of another project starts the daemon under the fixture key, nothing is held back, and
+ * the first session then runs under another key, so that the daemon keeps none of its messages.
  */
 const VARIANT = args.get("variant") ?? "plain";
 const COUNT = Number(args.get("count") ?? "3");
+/**
+ * The signal that ends a harness at a close. `dispose` (OpenCode) first retires the instance as a quit of OpenCode's
+ * terminal does, through the server's own `/instance/dispose`, for five seconds at most, and then sends SIGTERM.
+ */
+const CLOSE_SIGNAL = args.get("close-signal") ?? "SIGTERM";
 
 const RULES = [
     "Rule h167 one: name every scratch file with the prefix qx41.",
@@ -294,6 +301,7 @@ async function openPi(
     root: IsolatedEnv,
     command: string,
     memory: Record<string, unknown>,
+    key: string,
 ): Promise<Session> {
     const logFile = join(own.baseDir, "eidnara.log");
     const from = sizeOf(logFile);
@@ -325,9 +333,13 @@ async function openPi(
             "--model",
             MODEL,
             "--api-key",
-            "test-key-not-real",
+            key,
         ],
-        { cwd: env.workdir, env: childEnv(env, { command }), stdio: ["pipe", "pipe", "pipe"] },
+        {
+            cwd: env.workdir,
+            env: childEnv(env, { command, anthropicKey: key }),
+            stdio: ["pipe", "pipe", "pipe"],
+        },
     );
     const rpc = new PiRpcProcess(child);
     const shown: string[] = [];
@@ -396,7 +408,7 @@ async function openOpenCode(
     // SAFETY: the harness keeps its server, its client and its log's path private; the cell ends the server itself to time
     // the close, and prompts the built-in provider, which is called at its own address, where the cell's proxy answers.
     const inner = h as unknown as {
-        opencodeInstance: { port: number };
+        opencodeInstance: { port: number; url: string };
         logPath: string;
         clientInstance: {
             session: {
@@ -440,8 +452,41 @@ async function openOpenCode(
             const began = Date.now();
             if (pid === undefined) note("no opencode serve process found");
             else {
-                process.kill(pid, "SIGTERM");
-                if (!(await gone(pid, 120_000))) note("OpenCode was not gone 120 s behind SIGTERM");
+                if (CLOSE_SIGNAL === "dispose") {
+                    const logged = sizeOf(inner.logPath);
+                    const disposed = await Promise.race([
+                        fetch(
+                            `${inner.opencodeInstance.url}/instance/dispose?directory=${encodeURIComponent(root.workdir)}`,
+                            { method: "POST" },
+                        ).then(
+                            (response) => `${response.status}`,
+                            (error) => `failed: ${String(error).slice(0, 80)}`,
+                        ),
+                        Bun.sleep(5_000).then(() => "no answer in 5 s"),
+                    ]);
+                    note(
+                        `instance dispose: ${disposed} (${((Date.now() - began) / 1000).toFixed(2)} s)`,
+                    );
+                    // OpenCode's terminal gives a quit five seconds. The plugin writes this line behind its capture's close.
+                    const disposedAt = Date.now();
+                    while (
+                        Date.now() - disposedAt < 5_000 &&
+                        !readFileSync(inner.logPath)
+                            .subarray(logged)
+                            .toString("utf8")
+                            .includes("last instance disposed")
+                    )
+                        await Bun.sleep(20);
+                    note(
+                        `the plugin's close: ${((Date.now() - began) / 1000).toFixed(2)} s behind the quit`,
+                    );
+                }
+                process.kill(
+                    pid,
+                    CLOSE_SIGNAL === "dispose" ? "SIGTERM" : (CLOSE_SIGNAL as NodeJS.Signals),
+                );
+                if (!(await gone(pid, 120_000)))
+                    note(`OpenCode was not gone 120 s behind ${CLOSE_SIGNAL}`);
             }
             const seconds = (Date.now() - began) / 1000;
             await h.dispose().catch((error) => note(`dispose: ${error}`));
@@ -546,9 +591,10 @@ async function main(): Promise<void> {
     const open = (
         memory: Record<string, unknown> = {},
         workdir = root.workdir,
+        key = "test-key-not-real",
     ): Promise<Session> =>
         own
-            ? openPi(own, { ...root, workdir }, command, memory)
+            ? openPi(own, { ...root, workdir }, command, memory, key)
             : openOpenCode({ ...root, workdir }, host, memory);
 
     let servedAt: number | undefined;
@@ -559,8 +605,25 @@ async function main(): Promise<void> {
         }
     }, 100);
 
-    const hold = holdBack(root.dataDir);
-    const first = await open(VARIANT === "capture-off" ? { auto_capture: false } : {});
+    if (VARIANT === "other-key") {
+        const starter = await open({}, other);
+        await starter
+            .say(NEUTRAL)
+            .catch((error) => note(`starter say failed: ${String(error).slice(0, 200)}`));
+        for (let waited = 0; waited < 90 && !existsSync(host.connectionFile); waited += 1)
+            await Bun.sleep(1_000);
+        await starter.close();
+        note(`the daemon runs under the fixture key: ${existsSync(host.connectionFile)}`);
+    }
+    const hold =
+        VARIANT === "other-key"
+            ? { release: () => undefined, seen: () => [] as string[] }
+            : holdBack(root.dataDir);
+    const first = await open(
+        VARIANT === "capture-off" ? { auto_capture: false } : {},
+        root.workdir,
+        VARIANT === "other-key" ? "test-key-not-real-b" : undefined,
+    );
     t0.at = Date.now();
     const answered: Array<number | string> = [];
     const typing = (async () => {

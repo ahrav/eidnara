@@ -4185,6 +4185,8 @@ describe("Pi daemon transport across runtime teardown", () => {
             daemon.away = true;
             await turn("second");
             for (const entry of branch) {
+                // The mark of an offer that got no answer stands on the branch too, and has no message to age.
+                if (!entry.message) continue;
                 entry.message.timestamp -= 2 * DAY_MS + 60_000;
                 entry.timestamp = new Date(entry.message.timestamp).toISOString();
             }
