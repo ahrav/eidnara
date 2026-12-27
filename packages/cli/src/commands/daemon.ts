@@ -200,6 +200,14 @@ function obstacleOf(policy: DaemonPolicy, result: DaemonResultV1): string | unde
 
 type DoctorReport = DaemonResultV1 & { obstacle?: string | undefined };
 
+/** What a result tells of the copy that a start of another process is making: how far it is, and that the act is to wait. */
+function startUnderWay(result: DaemonResultV1): string | undefined {
+    if (result.reason !== "lifecycle_busy" || result.staging === undefined) return undefined;
+    const megabytes = (bytes: number) => Math.floor(bytes / 1_000_000);
+    const { staged_bytes, total_bytes } = result.staging;
+    return `A start is under way: it has copied ${megabytes(staged_bytes)} MB of ${megabytes(total_bytes)} MB into the data root. Wait for it: a start made now waits behind it.`;
+}
+
 /** `runDaemonDoctor` checks the managed daemon selected by the process environment. */
 export async function runDaemonDoctor(): Promise<DoctorReport> {
     const policy = defaultDependencies.createPolicy(defaultDependencies.env, "doctor");
@@ -218,7 +226,12 @@ function unreportedDaemon(result: DoctorReport): DaemonStorageCheck {
             reason,
             message: `${found} A harness starts it when a session needs it. Where one said that it did not start, its notice names the reason.`,
         };
-    if (remediation === "wait_and_retry") return { status: "info", reason, message: found };
+    if (remediation === "wait_and_retry")
+        return {
+            status: "info",
+            reason,
+            message: [found, startUnderWay(result)].filter(Boolean).join(" "),
+        };
     // Neither warning names the daemon's state, because without an answer of the daemon the state is a guess from the directories that exist.
     if (reason === "native_probe_unavailable")
         return {
@@ -342,6 +355,8 @@ export function renderDaemonHuman(result: DaemonResultV1, obstacle?: string): st
             : undefined;
     const known = unconfirmed ?? obstacle;
     if (known !== undefined) lines.push(known);
+    const underWay = startUnderWay(result);
+    if (underWay !== undefined) lines.push(underWay);
     const remediation = adviceBeside(result.reason, result.remediation, obstacle);
     if (remediation !== null) {
         lines.push(`Remediation: ${remediation}`);

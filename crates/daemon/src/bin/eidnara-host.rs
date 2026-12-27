@@ -274,9 +274,35 @@ struct DaemonResult {
     effects: Option<Effects>,
     checks: Vec<Check>,
     versions: Versions,
+    /// Where a start of another process is copying the payload into the data root: how far that copy is.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    staging: Option<Staging>,
     /// A running daemon gave the handshake no answer inside its bound; `finish` fails the publication check on it.
     #[serde(skip)]
     unanswered: bool,
+}
+
+/// The copy of the payload that a start under way makes: the bytes in its staging temp, and the bytes it copies in all.
+#[derive(serde::Serialize)]
+struct Staging {
+    staged_bytes: u64,
+    total_bytes: u64,
+}
+
+/// How far the copy of a start under way is, where another process holds the lifecycle transaction and a staging
+/// temp stands. A start that has died holds no transaction, so its temp is not read as a copy under way.
+fn staging_under_way() -> Option<Staging> {
+    if !LifecycleTransactionLock::is_held_elsewhere(None).unwrap_or(false) {
+        return None;
+    }
+    let (staged_bytes, total_bytes) = GenerationStore::open_probe(None)
+        .ok()
+        .flatten()?
+        .staging_progress()?;
+    Some(Staging {
+        staged_bytes,
+        total_bytes,
+    })
 }
 
 impl DaemonResult {
@@ -297,6 +323,7 @@ impl DaemonResult {
             effects: None,
             checks: Vec::new(),
             versions: Versions::local(),
+            staging: None,
             unanswered: false,
         }
     }
@@ -1763,7 +1790,15 @@ fn probed() -> (DaemonResult, Option<String>) {
         bounded_line(wedged_line(&observed));
     }
     let (ok, reason) = probe_verdict(&observed);
+    // No daemon runs, and a start, a stop or a restart of another process holds the transaction: a start made now
+    // waits behind it, so the answer names the wait and no start.
+    let busy = observed.state == LifecycleState::Stopped
+        && LifecycleTransactionLock::is_held_elsewhere(None).unwrap_or(false);
+    let reason = if busy { "lifecycle_busy" } else { reason };
     let mut result = DaemonResult::new(command, ok, probe_state(observed.state), reason);
+    if busy {
+        result.staging = staging_under_way();
+    }
     result
         .versions
         .set_daemon(DaemonBuild::published(&observed));
@@ -2423,7 +2458,9 @@ fn settle_installed(
         .reconcile_current(transaction, selector)
         .map_err(|e| generation_failure(&e))?;
     if let Some(protected) = reclaim {
-        store.prune(protected).map_err(|e| generation_failure(&e))?;
+        store
+            .prune_before_staging(protected)
+            .map_err(|e| generation_failure(&e))?;
     }
     let host_runtime::generation::CurrentProfile::Current(digest) = current else {
         return Ok(None);
@@ -2909,7 +2946,11 @@ fn cmd_start(
         Ok(tx) => tx,
         Err(error) => {
             let (state, reason) = instance_failure(&error);
-            return DaemonResult::new(command, false, state, reason);
+            let mut result = DaemonResult::new(command, false, state, reason);
+            if reason == "lifecycle_busy" {
+                result.staging = staging_under_way();
+            }
+            return result;
         }
     };
     let anchor = match NamespaceAnchor::capture(None) {

@@ -431,6 +431,19 @@ impl LifecycleTransactionLock {
         })
     }
 
+    /// Whether another process holds `transaction.lock` against a shared lock, as a start, a stop or a restart that
+    /// is under way does. `false` where no coordination root or lock file stands. The lock ends with its holder, so a
+    /// start that has died is not read as under way. The bounded retry blocks the calling thread.
+    pub fn is_held_elsewhere(data_dir_override: Option<&Path>) -> Result<bool, InstanceError> {
+        let Some((file, path)) =
+            open_coordination_lock_probe(data_dir_override, TRANSACTION_LOCK_NAME)?
+        else {
+            return Ok(false);
+        };
+        let shared = FlockOperation::NonBlockingLockShared;
+        Ok(!flock_bounded(&file, &path, "flock_transaction", shared)?)
+    }
+
     /// `true` when this lock excludes every other lifecycle transaction, as a selector change requires.
     pub fn is_exclusive(&self) -> bool {
         self.exclusive

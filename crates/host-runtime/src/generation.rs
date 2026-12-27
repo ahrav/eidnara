@@ -137,6 +137,9 @@ pub const STAGING_TEMP_PREFIX: &str = "tmp-";
 /// `create_staging_temp` draws 8 random bytes, so the name carries 16 hex digits.
 const STAGING_TEMP_HEX_LEN: usize = 16;
 
+/// In the lifecycle root: the decimal count of the bytes that the staging under way copies in all.
+const STAGING_TOTAL_NAME: &str = "staging-total";
+
 /// `prune` reclaims a leftover profile temp only once it is older than this.
 pub const STALE_PROFILE_TEMP_AFTER: Duration = crate::store_fs::STALE_TEMP_AFTER;
 
@@ -1311,7 +1314,11 @@ impl GenerationStore {
             None => return Err(invalid("capacity arithmetic overflow")),
         }
 
-        let (temp_name, temp_fd) = self.create_staging_temp()?;
+        let (temp_name, temp_fd) = match self.resumable_staging_temp(sources) {
+            Some(resumed) => resumed,
+            None => self.create_staging_temp()?,
+        };
+        self.note_staging_total(sizes.iter().sum());
         let result = self.stage_into_temp(&temp_fd, sources, &preflighted, meta, observer);
         let manifest = match result {
             Ok(manifest) => manifest,
@@ -1327,7 +1334,58 @@ impl GenerationStore {
         }
         // A tree renamed away during the copy holds the published object detached from the named store; the digest must not be reported for it.
         self.verify_named_identity()?;
+        let _ = unlinkat(&self.root_fd, STAGING_TOTAL_NAME, AtFlags::empty());
         Ok(digest)
+    }
+
+    /// Notes for [`Self::staging_progress`] how many bytes the staging under way copies in all. The note is for
+    /// display alone: nothing of the store reads it, and a note that cannot be written fails no staging.
+    fn note_staging_total(&self, total: u64) {
+        let flags =
+            OFlags::CREATE | OFlags::TRUNC | OFlags::WRONLY | OFlags::NOFOLLOW | OFlags::CLOEXEC;
+        if let Ok(fd) = openat(
+            &self.root_fd,
+            STAGING_TOTAL_NAME,
+            flags,
+            Mode::from_raw_mode(0o600),
+        ) {
+            let _ = std::fs::File::from(fd).write_all(total.to_string().as_bytes());
+        }
+    }
+
+    /// The bytes that the newest staging temp holds, and the bytes that its staging noted it copies in all. `None`
+    /// where no temp or no note stands. The caller need not hold `transaction.lock`: the figure is one of the moment,
+    /// for a status to show, and says nothing of whether a start still works on the temp.
+    pub fn staging_progress(&self) -> Option<(u64, u64)> {
+        let (names, _) = read_dir_names_partitioned(&self.generations_fd).ok()?;
+        let temp_name = names
+            .into_iter()
+            .filter(|name| is_staging_temp_name(name))
+            .max()?;
+        let flags = OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::CLOEXEC | OFlags::NONBLOCK;
+        let note = openat(&self.root_fd, STAGING_TOTAL_NAME, flags, Mode::empty()).ok()?;
+        let total = String::from_utf8(read_all_fd(&note, 32).ok()?)
+            .ok()?
+            .parse()
+            .ok()?;
+        let mut staged = 0u64;
+        let mut pending = vec![open_child_dir(&self.generations_fd, &temp_name)?];
+        while let Some(dir) = pending.pop() {
+            for name in read_dir_names(&dir).ok()? {
+                let Ok(stat) = rustix::fs::statat(&dir, name.as_str(), AtFlags::SYMLINK_NOFOLLOW)
+                else {
+                    continue;
+                };
+                match mode_bits(&stat) & S_IFMT {
+                    S_IFREG => staged = staged.saturating_add(stat.st_size as u64),
+                    S_IFDIR => pending.extend(
+                        openat(&dir, name.as_str(), HARDENED_DIR_FLAGS, Mode::empty()).ok(),
+                    ),
+                    _ => {}
+                }
+            }
+        }
+        Some((staged, total))
     }
 
     /// The caller uses `confirm_staged` to confirm `digest` after a staging attempt with an uncertain outcome, such as a failure after the rename or a crash, under its exclusive `transaction`. For a valid generation, `confirm_staged` syncs the generations directory, reports [`StageEvent::BeforeGenerationsSync`] and [`StageEvent::AfterGenerationsSync`] to `observer` around the sync, and returns it. Repeated confirmations validate and sync the existing generation. A missing generation or a validation failure returns `None` with no event, except that `UnsupportedStateSchema` propagates as an error.
@@ -1413,6 +1471,24 @@ impl GenerationStore {
             return Err(invalid("lifecycle store was replaced under the mutator"));
         }
         Ok(())
+    }
+
+    /// The staging temp that a start which was cut left behind, where this staging can go on with it: the newest temp
+    /// by name, owner-only, holding nothing but what [`holds_only_staged`] admits. [`copy_source_into`] checks each
+    /// kept file's bytes. A temp that holds anything else is removed, and the caller stages into a new one. The caller
+    /// holds `transaction.lock`, so no other start owns the temp.
+    fn resumable_staging_temp(&self, sources: &[SourceSpec]) -> Option<(String, OwnedFd)> {
+        let (names, _) = read_dir_names_partitioned(&self.generations_fd).ok()?;
+        let temp_name = names
+            .into_iter()
+            .filter(|name| is_staging_temp_name(name))
+            .max()?;
+        let resumed = open_child_dir(&self.generations_fd, &temp_name)
+            .filter(|temp_fd| holds_only_staged(temp_fd, sources).is_some());
+        if resumed.is_none() {
+            let _ = remove_tree(&self.generations_fd, &temp_name);
+        }
+        resumed.map(|temp_fd| (temp_name, temp_fd))
     }
 
     fn create_staging_temp(&self) -> Result<(String, OwnedFd), GenerationError> {
@@ -1854,6 +1930,23 @@ impl GenerationStore {
     /// One unremovable entry does not stop the sweep: every reclaimable entry is removed first,
     /// then the first removal error is returned.
     pub fn prune(&self, protected: &BTreeSet<String>) -> Result<PruneReport, GenerationError> {
+        self.prune_keeping(protected, false)
+    }
+
+    /// [`Self::prune`] ahead of a staging: the newest staging temp by name stays, so that
+    /// [`Self::stage`] can go on with what a start that was cut has copied. Every other temp is removed.
+    pub fn prune_before_staging(
+        &self,
+        protected: &BTreeSet<String>,
+    ) -> Result<PruneReport, GenerationError> {
+        self.prune_keeping(protected, true)
+    }
+
+    fn prune_keeping(
+        &self,
+        protected: &BTreeSet<String>,
+        keep_newest_temp: bool,
+    ) -> Result<PruneReport, GenerationError> {
         let mut protected = protected.clone();
         let mut report = PruneReport::default();
         let (selected, quarantined_owners) = self.owner_selections()?;
@@ -1880,8 +1973,16 @@ impl GenerationStore {
         if named_quarantined {
             report.quarantined += 1;
         }
+        let kept_temp = entries
+            .iter()
+            .filter(|name| keep_newest_temp && is_staging_temp_name(name))
+            .max()
+            .cloned();
         for name in entries {
             if is_staging_temp_name(&name) {
+                if kept_temp.as_ref() == Some(&name) {
+                    continue;
+                }
                 match remove_tree(&self.generations_fd, &name) {
                     Ok(()) => report.removed_temps += 1,
                     Err(err) => {
@@ -2069,8 +2170,82 @@ fn sync_group(
     observe(observer, StageEvent::AfterFileSyncs(group))
 }
 
+/// Whether a staging temp holds nothing but owner-only directories and single-link regular files of this user at
+/// paths that `sources` name, so that a staging of `sources` can go on in it. A manifest that a cut start wrote is
+/// removed on the way, since each staging writes its own.
+fn holds_only_staged(temp_fd: &OwnedFd, sources: &[SourceSpec]) -> Option<()> {
+    let files: BTreeSet<&str> = sources.iter().map(|spec| spec.rel_path.as_str()).collect();
+    let mut pending = vec![(String::new(), crate::store_fs::dup_cloexec(temp_fd).ok()?)];
+    while let Some((prefix, dir)) = pending.pop() {
+        for name in read_dir_names(&dir).ok()? {
+            let rel = format!("{prefix}{name}");
+            let stat = rustix::fs::statat(&dir, name.as_str(), AtFlags::SYMLINK_NOFOLLOW).ok()?;
+            let kind = mode_bits(&stat) & S_IFMT;
+            if kind == S_IFDIR && crate::store_fs::is_owned_private_dir(&stat) {
+                let child = openat(&dir, name.as_str(), HARDENED_DIR_FLAGS, Mode::empty()).ok()?;
+                pending.push((format!("{rel}/"), child));
+            } else if kind == S_IFREG && rel == GENERATION_MANIFEST_NAME {
+                unlinkat(&dir, name.as_str(), AtFlags::empty()).ok()?;
+            } else if kind != S_IFREG
+                || stat.st_nlink != 1
+                || stat.st_uid != owner_uid()
+                || !files.contains(rel.as_str())
+            {
+                return None;
+            }
+        }
+    }
+    Some(())
+}
+
+/// The file that a start which was cut left at `basename`, where this copy can go on behind its bytes: a regular
+/// file of this user with one link that is no longer than the source, under a source whose hash the payload
+/// manifest pins, so that the hash of the kept bytes and the copied rest is held to that pin as a first copy's is.
+/// Returns the descriptor, positioned behind the kept bytes, the hasher that has taken them, and their count. Any
+/// other file at the name is removed, and the caller creates the output anew.
+fn reopen_staged(
+    parent: &OwnedFd,
+    basename: &str,
+    spec: &SourceSpec,
+    source_size: u64,
+) -> Option<(OwnedFd, sha2::Sha256, u64)> {
+    let flags = OFlags::RDWR | OFlags::NOFOLLOW | OFlags::CLOEXEC | OFlags::NONBLOCK;
+    let fd = openat(parent, basename, flags, Mode::empty()).ok();
+    let kept = fd.and_then(|fd| {
+        let stat = rustix::fs::fstat(&fd).ok()?;
+        let size = stat.st_size as u64;
+        let resumable = spec.expected_sha256.is_some()
+            && (mode_bits(&stat) & S_IFMT) == S_IFREG
+            && stat.st_nlink == 1
+            && stat.st_uid == owner_uid()
+            && size <= source_size;
+        let mut hasher = sha2::Sha256::new();
+        let mut buffer = vec![0u8; crate::store_fs::HASH_BUFFER_BYTES];
+        let mut total = 0u64;
+        while resumable {
+            match rustix::io::read(&fd, &mut buffer) {
+                Err(rustix::io::Errno::INTR) => {}
+                Ok(0) => return (total == size).then_some((fd, hasher, total)),
+                Ok(count) => {
+                    hasher.update(&buffer[..count]);
+                    total += count as u64;
+                }
+                Err(_) => break,
+            }
+        }
+        None
+    });
+    if kept.is_none() {
+        let _ = unlinkat(parent, basename, AtFlags::empty());
+    }
+    kept
+}
+
 /// The copy reopens the preflighted path and fails if the source's identity or timestamps
 /// differ from the preflight snapshot or change before the copy completes.
+///
+/// Where a start that was cut left the output behind, the copy goes on behind the bytes that [`reopen_staged`]
+/// keeps. Kept bytes that do not lead to the pinned hash are dropped, and the whole source is copied.
 fn copy_source_into(
     temp_fd: &OwnedFd,
     spec: &SourceSpec,
@@ -2084,24 +2259,54 @@ fn copy_source_into(
     let (source_fd, before) = (&source_fd, &before);
     let (parent, basename) = ensure_parent_dirs(temp_fd, &spec.rel_path, dirs)?;
     let mode = spec.staged_mode();
-    let dest_fd = openat(
-        &parent,
-        basename.as_str(),
-        OFlags::CREATE | OFlags::EXCL | OFlags::WRONLY | OFlags::NOFOLLOW | OFlags::CLOEXEC,
-        Mode::from_raw_mode(raw_mode(mode)),
-    )
-    .map_err(|e| classify_errno(e, "staging output creation failed"))?;
+    let (dest_fd, hasher, kept) =
+        match reopen_staged(&parent, &basename, spec, before.st_size as u64) {
+            Some(resumed) => resumed,
+            None => {
+                let created = openat(
+                    &parent,
+                    basename.as_str(),
+                    OFlags::CREATE
+                        | OFlags::EXCL
+                        | OFlags::WRONLY
+                        | OFlags::NOFOLLOW
+                        | OFlags::CLOEXEC,
+                    Mode::from_raw_mode(raw_mode(mode)),
+                )
+                .map_err(|e| classify_errno(e, "staging output creation failed"))?;
+                (created, sha2::Sha256::new(), 0)
+            }
+        };
     rustix::fs::fchmod(&dest_fd, Mode::from_raw_mode(raw_mode(mode)))
         .map_err(|_| invalid("staging output chmod failed"))?;
 
-    let (total, sha256) =
-        hash_copy(source_fd, Some(&dest_fd), before.st_size as u64).map_err(|e| {
+    let copy_behind = |kept: u64, hasher: sha2::Sha256| {
+        rustix::fs::seek(source_fd, rustix::fs::SeekFrom::Start(kept))
+            .map_err(|e| storage_or(e.into(), "staging source seek failed"))?;
+        hash_copy_from(
+            source_fd,
+            Some(&dest_fd),
+            before.st_size as u64,
+            hasher,
+            kept,
+        )
+        .map_err(|e| {
             if e.kind() == std::io::ErrorKind::InvalidData {
                 invalid("staging source grew during copy")
             } else {
                 storage_or(e, "staging output write failed")
             }
-        })?;
+        })
+    };
+    let mut copied = copy_behind(kept, hasher)?;
+    if kept > 0 && spec.expected_sha256.as_deref() != Some(copied.1.as_str()) {
+        // The kept bytes were not the pinned ones: nothing of them stays.
+        rustix::fs::ftruncate(&dest_fd, 0)
+            .and_then(|()| rustix::fs::seek(&dest_fd, rustix::fs::SeekFrom::Start(0)))
+            .map_err(|e| storage_or(e.into(), "staging output write failed"))?;
+        copied = copy_behind(0, sha2::Sha256::new())?;
+    }
+    let (total, sha256) = copied;
 
     let after = rustix::fs::fstat(source_fd).map_err(|_| invalid("source stat failed"))?;
     if !same_snapshot(before, &after) || total != before.st_size as u64 {
@@ -2411,6 +2616,187 @@ mod tests {
 
         let again = stage_default(&store, src.path());
         assert_eq!(again, digest);
+    }
+
+    /// A source whose size and SHA-256 the payload manifest pins, as a production package's are.
+    fn pinned(dir: &Path, rel_path: &str, bytes: &[u8]) -> SourceSpec {
+        SourceSpec {
+            rel_path: rel_path.to_owned(),
+            source: write_source(dir, &rel_path.replace('/', "-"), bytes),
+            executable: false,
+            expected_size: Some(bytes.len() as u64),
+            expected_sha256: Some(hex(&sha2::Sha256::digest(bytes))),
+        }
+    }
+
+    /// The staging temp that a start leaves which was killed in its copy: each of `files` with the bytes given.
+    fn cut_staging(store: &GenerationStore, name: &str, files: &[(&str, &[u8])]) -> PathBuf {
+        let temp = store.root().join(GENERATIONS_DIR_NAME).join(name);
+        let private = std::fs::Permissions::from_mode(0o700);
+        std::fs::create_dir(&temp).expect("temp");
+        std::fs::set_permissions(&temp, private.clone()).expect("mode");
+        for (rel_path, bytes) in files {
+            let path = temp.join(rel_path);
+            let parent = path.parent().expect("parent");
+            if parent != temp {
+                std::fs::create_dir(parent).expect("directory");
+                std::fs::set_permissions(parent, private.clone()).expect("mode");
+            }
+            std::fs::write(&path, bytes).expect("staged file");
+        }
+        temp
+    }
+
+    /// More than two of the copy's buffers, so that a kept part ends inside one.
+    fn weights() -> Vec<u8> {
+        (0..300_000u32).map(|index| (index % 251) as u8).collect()
+    }
+
+    fn inode(path: &Path) -> u64 {
+        std::os::unix::fs::MetadataExt::ino(&std::fs::metadata(path).expect("stat"))
+    }
+
+    /// A staging that ignored the temp of a cut start and copied anew would stage files of other inodes.
+    #[test]
+    fn a_staging_goes_on_with_the_files_that_a_cut_start_left() {
+        let root = tempfile::tempdir().expect("root");
+        let src = tempfile::tempdir().expect("src");
+        let store = store_at(root.path());
+        let model = weights();
+        let sources = [
+            pinned(src.path(), "model/weights.bin", &model),
+            pinned(src.path(), "notices.txt", b"notice text"),
+        ];
+        let temp = cut_staging(
+            &store,
+            "tmp-00000000000000aa",
+            &[
+                ("model/weights.bin", &model[..200_000]),
+                ("notices.txt", b"notice text"),
+            ],
+        );
+        let kept = [
+            inode(&temp.join("model/weights.bin")),
+            inode(&temp.join("notices.txt")),
+        ];
+
+        let digest = store
+            .stage(&sources, &meta(), &BTreeSet::new())
+            .expect("stage");
+
+        let staged = store.root().join(GENERATIONS_DIR_NAME).join(&digest);
+        assert_eq!(
+            std::fs::read(staged.join("model/weights.bin")).expect("read"),
+            model
+        );
+        assert_eq!(
+            [
+                inode(&staged.join("model/weights.bin")),
+                inode(&staged.join("notices.txt"))
+            ],
+            kept,
+            "the staged files are the ones of the cut start"
+        );
+        assert!(!temp.exists(), "the temp became the generation");
+        assert!(store.validate(&digest).is_ok());
+        assert_eq!(store.staging_progress(), None);
+    }
+
+    /// A staging that kept a file by its size, or went on behind a part without hashing it, would stage the changed byte.
+    #[test]
+    fn a_changed_byte_in_what_a_cut_start_left_is_not_staged() {
+        let model = weights();
+        let mut changed = model.clone();
+        changed[100_000] ^= 1;
+        for left in [changed.len(), 200_000] {
+            let root = tempfile::tempdir().expect("root");
+            let src = tempfile::tempdir().expect("src");
+            let store = store_at(root.path());
+            let sources = [pinned(src.path(), "model/weights.bin", &model)];
+            cut_staging(
+                &store,
+                "tmp-00000000000000aa",
+                &[("model/weights.bin", &changed[..left])],
+            );
+
+            let digest = store
+                .stage(&sources, &meta(), &BTreeSet::new())
+                .expect("stage");
+
+            let staged = store.root().join(GENERATIONS_DIR_NAME).join(&digest);
+            assert_eq!(
+                std::fs::read(staged.join("model/weights.bin")).expect("read"),
+                model,
+                "{left} bytes left"
+            );
+            assert!(store.validate(&digest).is_ok());
+        }
+    }
+
+    /// Without a pinned hash nothing says what the kept bytes should be, so none are kept.
+    #[test]
+    fn a_source_without_a_pinned_hash_is_copied_whole_over_what_a_cut_start_left() {
+        let root = tempfile::tempdir().expect("root");
+        let src = tempfile::tempdir().expect("src");
+        let store = store_at(root.path());
+        let sources = sources_in(src.path());
+        cut_staging(
+            &store,
+            "tmp-00000000000000aa",
+            &[("notices.txt", b"NOTICE")],
+        );
+
+        let digest = store
+            .stage(&sources, &meta(), &BTreeSet::new())
+            .expect("stage");
+
+        let staged = store.root().join(GENERATIONS_DIR_NAME).join(&digest);
+        assert_eq!(
+            std::fs::read(staged.join("notices.txt")).expect("read"),
+            b"notice text"
+        );
+    }
+
+    /// A staging that went on in a temp with a file of another payload would publish that file in the generation.
+    #[test]
+    fn a_temp_that_holds_a_file_of_no_source_is_not_gone_on_with() {
+        let root = tempfile::tempdir().expect("root");
+        let src = tempfile::tempdir().expect("src");
+        let store = store_at(root.path());
+        let sources = [pinned(src.path(), "notices.txt", b"notice text")];
+        let temp = cut_staging(
+            &store,
+            "tmp-00000000000000aa",
+            &[("notices.txt", b"notice text"), ("stray.txt", b"stray")],
+        );
+
+        let digest = store
+            .stage(&sources, &meta(), &BTreeSet::new())
+            .expect("stage");
+
+        let staged = store.root().join(GENERATIONS_DIR_NAME).join(&digest);
+        assert!(!staged.join("stray.txt").exists());
+        assert!(!temp.exists());
+        assert!(store.validate(&digest).is_ok());
+    }
+
+    #[test]
+    fn the_prune_ahead_of_a_staging_keeps_the_newest_temp_alone() {
+        let root = tempfile::tempdir().expect("root");
+        let store = store_at(root.path());
+        let older = cut_staging(&store, "tmp-00000000000000aa", &[("a", b"a")]);
+        let newest = cut_staging(&store, "tmp-00000000000000bb", &[("b", b"bb")]);
+        store.note_staging_total(7);
+
+        let report = store.prune_before_staging(&BTreeSet::new()).expect("prune");
+        assert_eq!(report.removed_temps, 1);
+        assert!(!older.exists() && newest.exists());
+        assert_eq!(store.staging_progress(), Some((2, 7)));
+
+        let report = store.prune(&BTreeSet::new()).expect("prune");
+        assert_eq!(report.removed_temps, 1);
+        assert!(!newest.exists());
+        assert_eq!(store.staging_progress(), None);
     }
 
     #[test]

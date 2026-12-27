@@ -218,8 +218,27 @@ export interface DaemonResultV1 {
     network?: NetworkReport;
     /** Where the daemon may open fewer files than it needs, as `host.status` says it. */
     open_files?: OpenFilesShortage;
+    /** Where a start of another process is copying the payload into the data root: how far that copy is. */
+    staging?: StagingProgress;
     checks: DaemonCheck[];
     versions: DaemonVersions;
+}
+
+/** The bytes that the staging temp of a start under way holds, and the bytes that this start copies in all. */
+export interface StagingProgress {
+    staged_bytes: number;
+    total_bytes: number;
+}
+
+function parseStaging(value: unknown): StagingProgress | undefined {
+    if (typeof value !== "object" || value === null || Array.isArray(value)) return undefined;
+    const { staged_bytes, total_bytes, ...other } = value as Record<string, unknown>;
+    const counts = [staged_bytes, total_bytes];
+    if (Object.keys(other).length > 0 || !counts.every((count) => Number.isSafeInteger(count)))
+        return undefined;
+    return counts.every((count) => (count as number) >= 0)
+        ? { staged_bytes: staged_bytes as number, total_bytes: total_bytes as number }
+        : undefined;
 }
 
 /* */
@@ -395,7 +414,12 @@ export function parseDaemonResult(stdoutText: string): DaemonResultV1 {
     if ("open_files" in record) resultKeys.push("open_files");
     if ("bedrock_endpoint" in record) resultKeys.push("bedrock_endpoint");
     if ("network" in record) resultKeys.push("network");
+    if ("staging" in record) resultKeys.push("staging");
     requireExactKeys(record, resultKeys, "result");
+    const staging =
+        record.staging === undefined
+            ? undefined
+            : (parseStaging(record.staging) ?? fail("staging is outside its closed shape"));
     const told = record.bedrock_endpoint;
     const bedrockEndpoint =
         told === undefined || told === null
@@ -620,6 +644,7 @@ export function parseDaemonResult(stdoutText: string): DaemonResultV1 {
         ...(summarizerFailures === undefined ? {} : { summarizer_failures: summarizerFailures }),
         ...(network === undefined ? {} : { network }),
         ...(openFiles === undefined ? {} : { open_files: openFiles }),
+        ...(staging === undefined ? {} : { staging }),
         checks,
         versions,
     };
