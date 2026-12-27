@@ -72,6 +72,49 @@ describe("leaseProcessHostClient", () => {
         await expect(tightHandshake).rejects.toThrow();
     });
 
+    test("a holder that names a principal shares a client with holders of that principal alone", async () => {
+        const connectionFile = `/tmp/missing-eidnara-host-${crypto.randomUUID()}.json`;
+        const of = (principal?: string): Promise<HostClient> =>
+            processHostClient({
+                connectionFile,
+                identity: {
+                    project_root: "/p",
+                    harness: "opencode",
+                    session: "s",
+                    ...(principal === undefined ? {} : { principal }),
+                },
+            });
+        // A null at run time is a value that the daemon refuses, and no holder that names nobody.
+        const refused = of(null as unknown as string);
+        const [none, alice, bob] = [of(), of("alice"), of("bob")];
+        expect(new Set([refused, none, alice, bob]).size).toBe(4);
+        expect(of()).toBe(none);
+        expect(of("alice")).toBe(alice);
+        for (const dial of [refused, none, alice, bob]) await expect(dial).rejects.toThrow();
+    });
+
+    test("a managed call that names no identity opens the route of its own lease's principal", async () => {
+        const directory = await mkdtemp(join(tmpdir(), "eidnara-host-"));
+        try {
+            const connectionFile = await writeConnectionFile(join(directory, "connection.json"));
+            for (const principal of [undefined, "alice", "bob"]) {
+                const daemon = new FakeDaemon();
+                const { channelFactory } = daemon;
+                const bare = { project_root: "/p", harness: "opencode", session: "s" };
+                const identity = principal === undefined ? bare : { ...bare, principal };
+                const options = { connectionFile, channelFactory, identity };
+                const client = await processHostClient(options);
+                const call = client.call("mod", "ping");
+                const opened = await daemon.acceptRouteOpen();
+                expect(opened.identity).toEqual(identity);
+                await daemon.answerRouted({ ok: true });
+                await call;
+            }
+        } finally {
+            await rm(directory, { recursive: true, force: true });
+        }
+    });
+
     test("keeps owners for distinct publication paths separate", async () => {
         const firstClient = { isClosed: false, closeAsync: async () => {} } as HostClient;
         const secondClient = { isClosed: false, closeAsync: async () => {} } as HostClient;

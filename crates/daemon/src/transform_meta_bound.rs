@@ -741,6 +741,7 @@ fn recorded_metadata_bounds() -> Vec<(&'static str, usize)> {
         coverage_history_segment_seq => int;
         additive_served_history_segment_seq => int;
         project_memory => 256;
+        project_memory_reader => text("principal:".len() + 64);
         expiry_cutoff_ms => int;
         history_summarizer => history_summarizer_bound();
         publication_floor_ordinal => int;
@@ -964,6 +965,7 @@ fn worst_case_module_meta() -> memory_store::ModuleMeta {
         coverage_start_ordinal: Some(u64::MAX),
         coverage_history_segment_seq: Some(i64::MIN),
         additive_served_history_segment_seq: Some(i64::MIN),
+        project_memory_reader: Some(format!("principal:{}", "f".repeat(64))),
         project_memory: Some(memory_store::ProjectMemoryComposition::Canonical {
             known_as_of: i64::MIN,
             truncated: true,

@@ -108,6 +108,7 @@ impl TestHost {
                 project_root: self.root.path().to_owned(),
                 harness: "opencode".to_owned(),
                 session: "a session".to_owned(),
+                principal: None,
                 consumer_module_id: None,
                 consumer_launch_nonce: None,
                 consumer_capabilities: Vec::new(),

@@ -380,10 +380,14 @@ set of decisions, so a session served the decision in two different sets
 counts twice. The daemon writes it whether or not the plugin then publishes
 the block or sends a model request, so the count shows compositions the daemon
 recorded and gives no evidence that the model received or used the rule. A pass
-that finds the Kernel not ready or every write slot taken records nothing. Each
-count is exact through 2^53. An unready Kernel, a count outside that range, or
-any other answer prints `unavailable`, never zero, and exits `1`. On a route
-whose memory is off both counts are 0.
+that finds the Kernel not ready or every write slot taken records nothing. A
+decision that the daemon keeps for one principal alone (the
+`identity.principal` of `route.open` in the wire document) prints `0` for both
+numbers, since the command opens its route without a principal; that `0` does
+not say that no session was served the decision. Each count is exact through
+2^53. An unready Kernel, a count outside that range, or any other answer
+prints `unavailable`, never zero, and exits `1`. On a route whose memory is off
+both counts are 0.
 
 `status` reads `host.status` only and names no project: the MemoryReviewer
 store state, the activation state, and every counter the wire document lists.

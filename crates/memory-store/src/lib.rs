@@ -2461,6 +2461,10 @@ pub struct ModuleMeta {
     /// A withheld composition differs from an empty canonical snapshot.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub project_memory: Option<ProjectMemoryComposition>,
+    /// The `entity` term of the principal whose read the last HARD composed m0 from; `None` where the route named none,
+    /// as in all metadata written before the member.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub project_memory_reader: Option<String>,
     /// The expiry cutoff FROZEN at the last HARD (the module clock at materialization). A
     /// memory's expiry is judged against THIS, not a live clock, so every later SOFT/defer
     /// compose sees the SAME memory set the m0 baseline was built against — a memory
