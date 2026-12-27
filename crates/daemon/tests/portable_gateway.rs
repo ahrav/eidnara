@@ -22,6 +22,8 @@ mod draws;
 mod find;
 #[path = "portable_gateway/held.rs"]
 mod held;
+#[path = "portable_gateway/host_records.rs"]
+mod host_records;
 #[path = "portable_gateway/label.rs"]
 mod label;
 #[path = "portable_gateway/masked.rs"]
@@ -486,7 +488,7 @@ fn refusal_of(answer: &BindAnswer) -> Refusal {
     }
 }
 
-/// PC1: Bind answers the highest version both sides list, the capabilities of release 1, a handle and the scope;
+/// PC1: Bind answers the highest version both sides list, what the build serves, a handle and the scope;
 /// a host that offers only versions the build does not serve is refused with the served versions and gets no
 /// handle, and the refused gateway stays open to another Bind.
 #[tokio::test]
@@ -503,7 +505,7 @@ async fn bind_answers_the_common_version_or_refuses_an_unknown_one() {
             "request_id": "b-1",
             "version": 1,
             "handle": handle,
-            "capabilities": [{"source": "memory", "operations": ["find", "read"]}],
+            "capabilities": served(),
             "scope": {"workspace": "ws-alpha", "principal": "p-1"},
         })
     );
@@ -514,6 +516,7 @@ async fn bind_answers_the_common_version_or_refuses_an_unknown_one() {
     assert!(binding.allows("memory", Operation::Find));
     assert!(binding.allows("memory", Operation::Read));
     assert!(!binding.allows("other", Operation::Find));
+    assert!(!binding.allows("host_records", Operation::Find));
 
     let mut other = daemon.gateway();
     let refused = other
@@ -534,17 +537,33 @@ async fn bind_answers_the_common_version_or_refuses_an_unknown_one() {
     other.close().await;
 }
 
-/// PC1: the binding serves what both the host allowed and the build serves, so an operation or a source the host
-/// left out is not served, and a word the build does not know is allowed and served nowhere.
+/// What the build lists at each Bind, whatever the request allowed.
+fn served() -> Value {
+    json!([
+        {"source": "memory", "operations": ["find", "read"]},
+        {"source": "host_records", "operations": ["find"], "candidates": true},
+    ])
+}
+
+/// PC1: the binding serves what both the host allowed and the build serves, each operation on its own source, so an
+/// operation or a source the host left out is not served, no Read is served on `host_records`, and a word the build
+/// does not know is allowed and served nowhere.
 #[tokio::test]
 async fn a_binding_serves_what_the_host_allowed_and_the_build_serves() {
     let daemon = Daemon::start().await;
     let cases = [
-        (vec!["memory"], vec!["find"], [true, false]),
-        (vec!["memory"], vec!["read", "write"], [false, true]),
-        (vec!["other"], vec!["find", "read"], [false, false]),
+        (vec!["memory"], vec!["find"], [true, false], false),
+        (vec!["memory"], vec!["read", "write"], [false, true], false),
+        (vec!["other"], vec!["find", "read"], [false, false], false),
+        (
+            vec!["host_records"],
+            vec!["find", "read"],
+            [false, false],
+            true,
+        ),
+        (vec!["host_records"], vec!["read"], [false, false], false),
     ];
-    for (sources, operations, [find, read]) in cases {
+    for (sources, operations, [find, read], hosted) in cases {
         let request = BindRequest {
             sources: sources.iter().map(|word| word.to_string()).collect(),
             operations: operations.iter().map(|word| word.to_string()).collect(),
@@ -557,7 +576,7 @@ async fn a_binding_serves_what_the_host_allowed_and_the_build_serves() {
         };
         assert_eq!(
             serde_json::to_value(capabilities).unwrap(),
-            json!([{"source": "memory", "operations": ["find", "read"]}]),
+            served(),
             "{operations:?}"
         );
         let binding = gateway.binding(&handle_of(&answer)).unwrap();
@@ -571,6 +590,12 @@ async fn a_binding_serves_what_the_host_allowed_and_the_build_serves() {
             read,
             "{operations:?}"
         );
+        assert_eq!(
+            binding.allows("host_records", Operation::Find),
+            hosted,
+            "{sources:?} {operations:?}"
+        );
+        assert!(!binding.allows("host_records", Operation::Read));
         assert!(!binding.allows("other", Operation::Find));
         assert!(!binding.allows("other", Operation::Read));
         gateway.close().await;
@@ -2151,7 +2176,7 @@ macro_rules! reached {
 }
 
 /// The answers and the log of a gateway that serves `requests` on `host`.
-async fn served(gateway: &mut Gateway, requests: &[Request]) -> (Vec<Value>, Vec<Value>) {
+async fn serve_all(gateway: &mut Gateway, requests: &[Request]) -> (Vec<Value>, Vec<Value>) {
     let mut input = Vec::new();
     for request in requests {
         serde_json::to_writer(&mut input, request).unwrap();
@@ -2177,7 +2202,7 @@ async fn bind_at_a_daemon_with_another_wire_word_or_none_asks_for_no_route_and_t
         let host = ScriptedHost::of_wire(word);
         let mut gateway = Gateway::new(host.config());
         let bind = |id: &str| Request::Bind(bind_request(id, &[1], "ws-alpha", "p-1"));
-        let (answers, log) = served(&mut gateway, &[bind("b-1"), bind("b-2")]).await;
+        let (answers, log) = serve_all(&mut gateway, &[bind("b-1"), bind("b-2")]).await;
         for answer in &answers {
             assert_eq!(
                 answer["refusal"], "daemon_unreachable",
@@ -2220,7 +2245,7 @@ async fn bind_whose_question_for_the_wire_word_is_refused_asks_for_no_route() {
     host_runtime::refuse_host_status_for_test(published.daemon_id);
     let mut gateway = Gateway::new(host.config());
     let bind = Request::Bind(bind_request("b-2", &[1], "ws-alpha", "p-1"));
-    let (answers, log) = served(&mut gateway, &[bind]).await;
+    let (answers, log) = serve_all(&mut gateway, &[bind]).await;
     assert_eq!(answers[0]["refusal"], "daemon_unreachable", "{answers:?}");
     assert_eq!(log[0]["cause"], "route_not_opened", "{log:?}");
     assert_eq!(named_another_build(&log), 0, "{log:?}");
@@ -2247,18 +2272,18 @@ async fn a_page_request_the_daemon_does_not_take_answers_unavailable_and_is_logg
     };
     // A store that gives no page is no other build.
     host.answer(json!({"state": {"kind": "unavailable", "reason": "store_busy"}}));
-    let (answers, log) = served(&mut gateway, &[find(&handle, "f-1")]).await;
+    let (answers, log) = serve_all(&mut gateway, &[find(&handle, "f-1")]).await;
     assert_eq!(answers[0]["sources"][0]["outcome"], "unavailable");
     assert_eq!(named_another_build(&log), 0, "{log:?}");
 
     // Nor is one that refuses `top` alone and answers the page asked for without it.
     *host.script.refuses.lock().unwrap() = Some(|request| request.get("top").is_some());
     host.answer(scripted::page(Vec::new(), false).expect("a page"));
-    let (answers, log) = served(&mut gateway, &[find(&handle, "f-1")]).await;
+    let (answers, log) = serve_all(&mut gateway, &[find(&handle, "f-1")]).await;
     assert_eq!(answers[0]["sources"][0]["outcome"], "complete");
     assert_eq!(named_another_build(&log), 0, "{log:?}");
     host.answer(json!({"state": {"kind": "unavailable", "reason": "store_busy"}}));
-    let (_, log) = served(&mut gateway, &[find(&handle, "f-1")]).await;
+    let (_, log) = serve_all(&mut gateway, &[find(&handle, "f-1")]).await;
     assert_eq!(
         named_another_build(&log),
         1,
@@ -2270,7 +2295,8 @@ async fn a_page_request_the_daemon_does_not_take_answers_unavailable_and_is_logg
     let handle = handle_of(&gateway.bind(&bind).await);
     host.script.requests.lock().unwrap().clear();
     *host.script.refuses.lock().unwrap() = Some(|_| true);
-    let (answers, log) = served(&mut gateway, &[find(&handle, "f-2"), find(&handle, "f-3")]).await;
+    let (answers, log) =
+        serve_all(&mut gateway, &[find(&handle, "f-2"), find(&handle, "f-3")]).await;
     for answer in &answers {
         assert_eq!(answer["sources"][0]["outcome"], "unavailable", "{answer}");
     }

@@ -324,7 +324,7 @@ roads! {
         boundary: "m2#0",
         folds: vec![comp(1, 1, 1, "m1", "stays"), comp(2, 2, 2, "m2", "is gone")],
         messages: turns(&["m1", "m3"]),
-        taken: |store| load(store).core.reconcile_pending,
+        taken: |store| fold_sequences(store) == [1] && load(store).core.boundary_id == "m1#0",
         ..Road::default()
     };
     a_failed_lineage_anchor: Road {
