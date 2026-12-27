@@ -39376,6 +39376,48 @@ mod tests {
         assert_served_both_segments(&handler, 9).await;
     }
 
+    /// A session's root whose directory is gone is still its root by each spelling that a link gives it, the link standing above the root or being the root's own name, in the process that ran the session and behind a restart. Another root is refused by its plain spelling and through the link, with its directory standing and with it removed.
+    #[cfg(unix)]
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_session_whose_roots_directory_is_gone_is_deleted_through_a_link_to_it() {
+        for (spelled, restart) in [
+            ("home/project", false),
+            ("home/project", true),
+            ("project-link", false),
+            ("project-link", true),
+        ] {
+            let (running, store, dir, roots) = session_routed_at_a_second_root().await;
+            let at = |end: &str| dir.path().join(end);
+            std::os::unix::fs::symlink(dir.path(), at("home")).unwrap();
+            std::os::unix::fs::symlink("project", at("project-link")).unwrap();
+            assert_eq!(roots, [at("project"), at("other-project")]);
+            std::fs::remove_dir_all(&roots[0]).unwrap();
+            let handler = if restart {
+                restarted(&store, &roots)
+            } else {
+                running
+            };
+            bind_ses(&handler, 9, &at(spelled));
+            bind_ses(&handler, 10, &at("home/other-project"));
+            let assert_refused_on = async |routes: &[u16]| {
+                for route in routes {
+                    let answer = answer_on(&handler, *route, delete_ses()).await;
+                    assert_eq!(answer, ANOTHER_ROOTS_SESSION, "route {route}");
+                }
+                assert!(store.has_cache_state("ses").unwrap());
+            };
+            assert_refused_on(&[8, 10]).await;
+            std::fs::remove_dir_all(&roots[1]).unwrap();
+            bind_ses(&handler, 11, &at("home/other-project"));
+            assert_refused_on(&[8, 10, 11]).await;
+
+            let deleted = answer_on(&handler, 9, delete_ses()).await;
+            assert!(deleted.contains("\"ok\":true"), "{spelled}: {deleted}");
+            assert!(!store.has_cache_state("ses").unwrap());
+            assert!(!store.has_history_segments("ses").unwrap());
+        }
+    }
+
     /// The store prunes the lineage rows of an idle session and keeps its cache row. Behind a restart nothing says whose such a session is, and either root is served.
     #[tokio::test(flavor = "current_thread")]
     async fn a_session_whose_lineage_rows_were_pruned_is_served_status_and_delete_as_before() {

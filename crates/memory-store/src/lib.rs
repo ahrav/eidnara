@@ -82,6 +82,27 @@ pub fn canonical_root(path: impl AsRef<Path>) -> PathBuf {
     std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
 }
 
+/// The root as a session's lineage is compared by: [`canonical_root`], and for a root whose directory is gone the name
+/// that the directory had, so that a link to it still names it. That root's own identity stays its spelling, as
+/// `canonical_root` gives it.
+fn lineage_root(root: impl AsRef<Path>) -> PathBuf {
+    let root = canonical_root(root);
+    beneath_what_stands(&root, 40).unwrap_or(root)
+}
+
+/// The deepest ancestor of `root` that stands, resolved, with the names beneath it kept. A link there whose target is
+/// gone is followed to the name it gives, `links` times at the most. `None` for a root that stands or has no answer.
+fn beneath_what_stands(root: &Path, links: u32) -> Option<PathBuf> {
+    let stands = |above: &Path| Some((above.to_owned(), std::fs::canonicalize(above).ok()?));
+    let (above, real) = root.ancestors().find_map(stands)?;
+    let mut names = root.strip_prefix(above).ok()?.components();
+    let first = real.join(names.next()?);
+    match std::fs::read_link(&first) {
+        Ok(target) => beneath_what_stands(&real.join(target).join(names), links.checked_sub(1)?),
+        Err(_) => Some(first.join(names)),
+    }
+}
+
 #[cfg(test)]
 type RootResolutionObserver = Box<dyn FnMut(&Path)>;
 
@@ -8848,9 +8869,9 @@ impl MemoryStore {
         session_id: &str,
         project_root: &str,
     ) -> Result<bool, MemoryStoreError> {
-        let candidate = canonical_root(project_root);
+        let candidate = lineage_root(project_root);
         self.any_committed_transform_session_root(session_id, |root| {
-            canonical_root(root) == candidate
+            lineage_root(root) == candidate
         })
     }
 
@@ -8859,9 +8880,9 @@ impl MemoryStore {
         session_id: &str,
         project_root: &Path,
     ) -> Result<bool, MemoryStoreError> {
-        let candidate = canonical_root(project_root);
+        let candidate = lineage_root(project_root);
         self.any_committed_transform_session_root(session_id, |root| {
-            canonical_root(root) != candidate
+            lineage_root(root) != candidate
         })
     }
 
@@ -8880,7 +8901,7 @@ impl MemoryStore {
                 .query_map(params![session_id], |row| row.get(0))?
                 .collect())
         })?;
-        // Older stores may contain symlink spellings. A caller can invoke `canonical_root` on a
+        // Older stores may contain symlink spellings. A caller can invoke `lineage_root` on a
         // stored root in `accept`, which can block on that root's file system. The loop therefore
         // runs outside `with_conn`, where the connection is free for other callers of the store.
         for root in stored {
@@ -24276,6 +24297,39 @@ mod tests {
             })
             .unwrap();
         assert_eq!(stored, 0, "a refused root must leave no row");
+    }
+
+    /// A session's lineage names a root whose directory is gone as it did while the directory stood, through a link above it and through links that lead to it. A spelling with no such answer comes back as it is, and `canonical_root` keeps the spelling of each root that is gone, which is that project's own identity.
+    #[cfg(unix)]
+    #[test]
+    fn a_root_that_is_gone_is_compared_by_the_name_its_directory_had() {
+        use std::os::unix::fs::symlink;
+
+        let dir = tempfile::tempdir().unwrap();
+        let real = std::fs::canonicalize(dir.path()).unwrap();
+        let at = |end: &str| real.join(end);
+        std::fs::create_dir_all(at("local/home/u/wt")).unwrap();
+        symlink(at("local/home"), at("home")).unwrap();
+        symlink("../home/u/wt", at("local/near")).unwrap();
+        symlink(at("local/near"), at("far")).unwrap();
+        symlink(at("loop-b"), at("loop-a")).unwrap();
+        symlink(at("loop-a"), at("loop-b")).unwrap();
+        let project = at("local/home/u/wt");
+        for removed in ["", "local/home/u/wt", "local/home/u"] {
+            if !removed.is_empty() {
+                std::fs::remove_dir(at(removed)).unwrap();
+            }
+            for spelled in ["local/home/u/wt", "home/u/wt", "local/near", "far"] {
+                let root = lineage_root(at(spelled));
+                assert_eq!(root, project, "{spelled}, {removed:?} gone");
+            }
+        }
+        assert_eq!(lineage_root(at("home/u/other")), at("local/home/u/other"));
+        for kept in ["loop-a", "loop-a/wt", "gone/.."] {
+            assert_eq!(lineage_root(at(kept)), at(kept));
+        }
+        assert_eq!(lineage_root("relative"), Path::new("relative"));
+        assert_eq!(canonical_root(at("home/u/wt")), at("home/u/wt"));
     }
 
     #[cfg(unix)]
