@@ -343,7 +343,7 @@ pub enum SubprocessEnd {
     CaptureFailed,
     /// The leader exited but its status could not be reaped, so a clean exit cannot be proven; parsers distrust the transcript.
     ExitUnknown,
-    /// The run's teardown is not proven, so descendants may still execute billable requests: a group signal failed for another reason than "already gone", the members' scan or the leader's reap ran out of time, or a run that gave up lost the spawn's reply or stopped waiting for it.
+    /// The run's teardown is not proven, so descendants may still execute billable requests: a group signal failed for another reason than "already gone", the members' scan or the leader's reap ran out of time, something other than the run reaped the leader, `waitid` gave no answer on it, or a run that gave up lost the spawn's reply or stopped waiting for it.
     TeardownUnconfirmed,
 }
 
@@ -367,7 +367,7 @@ pub struct SubprocessResult {
     pub end: SubprocessEnd,
     /// prompt_delivered is true only when the whole prompt reached the child's stdin before it closed; parsers reject transcripts otherwise, even after a clean end state.
     pub prompt_delivered: bool,
-    /// `record_retained` is true when the group is proven gone but its crash-ownership record could not be removed, so a successor's startup sweep will encounter it.
+    /// `record_retained` is true when the group is proven gone and the removal of its crash-ownership record was not confirmed when the run returned. A successor's startup sweep will encounter a record that stays; a stalled registrar's can still be removed later, or never be published.
     pub record_retained: bool,
 }
 
@@ -597,7 +597,8 @@ pub async fn run(
         }
         let leader = libc::pid_t::from_ne_bytes(pid_bytes);
         let group = rustix::process::Pid::from_raw(leader)?;
-        // The child stands unreaped at its barrier here, so the descriptor is the child's and no later process's.
+        // The child stands unreaped at its barrier here, so the start time and the descriptor are the child's and no later process's. Behind the cell the run can take the barrier back and end the child.
+        let started = group_registry::proc_start_time(leader).ok().flatten()?;
         let _ = pid_reported_send.send((group, open_leader(group)));
         *registrar_barrier
             .lock()
@@ -607,9 +608,12 @@ pub async fn run(
             // Withholding the barrier aborts the child before exec, so no record is needed.
             return None;
         }
-        let record = group_registry::GroupRecord::record(&state_root, leader, &group_nonce)?;
         #[cfg(all(test, target_os = "linux"))]
-        tests::spawn_handshake::at_the_record();
+        tests::spawn_handshake::AHEAD_OF_THE_RECORD.pass();
+        let record =
+            group_registry::GroupRecord::write(&state_root, leader, started, &group_nonce)?;
+        #[cfg(all(test, target_os = "linux"))]
+        tests::spawn_handshake::BEHIND_THE_RECORD.pass();
         if registrar_abort.is_cancelled() || tokio::time::Instant::now() >= run_deadline {
             // The run gave up during publication; the barrier stays withheld so the child aborts. The published record is returned for the abort path to remove; a dropped run leaves it to a successor's sweep.
             return Some(record);
@@ -651,10 +655,14 @@ pub async fn run(
     let (mut reply, mut group_record) = (None, None);
     let handshake = async {
         // A run whose spawn failed asks its handshake to end.
-        if !matches!(reply.insert((&mut spawn_reply).await), Ok(Ok(_))) {
+        let spawned = reply.insert((&mut spawn_reply).await);
+        if !matches!(spawned, Ok(Ok(_))) {
             abort_registration.cancel();
         }
-        group_record = (&mut registrar).await.ok().and_then(Result::ok).flatten();
+        if spawned.is_ok() {
+            // A lost reply has its verdict already, whatever the registrar does.
+            group_record = (&mut registrar).await.ok().and_then(Result::ok).flatten();
+        }
     };
     // Cancellation and the run deadline end the wait for the spawn's reply and the wait for the registrar behind it, also while a record's publication stalls.
     let aborted_end = tokio::select! {
@@ -667,26 +675,35 @@ pub async fn run(
         let grace = limits.termination_grace;
         // The registrar withholds the barrier where it sees the abort ahead of its write. An end that is found in the cell here was not written to, and nothing writes to it later.
         abort_registration.cancel();
-        let barrier = barrier.upgrade();
-        let taken_back = barrier.is_some_and(|barrier| take_ends(&barrier).is_some());
+        let unreleased = barrier.upgrade().and_then(|barrier| take_ends(&barrier));
+        let taken_back = unreleased.is_some();
+        drop(unreleased);
         if reply.is_none() {
             reply = tokio::time::timeout(grace, &mut spawn_reply).await.ok();
         }
         let leader = pid_reported.try_recv().ok();
         if reply.is_none() {
-            // A child that stands still ahead of `exec` keeps `spawn` from its answer. It has forked nothing, so it alone is killed, through its descriptor: `spawn` can have reaped it by now, and its number can be another group's.
-            #[cfg(target_os = "linux")]
-            if let Some((_, Some(leader))) = &leader {
+            // A child that stands still ahead of `exec` keeps `spawn` from its answer. It has forked nothing, so it alone is killed, through its descriptor: `spawn` can have reaped it by now, and its number can be another group's. Where no descriptor was opened, `waitid` is asked by the number first: a running child of this process keeps its number until it is reaped, so the signal reaches that one process. Only a reap by `spawn`, ahead of the question or between the two calls, and a whole cycle of numbers with it, could give the number away.
+            if let Some((number, descriptor)) = &leader {
                 let kill = rustix::process::Signal::KILL;
-                let _ = rustix::process::pidfd_send_signal(leader, kill);
+                match descriptor {
+                    #[cfg(target_os = "linux")]
+                    Some(leader) => {
+                        let _ = rustix::process::pidfd_send_signal(leader, kill);
+                    }
+                    _ => {
+                        if let Ok(None) = ask_leader(rustix::process::WaitId::Pid(*number)) {
+                            let _ = rustix::process::kill_process(*number, kill);
+                        }
+                    }
+                }
             }
             // A fork that was queued behind another run can come in this wait too.
             reply = tokio::time::timeout(grace, &mut spawn_reply).await.ok();
         }
         // The pid is reported ahead of the barrier's byte. A child that had no report by now is behind the abort, so its registrar withholds the byte.
         let released = leader.is_some() && !taken_back;
-        let settle =
-            move |child| settle_reply(child, leader.and_then(held_leader), released, grace);
+        let settle = move |child| settle_reply(child, leader, released, grace);
         let group_gone = match reply {
             Some(Ok(reply)) => settle(reply.ok()).await,
             Some(Err(_)) => false,
@@ -733,11 +750,26 @@ pub async fn run(
     let spawned = reply
         .expect("the handshake ends behind the spawn's reply")
         .map_err(|_| io::Error::other(RegistrationTeardownUnproven))?;
+    // The handshake sees a cancellation and the run deadline without this task, and its end comes ahead of theirs in the select above, so a run that got no child to serve looks at both itself.
+    let ended = || {
+        if cancel.is_cancelled() {
+            return Some(SubprocessEnd::Cancelled);
+        }
+        (tokio::time::Instant::now() >= run_deadline).then_some(SubprocessEnd::TimedOut)
+    };
+    let unstarted = |end, record_retained| SubprocessResult {
+        stdout: Vec::new(),
+        stderr: Vec::new(),
+        end,
+        prompt_delivered: false,
+        record_retained,
+    };
     let mut child = match spawned {
         Ok(child) => child,
         Err(err) => {
+            let ended = ended();
             // Tokio can fail behind the `exec` and leave the child running. The rule of the abort path tells that child from one that the standard library reaped, and settles it ahead of its record's removal.
-            let leader = pid_reported.try_recv().ok().and_then(held_leader);
+            let leader = pid_reported.try_recv().ok();
             if !settle_reply(None, leader, true, limits.termination_grace).await {
                 return Err(io::Error::other(RegistrationTeardownUnproven));
             }
@@ -746,28 +778,15 @@ pub async fn run(
                 Some(record) => remove_record_bounded(record, limits.termination_grace).await,
                 None => false,
             };
-            // `ECANCELED` is taken for the withheld exec barrier, the one step of the child that is known to give it: registration failed, the child aborted before exec, and a later attempt can succeed.
-            if err.raw_os_error() == Some(libc::ECANCELED) {
-                // The handshake sees a cancellation and the run deadline without this task, so the refusal can come ahead of the select's own look at them.
-                if cancel.is_cancelled() || tokio::time::Instant::now() >= run_deadline {
-                    return Ok(SubprocessResult {
-                        stdout: Vec::new(),
-                        stderr: Vec::new(),
-                        end: if cancel.is_cancelled() {
-                            SubprocessEnd::Cancelled
-                        } else {
-                            SubprocessEnd::TimedOut
-                        },
-                        prompt_delivered: false,
-                        record_retained,
-                    });
-                }
-                if !record_retained {
-                    return Err(io::Error::other(RegistrationFailed));
-                }
+            if let Some(end) = ended {
+                return Ok(unstarted(end, record_retained));
             }
             if record_retained {
                 return Err(io::Error::other(SpawnRecordRetained { kind: err.kind() }));
+            }
+            // `ECANCELED` is taken for the withheld exec barrier, the one step of the child that is known to give it: registration failed, the child aborted before exec, and a later attempt can succeed.
+            if err.raw_os_error() == Some(libc::ECANCELED) {
+                return Err(io::Error::other(RegistrationFailed));
             }
             return Err(err);
         }
@@ -775,25 +794,17 @@ pub async fn run(
     // The report holds the leader's descriptor, which no step behind the handshake uses.
     drop(pid_reported);
     let group = group_of(&child);
-    // A successful `spawn` implies the registrar published a record before releasing the barrier; a missing record after a registrar join failure leaves the group unobservable, so it is torn down.
+    // A successful `spawn` implies the registrar published a record before releasing the barrier; a missing record after a registrar join failure leaves the group unobservable, so it is torn down. The child is judged as one in a reply of the abort path is, and a run that was over by then ends with that.
     if group_record.is_none() {
-        let signalled = kill_group(group, rustix::process::Signal::KILL).is_ok();
-        // `child.start_kill()` covers a missing or unaddressable process group.
-        let _ = child.start_kill();
-        // `timeout` prevents an uninterruptible leader from blocking `work_done` waiters indefinitely.
-        let members_gone = wait_other_members_gone(group, limits.termination_grace).await;
-        // Only a successful reap proves the leader gone; a wait error is as unproven as a timeout.
-        let reaped = matches!(
-            tokio::time::timeout(limits.termination_grace, child.wait()).await,
-            Ok(Ok(_))
-        );
-        if !(signalled && members_gone && reaped) {
-            // The registration-failure path returns `RegistrationTeardownUnproven` when teardown cannot be proven.
-            // No prompt bytes have flowed because registration precedes stdin delivery.
-            // The host cannot report the group as terminated until teardown is proven.
+        let ended = ended();
+        // No prompt bytes have flowed because registration precedes stdin delivery.
+        // The host cannot report the group as terminated until teardown is proven.
+        if !settle_reply(Some(child), None, true, limits.termination_grace).await {
             return Err(io::Error::other(RegistrationTeardownUnproven));
         }
-        return Err(io::Error::other(RegistrationFailed));
+        return ended.map_or(Err(io::Error::other(RegistrationFailed)), |end| {
+            Ok(unstarted(end, false))
+        });
     }
     // `group_record` remains `Some` until teardown is proven, retaining the registry record.
     // The successor sweeps the group's descendants after this host exits.
@@ -1058,19 +1069,12 @@ fn group_of(child: &tokio::process::Child) -> Option<rustix::process::Pid> {
 /// A descriptor of the leader, which stays that process's when its number is given to another. `None` where the system opens none, or where the process is no unreaped child of this one.
 #[cfg(target_os = "linux")]
 fn open_leader(leader: rustix::process::Pid) -> Option<OwnedFd> {
-    use rustix::process::{PidfdFlags, pidfd_open};
-    let opened = pidfd_open(leader, PidfdFlags::empty()).ok()?;
-    is_unreaped(&opened).then_some(opened)
-}
-
-/// Whether the process of the descriptor is an unreaped child of this one. The call reaps nothing.
-#[cfg(target_os = "linux")]
-fn is_unreaped(leader: &OwnedFd) -> bool {
     use std::os::fd::AsFd;
 
-    use rustix::process::{WaitId, WaitIdOptions, waitid};
-    let options = WaitIdOptions::EXITED | WaitIdOptions::NOWAIT | WaitIdOptions::NOHANG;
-    waitid(WaitId::PidFd(leader.as_fd()), options).is_ok()
+    use rustix::process::{PidfdFlags, pidfd_open};
+    let opened = pidfd_open(leader, PidfdFlags::empty()).ok()?;
+    let asked = ask_leader(rustix::process::WaitId::PidFd(opened.as_fd()));
+    asked.is_ok().then_some(opened)
 }
 
 #[cfg(not(target_os = "linux"))]
@@ -1078,38 +1082,47 @@ fn open_leader(_leader: rustix::process::Pid) -> Option<OwnedFd> {
     None
 }
 
-#[cfg(not(target_os = "linux"))]
-fn is_unreaped(_leader: &OwnedFd) -> bool {
-    true
-}
-
-/// The number of a reported leader, or `None` where its descriptor says that it is reaped and the number free. Without a descriptor the number stands, and `settle_reply` asks by it.
-fn held_leader(
-    (number, leader): (rustix::process::Pid, Option<OwnedFd>),
-) -> Option<rustix::process::Pid> {
-    leader
-        .is_none_or(|leader| is_unreaped(&leader))
-        .then_some(number)
+/// What `waitid` answers for the leader: `Ok` for an unreaped child of this process, with a state where it has exited, and `CHILD` or `SRCH` for none. Another error says neither. The call reaps nothing.
+fn ask_leader(
+    leader: rustix::process::WaitId<'_>,
+) -> rustix::io::Result<Option<rustix::process::WaitIdStatus>> {
+    use rustix::process::WaitIdOptions;
+    let options = WaitIdOptions::EXITED | WaitIdOptions::NOWAIT | WaitIdOptions::NOHANG;
+    rustix::process::waitid(leader, options)
 }
 
 /// Whether the reply of a spawn, a `child` or an error, proves that its run has left no process.
 ///
-/// An error is the proof by itself where `leader` is no child of this process: the standard library has reaped the child and its number is free, so no signal is sent to it. It is one too without a `leader`: no pid was reported, so that child never passed its barrier, or the leader's descriptor says that it is reaped. A child in the reply is unreaped, and so is a leader that an error left behind; either pins the number of its group. That group is signalled, its members are scanned for where the barrier was `released`, and the reap is the proof. Holding the child's handle proves nothing.
+/// An error is the proof by itself where `leader` is no child of this process: the standard library has reaped the child and its number is free, so no signal is sent to it. It is one too without a `leader`, since a child that reported no pid never passed its barrier. A child in the reply is unreaped as a rule, and so is a leader that an error left behind; either pins the number of its group. That group is signalled, its members are scanned for where the barrier was `released`, and the reap is the proof. Holding the child's handle proves nothing.
+/// A leader that something else in this process, or an ignored `SIGCHLD`, has reaped by now comes back in a child's handle with a number that is free. It gets no signal and proves nothing. The handle is forgotten behind its pipes, since its `kill_on_drop` would signal the number. Where the question itself fails, nothing is signalled and nothing proven.
 async fn settle_reply(
     child: Option<tokio::process::Child>,
-    leader: Option<rustix::process::Pid>,
+    leader: Option<(rustix::process::Pid, Option<OwnedFd>)>,
     released: bool,
     grace: Duration,
 ) -> bool {
+    #[cfg(target_os = "linux")]
+    use std::os::fd::AsFd;
+
     use rustix::process::{WaitId, WaitIdOptions, waitid};
-    if child.is_none()
-        && (leader.is_none()
-            || wait_exited_unreaped(leader, Duration::ZERO).await == LeaderExit::ExitedUnfenced)
-    {
-        return true;
+    let group = match &leader {
+        Some((number, _)) => Some(*number),
+        None => child.as_ref().and_then(group_of),
+    };
+    let asked = match (&leader, group) {
+        #[cfg(target_os = "linux")]
+        (Some((_, Some(leader))), _) => ask_leader(WaitId::PidFd(leader.as_fd())),
+        (_, Some(number)) => ask_leader(WaitId::Pid(number)),
+        (_, None) => Err(Errno::CHILD),
+    };
+    if let Err(answer) = asked {
+        let Some(mut child) = child else {
+            return matches!(answer, Errno::CHILD | Errno::SRCH);
+        };
+        drop((child.stdin.take(), child.stdout.take(), child.stderr.take()));
+        std::mem::forget(child);
+        return false;
     }
-    let group = child.as_ref().map_or(leader, group_of);
-    let Some(pid) = group else { return false };
     let signalled = kill_group(group, rustix::process::Signal::KILL).is_ok();
     // The unreaped leader pins the pgid during the member scan, so the reap comes after.
     let members_gone = !released || wait_other_members_gone(group, grace).await;
@@ -1117,7 +1130,9 @@ async fn settle_reply(
         Some(mut child) => matches!(tokio::time::timeout(grace, child.wait()).await, Ok(Ok(_))),
         None => {
             wait_exited_unreaped(group, grace).await == LeaderExit::ExitedFenced
-                && waitid(WaitId::Pid(pid), WaitIdOptions::EXITED).is_ok()
+                && group.is_some_and(|leader| {
+                    waitid(WaitId::Pid(leader), WaitIdOptions::EXITED).is_ok()
+                })
         }
     };
     signalled && members_gone && reaped
@@ -1812,7 +1827,7 @@ fn terminal_message(terminal: &BackendTerminal) -> Option<&str> {
 
 /// `RegistrationTeardownUnproven` marks a spawn error whose pre-prompt process group was not proven torn down.
 /// Crash-ownership registration failure leaves no registry record for a successor to sweep.
-/// The marker requires a SIGKILLed group not confirmed gone within the grace period, behind a missing registry record or behind a spawn error that left the leader unreaped, or a spawn whose reply was lost. In the last two cases a published record stays.
+/// The marker requires a spawn whose reply was lost, or a teardown that `settle_reply` did not prove: behind a missing registry record, or behind a spawn error that left the leader unreaped. A published record stays then.
 /// Cancel, delete, and shutdown latch `work_unresolved` for `BackendTerminal::FailedUnresolved`.
 /// `work_unresolved` prevents shutdown from claiming an unproven teardown.
 #[derive(Debug)]
@@ -2485,7 +2500,7 @@ pub mod group_registry {
     /// The Linux `/proc/<pid>/stat` field 22 records a process start time in clock ticks since boot.
     /// For `/proc/<pid>/stat`, `Ok(None)` means the PID provably does not exist; `Err` means the answer is unknown.
     /// Callers must not guess on `Err`, because treating the owner or leader as gone can kill a live group or remove its registry entry.
-    fn proc_start_time(pid: i32) -> io::Result<Option<u64>> {
+    pub(super) fn proc_start_time(pid: i32) -> io::Result<Option<u64>> {
         proc_stat_fields(pid).map(|fields| fields.map(|(_, start)| start))
     }
 
@@ -2954,9 +2969,19 @@ pub mod group_registry {
 
     impl GroupRecord {
         /// `record` returns `None` if it cannot write the record or establish either process identity.
-        /// The registrar then withholds the exec barrier, so the child aborts before executing harness code.
         pub fn record(root: &StateRoot, leader_pid: i32, group_nonce: &str) -> Option<Self> {
             let leader_start = proc_start_time(leader_pid).ok().flatten()?;
+            Self::write(root, leader_pid, leader_start, group_nonce)
+        }
+
+        /// Writes the record with a start time that the caller read while the leader could not be reaped, and returns `None` as `record` does.
+        /// The registrar then withholds the exec barrier, so the child aborts before executing harness code.
+        pub(super) fn write(
+            root: &StateRoot,
+            leader_pid: i32,
+            leader_start: u64,
+            group_nonce: &str,
+        ) -> Option<Self> {
             let owner_pid = std::process::id() as i32;
             let owner_start = proc_start_time(owner_pid).ok().flatten()?;
             let owner_sid = rustix::process::getsid(None).ok()?.as_raw_nonzero().get();
@@ -3796,10 +3821,12 @@ mod tests {
         assert_eq!(owed, 0, "no thread owes the refused removal");
     }
 
-    /// Rejects a descriptor of a process that is no child of this one, and a leader's number that is kept once its child is reaped.
+    /// Rejects a descriptor that is opened for a process which is no child of this one, and an answer that keeps a leader once its child is reaped.
     #[cfg(target_os = "linux")]
     #[test]
     fn a_leaders_descriptor_names_an_unreaped_child_alone() {
+        use rustix::process::WaitId;
+        use std::os::fd::AsFd;
         let own = rustix::process::getpid();
         assert!(super::open_leader(own).is_none());
         let mut child = std::process::Command::new("/bin/true")
@@ -3807,11 +3834,10 @@ mod tests {
             .expect("a child");
         let number = rustix::process::Pid::from_child(&child);
         let leader = super::open_leader(number).expect("an unreaped child");
-        let again = leader.try_clone().expect("a descriptor");
-        assert_eq!(super::held_leader((number, Some(again))), Some(number));
+        let asked = || super::ask_leader(WaitId::PidFd(leader.as_fd()));
+        assert!(asked().is_ok());
         child.wait().expect("the reap");
-        assert_eq!(super::held_leader((number, Some(leader))), None);
-        assert_eq!(super::held_leader((number, None)), Some(number));
+        assert_eq!(asked().err(), Some(rustix::io::Errno::CHILD));
     }
 
     /// The spawn handshake of a run whose registrar cannot start, or whose fork is refused or late.
@@ -3835,31 +3861,36 @@ mod tests {
         /// The grace of a run that holds the spawner. It is longer than the fixed waits of any case, about 6 s at the most, and its handshake ends within `run_marking`'s 10 s.
         const HELD: Duration = Duration::from_secs(9);
 
-        /// Holds the next registrar behind its record, ahead of its last look at the abort and at the run deadline. The job says that it came, and goes on when the case drops its end.
-        static AT_THE_RECORD: Mutex<Option<(Sender<()>, Receiver<()>)>> = Mutex::new(None);
+        /// Hold a registrar ahead of its record's write, or behind it and ahead of its last look at the abort and at the run deadline. The job says that it came, and goes on when the case drops its end.
+        pub(in super::super) static AHEAD_OF_THE_RECORD: Gate = Gate(Mutex::new(None));
+        pub(in super::super) static BEHIND_THE_RECORD: Gate = Gate(Mutex::new(None));
 
-        pub(in super::super) fn at_the_record() {
-            if let Some((reached, opened)) = take_ends(&AT_THE_RECORD) {
-                let _ = reached.send(());
-                let _ = opened.recv();
-            }
-        }
-
-        struct Gate {
-            reached: Receiver<()>,
-            _open: Sender<()>,
-        }
+        pub(in super::super) struct Gate(Mutex<Option<(Sender<()>, Receiver<()>)>>);
 
         impl Gate {
-            fn close() -> Self {
+            pub(in super::super) fn pass(&self) {
+                if let Some((reached, opened)) = take_ends(&self.0) {
+                    let _ = reached.send(());
+                    let _ = opened.recv();
+                }
+            }
+
+            fn close(&self) -> Closed {
                 let ((reaches, reached), (open, opened)) = (channel(), channel());
-                *AT_THE_RECORD.lock().expect("the gate") = Some((reaches, opened));
-                Self {
+                *self.0.lock().expect("the gate") = Some((reaches, opened));
+                Closed {
                     reached,
                     _open: open,
                 }
             }
+        }
 
+        struct Closed {
+            reached: Receiver<()>,
+            _open: Sender<()>,
+        }
+
+        impl Closed {
             async fn until_reached(&self) {
                 let reached = || self.reached.try_recv().is_ok();
                 until(reached, "no registrar comes to its record").await;
@@ -3895,7 +3926,7 @@ mod tests {
             take_ends(&ASKED).expect("a record")
         }
 
-        /// Whether `kill_group` returns ahead of its call: while a case records the requests, no signal leaves the test for a number whose child is reaped. Under `strace -e inject=kill:error=ESRCH` every `kill` fails, one to this process too, and the call then goes on so that the trace shows it.
+        /// Whether `kill_group` returns ahead of its call: while a case records the requests, no signal leaves the test for a number whose child is reaped.
         pub(in super::super) fn withholds_the_signal(group: Pid, signal: Signal) -> bool {
             let mut asked = ASKED.lock().expect("the record");
             let Some(asked) = asked.as_mut() else {
@@ -3903,20 +3934,22 @@ mod tests {
             };
             let held = is_a_child(group, WaitIdOptions::EXITED).is_some();
             asked.push((group.as_raw_nonzero().get(), signal, held));
-            let own = rustix::process::getpid();
-            !held && rustix::process::test_kill_process(own).is_ok()
+            !held
         }
 
         /// `None` where `child` is no unreaped child of this process, and else whether it stands in one of `states`. The call reaps nothing.
         fn is_a_child(child: Pid, states: WaitIdOptions) -> Option<bool> {
             let options = states | WaitIdOptions::NOWAIT | WaitIdOptions::NOHANG;
-            let found = rustix::process::waitid(WaitId::Pid(child), options);
-            found.ok().map(|state| state.is_some())
+            match rustix::process::waitid(WaitId::Pid(child), options) {
+                Err(Errno::CHILD | Errno::SRCH) => None,
+                state => Some(state.expect("an answer on the child").is_some()),
+            }
         }
+
+        const CHILD: &str = "EIDNARA_SPAWN_HANDSHAKE_TEST_CHILD";
 
         /// Runs `case` in a child process of `test`: the blocking slots, the spawner thread and the process limits belong to the process.
         fn in_a_child_of(test: &str, case: impl FnOnce(&Runtime, &Path)) {
-            const CHILD: &str = "EIDNARA_SPAWN_HANDSHAKE_TEST_CHILD";
             if std::env::var_os(CHILD).is_some() {
                 // The child's own bound, on a thread that no runtime drives. It ends this process alone.
                 std::thread::spawn(|| {
@@ -3927,9 +3960,15 @@ mod tests {
                 let data = tempfile::tempdir().expect("a data root");
                 return case(&one_thread_runtime(), data.path());
             }
+            let binary = std::env::current_exe().expect("this binary");
+            run_the_child_of(test, &mut std::process::Command::new(binary));
+        }
+
+        /// Runs the child process of `test` through `command`, which executes this binary.
+        fn run_the_child_of(test: &str, command: &mut std::process::Command) {
             // libtest names tests without the crate segment that `module_path!` includes.
             let (_, module) = module_path!().split_once("::").expect("a module path");
-            let child = std::process::Command::new(std::env::current_exe().expect("this binary"))
+            let child = command
                 .args(["--exact", &format!("{module}::{test}"), "--nocapture"])
                 .env(CHILD, "1")
                 .output()
@@ -4562,7 +4601,7 @@ mod tests {
             );
         }
 
-        /// Rejects a cancelled run whose pid comes within its first wait and which reads the spawn's error as no proof. A free slot serves the scan of the group's members here.
+        /// Rejects a cancelled run whose pid comes within its first wait and which reads the spawn's error as no proof. The rule asks no scan of the group's members here.
         #[test]
         fn a_cancelled_run_whose_pid_comes_in_time() {
             in_a_child_of(
@@ -4588,8 +4627,15 @@ mod tests {
 
         /// The state letter of `/proc/<pid>/stat`.
         fn state_of(child: Pid) -> Option<char> {
+            stat_of(child).chars().next()
+        }
+
+        /// What `/proc/<pid>/stat` says behind the process's name.
+        fn stat_of(child: Pid) -> String {
             let stat = fs::read_to_string(format!("/proc/{}/stat", child.as_raw_nonzero()));
-            stat.ok()?.rsplit_once(") ")?.1.chars().next()
+            let stat = stat.unwrap_or_default();
+            stat.rsplit_once(") ")
+                .map_or_else(String::new, |(_, stat)| stat.to_owned())
         }
 
         /// Stops `child`, and returns once it stands still.
@@ -4653,7 +4699,7 @@ mod tests {
                 termination_grace: GRACE,
                 ..Default::default()
             };
-            let ended = runtime.block_on(async {
+            let (early, ended) = runtime.block_on(async {
                 let mut run = std::pin::pin!(run_within(spec, limits, &cancel));
                 until_ahead_of(
                     &mut run,
@@ -4662,11 +4708,11 @@ mod tests {
                 .await;
                 assert!(!has_a_child(), "`spawn` left its child unreaped");
                 cancel.cancel();
-                let pending = timeout(behind, &mut run).await;
+                let early = timeout(behind, &mut run).await;
                 drop(release);
-                match pending {
-                    Ok(ended) => ended,
-                    Err(_) => run.await,
+                match early {
+                    Ok(ended) => (true, ended),
+                    Err(_) => (false, run.await),
                 }
             });
             let asked = recorded_signals();
@@ -4675,6 +4721,7 @@ mod tests {
                 "a group signal left the run for a leader that `spawn` had reaped: {asked:?}"
             );
             assert_cancelled(ended);
+            assert!(!early, "the run ended ahead of its reply");
             assert_eq!(records(data), 0, "a record stays that no run reports");
             assert!(!has_a_child(), "the cancelled run leaves a child");
             assert_eq!(executions(data), 0, "the cancelled run executed");
@@ -4706,16 +4753,241 @@ mod tests {
             );
         }
 
-        /// The control of the two cases above: a child that stands still behind its released barrier has yet to answer `spawn`, and is ended all the same. Rejects a cancelled run that signals nothing until its reply comes, and one that reaps the leader ahead of the group's signal. The second run has no slot for the scan that a released child needs, and proves nothing.
+        /// Rejects a kill of the leader by its number, which the record of `kill_group` does not see: the case of the failed `exec` runs under `strace`, and its leader is reaped when the run's first grace ends.
+        #[test]
+        fn a_stalled_leader_is_signalled_through_its_descriptor() {
+            let calls = calls_of(
+                "a_cancellation_that_races_a_failed_exec",
+                &["-e", "trace=kill,pidfd_send_signal"],
+            );
+            assert_eq!(calls.matches("pidfd_send_signal(").count(), 1, "{calls}");
+            assert!(!calls.contains(" kill("), "{calls}");
+        }
+
+        /// Rejects a run that leaves a stalled child alone where the system opens no process descriptor: the child would hold the spawner's one thread, and each later run behind it. The control below runs with `pidfd_open` refused. Rejects a kill by a number that nobody asked for, too: the case of the failed `exec` runs so as well, and its leader is reaped.
+        #[test]
+        fn a_stalled_child_is_ended_where_no_descriptor_opens() {
+            let options = [
+                "-e",
+                "trace=kill,pidfd_open,pidfd_send_signal",
+                "-e",
+                "inject=pidfd_open:error=ENOSYS",
+            ];
+            let calls = calls_of("a_child_that_stalls_behind_the_barrier_is_ended", &options);
+            assert!(calls.contains("(INJECTED)"), "{calls}");
+            assert!(!calls.contains("pidfd_send_signal("), "{calls}");
+            let calls = calls_of("a_cancellation_that_races_a_failed_exec", &options);
+            assert!(calls.contains("(INJECTED)"), "{calls}");
+            assert!(!calls.contains(" kill("), "{calls}");
+        }
+
+        /// The calls that the child process of `test` makes, as `strace` with `options` writes them.
+        fn calls_of(test: &str, options: &[&str]) -> String {
+            let scratch = tempfile::tempdir().expect("a scratch directory");
+            let calls = scratch.path().join("calls");
+            let mut strace = std::process::Command::new("strace");
+            strace
+                .args(["-f", "-qq", "-e", "signal=none"])
+                .args(options);
+            strace.arg("-o").arg(&calls);
+            strace.arg(std::env::current_exe().expect("this binary"));
+            run_the_child_of(test, &mut strace);
+            fs::read_to_string(calls).expect("the calls")
+        }
+
+        /// Rejects a reply that is judged without the check by number, where no descriptor was opened, an error of the question that is taken for a reap, and a child's handle that is taken for the proof that its number is held. The last leader is reaped, and the handle's number is another child's, which runs on: neither the run nor a dropped handle signals it.
+        #[test]
+        fn a_reaped_leader_is_not_signalled_whatever_names_it() {
+            in_a_child_of(
+                "a_reaped_leader_is_not_signalled_whatever_names_it",
+                |runtime, _| {
+                    let start = |command: &[&str]| {
+                        let mut child = tokio::process::Command::new(command[0]);
+                        child.args(&command[1..]).stdout(Stdio::null());
+                        child.kill_on_drop(command.len() > 1);
+                        let child = child.stderr(Stdio::null()).spawn().expect("a child");
+                        let number = group_of(&child).expect("an unreaped child");
+                        (child, number, open_leader(number))
+                    };
+                    let reaped = || {
+                        let started = start(&["/bin/true"]);
+                        let exits =
+                            rustix::process::waitid(WaitId::Pid(started.1), WaitIdOptions::EXITED);
+                        exits.expect("the reap");
+                        started
+                    };
+                    record_the_signals();
+                    let running = runtime.block_on(async {
+                        let (_, number, descriptor) = reaped();
+                        assert!(settle_reply(None, Some((number, None)), true, SHORT).await);
+                        assert!(settle_reply(None, Some((number, descriptor)), true, SHORT).await);
+                        // `waitid` has an error of its own for a descriptor of no process.
+                        let (child, number, _) = start(&["/bin/true"]);
+                        let other = fs::File::open("/dev/null").expect("a descriptor");
+                        let unknown = Some((number, Some(other.into())));
+                        assert!(!settle_reply(None, unknown, true, SHORT).await);
+                        drop(child);
+                        let (child, number, _) = reaped();
+                        assert!(
+                            !settle_reply(Some(child), Some((number, None)), true, SHORT).await
+                        );
+                        let (_, number, descriptor) = reaped();
+                        let (other, running, _) = start(&["/bin/sleep", "30"]);
+                        let leader = Some((number, descriptor));
+                        assert!(!settle_reply(Some(other), leader, true, SHORT).await);
+                        sleep(SHORT).await;
+                        let runs = is_a_child(running, WaitIdOptions::EXITED) == Some(false);
+                        assert!(runs, "the dropped handle signals the leader's number");
+                        running
+                    });
+                    assert_eq!(recorded_signals(), []);
+                    signal(running, Signal::KILL);
+                },
+            );
+        }
+
+        /// Rejects a registrar that reads its leader's start time in its record's write, where a cancellation can have freed the number: a record would then name another process, and a successor's sweep kills its group.
+        #[test]
+        fn a_record_holds_the_start_time_of_its_own_leader() {
+            in_a_child_of(
+                "a_record_holds_the_start_time_of_its_own_leader",
+                |runtime, data| {
+                    let (gate, cancel) = (AHEAD_OF_THE_RECORD.close(), CancellationToken::new());
+                    let ended = runtime.block_on(async {
+                        let mut run = std::pin::pin!(run_marking(data, GRACE, &cancel));
+                        until_ahead_of(&mut run, gate.until_reached()).await;
+                        let leader = the_child();
+                        let started = stat_of(leader)
+                            .split_whitespace()
+                            .nth(19)
+                            .map(str::to_owned);
+                        let leader =
+                            format!("{} {}", leader.as_raw_nonzero(), started.expect("a start"));
+                        cancel.cancel();
+                        until_ahead_of(&mut run, until(|| !has_a_child(), "the child waits on"))
+                            .await;
+                        drop(gate);
+                        hold_until_free(BLOCKING_SLOTS);
+                        let root = group_registry::StateRoot::resolve(Some(data)).expect("a root");
+                        let mut published = fs::read_dir(root.path()).expect("the registry");
+                        let record = published.next().expect("no record names the reaped leader");
+                        let record = fs::read_to_string(record.expect("a record").path());
+                        assert_eq!(record.expect("the record").lines().nth(2), Some(&*leader));
+                        run.await
+                    });
+                    assert_cancelled(ended);
+                    assert_eq!(records(data), 0, "a record stays that no run reports");
+                },
+            );
+        }
+
+        /// Rejects a run that signals the group of a child that came back without a record once the child is reaped, and one that answers with the failed registration although it was cancelled or passed its deadline. No registrar has a slot here, and the spawner's reply is a child of the case's own.
+        #[test]
+        fn a_child_without_a_record_is_judged_as_a_reply() {
+            in_a_child_of(
+                "a_child_without_a_record_is_judged_as_a_reply",
+                |runtime, data| {
+                    for name in ["cancelled", "timed out", "goes on", "reaped"] {
+                        let (slots, cancel) = (take_every_slot(), CancellationToken::new());
+                        let mut own = tokio::process::Command::new("/bin/sleep");
+                        own.arg("30").process_group(0).stdin(Stdio::piped());
+                        own.stdout(Stdio::piped()).stderr(Stdio::piped());
+                        let own = runtime
+                            .block_on(async { own.spawn() })
+                            .expect("the case's own child");
+                        let number = group_of(&own).expect("an unreaped child");
+                        let mut own = Some(own);
+                        hook_behind_spawn(move |spawned| {
+                            assert!(spawned.is_err(), "the run's child passed its barrier");
+                            Ok(own.take().expect("one reply"))
+                        });
+                        record_the_signals();
+                        let ended = runtime.block_on(async {
+                            let mut limits = SubprocessLimits {
+                                termination_grace: SHORT,
+                                ..Default::default()
+                            };
+                            if name == "timed out" {
+                                limits.run_timeout = SHORT * 2;
+                            }
+                            let run = run_marking_in(data, data, limits, &cancel);
+                            let mut run = std::pin::pin!(run);
+                            until_ahead_of(&mut run, sleep(SHORT / 2)).await;
+                            // The run is not polled from here until its handshake has ended without a record.
+                            sleep(SHORT * 2).await;
+                            match name {
+                                "cancelled" => cancel.cancel(),
+                                "reaped" => {
+                                    signal(number, Signal::KILL);
+                                    let exits = WaitIdOptions::EXITED;
+                                    rustix::process::waitid(WaitId::Pid(number), exits)
+                                        .expect("the reap");
+                                }
+                                _ => {}
+                            }
+                            drop(slots);
+                            run.await
+                        });
+                        let asked = recorded_signals();
+                        assert!(asked.iter().all(|asked| asked.2), "{name}: {asked:?}");
+                        assert_eq!(asked.is_empty(), name == "reaped", "{name}");
+                        match name {
+                            "cancelled" => assert_cancelled(ended),
+                            "timed out" => assert_timed_out(ended),
+                            "goes on" => assert_transient(ended),
+                            _ => {
+                                let unproven = ended.err().expect("no run started");
+                                assert!(spawn_error_residue(&unproven).0, "{unproven:?}");
+                            }
+                        }
+                        assert!(!has_a_child(), "{name}: the child is left");
+                    }
+                    assert_eq!(executions(data), 0, "a run executed without its record");
+                },
+            );
+        }
+
+        /// Rejects a run that answers with its spawn's error although it was cancelled, or passed its deadline, while it was not polled: both are ready with the error then.
+        #[test]
+        fn a_spawn_error_behind_the_runs_end_ends_with_it() {
+            in_a_child_of(
+                "a_spawn_error_behind_the_runs_end_ends_with_it",
+                |runtime, data| {
+                    for end in [SubprocessEnd::Cancelled, SubprocessEnd::TimedOut] {
+                        let (gate, cancel) = (BEHIND_THE_RECORD.close(), CancellationToken::new());
+                        let (mut spec, limits) = (marking(data, data), a_short_run());
+                        spec.working_dir.push("absent");
+                        let ended = runtime.block_on(async {
+                            let mut run = std::pin::pin!(run_within(spec, limits, &cancel));
+                            until_ahead_of(&mut run, gate.until_reached()).await;
+                            drop(gate);
+                            hold_until_free(BLOCKING_SLOTS);
+                            hold_until(|| !has_a_child(), "the child has a directory");
+                            match end {
+                                SubprocessEnd::Cancelled => cancel.cancel(),
+                                _ => std::thread::sleep(a_short_run().run_timeout),
+                            }
+                            a_turn().await;
+                            run.await
+                        });
+                        let result = ended.expect("a run that is over is a result");
+                        assert_eq!(result.end, end);
+                        assert_eq!(records(data), 0, "a record stays that no run reports");
+                    }
+                },
+            );
+        }
+
+        /// The control of `a_cancellation_that_races_a_missing_directory` and of the failed `exec`'s case: a child that stands still behind its released barrier has yet to answer `spawn`, and is ended all the same. Rejects a cancelled run that signals nothing until its reply comes, and one that reaps the leader ahead of the group's signal. The second run has no slot for the scan that a released child needs, and proves nothing; its leader is unreaped for as long as the scan runs.
         #[test]
         fn a_child_that_stalls_behind_the_barrier_is_ended() {
             in_a_child_of(
                 "a_child_that_stalls_behind_the_barrier_is_ended",
                 |runtime, data| {
                     for end in [SubprocessEnd::Cancelled, SubprocessEnd::TeardownUnconfirmed] {
-                        let (gate, cancel) = (Gate::close(), CancellationToken::new());
+                        let (gate, cancel) = (BEHIND_THE_RECORD.close(), CancellationToken::new());
                         let ended = runtime.block_on(async {
-                            let mut run = std::pin::pin!(run_marking(data, SHORT * 3, &cancel));
+                            let mut run = std::pin::pin!(run_marking(data, GRACE, &cancel));
                             until_ahead_of(&mut run, gate.until_reached()).await;
                             let child = the_child();
                             stop(child);
@@ -4725,7 +4997,14 @@ mod tests {
                             let _slots = unscanned.then(take_every_slot);
                             record_the_signals();
                             cancel.cancel();
-                            let ended = timeout(BOUND, run).await;
+                            let ended = match timeout(GRACE * 3 / 2, &mut run).await {
+                                Err(_) => {
+                                    let held = is_a_child(child, WaitIdOptions::EXITED);
+                                    assert_eq!(held, Some(true), "{end:?}: the scan has no pin");
+                                    timeout(BOUND, run).await
+                                }
+                                ended => ended,
+                            };
                             let held = [(child.as_raw_nonzero().get(), Signal::KILL, true)];
                             assert_eq!(recorded_signals(), held);
                             ended
@@ -4833,15 +5112,16 @@ mod tests {
             );
         }
 
-        /// Rejects a run that takes each error of a spawn for the proof that its child is reaped: tokio can fail behind the `exec`, and then drops the child unreaped. The leader here has a descendant in its group, and nothing is sent to it inside the first grace. The first run is cancelled, and the other two are not. The third has no slot for the scan, so it keeps the record and says that its teardown is unproven.
+        /// Rejects a run that takes each error of a spawn for the proof that its child is reaped: tokio can fail behind the `exec`, and then drops the child unreaped. The leader here has a descendant in its group, and nothing is sent to it inside the first grace. The first run is cancelled, and the next two are not. The third has no slot for the scan, so it keeps the record and says that its teardown is unproven. The last one is cancelled, and its error comes behind both graces.
         #[test]
         fn a_leader_that_a_spawn_error_leaves_behind_is_ended() {
             in_a_child_of(
                 "a_leader_that_a_spawn_error_leaves_behind_is_ended",
                 |runtime, data| {
-                    for (round, cancels, unscanned) in
-                        [(1, true, false), (2, false, false), (3, false, true)]
-                    {
+                    let mut kept = 0;
+                    let rounds = ["cancelled", "goes on", "unscanned", "late"];
+                    for (round, name) in rounds.into_iter().enumerate() {
+                        let (unscanned, late) = (name == "unscanned", name == "late");
                         let (release, released) = channel::<()>();
                         hook_behind_spawn(move |spawned| {
                             std::mem::forget(spawned.expect("the run starts"));
@@ -4851,39 +5131,57 @@ mod tests {
                         let (mut spec, cancel) = (marking(data, data), CancellationToken::new());
                         spec.args[1] = r#"/bin/sleep 30 & echo >> "$0"; wait"#.into();
                         let limits = SubprocessLimits {
-                            termination_grace: GRACE,
+                            termination_grace: if late { SHORT } else { GRACE },
                             ..Default::default()
                         };
                         let (leader, ended) = runtime.block_on(async {
                             let mut run = std::pin::pin!(run_within(spec, limits, &cancel));
-                            let executes = || executions(data) == round;
+                            let executes = || executions(data) == round + 1;
                             until_ahead_of(&mut run, until(executes, "no harness executes")).await;
                             let leader = the_child();
                             until_slots_are_free().await;
                             let _slots = unscanned.then(take_every_slot);
-                            if cancels {
+                            let asked = std::time::Instant::now();
+                            if late || name == "cancelled" {
                                 cancel.cancel();
                             }
-                            let pending = timeout(SHORT, &mut run).await;
-                            assert!(pending.is_err(), "the run ended ahead of its reply");
+                            if late {
+                                let ended = run.await;
+                                drop(release);
+                                until(|| !has_a_child(), "the late leader is unreaped").await;
+                                until_slots_are_free().await;
+                                return (leader, ended);
+                            }
+                            let pending = timeout(GRACE - SHORT, &mut run).await;
+                            assert!(pending.is_err(), "{name}: the run ended ahead of its reply");
                             let runs = is_a_child(leader, WaitIdOptions::EXITED) == Some(false);
-                            assert!(runs, "the leader is ended ahead of the first grace");
+                            let in_time = asked.elapsed() < GRACE;
+                            assert!(
+                                runs || !in_time,
+                                "{name}: the leader is ended in the first grace"
+                            );
                             drop(release);
                             (leader, run.await)
                         });
-                        if cancels {
-                            assert_cancelled(ended);
-                        } else {
-                            let refused = ended.err().expect("the spawn's error");
-                            let kept = io::ErrorKind::OutOfMemory;
-                            assert_eq!(refused.kind() == kept, !unscanned, "{refused:?}");
-                            assert_eq!(spawn_error_residue(&refused), (unscanned, false));
+                        match (name, ended) {
+                            ("cancelled", ended) => assert_cancelled(ended),
+                            ("late", ended) => {
+                                let result = ended.expect("a cancelled run is a result");
+                                assert_eq!(result.end, SubprocessEnd::TeardownUnconfirmed);
+                            }
+                            (_, ended) => {
+                                let refused = ended.err().expect("the spawn's error");
+                                let same = refused.kind() == io::ErrorKind::OutOfMemory;
+                                assert_eq!(same, !unscanned, "{name}: {refused:?}");
+                                assert_eq!(spawn_error_residue(&refused), (unscanned, false));
+                            }
                         }
-                        assert!(!has_a_child(), "the leader is unreaped");
+                        assert!(!has_a_child(), "{name}: the leader is unreaped");
                         let group = leader.as_raw_nonzero().get();
                         let members = group_registry::group_has_members(group);
-                        assert!(!members.expect("a scan"), "the group has a member");
-                        assert_eq!(records(data), usize::from(unscanned));
+                        assert!(!members.expect("a scan"), "{name}: the group has a member");
+                        kept += usize::from(unscanned || late);
+                        assert_eq!(records(data), kept, "{name}: the record's fate");
                     }
                 },
             );
@@ -4924,20 +5222,22 @@ mod tests {
                 |runtime, data| {
                     let (cancelled, timed_out) =
                         (SubprocessEnd::Cancelled, SubprocessEnd::TimedOut);
-                    for (end, killed, stalls) in [
-                        (cancelled, true, true),
-                        (timed_out, true, true),
-                        (cancelled, true, false),
-                        (cancelled, false, true),
+                    for (name, end, killed, stalls) in [
+                        ("stalled", cancelled, true, true),
+                        ("timed out", timed_out, true, true),
+                        ("goes on", cancelled, true, false),
+                        ("child waits", cancelled, false, true),
                     ] {
-                        let gate = Gate::close();
+                        let gate = BEHIND_THE_RECORD.close();
                         let cancel = CancellationToken::new();
                         let mut limits = SubprocessLimits {
-                            termination_grace: SHORT * 5,
+                            termination_grace: GRACE,
                             ..Default::default()
                         };
+                        let mut bound = BOUND;
                         if end == timed_out {
-                            limits.run_timeout = SHORT * 5;
+                            limits.run_timeout = GRACE * 2;
+                            bound += limits.run_timeout;
                         }
                         runtime.block_on(async {
                             let run = run_marking_in(data, data, limits, &cancel);
@@ -4947,10 +5247,11 @@ mod tests {
                                 signal(the_child(), Signal::KILL);
                             }
                             let pending = timeout(SHORT, &mut run).await;
-                            assert!(pending.is_err(), "the run ended ahead of its registrar");
+                            assert!(pending.is_err(), "{name}: the run left its registrar");
                             if end == cancelled {
                                 cancel.cancel();
                             }
+                            let ends = std::time::Instant::now();
                             if !killed {
                                 let ended = until(|| !has_a_child(), "the child waits on");
                                 let ended = timeout(SHORT * 3, until_ahead_of(&mut run, ended));
@@ -4960,18 +5261,20 @@ mod tests {
                                 Some(gate)
                             } else {
                                 let pending = timeout(SHORT, &mut run).await;
-                                assert!(pending.is_err(), "the run left its registrar");
+                                assert!(pending.is_err(), "{name}: the run left its registrar");
                                 drop(gate);
                                 None
                             };
-                            let ended = timeout(BOUND, run).await.expect(
+                            let ended = timeout(bound, run).await.expect(
                                 "the run is still pending 3 s behind its cancellation, with its reply read and its registrar in its record's publication",
                             );
+                            let took = ends.elapsed();
                             let result = ended.expect("a run that gave up is a result");
-                            assert_eq!(result.end, end);
-                            assert_eq!(result.record_retained, stalls, "the record's fate");
-                            assert!(!has_a_child(), "the run leaves its child");
-                            assert_eq!(records(data), usize::from(stalls));
+                            assert_eq!(result.end, end, "{name}");
+                            assert_eq!(result.record_retained, stalls, "{name}: the record's fate");
+                            assert!(end == timed_out || took < GRACE * 3 / 2, "{name}: {took:?}");
+                            assert!(!has_a_child(), "{name}: the run leaves its child");
+                            assert_eq!(records(data), usize::from(stalls), "{name}");
                             drop(gate);
                             until(|| records(data) == 0, "the late record stays").await;
                             until_slots_are_free().await;
@@ -5060,7 +5363,7 @@ mod tests {
             });
         }
 
-        /// Rejects a run that answers with the error of its retained record where its own end refused the barrier: the registrar goes on behind the run's deadline, and then behind its cancellation, and its record cannot be removed. The third run has another error, and reports the record with it.
+        /// Rejects a run that answers with the error of its retained record where its own end refused the barrier: the registrar goes on behind the run's deadline, and then behind its cancellation, and its record cannot be removed. The third run was polled behind its cancellation and waits for its registrar. The last run has another error, and reports the record with it.
         #[test]
         fn a_refused_barrier_with_a_retained_record_ends_with_its_run() {
             in_a_child_of(
@@ -5068,8 +5371,13 @@ mod tests {
                 |runtime, data| {
                     let (timed_out, cancelled) =
                         (SubprocessEnd::TimedOut, SubprocessEnd::Cancelled);
-                    for end in [Some(timed_out), Some(cancelled), None] {
-                        let (gate, cancel) = (Gate::close(), CancellationToken::new());
+                    for (end, polled) in [
+                        (Some(timed_out), false),
+                        (Some(cancelled), false),
+                        (Some(cancelled), true),
+                        (None, false),
+                    ] {
+                        let (gate, cancel) = (BEHIND_THE_RECORD.close(), CancellationToken::new());
                         let (mut spec, mut limits) = (marking(data, data), a_short_run());
                         if end != Some(timed_out) {
                             limits.run_timeout = LONG;
@@ -5092,6 +5400,10 @@ mod tests {
                                 std::thread::sleep(a_short_run().run_timeout);
                             } else if end.is_some() {
                                 cancel.cancel();
+                            }
+                            if polled {
+                                let pending = timeout(SHORT, &mut run).await;
+                                assert!(pending.is_err(), "the run left its registrar");
                             }
                             drop(gate);
                             hold_until_free(BLOCKING_SLOTS);
@@ -5130,22 +5442,31 @@ mod tests {
             });
         }
 
-        /// Rejects a run that answers a lost reply with an error that says nothing of its child: nobody holds the handle, and the child here is unreaped.
+        /// Rejects a run that answers a lost reply with an error that says nothing of its child: nobody holds the handle, and the child here is unreaped. The registrar stalls, and the run does not wait for it.
         #[test]
         fn a_lost_spawn_reply_leaves_the_teardown_unproven() {
             in_a_child_of(
                 "a_lost_spawn_reply_leaves_the_teardown_unproven",
                 |runtime, data| {
-                    lose_the_reply_behind(std::sync::mpsc::channel().1);
-                    let cancel = CancellationToken::new();
-                    let lost = runtime.block_on(run_marking(data, LONG, &cancel));
+                    let (gate, cancel) = (BEHIND_THE_RECORD.close(), CancellationToken::new());
+                    lose_the_reply_behind(channel().1);
+                    let lost = runtime.block_on(async {
+                        let mut run = std::pin::pin!(run_marking(data, LONG, &cancel));
+                        until_ahead_of(&mut run, gate.until_reached()).await;
+                        signal(the_child(), Signal::KILL);
+                        timeout(BOUND, run).await
+                    });
+                    let lost = lost.expect("the run waits for its registrar behind a lost reply");
                     let lost = lost.err().expect("nobody answers the run");
                     assert!(has_a_child(), "the case left no child");
                     assert!(
                         spawn_error_residue(&lost).0,
                         "an unreaped child stands behind {lost:?}"
                     );
+                    let latched = spawn_failure(Harness::Pi, &lost);
+                    assert!(matches!(latched, BackendTerminal::FailedUnresolved(_)));
                     assert_eq!(records(data), 1, "no sweep finds the child");
+                    drop(gate);
                 },
             );
         }
@@ -5204,7 +5525,7 @@ mod tests {
                 assert_eq!(left, free, "the registrar had not started");
                 held.cancel();
                 if free > 0 {
-                    // The run signals the group as soon as it reads the pid. It is held until the child has ended with its own error, so `spawn` answers with that error.
+                    // The run is held until the child has ended with its own error, so `spawn` answers with that error.
                     hold_until_free(BLOCKING_SLOTS);
                     hold_until(|| !has_a_child(), "the child has passed its barrier");
                 }
