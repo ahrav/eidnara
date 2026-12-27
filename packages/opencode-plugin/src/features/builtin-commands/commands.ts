@@ -2,8 +2,6 @@ import { MEMORY_MARK_COMMAND, MEMORY_MARK_DESCRIPTION } from "../../shared/memor
 import { RECOMP_DESCRIPTION } from "../../shared/recomp-command";
 import type { BuiltinCommandConfig } from "./types";
 
-const COMPACTION_ENABLED_PATH = `compaction${".enabled"}`;
-
 /** One more than the longest array JavaScript has, so no typed line has a word of this number. */
 const NO_WORD = 2 ** 32;
 
@@ -16,9 +14,11 @@ const NO_WORD = 2 ** 32;
  */
 const handledTemplate = (command: string): string => `${command} $${NO_WORD}`;
 
-export function getEidnaraBuiltinCommands(compactionEnabled = true): BuiltinCommandConfig {
+/** `compactionOff` says why Eidnara compacts nothing, where it does not. */
+export function getEidnaraBuiltinCommands(compactionOff?: string): BuiltinCommandConfig {
+    const compactionEnabled = compactionOff === undefined;
     const unavailableInCompactionOff = (command: string) =>
-        `Unavailable when ${COMPACTION_ENABLED_PATH} is false: /${command} manages compacted history.`;
+        `Unavailable (${compactionOff}): /${command} manages compacted history.`;
 
     return {
         "eidnara-status": {

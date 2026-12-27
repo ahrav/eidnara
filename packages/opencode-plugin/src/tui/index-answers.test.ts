@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createEidnaraCommandHandler } from "../hooks/context/command-handler";
 import { getEidnaraStorageDir } from "../shared/data-path";
+import { UNCONFIRMED_DAEMON } from "../shared/host-lifecycle/unconfirmed-daemon";
 import {
     __resetNotificationStateForTests,
     __waitingAnswersForTests,
@@ -172,6 +173,7 @@ describe("answers in OpenCode's terminal", () => {
         const handler = createEidnaraCommandHandler({
             moduleClient: { call: async () => ({ ok: true, tag_count: 3 }) },
             isSubagentSession: () => false,
+            researcherOffText: "",
         });
         const failures: Read[] = [
             async () => ({ error: "database busy" }),
@@ -190,13 +192,27 @@ describe("answers in OpenCode's terminal", () => {
             expect(texts.splice(0)).toEqual([{ title, message: message.join("\n\n") }]);
         }
 
+        // The palette has no answer of a command to show, so each failure gets the one text that says so: an error
+        // of the server has words of its own, which are no text for a user.
+        for (read of failures) {
+            texts.length = 0;
+            openStatus();
+            await waitFor(() => texts.length > 0, "the dialog of the palette's entry");
+            expect(texts).toEqual([
+                {
+                    title: "Eidnara Status: Unavailable",
+                    message:
+                        "The status could not be read. To check Eidnara's setup, run:\neidnara doctor",
+                },
+            ]);
+        }
+
+        texts.length = 0;
+        read = async () => ({ error: UNCONFIRMED_DAEMON });
         openStatus();
-        await waitFor(() => texts.length > 0, "the dialog of the palette's entry");
+        await waitFor(() => texts.length > 0, "the dialog of a refused start");
         expect(texts).toEqual([
-            {
-                title: "Eidnara Status: Unavailable",
-                message: expect.stringContaining("The status could not be read."),
-            },
+            { title: "Eidnara Status: Unavailable", message: UNCONFIRMED_DAEMON },
         ]);
     });
 

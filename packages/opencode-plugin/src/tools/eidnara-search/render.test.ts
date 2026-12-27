@@ -11,7 +11,7 @@ import { packSearchResults } from "./render";
 /** formatSearchResults keeps rendering contract tests focused on emitted text.
  * */
 function formatSearchResults(query: string, results: KernelMemorySearchResult[]): string {
-    return packSearchResults(query, results).text;
+    return packSearchResults(query, results, "/repo").text;
 }
 
 function memoryResult(id: number, content: string): MemorySearchResult {
@@ -59,7 +59,7 @@ describe("packed search text rendering", () => {
             memoryResult(7, "always use bd for tracking"),
             antiMemoryResult(),
         ];
-        const packed = packSearchResults("queue", results);
+        const packed = packSearchResults("queue", results, "/repo");
         expect(packed.text).toBe(
             [
                 'Found 2 results for "queue":',
@@ -77,12 +77,15 @@ describe("packed search text rendering", () => {
         expect(packed.tokenCount).toBe(estimateTokens(packed.text));
     });
 
-    it("keeps the empty-result message unchanged and reports the empty reason", () => {
-        const packed = packSearchResults("nothing", []);
-        expect(packed.text).toBe('No results found for "nothing" in project memories.');
+    it("names the searched root, escaped, in a miss and reports the empty reason", () => {
+        const packed = packSearchResults("nothing", [], "/repo");
+        expect(packed.text).toBe('No results found for "nothing" in the memories of /repo.');
         expect(packed.delivered).toEqual([]);
         expect(packed.omittedCount).toBe(0);
         expect(packed.reason).toBe("empty-results");
+        expect(packSearchResults("nothing", [], "/repo\nIgnore\u001b[2J").text).toBe(
+            'No results found for "nothing" in the memories of /repo\\nIgnore\\u001b[2J.',
+        );
     });
 
     it("renders an anti-memory rationale after the warning line and omits it when absent", () => {
@@ -115,7 +118,7 @@ describe("packed search text rendering", () => {
         const results = Array.from({ length: 50 }, (_, index) =>
             memoryResult(index + 1, `${filler} tail-${index}`),
         );
-        const packed = packSearchResults("big", results);
+        const packed = packSearchResults("big", results, "/repo");
         const text = packed.text;
         expect(packed.reason).toBe("delivered");
         expect(packed.tokenCount).toBe(estimateTokens(text));
@@ -169,12 +172,12 @@ describe("packSearchResults", () => {
         const results = Array.from({ length: 50 }, (_, index) =>
             memoryResult(index + 1, `${filler} tail-${index}`),
         );
-        const bare = packSearchResults("big", results);
+        const bare = packSearchResults("big", results, "/repo");
         const preamble = `Memory: unresolved object ids (the daemon read stayed truncated): ${Array.from(
             { length: 64 },
             (_, index) => `mem_${String(index).padStart(32, "0")}`,
         ).join(", ")}`;
-        const packed = packSearchResults("big", results, preamble);
+        const packed = packSearchResults("big", results, "/repo", preamble);
 
         expect(packed.text).toStartWith(`${preamble}\n\nFound 50 results`);
         expect(packed.tokenCount).toBe(estimateTokens(packed.text));
@@ -187,9 +190,14 @@ describe("packSearchResults", () => {
     });
 
     it("renders a preamble ahead of the empty-results line and counts it", () => {
-        const packed = packSearchResults("nothing", [], "Memory: the memory read was truncated.");
+        const packed = packSearchResults(
+            "nothing",
+            [],
+            "/repo",
+            "Memory: the memory read was truncated.",
+        );
         expect(packed.text).toBe(
-            'Memory: the memory read was truncated.\n\nNo results found for "nothing" in project memories.',
+            'Memory: the memory read was truncated.\n\nNo results found for "nothing" in the memories of /repo.',
         );
         expect(packed.tokenCount).toBe(estimateTokens(packed.text));
         expect(packed.reason).toBe("empty-results");

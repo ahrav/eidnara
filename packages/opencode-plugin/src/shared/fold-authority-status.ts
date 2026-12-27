@@ -118,6 +118,7 @@ const PENDING = "fold authority pending ";
 const STALLED = ", summarizer stalled";
 /** A stall that the daemon names, by the words behind it. */
 const STALLS: readonly (readonly [string, string])[] = [
+    ["(Eidnara off", "enabled is off in the user's file, so it makes no new summary"],
     [
         "(compaction off",
         `${COMPACTION_ENABLED_PATH} is off in the user's file, so it makes no new summary`,

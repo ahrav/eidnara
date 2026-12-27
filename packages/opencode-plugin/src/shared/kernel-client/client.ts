@@ -7,6 +7,7 @@
 import { createHash } from "node:crypto";
 import { clip } from "../error-message";
 import { Deadline, isConnectTransient, isHostCallError, type MonotonicClock } from "../host-client";
+import { unconfirmedDaemonOf } from "../host-lifecycle/unconfirmed-daemon";
 import { sessionLog } from "../logger";
 import { isRecord } from "../record-type-guard";
 import { stableStringify } from "../stable-json";
@@ -214,6 +215,10 @@ export interface KernelMemorySnapshot {
     knownAsOf: number | null;
     /** Mirrors the read's `truncated` flag: the daemon dropped rows to fit its per-read bounds, so `rows` is a capped prefix and counts derived from it are lower bounds. */
     truncated?: boolean;
+    /** The root that `rows` were read under. */
+    projectRoot?: string;
+    /** Set by the sidebar's poll where OpenCode has not named the session's directory, so that the root of its block is not known. */
+    blockRootUnknown?: boolean;
 }
 
 /** Resolves the client bound to one session and filesystem project root. */
@@ -528,6 +533,7 @@ export class KernelClient {
                     }
                     return failed(this.internal(method, error));
                 }
+                if (unconfirmedDaemonOf(error)) return failed(unavailable("daemon_unconfirmed"));
                 if (isDaemonAbsent(error)) return absent();
                 if (error instanceof StoreLifecycleError) return failed(unavailable(error.reason));
                 return failed(this.internal(method, error));
