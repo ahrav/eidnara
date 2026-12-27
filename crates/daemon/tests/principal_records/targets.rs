@@ -55,6 +55,12 @@ fn naming(target: &str) -> Vec<(String, Value, Vec<Value>)> {
         let operation = observe("dep", target, kind);
         ways.push((format!("depends on, {kind}"), operation, vec![]));
     }
+    // A dependency behind one on an own row is judged as the first is.
+    let mut behind = observe("behind", "own", "cites");
+    let second = json!({"dependency_object_id": target, "dependency_kind": "cites"});
+    let dependencies = behind["spec"]["dependencies"].as_array_mut();
+    dependencies.unwrap().push(second);
+    ways.push(("depends on, behind an own row".to_owned(), behind, vec![]));
     let token = json!({"object_id": target, "known_as_of": 1});
     let operation = insert(row("t", 1, "t"));
     ways.push(("holds a token of".to_owned(), operation, vec![token]));
