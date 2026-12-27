@@ -227,7 +227,7 @@ describe("OpenCode's configuration in two directories", () => {
             .split("\n\n")
             .find((paragraph) => paragraph.startsWith("For OpenCode, install release "));
         expect(setup?.replace(/\s+/g, " ")).toContain(
-            "With `OPENCODE_CONFIG_DIR` set, Eidnara reads OpenCode's configuration from your own configuration directory and from the directory the variable names, as OpenCode does; `eidnara setup` writes to the directory the variable names.",
+            "With `OPENCODE_CONFIG_DIR` set, Eidnara reads OpenCode's configuration from your own configuration directory and from the directory the variable names, as OpenCode does; `eidnara setup` writes its own entries to the directory the variable names.",
         );
     });
 });

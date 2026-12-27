@@ -181,8 +181,8 @@ describe("runSetup derives the fold authority from the proposed document", () =>
         );
     });
 
-    // Rejects a setup that edits the person's own directory, and one that registers the plugin a second time.
-    it("writes to the directory that OPENCODE_CONFIG_DIR names, and leaves the person's own as it is", async () => {
+    // Rejects a setup that adds to the person's own directory, and one that registers the plugin a second time.
+    it("writes its own entries to the directory that OPENCODE_CONFIG_DIR names, and none to the person's own", async () => {
         const named = join(root, "named");
         process.env.OPENCODE_CONFIG_DIR = named;
         const entry = pathToFileURL(
@@ -206,6 +206,11 @@ describe("runSetup derives the fold authority from the proposed document", () =>
             } as never);
             expect(readJson(join(named, "tui.jsonc")).plugin).toEqual([entry]);
         }
+
+        // The repair that the user says yes to is no entry of setup's: it goes to each file that holds the conflict.
+        writeFileSync(opencodeConfig, '{ "plugin": ["@tarquinen/opencode-dcp", "mine"] }');
+        expect(await runSetup(false, { io: new EnterPrompts() })).toBe(0);
+        expect(readJson(opencodeConfig) as unknown).toEqual({ plugin: ["mine"] });
     });
 
     it("a fresh setup without a summarizer turns OpenCode's compaction on and says why", async () => {

@@ -371,13 +371,13 @@ no history is folded for them. `eidnara doctor --harness opencode` names another
 another build of the same release. `eidnara setup --harness opencode` registers the plugin by the `file://` URL of the
 `@eidnara/opencode` package installed beside the CLI, writes the configuration, and asks for the summarizer model, of
 which Enter alone names none. With `OPENCODE_CONFIG_DIR` set, Eidnara reads OpenCode's configuration from your own
-configuration directory and from the directory the variable names, as OpenCode does; `eidnara setup` writes to the
-directory the variable names. Setup keeps an existing local entry that names a live `@eidnara/opencode` package, so an
-upgrade into a different directory needs the old URL removed from every OpenCode config that lists it (such as
-`opencode.json(c)`, `tui.json(c)`, project configs, the `OPENCODE_CONFIG` and `OPENCODE_TUI_CONFIG` files, and
-`OPENCODE_CONFIG_CONTENT`) first. In an update, as described above, rerun setup after the install and before you open
-OpenCode. [The CLI's README](packages/cli/README.md) describes every command, what setup writes for each harness, and
-the daemon lifecycle.
+configuration directory and from the directory the variable names, as OpenCode does; `eidnara setup` writes its own
+entries to the directory the variable names. Setup keeps an existing local entry that names a live `@eidnara/opencode`
+package, so an upgrade into a different directory needs the old URL removed from every OpenCode config that lists it
+(such as `opencode.json(c)`, `tui.json(c)`, project configs, the `OPENCODE_CONFIG` and `OPENCODE_TUI_CONFIG` files,
+and `OPENCODE_CONFIG_CONTENT`) first. In an update, as described above, rerun setup after the install and before you
+open OpenCode. [The CLI's README](packages/cli/README.md) describes every command, what setup writes for each harness,
+and the daemon lifecycle.
 
 The plugin starts the daemon when a session first needs it, and `eidnara daemon status` shows its state. The daemon
 stays up after the last session has ended; `eidnara daemon stop` ends it. It loads the embedding model when it finds
