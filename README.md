@@ -309,19 +309,30 @@ npm install
 export PATH="$PWD/node_modules/.bin:$PATH"
 ```
 
-To update Eidnara, Pi or OpenCode, with either harness: let the running turn end, close every OpenCode and Pi, also an
-OpenCode server that `opencode attach` clients use, and run `eidnara daemon stop` with the `HOME` and `XDG_DATA_HOME`
-that the harness has. Then install the new release, do the steps of your harness below, and only then open it, which
-starts the new daemon. Where the user configuration sets `host.connection_file`, `eidnara daemon stop` does not go by
-that file, and opening the harness starts no daemon: have the daemon that the file names stopped before the install,
-and the new one started before you open the harness, where it was started. For another install directory, first point
-`PATH` at its `node_modules/.bin` and take the old registrations out, or the old release runs.
-`eidnara daemon restart` does not do it: the daemon goes on with the harness release it was started with, and where the
-new build does not know that release, the command answers `harness_unavailable` and the old daemon runs on. For a new
-build of Eidnara, pack the tarballs again, and remove `node_modules` and `package-lock.json` in the install directory
-before `npm install`. Two builds can have the same version, and while either of the two is there npm can leave you the
-old packages with no error. If the install breaks off, run `npm install` again before you open OpenCode: where Eidnara
-folds, setup has turned OpenCode's own compaction off, and without the package nothing folds a long session.
+To update Eidnara, Pi or OpenCode, with either harness:
+
+1. For a new build of Eidnara, build and pack the tarballs as above. Your sessions can stay open meanwhile.
+2. Let the running turn end, and close every OpenCode and Pi, also an OpenCode server that `opencode attach` clients
+   use.
+3. Run `eidnara daemon stop` with the `HOME` and `XDG_DATA_HOME` that the harness has.
+4. Install the new release. For Eidnara, remove `node_modules` and `package-lock.json` in the install directory before
+   `npm install`: two builds can have the same version, and while either of the two is there npm can leave you the old
+   packages with no error. `sha256sum node_modules/@eidnara/host-linux-x64-gnu/payload-manifest.json` tells two builds
+   apart. If the install breaks off, run `npm install` again before you open OpenCode: where Eidnara folds, setup has
+   turned OpenCode's own compaction off, and without the package nothing folds a long session.
+5. Behind a new build of Eidnara, run `eidnara daemon stop` once more. A harness that was still open can have started
+   the old daemon again: close it first. Do not go by `eidnara daemon status` ahead of it: that says `wedged` until the
+   new build has started or stopped a daemon here, whether the old daemon runs or not, and later `running (healthy)` for
+   the old one as well.
+6. Do the steps of your harness below, with two harnesses those of both, and only then open it, which starts the new
+   daemon.
+
+Where the user configuration sets `host.connection_file`, `eidnara daemon stop` does not go by that file, and opening
+the harness starts no daemon: have the daemon that the file names stopped before the install, and the new one started
+before you open the harness, where it was started. For another install directory, first point `PATH` at its
+`node_modules/.bin` and take the old registrations out, or the old release runs. `eidnara daemon restart` does not do
+it: the daemon goes on with the harness release it was started with, and where the new build does not know that release,
+the command answers `harness_unavailable` and the old daemon runs on.
 
 To go back to an earlier release, do the same steps with its packages. It does not know all that the newer one keeps.
 Once you go on with a session, or with a fork of it in Pi, it can read for memory what was said there while
