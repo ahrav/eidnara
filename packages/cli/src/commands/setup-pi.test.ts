@@ -81,9 +81,12 @@ class MockPrompts implements PromptIO {
     }
 
     readonly log = {
+        lines: this.messages,
         info: (message: string) => this.messages.push(`info:${message}`),
         success: (message: string) => this.messages.push(`success:${message}`),
-        warn: (message: string) => this.messages.push(`warn:${message}`),
+        warn(message: string) {
+            this.lines.push(`warn:${message}`);
+        },
         error: (message: string) => this.messages.push(`error:${message}`),
         message: (message: string) => this.messages.push(`message:${message}`),
         step: (message: string) => this.messages.push(`step:${message}`),
@@ -1499,6 +1502,155 @@ describe("runSetup", () => {
         expect(config.history_summarizer?.thinking_level).toBeUndefined();
         expect(config.context_researcher?.disable).toBe(true);
         expect(config.context_researcher).not.toHaveProperty("enabled");
+    });
+
+    it("does not end by sending the user to /eidnara-aug when it left the researcher off", async () => {
+        const root = makeTempRoot();
+        const agentDir = join(root, ".pi", "agent");
+        setConfigEnv(root, agentDir);
+        mkdirSync(agentDir, { recursive: true });
+        const env: SetupEnvironment = {
+            detectPiBinary: () => ({ path: join(root, "bin", "pi"), source: "path" }),
+            getPiVersion: () => "1.10.0",
+            getAvailableModels: () => ["anthropic/claude-haiku-4-5"],
+            paths: {
+                getPiAgentConfigDir: () => agentDir,
+                getPiUserConfigPath: () => join(root, ".config", "eidnara", "eidnara.jsonc"),
+                getPiUserExtensionsPath: () => join(agentDir, "settings.json"),
+            },
+        };
+        const prompts = new MockPrompts({ confirms: [true, false] });
+
+        expect(await runSetup({ prompts, env })).toBe(0);
+
+        expect(prompts.messages.join("\n")).toContain("ContextResearcher: disabled");
+        // The command answers "ContextResearcher is not configured" for a researcher that is off.
+        const closing = prompts.messages.filter((message) => message.startsWith("outro:"));
+        expect(closing.join("\n")).not.toContain("/eidnara-aug");
+    });
+
+    /** Setup over the user's file as `config` has it. */
+    function setupOver(config: unknown) {
+        const root = makeTempRoot();
+        const agentDir = join(root, ".pi", "agent");
+        setConfigEnv(root, agentDir);
+        mkdirSync(agentDir, { recursive: true });
+        const configPath = join(root, "own\u001b[2K", "eidnara.jsonc");
+        mkdirSync(dirname(configPath));
+        const text = JSON.stringify(config);
+        writeFileSync(configPath, text);
+        const env: SetupEnvironment = {
+            detectPiBinary: () => ({ path: join(root, "bin", "pi") }),
+            getPiVersion: () => "1.10.0",
+            getAvailableModels: () => ["anthropic/claude-haiku-4-5"],
+            paths: {
+                getPiAgentConfigDir: () => agentDir,
+                getPiUserConfigPath: () => configPath,
+                getPiUserExtensionsPath: () => join(agentDir, "settings.json"),
+            },
+        };
+        return { env, configPath, text };
+    }
+
+    it.each([
+        [
+            "turns off",
+            { context_researcher: { model: "anthropic/claude-haiku-4-5" } },
+            [false],
+            "disabled",
+            "",
+        ],
+        [
+            "keeps without a model",
+            { context_researcher: {} },
+            [false],
+            "kept as it stands, without a model",
+            "",
+        ],
+        [
+            "keeps",
+            { context_researcher: { model: "anthropic/claude-haiku-4-5" } },
+            [true],
+            "kept as it stands (anthropic/claude-haiku-4-5)",
+            " and try /eidnara-aug",
+        ],
+        [
+            "keeps while Eidnara is off",
+            { enabled: false, context_researcher: { model: "anthropic/claude-haiku-4-5" } },
+            [true],
+            "kept as it stands (anthropic/claude-haiku-4-5)",
+            "",
+        ],
+        [
+            "keeps while memory is off",
+            {
+                memory: { enabled: false },
+                context_researcher: { model: "anthropic/claude-haiku-4-5" },
+            },
+            [true],
+            "kept as it stands (anthropic/claude-haiku-4-5)",
+            " and try /eidnara-aug",
+        ],
+        [
+            "turns on while Eidnara is off",
+            { enabled: false, context_researcher: { disable: true } },
+            [true],
+            "anthropic/claude-haiku-4-5",
+            "",
+        ],
+        [
+            "turns on",
+            { context_researcher: { disable: true } },
+            [true],
+            "anthropic/claude-haiku-4-5",
+            " and try /eidnara-aug",
+        ],
+    ])("names /eidnara-aug last where it can run: a researcher that setup %s", async (_what, config, answers, said, pointer) => {
+        const { env } = setupOver(config);
+        const prompts = new MockPrompts({ confirms: [true, ...answers] });
+        expect(await runSetup({ prompts, env })).toBe(0);
+        expect(prompts.messages.join("\n")).toContain(`ContextResearcher: ${said}`);
+        expect(prompts.messages.at(-1)).toBe(`outro:Start a Pi session${pointer}`);
+    });
+
+    it("names the keys of the module's chain that it takes out of the user's file", async () => {
+        const fallback = { fallback_models: ["openai/gpt-5.6"] };
+        const module_model = "google/gemini-3.5-pro";
+        const module_fallback_models = ["google/gemini-3.5-flash"];
+        const run = async (block: object, dryRun: boolean) => {
+            const { env, configPath, text } = setupOver({ history_summarizer: block });
+            const prompts = new MockPrompts({ confirms: [true, false] });
+            prompts.choosesModel = true;
+            expect(await runSetup({ prompts, env, dryRun })).toBe(0);
+            const lines = prompts.messages
+                .filter((line) => line.includes("your answer on the summarizer"))
+                .map((line) => line.replace(configPath.replace("\u001b", "\\u001b"), "<file>"));
+            const after = readFileSync(configPath, "utf-8");
+            return { lines, after, text };
+        };
+        const one =
+            "warn:When setup writes <file>, it takes out history_summarizer.module_model, by your answer on the summarizer.";
+        const real = await run({ ...fallback, module_model }, false);
+        expect(real.lines).toEqual([one]);
+        expect(parseJsonc(real.after)).toHaveProperty("history_summarizer", {
+            ...fallback,
+            model: "anthropic/claude-haiku-4-5",
+        });
+        const dry = await run({ ...fallback, module_model }, true);
+        expect(dry.lines).toEqual([one]);
+        expect(dry.after).toBe(dry.text);
+        const both = await run({ module_model, module_fallback_models }, false);
+        expect(both.lines).toEqual([
+            "warn:When setup writes <file>, it takes out history_summarizer.module_model and history_summarizer.module_fallback_models, by your answer on the summarizer.",
+        ]);
+        const alone = await run({ ...fallback, module_fallback_models }, false);
+        expect(alone.lines).toEqual([one.replace("module_model", "module_fallback_models")]);
+        expect(alone.after).not.toContain("module_fallback_models");
+        // A key that holds null is in the file as well, and setup took it out before it said so.
+        const empty = await run({ ...fallback, module_model: null }, false);
+        expect(empty.lines).toEqual([one]);
+        expect(empty.after).not.toContain("module_model");
+        expect((await run({ ...fallback, model: "openai/gpt-5.5" }, false)).lines).toEqual([]);
     });
 
     it("refuses a malformed target during a dry run, matching a real run", async () => {
