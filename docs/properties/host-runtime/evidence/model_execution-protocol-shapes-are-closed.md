@@ -103,7 +103,7 @@ binary that one of CI's workspace nextest jobs runs via `cargo nextest run
 
 The flag-shaped cases are the concrete spawn-path hazard: a provider of
 `--config` would otherwise become `--model --config/model-a` in the OpenCode
-argv (`opencode.rs:302-304`). `parse_send` rejects it at `protocol.rs:241-243`.
+argv (`opencode.rs:302-304`). `parse_send` rejects it at `protocol.rs:230-232`.
 
 ## Timing windows and dependencies
 
