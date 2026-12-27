@@ -4071,7 +4071,7 @@ fn reviewed_projects(
 }
 
 impl HandlerCore {
-    /// Runs MemoryReviewer passes until one settles nothing and returns the runs settled; `None` before the store-open task has spawned the worker. A harness calls it between sessions so every review the last session caused has ended before the next begins.
+    /// Runs MemoryReviewer passes until one settles nothing and returns the runs settled; `None` before the store-open task has spawned the worker. A harness calls it between sessions so the reviews that the last session caused have ended before the next begins, but for those that [`memory_reviewer::worker::Worker::drain`] leaves waiting.
     #[cfg(any(test, feature = "test-support", feature = "direct-host-fixture"))]
     pub async fn drain_memory_reviewer(&self) -> Option<usize> {
         let worker = self.memory_reviewer_worker.get().cloned()?;

@@ -383,8 +383,8 @@ async function runHealthChecks(options: {
         try {
             const { rawText, rejections } = readTierFile(path, label);
             if (rejections.length > 0) throw new Error(rejections.join("; "));
+            checkNesting(rawText);
             text = rawText;
-            checkNesting(text);
             parseJsoncObject(text);
             add(results, "pass", `${label} ${fileName} is valid JSONC: ${path}`);
         } catch (error) {

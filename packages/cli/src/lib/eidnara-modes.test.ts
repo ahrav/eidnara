@@ -263,9 +263,11 @@ describe("projectModeOverrides", () => {
         const [read, refused] = [write("at.jsonc", nested(127)), write("past.jsonc", nested(128))];
         expect(projectModeOverrides(read, shared)).toEqual(optOut);
         expect(projectModeOverrides(refused, shared)).toEqual(unreadable);
-        expect(readConfigurationTier(read, "project").refusal).toBeUndefined();
-        expect(readConfigurationTier(refused, "project")).toMatchObject({
+        const { memory } = readConfigurationTier(read, "project").written;
+        expect(memory).toEqual({ enabled: false });
+        expect(readConfigurationTier(refused, "project")).toEqual({
             written: {},
+            shown: { settings: [], unknown: 0 },
             refusal: "syntax",
             parseError: `${refused}: nested deeper than 127 levels`,
         });

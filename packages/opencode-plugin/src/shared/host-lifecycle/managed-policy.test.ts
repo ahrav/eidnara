@@ -503,7 +503,8 @@ describe("managed payload discovery", () => {
     });
 
     // Rejects a plain read of the descriptor, which waits for a writer for ever, and a walk that climbs past the pipe to
-    // the package of that name above it. The start runs in a process of its own, which the time limit ends.
+    // the package of that name above it, as one with no bound does past a descriptor that is too large. The start runs in a
+    // process of its own, which the time limit ends.
     test("a_pipe_at_package_json_is_refused_and_not_read", () => {
         const root = mkdtempSync(join(tmpdir(), "eidnara-managed-pipe-"));
         try {
@@ -511,7 +512,7 @@ describe("managed payload discovery", () => {
             const nested = join(install, "nested");
             mkdirSync(nested, { recursive: true });
             writeFileSync(join(install, "package.json"), JSON.stringify({ name: "@eidnara/cli" }));
-            execFileSync("mkfifo", [join(nested, "package.json")]);
+            const descriptor = join(nested, "package.json");
             const options = {
                 mode: "mutating",
                 declaringModuleUrl: pathToFileURL(join(nested, "main.js")).href,
@@ -532,19 +533,30 @@ describe("managed payload discovery", () => {
                     admissionIo: { platform: "linux", readMounts: () => "/dev/root / ext4 rw 0 0\\n" },
                 });
                 console.log((await policy.start()).reason);`;
-            const child = spawnSync(process.execPath, ["-e", script], {
-                encoding: "utf8",
-                killSignal: "SIGKILL",
-                timeout: 20_000,
-            });
-            expect([child.error, child.stdout]).toEqual([
-                undefined,
-                "unsupported_install_layout\n",
-            ]);
+            const makes = [
+                () => execFileSync("mkfifo", [descriptor]),
+                () =>
+                    writeFileSync(descriptor, JSON.stringify({ type: "module" }).padEnd(1_048_577)),
+            ];
+            for (const make of makes) {
+                make();
+                const child = spawnSync(process.execPath, ["-e", script], {
+                    encoding: "utf8",
+                    killSignal: "SIGKILL",
+                    timeout: 20_000,
+                });
+                expect([child.error, child.status, child.stdout, child.stderr]).toEqual([
+                    undefined,
+                    0,
+                    "unsupported_install_layout\n",
+                    "",
+                ]);
+                rmSync(descriptor);
+            }
         } finally {
             rmSync(root, { recursive: true, force: true });
         }
-    }, 30_000);
+    }, 60_000);
 
     test("an unrelated readable descriptor still lets the walk reach the declaring package", async () => {
         const root = mkdtempSync(join(tmpdir(), "eidnara-managed-data-"));

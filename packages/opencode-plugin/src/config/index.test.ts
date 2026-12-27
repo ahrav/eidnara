@@ -2228,10 +2228,10 @@ describe("fold-authority parity fixture", () => {
             const user = JSON.stringify({
                 history_summarizer: { model: `{file:${fifo}}`, fallback_models: ["a/fallback"] },
             });
-            const actual = outcome(() => loadDetailedWithTierFiles({ "eidnara.jsonc": user }, {}));
+            const { config, admission } = loadDetailedWithTierFiles({ "eidnara.jsonc": user }, {});
+            const actual = outcome(() => ({ config, admission }));
             expect(actual).toEqual({ chain: ["a/fallback"], admission: "admitted", folds: true });
             // A loader that substitutes the value asks for the target, and says that it reads as empty.
-            const { config } = loadDetailedWithTierFiles({ "eidnara.jsonc": user }, {});
             expect(config.configWarnings?.join()).not.toContain("Failed to read file");
         } finally {
             rmSync(fifoDir, { recursive: true, force: true });

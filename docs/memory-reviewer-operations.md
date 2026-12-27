@@ -58,9 +58,9 @@ with five settings (the four below and `memory_reviewer.review`), so a change to
 pass (a newly named classifier decides once a session that bound after the change asks for work, as "Stage 1 by a typed
 classifier" says), also for a root that closed with the switch on (a root that closed with the switch off is listed
 again at its next bind). Where the user's file does not load within two seconds, the pass lists no root, reviews
-nothing and logs `daemon: memory_reviewer skipped a pass: the user's configuration did not load within 2s`; a change
-takes effect at the first one that has an answer. A switch that is turned off counts in the pass under way as well: a
-session review asks the
+nothing and logs `daemon: memory_reviewer skipped a pass: the user's configuration did not load within 2s`; the next
+pass asks again, and a change takes effect at the first one that has an answer. A switch that is turned off counts in
+the pass under way as well: a session review asks the
 user's file ahead of each request and ahead of what it writes, and the review of single memories asks it ahead of each
 memory, so one that has begun still ends. The review of single memories rests while memory is off for the project: ahead
 of each memory it loads the project's configuration (`memory_by_root` in `worker.rs`), so a `false` for `memory.enabled`

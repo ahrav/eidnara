@@ -152,7 +152,7 @@ function loadConfigTextDetailed(
     refusals: readonly string[] = [],
 ): LoadedConfigFileDetailed {
     try {
-        checkNesting(rawText);
+        checkNesting(rawText, 1);
         const screen =
             source === "user"
                 ? screenUserTier(rawText)

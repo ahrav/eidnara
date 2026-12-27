@@ -925,8 +925,8 @@ describe("Pi doctor", () => {
             prompts,
         });
         expect(code).toBe(1);
-        expect(output).toMatch(
-            /FAIL user eidnara\.jsonc is invalid JSONC: .*nested deeper than 127/,
+        expect(output).toContain(
+            "FAIL user eidnara.jsonc cannot be read: nested deeper than 127 levels",
         );
         expect(output).not.toContain("PASS user eidnara.jsonc is valid JSONC");
     });

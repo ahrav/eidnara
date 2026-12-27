@@ -553,7 +553,7 @@ export async function runDoctor(
             const { rawText, rejections } = readTierFile(tier.path, tier.label);
             if (rejections.length > 0) throw new Error(rejections.join("; "));
             failed = "parse failed";
-            checkNesting(rawText);
+            checkNesting(rawText, 1);
             const substituted = substituteConfigVariables({
                 text: rawText,
                 configPath: tier.path,

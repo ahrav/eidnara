@@ -179,7 +179,9 @@ describe("Pi names a settings file below the checkout root that it does not read
         };
         const statusText = async (cwd: string) => {
             const ctx = { ...fakeContext("ses-unread", cwd), hasUI: false };
+            const before = shown.length;
             await registrations.commandHandlers.get("eidnara-status")?.("", ctx);
+            expect(shown.length).toBe(before + 1);
             return shown.at(-1)?.text.split("\n") ?? [];
         };
         return { start, statusText };

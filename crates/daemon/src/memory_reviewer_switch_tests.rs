@@ -487,8 +487,8 @@ fn later_than_now(after_ms: i64) -> u64 {
 
 /// The worker's listing where the look at the user's file does not end, as on a file system that is away. Rejects a listing
 /// that waits for the look, one that takes a missing answer for the tier's defaults, which lists the root of a project that
-/// was reviewed before, one that keeps no answer behind the look's end, and one that goes by the settings of the route's
-/// bind. A child holds the test, so the parent reads the daemon's line.
+/// was reviewed before, one that starts a second look beside it, one that keeps no answer behind the look's end, and one
+/// that goes by the settings of the route's bind. A child holds the test, so the parent reads the daemon's lines.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_listing_that_does_not_return_ends_the_pass_with_a_line() {
     const CHILD: &str = "EIDNARA_REVIEW_LISTING_TEST_CHILD";
@@ -499,7 +499,7 @@ async fn a_listing_that_does_not_return_ends_the_pass_with_a_line() {
             std::thread::sleep(Duration::from_secs(60));
             std::process::exit(1);
         });
-        let rig = Rig::open(ReviewApply::Contest).await;
+        let mut rig = Rig::open(ReviewApply::Contest).await;
         let (lets_go, let_go) = std::sync::mpsc::channel::<()>();
         let let_go = Mutex::new(let_go);
         let bindings = Arc::clone(&rig.handler.bindings);
@@ -511,35 +511,38 @@ async fn a_listing_that_does_not_return_ends_the_pass_with_a_line() {
         let mut config = rig.config.clone();
         config.memory_reviewer.model = Some("test/of-the-users-file".to_owned());
         let config = Arc::new(config);
+        let looks = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let begun = Arc::clone(&looks);
         let listing = reviewed_projects(
             Arc::clone(&rig.store),
             bindings,
             move |_, xdg_config_home, home| {
                 let named = (xdg_config_home.map(str::to_owned), home.map(str::to_owned));
                 assert_eq!(named, config_home());
+                begun.fetch_add(1, Ordering::SeqCst);
                 let _ = let_go.lock().unwrap().recv();
                 Arc::clone(&config)
             },
         );
-        let mut worker = new_worker(
-            &rig.handler,
-            &rig.state,
-            &rig.store,
-            rig._dir.path(),
-            &rig.status,
-        );
         let listed = Arc::new(Mutex::new(Vec::new()));
         let heard = Arc::clone(&listed);
-        Arc::get_mut(&mut worker).unwrap().projects = Arc::new(move || {
+        Arc::get_mut(&mut rig.worker).unwrap().projects = Arc::new(move || {
             let projects = listing();
             heard.lock().unwrap().push(projects.clone());
             projects
         });
-        worker.pass(&CancellationToken::new()).await;
-        assert_eq!(*listed.lock().unwrap(), [vec![]]);
+        rig.status.set_switched_review(true);
+        for _ in 0..2 {
+            rig.worker.pass(&CancellationToken::new()).await;
+        }
+        assert_eq!(*listed.lock().unwrap(), [vec![], vec![]]);
+        assert_eq!(looks.load(Ordering::SeqCst), 1);
+        // The state of the owner's record, as with the switch off: the line alone tells the two apart.
+        let state = rig.status.activation_state();
+        assert_eq!(state, ActivationState::Closed("missing"));
         // Each look ends at once from here on.
         drop(lets_go);
-        worker.pass(&CancellationToken::new()).await;
+        rig.worker.pass(&CancellationToken::new()).await;
         let projects = listed.lock().unwrap().pop().unwrap();
         assert_eq!(projects.len(), 1);
         assert_eq!(projects[0].roots[0].project_root, rig.project);
@@ -577,7 +580,7 @@ async fn a_listing_that_does_not_return_ends_the_pass_with_a_line() {
     );
     let line =
         "daemon: memory_reviewer skipped a pass: the user's configuration did not load within 2s\n";
-    assert_eq!(logged.matches(line).count(), 1, "{logged}");
+    assert_eq!(logged.matches(line).count(), 2, "{logged}");
 }
 
 fn new_worker(

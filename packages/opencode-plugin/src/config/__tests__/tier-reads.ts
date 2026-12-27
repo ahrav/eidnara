@@ -54,7 +54,14 @@ function load(loader: Loader, root: string, tier: keyof typeof TIER_FILES, text:
         console.log(JSON.stringify({ config, admission, warnings: said }));`;
     const child = spawnSync(process.execPath, ["-e", script], {
         encoding: "utf8",
-        env: { ...process.env, XDG_CONFIG_HOME: root, EIDNARA_TEST_DIR: join(root, "eidnara") },
+        env: {
+            ...process.env,
+            // The loader warns of a target in a credential directory of the home.
+            HOME: root,
+            USERPROFILE: root,
+            XDG_CONFIG_HOME: root,
+            EIDNARA_TEST_DIR: join(root, "eidnara"),
+        },
         killSignal: "SIGKILL",
         maxBuffer: 1 << 23,
         timeout: LOAD_ENDS_MS,
@@ -143,15 +150,25 @@ export function regularTargetReads(loader: Loader, contents: string) {
     });
 }
 
-/** Why the loader takes nothing from a user's file whose token outside a string brings `target`'s containers with it. */
-export function refusalOfBroughtNesting(loader: Loader, target: string): string[] {
+/**
+ * What the loader makes of a user's file that holds a token in `value`: whether it reads the file's other setting, and what
+ * it says of the file, with `<root>` for the test's directory. `target` is what the target holds, a directory where it is
+ * `undefined`. The daemon refuses each of these files, so the loader is to say that it does.
+ */
+export function tokenReads(loader: Loader, value: string, target?: string): string[] {
     return inRoot((root) => {
-        writeFileSync(join(root, "eidnara", "target"), target);
-        const text = '{"temporal_awareness":false,"protected_tags":{file:./target}}';
+        const path = join(root, "eidnara", "target");
+        if (target === undefined) mkdirSync(path);
+        else writeFileSync(path, target);
+        const text = `{"temporal_awareness":false,"protected_tags":${value}}`;
         const { config, admission, warnings } = load(loader, root, "user", text);
-        if (!config.temporal_awareness || admission.status !== "unresolved") return ["is read"];
         const at = `[user config] ${join(root, TIER_FILES.user)}: `;
-        return warnings.filter((line) => line.startsWith(at)).map((line) => line.slice(at.length));
+        const said = warnings.filter((line) => line.startsWith(at));
+        return [
+            admission.status,
+            config.temporal_awareness ? "is not read" : "is read",
+            ...said.map((line) => line.slice(at.length).replaceAll(root, "<root>")),
+        ];
     });
 }
 

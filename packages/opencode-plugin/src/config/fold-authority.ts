@@ -213,11 +213,15 @@ const MAX_TIER_NESTING = 127;
 /**
  * Throws for a tier with more open containers than the daemon reads. A parse recurses in each of them, so this stands
  * ahead of the first one and ends at the first container past the bound. OpenCode's own files have no such bound.
+ *
+ * A user's tier is counted a second time behind the replacement of its tokens, since a token outside a string can bring
+ * containers with it. The parser takes such a token's first brace for a container ahead of that: `tokenBraces`, 1 where a
+ * token can stand, lets it pass there, and the second count has the exact bound.
  */
-export function checkNesting(tierText: string): void {
+export function checkNesting(tierText: string, tokenBraces = 0): void {
     const opens: JSONVisitor["onObjectBegin"] = (_offset, _length, _line, _column, path) => {
         // The path of a container has one part for each container around it.
-        if (path().length >= MAX_TIER_NESTING)
+        if (path().length >= MAX_TIER_NESTING + tokenBraces)
             throw new Error(`nested deeper than ${MAX_TIER_NESTING} levels`);
     };
     visit(tierText, { onObjectBegin: opens, onArrayBegin: opens });

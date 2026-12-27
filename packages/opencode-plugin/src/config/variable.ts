@@ -102,6 +102,9 @@ function sensitiveFilePathReason(resolvedPath: string): string | null {
  * `{file:./rel}` and `{file:rel}` resolve against `dirname(configPath)`, or `cwd` when `configPath` is undefined.
  *   - `{file:/abs}` → resolved as absolute
  *
+ * A file's target is a regular file of at most `MAX_CONFIG_TIER_BYTES`. One that cannot be read as such a file reads as an
+ * empty string, also outside a string of the tier. A missing file or variable leaves nothing in its token's place.
+ *
  * Missing values produce warnings instead of errors.
  *
  */
@@ -238,7 +241,10 @@ export function substituteConfigVariables(input: SubstituteInput): SubstituteRes
                 fail(
                     `Failed to read file for ${token} (${shownPath}): ${reason}; using empty string`,
                 );
-                return "";
+                // Outside a string nothing would stand in the token's place, and the whole tier would be refused as no JSONC. A
+                // string ends on its line, so an odd number of quotes ahead of the token there says that it stands in one. The
+                // parser cannot tell: the braces of a token before it can close the tier's object for it.
+                return prefix.replace(/\\./g, "").split('"').length % 2 === 0 ? "" : '""';
             }
 
             if (contents === "") {
