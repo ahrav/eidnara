@@ -151,6 +151,10 @@ sessions, and a long session keeps working inside its context window.
   it at once can be deleted, as [Removing what Eidnara stored](#removing-what-eidnara-stored) says. The harness's own
   transcripts and any backup of yours are outside the store. An earlier version kept a second, redacted copy of what was
   said beside each summary. This one keeps none, and deletes the old copies by itself in the background.
+  The store belongs to one account and tells no people apart: a rule saved to a project's memory can reach the sessions
+  of everyone who works on that project in the account. Give each person an `XDG_DATA_HOME` of their own;
+  [Supported harnesses and platform](#supported-harnesses-and-platform) says how, and what stays behind. Pi keeps
+  using its own paths for sessions and sign-in.
   On Pi a fold is also written into Pi's own session file: the summarized history and the project documents of the
   session-start message, without the project memory. `/share`, `/export` and `/bug` carry that text with the session.
   They can also carry what Eidnara's commands answered in it. For `/eidnara-memory-mark list`, the Pi terminal shows
@@ -289,6 +293,16 @@ build of Eidnara, pack the tarballs again, and remove `node_modules` and `packag
 before `npm install`. Two builds can have the same version, and while either of the two is there npm can leave you the
 old packages with no error. If the install breaks off, run `npm install` again before you open OpenCode: where Eidnara
 folds, setup has turned OpenCode's own compaction off, and without the package nothing folds a long session.
+
+To go back to an earlier release, do the same steps with its packages. It does not know all that the newer one keeps.
+Once you go on with a session, or with a fork of it in Pi, it can read for memory what was said there while
+`memory.auto_capture` was off: the messages of the last 48 hours, and in Pi any reply of the assistant that is still in
+the context window, however old. To prevent that, begin a new session in its place. Or set `memory.auto_capture` to
+`false` in your own file before you open the harness, and leave it so for as long as you go on with such a session.
+Where you turned `memory_reviewer.enabled` on, turn it off first in either case, since the review of that release can
+send your model what was said while capture was off. Where `host.connection_file` names a daemon that reads another user
+file, set both in that file as well. A secret that an earlier release stored in the clear, and that only the newer one
+masks, can show again.
 
 For Pi, register the installed package by its path and let `doctor` write the user configuration. The file it writes
 names no setting, and it does not ask for a summarizer. `eidnara setup --harness pi` does. Until that model is set, a
@@ -741,6 +755,12 @@ From the root of the `contract-release-1` checkout, not the second repository, r
 
 ## Turning Eidnara off
 
+In OpenCode, run `/compact` first, while Eidnara is still on, in each long session that you want to go on with. Without
+Eidnara OpenCode sends the whole conversation again, also the part that only Eidnara had summarized. Where that is more
+than the model takes, the request is refused, and OpenCode's own summary can be refused for the same reason. If you meet
+that, turn Eidnara on again, run `/compact` there once it has answered, and turn it off. Pi needs none of this: its
+session file holds the summaries.
+
 1. Stop the harness processes, including an OpenCode server that `opencode attach` clients use. A harness reads
    the user config when its process loads the plugin.
 2. Set `"enabled": false` in the user config, which OpenCode and Pi share: `eidnara/eidnara.jsonc`, or
@@ -843,15 +863,25 @@ in every project. An earlier version that the running daemon accepted stands in 
 Once the file is repaired, start a new session. In OpenCode start the server anew first, also one that
 `opencode attach` clients use, since the plugin reads the file when the server starts. In Pi a new session is enough.
 
-To turn `memory.auto_capture` off, write `"memory": { "auto_capture": false }` into your own file. This stops the
-reading of messages in open sessions too: a batch of them that is with the model already is finished there, its answer
-is not kept if capture is still off when it comes, and no other goes out. What is said while it is off is not read
-later either: once capture is on again, a session is read from the last change of your file on. That passes over an
-earlier message of it too, if Eidnara had not taken it in by then; what it had taken in stays queued and is read.
-`memory.enabled` and `memory.auto_promote` in your own file count the same way, and a file of your own that Eidnara
-cannot read counts as off here. Turning Eidnara itself off, with `"enabled": false`, does not: it does not see the
-session then, and once it is back it can read what was said in the last 48 hours. So to keep an evening out of memory,
-turn capture off and not Eidnara.
+To turn `memory.auto_capture` off, write `"memory": { "auto_capture": false }` into your own file. If the file has a
+`memory` already, put `"auto_capture": false` inside of it, since of two only the last one counts. This stops the
+reading of messages in open sessions too: a batch of them that has been handed out is finished, its answer is not kept
+if capture is still off when it comes, and no other goes out. What is said while it is off is not read later either:
+once capture is on again, each session is read from the last change of your file on. That passes over an earlier
+message too, if Eidnara had not taken it in by then; what it had taken in stays queued and is read. A file that does
+not answer, as on a disk that hangs, costs nothing: what you said is offered again. If you set the clock back, what
+you say until it has caught up can be passed over too. `memory.enabled`, `memory.auto_promote` and, in a session that
+is open, `"enabled": false` in your own file count the same way, and a file of your own that Eidnara cannot read, or
+that holds a key at its top or in `memory` which it does not know, counts as off here. OpenCode's terminal and Pi say
+so once then, also in a session that is open. A harness that you start with `"enabled": false` is another matter:
+Eidnara does not see its sessions, and once it is back it can read what was said there in the last 48 hours. So to
+keep an evening out of memory, turn capture off and not Eidnara.
+
+Two parts that you turn on by themselves go on while capture is off, for they have their own switches.
+`source_capture.enabled` stores the text of your messages for later lookups, and `memory_reviewer.enabled` stores it
+too. With `memory_reviewer.review` at `memory`, or `memory_reviewer.apply` at `propose`, the review of single memories
+can send that text to its models, also what you said while capture was off. The review of whole sessions, which is the
+default, does not.
 
 With `memory.auto_capture` on, whoever posts a message or a command to your OpenCode server speaks as you, since
 OpenCode does not say who posted. A script that uses `opencode run --attach` or the SDK, and another plugin that sends
