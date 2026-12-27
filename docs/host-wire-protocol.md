@@ -2449,8 +2449,8 @@ new fact's rationale names it under `restates`; a statement whose `lifetime`
 is `current_work`, `request`, or `status` settles no contest, and a statement its frozen plan classes `request` or `status` writes no fact when the memory it duplicates
 is a fact capture wrote under the `User stated` or the `Relayed text` label whose
 rationale holds the same `quote`, so a repeat of such a statement leaves one fact on
-explicit search. On a route that names a principal, a shared statement does not suppress an otherwise approvable
-repeat, and the repeat does not settle its contest. Another exception is a user's statement of another text than the approved fact it names (below). The third keeps a user's words that an agent's note
+explicit search. On a route that names a principal, a shared fact suppresses no repeat that is the user's
+statement, and the repeat does not settle its contest. Another exception is a user's statement of another text than the approved fact it names (below). The third keeps a user's words that an agent's note
 already holds: a quotation of a user source that is not a statement, whose
 `speaker` is `user`, whose `lifetime` is `lasting` or absent, which is not a
 question (a quotation ending in `?`), which names no contest, whose plan
