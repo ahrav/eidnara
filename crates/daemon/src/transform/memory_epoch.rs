@@ -831,23 +831,28 @@ fn assert_history_without_memory(answer: &TransformResponse, case: &str) {
 fn a_pass_with_memory_off_that_defers_serves_no_memory() {
     const DEFERRED: Outcome<'_> = ("SOFT+", Some("lineage_anchor_mismatch"), None);
     for profile in NATIVE {
-        for recorded in [false, true] {
+        // The stored m0 holds memory whether or not a SOFT recorded the switch, and whether or not a composition is
+        // frozen beside it: the user's profile needs none.
+        for (recorded, composition) in [(false, true), (true, true), (false, false)] {
             // A descent that recorded no anchor fails the anchor's check at every pass.
             let mut s = Session::folded(profile);
             s.rewrite_meta(|meta| {
                 meta.descent_completed = true;
                 meta.memory_disabled = recorded;
+                meta.project_memory.take_if(|_| !composition);
             });
             s.turn_memory_off();
             s.add_rows_that_m0_leaves_out();
             let (units, facts) = (s.stored_units(), s.hard_facts());
             assert!(units[0].contains(FIRST.2) && units[1].contains(NEWER_PROFILE));
-            assert!(facts.0 == recorded && facts.3.is_some(), "{profile}");
+            assert_eq!((facts.0, facts.3.is_some()), (recorded, composition));
             let documents: &crate::project_docs::DocumentReads = Box::leak(Box::default());
             s.ctx.document_reads = Some(documents);
             let mut first = None;
             for pass in 1..=3 {
-                let case = format!("{profile}, disable recorded {recorded}, pass {pass}");
+                let case = format!(
+                    "{profile}, disable recorded {recorded}, composition {composition}, pass {pass}"
+                );
                 let answer = s.pass_over(&WINDOW, 1_000, false);
                 assert_eq!(outcome(&answer), DEFERRED, "{case}");
                 assert!(answer.reconcile_pending, "{case}");
@@ -890,12 +895,15 @@ fn a_pass_with_memory_off_that_defers_serves_no_memory() {
         let rebuilt = control.pass_over(&WINDOW, 1_000, false);
         assert_eq!(outcome(&rebuilt), HARD_EPOCH, "{profile}");
         assert_history_without_memory(&rebuilt, profile);
-        // With nothing owed, a pass that defers serves the stored pair: a summary waits for its fold.
+        // With nothing owed, a pass that defers serves the stored pair: a summary and a changed document wait
+        // for the fold.
         let late = comp(4, 4, 4, "u4", "Hung the door.");
         control
             .store
             .append_history_segments("epoch", &[late])
             .unwrap();
+        let document = std::path::Path::new(control.ctx.project_directory).join("ARCHITECTURE.md");
+        std::fs::write(document, "Three storeys.").unwrap();
         let steady = control.pass_over(&WINDOW, 1_000, false);
         assert_eq!(steady.action, "SOFT+", "{profile}");
         assert_eq!(served(&steady), served(&rebuilt), "{profile}");
@@ -1016,6 +1024,7 @@ fn a_failed_compose_of_the_answer_m0_fails_the_deferred_pass() {
         let stored = s.store.load("epoch").unwrap();
         let run = |sql: &str| s.store.execute_tag_sql_for_test(sql).unwrap();
         let window = plugin_window(&s.store, &s.request_over(&WINDOW, 1_000, false));
+        let of_subagent = plugin_window(&s.store, &s.request_over(&WINDOW, 1_000, true));
         run("UPDATE history_segments SET title = CAST(title AS BLOB)");
         let failed = transform(&s.store, &window, &s.ctx);
         assert!(
@@ -1028,6 +1037,9 @@ fn a_failed_compose_of_the_answer_m0_fails_the_deferred_pass() {
             (stored.row_version, stored.core, stored.meta),
             "{profile}"
         );
+        // A subagent's pass is served neither unit and composes none, so the same store answers it.
+        let subagent = transform(&s.store, &of_subagent, &s.ctx);
+        assert!(subagent.is_ok(), "{profile}: {subagent:?}");
         run("UPDATE history_segments SET title = CAST(title AS TEXT)");
         let answer = s.pass_over(&WINDOW, 1_000, false);
         assert!(answer.reconcile_pending, "{profile}");
@@ -1079,6 +1091,34 @@ fn a_secret_that_starts_ahead_of_the_notes_is_masked_in_a_deferred_answer() {
         let m1 = s.stored_units().remove(1);
         assert!(m1.contains("<REDACTED:password>"), "{profile}");
         assert!(!m1.contains("hunter-two"), "{profile}");
+    }
+}
+
+/// The stored pair goes back as it stood once the answer is built, so a pass with nothing else to store commits
+/// nothing, also where this build masks a stored text that an older one let through.
+#[test]
+fn a_deferred_answer_with_memory_off_commits_no_unit_that_it_masks() {
+    let password = ["password=", "hunter-two"].concat();
+    for profile in NATIVE {
+        let mut s = Session::folded(profile);
+        s.rewrite_meta(|meta| meta.descent_completed = true);
+        s.turn_memory_off();
+        // The first deferred pass stores the pending reconcile.
+        assert!(s.pass_over(&WINDOW, 1_000, false).committed, "{profile}");
+        s.replace_in_stored_units("Call Ada", &password);
+        let stored = s.store.load("epoch").unwrap();
+
+        let answer = s.pass_over(&WINDOW, 1_000, false);
+        let bytes = served(&answer);
+        assert_eq!(bytes.matches("password=<REDACTED:password>").count(), 1);
+        assert!(!bytes.contains("hunter-two"), "{profile}");
+        assert!(!answer.committed, "{profile}");
+        let now = s.store.load("epoch").unwrap();
+        assert_eq!(
+            (now.row_version, now.core, now.meta),
+            (stored.row_version, stored.core, stored.meta),
+            "{profile}"
+        );
     }
 }
 
