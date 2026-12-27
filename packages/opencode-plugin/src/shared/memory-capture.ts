@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { unknownUserKeyRefusal } from "../config";
 import { resolveEidnaraUserConfigPath } from "../config/config-paths";
 import {
@@ -9,6 +9,10 @@ import {
 import { shownFilePath } from "../config/schema/eidnara";
 import type { RustModeModuleClient } from "../hooks/context/transform-session-client";
 import { caughtField } from "./guarded-read";
+import {
+    MODEL_EXECUTION_PROVIDERS,
+    providerRowEntries,
+} from "./host-client/credential-fingerprint";
 import { isHostCallError } from "./host-client/errors";
 import { MEMORY_MARK_COMMAND } from "./memory-mark-command";
 import { CHOOSE_MODEL_ANSWER } from "./setup-answers";
@@ -106,6 +110,42 @@ export const TYPED_RECORD = "eidnara-typed";
  * the hooks of earlier plugins are over, and that is the time the plugin has. The daemon reads it too.
  */
 export const TYPED_AT = "eidnara-typed-at";
+
+/**
+ * The key, in the `metadata` of an OpenCode text part, of the mark that the plugin writes beside a message typed while
+ * capture was on: a salt and the digest of the credentials under it. It holds no text. A later session of the project
+ * offers again only a message that carries it, made under its own credentials.
+ */
+export const CAPTURE_MARK = "eidnara-capture";
+
+/**
+ * Which credentials this process shows the daemon, as a digest under `salt`: the variables of each provider's row, as
+ * the daemon fingerprints them. A mark carries it with its salt, so that what was typed under one set of keys is read
+ * by no later session under another.
+ */
+export function credentialsDigest(salt: string): string {
+    const rows = MODEL_EXECUTION_PROVIDERS.map((provider) => [
+        provider,
+        providerRowEntries(provider, process.env) ?? null,
+    ]);
+    return createHash("sha256")
+        .update(salt)
+        .update("\0")
+        .update(JSON.stringify(rows))
+        .digest("hex");
+}
+
+/** A mark of this process: a new salt and its credentials' digest under it. */
+export function newCaptureMark(): { salt: string; keys: string } {
+    const salt = randomUUID();
+    return { salt, keys: credentialsDigest(salt) };
+}
+
+/** Whether `mark` was made under the credentials of this process. */
+export function holdsCaptureMark(mark: unknown): boolean {
+    const { salt, keys } = record(mark) ?? {};
+    return typeof salt === "string" && keys === credentialsDigest(salt);
+}
 
 /** The earliest of the times known, `undefined` where none is. A transcript can give more than a call takes arguments. */
 function earliest(times: Iterable<number | undefined>): number | undefined {
@@ -469,6 +509,8 @@ export function* openCodeCaptureMessages(
     options: CaptureSourceOptions & {
         commands?: ReadonlySet<string>;
         unknown?: (id: string) => void;
+        /** With it, only a user's message is offered, and only where one of its text parts carries a mark that it takes. */
+        marked?: (mark: unknown) => boolean;
     } = {},
 ): Generator<CaptureMessage> {
     for (const value of messages) {
@@ -476,6 +518,16 @@ export function* openCodeCaptureMessages(
         const info = record(message?.info);
         if (!info || typeof info.id !== "string" || !Array.isArray(message?.parts)) continue;
         if (info.role !== "user" && info.role !== "assistant") continue;
+        if (
+            options.marked &&
+            !(
+                info.role === "user" &&
+                message.parts.some((part: unknown) =>
+                    options.marked?.(record(record(part)?.metadata)?.[CAPTURE_MARK]),
+                )
+            )
+        )
+            continue;
         if (info.summary === true || info.error !== undefined) continue;
         if (info.role === "assistant" && typeof record(info.time)?.completed !== "number") continue;
         const createdAt = openCodeCreatedAtMs(info);
@@ -577,6 +629,14 @@ export function markOpenCodeCommandParts(
  */
 export function markOpenCodeUntypedParts(parts: Iterable<unknown>): void {
     markOpenCodeParts(false, parts);
+}
+
+/** Writes `mark` beside each text part of a message that the user typed while capture was on. */
+export function markOpenCodeCaptureParts(mark: unknown, parts: Iterable<unknown>): void {
+    for (const value of parts) {
+        const part = sourceTextPart(value);
+        if (part) part.metadata = { ...record(part.metadata), [CAPTURE_MARK]: mark };
+    }
 }
 
 /** Whether a part took the mark. */

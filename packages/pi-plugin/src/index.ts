@@ -8,7 +8,6 @@
  * `loadPiConfig()` uses schema defaults when neither config file exists.
  */
 
-import { createHash, randomUUID } from "node:crypto";
 import { readdirSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { getCurrentSystemPrompt } from "@earendil-works/pi-ai";
@@ -70,10 +69,6 @@ import { createCommandLifetimes } from "@eidnara/opencode/shared/command-lifetim
 import { createRouteNotices, unservedByAnswer } from "@eidnara/opencode/shared/credential-notice";
 import { setHarness } from "@eidnara/opencode/shared/harness";
 import { piModelRefToCanonical } from "@eidnara/opencode/shared/harness-provider-map";
-import {
-    MODEL_EXECUTION_PROVIDERS,
-    providerRowEntries,
-} from "@eidnara/opencode/shared/host-client/credential-fingerprint";
 import { closeProcessHostClients } from "@eidnara/opencode/shared/host-client/owner";
 import {
     createStartRefusalAnnouncer,
@@ -87,6 +82,7 @@ import {
     createMemoryCaptureCheckpoint,
     createMemoryCaptureDrain,
     givenUpNotice,
+    holdsCaptureMark,
     isSummarizerTurnedOff,
     type MemoryCaptureDrain,
     type MemoryCaptureFlushResult,
@@ -94,6 +90,7 @@ import {
     memoryAutoCaptureEnabled,
     memoryExtractionNotice,
     memoryExtractionStatus,
+    newCaptureMark,
     noticeUnreadText,
     type PiTyped,
     type PiTypedRecordData,
@@ -1874,28 +1871,11 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
      */
     const CAPTURE_WAITS = "eidnara-capture-waits";
     const waitingMarked = new Set<string>();
-    /**
-     * Which credentials this process shows the daemon, as a digest under `salt`: the variables of each provider's row,
-     * as the daemon fingerprints them. The mark carries it with its salt, so that a session typed under one set of keys
-     * is read by no later session under another.
-     */
-    function credentialsDigest(salt: string): string {
-        const rows = MODEL_EXECUTION_PROVIDERS.map((provider) => [
-            provider,
-            providerRowEntries(provider, process.env) ?? null,
-        ]);
-        return createHash("sha256")
-            .update(salt)
-            .update("\0")
-            .update(JSON.stringify(rows))
-            .digest("hex");
-    }
     function markWaiting(sessionId: string | undefined): void {
         if (!sessionId || waitingMarked.has(sessionId)) return;
         waitingMarked.add(sessionId);
         try {
-            const salt = randomUUID();
-            pi.appendEntry(CAPTURE_WAITS, { at: Date.now(), salt, keys: credentialsDigest(salt) });
+            pi.appendEntry(CAPTURE_WAITS, { at: Date.now(), ...newCaptureMark() });
         } catch (error) {
             warnFailed(sessionId, "memory capture mark not written:", error);
         }
@@ -2006,7 +1986,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 if (
                     process.env.EIDNARA_REDO_MARK !== "none" &&
                     process.env.EIDNARA_REDO_KEYS !== "none" &&
-                    !(typeof mark?.salt === "string" && mark.keys === credentialsDigest(mark.salt))
+                    !holdsCaptureMark(mark)
                 ) {
                     otherKeys += 1;
                     continue;

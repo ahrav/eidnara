@@ -267,6 +267,11 @@ function requireHook(
     return hook!;
 }
 
+/** What the plugin writes beside a text part that the user typed while capture was on: a salt and a digest, no text. */
+const TYPED_WITH_CAPTURE_ON = {
+    "eidnara-capture": { salt: expect.any(String), keys: expect.stringMatching(/^[0-9a-f]{64}$/) },
+};
+
 describe("eidnara hook", () => {
     it("queues user capture without blocking chat and acknowledges it before the idle checkpoint", async () => {
         useTempDataHome("capture-user-");
@@ -431,7 +436,8 @@ describe("eidnara hook", () => {
             event: { type: "session.idle", properties: { sessionID: "capture-plain" } },
         });
         await hook.memoryCaptureDrain.settle();
-        expect(parts).toEqual([{ type: "text", text: typed }]);
+        // The text stands as typed; beside it stands the mark of a message typed while capture was on, which holds no text.
+        expect(parts).toEqual([{ type: "text", text: typed, metadata: TYPED_WITH_CAPTURE_ON }]);
         expect(
             fake.calls
                 .filter((call) => call.method === "memory.capture")
@@ -614,7 +620,10 @@ describe("eidnara hook", () => {
             const parts: unknown[] = [{ type: "text", text: PROMPT }];
             const { hook, offered } = runHook(processArgv);
             await post(hook, parts);
-            expect(parts).toEqual([{ type: "text", text: PROMPT }]);
+            // No mark says that nobody typed it; the one beside it says that capture was on.
+            expect(parts).toEqual([
+                { type: "text", text: PROMPT, metadata: TYPED_WITH_CAPTURE_ON },
+            ]);
             expect(offered()).toEqual([{ id: "native-run", role: "user", text: PROMPT }]);
         });
     });

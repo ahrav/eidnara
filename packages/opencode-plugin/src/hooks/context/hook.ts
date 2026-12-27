@@ -37,13 +37,16 @@ import {
     createMemoryCaptureCheckpoint,
     createMemoryCaptureDrain,
     givenUpNotice,
+    holdsCaptureMark,
     isSummarizerTurnedOff,
     type MemoryCaptureDrain,
     type MemoryCaptureScope,
+    markOpenCodeCaptureParts,
     markOpenCodeUntypedParts,
     memoryAutoCaptureEnabled,
     memoryExtractionNotice,
     NativeCaptureError,
+    newCaptureMark,
     noticeUnreadText,
     openCodeCaptureMessages,
     openCodeLastFinalMessageId,
@@ -452,6 +455,8 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     const CLOSE_OFFER_MS = 2_000;
     /** How many earlier sessions of the project the redo reads, the newest first. */
     const REDO_SESSIONS = 8;
+    /** What this process writes beside each message typed while capture is on, for the redo of a later session. */
+    const captureMark = newCaptureMark();
     const captureDisabled = (): boolean =>
         !memoryAutoCaptureEnabled(deps.config) ||
         // The private capture project is configured through its own `opencode.json`; without
@@ -738,7 +743,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
                 })
                 .sort((left, right) => right.updated - left.updated)
                 .slice(0, REDO_SESSIONS);
-            for (const { id } of earlier) await checkpointMemory(id, floor);
+            for (const { id } of earlier) await checkpointMemory(id, floor, true);
             log(
                 `memory capture redo: ${earlier.length} earlier session(s) of ${listed.length} listed, ${Date.now() - began} ms`,
             );
@@ -752,7 +757,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             log(`memory capture redo pending: ${failureMessage(error)}`);
         });
     };
-    const checkpointMemory = async (sessionId: string, floor = 0): Promise<void> => {
+    const checkpointMemory = async (sessionId: string, floor = 0, redo = false): Promise<void> => {
         if (captureClosed || captureDisabled() || excludedFromCapture(sessionId)) return;
         const until = Date.now() + nameWait.forMs;
         const guard = guardCheckpoint(sessionId);
@@ -838,6 +843,10 @@ export function createEidnaraHook(deps: EidnaraDeps) {
                     unknown: (id) => {
                         unknownCommand ??= id;
                     },
+                    // The redo of an earlier session reads only what the plugin marked as typed with capture on.
+                    ...(redo && process.env.EIDNARA_REDO_MARK !== "none"
+                        ? { marked: holdsCaptureMark }
+                        : {}),
                 }),
                 stop: guard.stop,
                 signal: captureStop.signal,
@@ -1299,10 +1308,19 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             input: Parameters<typeof chatMessage>[0],
             output?: Parameters<typeof chatMessage>[1],
         ) => {
-            // The mark is written whether capture is on or not, so a client opened later on the
-            // session offers the same nothing.
-            const parts = untypedRun ? readOwnDataProperty(output, "parts") : undefined;
-            if (Array.isArray(parts)) markOpenCodeUntypedParts(parts);
+            const parts = readOwnDataProperty(output, "parts");
+            if (Array.isArray(parts)) {
+                // The mark of an untyped run is written whether capture is on or not, so a client opened
+                // later on the session offers the same nothing.
+                if (untypedRun) markOpenCodeUntypedParts(parts);
+                // What is typed while capture is on carries the mark that a later session's redo asks for.
+                else if (
+                    typeof input.sessionID === "string" &&
+                    !captureDisabled() &&
+                    !excludedFromCapture(input.sessionID)
+                )
+                    markOpenCodeCaptureParts(captureMark, parts);
+            }
             return chatMessage(input, output);
         },
         event: eventHook,

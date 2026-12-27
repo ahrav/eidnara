@@ -10,14 +10,17 @@ import {
     captureStatusText,
     createMemoryCaptureCheckpoint,
     givenUpNotice,
+    holdsCaptureMark,
     MEMORY_EXTRACTION_WAITS_NOTICE,
     MEMORY_EXTRACTION_WAITS_STATUS,
+    markOpenCodeCaptureParts,
     markOpenCodeCommandParts,
     markOpenCodeUntypedParts,
     memoryAutoCaptureEnabled,
     memoryExtractionNotice,
     memoryExtractionStatus,
     memoryStatusText,
+    newCaptureMark,
     noticeUnreadText,
     openCodeCaptureMessages,
     openCodeLastFinalMessageId,
@@ -699,6 +702,68 @@ describe("capture native source adapters", () => {
             "undated",
         ]);
         expect([...piCaptureMessages(entries, {})].map((part) => part.id)).toHaveLength(6);
+    });
+
+    it("offers for a later session's redo only a user's message that carries a mark of the same credentials", () => {
+        const key = process.env.ANTHROPIC_API_KEY;
+        try {
+            process.env.ANTHROPIC_API_KEY = "key-of-this-session";
+            const mine = newCaptureMark();
+            const parts: unknown[] = [{ type: "text", text: "Typed with capture on." }];
+            markOpenCodeCaptureParts(mine, parts);
+            process.env.ANTHROPIC_API_KEY = "key-of-another-account";
+            const theirs = newCaptureMark();
+            process.env.ANTHROPIC_API_KEY = "key-of-this-session";
+            const messages = [
+                { info: { id: "marked", role: "user" }, parts },
+                {
+                    info: { id: "unmarked", role: "user" },
+                    parts: [{ type: "text", text: "Typed with capture off." }],
+                },
+                {
+                    info: { id: "other-keys", role: "user" },
+                    parts: [
+                        {
+                            type: "text",
+                            text: "Typed under another key.",
+                            metadata: { "eidnara-capture": theirs },
+                        },
+                    ],
+                },
+                {
+                    info: { id: "forged", role: "user" },
+                    parts: [
+                        {
+                            type: "text",
+                            text: "A mark with no digest.",
+                            metadata: { "eidnara-capture": true },
+                        },
+                    ],
+                },
+                {
+                    info: { id: "answer", role: "assistant", time: { completed: 1 } },
+                    parts: [{ type: "text", text: "An answer." }],
+                },
+            ];
+            // The mark holds a salt and a digest, and nothing of the text or of the key.
+            expect(JSON.stringify(parts)).not.toContain("key-of-this-session");
+            expect(
+                [...openCodeCaptureMessages(messages, { marked: holdsCaptureMark })].map(
+                    ({ id, text }) => [id, text],
+                ),
+            ).toEqual([["marked", "Typed with capture on."]]);
+            // A checkpoint of the running session reads them all, as before.
+            expect([...openCodeCaptureMessages(messages)].map(({ id }) => id)).toEqual([
+                "marked",
+                "unmarked",
+                "other-keys",
+                "forged",
+                "answer",
+            ]);
+        } finally {
+            if (key === undefined) delete process.env.ANTHROPIC_API_KEY;
+            else process.env.ANTHROPIC_API_KEY = key;
+        }
     });
 
     it("skips OpenCode messages older than notBefore and keeps undated ones", () => {
