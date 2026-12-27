@@ -155,6 +155,10 @@ describe.if(process.platform !== "win32")("setup without a terminal", () => {
         const acts =
             "Run it in a terminal. " +
             "To set the summarizer model without one, write history_summarizer.model into ";
+        // The stop reads no file, so it says on a condition that the user's own switch outweighs the model.
+        const unlessOff =
+            " Where history_summarizer.disable is true in that file, " +
+            "the summarizer stays off until you take that key out or set it to false.";
         // OpenCode reads the file too, whatever harness the run is for, so the message says what OpenCode needs.
         const forOpenCode =
             " OpenCode reads the same Eidnara config, and where its own compaction is on, " +
@@ -168,8 +172,8 @@ describe.if(process.platform !== "win32")("setup without a terminal", () => {
         expect(shownFilePath(home)).toContain("/eidnara-\\n-setup-");
         // With no flag the selection asks where several are installed or none, and names the one where it finds one.
         const forms: [string | undefined, string | undefined, string, HarnessAdapter[]][] = [
-            [home, undefined, `${acts}${unset}.${forOpenCode}`, both],
-            [home, configHome, `${acts}${shownFilePath(chosen)}.${forOpenCode}`, []],
+            [home, undefined, `${acts}${unset}.${unlessOff}${forOpenCode}`, both],
+            [home, configHome, `${acts}${shownFilePath(chosen)}.${unlessOff}${forOpenCode}`, []],
             [undefined, undefined, noHome, piAlone],
             ["home", "config", noHome, both],
         ];

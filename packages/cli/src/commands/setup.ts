@@ -1,6 +1,7 @@
 /**
  *
  */
+import { SUMMARIZER_DISABLED } from "@eidnara/opencode/config/fold-authority";
 import { shownFilePath } from "@eidnara/opencode/config/schema/eidnara";
 import { SETUP_FOR_OPENCODE } from "@eidnara/opencode/shared/setup-answers";
 import type { HarnessAdapter } from "../adapters/types";
@@ -80,14 +81,15 @@ export async function runSetup(argv: string[]): Promise<number> {
 
 /**
  * Without a terminal the first question can end the process with status 0, so setup stops ahead of it. OpenCode reads
- * the file that the message names, whatever harness the run is for, so the message says what OpenCode needs.
+ * the file that the message names, whatever harness the run is for, so the message says what OpenCode needs. The stop
+ * does not read that file, so the message gives the switch that outweighs the model as a condition.
  */
 function stopWithoutTerminal(): number {
     const path = getSharedUserConfigPath();
     const next =
         path === undefined
             ? "No user configuration directory: set HOME (or XDG_CONFIG_HOME) to an absolute path so eidnara.jsonc has a location."
-            : `Run it in a terminal. To set the summarizer model without one, write history_summarizer.model into ${shownFilePath(path)}. OpenCode reads the same Eidnara config, and where its own compaction is on, Eidnara stays off in OpenCode with a summarizer in that config: for OpenCode, run ${SETUP_FOR_OPENCODE} in a terminal.`;
+            : `Run it in a terminal. To set the summarizer model without one, write history_summarizer.model into ${shownFilePath(path)}. Where ${SUMMARIZER_DISABLED} in that file, the summarizer stays off until you take that key out or set it to false. OpenCode reads the same Eidnara config, and where its own compaction is on, Eidnara stays off in OpenCode with a summarizer in that config: for OpenCode, run ${SETUP_FOR_OPENCODE} in a terminal.`;
     log.message(
         `Setup did not run: it asks its questions in a terminal, and standard input is none. Nothing was asked, written or registered. ${next}`,
     );
