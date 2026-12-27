@@ -1,5 +1,7 @@
 import { createHash } from "node:crypto";
+import { resolveEidnaraUserConfigPath } from "../config/config-paths";
 import { normalizeSummarizerChain } from "../config/fold-authority";
+import { shownFilePath } from "../config/schema/eidnara";
 import type { RustModeModuleClient } from "../hooks/context/transform-session-client";
 import { caughtField } from "./guarded-read";
 import { isHostCallError } from "./host-client/errors";
@@ -12,6 +14,12 @@ export interface CaptureMessage {
     // What was split once is split no more: it would get another id and lose the text beside it.
     lead?: never;
     tail?: never;
+    /**
+     * When the message was said, by its harness, in epoch milliseconds. In a session that was open while
+     * the user had capture off, the daemon passes over what was said before it was on again, and over a
+     * message that names no time.
+     */
+    created_at_ms?: number;
 }
 
 /** A message as it goes to the daemon. One with a side is a fragment, and the sides are the message's text
@@ -59,8 +67,8 @@ export function* captureFragments(message: CaptureMessage): Generator<OfferedMes
             const lead = bytes.subarray(from, start).toString("utf8");
             const tail = bytes.subarray(end, to).toString("utf8");
             yield {
+                ...message,
                 id: `${source}:${start}`,
-                role: message.role,
                 text,
                 ...(lead ? { lead } : {}),
                 ...(tail ? { tail } : {}),
@@ -85,37 +93,67 @@ export const CAPTURE_MAX_AGE_MS = 48 * 60 * 60 * 1000;
  */
 export const TYPED_RECORD = "eidnara-typed";
 
+/**
+ * The key, in the `metadata` of an OpenCode text part, of the time at which the user typed a prompt
+ * that the plugin sent as a message later. OpenCode hands a command over once its own preparation and
+ * the hooks of earlier plugins are over, and that is the time the plugin has. The daemon reads it too.
+ */
+export const TYPED_AT = "eidnara-typed-at";
+
+/** The earliest of the times known, `undefined` where none is. A transcript can give more than a call takes arguments. */
+function earliest(times: Iterable<number | undefined>): number | undefined {
+    let first: number | undefined;
+    for (const time of times) {
+        if (time !== undefined && (first === undefined || time < first)) first = time;
+    }
+    return first;
+}
+
 /** A record's typed text: a nonempty string, else `null`, which offers nothing for its message. */
 function typedText(value: unknown): string | null {
     return typeof value === "string" && value.trim() ? value : null;
 }
 
-/** The data of a Pi record: the user entry it belongs to and its typed text, none for nothing. */
-export type PiTypedRecordData = { entry: string; text?: string };
-
-export function piTypedRecordData(entry: string, text: string | null): PiTypedRecordData {
-    return text === null ? { entry } : { entry, text };
+/**
+ * What the user typed for a Pi entry, `null` for nothing. `at` is when Pi took the input, or the command where
+ * `/eidnara-aug` sent it, in epoch milliseconds. It is absent where the plugin does not know the entry's input, and where
+ * the message is offered as stored and its own stamp is at most a second later.
+ */
+export interface PiTyped {
+    text: string | null;
+    at?: number;
 }
 
-/** A Pi record's user entry and its typed text, `undefined` for an entry that is no record. */
-export function piTypedRecord(value: unknown): { entry: string; text: string | null } | undefined {
+/** The data of a Pi record: the user entry it belongs to, its typed text, none for nothing, and its `at`. */
+export type PiTypedRecordData = { entry: string; text?: string; at?: number };
+
+export function piTypedRecordData(
+    entry: string,
+    text: string | null,
+    at?: number,
+): PiTypedRecordData {
+    return { entry, ...(text === null ? {} : { text }), ...(at === undefined ? {} : { at }) };
+}
+
+/** A Pi record's user entry and what was typed for it, `undefined` for an entry that is no record. */
+export function piTypedRecord(value: unknown): (PiTyped & { entry: string }) | undefined {
     const custom = record(value);
     if (custom?.type !== "custom" || custom.customType !== TYPED_RECORD) return undefined;
     const data = record(custom.data);
     return typeof data?.entry === "string"
-        ? { entry: data.entry, text: typedText(data.text) }
+        ? { entry: data.entry, text: typedText(data.text), at: wireTime(data.at) }
         : undefined;
 }
 
-/** The typed texts the Pi records name, in entry order, by the id of the user entry they belong to. */
-function piTypedRecords(entries: Iterable<unknown>): Map<string, (string | null)[]> {
-    const records = new Map<string, (string | null)[]>();
+/** What the Pi records say was typed, in entry order, by the id of the user entry they belong to. */
+function piTypedRecords(entries: Iterable<unknown>): Map<string, PiTyped[]> {
+    const records = new Map<string, PiTyped[]>();
     for (const value of entries) {
         const typed = piTypedRecord(value);
         if (!typed) continue;
         const named = records.get(typed.entry);
-        if (named) named.push(typed.text);
-        else records.set(typed.entry, [typed.text]);
+        if (named) named.push(typed);
+        else records.set(typed.entry, [typed]);
     }
     return records;
 }
@@ -128,18 +166,16 @@ function piTypedRecords(entries: Iterable<unknown>): Map<string, (string | null)
  * that holds the stored text hides no other. A later record that holds a start of the stored text
  * offers that start. For `paired` and a record a string offers and `null` offers
  * nothing; `paired` is `undefined` where there is no pairing. The result `null` offers nothing.
+ * Its `at` is the earliest that any of them names, whichever of them gives the text.
  */
 export function piUserOffer(
     stored: string,
-    paired: string | null | undefined,
-    recorded: readonly (string | null)[],
-): string | null {
-    if (paired !== undefined) return paired;
-    for (let index = recorded.length - 1; index >= 0; index -= 1) {
-        const text = recorded[index] as string | null;
-        if (text !== stored) return text;
-    }
-    return stored;
+    paired: PiTyped | undefined,
+    recorded: readonly PiTyped[],
+): PiTyped {
+    const latest = [...recorded].reverse().find((typed) => typed.text !== stored);
+    const { text } = paired ?? latest ?? { text: stored };
+    return { text, at: earliest([paired?.at, ...recorded.map((typed) => typed.at)]) };
 }
 
 /** Absent flags enable capture; only an explicit `false` disables it. */
@@ -175,10 +211,10 @@ export interface CaptureSourceOptions {
 
 export interface PiCaptureSourceOptions extends CaptureSourceOptions {
     /**
-     * The text this process paired with a user entry: a string to offer, `null` to offer nothing,
-     * `undefined` where it paired none. It outranks a record among the entries read.
+     * What this process paired with a user entry, `undefined` where it paired nothing. Its text
+     * outranks that of a record among the entries read.
      */
-    typed?: (entryId: string) => string | null | undefined;
+    typed?: (entryId: string) => PiTyped | undefined;
 }
 
 /** `undefined` means the age is unknown, which never excludes a message. */
@@ -193,6 +229,24 @@ function createdAtMs(value: unknown): number | undefined {
 
 function tooOld(createdAt: number | undefined, notBefore: number | undefined): boolean {
     return createdAt !== undefined && notBefore !== undefined && createdAt < notBefore;
+}
+
+/** `value` where it is a time that the wire takes: a safe integer from 0. */
+function wireTime(value: unknown): number | undefined {
+    return Number.isSafeInteger(value) && (value as number) >= 0 ? (value as number) : undefined;
+}
+
+/**
+ * The wire's time of a message, which its harness created at `createdAt`: the time at which the user
+ * typed it, where the plugin knows an earlier one. The daemon refuses a request with any but a safe
+ * integer from 0.
+ */
+function saidAt(
+    createdAt: number | undefined,
+    typedAt?: number,
+): Pick<CaptureMessage, "created_at_ms"> {
+    const said = earliest([wireTime(createdAt), typedAt]);
+    return said === undefined ? {} : { created_at_ms: said };
 }
 
 /** The text of a Pi message's text blocks, joined by newlines as the daemon's capture joins them. */
@@ -242,11 +296,13 @@ export function* piCaptureMessages(
         )
             continue;
         const stored = piMessageText(message);
-        const text =
+        const { text, at }: PiTyped =
             message.role === "user"
                 ? piUserOffer(stored, options.typed?.(entry.id), records.get(entry.id) ?? [])
-                : stored;
-        if (text?.trim()) yield { id: entry.id, role: message.role, text };
+                : { text: stored };
+        // The message's own time ahead of its entry's: the entry of an answer is written at its end.
+        const said = saidAt(createdAtMs(message.timestamp) ?? createdAtMs(entry.timestamp), at);
+        if (text?.trim()) yield { id: entry.id, role: message.role, text, ...said };
     }
 }
 
@@ -280,7 +336,8 @@ export function* openCodeCaptureMessages(
         if (info.role !== "user" && info.role !== "assistant") continue;
         if (info.summary === true || info.error !== undefined) continue;
         if (info.role === "assistant" && typeof record(info.time)?.completed !== "number") continue;
-        if (tooOld(openCodeCreatedAtMs(info), options.notBefore)) continue;
+        const createdAt = openCodeCreatedAtMs(info);
+        if (tooOld(createdAt, options.notBefore)) continue;
         const parts = message.parts.flatMap((part: unknown) => {
             const block = sourceTextPart(part);
             return block ? [block] : [];
@@ -301,7 +358,12 @@ export function* openCodeCaptureMessages(
         const text =
             marks.find((line): line is string => typeof line === "string") ??
             parts.map((part) => part.text).join("\n");
-        if (text.trim()) yield { id: info.id, role: info.role, text };
+        const typedAt =
+            info.role === "user"
+                ? earliest(parts.map((part) => wireTime(record(part.metadata)?.[TYPED_AT])))
+                : undefined;
+        if (text.trim())
+            yield { id: info.id, role: info.role, text, ...saidAt(createdAt, typedAt) };
     }
 }
 
@@ -501,6 +563,73 @@ function nativeWork(response: unknown): { lease: string; work: NativeCaptureWork
             maxOutputTokens: value.max_output_tokens,
             maxOutputBytes: value.max_output_bytes,
             maxDurationMs: value.max_duration_ms,
+        },
+    };
+}
+
+/** What the user is told of a configuration file that the daemon cannot read. It is the daemon's own file, which another
+ * user's can be where the settings name a daemon by its `connectionFile`. */
+export function unreadConfigurationNotice(connectionFile: string | undefined): string {
+    const [file, doctor] =
+        connectionFile === undefined
+            ? [
+                  `your configuration file (most likely ${likelyUserFile()})`,
+                  "Run `eidnara doctor` to see what is wrong with the file. A daemon that was started with another " +
+                      "`XDG_CONFIG_HOME` or `HOME` reads the file there.",
+              ]
+            : [
+                  "the configuration file of the daemon that `host.connection_file` names",
+                  "To see what is wrong with the file, run `eidnara doctor` with the `XDG_CONFIG_HOME` and `HOME` of " +
+                      "that daemon.",
+              ];
+    return (
+        `Eidnara cannot read ${file} or does not know a key in it, so it takes nothing of what you say into memory ` +
+        "until that file is right. " +
+        `What you say until then is not read later either. ${doctor}`
+    );
+}
+
+/** The daemon's answer names no file. This process looks where its own daemon does, unless the two were started with
+ * other bases. */
+function likelyUserFile(): string {
+    const own = resolveEidnaraUserConfigPath();
+    return own === undefined ? "$XDG_CONFIG_HOME/eidnara/eidnara.jsonc" : shownFilePath(own);
+}
+
+/** The states behind which the daemon has read the file. `pending` can come ahead of the question, and `disabled` from
+ * a session that was opened with capture off or a file that did not answer in time. */
+const FILE_WAS_READ = new Set(["accepted", "ready", "work"]);
+
+/** `client` for the calls of capture, which gives `show` the notice of a file that the daemon cannot read. The daemon
+ * answers `disabled` then as behind the user's own no, and `unread` tells the two apart. The notice comes once, and once
+ * more where the file was read in between. One that `show` fails on, or answers `false` for since nobody was shown it,
+ * comes again with the next answer, and `isFirst` is false then. No call waits for it. */
+export function tellingOfUnreadConfiguration(
+    client: Pick<RustModeModuleClient, "call">,
+    connectionFile: string | undefined,
+    show: (notice: string, isFirst: boolean) => boolean | Promise<boolean>,
+): Pick<RustModeModuleClient, "call"> {
+    let stretch: { isTold: boolean } | undefined;
+    const tell = async (told: { isTold: boolean }, isFirst: boolean) => {
+        told.isTold = true;
+        try {
+            told.isTold = await show(unreadConfigurationNotice(connectionFile), isFirst);
+        } catch {
+            // An interface that is gone stops no capture.
+            told.isTold = false;
+        }
+    };
+    return {
+        call: async (request) => {
+            const answer = await client.call(request);
+            if (record(answer)?.unread !== true) {
+                if (FILE_WAS_READ.has(stateOf(answer) ?? "")) stretch = undefined;
+            } else if (!stretch?.isTold) {
+                const isFirst = stretch === undefined;
+                stretch ??= { isTold: false };
+                void tell(stretch, isFirst);
+            }
+            return answer;
         },
     };
 }

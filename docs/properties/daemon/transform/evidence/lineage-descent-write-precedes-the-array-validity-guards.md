@@ -1,5 +1,7 @@
 # lineage-descent-write-precedes-the-array-validity-guards
 
+<!-- line anchors: pinned -->
+
 ## Discovery trigger
 
 Mapping the pure/durable boundary in `apply_once` turned up a `store.` write at
@@ -29,7 +31,6 @@ The write:
 copies rows into the target key:
 
 - `:8705-8716` — `INSERT INTO history_segments ... SELECT ... WHERE session_id = ?2`
-- `:8717-8726` — `chunk_transcripts`
 - `:8727-8734` — `tags`
 - `:8735-8740` — `temporal_marks`
 - `:8741-8745` — `user_hints`
@@ -70,7 +71,7 @@ harness-supplied and decoded through the hand-written `Deserialize` at
 A lineage switch fires on a session whose array also carries a duplicate flat
 block id, for example because a harness adapter emitted the same
 `mid#block_index` twice. `descend_lineage` commits: the prior session's
-history_segments, chunk transcripts and tags are now present under the new key and
+history_segments and tags are now present under the new key and
 the new key's `row_version` has advanced. `apply_once` then returns
 `DuplicateBlockId`. The handler maps it to a clean error frame
 (`lib.rs:8329-8337`, `reject_transform`) and the host serves the raw array. The

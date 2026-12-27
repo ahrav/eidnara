@@ -1,4 +1,6 @@
 import { describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import hostRelease from "../../../../../release/host-release.json";
 import type { AuthenticatedPeer, CatalogEntry } from "../host-client";
 import {
@@ -8,6 +10,7 @@ import {
     evaluateModuleCompatibility,
     observedEpochsFromContextMetrics,
     parseSemverTriple,
+    WIRE_DIGEST,
 } from "./compatibility";
 
 function entry(id: string, version: string): CatalogEntry {
@@ -110,6 +113,7 @@ describe("exact epoch comparison", () => {
         expect(observed).toEqual({});
         const verdict = evaluateCompatibility({
             authenticatedPeer: peer(hostRelease.versions.daemon),
+            wireDigest: WIRE_DIGEST,
             catalog: healthyCatalog,
             epochs: observed,
         });
@@ -161,10 +165,28 @@ describe("composed gate order", () => {
         if (!verdict.ok) expect(verdict.reason).toBe("incompatible_daemon");
     });
 
+    test("the wire word is the digest of the wire document, and a word of one changed byte is another build's", () => {
+        const path = join(import.meta.dir, "../../../../../docs/host-wire-protocol.md");
+        const document = readFileSync(path);
+        const digest = () => new Bun.CryptoHasher("sha256").update(document).digest("hex");
+        expect(WIRE_DIGEST).toBe(digest());
+        document[0] = (document[0] as number) ^ 1;
+        for (const wireDigest of [digest(), WIRE_DIGEST.toUpperCase(), "", undefined]) {
+            const verdict = evaluateCompatibility({
+                authenticatedPeer: peer(hostRelease.versions.daemon),
+                wireDigest,
+                catalog: [],
+                epochs: {},
+            });
+            expect(verdict).toMatchObject({ ok: false, reason: "incompatible_daemon" });
+        }
+    });
+
     test("a healthy triple passes end to end", () => {
         expect(
             evaluateCompatibility({
                 authenticatedPeer: peer(hostRelease.versions.daemon),
+                wireDigest: WIRE_DIGEST,
                 catalog: healthyCatalog,
                 epochs: healthyEpochs,
             }),

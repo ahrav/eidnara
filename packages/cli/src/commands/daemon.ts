@@ -154,6 +154,7 @@ function redactResult(
             // Although `proof` is typed as a literal, it comes from peer data and must be redacted before casting.
             proof: redact(result.versions.proof) as DaemonResultV1["versions"]["proof"],
             daemon: redact(result.versions.daemon),
+            ...(result.versions.wire === undefined ? {} : { wire: redact(result.versions.wire) }),
             context: redact(result.versions.context),
             local_embeddings: redact(result.versions.local_embeddings),
             model_execution: redact(result.versions.model_execution),
@@ -434,6 +435,17 @@ export async function runDaemonCommand(
         const loss =
             result.ok && !kept ? restartLoss(replaced?.network, dependencies.env) : undefined;
         if (loss) lines.push(loss);
+        const otherBuild = ["incompatible_daemon", "incompatible_module"];
+        const unread = [
+            replaced?.bedrock_endpoint === undefined && "Bedrock address",
+            replaced?.network === undefined && "network settings",
+        ].filter(Boolean);
+        if (result.ok && otherBuild.includes(replaced?.reason ?? "") && unread.length > 0) {
+            lines.push(
+                `The daemon that ran before was of another Eidnara build and did not tell its ${unread.join(" and ")}. ` +
+                    "The daemon has this terminal's now.",
+            );
+        }
         rendered = parsed.json ? JSON.stringify(redacted) : lines.join("\n");
         ok = redacted.ok;
     } catch {

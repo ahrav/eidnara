@@ -829,6 +829,7 @@ async fn full_dev_mode_lifecycle_roundtrip() {
         value["versions"]["daemon"],
         daemon::release_contract::DAEMON_VERSION
     );
+    assert_eq!(value["versions"]["wire"], host_runtime::wire_digest());
 
     let publication = host_runtime::runtime_dir_path(Some(&data))
         .expect("runtime dir")
@@ -962,6 +963,7 @@ async fn full_dev_mode_lifecycle_roundtrip() {
     let value = out.json();
     assert_result(&value, "restart", true, "running", "started");
     assert_eq!(effects(&value), (true, true));
+    assert_eq!(value["versions"]["wire"], host_runtime::wire_digest());
     launcher_keeps_huge_pages();
 
     // `search status` reaches the running daemon over a `cli` route and prints one JSON answer: the lifecycle record, or `unavailable` while the daemon has no search lifecycle owner.

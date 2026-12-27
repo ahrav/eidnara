@@ -707,6 +707,18 @@ pub(crate) async fn handle_control<H: HostHandler>(
             }));
         }
         ControlAction::HostStatus => {
+            #[cfg(feature = "test-support")]
+            if host_status_is_refused(&shared.daemon_id) {
+                crate::dispatch::emit_rejection(
+                    shared,
+                    generation,
+                    FrameId::control(corr),
+                    crate::control::CODE_SERVER_BUSY,
+                    "host.status is refused for a test",
+                )
+                .await;
+                return;
+            }
             // The answer takes one of the connection's terminal credits, as an admitted request's terminal does, and
             // holds it until its block returns, so a connection that asks and reads nothing holds no more of the
             // terminal reserve than its credits; with none left the request is refused busy.
@@ -765,7 +777,11 @@ pub(crate) async fn handle_control<H: HostHandler>(
                             }),
                         );
                     }
-                    crate::control::host_status_response_json(&report, diagnostics)
+                    crate::control::host_status_response_json(
+                        &report,
+                        diagnostics,
+                        shared_task.wire_digest.as_deref(),
+                    )
                 };
                 // An answer that fits one terminal slice is charged to the terminal reserve, so a client that stops
                 // reading cannot starve it through the egress pool; a larger one is charged to the egress pool, since
@@ -976,6 +992,28 @@ static HOLD_HOST_STATUS: std::sync::atomic::AtomicBool = std::sync::atomic::Atom
 #[cfg(feature = "test-support")]
 pub fn hold_host_status_for_test() {
     HOLD_HOST_STATUS.store(true, Ordering::Release);
+}
+
+#[cfg(feature = "test-support")]
+static REFUSED_HOST_STATUS: Mutex<Vec<[u8; 16]>> = Mutex::new(Vec::new());
+
+/// Test hook: from this call on, the host of this process whose daemon id is `daemon_id` refuses each `host.status`
+/// request with `server_busy` at once, and serves every other request as before. A client then learns no wire word
+/// of a host whose `route.open` it could still send.
+#[cfg(feature = "test-support")]
+pub fn refuse_host_status_for_test(daemon_id: [u8; 16]) {
+    let mut refused = REFUSED_HOST_STATUS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    refused.push(daemon_id);
+}
+
+#[cfg(feature = "test-support")]
+fn host_status_is_refused(daemon_id: &[u8; 16]) -> bool {
+    let refused = REFUSED_HOST_STATUS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    refused.contains(daemon_id)
 }
 
 #[cfg(test)]

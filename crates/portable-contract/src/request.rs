@@ -1,6 +1,7 @@
 //! Requests are closed: a line decodes only when it holds exactly the fields the contract defines, each within
 //! its bounds. Bind's `sources` and `operations`, a Find's `sources` and a Read's `source` take any word of the
-//! name form, and a candidate's source is one of its Find's sources.
+//! name form, a candidate's source is one of its Find's sources, and the source of an entry of `reach` is any such
+//! word but `memory` and `host_records`.
 //!
 //! For a provider's log, a line of 64 KiB or less that holds an object at its root and that the decode has refused,
 //! other than unread or as no JSON, is read once more through the `Reader` of `json.rs`, to find the member at
@@ -19,7 +20,7 @@ use serde_json::error::Category;
 
 use crate::json::{Reader, text};
 use crate::{
-    DEADLINE_MS, HANDLE_BYTES, KEY_BYTES, LIMIT, MAX_CANDIDATE_FIELDS,
+    DEADLINE_MS, HANDLE_BYTES, HOST_RECORDS_SOURCE, KEY_BYTES, LIMIT, MAX_CANDIDATE_FIELDS,
     MAX_CANDIDATE_FIELDS_TOTAL_BYTES, MAX_CANDIDATES, MAX_DIRECTORY_BYTES, MAX_LINE_BYTES,
     MAX_LIST_ENTRIES, MAX_QUERY_BYTES, MAX_REVISION, NAME_BYTES, REQUEST_ID_BYTES, WORD_BYTES,
 };
@@ -38,6 +39,9 @@ pub enum Request {
     Bind(BindRequest),
     Find(FindRequest),
     Read(ReadRequest),
+    /// Defined by version 2 and sent by the host alone, so a host forwards a tool caller's line only where it decodes as
+    /// a Find or a Read. A build that serves version 1 alone refuses the line.
+    Reach(ReachRequest),
 }
 
 /// The trusted host's request for a binding. Its fields stay the same in every version.
@@ -60,8 +64,8 @@ pub struct BindRequest {
     #[serde(deserialize_with = "bounded::<MAX_LIST_ENTRIES, _, _>")]
     pub operations: Vec<String>,
     /// Where the host's session runs. Without `existing_project` it identifies nothing and nothing of it reaches
-    /// the daemon; with it, it names the existing project the binding reaches, so a host sets both from its own
-    /// trusted configuration.
+    /// the daemon; with it, it names the existing project that the binding's own workspace is, so a host sets both from
+    /// its own trusted configuration.
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",
@@ -146,6 +150,39 @@ pub struct ReadRequest {
     pub deadline_ms: u32,
 }
 
+/// The trusted host's request that maps aliases of its Bind to workspaces.
+///
+/// The decoder does not weigh whether two entries, or an entry and Bind, reach one memory. A provider refuses such a
+/// `reach` with `malformed_request`, but only where it does not answer `denied`, so it finds this behind the decode,
+/// also where two entries hold one `workspace` with no statement.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ReachRequest {
+    pub request_id: String,
+    pub handle: String,
+    #[serde(deserialize_with = "bounded::<MAX_LIST_ENTRIES, _, _>")]
+    pub sources: Vec<ReachSource>,
+}
+
+/// One entry of a [`ReachRequest`]: an alias and the workspace whose memory it reaches, under Bind's rules for
+/// `workspace`, `directory` and `existing_project`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ReachSource {
+    /// The alias: a source name other than `memory` and `host_records`, which no other entry holds.
+    pub source: String,
+    pub workspace: String,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present"
+    )]
+    pub directory: Option<String>,
+    /// As in Bind, only `true` maps, and a `false` on the line reads as absent and encodes as absent.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub existing_project: bool,
+}
+
 /// A refused request line. The refusal word is `malformed_request`, and the request id is the line's own
 /// when the line yielded a valid one.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -159,16 +196,25 @@ pub struct Malformed {
 /// that is not UTF-8, is refused unread, so its refusal carries no request id. Every other line is refused when it
 /// does not parse as exactly one request object, when a field is unknown, repeated, missing or of another JSON
 /// type, when a number is not an integer, or when a value is out of range. A list that the contract bounds is
-/// refused at its first entry past the bound, so the decode keeps no more of it than the bound. The provider then
-/// refuses a present `candidates`, an empty list among them, where an entry's source or every requested source lacks
-/// `candidates: true`, before it weighs the handle.
+/// refused at its first entry past the bound, so the decode keeps no more of it than the bound.
+///
+/// A line that decodes is a request of the contract and no more. It does not say who wrote it: Bind and `reach` are the
+/// host's alone, so a host forwards a tool caller's line only where it decodes as a Find or a Read. And a provider
+/// still refuses with `malformed_request`:
+///
+/// - a present `candidates`, an empty list among them, where an entry's source or every requested source lacks
+///   `candidates: true`, before it weighs the handle;
+/// - each [`Request::Reach`], where it serves version 1 alone; where it serves version 2 too, a `reach` on a version 1
+///   binding is `denied`;
+/// - a `reach` two of whose source names reach one memory, behind the checks that answer `denied`, as
+///   [`ReachRequest`] states.
 pub fn decode_request(line: &[u8]) -> Result<Request, Malformed> {
     let line = line.strip_suffix(b"\n").unwrap_or(line);
     checked(line).map_err(|refused| malformed(line, &refused))
 }
 
 /// [`decode_request`] for a provider that logs why it refused a line: the refusal and the fault that [`request_fault`]
-/// names, from one decode of the line.
+/// names, from one decode of the line. What `decode_request` leaves to a host and to a provider holds here too.
 pub fn decode_request_or_fault(line: &[u8]) -> Result<Request, (Malformed, Fault)> {
     let line = line.strip_suffix(b"\n").unwrap_or(line);
     checked(line).map_err(|refused| (malformed(line, &refused), fault_of(line, &refused)))
@@ -189,8 +235,9 @@ enum Refused {
     Unread,
     Undecoded(serde_json::Error),
     OutOfRange(&'static str),
-    /// A request or a candidate is written as a list of its values, which the derived decode also reads.
-    Listed,
+    /// An entry of a list of objects, or the request itself, is written as a list of its values, which the derived
+    /// decode also reads. It holds the member of the request's list of objects, `None` for a request that has none.
+    Listed(Option<&'static str>),
 }
 
 /// The one check behind [`decode_request`], [`decode_request_or_fault`] and [`request_fault`], of a line without its
@@ -207,17 +254,33 @@ fn checked(line: &[u8]) -> Result<Request, Refused> {
     // The derive also reads a struct from a JSON array, so the request must encode back to the line's value,
     // less a `false` statement, which reads as absent and so encodes as absent.
     let same_form = serde_json::from_slice::<Value>(line).is_ok_and(|mut value| {
-        if let Some(body) = value.get_mut("bind").and_then(Value::as_object_mut)
-            && body.get("existing_project") == Some(&Value::Bool(false))
+        if let Some(bind) = value.get_mut("bind") {
+            drop_false_statement(bind);
+        }
+        if let Some(reach) = value.get_mut("reach")
+            && let Some(Value::Array(entries)) = reach.get_mut("sources")
         {
-            body.remove("existing_project");
+            entries.iter_mut().for_each(drop_false_statement);
         }
         serde_json::to_value(&request).is_ok_and(|ours| ours == value)
     });
     if !same_form {
-        return Err(Refused::Listed);
+        return Err(Refused::Listed(match request {
+            Request::Find(_) => Some("candidates"),
+            Request::Reach(_) => Some("sources"),
+            Request::Bind(_) | Request::Read(_) => None,
+        }));
     }
     Ok(request)
+}
+
+/// Takes an `existing_project` that is `false` from the object that may hold one.
+fn drop_false_statement(holder: &mut Value) {
+    if let Some(holder) = holder.as_object_mut()
+        && holder.get("existing_project") == Some(&Value::Bool(false))
+    {
+        holder.remove("existing_project");
+    }
 }
 
 /// Why a request line was refused, for a provider's log: the rule the line broke and the member that broke it.
@@ -245,8 +308,8 @@ pub enum Rule {
     Unread,
     /// The line is no JSON text, or a string of it holds an escape that stands for no character.
     NotJson,
-    /// The line is JSON of another outer form than one object with the one member `bind`, `find` or `read`, whose
-    /// value is an object.
+    /// The line is JSON of another outer form than one object with the one member `bind`, `find`, `read` or `reach`,
+    /// whose value is an object.
     NoOperation,
     /// An object holds a member its table does not list.
     UnknownMember,
@@ -257,11 +320,12 @@ pub enum Rule {
     /// A value is of another JSON type than its table gives; `null` and a number with a fraction or an exponent are.
     WrongType,
     /// A value of the right type is outside its bounds. Also outside them are a word that `versions`, `sources` or
-    /// `operations` holds twice, `existing_project` with no `directory`, and a candidate that names a source the Find
-    /// does not ask or repeats another's source and key.
+    /// `operations` holds twice, `existing_project` with no `directory`, a candidate that names a source the Find
+    /// does not ask or repeats another's source and key, and an entry of `reach` that names `memory` or
+    /// `host_records`, or repeats another's source.
     OutOfRange,
-    /// The line carries what the build's capabilities do not list. The decoder holds no capabilities, so a provider
-    /// finds this fault behind it.
+    /// The line carries what the build does not serve: `candidates` its capabilities do not list, or a `reach` to a
+    /// build of version 1 alone. The decoder does not know the build, so a provider finds this fault behind it.
     NotServed,
 }
 
@@ -272,12 +336,15 @@ impl Fault {
     /// The fault of a Find whose `candidates` the build's capabilities do not take.
     pub const CANDIDATES_NOT_SERVED: Self = Self::of(Rule::NotServed, Some("candidates"));
 
+    /// The fault of a `reach` for a build that serves version 1 alone.
+    pub const REACH_NOT_SERVED: Self = Self::of(Rule::NotServed, None);
+
     const fn of(what: Rule, member: Option<&'static str>) -> Self {
         Self { what, member }
     }
 }
 
-/// The members of the three request tables.
+/// The members of the four request tables.
 const MEMBERS: [&str; 17] = [
     "request_id",
     "versions",
@@ -328,8 +395,8 @@ fn fault_of(line: &[u8], refused: &Refused) -> Fault {
             Fault::of(Rule::NoOperation, None)
         }
         Refused::OutOfRange(member) => Fault::of(Rule::OutOfRange, Some(member)),
-        // On a line read for its member the request is an object, so the list is a candidate.
-        Refused::Listed => Fault::of(Rule::WrongType, short.then_some("candidates")),
+        // On a line read for its member the request is an object, so what is written as a list is an entry of `list`.
+        Refused::Listed(list) => Fault::of(Rule::WrongType, list.filter(|_| short)),
     }
 }
 
@@ -410,7 +477,7 @@ enum Stop {
 fn stopped(line: &[u8], at: usize) -> Stop {
     let mut stop = Stop::NoObject;
     if let Some(line) = text(line) {
-        Reader::new(line).object(&["bind", "find", "read"], |line, _| {
+        Reader::new(line).object(&["bind", "find", "read", "reach"], |line, _| {
             if line.peek()? != b'{' {
                 return None;
             }
@@ -434,6 +501,7 @@ impl Request {
             Self::Bind(bind) => &bind.request_id,
             Self::Find(find) => &find.request_id,
             Self::Read(read) => &read.request_id,
+            Self::Reach(reach) => &reach.request_id,
         }
     }
 
@@ -450,18 +518,13 @@ impl Request {
             Self::Bind(bind) => bind.out_of_range(),
             Self::Find(find) => find.out_of_range(),
             Self::Read(read) => read.out_of_range(),
+            Self::Reach(reach) => reach.out_of_range(),
         }
     }
 }
 
 impl BindRequest {
     fn out_of_range(&self) -> Option<&'static str> {
-        let directory_ok = self.directory.as_deref().is_none_or(|directory| {
-            directory.starts_with('/')
-                && directory.len() <= MAX_DIRECTORY_BYTES
-                && !directory.contains('\0')
-        });
-        let statement_ok = !self.existing_project || self.directory.is_some();
         if !distinct_within(&self.versions, MAX_LIST_ENTRIES) || self.versions.contains(&0) {
             Some("versions")
         } else if !bytes_within(&self.workspace, NAME_BYTES) {
@@ -474,13 +537,25 @@ impl BindRequest {
             Some("sources")
         } else if !words_ok(&self.operations) {
             Some("operations")
-        } else if !directory_ok {
-            Some("directory")
-        } else if !statement_ok {
-            Some("existing_project")
         } else {
-            None
+            mapping_out_of_range(self.directory.as_deref(), self.existing_project)
         }
+    }
+}
+
+/// The first of `directory` and `existing_project`, of a Bind or of an entry of `reach`, that is out of its bounds.
+fn mapping_out_of_range(directory: Option<&str>, existing_project: bool) -> Option<&'static str> {
+    let directory_ok = directory.is_none_or(|directory| {
+        directory.starts_with('/')
+            && directory.len() <= MAX_DIRECTORY_BYTES
+            && !directory.contains('\0')
+    });
+    if !directory_ok {
+        Some("directory")
+    } else if existing_project && directory.is_none() {
+        Some("existing_project")
+    } else {
+        None
     }
 }
 
@@ -545,6 +620,28 @@ impl ReadRequest {
         } else {
             None
         }
+    }
+}
+
+impl ReachRequest {
+    fn out_of_range(&self) -> Option<&'static str> {
+        if !bytes_within(&self.handle, HANDLE_BYTES) {
+            return Some("handle");
+        }
+        let mut named = HashSet::new();
+        let sources_ok = (1..=MAX_LIST_ENTRIES).contains(&self.sources.len())
+            && (self.sources.iter()).all(|entry| entry.in_range() && named.insert(&entry.source));
+        (!sources_ok).then_some("sources")
+    }
+}
+
+impl ReachSource {
+    fn in_range(&self) -> bool {
+        word_ok(&self.source)
+            && self.source != "memory"
+            && self.source != HOST_RECORDS_SOURCE
+            && bytes_within(&self.workspace, NAME_BYTES)
+            && mapping_out_of_range(self.directory.as_deref(), self.existing_project).is_none()
     }
 }
 

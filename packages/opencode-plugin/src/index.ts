@@ -9,6 +9,7 @@ import { denyTaskRoutingToCallerAgents } from "./agents/permissions";
 import { type LoadResultDetailed, loadPluginConfigDetailed } from "./config";
 import { isCompactionEnabled } from "./config/agent-disable";
 import { resolveEidnaraUserConfigPath } from "./config/config-paths";
+import { unresolvedConfigurationWarning } from "./config/fold-authority";
 import { logConfiguration } from "./config/log-configuration";
 import { shownFilePath, shownPlainText, UnknownConfigKeyError } from "./config/schema/eidnara";
 import { getEidnaraBuiltinCommands } from "./features/builtin-commands/commands";
@@ -55,6 +56,7 @@ import { pluginFoldAuthority, publishOnChange } from "./shared/fold-authority-st
 import { closeProcessHostClients } from "./shared/host-client/owner";
 import {
     createStartRefusalAnnouncer,
+    NAMED_DAEMON_OF_ANOTHER_BUILD_NOTICE,
     OTHER_INSTALL_REMEDY,
     START_NOTICE_REMEDY,
 } from "./shared/host-lifecycle/start-notice";
@@ -74,6 +76,7 @@ const lazyDemandStart = createLazyManagedDemandStart({
     parentPackageName: "@eidnara/opencode",
     onRefusal: startRefusals.refused,
     onStorageUnavailable: () => startRefusals.storageUnavailable(),
+    onForeignDaemon: () => startRefusals.foreignDaemon(),
     onNetworkNotice: (notice) => startRefusals.network(notice),
 });
 const managedDemandStart: ManagedDemandStart = async (request) => {
@@ -82,6 +85,7 @@ const managedDemandStart: ManagedDemandStart = async (request) => {
     return result;
 };
 managedDemandStart.reportRefusedRoot = (obstacle) => lazyDemandStart.reportRefusedRoot?.(obstacle);
+managedDemandStart.reportForeignDaemon = () => lazyDemandStart.reportForeignDaemon?.();
 
 /**
  * How many instances OpenCode runs in this process, one a directory. They share the daemon
@@ -105,9 +109,12 @@ function startRefusalToast(notice: string): TuiToast {
     // The last one is the remedy of the notice. A path ahead of it can hold the same words.
     const at = notice.lastIndexOf(` ${remedy}`);
     const detail = at < 0 ? notice : notice.slice(0, at) + notice.slice(at + 1 + remedy.length);
+    const shown = shownPlainText(detail, MAX_SHOWN_START_NOTICE_CHARS);
+    // `eidnara doctor` checks no daemon that `host.connection_file` names.
+    const leads = notice !== NAMED_DAEMON_OF_ANOTHER_BUILD_NOTICE;
     return {
         title: `⚠️ ${networkNoticeTitle(notice) ?? "Eidnara is off"}`,
-        message: `${remedy}\n${shownPlainText(detail, MAX_SHOWN_START_NOTICE_CHARS)}`,
+        message: leads ? `${remedy}\n${shown}` : shown,
         variant: "warning",
         duration: LONG_NOTICE_DURATION_MS,
     };
@@ -118,9 +125,10 @@ let homeNoticeShown = false;
 
 /**
  * An instance whose project root is the home directory gets no Eidnara hook unless the user config
- * allows it. The remedy leads the message, so a reader reaches it first.
+ * allows it. The remedy leads the message, so a reader reaches it first; `ending`, a sentence with a
+ * space behind it, follows the remedy.
  */
-function homeDirectoryToast(): TuiToast {
+function homeDirectoryToast(ending = ""): TuiToast {
     const configPath = resolveEidnaraUserConfigPath();
     const file =
         configPath === undefined
@@ -129,7 +137,7 @@ function homeDirectoryToast(): TuiToast {
     return {
         title: "⚠️ Eidnara is off in this directory",
         message:
-            `To use Eidnara here, set "allow_home_project": true in ${file} and restart OpenCode. ` +
+            `To use Eidnara here, set "allow_home_project": true in ${file} and restart OpenCode. ${ending}` +
             "This is your home directory, or its Git repository starts there, and the home directory " +
             "is a project only when your user config allows it. Without a project Eidnara keeps no " +
             "memory here and manages no context, and its tools refuse to run.",
@@ -219,17 +227,29 @@ const server: Plugin = async (ctx) => {
     // Detection goes by the configuration files. OpenCode answers no request while a plugin starts, so a
     // question for its resolved configuration would wait here in vain.
     let conflictResult: ConflictResult | null = null;
+    const { admission } = loadedPluginConfig;
     if (pluginConfig.enabled) {
         conflictResult = detectConflicts(ctx.directory, {
             compactionEnabled: isCompactionEnabled(pluginConfig),
+            authorityUnknown: admission.status === "unresolved",
         });
+        // A refused file is no conflict. Desktop shows no warning of a configuration, so one that leaves a new session
+        // without any compaction is told there in the place of a conflict.
+        if (
+            admission.status === "unresolved" &&
+            conflictResult.disposition === "none" &&
+            !conflictResult.nativeCompaction.auto
+        ) {
+            const reasons = [unresolvedConfigurationWarning(admission.reason)];
+            conflictResult = { ...conflictResult, disposition: "warn", reasons };
+        }
         const findings = [...conflictResult.reasons, ...conflictResult.unresolved].join("; ");
         if (conflictResult.disposition === "disable") {
             pluginConfig.enabled = false;
             log(`[eidnara] disabled due to conflicts: ${findings}`);
         } else if (conflictResult.disposition === "warn") {
             log(`[eidnara] configuration warning, plugin enabled: ${findings}`);
-        } else {
+        } else if (admission.status === "admitted") {
             log("[eidnara] no conflicts detected, plugin enabled");
         }
     }
@@ -327,8 +347,9 @@ const server: Plugin = async (ctx) => {
             conflictResult,
             serverUrlStr,
         );
-    } else if (pluginConfig.enabled) {
-        // The handler removes leftover conflict warnings only when no conflict exists and pluginConfig.enabled.
+    } else if (pluginConfig.enabled && admission.status === "admitted") {
+        // The handler removes leftover conflict warnings only when no conflict exists and pluginConfig.enabled, and then
+        // says that Eidnara is enabled.
         // SAFETY: same narrowed SDK-client shape as `sendConflictWarning`.
         void cleanupConflictWarnings(
             ctx.client as unknown as Record<string, unknown>,
@@ -343,10 +364,13 @@ const server: Plugin = async (ctx) => {
     // for the first message, when the TUI is listening.
     const notifyHomeDirectory = (): void => {
         if (homeNoticeShown || eidnara || !pluginConfig.enabled) return;
+        if (loadedPluginConfig.isHomeDeclined) return;
         homeNoticeShown = true;
-        const toast = homeDirectoryToast();
+        const toast = homeDirectoryToast("To end this notice, set it to false. ");
         log.warn(`[eidnara] ${toast.message}`);
-        void showHostToast(ctx.client, toast);
+        void showHostToast(ctx.client, toast).then((isShown) => {
+            homeNoticeShown = isShown;
+        });
     };
 
     // Disposal matches `ownInstanceDirectory`, not a shared project identity.

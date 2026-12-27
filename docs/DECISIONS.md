@@ -351,7 +351,8 @@ repository, on the evaluation host.
 - Choice: the OpenCode server writes each config warning to the Eidnara log at warn level and each announced daemon
   start refusal at error level, and it writes neither to a session. The OpenCode TUI entry shows the warnings of its
   own config load as one warning toast when its `app` slot first mounts, so the server sends no config warning
-  toast. When an Eidnara TUI sink is registered, the server sends a start refusal as a live warning toast that no
+  toast. Where the user configuration turns Eidnara off the TUI shows none (2026-12-25), as Pi does: they concern
+  nothing that runs, and the log and doctor give them. When an Eidnara TUI sink is registered, the server sends a start refusal as a live warning toast that no
   hello backlog replays. When none is registered, the instance holds the latest refusal and its RPC server hands it
   to the next authenticated TUI hello once; a managed start that succeeds first, or the instance's disposal, drops
   it. A sent toast is a delivery attempt, and the TUI shows it when it arrives. OpenCode Desktop and headless hosts
@@ -615,20 +616,93 @@ repository, on the evaluation host.
   `memory.auto_promote` off for every route that binds before it reads. An object that the daemon admitted from an
   earlier version stands in for the file, with the switches as that object had them. A load that found no file stands
   in for nothing. It holds for every way to give none: text that does not parse, bytes that are no UTF-8, a file over
-  the limit, one that cannot be opened, and a project's link, which the daemon does not follow. The daemon warns of it.
+  the limit, one that cannot be opened, a project's link, which the daemon does not follow, and a link without a target,
+  at the file or at a directory above it. The daemon asks nothing of what a project's link leads to, which can be a disk
+  that does not answer, and an `eidnara.json` beside it that turns memory off counts. The daemon warns of it. A path at which nothing stands is no file, and memory
+  stays on.
+  Capture goes further, also in a session that is open. Ahead of each batch of messages that it stores or hands to a
+  harness and each answer that it keeps, the daemon asks the user's own file anew whether `enabled`, `memory.enabled`,
+  `memory.auto_promote` and `memory.auto_capture` hold. It reads that file alone, and no earlier version stands in: a
+  file that gives no object says no, and so does one that holds one of the four as anything but `true`, rejected or
+  not. A file with a key at its top or in its `memory` that the plugins do not know says no more than one that gives no
+  object: `"memory.auto_capture": false`, as our own texts write the name, is a no that nobody would hear otherwise. The
+  plugins refuse such a file for each session that starts then, and an open one is not told. A file that does not answer within two seconds is a no. Workers ask, and no transform waits for it; an offer of
+  the harness and its call for a batch do. The answer to these two says where its no comes from a file that gives no
+  object, and the harness tells the user: a typing error is nobody's wish, and what is said meanwhile is lost to memory.
+  The same look says which models may read, so no version of the file that names a model lends it to another one that
+  says yes. The queue is one for the sessions of a project, so a session that was opened with a provider that the user
+  has taken out since would send it what the others leave there. Ahead of each batch the daemon leaves such a model out
+  of the chain, and out of the statement reading, and it asks once more behind the record of the dispatch. A name holds
+  for what the user wrote it for: a model that stands for the statement reading alone gets no extraction and no judging.
+  The judging of stored statements (D2) runs in the daemon for some minutes behind an empty queue. It asks for the
+  consent and for its model ahead of each request, and for the consent ahead of the marks it keeps.
+  What is said while capture is off by the user's file is not read later either. The file is one, so there is one answer
+  and one time for every session, each fork and each session that begins later. The daemon's store holds it as one mark,
+  in a row of its own, so a restart knows it and an earlier release reads the store as before. A no is seen at a time of
+  the clock. The first yes behind it settles from when on capture reads: from the last change of the file or of a link
+  on the way to it, 20 ms later than its stamp, since a file system stamps by a clock that stands behind, and a second
+  more where it keeps whole seconds alone. Where that stamp is no later than the last no, another file came into the
+  place at a time that nobody knows, and the look's own time counts. So it does where `eidnara.jsonc` held the no and an
+  `eidnara.json` says yes by now: nobody reads the second beside the first, so it can bear any time, and nothing tells
+  when the first was taken away. The mark keeps which of the two it was. No writer of memory takes a message that was
+  said earlier or that names no time: capture, the failed commands, the named files, and the session review, which sends
+  none to its model either. A look without an answer is neither. It takes nothing and leaves nothing behind it: the
+  harness offers its messages again, and a slow disk costs nobody one. An answer that comes behind the two seconds in
+  which somebody waits for it is none either and moves no mark. The looks run one at a time and are taken in in that
+  order, under one lock, and a yes counts once the store holds what it settled. Where the store fails, the answer says
+  so, and not that the user turned capture off. A pass of a session that was opened with capture off has the file looked
+  at, since the plugin of such a session offers nothing. A look that found a no does for all of them for a minute;
+  behind a yes the next pass can be the only one that meets a short no. The passes have one such look under way at a
+  time, so a disk that hangs holds one thread and not one for each pass. A mark in each session was tried and is gone: a
+  session without one behind a restart, a fork and a link that was put back let messages through, and each new session
+  lost its first message behind a no of long ago. The mark has no end: Pi offers a reply for as long as it is in the
+  context window.
 - Reason: someone who writes `"enabled": false` and loses a brace got the defaults, and memory was on: her messages
   were queued, and what was stored before was put into the next session. A mistaken off costs statements that can be
-  said again. Memory that has gone into a prompt cannot be taken back.
-- Known limits: a link whose target is missing counts as no file, in the user's place and in a project's, so memory
-  stays on there. A file broken over another key means no memory either, until it is repaired. `review.accept`
-  asks nothing of the switch and writes on such a route as on any other. `kernel.commit` of a route opened with
-  another harness than `cli` is refused there (section 7.12 of `docs/host-wire-protocol.md`), so a plugin that takes
-  memory for on there, beside a file that the daemon cannot read, stores nothing through its memory tool. A client
-  that opens its route with `cli` still commits there, and the daemon checks nothing but that claim.
-- Evidence: `a_file_that_gives_no_object_turns_memory_off_unless_an_earlier_object_stands_in` and
+  said again. Memory that has gone into a prompt cannot be taken back. A tool that keeps settings in a repository puts
+  a link in the place of the file or of its directory. While that repository is not there, the link says that there are
+  settings, and nobody can say which.
+- Known limits: a file broken over another key means no memory either, until it is repaired. `review.accept` asks
+  nothing of the switch and writes on such a route as on any other. `kernel.commit` of a route opened with another
+  harness than `cli` is refused there (section 7.12 of `docs/host-wire-protocol.md`), so a plugin that takes memory for
+  on there, beside a file that the daemon cannot read, stores nothing through its memory tool. A client that opens its
+  route with `cli` still commits there, and the daemon checks nothing but that claim. A project's file that turned
+  memory off leaves no mark. A plugin reads `enabled` as it starts, so an open session goes on with its folds and its
+  tools behind `"enabled": false`, and capture stops there. A harness that starts with it tells the daemon nothing, so
+  no look need fall into that time, and then what was said in it can be read later. Source capture has a switch of its
+  own and keeps no such mark: turned on in a session, it retains what the window still holds. An answer that began while
+  capture was off counts as said then. A message in Pi is of the time of its `input` event, since Pi stamps it only
+  behind a compaction and the handlers of other extensions. Where the stamp comes within a second of the event it counts
+  in the place of it, so that not every prompt gets a record in Pi's session file, and a prompt that is sent less than a
+  second ahead of capture coming on can be read. One that Pi's terminal holds back during a compaction has its event
+  when that is over, and one that the plugin can lay to no event keeps Pi's stamp, so either can be read though it was
+  typed while capture was off. Once capture was seen off, a turn whose first message another extension changes on its
+  way to the model, or that came with no input that the plugin can lay to it, records no named file: nothing sure says
+  when it was typed. Only a no that Eidnara has seen counts: a switch that went off and on again
+  between two messages is none, and neither is one that stood in a file that did not answer. A no that the store did not
+  take is lost if the daemon ends ahead of the next look. The time is that of the last change ahead of the first yes, so
+  another edit behind the switch moves it, and passes over what was said between the two. Where the clock is set back,
+  what is said until it has caught up is passed over, and a message from the time that capture was off can be read where
+  it bears a later time than the last look. A directory or a disk that is put in the place of another tells of no
+  change, nor does a link that another link leads through, so a file in it that is newer than the last no counts from
+  its own time. A session asks none of the models that the file names anew, so one whose own models are all taken out
+  leaves the queue to the next session. The folds and the reviews ask the configuration anew for each run. A run that is
+  under way ends with the models that it began with, and where the file is refused the document that was accepted last
+  stands for them, with its providers, until the file is put right. What is typed in OpenCode for `/eidnara-aug`, or as
+  a command that runs in a subagent, counts from when OpenCode hands the command over, once its own preparation and the
+  hooks of earlier plugins are over, and any other command from its message, which OpenCode makes behind that. A line
+  that was typed just ahead of capture coming on can so be read.
+- Evidence: `a_file_that_gives_no_object_turns_memory_off_unless_an_earlier_object_stands_in`,
+  `a_file_below_a_directory_link_to_nothing_turns_memory_off_until_it_is_back` and
   `a_project_file_that_is_a_link_turns_memory_off` in `crates/daemon/src/config.rs`, and
   `a_project_file_that_gives_no_object_keeps_stored_memory_out_of_the_prompt` in
-  `crates/daemon/tests/transform_canonical_memory.rs`.
+  `crates/daemon/tests/transform_canonical_memory.rs`; for capture `consent_to_capture_is_what_the_users_file_says_now`,
+  `the_models_of_capture_are_those_the_users_file_names_now`
+  and `consent_to_capture_dates_from_the_last_change_on_the_way_to_the_users_file` in `crates/daemon/src/config.rs`,
+  `crates/daemon/src/capture_consent_tests.rs`, `a_command_that_failed_while_capture_was_off_leaves_no_record` in
+  `crates/daemon/src/memory_auto_delivery_tests.rs`, `a_file_that_was_named_while_capture_was_off_is_not_recorded` in
+  `crates/daemon/src/named_files_tests.rs` and `a_message_said_while_capture_was_off_replaces_no_statement` in
+  `crates/daemon/src/memory_reviewer_switch_tests.rs`.
 
 ### D40. Capture offers no stored message of an OpenCode session before OpenCode has named it
 
@@ -1173,14 +1247,16 @@ repository, on the evaluation host.
 
 ### D70. Pi reads what the last session left when a session opens, and no request waits for it
 
-- State: in force from 2026-12-25.
+- State: in force from 2026-12-25; ticket #1680 (pull request #1783, 2026-12-26) replaced its count of nine dispatches
+  by nine recorded failures.
 - Choice: a quarter of a second behind the opening of a session, and once more at two and a half seconds, Pi claims the
   capture queue of the project, where a summarizer model is configured. The second claim is for a batch that the last
   session handed back, which the daemon holds for a second or two. Nothing waits for the answer. The calls that claim a
   batch and bring its answer have a lane of their own in the module transport of both harnesses, so no other call of the
-  session queues behind one. A lease whose claiming route is gone goes to the next claim of its queue that gets work and
-  does not run out its 180 seconds first. A claim that gets none leaves it, so a harness that comes back can still
-  answer.
+  session queues behind one. The offer of messages has a third lane, since the daemon asks the user's configuration file
+  ahead of it and waits up to two seconds: neither the next prompt nor a claim queues behind that. A lease whose
+  claiming route is gone goes to the next claim of its queue that gets work and does not run out its 180 seconds first.
+  A claim that gets none leaves it, so a harness that comes back can still answer.
 - Reason: the model call of a capture runs in Pi, so the end of Pi cancels it, and the next session asked again only
   beside its first request. In 14 projects with 17 labelled statements in the last message ahead of the end, the first
   request of the next session held none of the 17 on three builds. The product keeps 8 of the 17 once they are read
@@ -1269,9 +1345,11 @@ repository, on the evaluation host.
   that of the memory classifier. So behind such an upgrade a block with an old secret in it changes once, and the
   provider reads the request anew from there. These still give what is stored: a message that an older build queued,
   which goes to the extractor; the compiled check and the manifest of a note that an evaluator claims, since their
-  hash holds for these bytes; a block or a to-do list of a session whose scan fails; the error text of a failed
-  summary, which is no text of the user; and a hint that an older build cut between the name of a secret and the
-  secret. What a harness has written into its own files stays there, such as a block in a session file of Pi. A page
+  hash holds for these bytes; the error text of a failed summary, which is no text of the user; and a hint that an
+  older build cut between the name of a secret and the secret. A block of a session whose scan fails is given out as one
+  placeholder for the whole of it, and a to-do list with a placeholder in the place of each of its strings whose scan
+  fails, each as the store keeps it. What a harness has written into its own files stays there, such as a block in a
+  session file of Pi. A page
   of `kernel.read` for a query tests the masked text and ranks by it, so within its limits of stored bytes its rows,
   their order, its length and its end say nothing about a masked secret. It scans each decision ahead of the test,
   whatever the query, and remembers what it found, so a guess that is right takes the walk no longer than one that is
@@ -1525,6 +1603,68 @@ repository, on the evaluation host.
   `a_document_that_cannot_be_scanned_costs_no_other_section_of_m0` in `crates/daemon/src/transform.rs`, and the tests of
   `scannable_m0` in `crates/daemon/src/m0_compose.rs`.
 
+### D83. A subagent of a session that Eidnara folds starts with the memory block, and with nothing else of that message
+
+- State: in force with the pull request that adds this entry.
+- Choice: where Eidnara folds, a session of OpenCode's that has a parent gets the `<project-memory>` block as the first
+  message of its first request, chosen for its project under `memory.injection_budget_tokens` as for any new session.
+  The project documents, the profile and a history do not stand beside it. The block is chosen once, and again where a
+  rule of it was withdrawn: a correction, a stale mark or a rejection. The next request then has the block of that
+  moment, with the rules that were added since, or none where nothing is left. A rule that is only added changes
+  nothing, and a session that had no block to take at its start gets none later. Turning memory or its delivery off
+  takes the block out, and it does not come back.
+  A rule that a read lacks was withdrawn only where that read reached each rule. In a project with more rules than one
+  read may hold, a subagent would lose some at random otherwise, and nothing else brings one back to it.
+  The block is stored with its project. A request of the same session under another project gets that project's block in
+  its place, or none. A session that the plugin first took for the user's own loses all that it was served as such, and
+  its folds: its next request begins anew, with the block and every message. Until then nothing of that time goes out
+  again in place of an answer that fails, and a pass that waits while OpenCode names the parent is given up: OpenCode's
+  own messages go out in both cases.
+  Where OpenCode summarizes the session, that request has OpenCode's own messages, without the block: another model can
+  write the summary, and what it takes over stays in the session for good.
+- Reason: the agent hands work to a subagent whose prompt holds what the agent wrote into the task. A user had stated
+  "never edit an applied migration", and the subagent that was sent to change the schema did not see it, unless the
+  agent had thought of repeating it. Without a summarizer, where OpenCode folds by itself, the same subagent had the
+  rule.
+- Rejected: to leave the two kinds of folding different and say so in README, since the user loses work by it without
+  noticing. To give the block at a later request as well: it would change the head of a prompt that the provider has
+  cached, and a subagent is short. To keep a withdrawn rule for that same reason: a user who takes a rule back expects
+  the next request to follow, and README says that it does.
+- Cost: up to the budget of the block, 4,000 tokens by default, in each subagent's prompt.
+- Known limits: a rule that the user states in the message that sets the agent to work can still be waiting for its
+  extraction when the subagent starts. A session that the plugin does not know as a subagent's yet is served as the
+  user's own (D40), until it is known.
+  Where the store cannot be read, a request shows no withdrawal, so the block stays until the next one that reads it.
+  Nor does one whose read was cut short, so in a project with more memories than one read may hold (8,192, or 8 MiB) an
+  open subagent can keep a rule that was withdrawn. So can one whose list of rules was too large to store beside its
+  block.
+  Where the store cannot be read at the first request, the session has no block for good. The answer names the reason.
+  As in a session of the user's own, a notice follows only for a store that this build cannot use or that could not be
+  opened or read. A subagent that starts while the store is still opening goes without the block, and no notice says so.
+  Where no answer of the daemon can be used, what the session was last served as a subagent's can go out again, until an
+  answer can be used. It can hold a rule that was withdrawn since, also by the very pass whose answer was lost.
+  How often a subagent acts against a stated rule is not counted.
+- Evidence: `a_folding_subagent_starts_with_what_its_parent_stored`,
+  `an_open_subagent_loses_a_statement_that_the_user_withdrew` and
+  `an_open_subagent_keeps_a_rule_that_a_capped_read_did_not_reach` in `crates/daemon/src/memory_auto_delivery_tests.rs`,
+  `a_read_that_cuts_the_files_alone_short_disproves_a_withdrawn_statement` in `crates/daemon/src/named_files_tests.rs`,
+  `a_subagents_first_pass_stores_an_inventory_past_the_core_bound_oversized` in
+  `crates/daemon/src/transform/memory_epoch.rs`, and `a_folding_subagent_takes_the_memory_block_once_at_its_start`,
+  `a_folding_subagent_without_a_block_at_its_start_gets_none_later`,
+  `a_folding_subagent_loses_its_block_once_memory_is_switched_off`,
+  `a_folding_subagents_block_loses_a_line_that_was_withdrawn`,
+  `a_folding_subagents_block_stands_where_a_named_file_left_the_list`,
+  `a_folding_subagent_is_served_no_block_of_another_project`,
+  `a_subagents_block_without_an_inventory_is_replaced_and_its_reductions_stay` and
+  `a_session_known_late_as_a_subagents_keeps_nothing_of_its_own_head` in `crates/daemon/src/transform.rs`, "leaves
+  OpenCode its own messages for the summary of a subagent's session", "gives a subagent nothing of what it was served as
+  the user's own session", "leaves a request as OpenCode made it where the parent is named while its pass waits" and
+  "asks OpenCode again whose session it is where a thousand others came behind it" in
+  `packages/opencode-plugin/src/hooks/context/hook.test.ts`, and with OpenCode, the plugin and the daemon "has the
+  project's rule ahead of its task, and OpenCode's summary of its session does not" in
+  `packages/e2e-tests/tests/rust-native-delivery.test.ts`. In that last one Eidnara folds, so of a summary where
+  OpenCode folds it says nothing.
+
 ### D84. A request that is too long without the daemon waits for the daemon
 
 - State: in force from 2026-12-26, for OpenCode and Pi while Eidnara folds.
@@ -1649,10 +1789,9 @@ repository, on the evaluation host.
   With the text of heredocs the first 140 had 131 chunks and 91.5 %. A second agent's sessions, 11,176 calls, gave 3.1 %
   for nothing. With shorter commands the cost is lower. Whoever finds the calls too many turns the one number in
   `extract_command`.
-- A range that is over its bound with commands and addresses is rendered without them: the prompt where it is over its
-  budget, and the stored transcript where it is over the 512 KiB of a stored field. This is for one message, or one call
-  with its result, that is alone too long, since a chunk ends ahead of anything else that does not fit. None of the
-  16,944 that were counted was near it. A transcript that is over the bound without them too is refused as before.
+- A prompt that is over its budget with commands and addresses is rendered without them. This is for one message, or one
+  call with its result, that is alone too long, since a chunk ends ahead of anything else that does not fit. None of the
+  16,944 that were counted was near it.
 - Rejected: the end of a command beside its start. The last 60 characters behind the first 140 gave 140 chunks in place
   of 129, for half a point. At equal length the start alone shows as many of the steps of a command.
 - A command is shown up to its first `<<`. The text of a heredoc can be a secret that has no name and no form, and the
@@ -1689,6 +1828,34 @@ repository, on the evaluation host.
   was broken off, shows no command at all. A summary that an earlier build wrote stays without the commands.
 - Evidence: `a_shell_call_shows_its_command_beside_its_outcome` and `a_command_redacts_before_it_is_cut` in
   `crates/daemon/src/history_summarizer_chunk.rs`. The scripts that counted lie outside the repository.
+
+### D87. A subagent hears of `eidnara_reduce` where its rules leave it the tool
+
+- State: in force from 2026-12-26.
+- Choice: for a subagent of OpenCode the plugin reads the rules of its agent and then those of its session, once, in the
+  first request that it sees of it under that agent, and takes the last rule that matches the tool, with OpenCode's
+  wildcards. The answer stands for the session while it goes on under that agent, and a request that names no agent
+  keeps it. OpenCode can take the session up under another agent, and then the answer goes and the rules are read again.
+  The plugin remembers the answers of a thousand sessions, and reads again for one that it has let go of. The guidance
+  in the system prompt and the tags of the messages go by it. Where the read fails, neither says a word of the tool in
+  that request, and the next request reads again.
+- Where OpenCode names the parent while the guidance is being fetched, that request has no guidance: what was asked for
+  a session of the user's own is not for a subagent.
+- The user's own session stays as it was: the tools map of its first prompt decides, for good.
+- Reason: OpenCode leaves a tool out of a subagent's requests by the rules of its agent, as for `explore`, and no tools
+  map shows it. The guidance told such a subagent to call a tool that it did not have.
+- Rejected: to follow the rules while a session is open, for the user's own session too. That took a time limit, an
+  answer kept over a failed read, and a comparison of prompts, and the review found five faults in them, for rules that
+  seldom change under an open session.
+- Known limits: a rule that changes in an open subagent does not count there while its agent stays the same. The hook
+  for the system prompt knows no agent, so where the pass of the first request under another agent ends ahead of the
+  read, its guidance still goes by the agent before. A user's own session in which an earlier prompt turned the tool
+  off, and a later one says nothing of it, can be told of the tool. The guidance names the other tools of Eidnara to a
+  subagent also where it has none of them.
+- Evidence: "a subagent hears of the reduce tool only where its agent and its session leave it, by one read" and "a
+  subagent that goes on under another agent hears of the reduce tool by the rules of that one" in
+  `packages/opencode-plugin/src/index-two-directories.test.ts`, and the tests under "eidnara_reduce for a subagent" in
+  `packages/opencode-plugin/src/hooks/context/eidnara-reduce-availability.test.ts`.
 
 ### D88. What another plugin writes into the first prompt goes out in each request, and is no user's words to Eidnara
 
@@ -1761,3 +1928,31 @@ repository, on the evaluation host.
   `a_mapped_bind_serves_nothing_of_a_project_once_the_user_writes_the_switch_as_enabled_in_other_letters` and, for the
   daemon's log, `the_daemons_log_names_the_key_that_turned_a_routes_memory_off` in
   `crates/daemon/tests/portable_gateway/memory_off.rs`.
+
+### D98. The store keeps no second copy of what was said
+
+- State: in force from 2026-12-27.
+- Choice: a publication stores its summaries alone. It used to store the text that they stand for beside them, redacted
+  and compressed, up to 8 MiB for a session.
+- Reason: nothing of the product reads that text, and the harness has its own transcript. Each rule for secrets had to
+  hold for the copy as well. And it lost summaries: where one message is longer than the 512 KiB of a stored field, as a
+  log that was pasted whole, the store refused the summary once the model had answered, and each new try was paid and
+  refused again.
+- What stays in the schema: the table `chunk_transcripts` with its triggers and its sums. Without it the baseline
+  would be another one, and an earlier release would refuse the store. The row of a publication that waits keeps the
+  member for the text, always empty, since an earlier release cannot read the row without it.
+- What an earlier release stored goes without being asked, also where no new summary is made: the daemon's own pass
+  over its stores, which runs every 30 seconds, and after 5 while it has work, deletes eight of those texts, of whatever
+  session. Nobody was asked either when they were stored, no one can reach them, and Pi tells Eidnara of no deleted
+  session, so its users could not be rid of them but with everything. By rows and not by sessions, since the store zeroes
+  what it frees and a session can have 8 MiB. A session that goes on under another key takes none along. Where a
+  publication from before the update still waits, its text goes when that publication ends.
+- Rejected: to delete with each publication. The store has one connection, and a request can wait for the summary that
+  is just being published. To keep the text for a search in all that was said: such a search needs an index and bounds
+  of its own, and the copy had neither: over its 8 MiB it lost the oldest.
+- Evidence: `handler_reattach_stores_the_summary_and_no_text_of_its_messages` in `crates/daemon/src/lib.rs`,
+  `a_pass_deletes_some_of_the_texts_that_an_earlier_release_stored` in
+  `crates/daemon/src/memory_reviewer/lifecycle.rs`,
+  `the_texts_that_an_earlier_release_stored_go_eight_at_a_time_and_with_no_publication` and
+  `a_retained_publication_can_be_read_by_an_earlier_release_and_be_one_of_its_own` in `crates/memory-store/src/lib.rs`,
+  and `audit_lineage` in `crates/eval-core/src/qualification.rs`, which the qualification campaign asks.

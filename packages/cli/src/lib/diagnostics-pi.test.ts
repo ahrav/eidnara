@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, setDefaultTimeout } from "bun:test";
 import { execFileSync } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir, userInfo } from "node:os";
 import { join } from "node:path";
 import { NO_SETTINGS } from "./configuration-tier";
@@ -12,6 +12,7 @@ import {
     sanitizeString,
     sanitizeValue,
 } from "./diagnostics-pi";
+import { NO_TARGET } from "./paths";
 
 setDefaultTimeout(15_000);
 
@@ -583,6 +584,27 @@ describe("collectDiagnostics Pi path resolution", () => {
         // records that no session directory can attribute, so the issue flow must ask first.
         expect(report.recentSessions).toEqual([]);
         expect(report.sessionDiscovery).toBe("unavailable");
+    });
+
+    it("names a link without a target as the file that counts, also beside a .json that reads", async () => {
+        const { cwd, configHome } = isolateEnv();
+        const user = join(configHome, "eidnara", "eidnara.jsonc");
+        symlinkSync("gone", user);
+        writeFileSync(join(configHome, "eidnara", "eidnara.json"), '{ "enabled": true }');
+
+        const report = await collectDiagnostics(cwd);
+
+        expect(report.userConfig).toEqual({
+            path: user,
+            exists: true,
+            parseError: NO_TARGET,
+            refusal: "unreadable",
+            shown: { settings: [], unknown: 0 },
+            flags: {},
+        });
+        expect(report.loadWarnings.join("\n")).toContain("failed to load config: ENOENT");
+        expect(report.projectConfig.exists).toBe(false);
+        expect(report.projectConfig.parseError).toBeUndefined();
     });
 
     it("keeps the raw slug as the label when a session file has no header", async () => {

@@ -99,6 +99,8 @@ enum When {
     /// At once, and the whole limit passes right after the gateway's next clock reading, as its work on an answer
     /// it read in time takes time.
     JustInTime,
+    /// At once, with `invalid_params` in the answer's place.
+    Refused,
 }
 
 /// One scripted answer: the call it answers, the time it takes, and its body, or `None` for a call the daemon
@@ -298,6 +300,7 @@ impl Scripted {
                 let rest = u64::try_from(limit.as_nanos()).unwrap();
                 self.clock.after_next_ns.store(rest, Ordering::SeqCst);
             }
+            When::Refused => return Err(CallFailed::InvalidParams),
             When::InTime => {}
         }
         self.clock.pass(step.took.min(limit));
@@ -528,7 +531,7 @@ fn unlabeled(mut row: Value) -> Value {
 }
 
 /// A page of `rows`; a truncated one that holds a row answers its last row's position as `next`.
-fn page(rows: Vec<Value>, truncated: bool) -> Option<Value> {
+pub(super) fn page(rows: Vec<Value>, truncated: bool) -> Option<Value> {
     let mut body = json!({
         "gated": false,
         "known_as_of": 90,
@@ -3130,6 +3133,98 @@ async fn serve_judges_expiry_at_the_wall_time_each_line_was_read() {
     assert_eq!(fixture.calls().len(), 4);
 }
 
+/// A host that offers versions 1 and 2, with an alias and `reach`, is bound to version 1. Its `reach` is refused with
+/// the line's request id and no call, and the binding serves on: a Find of the alias and `memory` reports the alias
+/// `denied`, as before any `reach`, and searches `memory` alone. A gateway that bound version 2, took the line or
+/// ended at it fails here.
+#[tokio::test]
+async fn a_bound_gateway_refuses_a_reach_and_serves_on() {
+    let mut fixture = Fixture::new();
+    let bind = BindRequest {
+        sources: vec!["memory".to_owned(), "team".to_owned()],
+        operations: vec!["find".to_owned(), "read".to_owned(), "reach".to_owned()],
+        ..bind_request("b-1", &[1, 2], "ws-alpha", "p-1")
+    };
+    let bound = serde_json::to_value(fixture.gateway.bind(&bind).await).unwrap();
+    assert_eq!(bound["version"], json!(1));
+    let handle = bound["handle"].as_str().unwrap();
+    fixture.calls();
+    fixture.script(vec![read(0, page(vec![], false))]);
+    let reach = json!({"reach": {"request_id": "h-1", "handle": handle,
+        "sources": [{"source": "team", "workspace": "ws-9"}]}});
+    let mut find = find_request(handle, "alpha", 2, 1000);
+    find.sources = vec!["team".to_owned(), "memory".to_owned()];
+    let input = format!("{reach}\n{}\n", json!({"find": find}));
+    let (mut output, mut log) = (Vec::new(), Vec::new());
+    let served = serve(
+        &mut fixture.gateway,
+        input.as_bytes(),
+        &mut output,
+        &mut log,
+    );
+    assert_eq!(served.await.unwrap(), Served::Ended);
+    assert_eq!(
+        json_lines(output),
+        [
+            json!({"request_id": "h-1", "refusal": "malformed_request"}),
+            json!({"request_id": "f-1", "results": [],
+                "sources": [{"source": "team", "outcome": "denied"}, complete()]}),
+        ]
+    );
+    assert_eq!(json_lines(log)[0]["fault"], json!({"what": "not_served"}));
+    assert_eq!(fixture.calls().len(), 1, "the Find's page alone");
+}
+
+/// A read by id that the daemon does not take is a request for a page as a scan's is. So is the whole page that a
+/// scan asks for behind a ranked one whose call failed for another reason: the daemon refused the ask without `top`.
+#[tokio::test]
+async fn a_read_or_a_whole_page_the_daemon_does_not_take_names_another_build() {
+    let refused = |step: Step| Step {
+        when: When::Refused,
+        ..step
+    };
+    let by_id: fn(&str) -> Request = |handle| Request::Read(read_request(handle, "m-1", 1, 1000));
+    let scan: fn(&str) -> Request =
+        |handle| Request::Find(find_request(handle, "alpha beta", 4, 1000));
+    let cases = [
+        (
+            usize::MAX,
+            by_id,
+            vec![lookup(0, &["m-1"]), refused(heads_failed())],
+            "/outcome",
+        ),
+        (
+            10,
+            scan,
+            vec![read(0, None), refused(whole(None))],
+            "/sources/0/outcome",
+        ),
+    ];
+    for (scan_bound, request, script, outcome) in cases {
+        let (mut fixture, handle) = Fixture::bound(scan_bound).await;
+        fixture.script(script);
+        let arrivals = [arrival(request(&handle), fixture.double.clock.now())];
+        let (mut answers, mut log) = (Vec::new(), Vec::new());
+        let ended = serve_arrivals(&mut fixture.gateway, arrivals, &mut answers, &mut log).await;
+        assert_eq!(ended.unwrap(), Served::Ended);
+        let answer = &json_lines(answers)[0];
+        assert_eq!(
+            answer.pointer(outcome),
+            Some(&json!("unavailable")),
+            "{answer}"
+        );
+        let events: Vec<Value> = (json_lines(log).iter())
+            .map(|line| line["event"].clone())
+            .collect();
+        assert_eq!(
+            events,
+            ["answered", "another_build", "input_ended"],
+            "{answer}"
+        );
+        fixture.calls();
+    }
+}
+
 /// A line of `request` as a client writes it, which arrived at `at` on the gateway's clock.
 fn arrival(request: Request, at: Instant) -> std::io::Result<Arrival> {
     Ok(Arrival {
@@ -3139,7 +3234,7 @@ fn arrival(request: Request, at: Instant) -> std::io::Result<Arrival> {
 }
 
 /// The lines of `bytes` as JSON values.
-fn json_lines(bytes: Vec<u8>) -> Vec<Value> {
+pub(super) fn json_lines(bytes: Vec<u8>) -> Vec<Value> {
     String::from_utf8(bytes)
         .unwrap()
         .split_terminator('\n')

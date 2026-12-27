@@ -5,6 +5,7 @@ import { dirname, join } from "node:path";
 import { BoundedSessionMap } from "../../shared/bounded-session-map";
 import { HostCallError, type HostClient, RouteHandle } from "../../shared/host-client";
 import { serializedJsonText } from "../../shared/host-client/serialized-json-body";
+import { WIRE_DIGEST } from "../../shared/host-lifecycle/compatibility";
 import * as logger from "../../shared/logger";
 import { createModelLimits } from "../../shared/models-dev-cache";
 import { promptSurfaceConfigIdentity } from "../../shared/prompt-surface";
@@ -1502,6 +1503,8 @@ describe("Rust mode transform request", () => {
         // The transport itself, since its calls of one session stand in one row.
         const transport = new HostModuleTransport(join(tmpdir(), "unused-eidnara-host.json"));
         const host = {
+            authenticated: { daemonId: Uint8Array.of(1) },
+            hostStatus: async () => ({ health: "ok", metrics: {}, wireDigest: WIRE_DIGEST }),
             routeOpen: async () => new RouteHandle(7, 1),
             closeRoute: async () => {},
             request: (
@@ -4673,6 +4676,43 @@ describe("a text that another plugin puts into the first prompt", () => {
             expect(sent).toEqual(messages);
             expect(sent[0]?.parts[0]?.text).toBe(SKILLS + more);
         }
+    });
+
+    it("keeps the digest of a part that stands in the prompt where another one cannot be told", async () => {
+        const sessionId = `rust-added-text-two-${Date.now()}`;
+        installRawRows(sessionId, rawRows(3));
+        storeFirstPrompt(sessionId);
+        const date = { type: "text", text: "and its date" };
+        const stored = new Database(
+            join(process.env.XDG_DATA_HOME ?? "", "opencode", "opencode.db"),
+        );
+        stored
+            .prepare("INSERT INTO part VALUES ('part-date', 'm-1', ?, 2, 2, ?)")
+            .run(sessionId, JSON.stringify(date));
+        stored.close();
+        const { client, bodies } = recordingClient((request) => ({
+            ...recipeResponse(request, []),
+            operations: [{ op: "keep", source: "input", start: 0, count: 3 }],
+        }));
+        const transform = createRustModeTransform(makeDeps(), { moduleClient: client });
+        const send = async (text: string) => {
+            const messages = given(sessionId, 3);
+            const [copy, prompt] = messages[0]?.parts ?? [];
+            const parts = [
+                copy,
+                { ...copy, id: "part-date" },
+                { ...prompt, text },
+                { ...prompt, ...date, id: "part-date" },
+            ];
+            await transform.run(sessionId, {
+                messages: [{ ...messages[0], parts }, ...messages.slice(1)],
+            });
+            return countIn(bodies.at(-1));
+        };
+        expect(await send("message m-1")).toBe(0);
+        expect(await send("edited, and not stored yet")).toBe(2);
+        process.env.XDG_DATA_HOME = join(tmpdir(), "no-opencode-here");
+        expect(await send("message m-1")).toBe(0);
     });
 
     it("keeps no digest of a part that has left the prompt", async () => {
