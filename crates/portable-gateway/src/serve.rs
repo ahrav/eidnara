@@ -18,13 +18,13 @@ use serde::Serialize;
 
 use crate::{Cause, Daemon, Gateway, Received, word};
 
-/// How [`serve`] ended.
+/// How [`serve`], [`serve_arrivals`] or [`serve_tools`](crate::serve_tools) ended.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[must_use = "a gateway that ended `Lost` serves no later request, so its caller ends"]
 pub enum Served {
-    /// The input ended, and each of its lines was answered.
+    /// The input ended, and each of its lines was answered that asks for an answer.
     Ended,
-    /// `serve` stopped at entry because the gateway was already lost, or after it answered the request that
+    /// It stopped at entry because the gateway was already lost, or after it answered the request that
     /// detected the loss.
     Lost,
 }
@@ -88,10 +88,7 @@ pub async fn serve<D: Daemon>(
             note(&mut log, &Note::event("input_ended"));
             return Ok(Served::Ended);
         };
-        let received = Received {
-            at: (gateway.clock)(),
-            ..Received::now()
-        };
+        let received = gateway.received();
         let line = (read == Line::Within).then_some(line.as_slice());
         respond(gateway, line, received.at, received, &mut output, &mut log).await?;
     }
@@ -127,10 +124,7 @@ pub async fn serve_arrivals<D: Daemon>(
             note(&mut log, &Note::event("input_ended"));
             return Ok(Served::Ended);
         };
-        let received = Received {
-            at: (gateway.clock)(),
-            ..Received::now()
-        };
+        let received = gateway.received();
         let line = arrival.line.as_deref();
         respond(gateway, line, arrival.at, received, &mut output, &mut log).await?;
     }
@@ -157,19 +151,7 @@ async fn respond<D: Daemon>(
     output.write_all(&answered.line)?;
     output.flush()?;
     let took = (gateway.clock)().saturating_duration_since(received.at);
-    note(
-        log,
-        &Note {
-            event: "answered",
-            message: None,
-            request_id: answered.request_id.as_deref(),
-            outcome: Some(&answered.outcome),
-            fault: answered.fault,
-            cause: answered.cause,
-            duration_us: Some(micros(took)),
-            wait_us: Some(micros(waited)),
-        },
-    );
+    note(log, &Note::answered(&answered, took, waited));
     if gateway.take_another_build() {
         let message = Some(ANOTHER_BUILD);
         note(
@@ -392,10 +374,10 @@ fn next_line(input: &mut impl BufRead, line: &mut Vec<u8>) -> io::Result<Option<
 }
 
 /// One answer as it goes out: its line, without the line feed, and what its diagnostic names.
-struct Answered {
-    line: Vec<u8>,
+pub(crate) struct Answered {
+    pub(crate) line: Vec<u8>,
     request_id: Option<String>,
-    outcome: String,
+    pub(crate) outcome: String,
     fault: Option<Fault>,
     cause: Option<Cause>,
 }
@@ -424,7 +406,7 @@ struct MalformedAnswer {
     refusal: Refusal,
 }
 
-fn refused(request_id: Option<String>, fault: Fault) -> io::Result<Answered> {
+pub(crate) fn refused(request_id: Option<String>, fault: Fault) -> io::Result<Answered> {
     let answer = MalformedAnswer {
         request_id: request_id.clone(),
         refusal: Refusal::MalformedRequest,
@@ -450,7 +432,7 @@ fn least(sources: &[SourceReport]) -> Coverage {
 }
 
 /// The answer to one line within the bound that arrived at `arrived` and is taken up at `received`, `waited` later.
-async fn answer<D: Daemon>(
+pub(crate) async fn answer<D: Daemon>(
     gateway: &mut Gateway<D>,
     line: &[u8],
     arrived: Instant,
@@ -512,12 +494,12 @@ async fn answer<D: Daemon>(
 
 /// One diagnostic line.
 #[derive(Serialize)]
-struct Note<'a> {
+pub(crate) struct Note<'a> {
     event: &'a str,
     #[serde(skip_serializing_if = "Option::is_none")]
     message: Option<&'static str>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    request_id: Option<&'a str>,
+    pub(crate) request_id: Option<&'a str>,
     #[serde(skip_serializing_if = "Option::is_none")]
     outcome: Option<&'a str>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -531,7 +513,21 @@ struct Note<'a> {
 }
 
 impl<'a> Note<'a> {
-    fn event(event: &'a str) -> Self {
+    /// The `answered` line of an answer that took `took` behind a wait of `waited`.
+    pub(crate) fn answered(answered: &'a Answered, took: Duration, waited: Duration) -> Self {
+        Self {
+            event: "answered",
+            message: None,
+            request_id: answered.request_id.as_deref(),
+            outcome: Some(&answered.outcome),
+            fault: answered.fault,
+            cause: answered.cause,
+            duration_us: Some(micros(took)),
+            wait_us: Some(micros(waited)),
+        }
+    }
+
+    pub(crate) fn event(event: &'a str) -> Self {
         Self {
             event,
             message: None,
@@ -545,7 +541,7 @@ impl<'a> Note<'a> {
     }
 }
 
-fn note(log: &mut impl Write, note: &Note<'_>) {
+pub(crate) fn note(log: &mut impl Write, note: &impl Serialize) {
     if let Ok(mut line) = serde_json::to_vec(note) {
         line.push(b'\n');
         let _ = log.write_all(&line).and_then(|()| log.flush());

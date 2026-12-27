@@ -22,11 +22,11 @@ use portable_contract::{
 };
 use portable_gateway::{
     Arrival, CallFailed, Daemon, Gateway, GatewayConfig, Matching, Received, Rows, Served,
-    Unreachable, serve, serve_arrivals,
+    ToolLaunch, Unreachable, serve, serve_arrivals, serve_tools,
 };
 use serde_json::{Value, json};
 
-use super::{after_last, bind_request, handle_of};
+use super::{after_last, bind_request, handle_of, served};
 
 #[path = "host_records_scripted.rs"]
 mod host_records_scripted;
@@ -4792,4 +4792,234 @@ fn every_code_the_client_ends_a_connection_with_reads_as_ended() {
     for code in standing {
         assert_eq!(CallFailed::of_code(code), CallFailed::Answered, "{code}");
     }
+}
+
+/// A tool call that arrived at `at`.
+fn tool_call(id: u64, tool: &str, arguments: Value, at: Instant) -> std::io::Result<Arrival> {
+    let params = json!({"name": tool, "arguments": arguments});
+    let call = json!({"jsonrpc": "2.0", "id": id, "method": "tools/call", "params": params});
+    let line = Some(call.to_string().into_bytes());
+    Ok(Arrival { line, at })
+}
+
+fn find_call(id: u64, at: Instant) -> std::io::Result<Arrival> {
+    let arguments = json!({"query": "alpha", "sources": ["memory"], "limit": 2});
+    tool_call(id, "memory_find", arguments, at)
+}
+
+/// Serves `arrivals` on `fixture` in the tool mode, each call under a deadline of one second: how the serving ended,
+/// the replies, and the log.
+async fn tool_replies(
+    fixture: &mut Fixture,
+    arrivals: impl IntoIterator<Item = std::io::Result<Arrival>>,
+) -> (Option<Served>, Vec<Value>, Vec<Value>) {
+    let bind = Request::Bind(bind_request("b-1", &[1], "ws-alpha", "p-1"));
+    let bind = serde_json::to_value(bind).unwrap()["bind"].to_string();
+    let launch = ToolLaunch::new(bind, 1000).unwrap();
+    let (mut output, mut log) = (Vec::new(), Vec::new());
+    let served = serve_tools(
+        &mut fixture.gateway,
+        &launch,
+        arrivals,
+        &mut output,
+        &mut log,
+    )
+    .await;
+    (served.unwrap(), json_lines(output), json_lines(log))
+}
+
+/// [`tool_replies`], with each reply as its id and its contract answer.
+async fn tool_session(
+    fixture: &mut Fixture,
+    arrivals: impl IntoIterator<Item = std::io::Result<Arrival>>,
+) -> (Option<Served>, Vec<(Value, Value)>, Vec<Value>) {
+    let (served, replies, log) = tool_replies(fixture, arrivals).await;
+    let answers = replies.into_iter().map(|mut reply| {
+        let answer = reply["result"]["structuredContent"].take();
+        (reply["id"].take(), answer)
+    });
+    (served, answers.collect(), log)
+}
+
+/// The launch's line of the log: the Bind's `answered` line, and what the answer says of the build.
+fn launched() -> Value {
+    json!({"event": "answered", "request_id": "b-1", "outcome": "bound", "duration_us": 0, "wait_us": 0,
+        "version": 1, "capabilities": served()})
+}
+
+fn called(call: u64, outcome: &str, duration_us: u64, wait_us: u64) -> Value {
+    json!({"event": "answered", "request_id": format!("call-{call}"), "outcome": outcome,
+        "duration_us": duration_us, "wait_us": wait_us})
+}
+
+/// A tool call is shed as a plain line is: one that waited exactly its deadline and the client's grace of 250 ms is
+/// worked on its whole deadline, and one that waited a nanosecond longer answers `unavailable` with no call of the
+/// daemon. A refused call of either tool makes none, whether the contract's decoder refuses it or the mode itself. The
+/// log is held whole. A mode that probed the daemon ahead of its checks, or that worked a shed call and dropped what it
+/// found, makes a call that no step orders.
+#[tokio::test]
+async fn a_tool_call_reaches_the_daemon_only_within_its_wait_and_its_bounds() {
+    let mut fixture = Fixture::new();
+    fixture.script(vec![read(0, page(vec![], false))]);
+    let now = fixture.double.clock.now();
+    let waited = now - Duration::from_millis(1250);
+    let find = json!({"query": "alpha", "sources": ["memory"], "limit": 2});
+    let read = json!({"source": "memory", "key": "m-1", "revision": 1});
+    let call = |id: u64, tool: &str, member: &str, value: Value| {
+        let mut arguments = if tool == "memory_find" { &find } else { &read }.clone();
+        arguments[member] = value;
+        tool_call(id, tool, arguments, now)
+    };
+    let arrivals = [
+        find_call(1, waited),
+        find_call(2, waited - Duration::from_nanos(1)),
+        call(3, "memory_find", "project", json!("p")),
+        call(4, "memory_find", "limit", json!(33)),
+        call(5, "memory_find", "candidates", json!([])),
+        call(6, "memory_read", "project", json!("p")),
+        call(7, "memory_read", "revision", json!(-1)),
+    ];
+    let (served, answers, log) = tool_session(&mut fixture, arrivals).await;
+    assert_eq!(served, Some(Served::Ended));
+    let calls = fixture.calls();
+    assert_eq!(calls[0], Call::Open);
+    assert_eq!(limits(&calls[1..]), [limit_ms(1000)]);
+    let found = |call: u64, report: Value| {
+        let id = format!("call-{call}");
+        (
+            json!(call),
+            json!({"request_id": id, "results": [], "sources": [report]}),
+        )
+    };
+    let refused = |call: u64| {
+        let id = format!("call-{call}");
+        (
+            json!(call),
+            json!({"request_id": id, "refusal": "malformed_request"}),
+        )
+    };
+    assert_eq!(
+        answers[..2],
+        [found(1, complete()), found(2, outcome("unavailable"))]
+    );
+    assert_eq!(answers[2..], [3, 4, 5, 6, 7].map(refused));
+    let faulted = |call: u64, fault: Value| {
+        let mut note = called(call, "malformed_request", 0, 0);
+        note["fault"] = fault;
+        note
+    };
+    assert_eq!(
+        log,
+        [
+            launched(),
+            called(1, "complete", 0, 1_250_000),
+            called(2, "unavailable", 0, 1_250_000),
+            faulted(3, json!({"what": "unknown_member"})),
+            faulted(4, json!({"what": "out_of_range", "member": "limit"})),
+            faulted(5, json!({"what": "not_served", "member": "candidates"})),
+            faulted(6, json!({"what": "unknown_member"})),
+            faulted(7, json!({"what": "out_of_range", "member": "revision"})),
+            json!({"event": "input_ended"}),
+        ]
+    );
+}
+
+/// Tool calls are worked one at a time: of two Finds that arrive together the first takes 300 ms, and the second,
+/// which waited just that long, then has its whole deadline. A mode that worked the two together would give the second
+/// a wait of 0.
+#[tokio::test]
+async fn two_tool_calls_that_arrive_together_are_worked_one_behind_the_other() {
+    let mut fixture = Fixture::new();
+    fixture.script(vec![
+        read(300, page(vec![], false)),
+        read(0, page(vec![], false)),
+    ]);
+    let now = fixture.double.clock.now();
+    let arrivals = [find_call(7, now), find_call(3, now)];
+    let (served, answers, log) = tool_session(&mut fixture, arrivals).await;
+    assert_eq!(served, Some(Served::Ended));
+    assert_eq!(
+        limits(&fixture.calls()[1..]),
+        [limit_ms(1000), limit_ms(1000)]
+    );
+    assert_eq!((&answers[0].0, &answers[1].0), (&json!(7), &json!(3)));
+    assert_eq!(
+        log,
+        [
+            launched(),
+            called(1, "complete", 300_000, 0),
+            called(2, "complete", 0, 300_000),
+            json!({"event": "input_ended"}),
+        ]
+    );
+}
+
+/// A daemon lost while a tool call is worked, behind a page that held a result: the call gets one reply under its own
+/// id, `unavailable` with no result, the serving ends as lost, and the call behind it is not taken.
+#[tokio::test]
+async fn a_daemon_lost_while_a_tool_call_is_worked_is_answered_once() {
+    let mut fixture = Fixture::new();
+    let held = row(9, "m-1", "memory", Some(("DECISION", "alpha")), 1);
+    fixture.script(vec![read(0, page(vec![held], false)), lost(Kind::Chain)]);
+    let now = fixture.double.clock.now();
+    let mut arrivals = [find_call(7, now), find_call(8, now)].into_iter();
+    let (served, answers, log) = tool_session(&mut fixture, arrivals.by_ref()).await;
+    assert_eq!(served, Some(Served::Lost));
+    assert_eq!(fixture.calls().len(), 3);
+    let unavailable =
+        json!({"request_id": "call-1", "results": [], "sources": [outcome("unavailable")]});
+    assert_eq!(answers, [(json!(7), unavailable)]);
+    assert_eq!(
+        log,
+        [
+            launched(),
+            called(1, "unavailable", 0, 0),
+            json!({"event": "daemon_lost"}),
+        ]
+    );
+    assert_eq!(arrivals.count(), 1, "a lost server took a call");
+}
+
+/// A Read's content whose two texts each stand at the contract's bound is whole in both copies of a tool result:
+/// `structuredContent` and the JSON of the first text block are each the answer, with the texts as the daemon's row
+/// holds them. The summary is of characters that JSON escapes, of more than one byte and outside the basic plane, and
+/// the rationale of the character JSON writes longest, so the answer's line passes three million characters. A result
+/// whose text block is cut short of that, or holds another character for one outside ASCII, differs.
+#[tokio::test]
+async fn a_tool_result_holds_content_at_the_text_bound_whole_in_both_copies() {
+    // The first unit is of 16 bytes, so a text of whole units stands exactly at the bound.
+    let units = ["é\"\\\n\u{1}\u{2028}𝄞 <>", "\u{1}"];
+    let [summary, rationale] = units.map(|unit| {
+        let text = unit.repeat(MAX_TEXT_FIELD_BYTES / unit.len());
+        assert_eq!(text.len(), MAX_TEXT_FIELD_BYTES);
+        text
+    });
+    let mut held = with_rationale(head("h-1", 3), &rationale);
+    held["decision"]["payload"]["summary"] = json!(summary);
+    let mut fixture = Fixture::new();
+    fixture.script(vec![
+        chain(0, chain_to("h-1", "current", 3, true)),
+        head_rows(vec![held]),
+    ]);
+    let arguments = json!({"source": "memory", "key": "current", "revision": 3});
+    let read = tool_call(1, "memory_read", arguments, fixture.double.clock.now());
+    let (served, replies, _) = tool_replies(&mut fixture, [read]).await;
+    assert_eq!(served, Some(Served::Ended));
+    let answer = json!({
+        "request_id": "call-1",
+        "outcome": "content",
+        "revision": 3,
+        "content": {"category": "PATTERN", "summary": summary, "rationale": rationale},
+        "provenance": {"source_kind": "assistant", "lineage": "eidnara_memory", "label": "inferred", "scope": "workspace"},
+    });
+    assert_eq!(replies.len(), 1);
+    let result = &replies[0]["result"];
+    // A copy that differs is not printed: each holds more than a megabyte.
+    assert!(
+        result["structuredContent"] == answer,
+        "the structured copy differs"
+    );
+    let block = result["content"][0]["text"].as_str().expect("a text");
+    let block: Value = serde_json::from_str(block).expect("the first block is JSON");
+    assert!(block == answer, "the first block differs");
 }

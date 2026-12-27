@@ -10,9 +10,12 @@
 
 mod support;
 
+use std::os::unix::process::ExitStatusExt as _;
 use std::time::{Duration, Instant};
 
 use host_runtime::{Client, TargetKind};
+use rustix::process::Signal;
+use serde_json::json;
 use support::direct_host::{FixtureProcess, wait_for_store};
 use support::gateway_process::{GatewayProcess, bind, gateway_command};
 use support::stopped_peer::{StoppedPeer, ask_and_stop, fill_workspaces};
@@ -167,6 +170,39 @@ async fn a_gateway_that_stalled_in_its_connect_and_ended_costs_the_daemon_no_con
 #[tokio::test]
 async fn a_gateway_that_stalled_in_its_connect_and_was_resumed_costs_the_daemon_no_connection() {
     stalled_gateways_cost_no_connection(true).await;
+}
+
+/// Servers of the tool mode that `SIGTERM` ended, which a harness sends and for which the mode has no handler, cost the
+/// daemon none of its connections. As many as it has places beside the test's own connection are bound together, so the
+/// launch of one more is refused as busy: it writes nothing on standard output and ends with status 3. A server whose
+/// connection stayed charged behind the signal would leave fewer places than before.
+#[tokio::test]
+async fn tool_servers_that_a_signal_ended_cost_the_daemon_no_connection() {
+    let (fixture, client) = ready_daemon().await;
+    let launch = bind("launch", WORKSPACE)["bind"].to_string();
+    let ping = json!({"jsonrpc": "2.0", "id": 1, "method": "ping"});
+    let mut servers = Vec::new();
+    for _ in 0..gateways_at_the_bound() {
+        let mut server = GatewayProcess::start(fixture.root(), &["--tools", &launch]);
+        let pong = json!({"jsonrpc": "2.0", "id": 1, "result": {}});
+        assert_eq!(server.exchange(&ping), pong, "the server bound");
+        servers.push(server);
+    }
+    let further = GatewayProcess::start(fixture.root(), &["--tools", &launch]);
+    let (status, written, log) = further.finish();
+    assert_eq!((status, written), (3, Vec::new()), "{log}");
+    assert!(log.contains(r#""outcome":"daemon_busy""#), "{log}");
+
+    for server in &mut servers {
+        server.signal(Signal::TERM);
+        let status = server.wait_for_exit("the server outlived the signal");
+        assert_eq!(status.signal(), Some(Signal::TERM.as_raw()));
+    }
+    let ended = "the tool servers that a signal ended";
+    await_release(&client, RELEASE, ended).await;
+    assert_all_bind(&fixture, &client, ended).await;
+    client.close().await.expect("the client closes");
+    fixture.shutdown();
 }
 
 /// The child process of the test below; see [`ask_and_stop`].

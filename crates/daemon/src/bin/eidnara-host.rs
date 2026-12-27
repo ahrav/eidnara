@@ -8,9 +8,10 @@
 //! reader keeps that status with its object unread. Where writing the object reports any other error, as on a full
 //! device, the command exits 1 whatever it did, and the output can be empty or cut short.
 //! Exit 2 indicates a usage error and makes no lifecycle call.
-//! `gateway` serves the portable contract on standard input and output, or writes one seeding statement. Its exit
-//! status is 1 after a lost daemon or a failed seeding statement, and 3 if `gateway_serve` cannot start its runtime,
-//! its log's writer thread or the thread that reads its input, read input, or write output.
+//! `gateway` serves the portable contract on standard input and output, or its Find and Read as two tools there, or
+//! writes one seeding statement. Its exit status is 1 after a lost daemon or a failed seeding statement, and 3 if
+//! `gateway_serve` cannot start its runtime, its log's writer thread or the thread that reads its input, read input, or
+//! write output, or if the launch of its tool mode does not bind.
 
 #![deny(unsafe_code, clippy::print_stderr)]
 
@@ -390,13 +391,17 @@ enum Command {
     Gateway(GatewayMode),
 }
 
-/// The two modes of `gateway`.
+/// The two modes of `gateway`; `tools` of the serving one is what the documents call its tool mode.
 enum GatewayMode {
-    /// Serves requests until the input ends, with a Find's scan bound in rows. On Linux `gateway_pages`, which reads
-    /// the command line ahead of `main`, asks the kernel for its flag for this mode's process unless the host set
-    /// `MIMALLOC_ALLOW_THP`: each spelling of this mode is named in `gateway_pages::names_serving_gateway`, and the
-    /// mode starts no program, which would inherit the flag.
-    Serve { scan_bound: usize },
+    /// Serves requests until the input ends, with a Find's scan bound in rows; with `tools`, the calls of a client that
+    /// can only call tools, under the one binding it states. On Linux `gateway_pages`, which reads the command line
+    /// ahead of `main`, asks the kernel for its flag for this mode's process unless the host set `MIMALLOC_ALLOW_THP`:
+    /// each spelling of this mode is named in `gateway_pages::names_serving_gateway`, and the mode starts no program,
+    /// which would inherit the flag.
+    Serve {
+        scan_bound: usize,
+        tools: Option<portable_gateway::ToolLaunch>,
+    },
     /// Writes the one statement of the process arguments; never reads standard input.
     Seed(portable_gateway::SeedLine),
 }
@@ -647,16 +652,17 @@ mod gateway_pages {
     static AHEAD_OF_MAIN: extern "C" fn() = turn_huge_pages_off;
 
     /// Whether `read` gives the arguments of a serving gateway, as the kernel holds them: `gateway` behind the
-    /// program's name, and behind it nothing, or `--scan-bound` and at most one argument more, which is not read.
-    /// `parse_args` refuses each such line that it does not serve, `--scan-bound` without its rows or with rows that
-    /// are no count among them, and a later mode of `gateway` passes once it is named here. A host that started the
-    /// binary through the dynamic loader has an argument of the loader's, as the binary's path, behind the program's
-    /// name, where `gateway` would stand, and its gateway serves with the advice.
+    /// program's name, and behind it nothing, or `--scan-bound` or `--tools` and at most the five arguments that a tool
+    /// mode's launch has behind that word, which are not read. `parse_args` refuses each such line that it does not
+    /// serve, `--scan-bound` without its rows or with rows that are no count among them, and a later mode of `gateway`
+    /// passes once it is named here. A host that started the binary through the dynamic loader has an argument of the
+    /// loader's, as the binary's path, behind the program's name, where `gateway` would stand, and its gateway serves
+    /// with the advice.
     pub(super) fn names_serving_gateway(read: impl FnMut(&mut [u8]) -> Option<usize>) -> bool {
         let fits = |place: usize, argument: &[u8]| match place {
-            0 | 3 => true,
+            0 | 3..=7 => true,
             1 => argument == b"gateway",
-            2 => argument == b"--scan-bound",
+            2 => argument == b"--scan-bound" || argument == b"--tools",
             _ => false,
         };
         each_entry(read, fits).is_some_and(|arguments| arguments > 1)
@@ -710,8 +716,9 @@ mod gateway_pages {
 /// write or a flush of its output fails. A thread of its own reads the input's lines as they arrive, so the gateway
 /// sheds a line whose client gave it up, as `portable_gateway::serve_arrivals` states. It reaches the daemon whose
 /// connection file the default data root names, and never starts one; with no data root or a refused one, Bind answers
-/// `daemon_unreachable`, and the log says so as its first line.
-fn gateway_serve(scan_bound: usize) -> i32 {
+/// `daemon_unreachable`, and the log says so as its first line. With `tools` it serves the tool mode, as
+/// `portable_gateway::serve_tools` states, and a launch that does not bind is status 3 too.
+fn gateway_serve(scan_bound: usize, tools: Option<&portable_gateway::ToolLaunch>) -> i32 {
     let up = Runtime::for_gateway().and_then(|runtime| Ok((runtime.inner, QueuedLog::start()?)));
     let (runtime, mut log) = match up {
         Ok(up) => up,
@@ -751,15 +758,24 @@ fn gateway_serve(scan_bound: usize) -> i32 {
     let mut gateway = portable_gateway::Gateway::new(config).with_scan_bound(scan_bound);
     let served = runtime.block_on(async {
         let output = std::io::stdout().lock();
-        let served =
-            portable_gateway::serve_arrivals(&mut gateway, arrivals, output, &mut log).await;
+        let served = match tools {
+            Some(launch) => {
+                portable_gateway::serve_tools(&mut gateway, launch, arrivals, output, &mut log)
+                    .await
+            }
+            None => portable_gateway::serve_arrivals(&mut gateway, arrivals, output, &mut log)
+                .await
+                .map(Some),
+        };
         gateway.close().await;
         served
     });
     runtime.shutdown_background();
     let status = match served {
-        Ok(portable_gateway::Served::Ended) => 0,
-        Ok(portable_gateway::Served::Lost) => 1,
+        Ok(Some(portable_gateway::Served::Ended)) => 0,
+        Ok(Some(portable_gateway::Served::Lost)) => 1,
+        // The launch did not bind, and the log names the refusal.
+        Ok(None) => 3,
         Err(error) => {
             let _ = log.write_all(format!("eidnara-host gateway: {}\n", error.kind()).as_bytes());
             3
@@ -953,16 +969,20 @@ usage: eidnara-host <command>
   search recover --authorization <ref>
   search abandon --operator <id> --reason <text>
   gateway [--scan-bound <rows>]
+  gateway --tools <bind> [--deadline-ms <ms>] [--scan-bound <rows>]
+      (the options in this order)
   gateway --seed <statement-json> [--seed <rest of it>]...
       (the parts joined as given, with nothing between them)
   --version
   --help | -h (also behind gateway)";
 
 /// The options `USAGE` names: the only arguments a refusal repeats, since any other can hold memory text.
-const OPTIONS: [&str; 10] = [
+const OPTIONS: [&str; 12] = [
     "--payload-dir",
     "--payload-manifest-digest",
     "--scan-bound",
+    "--tools",
+    "--deadline-ms",
     "--seed",
     "--authorization",
     "--operator",
@@ -982,16 +1002,41 @@ fn refusal(reason: &'static str, arg: &str) -> String {
     }
 }
 
-/// Parses the arguments of `gateway`. A refusal names no argument, since a seeding statement holds memory text.
-fn parse_gateway(args: &[&str]) -> Result<GatewayMode, String> {
+/// The deadline of a tool call in milliseconds where the launch states none: the contract's longest.
+const TOOL_DEADLINE_MS: u32 = portable_contract::DEADLINE_MS.1;
+
+const GATEWAY_TAKES: &str = "gateway takes --scan-bound <rows>, or --tools <bind> [--deadline-ms <ms>] [--scan-bound <rows>] in this order, or --seed <statement-json> [--seed <rest of it>]..., the parts joined as given, with nothing between them";
+
+/// The scan bound of a serving gateway, from the arguments behind those of its mode. Any others are refused with all
+/// that `gateway` takes, so a word that `gateway` does not know is refused here.
+fn parse_scan_bound(args: &[&str]) -> Result<usize, String> {
     match args {
-        [] => Ok(GatewayMode::Serve {
-            scan_bound: portable_gateway::DEFAULT_SCAN_BOUND,
-        }),
+        [] => Ok(portable_gateway::DEFAULT_SCAN_BOUND),
         ["--scan-bound", rows] => match rows.parse::<usize>() {
-            Ok(rows) if rows > 0 => Ok(GatewayMode::Serve { scan_bound: rows }),
+            Ok(rows) if rows > 0 => Ok(rows),
             _ => Err("--scan-bound requires a positive number of rows".to_owned()),
         },
+        _ => Err(GATEWAY_TAKES.to_owned()),
+    }
+}
+
+/// Parses the arguments of `gateway`. A refusal names no argument, since a seeding statement holds memory text and a
+/// tool mode's launch the workspace and the principal.
+fn parse_gateway(args: &[&str]) -> Result<GatewayMode, String> {
+    match args {
+        ["--tools", bind, rest @ ..] if !asks_help(bind) => {
+            let (deadline_ms, rest) = match rest {
+                ["--deadline-ms", ms, rest @ ..] => (ms.parse().ok(), rest),
+                _ => (Some(TOOL_DEADLINE_MS), rest),
+            };
+            let launch = deadline_ms.and_then(|ms| portable_gateway::ToolLaunch::new(*bind, ms));
+            let (least, most) = portable_contract::DEADLINE_MS;
+            let refused = format!("--deadline-ms requires a number from {least} to {most}");
+            Ok(GatewayMode::Serve {
+                tools: Some(launch.ok_or(refused)?),
+                scan_bound: parse_scan_bound(rest)?,
+            })
+        }
         ["--seed", ..]
             if args.len().is_multiple_of(2) && args.chunks(2).all(|pair| pair[0] == "--seed") =>
         {
@@ -1000,10 +1045,10 @@ fn parse_gateway(args: &[&str]) -> Result<GatewayMode, String> {
                 .map(GatewayMode::Seed)
                 .map_err(|reason| format!("--seed: {reason}"))
         }
-        _ => Err(
-            "gateway takes --scan-bound <rows> or --seed <statement-json> [--seed <rest of it>]..., the parts joined as given, with nothing between them"
-                .to_owned(),
-        ),
+        _ => Ok(GatewayMode::Serve {
+            scan_bound: parse_scan_bound(args)?,
+            tools: None,
+        }),
     }
 }
 
@@ -1016,8 +1061,12 @@ fn parse_args(args: &[std::ffi::OsString]) -> Result<Command, String> {
         return Err("command is not valid UTF-8".to_owned());
     };
     if first == "search" || first == "gateway" {
+        // A `<bind>` outside UTF-8 stands as a line feed, which Bind's decoder refuses unread, as it does those bytes.
+        let is_bind = |place| first == "gateway" && place == 1 && args[1] == "--tools";
         let rest = iter
-            .map(|arg| arg.to_str().ok_or("argument is not valid UTF-8".to_owned()))
+            .enumerate()
+            .map(|(place, arg)| arg.to_str().or(is_bind(place).then_some("\n")))
+            .map(|arg| arg.ok_or("argument is not valid UTF-8".to_owned()))
             .collect::<Result<Vec<_>, _>>()?;
         return match (first, rest.as_slice()) {
             ("search", rest) => parse_search(rest).map(Command::Search),
@@ -3410,7 +3459,9 @@ fn real_main() -> i32 {
             install_search_admission(&manifest, &campaign)
         }
         Command::Search(operation) => search_lifecycle(&operation),
-        Command::Gateway(GatewayMode::Serve { scan_bound }) => gateway_serve(scan_bound),
+        Command::Gateway(GatewayMode::Serve { scan_bound, tools }) => {
+            gateway_serve(scan_bound, tools.as_ref())
+        }
         Command::Gateway(GatewayMode::Seed(statement)) => gateway_seed(&statement),
         Command::BuildProfile => {
             println!(
@@ -4257,6 +4308,18 @@ mod tests {
         let lines: &[&[&str]] = &[
             &["gateway"],
             &["gateway", "--scan-bound", "7"],
+            &["gateway", "--tools", "{}"],
+            &["gateway", "--tools", "{}", "--deadline-ms", "7"],
+            &["gateway", "--tools", "{}", "--scan-bound", "7"],
+            &[
+                "gateway",
+                "--tools",
+                "{}",
+                "--deadline-ms",
+                "7",
+                "--scan-bound",
+                "7",
+            ],
             &["gateway", "--seed", statement],
             &["gateway", "--help"],
             &["gateway", "-h"],
@@ -4306,7 +4369,10 @@ mod tests {
             // A mode that `gateway` gains later does not compile here until it is given its reading.
             let serving = match &parsed {
                 Ok(Command::Gateway(mode)) => match mode {
-                    GatewayMode::Serve { scan_bound: _ } => true,
+                    GatewayMode::Serve {
+                        scan_bound: _,
+                        tools: _,
+                    } => true,
                     GatewayMode::Seed(_) => false,
                 },
                 _ => false,
@@ -4336,7 +4402,7 @@ mod tests {
             }
         }
         // The seeding statement and each other command parsed, so the listed lines held both readings.
-        assert_eq!((served, others), (2, 17));
+        assert_eq!((served, others), (6, 17));
         // Each read gives one part whole; behind the last part the read fails.
         let flagged_behind = |parts: &[&[u8]]| {
             let mut parts = parts.iter();
@@ -4350,6 +4416,25 @@ mod tests {
         assert!(flagged_behind(&[whole, b""]));
         assert!(!flagged_behind(&[whole, b"--scan", b""]), "cut short");
         assert!(!flagged_behind(&[whole]), "a read that failed");
+    }
+
+    #[test]
+    fn a_tool_modes_launch_takes_its_deadline_and_scan_bound() {
+        let default = portable_gateway::DEFAULT_SCAN_BOUND;
+        for (options, deadline_ms, bound) in [
+            (&[][..], 5000, default),
+            (&["--deadline-ms", "1", "--scan-bound", "7"], 1, 7),
+            (&["--deadline-ms", "5000"], 5000, default),
+            (&["--scan-bound", "7"], 5000, 7),
+        ] {
+            let args = [&["--tools", "b"], options].concat();
+            let Ok(GatewayMode::Serve { scan_bound, tools }) = parse_gateway(&args) else {
+                panic!("no launch: {options:?}");
+            };
+            assert_eq!(scan_bound, bound, "{options:?}");
+            let expected = portable_gateway::ToolLaunch::new("b", deadline_ms);
+            assert!(expected.is_some() && tools == expected, "{options:?}");
+        }
     }
 
     #[test]

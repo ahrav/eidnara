@@ -25,7 +25,7 @@ use crate::support::gateway_process::{huge_page_flag, require_own_huge_page_flag
 const BIN: &str = env!("CARGO_BIN_EXE_eidnara-host");
 
 /// Runs `eidnara-host gateway` with `args` to its end with `input` on standard input.
-fn run(data_root: &Path, args: &[&str], input: &[u8]) -> Output {
+pub(super) fn run(data_root: &Path, args: &[&str], input: &[u8]) -> Output {
     let mut child = gateway_command(data_root, args)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -66,7 +66,7 @@ pub(super) fn place_marker(daemon: &Daemon) -> PathBuf {
 
 /// Writes `statement` through the seeding mode and returns what it printed. The daemon counts a closed connection
 /// for some milliseconds behind its close, so the run waits until only the test's own connection is held.
-async fn seeded(daemon: &Daemon, statement: &str) -> Value {
+pub(super) async fn seeded(daemon: &Daemon, statement: &str) -> Value {
     daemon.await_live_connections(1).await;
     let output = run(daemon.fixture.root(), &["--seed", statement], b"");
     assert_eq!(output.status.code(), Some(0), "{output:?}");
@@ -78,9 +78,27 @@ async fn seeded(daemon: &Daemon, statement: &str) -> Value {
 }
 
 /// A gateway process on `daemon`, started once only the test's own connection is held.
-async fn started(daemon: &Daemon, args: &[&str]) -> Process {
+pub(super) async fn started(daemon: &Daemon, args: &[&str]) -> Process {
     daemon.await_live_connections(1).await;
     Process::start(daemon.fixture.root(), args)
+}
+
+/// The daemon's key in each form a log could hold it.
+pub(super) fn key_forms(daemon: &Daemon) -> [String; 5] {
+    let connection = host_runtime::read_connection_file(daemon.fixture.connection_file())
+        .expect("the connection file");
+    let hex: String = connection
+        .key
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
+    [
+        hex.to_uppercase(),
+        hex,
+        base64::engine::general_purpose::STANDARD.encode(&connection.key),
+        serde_json::to_string(&connection.key).expect("the key as JSON"),
+        format!("{:?}", connection.key),
+    ]
 }
 
 /// A Find's answer with nothing found and `report` for the memory source.
@@ -179,20 +197,7 @@ async fn a_session_answers_each_line_once_with_its_id_and_logs_no_key_handle_or_
             ["input_ended", "", ""],
         ]
     );
-    let connection = host_runtime::read_connection_file(daemon.fixture.connection_file())
-        .expect("the connection file");
-    let hex: String = connection
-        .key
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect();
-    let daemon_key = [
-        hex.to_uppercase(),
-        hex,
-        base64::engine::general_purpose::STANDARD.encode(&connection.key),
-        serde_json::to_string(&connection.key).expect("the key as JSON"),
-        format!("{:?}", connection.key),
-    ];
+    let daemon_key = key_forms(&daemon);
     let logs = [
         String::from_utf8_lossy(&seeding.stderr).into_owned(),
         stderr,
@@ -926,22 +931,28 @@ fn a_launcher_runs_without_the_huge_page_flag() {
 
 /// A serving gateway starts the program once. The allocator, asked for its options, prints them at each start of the
 /// program in which it starts: a second run that follows the allocator's start, as one from `main`, reads 2 here,
-/// though the gateway's name and environment do not show it; one started ahead of the allocator would read 1.
+/// though the gateway's name and environment do not show it; one started ahead of the allocator would read 1. The tool
+/// mode is started with a launch that does not bind.
 #[cfg(target_os = "linux")]
 #[test]
 fn a_serving_gateway_starts_the_program_once() {
     let root = private_dir();
-    let mut command = gateway_command(root.path(), &[]);
-    command.env("MIMALLOC_VERBOSE", "1");
-    let mut process = Process::spawn(command);
+    let started = |args: &[&str]| {
+        let mut command = gateway_command(root.path(), args);
+        command.env("MIMALLOC_VERBOSE", "1");
+        Process::spawn(command)
+    };
+    let mut plain = started(&[]);
     assert_eq!(
-        process.exchange(&bind("b-1", "ws-once")),
+        plain.exchange(&bind("b-1", "ws-once")),
         json!({"request_id": "b-1", "refusal": "daemon_unreachable"})
     );
-    let (status, _, log) = process.finish();
-    assert_eq!(status, 0, "{log}");
-    let starts = log.matches("option 'allow_thp'").count();
-    assert_eq!(starts, 1, "the serving gateway's starts: {log}");
+    for (process, expected) in [(plain, 0), (started(&["--tools", "{}"]), 3)] {
+        let (status, _, log) = process.finish();
+        assert_eq!(status, expected, "{log}");
+        let starts = log.matches("option 'allow_thp'").count();
+        assert_eq!(starts, 1, "the serving gateway's starts: {log}");
+    }
 }
 
 /// The usage text names the subcommand, and an argument `gateway` does not know, a seeding statement with a null
@@ -1117,7 +1128,7 @@ fn help_exits_0_with_the_usage_in_lines() {
         (&["--help", "extra"], "unexpected argument"),
         (
             &["gateway", "--help", "extra"],
-            "gateway takes --scan-bound <rows> or --seed <statement-json> [--seed <rest of it>]..., the parts joined as given, with nothing between them",
+            "gateway takes --scan-bound <rows>, or --tools <bind> [--deadline-ms <ms>] [--scan-bound <rows>] in this order, or --seed <statement-json> [--seed <rest of it>]..., the parts joined as given, with nothing between them",
         ),
         (
             &["search", "--help"],

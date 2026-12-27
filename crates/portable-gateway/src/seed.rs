@@ -968,9 +968,9 @@ pub struct SeedLine {
     write: SeedWrite,
 }
 
-/// Decodes an optional member only from a value of its own type, so an explicit `null` is refused, as the contract's
-/// decoder of Bind does.
-fn present<'de, D: serde::Deserializer<'de>, T: Deserialize<'de>>(
+/// Decodes an optional member only from a value of its own type, so an explicit `null` is refused where that type takes
+/// none, as the contract's decoder of Bind does, and is present where the type is raw text.
+pub(crate) fn present<'de, D: serde::Deserializer<'de>, T: Deserialize<'de>>(
     deserializer: D,
 ) -> Result<Option<T>, D::Error> {
     T::deserialize(deserializer).map(Some)
