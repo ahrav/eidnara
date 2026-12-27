@@ -111,7 +111,9 @@ dumps, whether the messages of your sessions can give pasted blocks for search
 (`memory.pasted_text.enabled`) and what keeps them from it, both by the files
 that doctor reads and not by what a running daemon has read, and one line on
 the managed daemon for the CLI's data directory. For a daemon that answers
-its readiness probe it is the `readiness.storage` check. For one that runs
+its readiness probe it is the `readiness.storage` check, or the `readiness.kernel`
+check where that one failed and the memory store opened, with the place of the
+daemon's log, whose `kernel store open failed` line has the cause. For one that runs
 and gives no report in five seconds it is a warning, `readiness.transport`
 with `host_status_unobserved`. Where no daemon can start it is a failure
 with the daemon's reason and what helps. A daemon that merely does not run

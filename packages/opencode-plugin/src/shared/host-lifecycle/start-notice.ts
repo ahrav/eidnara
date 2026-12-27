@@ -129,7 +129,8 @@ export const OTHER_INSTALL_REMEDY =
     "If this comes back and you use two harnesses, install the same release for both.";
 
 /** Where the daemon's log is, in a user's own words: the plugin's log has the same name and another directory. */
-const DAEMON_LOG = "~/.local/share/.eidnara-coordination/eidnara.log (or under $XDG_DATA_HOME)";
+export const DAEMON_LOG =
+    "~/.local/share/.eidnara-coordination/eidnara.log (or under $XDG_DATA_HOME)";
 
 export const STORAGE_UNAVAILABLE_NOTICE =
     "Eidnara is off in this process: its daemon is running, but its memory store did not open (storage_unavailable). " +

@@ -512,6 +512,60 @@ describe("daemon command contract", () => {
         expect(await daemonStorageCheck(async () => noStorage)).toBeUndefined();
     });
 
+    // Rejects a doctor that reads the storage check alone: it passes while every list and search of a session
+    // answers "run the doctor check", as behind a kernel.sqlite that stands below its record of acknowledged commits.
+    test("the harness storage line is the Kernel's check where that store failed and the memory store opened", async () => {
+        const kernelFailed = result("doctor", {
+            ok: false,
+            state: "running",
+            reason: "kernel_unavailable",
+            remediation: "inspect_storage",
+            checks: [
+                {
+                    id: "readiness.kernel",
+                    status: "fail",
+                    reason: "kernel_unavailable",
+                    remediation: "inspect_storage",
+                },
+                {
+                    id: "readiness.storage",
+                    status: "pass",
+                    reason: "healthy",
+                    remediation: null,
+                },
+            ],
+        } as never);
+        expect(await daemonStorageCheck(async () => kernelFailed, {})).toEqual({
+            status: "fail",
+            reason: "kernel_unavailable",
+            message:
+                "Daemon check readiness.kernel: fail (kernel_unavailable) remediation=inspect_storage. " +
+                "The stored statements are out of use. The `kernel store open failed` line in " +
+                "~/.local/share/.eidnara-coordination/eidnara.log (or under $XDG_DATA_HOME) has the cause and the ways on",
+        });
+        const unneeded = result("doctor", {
+            checks: [
+                {
+                    id: "readiness.kernel",
+                    status: "warn",
+                    reason: "no_required_consumer",
+                    remediation: null,
+                },
+                {
+                    id: "readiness.storage",
+                    status: "pass",
+                    reason: "healthy",
+                    remediation: null,
+                },
+            ],
+        } as never);
+        expect(await daemonStorageCheck(async () => unneeded, {})).toEqual({
+            status: "pass",
+            reason: "healthy",
+            message: "Daemon check readiness.storage: pass (healthy)",
+        });
+    });
+
     test("a start that a daemon not confirmed as ours refuses names the stop ahead of the advice", async () => {
         const refused = (command: LifecycleCommand) =>
             result(command, {

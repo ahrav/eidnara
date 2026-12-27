@@ -14,6 +14,7 @@ import { remediationForReason } from "@eidnara/opencode/shared/host-lifecycle/co
 import { EXTRA_CA_VARIABLE } from "@eidnara/opencode/shared/host-lifecycle/network-settings";
 import {
     adviceBeside,
+    DAEMON_LOG,
     unconfirmedDaemon,
 } from "@eidnara/opencode/shared/host-lifecycle/start-notice";
 import {
@@ -233,9 +234,15 @@ function unreportedDaemon(result: DoctorReport): DaemonStorageCheck {
 }
 
 /**
- * The storage check of the daemon's report, or the warning that a running daemon gave none, or why there is no
- * report. `daemonStorageCheck` resolves to `undefined` if `doctor()` throws or its promise rejects, and for a
- * daemon that is well and has no storage check.
+ * What stands beside a Kernel check that failed. The check holds a reason and no cause, and the list and the search
+ * of a session whose statements are out of use send the user to this command.
+ */
+const KERNEL_CAUSE = `The stored statements are out of use. The \`kernel store open failed\` line in ${DAEMON_LOG} has the cause and the ways on`;
+
+/**
+ * The storage check of the daemon's report, or its Kernel check where that one failed and the memory store opened,
+ * or the warning that a running daemon gave none, or why there is no report. `daemonStorageCheck` resolves to
+ * `undefined` if `doctor()` throws or its promise rejects, and for a daemon that is well and has no storage check.
  */
 export async function daemonStorageCheck(
     doctor: () => Promise<DoctorReport> = runDaemonDoctor,
@@ -247,9 +254,14 @@ export async function daemonStorageCheck(
     } catch {
         return undefined;
     }
-    const check =
-        result.checks.find((entry) => entry.id === "readiness.storage") ??
-        result.checks.find(isMissingReport);
+    const storage = result.checks.find((entry) => entry.id === "readiness.storage");
+    const kernel =
+        storage?.status === "pass"
+            ? result.checks.find(
+                  (entry) => entry.id === "readiness.kernel" && entry.status === "fail",
+              )
+            : undefined;
+    const check = kernel ?? storage ?? result.checks.find(isMissingReport);
     if (check === undefined) return result.ok ? undefined : unreportedDaemon(result);
     const lead = isMissingReport(check) ? "The daemon runs but gave no report. " : "";
     const certificates = result.network?.left_out[EXTRA_CA_VARIABLE];
@@ -267,7 +279,11 @@ export async function daemonStorageCheck(
                   ? "warn"
                   : check.status,
         reason: check.reason,
-        message: [`${lead}Daemon check ${renderDaemonCheck(check)}`, beside.join(" ")]
+        message: [
+            `${lead}Daemon check ${renderDaemonCheck(check)}`,
+            kernel === undefined ? "" : KERNEL_CAUSE,
+            beside.join(" "),
+        ]
             .filter(Boolean)
             .join(". "),
         ...(result.summarizer_failures === undefined
