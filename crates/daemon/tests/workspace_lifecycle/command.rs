@@ -295,13 +295,16 @@ fn marked<'a>(name: &str, value: &'a str) -> Vec<&'a str> {
 fn a_wrong_argument_is_a_usage_error_with_no_value_repeated() {
     let root = tempfile::tempdir().expect("a data root");
     let run = |args: &[&str]| ended(erase_command(root.path(), args));
-    let (long, longest) = ("zebrine".repeat(74), "o".repeat(512));
+    // Each one byte past its bound, and within it in characters.
+    let long = |count| format!("zebrine{}", "\u{e9}".repeat(count));
+    let (long_operator, long_workspace) = (long(253), long(125));
+    assert_eq!((long_operator.len(), long_workspace.len()), (513, 257));
     let blank = "--operator requires 1 to 512 bytes that are not all blank";
     let mut rows = vec![
         (marked("--operator", " \t"), blank),
-        (marked("--operator", &long), blank),
+        (marked("--operator", &long_operator), blank),
         (
-            marked("--workspace", &long),
+            marked("--workspace", &long_workspace),
             "--workspace requires 1 to 256 bytes",
         ),
         (
@@ -334,19 +337,22 @@ fn a_wrong_argument_is_a_usage_error_with_no_value_repeated() {
         assert!(stderr.starts_with(&said), "{args:?}: {stderr}");
         assert!(!stderr.contains("zebrine"), "{args:?}: {stderr}");
     }
-    for (name, value) in [("--operator", &longest), ("--workspace", &"w".repeat(256))] {
-        let (status, _, stderr) = run(&marked(name, value));
+    for (name, value) in [
+        ("--operator", "o".repeat(512)),
+        ("--workspace", "w".repeat(256)),
+    ] {
+        let (status, _, stderr) = run(&marked(name, &value));
         let refused =
             "eidnara-host workspace: erase refused with daemon_unreachable; nothing was written\n";
         assert_eq!((status, stderr.as_str()), (1, refused), "{name}");
     }
 }
 
-/// A host in the daemon's place that answers each request with `answer` and keeps the last request.
+/// A host in the daemon's place that answers each request with `answer` and keeps the requests.
 #[derive(Clone)]
 struct Scripted {
     answer: Arc<Mutex<Result<Value, &'static str>>>,
-    request: Arc<Mutex<Value>>,
+    requests: Arc<Mutex<Vec<Value>>>,
 }
 
 impl HostHandler for Scripted {
@@ -379,7 +385,8 @@ impl HostHandler for Scripted {
     }
 
     async fn handle(&self, ctx: RequestCtx) -> RequestOutcome {
-        *self.request.lock().unwrap() = serde_json::from_slice(&ctx.body).unwrap();
+        let request = serde_json::from_slice(&ctx.body).unwrap();
+        self.requests.lock().unwrap().push(request);
         let answer = match &*self.answer.lock().unwrap() {
             Ok(answer) => answer.to_string(),
             Err(code) => return RequestOutcome::error(*code, "zebrine-key is not taken"),
@@ -402,8 +409,10 @@ impl HostHandler for Scripted {
 }
 
 /// Each answer that a daemon can give, and each end ahead of the request, has its one line on standard error with the
-/// status 1 and no line on standard output, and neither stream holds a value of the arguments, also where the answer
-/// repeats one. The request is the one the ticket states; its digest is worked by `sha256sum`.
+/// status 1 and no line on standard output, and neither stream holds a value of the arguments, also where the text of an
+/// error or a reason that is no word holds one. An applied erase is printed as the daemon sent it, with a cause and a
+/// member that this build does not know. Each run sends one request, the one the ticket states; its digest is worked by
+/// `sha256sum`.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn each_end_without_a_line_says_whether_anything_was_written() {
     let state = tempfile::tempdir().expect("a state root");
@@ -418,7 +427,6 @@ async fn each_end_without_a_line_says_whether_anything_was_written() {
         let (status, stdout, stderr) = ended(command);
         let line = format!("eidnara-host workspace: {line}\n");
         assert_eq!((status, stdout.as_str(), stderr), (1, "", line));
-        assert!(!stdout.contains("zebrine"));
     };
     let args = marked("", "");
     check(
@@ -435,16 +443,15 @@ async fn each_end_without_a_line_says_whether_anything_was_written() {
     let open = root.join("open");
     std::fs::create_dir(&open).unwrap();
     std::fs::set_permissions(&open, std::fs::Permissions::from_mode(0o777)).unwrap();
-    let (status, stdout, stderr) = ended(erase_command(&open, &args));
-    assert_eq!((status, stdout.as_str()), (1, ""));
-    assert!(
-        stderr.ends_with("; nothing was written\n") && stderr.lines().count() == 1,
-        "{stderr}"
+    let insecure = format!(
+        "refusing insecure managed directory ancestor at {}: wrong type, owner, mode, or link count",
+        open.display()
     );
+    check(erase_command(&open, &args), &nothing(&insecure));
 
     let host = Scripted {
         answer: Arc::new(Mutex::new(Ok(Value::Null))),
-        request: Arc::default(),
+        requests: Arc::default(),
     };
     let config = HostConfig {
         data_dir: Some(root.clone()),
@@ -492,8 +499,16 @@ async fn each_end_without_a_line_says_whether_anything_was_written() {
     ] {
         println!("{answer:?}");
         *host.answer.lock().unwrap() = answer;
+        host.requests.lock().unwrap().clear();
         check(erase_command(&root, &args), &line);
+        assert_eq!(host.requests.lock().unwrap().len(), 1);
     }
+
+    let later = json!({"state": "pending", "cause": "a_later_cause", "joined": ["one"], "more": 1});
+    *host.answer.lock().unwrap() = Ok(json!({"state": {"kind": "available"}, "erase": later}));
+    let (status, stdout, stderr) = ended(erase_command(&root, &args));
+    let erase = (status, printed(&stdout), stderr);
+    assert_eq!(erase, (1, later, PENDING.to_owned()));
 
     *host.answer.lock().unwrap() = Ok(applied);
     let (reader, writer) = std::io::pipe().unwrap();
@@ -503,7 +518,7 @@ async fn each_end_without_a_line_says_whether_anything_was_written() {
     let stderr = String::from_utf8(output.stderr).unwrap();
     assert_eq!((output.status.code(), stderr.as_str()), (Some(1), line));
 
-    let mut request = host.request.lock().unwrap().take();
+    let mut request = host.requests.lock().unwrap().pop().unwrap();
     let bound = request.as_object_mut().unwrap();
     assert!(
         bound

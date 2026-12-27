@@ -15,8 +15,8 @@ use serde_json::{Value, json};
 
 use super::Daemon;
 use crate::support::gateway_process::{
-    GatewayProcess as Process, bind, find, gateway_command, handle_of, put, read, signals_child,
-    text,
+    GatewayProcess as Process, bind, ended, find, gateway_command, handle_of, put, read,
+    signals_child, text,
 };
 
 const BIN: &str = env!("CARGO_BIN_EXE_eidnara-host");
@@ -1063,17 +1063,9 @@ fn an_unknown_gateway_argument_is_a_usage_error() {
 
 /// Runs `eidnara-host` with `args`, an empty environment and no input: its exit code, standard output and standard error.
 fn run_host(args: &[&str]) -> (i32, String, String) {
-    let output = Command::new(BIN)
-        .args(args)
-        .env_clear()
-        .stdin(Stdio::null())
-        .output()
-        .expect("eidnara-host runs");
-    let code = output.status.code();
-    let code = code.unwrap_or_else(|| panic!("{args:?}: {output:?}"));
-    let [stdout, stderr] =
-        [output.stdout, output.stderr].map(|bytes| String::from_utf8_lossy(&bytes).into_owned());
-    (code, stdout, stderr)
+    let mut command = Command::new(BIN);
+    command.args(args).env_clear();
+    ended(command)
 }
 
 /// I3: a refusal of the arguments names an argument only where it is one of the binary's own options, whole, and

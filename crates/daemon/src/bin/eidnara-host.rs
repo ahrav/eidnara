@@ -793,7 +793,7 @@ impl Write for QueuedLog {
 }
 
 /// The managed directory under the default data root and the connection file in it, or why a command that writes through
-/// its daemon takes none: no data root is named, or the rule of owner, mode and link refuses it.
+/// its daemon takes none: no data root is named, its path is too long, or the rule of owner, mode and link refuses it.
 fn admitted_paths() -> Result<(PathBuf, PathBuf), String> {
     let unnamed = |error| match error {
         InstanceError::DataDirTooLong(_) => error.to_string(),
@@ -817,25 +817,23 @@ fn print_line(line: &serde_json::Value) -> std::io::Result<()> {
 
 /// Erases one memory and prints the daemon's answer to it as one JSON line, where the erase is applied; the status is 0
 /// for an answer that says `done` alone. One line on standard error says what an applied erase leaves, or why there is
-/// no line on standard output. That line holds no value of the arguments.
+/// no line on standard output. The command puts no value of the arguments into that line.
 fn erase_record(erase: &portable_gateway::RecordErase) -> i32 {
-    let answer = admitted_paths()
-        .and_then(|(_, connection_file)| Ok((connection_file, Runtime::for_gateway()?.inner)))
-        .map_err(|reason| format!("{reason}; nothing was written"))
-        .and_then(|(connection_file, runtime)| {
-            let config = portable_gateway::GatewayConfig::new(connection_file);
-            let answer = runtime.block_on(erase.send(&config));
-            runtime.shutdown_background();
-            answer
-        });
-    let printed = answer.and_then(|answer| match print_line(&answer) {
-        Ok(()) => Ok(answer["state"] == "done"),
-        Err(error) => Err(format!(
-            "the erase was applied, and its line was not printed: {}",
-            error.kind()
-        )),
-    });
-    let (status, line) = match printed {
+    let unwritten = |reason: String| format!("{reason}; nothing was written");
+    let done = (|| {
+        let (_, connection_file) = admitted_paths().map_err(unwritten)?;
+        let runtime = Runtime::for_gateway().map_err(|reason| unwritten(reason.to_owned()))?;
+        let config = portable_gateway::GatewayConfig::new(connection_file);
+        let answer = runtime.inner.block_on(erase.send(&config));
+        runtime.inner.shutdown_background();
+        let answer = answer?;
+        print_line(&answer).map_err(|error| {
+            let kind = error.kind();
+            format!("the erase was applied, and its line was not printed: {kind}")
+        })?;
+        Ok(answer["state"] == "done")
+    })();
+    let (status, line) = match done {
         Ok(true) => (0, ERASE_DONE.to_owned()),
         Ok(false) => (1, ERASE_PENDING.to_owned()),
         Err(line) => (1, line),
@@ -1262,8 +1260,8 @@ impl Runtime {
             .map_err(|_| "tokio runtime construction failed")
     }
 
-    /// The runtime of the `gateway` subcommand's two modes and of `status`'s query: [`Runtime::new`]'s, with a panic
-    /// of its builder read as a failed build. The other commands' [`Runtime::new`] panic ends the process.
+    /// The runtime of the `gateway` subcommand's two modes, of `workspace erase-record` and of `status`'s query:
+    /// [`Runtime::new`]'s, with a panic of its builder read as a failed build. The other commands' [`Runtime::new`] panic ends the process.
     fn for_gateway() -> Result<Self, &'static str> {
         Self::built(|| {
             Self::new()

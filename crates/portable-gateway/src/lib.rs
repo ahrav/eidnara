@@ -73,7 +73,8 @@
 //!
 //! # Runtime and connections
 //!
-//! A Bind or a [`seed`] call that goes on to the connection, and a [`Gateway::close`] of a bound gateway, run on a
+//! What this section says of a [`seed`] call holds for a [`RecordErase::send`] too. A Bind or a [`seed`] call that goes
+//! on to the connection, and a [`Gateway::close`] of a bound gateway, run on a
 //! Tokio runtime with its I/O and time drivers enabled, and panic outside one. The connect needs the runtime from
 //! its first step, which waits under a deadline, so this holds also where no connection file stands and the call
 //! ends in `daemon_unreachable`. A refusal decided before the connection, and closing an unbound

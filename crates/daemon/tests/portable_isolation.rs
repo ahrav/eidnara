@@ -48,10 +48,11 @@
 //! conformance suite's real-build provider starts one. The switch serves Linux x64 gnu alone: on another Linux
 //! `start` answers `unsupported_platform`, and off Linux a case fails before it starts a daemon. Both daemons print
 //! the same rows but for 1.8 and 1.9, which do not run on a real build's daemon: it gets no user configuration here,
-//! and capture issues no lease until one names a model. One assertion differs: a real build's daemon also serves a
-//! plugin's route the source descriptors of the memories it serves, which the fixture daemon does not publish. So 5.6
-//! waits for them behind the switch alone, and expects its own note's and no other team's; a run on the fixture daemon
-//! shows nothing of descriptors.
+//! and capture issues no lease until one names a model. Two probes differ: a real build's daemon also
+//! publishes source descriptors of the memories it serves, with copies of their text, which the fixture daemon does not,
+//! and serves a plugin's route the descriptors. So behind the switch alone 5.6 waits for them and expects its own note's
+//! and no other team's, and 5.8 sees the note's copies ahead of the erase and repeats the erase until it is `done`; a run
+//! on the fixture daemon shows nothing of descriptors and their copies.
 
 #![cfg(unix)]
 #![forbid(unsafe_code)]

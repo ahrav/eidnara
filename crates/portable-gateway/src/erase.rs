@@ -33,8 +33,10 @@ pub struct RecordErase {
 impl RecordErase {
     /// Sends the erase over a route of its own and returns the member `erase` of the daemon's answer, which says
     /// `done` or `pending` of an applied erase. The error is the operator's line for every other end: it says whether
-    /// nothing was written or the outcome is unknown, and holds none of the erase's values. The same erase is the
-    /// same request on each call, so the daemon applies it once and answers anew.
+    /// this call wrote nothing or its outcome is unknown, and settles nothing of an earlier call's. None of the erase's
+    /// values is put into it; a reason of the daemon's stands in it only where it is a word. The same erase is the same
+    /// request on each call, so the daemon applies it once and answers anew. The connection is as a [`seed`](crate::seed)
+    /// call's: a busy connect is tried again, and the return starts the connection's end.
     ///
     /// # Panics
     ///
