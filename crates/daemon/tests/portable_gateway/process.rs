@@ -16,8 +16,8 @@ use serde_json::{Value, json};
 
 use super::Daemon;
 use crate::support::gateway_process::{
-    GatewayProcess as Process, bind, find, gateway_command, handle_of, put, read, signals_child,
-    text,
+    GatewayProcess as Process, bind, find, gateway_command, handle_of, private_dir, put, read,
+    signals_child, text,
 };
 #[cfg(target_os = "linux")]
 use crate::support::gateway_process::{huge_page_flag, require_own_huge_page_flag};
@@ -1200,13 +1200,6 @@ fn a_process_with_no_daemon_answers_daemon_unreachable_and_starts_none() {
         .expect("the data root")
         .count();
     assert_eq!(entries, 0, "the process wrote under its data root");
-}
-
-/// A temporary directory that discovery accepts under any umask of the tests' caller.
-fn private_dir() -> tempfile::TempDir {
-    let owner_only = std::os::unix::fs::PermissionsExt::from_mode(0o700);
-    let made = tempfile::Builder::new().permissions(owner_only).tempdir();
-    made.expect("a private directory")
 }
 
 /// The `answered` lines of a gateway's log; each line of the log is JSON but a notice of the process's start.
