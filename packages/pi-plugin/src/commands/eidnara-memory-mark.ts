@@ -178,11 +178,9 @@ export function registerEidnaraMemoryMarkCommand(
             const parsed = drops?.ok === false ? drops : parseMemoryMarkArgs(args ?? "");
             if (!parsed.ok) {
                 const text = formatMemoryMarkUsage(parsed);
-                const [level, logged] =
-                    "help" in parsed
-                        ? (["info", "help"] as const)
-                        : (["error", "invalid arguments"] as const);
-                answerCommand(host, ctx, { title, text, level }, logged);
+                const help = "help" in parsed;
+                const shown = { title, text, level: help ? "info" : "error" } as const;
+                answerCommand(host, ctx, shown, help ? "help" : "invalid arguments");
                 return;
             }
             const outcome = await deps.lifetimes.run(sessionId, async (signal) => {
@@ -195,14 +193,14 @@ export function registerEidnaraMemoryMarkCommand(
                     args: parsed.args,
                     isCancelled: () => signal.aborted || isCancelled(),
                     signal,
-                    listed: () => listedMemory(client, parsed.args.objectId, signal),
+                    readListed: () => listedMemory(client, parsed.args.objectId, signal),
                     // Without a dialog the runner asks for the confirm flag instead.
                     ...(ctx.hasUI
                         ? {
-                              confirm: (preview: DispositionPreview, listed?: string) =>
+                              confirm: (preview: DispositionPreview, memory?: string) =>
                                   ctx.ui.confirm(
                                       `Apply ${preview.event} to ${markableId(preview.object_id)}`,
-                                      formatMemoryMarkConfirmation(preview, listed),
+                                      formatMemoryMarkConfirmation(preview, memory),
                                   ),
                           }
                         : {}),
@@ -217,7 +215,8 @@ export function registerEidnaraMemoryMarkCommand(
                 ctx,
                 { title, text, level: outcomeLevel(outcome) },
                 loggedOutcome(parsed.args, outcome),
-                { sessionId, outcome },
+                // The memory's own text stands in the answer, once, and only where the mode keeps that.
+                { sessionId, outcome: { ...outcome, listed: undefined } },
             );
         },
     });

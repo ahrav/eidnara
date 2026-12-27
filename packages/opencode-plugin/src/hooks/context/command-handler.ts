@@ -509,13 +509,15 @@ async function executeMemoryMark(
         repeats: true,
         actor: MEMORY_MARK_ACTOR,
         args: parsed.args,
-        listed: () => listedMemory(client, parsed.args.objectId, signal),
+        readListed: () => listedMemory(client, parsed.args.objectId, signal),
         isCancelled: isSessionDeleted,
         signal,
     });
     // A session deleted mid-command gets no notification, which would recreate daemon state for it.
     if (isSessionDeleted()) throwSentinel(MEMORY_MARK_COMMAND);
-    return withRunForm(formatMemoryMarkOutcome(outcome, parsed.args));
+    const answer = formatMemoryMarkOutcome(outcome, parsed.args);
+    // `opencode run` begins a session of its own, where the line would be a new mark and not settle the one that is open.
+    return "open" in outcome ? answer : withRunForm(answer);
 }
 
 function memoryListReply({ title, text }: MemoryList): string {
@@ -675,8 +677,7 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
                         );
                     }
                     if (!drops) return executeMemoryMark(deps, sessionId, input.arguments, signal);
-                    if (!drops.ok)
-                        return `## Eidnara Memory: Invalid Arguments\n\n${drops.message}`;
+                    if (!drops.ok) return formatMemoryMarkUsage(drops);
                     const method = "memory.capture.drop";
                     const project = await deps.namedProjectRoot?.(sessionId);
                     const dropped = await dropWaitingMessages({

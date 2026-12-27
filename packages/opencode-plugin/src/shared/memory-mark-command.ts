@@ -55,10 +55,10 @@ const MARK_MEANINGS: Record<DispositionEvent, string> = {
     mark_disputed:
         "evidence speaks against it. It leaves the block and stays listed, and a search can still find it.",
     explicit_reject:
-        "you do not want it. No list and no search shows it, and a rule of yours is normally kept out when you state it again.",
+        "you do not want it. No list and no search shows it, and the same words of a rule that was approved for the block are normally kept out when you state them again.",
     contradict: "evidence shows that it is wrong. No list and no search shows it.",
     quarantine:
-        "it should not be used at all. No list and no search shows it, and a rule of yours is normally kept out when you state it again.",
+        "it should not be used at all. No list and no search shows it, and the same words of a rule that was approved for the block are normally kept out when you state them again.",
 };
 
 export const MEMORY_MARK_USAGE = [
@@ -283,7 +283,7 @@ export interface MemoryMarkInput {
      */
     confirm?: (preview: DispositionPreview, listed?: string) => Promise<boolean>;
     /** Reads the named memory as the list shows it, ahead of the question alone. `undefined` leaves the question with the id. */
-    listed?: () => Promise<string | undefined>;
+    readListed?: () => Promise<string | undefined>;
     /** Checked again before the commit, since the preview and any confirmation take time during which the session can end. */
     isCancelled?: () => boolean;
     /** The caller's abort signal, passed to the preview and the commit. */
@@ -433,7 +433,7 @@ export async function runMemoryMarkCommand(input: MemoryMarkInput): Promise<Memo
         }
         visibilityChanged = preview.visibility_changes;
         if (preview.visibility_changes && !args.confirmed) {
-            const listed = await input.listed?.();
+            const listed = await input.readListed?.();
             if (input.isCancelled?.()) return refused("preview", { kind: "cancelled" }, earlier);
             if (!input.confirm) return { kind: "needs_confirmation", preview, listed, ...open };
             if (!(await input.confirm(preview, listed)))

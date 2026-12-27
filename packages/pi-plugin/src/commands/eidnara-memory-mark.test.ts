@@ -459,6 +459,12 @@ describe("Pi /eidnara-memory-mark", () => {
             expect(stored.includes("clippy")).toBe(mode === "json");
             if (mode === "tui") expect(stored).toContain("run /eidnara-memory-mark list");
 
+            if (mode === "json") {
+                // Without a dialog the question is the answer, whose event holds the memory once, as the list's does.
+                await h.run("mark_stale mem_rule", false);
+                expect(h.entries.at(-1)?.text).toContain(row);
+                expect(JSON.stringify(h.entries.at(-1)).split("clippy")).toHaveLength(2);
+            }
             await h.run("mark_stale mem_rule --yes", mode === "tui" || mode === "rpc");
             expect(h.entries.at(-1)?.text).toContain("active -> stale");
         });

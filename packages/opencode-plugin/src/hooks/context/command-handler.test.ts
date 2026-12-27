@@ -1200,6 +1200,25 @@ describe("createEidnaraCommandHandler", () => {
             }
         });
 
+        it("gives no form of `opencode run` for a mark whose earlier send is open, which only its session can settle", async () => {
+            const { answer, kernel } = marked();
+            const reply = kernel.reply.bind(kernel);
+            let lost = 0;
+            kernel.reply = (call) => {
+                const answered = reply(call);
+                const { preview } = call.body as { preview?: boolean };
+                if (call.method !== "kernel.commit" || preview || lost > 1) return answered;
+                // The commit lands, and neither its answer nor that of the client's own repeat comes back.
+                lost += 1;
+                return { state: { kind: "unavailable", reason: "outcome_unknown" } };
+            };
+            const unknown = await answer(`mark_stale ${RULE} --yes`);
+            expect(unknown).toStartWith("Eidnara Memory: Outcome Unknown\n\n");
+            expect(unknown).toContain(`\n/eidnara-memory-mark mark_stale ${RULE} --yes\n`);
+            expect(unknown).not.toContain("opencode run");
+            expect(kernel.receipts.size).toBe(1);
+        });
+
         it("answers help under its own title, and shows the form of `opencode run` with it", async () => {
             for (const [args, title] of [
                 ["help", "Eidnara Memory: Help"],
@@ -1304,6 +1323,7 @@ describe("createEidnaraCommandHandler", () => {
             expect(dropped).toContain("/eidnara-memory-mark drop-waiting all");
             const wrong = await answerOf(run(COMMAND, "ses-drop", "drop-waiting --all"));
             expect(wrong).toContain("Usage: /eidnara-memory-mark drop-waiting [all] [--yes]");
+            for (const text of [asked, dropped, wrong]) expect(text).not.toContain("opencode run");
             const sent = (preview: boolean) => ({
                 method: "memory.capture.drop",
                 projectRoot: "/repo/project",

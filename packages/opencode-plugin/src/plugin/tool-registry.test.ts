@@ -115,26 +115,50 @@ describe("createToolRegistry — registered tool set", () => {
 describe("createToolRegistry — eidnara_memory's candidates", () => {
     /** What a provider gets of the tool: its description, and each parameter by its name. */
     const surface = (config: Partial<EidnaraPluginConfig>) => {
-        const { description, args } = buildRegistry(config).eidnara_memory ?? {};
-        const { properties } = tool.schema.toJSONSchema(tool.schema.object(args ?? {}));
-        return { text: JSON.stringify([description, properties]), names: Object.keys(properties) };
+        const tools = buildRegistry(config);
+        const description = tools.eidnara_memory?.description;
+        const properties = providerParameters(tools.eidnara_memory as ToolDefinition);
+        return { text: JSON.stringify([description, properties]), description, properties };
     };
 
-    it("stand in the description and the schema where the loaded key is true, and nowhere else", () => {
-        for (const config of [{}, { contradiction_candidates: { enabled: false } }]) {
-            const { text, names } = surface(config);
+    it("stand in the description and the schema where the loaded configuration has the daemon answer them, and nowhere else", () => {
+        for (const config of [
+            {},
+            { contradiction_candidates: { enabled: false }, memory_reviewer: { enabled: false } },
+        ]) {
+            const { text, properties } = surface(config as Partial<EidnaraPluginConfig>);
             expect(text).not.toContain("candidates");
-            expect(names).not.toContain("after");
-            expect(names).not.toContain("limit");
+            expect(properties).not.toHaveProperty("after");
+            expect(properties).not.toHaveProperty("limit");
         }
         const on = surface({ contradiction_candidates: { enabled: true } });
-        expect(on.names).toEqual(expect.arrayContaining(["after", "limit"]));
-        for (const named of [
-            "candidates: objectId, with optional after",
-            "Object id for revise/archive/candidates",
-            "create, get, revise, archive, merge, or candidates",
-        ])
-            expect(on.text).toContain(named);
+        // An enabled reviewer turns them on in the daemon, whatever their own key says.
+        const reviewed = {
+            contradiction_candidates: { enabled: false },
+            memory_reviewer: { enabled: true },
+        } as Partial<EidnaraPluginConfig>;
+        expect(surface(reviewed)).toEqual(on);
+        // The words that the golden held while every session had the action.
+        expect(on.description).toBe(
+            `${surface({}).description}\n\ncandidates: objectId, with optional after (a prior page's next) and limit (1 to 64). A read listing published sources whose text overlaps the memory lexically, each with the dispute form that would confirm it. An overlap is not a judgment. A page may hold fewer rows than its limit while next is set; keep paging with next until it is null. This tool does not file disputes here, so report a candidate and its form to the user.`,
+        );
+        expect(on.properties).toMatchObject({
+            objectId: { description: "Object id for revise/archive/candidates" },
+            action: {
+                description: "create, get, revise, archive, merge, or candidates",
+                enum: ["create", "get", "revise", "archive", "merge", "candidates"],
+            },
+        });
+        expect(on.properties.after).toEqual({
+            description: "The next cursor of a prior candidates page",
+            anyOf: [{ type: "string" }, { type: "null" }],
+        });
+        expect(on.properties.limit).toEqual({
+            description: "candidates page size, 1 to 64",
+            type: "integer",
+            minimum: 1,
+            maximum: 64,
+        });
     });
 });
 

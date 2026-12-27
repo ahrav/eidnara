@@ -473,7 +473,7 @@ describe("runMemoryMarkCommand", () => {
                 operationId: memoryMarkOperationId(SESSION, input),
                 actor: "user:test",
                 args: input,
-                listed,
+                readListed: listed,
                 ...more,
             });
             return { outcome, reply: formatMemoryMarkOutcome(outcome, input), kernel: h.kernel };
@@ -561,6 +561,10 @@ describe("runMemoryMarkCommand", () => {
                     ok: true,
                     args: args("mark_stale", objectId),
                 });
+                // The admission word, here `outcome`, is no part of the answer.
+                expect(reply.split("\n")[2]).toBe(
+                    `Disposition active -> ${disposition}, by ${event} on ${markableId(objectId)}`,
+                );
                 expect(reply).toContain("To take it back, run:\n/");
                 expect(reply).toContain("refused when this memory has no valid approval.");
                 expect(reply).toContain(

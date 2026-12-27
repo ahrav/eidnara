@@ -631,7 +631,7 @@ describe("eidnara_memory lifecycle and merge", () => {
 
     test("a write that the admission policy refuses names a likely cause and the user's ways for a named memory alone", async () => {
         const kernel = new FakeKernel();
-        for (const object_id of ["mem_a", "mem_b"])
+        for (const object_id of ["mem_a", "mem_b", "my rule"])
             kernel.seedDecision({ object_id, decision_kind: "NAMING", summary: object_id });
         const tool = harness(kernel);
         const refused = (args: Record<string, unknown>) => {
@@ -646,6 +646,8 @@ describe("eidnara_memory lifecycle and merge", () => {
         expect(state).not.toContain("/eidnara-memory-mark");
         for (const [args, rests, id] of [
             [{ action: "archive", objectId: "mem_a" }, "mem_a rests", "mem_a"],
+            // The command takes back an id with a space in this form alone.
+            [{ action: "archive", objectId: "my rule" }, "my rule rests", "--id=my%20rule"],
             [{ action: "revise", objectId: "mem_a", ...written }, "mem_a rests", "mem_a"],
             [
                 { action: "merge", objectIds: ["mem_a", "mem_b"], ...written },
@@ -659,8 +661,11 @@ describe("eidnara_memory lifecycle and merge", () => {
             // The daemon's answer has no cause, so the text says which condition it takes and that the cause is likely.
             expect(added).toStartWith(" If memory is on for this session, the likely cause is ");
             expect(added).toContain(`${rests} on the user's own statement or approval`);
-            for (const mark of ["mark_stale", "explicit_reject"])
-                expect(added).toContain(`/eidnara-memory-mark ${mark} ${id} `);
+            for (const [mark, effect] of [
+                ["mark_stale", "takes it out of the <project-memory> block"],
+                ["explicit_reject", "hides it from every list and search"],
+            ])
+                expect(added).toContain(`/eidnara-memory-mark ${mark} ${id} ${effect}`);
             expect(added).toEndWith("stays in the store either way.");
             // The state's sentence has said it.
             expect(added).not.toMatch(/wrote nothing|nothing was written/i);
@@ -1742,8 +1747,10 @@ describe("eidnara_memory candidates", () => {
         const off = await h.execute({ action: "candidates", objectId: "m" });
         expect(off).toStartWith("Contradiction candidates are off in the daemon for this project.");
         expect(off).toContain("only while memory is on");
-        expect(off).toContain("contradiction_candidates.enabled is true");
-        expect(off).toContain(resolveEidnaraUserConfigPath() ?? "no user file");
+        expect(off).toContain(
+            "contradiction_candidates.enabled or memory_reviewer.enabled is true",
+        );
+        expect(off).toContain(`most likely ${resolveEidnaraUserConfigPath()}. Only the user`);
         const refused = await h.execute({ action: "candidates", objectId: "m" });
         expect(refused).toContain("not_live");
         // The terminal does not say why: the text names every cause, a live pasted block among them, and does not call the memory retired.

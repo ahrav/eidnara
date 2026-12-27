@@ -162,6 +162,7 @@ describe("what the loaded configuration says to the memory list and to eidnara_m
         [{}, true, false],
         [{ memory: { auto_inject: { enabled: false } } }, false, false],
         [{ contradiction_candidates: { enabled: true } }, true, true],
+        [{ memory_reviewer: { enabled: true } }, true, true],
     ])("under %j", async (config, given, candidates) => {
         const root = mkdtempSync(join(tmpdir(), "eidnara-pi-list-config-"));
         tempRoots.push(root);

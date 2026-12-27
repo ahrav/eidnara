@@ -1531,6 +1531,29 @@ describe("scanSnapshotForLexicalSearch over several pages", () => {
             );
     });
 
+    test("says what the label means on a labeled warning too, also where its id was asked for", () => {
+        const rows = [true, false].map((labeled, index) =>
+            readRow({
+                objectId: [OBJECT_A, OBJECT_B][index] as string,
+                decisionKind: ANTI_MEMORY_CATEGORY,
+                summary: renderAntiMemoryContent({
+                    trigger: "session caching",
+                    rejectedStrategy: "Redis",
+                    rejectionReason: "it creates split ownership",
+                }),
+                labeled,
+            }),
+        );
+        for (const query of ["session caching", `${OBJECT_A} ${OBJECT_B}`]) {
+            const hits = searchKernelMemoryRows({ rows, query, limit: 2, nowMs: NOW }) ?? [];
+            const lines = packSearchResults(query, hits).text.split("\n");
+            const endOf = (id: string) =>
+                / status=.*/.exec(lines.find((line) => line.includes(` id=${id} `)) ?? "")?.[0];
+            expect(endOf(OBJECT_A)).toStartWith(" status=labeled (labeled: kept for search, since");
+            expect(endOf(OBJECT_B)).toBe(" status=active");
+        }
+    });
+
     test("an expired anti-memory that ranks first takes no slot from an eligible memory", async () => {
         const kernel = new FakeKernel();
         const target = `mem_${"f".repeat(32)}`;

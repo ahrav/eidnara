@@ -117,7 +117,7 @@ const eidnaraMemoryArgsSchema = tool.schema
     .object({ ...eidnaraMemoryArgsShape, ...candidatesArgsShape, ...disputeArgsShape })
     .passthrough();
 
-/** An omitted `allowedActions` admits the default actions, which exclude `dispute`; an explicit empty list admits none, so a caller whose computed allowlist is empty exposes no operation. */
+/** An omitted `allowedActions` admits the default actions, which exclude `dispute` and `candidates`; an explicit empty list admits none, so a caller whose computed allowlist is empty exposes no operation. */
 function allowedActions(deps: EidnaraMemoryToolDeps): readonly EidnaraMemoryAction[] {
     return deps.allowedActions ?? EIDNARA_MEMORY_DEFAULT_ACTIONS;
 }

@@ -68,7 +68,6 @@ const SHARED_PARAMS = {
         }),
     ),
     antiMemory: Type.Optional(AntiMemorySchema),
-    objectId: Type.Optional(Type.String()),
     objectIds: Type.Optional(
         Type.Array(Type.String(), {
             maxItems: 20,
@@ -146,7 +145,7 @@ export interface EidnaraMemoryToolDeps {
     /** Resolves the client bound to the calling session and filesystem project root. */
     kernelClient: KernelClientResolver;
     resolveProjectPath: (directory: string) => string | undefined;
-    /** The actions the tool admits; the default excludes `dispute`, as the OpenCode registry's does. */
+    /** The actions the tool admits; the default excludes `dispute` and `candidates`, as the OpenCode registry's does. */
     allowedActions?: readonly EidnaraMemoryAction[];
 }
 
