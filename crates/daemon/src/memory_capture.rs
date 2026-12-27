@@ -2546,13 +2546,23 @@ impl HandlerCore {
             channel,
             request,
             "memory.capture",
-            &["messages", "model"],
+            &["messages", "model", "told_ms"],
         ) {
             Ok(value) => value,
             Err(error) => return error,
         };
         if !capture_enabled(&binding) {
             return respond(json!({"state":"disabled"}));
+        }
+        if let Some(told) = request.get("told_ms") {
+            let (Some(since_ms), None) = (told.as_i64(), request.get("messages")) else {
+                return invalid_params_error(
+                    "memory.capture takes told_ms as an integer, with no messages beside it",
+                );
+            };
+            let switch = Arc::clone(&self.capture_switch);
+            let _ = kernel_routes::blocking(move || switch.told(since_ms)).await;
+            return respond(json!({"state":"accepted","jobs":[]}));
         }
         let received = request.get("messages").unwrap_or(&Value::Null);
         let Some(charge) = reserve.try_reserve(OfferedMessage::copied_bytes(received)) else {
@@ -2691,7 +2701,11 @@ impl HandlerCore {
                     }
                 }
             }
-            respond(json!({"state":"accepted","jobs":accepted}))
+            let mut answer = json!({"state":"accepted","jobs":accepted});
+            if let Some(since_ms) = read_from.untold_since() {
+                answer["came_on_ms"] = json!(since_ms);
+            }
+            respond(answer)
         })
         .await
         .unwrap_or_else(|_| respond(json!({"state":"store_failed","accepted":[]})))

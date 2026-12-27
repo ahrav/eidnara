@@ -100,7 +100,7 @@ import {
     piTypedRecordData,
     rejectedRepeatNotice,
     TYPED_RECORD,
-    tellingOfUnreadConfiguration,
+    tellingOfTheSwitch,
 } from "@eidnara/opencode/shared/memory-capture";
 import {
     createReviewClassifierPump,
@@ -1266,7 +1266,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
 
     /** The context of the latest call of capture, for what an answer of the daemon says to the user. */
     let captureContext: ExtensionContext | undefined;
-    const captureClient = tellingOfUnreadConfiguration(moduleClient, config, (notice, isFirst) => {
+    const captureClient = tellingOfTheSwitch(moduleClient, config, (notice, isFirst) => {
         if (isFirst) warn(notice);
         if (!captureContext?.hasUI) return false;
         captureContext.ui.notify(notice, "warning");

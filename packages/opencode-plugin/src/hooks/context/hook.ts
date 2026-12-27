@@ -50,7 +50,7 @@ import {
     openCodeMessagesSince,
     openCodeQuestionAnswers,
     rejectedRepeatNotice,
-    tellingOfUnreadConfiguration,
+    tellingOfTheSwitch,
 } from "../../shared/memory-capture";
 import { MEMORY_MARK_COMMAND } from "../../shared/memory-mark-command";
 import { createModelLimits } from "../../shared/models-dev-cache";
@@ -323,19 +323,15 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         ? deps.config.context_researcher
         : undefined;
     const moduleClient = deps.rustModeModuleClient;
-    const captureClient = tellingOfUnreadConfiguration(
-        moduleClient,
-        deps.config,
-        (message, isFirst) => {
-            if (isFirst) log(message);
-            return showHostToast(deps.client, {
-                title: "Eidnara memory capture",
-                message,
-                variant: "warning",
-                duration: 20_000,
-            });
-        },
-    );
+    const captureClient = tellingOfTheSwitch(moduleClient, deps.config, (message, isFirst) => {
+        if (isFirst) log(message);
+        return showHostToast(deps.client, {
+            title: "Eidnara memory capture",
+            message,
+            variant: "warning",
+            duration: 20_000,
+        });
+    });
     const captureCheckpoint = createMemoryCaptureCheckpoint(captureClient);
     // The names of this instance's commands, so that capture takes a part's mark only for one: those it
     // ran, and those the server lists, read once a transcript is to be offered.

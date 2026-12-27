@@ -7,6 +7,7 @@ import { shownFilePath } from "../config/schema/eidnara";
 import {
     CAPTURE_MAX_AGE_MS,
     type CaptureMessage,
+    captureCameOnNotice,
     captureFragments,
     captureStatusText,
     createMemoryCaptureCheckpoint,
@@ -26,7 +27,7 @@ import {
     openCodeQuestionAnswers,
     piCaptureMessages,
     piUserOffer,
-    tellingOfUnreadConfiguration,
+    tellingOfTheSwitch,
     WAITING_MESSAGES_EXPIRE,
 } from "./memory-capture";
 
@@ -60,13 +61,13 @@ describe("a configuration file that the daemon cannot read", () => {
      * `tries` says what comes of the first of them. */
     async function told(
         answers: unknown[],
-        config: Parameters<typeof tellingOfUnreadConfiguration>[1] = {},
+        config: Parameters<typeof tellingOfTheSwitch>[1] = {},
         tries: (() => boolean | Promise<boolean>)[] = [],
     ) {
         const shown: string[] = [];
         const firsts: boolean[] = [];
         const queue = [...answers];
-        const client = tellingOfUnreadConfiguration(
+        const client = tellingOfTheSwitch(
             { call: async () => queue.shift() },
             config,
             async (notice, isFirst) => {
@@ -215,6 +216,80 @@ describe("a configuration file that the daemon cannot read", () => {
         slow.resolve(false);
         await Bun.sleep(0);
         expect(firsts).toEqual([true, true]);
+    });
+});
+
+describe("capture that came on again behind the user's no", () => {
+    const request = {
+        sessionId: "session",
+        projectRoot: "/project",
+        method: "memory.capture",
+        body: {},
+    } as const;
+    const accepted = (atMs?: number) => ({
+        state: "accepted",
+        jobs: [],
+        ...(atMs === undefined ? {} : { came_on_ms: atMs }),
+    });
+
+    it("is told once for each time, and the daemon hears of it only where somebody saw it", async () => {
+        const seen = [false, true, true];
+        const shown: [string, boolean][] = [];
+        const told: unknown[] = [];
+        const queue = [5, 5, 5, undefined, 9].map(accepted);
+        const client = tellingOfTheSwitch(
+            {
+                call: async (sent) => {
+                    if (!("told_ms" in (sent.body as object))) return queue.shift();
+                    told.push(sent.body);
+                    throw new Error("the answer is lost");
+                },
+            },
+            { host: { connection_file: "/run/host.json" } },
+            (notice, isFirst) => {
+                shown.push([notice, isFirst]);
+                return seen.shift() ?? true;
+            },
+        );
+        const counts: number[][] = [];
+        while (queue.length > 0) {
+            await client.call(request);
+            await Bun.sleep(0);
+            counts.push([shown.length, told.length]);
+        }
+        expect(counts).toEqual([
+            [1, 0],
+            [2, 1],
+            [2, 1],
+            [2, 1],
+            [3, 2],
+        ]);
+        expect(shown.map(([, isFirst]) => isFirst)).toEqual([true, false, true]);
+        expect(shown[0]?.[0]).toContain("of the daemon that `host.connection_file` names");
+        const method = "memory.capture";
+        const body = { method, session_id: "session", project_root: "/project" };
+        expect(told).toEqual([
+            { ...body, told_ms: 5 },
+            { ...body, told_ms: 9 },
+        ]);
+    });
+
+    it("names the file that turns it off no longer, and says so where none is there", () => {
+        const was = process.env.XDG_CONFIG_HOME;
+        const base = mkdtempSync(join(tmpdir(), "came-on-"));
+        process.env.XDG_CONFIG_HOME = base;
+        try {
+            const file = join(base, "eidnara", "eidnara.jsonc");
+            const named = `your configuration file (most likely ${shownFilePath(file)})`;
+            expect(captureCameOnNotice(undefined)).toContain(`${named} is not there`);
+            mkdirSync(join(base, "eidnara"));
+            writeFileSync(file, "{}");
+            expect(captureCameOnNotice(undefined)).toContain(`${named} turns it off no longer`);
+        } finally {
+            rmSync(base, { recursive: true, force: true });
+            if (was === undefined) delete process.env.XDG_CONFIG_HOME;
+            else process.env.XDG_CONFIG_HOME = was;
+        }
     });
 });
 

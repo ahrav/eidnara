@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { existsSync } from "node:fs";
 import { unknownUserKeyRefusal } from "../config";
 import { resolveEidnaraUserConfigPath } from "../config/config-paths";
 import {
@@ -932,6 +933,25 @@ function nativeWork(response: unknown): { lease: string; work: NativeCaptureWork
     };
 }
 
+/** What the user is told where capture came on again behind a no. The daemon cannot say whose doing that was: the file can
+ * have been edited, by the user or by another, it can be gone, or one of the other name can stand before it. */
+export function captureCameOnNotice(connectionFile: string | undefined): string {
+    const own = connectionFile === undefined ? resolveEidnaraUserConfigPath() : undefined;
+    const file =
+        own === undefined
+            ? "the configuration file of the daemon that `host.connection_file` names"
+            : `your configuration file (most likely ${shownFilePath(own)})`;
+    const why =
+        own === undefined || existsSync(own)
+            ? `${file} turns it off no longer`
+            : `${file} is not there, and without one it is on`;
+    return (
+        `Eidnara takes what you say into memory again. It was off, and ${why}. ` +
+        "What you said while it was off is not read. " +
+        "If you want it off, set memory.auto_capture to false in that file."
+    );
+}
+
 /** What a process was started with, as far as the notice of an unread file goes by it. */
 type UserFileConfig = Pick<AskedModelsConfig, "host" | "history_summarizer" | "memory_reviewer">;
 
@@ -980,34 +1000,60 @@ function likelyUserFile(): string {
  * a session that was opened with capture off or a file that did not answer in time. */
 const FILE_WAS_READ = new Set(["accepted", "ready", "work"]);
 
-/** `client` for the calls of capture, which gives `show` the notice of a file that the daemon cannot read. The daemon
- * answers `disabled` then as behind the user's own no, and `unread` tells the two apart. The notice comes once, and once
- * more where the file was read in between. One that `show` fails on, or answers `false` for since nobody was shown it,
- * comes again with the next answer, and `isFirst` is false then. No call waits for it. */
-export function tellingOfUnreadConfiguration(
+/** `client` for the calls of capture, which gives `show` what the daemon's answers say of the user's switch.
+ *
+ * - The daemon cannot read the file. It answers `disabled` then as behind the user's own no, and `unread` tells the two
+ *   apart. The notice comes once, and once more where the file was read in between.
+ * - Capture came on again behind a no, at `came_on_ms`. The daemon says so to each harness until one of them has told its
+ *   user, which this client says then.
+ *
+ * A notice that `show` fails on, or answers `false` for since nobody was shown it, comes again with the next answer, and
+ * `isFirst` is false then. No call waits for it. */
+export function tellingOfTheSwitch(
     client: Pick<RustModeModuleClient, "call">,
     config: UserFileConfig,
     show: (notice: string, isFirst: boolean) => boolean | Promise<boolean>,
 ): Pick<RustModeModuleClient, "call"> {
     let stretch: { isTold: boolean } | undefined;
-    const tell = async (told: { isTold: boolean }, isFirst: boolean) => {
+    let cameOn: { isTold: boolean; atMs: number } | undefined;
+    const tell = async (told: { isTold: boolean }, notice: string, isFirst: boolean) => {
         told.isTold = true;
         try {
-            told.isTold = await show(unreadConfigurationNotice(config), isFirst);
+            told.isTold = await show(notice, isFirst);
         } catch {
             // An interface that is gone stops no capture.
             told.isTold = false;
+        }
+        return told.isTold;
+    };
+    const tellCameOn = async (
+        { sessionId, projectRoot }: Parameters<typeof client.call>[0],
+        atMs: number,
+    ) => {
+        const isFirst = cameOn?.atMs !== atMs;
+        if (isFirst) cameOn = { isTold: false, atMs };
+        const told = cameOn;
+        if (told === undefined || told.isTold) return;
+        if (!(await tell(told, captureCameOnNotice(config.host?.connection_file), isFirst))) return;
+        const method = "memory.capture";
+        const body = { method, session_id: sessionId, project_root: projectRoot, told_ms: atMs };
+        try {
+            await client.call({ sessionId, projectRoot, method, body });
+        } catch {
+            // The next harness tells it once more then.
         }
     };
     return {
         call: async (request) => {
             const answer = await client.call(request);
+            const cameOnMs = record(answer)?.came_on_ms;
+            if (typeof cameOnMs === "number") void tellCameOn(request, cameOnMs);
             if (record(answer)?.unread !== true) {
                 if (FILE_WAS_READ.has(stateOf(answer) ?? "")) stretch = undefined;
             } else if (!stretch?.isTold) {
                 const isFirst = stretch === undefined;
                 stretch ??= { isTold: false };
-                void tell(stretch, isFirst);
+                void tell(stretch, unreadConfigurationNotice(config), isFirst);
             }
             return answer;
         },

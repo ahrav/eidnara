@@ -2696,6 +2696,9 @@ pub struct CaptureMark {
     /// When it came on again behind the last time that it was off. What was said up to then is passed over.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub on_since_ms: Option<i64>,
+    /// It came on again at `on_since_ms`, and no harness has said yet that it told its user so.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub is_untold: bool,
 }
 
 /// The row of [`CaptureMark`]. The baseline has no table for it, and a build that knows nothing of it reads each

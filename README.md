@@ -1158,12 +1158,14 @@ To turn it off everywhere, write the same into your own file. If the file has a 
 sessions too: a batch of them that has been handed out is finished, its answer is not kept if capture is still off when
 it comes, and no other goes out. What is said while it is off is not read later either: once capture is on again, each
 session is read from the last change of your file on. That passes over an earlier message too, if Eidnara had not taken
-it in by then; what it had taken in stays queued and is read. A file that does not answer, as on a disk that hangs,
-costs nothing: what you said is offered again. If you set the clock back, what you say until it has caught up can be
-passed over too. `memory.enabled`, `memory.auto_promote` and, in a session that is open, `"enabled": false` in your own
-file count the same way, and a file of your own that Eidnara cannot read, or that holds a key at its top, in `memory` or
-in `history_summarizer` which it does not know, counts as off here. OpenCode's terminal and Pi say so once then, also in
-a session that is open. A harness that you start with `"enabled": false` is another matter: Eidnara does not see its
+it in by then; what it had taken in stays queued and is read. OpenCode's terminal or Pi tells you once that Eidnara
+reads again, also where that was not your doing: without a file of your own it is on, and an `eidnara.jsonc` counts
+alone where an `eidnara.json` beside it turns it off. A file that does not answer, as on a disk that hangs, costs
+nothing: what you said is offered again. If you set the clock back, what you say until it has caught up can be passed
+over too. `memory.enabled`, `memory.auto_promote` and, in a session that is open, `"enabled": false` in your own file
+count the same way, and a file of your own that Eidnara cannot read, or that holds a key at its top, in `memory` or in
+`history_summarizer` which it does not know, counts as off here. OpenCode's terminal and Pi say so once then, also in a
+session that is open. A harness that you start with `"enabled": false` is another matter: Eidnara does not see its
 sessions, and once it is back it can read what was said there in the last 48 hours. So to keep an evening out of memory,
 turn capture off in your own file. Turning Eidnara off, or capture in a project's file alone, does not do it.
 

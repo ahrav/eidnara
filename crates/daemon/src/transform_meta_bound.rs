@@ -802,6 +802,7 @@ fn recorded_metadata_bounds() -> Vec<(&'static str, usize)> {
             off_ms => int;
             off_by_jsonc => boolean;
             on_since_ms => int;
+            is_untold => boolean;
         }));
     })
 }
@@ -1079,6 +1080,7 @@ fn worst_case_module_meta() -> memory_store::ModuleMeta {
             off_ms: Some(i64::MIN),
             off_by_jsonc: true,
             on_since_ms: Some(i64::MIN),
+            is_untold: true,
         }),
     }
 }

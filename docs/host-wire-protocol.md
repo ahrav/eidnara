@@ -2238,7 +2238,12 @@ stores nothing for capture. Where the no comes from a file that gives no JSON ob
 answer of `memory.capture`, `next` or `submit` has `"unread": true` beside it, since such a file says nothing of what
 the user wants. A client
 tells the user of it once, and once more where an answer in between shows that the file was read, which a `disabled`
-without the member does not. One that does not know the member takes the answer for the user's own no. Where the last
+without the member does not. One that does not know the member takes the answer for the user's own no.
+Where a yes follows on a no, whoever brought it about, the daemon keeps that the user has not been told. Each `accepted`
+of `memory.capture` has `"came_on_ms"` then, the time from which on every session is read. A client tells the user, and
+once somebody has seen it, it sends `memory.capture` with that time as `told_ms` and without `messages`. The answer is
+`accepted` with an empty `jobs`, and the member is gone from the next one. A `told_ms` of another time changes nothing.
+Two clients can both tell it before the daemon hears of the first. Where the last
 look of `next` is a no, the batch went to nobody, and the daemon takes the record of its dispatch back; where the
 store refuses that write, the attempt stays counted and the log says so. Each look is a sample: what it let in is
 finished, what is queued stays queued, and a call that a harness has begun is not cancelled.
