@@ -154,9 +154,11 @@ export function createEventHook(args: {
             // The turn's transform and tool calls changed daemon state after the last poll; the sidebar refresh this event triggers must read the daemon, not a status cached before them.
             if (assistantInfo) clearSessionPollCaches(assistantInfo.sessionID);
             // An edit of an older response must not move the live model off the newest response.
+            // Neither must a summary, whose compactor can run on another model.
             if (
                 assistantInfo?.providerID &&
-                assistantInfo?.modelID &&
+                assistantInfo.modelID &&
+                !assistantInfo.summary &&
                 !isOlderThanNewestResponse(
                     args.contextUsageMap,
                     assistantInfo.sessionID,

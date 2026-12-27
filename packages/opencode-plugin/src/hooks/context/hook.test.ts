@@ -5036,6 +5036,77 @@ describe("eidnara hook", () => {
         });
     }
 
+    it("goes on from the conversation's own answer behind a compaction that failed", async () => {
+        useTempDataHome("hook-summary-usage-");
+        const sessionId = "ses-summary-usage";
+        const model = { providerID: "provider", modelID: "model" };
+        const fake = createFakeModuleClient(({ method, body }) =>
+            method === "transform" ? recipeResponse(body, []) : { state: "accepted" },
+        );
+        const liveSessionState = createLiveSessionState();
+        const hook = requireHook(
+            createEidnaraHook(createDeps({ liveSessionState, rustModeModuleClient: fake.client })),
+        );
+        const assistant = (info: Record<string, unknown>) => ({
+            info: { role: "assistant", sessionID: sessionId, ...info },
+            parts: [{ type: "text", text: `answer ${info.id}` }],
+        });
+        // OpenCode names the model of each prompt on its row.
+        const prompts = installOneRawMessage(sessionId).map(({ info, parts }) => ({
+            info: { ...info, model },
+            parts,
+        }));
+        const messages: unknown[] = [...prompts, assistant({ id: "m-5", ...model })];
+        const request = async () => {
+            await hook["experimental.chat.messages.transform"]({}, { messages: [...messages] });
+            const sent = fake.calls.filter(({ method }) => method === "transform").at(-1);
+            const {
+                usage,
+                prev_response_cache_usage,
+                prev_response_completed_at_ms,
+                provider_id,
+                model_key,
+            } = sent?.body as Record<string, unknown>;
+            return {
+                usage,
+                prev_response_cache_usage,
+                prev_response_completed_at_ms,
+                provider_id,
+                model_key,
+            };
+        };
+        const updated = (info: Record<string, unknown>) =>
+            hook.event({
+                event: {
+                    type: "message.updated",
+                    properties: { info: { role: "assistant", sessionID: sessionId, ...info } },
+                },
+            } as never);
+        await updated({
+            id: "m-5",
+            ...model,
+            finish: "stop",
+            tokens: { input: 4_000, cache: { read: 30_000, write: 2_000 } },
+        });
+        const before = await request();
+        expect(Object.values(before)).not.toContain(undefined);
+        expect(before).toMatchObject({ provider_id: "provider", model_key: "provider/model" });
+
+        // OpenCode announces the summary without tokens, counts some, and then stops.
+        const summary = { id: "m-6", summary: true, providerID: "compactor", modelID: "small" };
+        await Bun.sleep(2);
+        await updated({ ...summary, tokens: { input: 0, cache: { read: 0, write: 0 } } });
+        await updated({ ...summary, tokens: { input: 900, cache: { read: 7, write: 9 } } });
+        const stopped = { name: "MessageAbortedError", data: { message: "Aborted" } };
+        await updated({ ...summary, tokens: { input: 900 }, error: stopped });
+        await hook.event({
+            event: { type: "session.idle", properties: { sessionID: sessionId } },
+        } as never);
+        expect(liveSessionState.liveModelBySession.get(sessionId)).toEqual(model);
+        messages.push(assistant(summary));
+        expect(await request()).toEqual(before);
+    });
+
     it("shares fresh permission hits between transform and capture without SDK reads", async () => {
         useTempDataHome("hook-permission-hit-");
         const sessionId = "ses-permission-hit";
