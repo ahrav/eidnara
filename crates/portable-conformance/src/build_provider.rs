@@ -59,15 +59,16 @@ const MAX_UNKNOWN_RESENDS: usize = 8;
 /// in the gateway's place starts it at a `gateway` call without `--seed` and hands every other call on to the build's
 /// own launcher:
 ///
-/// - `start` with `start_args` behind it. It prints a JSON object with `ok` true and `state` `running`, and ends with 0.
-/// - `search status`, again and again behind each `start` until the store is ready.
+/// - `start` with `start_args` behind it. It prints a JSON object with `ok` true and `state` `running` and ends with 0.
+/// - `search status`, again and again behind a `start` that did so, until the store is ready.
 /// - `gateway`, or `gateway --scan-bound <rows>` in a case that sets a scan bound, at the first call of each gateway a
 ///   case names, at the first behind that gateway's close, and at a Bind that is resent or finds its gateway ended. It
 ///   serves the contract's lines on its standard input and output, and its standard error is the null device.
 /// - `gateway --seed <part>`, with a further `--seed <part>` for each further part of a long statement: one write of
 ///   the build's seeding mode.
-/// - `stop`, behind the last case, behind a `start` that failed, and in a case whose store goes down. It prints a JSON
-///   object with `ok` true and `state` `stopped`, and ends with 0.
+/// - `stop`, at [`BuildProvider::stop`] or else the provider's drop, behind a `start` that failed or whose store did not
+///   get ready, and in a case whose store goes down. It prints a JSON object with `ok` true and `state` `stopped`, and
+///   ends with 0.
 ///
 /// Every call but that of a gateway which serves has the null device as its standard input. A call's environment is
 /// `env` and `XDG_DATA_HOME`, the data root's real path, and holds nothing else, so no `PATH` unless `env` names one.
@@ -83,9 +84,10 @@ pub struct Launch {
 /// daemon.
 ///
 /// The data root a constructor takes is an existing directory with neither an `eidnara` nor a `portable-conformance`
-/// directory in it, so one made new for each run. The running user or root owns it and every directory above it, and none of them is writable by its group
-/// or others unless sticky; the write bit of the running user's own private group passes, by the rule of the product.
-/// With its links resolved its path holds at most 84 bytes: the build's setup socket stands below it. The provider
+/// directory in it, so one made new for each run. The running user or root owns it and every directory above it, and
+/// none of them is writable by its group or others unless sticky. The write bit of the running user's own private group
+/// passes here by the rule of this source's product, and the pinned build of release 1 refuses it. With its links
+/// resolved the root's path is UTF-8 and holds at most 84 bytes: the build's setup socket stands below it. The provider
 /// needs the process file system at `/proc`, from which it reads the running user, and, on `PATH`, `sha256sum`, and
 /// for a build file `sh`, `base32` and `tar` with `xz`.
 ///
@@ -97,14 +99,17 @@ pub struct Launch {
 /// calls that a launcher gets.
 ///
 /// One provider serves one run. [`BuildProvider::stop`] ends the daemon it started, and so does its drop, also while
-/// a panic unwinds; the data root stays, for its caller to remove.
+/// a panic unwinds; the data root stays, for its caller to remove, best behind the drop. A provider whose data root is
+/// removed and made anew ahead of its drop leaves what stands there then alone.
 ///
-/// The provider for a real build makes no directory outside the data root that its caller names, and unpacks the build
-/// there under `portable-conformance/`, which goes with the provider's drop unless the daemon may still run. A run
-/// that a signal ends can leave its daemon running. For the release's build,
+/// The provider for a real build makes no directory outside the data root that its caller names, but for a project
+/// directory that a caller of its `seed` places elsewhere, and unpacks the build there under `portable-conformance/`,
+/// which goes with the provider's drop unless the daemon may still run. A run that a signal ends can leave its daemon
+/// running. For the release's build,
 /// `XDG_DATA_HOME=<data root> <data root>/portable-conformance/build/build/payload/bin/eidnara-host stop`, with the
-/// data root as an absolute path, ends it; run the same with `status` until it reads `stopped`, and only then remove
-/// the data root.
+/// data root as the absolute path that `realpath` gives for it ahead of the run, ends it. Send that again where it
+/// answers `lifecycle_busy`, which stops nothing; then run the same with `status` until it reads `stopped`, and only
+/// then remove the data root.
 ///
 /// The provider addresses its directory, a launcher and a build file by path. A process of the same user that
 /// replaces an entry between two of the provider's steps is outside its model, as it is outside the suite's, which
@@ -1151,7 +1156,8 @@ fn regular(path: &Path, what: &str) -> Result<(), ProviderError> {
     (meta.is_file().then_some(())).ok_or_else(|| error(format!("{what} is not a regular file")))
 }
 
-/// The bytes of a manifest, a regular file of at most 1 MiB, so that neither a FIFO nor an endless file holds the caller.
+/// The bytes of a manifest, a regular file of at most 1 MiB, so that neither a FIFO nor an endless file holds the
+/// caller.
 fn bounded(path: &Path) -> std::io::Result<Vec<u8>> {
     if !std::fs::metadata(path)?.is_file() {
         return Err(std::io::Error::other("it is not a regular file"));

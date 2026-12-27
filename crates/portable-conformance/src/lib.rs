@@ -38,7 +38,7 @@
 //! client it holds; the wait for its gateway command is bounded; and in a gateway's place the
 //! build identity is the launcher's digest, and the program ends as a gateway ends, with 0 at the end of its input
 //! and 1 behind a lost daemon. Like [`ThroughClient`]'s client, the program's client measures each Find or Read
-//! deadline from relay hand-off, including the full duration of the wrapped provider's call.
+//! deadline from relay hand-off, so the time of the wrapped provider's call counts.
 
 #![forbid(unsafe_code)]
 

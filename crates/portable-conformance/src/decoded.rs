@@ -123,8 +123,8 @@ fn dropped(line: &RawValue, kept: &Value) -> Option<String> {
             let Ok(entries) = serde_json::from_str::<Vec<&RawValue>>(line.get()) else {
                 return another();
             };
-            // A decoding leaves entries out of `capabilities` and of a capability's `operations` alone, and moves none, so a
-            // list of the same length kept each.
+            // A decoding leaves entries out of `capabilities` and of a capability's `operations` alone, and moves none,
+            // so a list of the same length kept each.
             let whole = entries.len() == kept.len();
             let mut kept = kept.iter().peekable();
             entries.into_iter().enumerate().find_map(|(at, entry)| {
@@ -154,8 +154,8 @@ fn member(name: &str) -> String {
     format!("[{shown:?}... of {} bytes]", name.len())
 }
 
-/// Whether `line` is the scalar `kept`. `Value` reads an object that holds a private member of `serde_json` as the value
-/// within it, so an object is told by its first sign.
+/// Whether `line` is the scalar `kept`. `Value` reads an object that holds a private member of `serde_json` as the
+/// value within it, so an object is told by its first sign.
 fn same(line: &RawValue, kept: &Value) -> bool {
     !line.get().starts_with('{')
         && serde_json::from_str::<Value>(line.get()).is_ok_and(|value| value == *kept)

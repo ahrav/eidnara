@@ -216,14 +216,15 @@ impl Drop for Running {
 /// - It is for Unix hosts: the relay runs under `sh` with `cat`, the pipes are made with `mkfifo`, and a program
 ///   is ended with `kill`. A far end that waits in a pipe's open is released by an open of that pipe for reading
 ///   and writing at once, which Linux defines and POSIX leaves open. The caller's directory must pass the real-build
-///   provider's rule for a data root, for the running user, whom the form reads from `/proc/self`.
+///   provider's rule of owner and mode, for the running user, whom the form reads from `/proc/self`.
 /// - The program answers the lines the contract's decoding refuses itself, so those lines reach no provider; the
 ///   run at the interface holds a provider to them. Nothing checks the request id the program uses inside, and
 ///   nothing reads or counts the lines it writes to its gateway: a program that forwards a request the contract
 ///   refuses, or writes a line more than its step asks, passes here. [`ThroughClient`](crate::ThroughClient) lists
 ///   such lines of a client it holds.
 /// - Like [`ThroughClient`](crate::ThroughClient), the program's client measures each Find or Read deadline from
-///   its hand-off to the relay, and the wrapped provider's whole call runs inside that deadline.
+///   its hand-off to the relay, so the time of the wrapped provider's call counts. The call itself can run on behind
+///   the deadline.
 /// - The program has [`ThroughProgram::START_WAIT`], or the wait of [`ThroughProgram::with_start_wait`], from its
 ///   gateway's first line for the relay to open both pipes. Past it the step fails with an error that names the
 ///   bound, and no thread and no named pipe of the far end stays. A program that exits before it starts its
@@ -238,9 +239,10 @@ impl Drop for Running {
 ///   program left in it stays. The interface has no call at a case's end, so the next `open` and `into_inner` end
 ///   a program that its case left open by the same check and return its failure; the drop ends it unchecked.
 /// - In a gateway's place, under a launcher of [`BuildProvider`](crate::BuildProvider), whose calls
-///   [`Launch`](crate::Launch) lists, the report's build identity is the launcher's digest, and the program ends as a
-///   gateway ends: with 0 at the end of its input and 1 behind a lost daemon. There the program is the provider's
-///   gateway, so its failures open "the provider failed: ".
+///   [`Launch`](crate::Launch) lists, the report's build identity is the digest of the launcher that
+///   [`BuildProvider::new`](crate::BuildProvider::new) took, and the program ends as a gateway ends: with 0 at the end
+///   of its input and 1 behind a lost daemon. There the program is the provider's gateway, so its failures open
+///   "the provider failed: ".
 pub struct ThroughProgram<P> {
     /// Rust drops fields in declaration order, so every program and far end goes before `inner`.
     running: HashMap<String, Running>,
@@ -475,8 +477,9 @@ impl<P: Provider + Send + 'static> ThroughProgram<P> {
         }
         running.started(start_wait)?;
         (running.answers.recv_timeout(wait)).map_err(|_| {
-            // A client owes a Find or a Read its own `unavailable` at the deadline. A Bind has none, so there the provider
-            // is late where it has had the program's line for nine tenths of the wait or more; the rest is the program's.
+            // A client owes a Find or a Read its own `unavailable` at the deadline. A Bind has none, so there the
+            // provider is late where it has had the program's line for nine tenths of the wait or more; the rest is
+            // the program's.
             let bind = matches!(decode_request(line), Ok(Request::Bind(_)));
             let held_for = held(&running.handed_on).map(|since| since.elapsed());
             if bind && held_for.is_some_and(|held_for| held_for >= wait / 10 * 9) {
