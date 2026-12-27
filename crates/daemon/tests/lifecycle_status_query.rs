@@ -58,7 +58,8 @@ const HOST_ARGS: [&str; 4] = [
     "--test-threads=1",
 ];
 /// The file in the home directory of a `start` that makes this binary, run as its payload's launcher, the launcher
-/// of another child: it holds the data root, and the launcher writes that child's process id beside it.
+/// of another child: it holds the data root, and the launcher writes that child's process id beside it. One that names no
+/// root makes it a daemon that never publishes.
 const LAUNCHER_ROLE: &str = "launcher-of-another-child";
 const OTHER_CHILD_PID: &str = "other-child-pid";
 
@@ -230,6 +231,11 @@ fn launcher_that_start_runs_under_the_argument_serve() {
     let (key, root) = role_text.split_once('\n').expect("a key and a data root");
     let root = PathBuf::from(root);
     std::io::copy(&mut std::io::stdin(), &mut std::io::sink()).expect("the startup envelope");
+    if root.as_os_str().is_empty() {
+        loop {
+            std::thread::sleep(HOST_READY);
+        }
+    }
     let other = Command::new(std::env::current_exe().expect("test binary"))
         .args(HOST_ARGS)
         .env(CHILD_BLOCK, key)
@@ -1584,6 +1590,105 @@ fn a_start_whose_own_child_has_ended_answers_at_once() {
     );
 }
 
+/// The plugin tells a start by `SIGUSR1` that it answers for it, at the start's minute. Once the start has ended, no
+/// daemon stands, no harness is written down for one, and the files are there for the next start: where the start has not
+/// come to its spawn, it spawns none; one whose daemon is not published ends it, and so does one whose daemon serves
+/// already, as while a slow disk holds the write of the selection. The same start that hears nothing keeps its daemon.
+#[cfg(all(target_arch = "x86_64", target_env = "gnu"))]
+#[test]
+fn a_start_that_was_answered_for_leaves_the_files_and_no_daemon() {
+    use host_runtime::generation::GenerationStore;
+    if !cfg!(debug_assertions) {
+        panic!("a payload unbound by a manifest stages in a debug build alone");
+    }
+    let root = tempfile::tempdir().expect("root");
+    let data = root.path().join("data");
+    let home = root.path().join("home");
+    std::fs::create_dir(&home).expect("home");
+    std::fs::write(home.join(LAUNCHER_ROLE), "\n").expect("role");
+    let gate = gate_in(root.path());
+    let state = || run_at(&data, "probe").1["state"].clone();
+    let selection = data.join("eidnara/harness-closures/active-selection.json");
+    // The files that are current behind the start, and how long the start took from its spawn to its answer.
+    let held_start = |payload: &str, held_at: &str, daemon: &str, is_told: bool| {
+        let arm = format!("{held_at}, told: {is_told}");
+        let began = Instant::now();
+        let env = [
+            // A start waits for its daemon until its own minute ends.
+            ("EIDNARA_HOST_TEST_PHASE_CAP_MS", "60000"),
+            ("HOME", home.to_str().expect("home")),
+            (held_at, gate.to_str().expect("gate path")),
+        ];
+        let mut start = host_command(&data, &["start", "--payload-dir", payload], &env)
+            .stdout(Stdio::piped())
+            .spawn()
+            .expect("start runs");
+        let held = hold_at(&gate, &mut start);
+        let patience = Instant::now() + HOST_READY;
+        while state() != daemon {
+            assert!(Instant::now() < patience, "{arm}: no {daemon} daemon");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        if is_told {
+            signal_process(start.id(), rustix::process::Signal::USR1);
+        }
+        drop(held);
+        let (code, result) = answer_of(start);
+        let took = began.elapsed();
+        let expected = if is_told {
+            (1, "stopped", "startup_timeout")
+        } else {
+            (0, "running", "started")
+        };
+        assert_eq!(
+            (code, &result["state"], &result["reason"]),
+            (
+                expected.0,
+                &Value::from(expected.1),
+                &Value::from(expected.2)
+            ),
+            "{arm}, {took:?}: {result}"
+        );
+        assert_eq!(state(), expected.1, "{arm}");
+        assert_eq!(selection.exists(), !is_told, "{arm}: the daemon's harness");
+        let store = GenerationStore::open_probe(Some(&data)).expect("probe");
+        let current = store.expect("store").read_current();
+        (current.expect("the current files"), took)
+    };
+    let launcher = std::env::current_exe().expect("test binary");
+    let silent = payload_with_launcher(&root.path().join("silent"), &launcher);
+    let real = payload_with_launcher(&root.path().join("real"), Path::new(BIN));
+
+    // Whatever fails below, no daemon stays behind.
+    let _stopped = Killed(&data, || {
+        Some(
+            host_runtime::read_connection_file(publication_at(&data))
+                .ok()?
+                .pid,
+        )
+    });
+
+    let (first, _) = held_start(&real, "EIDNARA_START_GATE", "stopped", true);
+    let log = host_runtime::coordination_dir_path(Some(&data))
+        .expect("coordination directory")
+        .join("eidnara.log");
+    assert!(!log.exists(), "a daemon was spawned");
+    let (second, took) = held_start(&silent, "EIDNARA_START_CONNECT_GATE", "stopped", true);
+    assert_ne!(first, second);
+    // This daemon never comes, so a start that does not ask for the word gives the same answer when its minute is over,
+    // and the minute begins behind the spawn. In every other case the answer or the log tells such a start apart, and the
+    // first one copies the files behind its gate, which takes a busy disk any time.
+    assert!(
+        took < Duration::from_secs(60),
+        "it waited out its own time: {took:?}"
+    );
+    for held_at in ["EIDNARA_START_CONNECT_GATE", "EIDNARA_START_SELECTED_GATE"] {
+        assert_eq!(first, held_start(&real, held_at, "running", true).0);
+    }
+
+    held_start(&real, "EIDNARA_START_SELECTED_GATE", "running", false);
+}
+
 /// Kills, when dropped, the process whose id the closure reads: a daemon that is no child of this test, wherever
 /// the test ends.
 #[cfg(all(target_arch = "x86_64", target_env = "gnu"))]
@@ -1716,6 +1821,7 @@ async fn restart_answers_a_daemon_that_gives_its_stops_handshake_no_answer_as_a_
 /// `shutdown_timeout` with the state `running`, and the publication check passes, since the start is committed and
 /// the command authenticated that daemon moments before. A gate holds the command ahead of the cleanup stop's connect
 /// while the daemon it started is stopped by a signal; resumed, the daemon stops on the next `stop`.
+/// A start that was answered for meanwhile, as `SIGUSR1` tells it, ends that daemon as its own child and leaves none.
 #[cfg(all(target_arch = "x86_64", target_env = "gnu"))]
 #[test]
 fn a_start_whose_cleanup_stop_gets_no_answer_reports_the_daemon_it_started_as_running() {
@@ -1726,14 +1832,6 @@ fn a_start_whose_cleanup_stop_gets_no_answer_reports_the_daemon_it_started_as_ru
     let data = root.path().join("data");
     let real = payload_with_launcher(&root.path().join("real"), Path::new(BIN));
     let gate = gate_in(root.path());
-    let env = [
-        ("EIDNARA_HOST_TEST_PHASE_CAP_MS", "30000"),
-        ("EIDNARA_HOST_TEST_FAIL_SELECTION_FSYNC", "1"),
-        (
-            "EIDNARA_SHUTDOWN_CONNECT_GATE",
-            gate.to_str().expect("gate path"),
-        ),
-    ];
     let daemon = || {
         Some(
             host_runtime::read_connection_file(publication_at(&data))
@@ -1742,33 +1840,58 @@ fn a_start_whose_cleanup_stop_gets_no_answer_reports_the_daemon_it_started_as_ru
         )
     };
     let _started = Killed(&data, daemon);
-    let mut start = host_command(&data, &["start", "--payload-dir", &real], &env)
-        .stdout(Stdio::piped())
-        .spawn()
-        .expect("start starts");
-    let held = hold_at(&gate, &mut start);
-    let pid = daemon().expect("the daemon the command started has published");
-    suspend_process(pid);
-    drop(held);
-    let (code, result) = answer_of(start);
-    signal_process(pid, rustix::process::Signal::CONT);
-    let (stop_code, stopped, _) = run_at(&data, "stop");
-    assert_eq!(
-        (code, &result["state"], &result["reason"]),
-        (1, &Value::from("running"), &Value::from("shutdown_timeout")),
-        "{result}"
-    );
-    let publication = check(&result, "lifecycle.publication").expect("the publication check");
-    assert_eq!(
-        (&publication["status"], &publication["reason"]),
-        (&Value::from("pass"), &Value::from("healthy")),
-        "{result}"
-    );
-    assert_eq!(
-        (stop_code, &stopped["reason"]),
-        (0, &Value::from("stopped")),
-        "{stopped}"
-    );
+    for is_told in [false, true] {
+        // A daemon that is held hears no `SIGTERM` either, so its end waits out the grace, ten seconds by default.
+        let cap = if is_told { "1" } else { "30000" };
+        let env = [
+            ("EIDNARA_HOST_TEST_PHASE_CAP_MS", cap),
+            ("EIDNARA_HOST_TEST_FAIL_SELECTION_FSYNC", "1"),
+            (
+                "EIDNARA_SHUTDOWN_CONNECT_GATE",
+                gate.to_str().expect("gate path"),
+            ),
+        ];
+        let mut start = host_command(&data, &["start", "--payload-dir", &real], &env)
+            .stdout(Stdio::piped())
+            .spawn()
+            .expect("start starts");
+        let held = hold_at(&gate, &mut start);
+        let pid = daemon().expect("the daemon the command started has published");
+        suspend_process(pid);
+        if is_told {
+            signal_process(start.id(), rustix::process::Signal::USR1);
+        }
+        drop(held);
+        let (code, result) = answer_of(start);
+        if is_told {
+            // Looked at ahead of any other command, which could stop the daemon in its place.
+            let (_, looked, _) = run_at(&data, "probe");
+            assert_eq!(
+                (code, &result["reason"], &looked["state"]),
+                (1, &Value::from("startup_timeout"), &Value::from("stopped")),
+                "{result} {looked}"
+            );
+            continue;
+        }
+        signal_process(pid, rustix::process::Signal::CONT);
+        let (stop_code, stopped, _) = run_at(&data, "stop");
+        assert_eq!(
+            (code, &result["state"], &result["reason"]),
+            (1, &Value::from("running"), &Value::from("shutdown_timeout")),
+            "{result}"
+        );
+        let publication = check(&result, "lifecycle.publication").expect("the publication check");
+        assert_eq!(
+            (&publication["status"], &publication["reason"]),
+            (&Value::from("pass"), &Value::from("healthy")),
+            "{result}"
+        );
+        assert_eq!(
+            (stop_code, &stopped["reason"]),
+            (0, &Value::from("stopped")),
+            "{stopped}"
+        );
+    }
 }
 
 /// A data root that turns insecure behind a command's first look at it is refused by the command's later check of its

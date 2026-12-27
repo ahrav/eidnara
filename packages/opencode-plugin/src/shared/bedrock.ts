@@ -95,8 +95,8 @@ export type ShownEndpoint = string | null;
 function compared(
     daemon: ShownEndpoint | undefined,
     env: Environment,
-    address = bedrockEndpoint(env),
 ): { there: string; here: string; differs: boolean } | undefined {
+    const address = bedrockEndpoint(env);
     const here = address === undefined ? null : shownIn(address, env);
     if (daemon === undefined || (daemon === null && here === null)) return undefined;
     const named = (value: ShownEndpoint): string => {
@@ -145,17 +145,19 @@ export function bedrockElsewhere(
     return there === shownIn(address, session) ? undefined : address;
 }
 
-/** What follows for a Pi session with the environment `session` where the daemon has another host, or `undefined`. */
-export function bedrockDifference(
+/**
+ * What follows for a Pi whose environments `sessions` name no address for Bedrock where the daemon has one. For one that
+ * names another host than the daemon, the notice about its route says what it goes without (`credential-notice.ts`).
+ */
+export function bedrockBeyond(
     daemon: ShownEndpoint | undefined,
-    session: Environment,
+    sessions: readonly Environment[],
 ): string | undefined {
-    const called = calledEndpoint(session);
-    const both = compared(daemon, session, called);
+    if (sessions.some((session) => calledEndpoint(session) !== undefined)) return undefined;
+    const both = compared(daemon, sessions[0] ?? {});
     if (!both?.differs) return undefined;
-    const follows =
-        called === undefined
-            ? "so where a Bedrock model folds this session's history, its text goes to the daemon's address"
-            : "so it makes no Bedrock call for this session";
-    return `the daemon sends Pi's Bedrock calls to ${both.there} and this terminal names ${both.here}, ${follows}`;
+    return (
+        `the daemon sends Pi's Bedrock calls to ${both.there} and this terminal names ${both.here}, ` +
+        "so where a Bedrock model folds this session's history, its text goes to the daemon's address"
+    );
 }

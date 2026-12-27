@@ -17,6 +17,7 @@ import {
 import type { LoadOutcome } from "@eidnara/opencode/config/load-outcome";
 import {
     constrainProjectMemorySwitches,
+    constrainProjectTextCompression,
     constrainProjectThresholdOverrides,
     keepMemorySwitchOptOuts,
     loadBeside,
@@ -509,10 +510,10 @@ export function loadPiConfigDetailed(opts: LoadPiConfigOptions = {}): LoadPiConf
             for (const warning of stripUnsafeProjectConfigFields(projectRaw)) {
                 warnings.push(`${prefix} ${warning}`);
             }
-            for (const warning of constrainProjectMemorySwitches({
-                projectRaw,
-                trustedBaseConfig,
-            })) {
+            for (const warning of [
+                ...constrainProjectMemorySwitches({ projectRaw, trustedBaseConfig }),
+                ...constrainProjectTextCompression({ projectRaw, trustedBaseConfig }),
+            ]) {
                 warnings.push(`${prefix} ${warning}`);
             }
             if (userRaw !== undefined) {

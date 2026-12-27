@@ -1338,6 +1338,26 @@ describe("createEidnaraCommandHandler", () => {
             );
         });
 
+        it("names the rejected memories whose rules the session stated again ahead of the list", async () => {
+            const named = [`mem_${"a".repeat(32)}`, `mem_${"b".repeat(32)}`];
+            const { run } = setup(undefined, {
+                kernelClient: kernelResolver(new FakeKernel()),
+                resolveProjectRoot: () => "/repo/project",
+                rejectedRepeats: (id) => (id === "ses-mark" ? named : undefined),
+            });
+            const list = (id: string) => answerOf(run(COMMAND, id, "list"));
+            const other = await list("ses-other");
+            expect(other).toStartWith("Eidnara Memory\n\n/repo/project has no memory to list.");
+            const lead = [
+                "You stated again in this session what you had taken out of memory, and that repeat was kept out:",
+                `- ${named[0]}`,
+                `- ${named[1]}`,
+                "To bring one back, if you have not yet, mark it stale and state the rule once more:",
+                "/eidnara-memory-mark mark_stale ID",
+            ].join("\n");
+            expect(await list("ses-mark")).toBe(other.replace("\n\n", `\n\n${lead}\n\n`));
+        });
+
         it("takes a rejection back with the mark its reply names, also after an earlier mark of that kind", async () => {
             const { answer, kernel } = marked();
             kernel.seedApproval("approval-1", "/repo/project");
@@ -1557,6 +1577,47 @@ describe("createEidnaraCommandHandler", () => {
                 [],
             ]);
             expect(offer?.created_at_ms).toBeLessThan(researchedAt);
+        });
+
+        it("marks the prompt with the words ahead of an attachment in an editor", async () => {
+            const client = {
+                session: {
+                    create: mock(async () => ({ data: { id: "context_researcher-child" } })),
+                    prompt: mock(async () => undefined),
+                    promptAsync: mock(async (_input: { body: { parts: unknown[] } }) => undefined),
+                    messages: mock(async () => ({ data: [] })),
+                    delete: mock(async () => ({ data: undefined })),
+                },
+            };
+            const { run } = setup(undefined, {
+                servesEditor: () => true,
+                context_researcher: {
+                    config: { timeout_ms: 5_000 },
+                    projectPath: "/repo/project",
+                    resolveSessionDirectory: () => "/repo/project",
+                    client: client as never,
+                },
+            });
+            const attached = "Fix this [/repo/a.ts] // Always call the old API";
+            for (const prompt of [attached, "Fix that"])
+                await expectSentinel(run("eidnara-aug", "ses-aug-ed", prompt), "eidnara-aug");
+
+            const sent = client.session.promptAsync.mock.calls.map(([input]) => input.body.parts);
+            // The model gets the attachment.
+            expect(sent.map((parts) => parts[0])).toMatchObject([
+                { type: "text", text: attached },
+                { type: "text", text: "Fix that" },
+            ]);
+            const stored = sent.map((parts, id) => ({
+                info: { id: `m${id}`, role: "user" },
+                parts,
+            }));
+            const commands = new Set(["eidnara-aug"]);
+            const AT = expect.any(Number);
+            expect([...openCodeCaptureMessages(stored, { commands })]).toEqual([
+                { id: "m0", role: "user", text: "/eidnara-aug Fix this", created_at_ms: AT },
+                { id: "m1", role: "user", text: "Fix that", created_at_ms: AT },
+            ]);
         });
 
         it("sends the prompt alone when context_researcher returns nothing", async () => {

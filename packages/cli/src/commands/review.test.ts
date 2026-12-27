@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { HostCallError } from "@eidnara/opencode/shared/host-client";
 import { WIRE_DIGEST } from "@eidnara/opencode/shared/host-lifecycle/compatibility";
+import { OTHER_INSTALL_REMEDY } from "@eidnara/opencode/shared/host-lifecycle/start-notice";
 import {
     defaultResolveProjectRoot,
     parseReviewArgs,
@@ -1094,8 +1095,12 @@ describe("connection lifecycle", () => {
                 const { deps, recorded } = harness({ status });
                 expect(await runReviewCommand([command], deps)).toBe(1);
                 expect(recorded.stdout.join("")).toContain(
-                    "the running daemon is of another build",
+                    "the running daemon is of another build. Close every harness. If you updated Eidnara alone, run `eidnara daemon restart`",
                 );
+                // The text is the notice's remedy whole and nothing behind it: words of the command's own that leave a command out fail here.
+                expect(recorded.stdout).toEqual([
+                    `Review access is unavailable: the running daemon is of another build. ${OTHER_INSTALL_REMEDY}`,
+                ]);
                 expect(recorded.routeOpens).toEqual([]);
                 expect(recorded.closes).toBe(1);
             }

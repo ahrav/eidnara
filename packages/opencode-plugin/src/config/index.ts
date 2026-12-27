@@ -23,6 +23,7 @@ import {
 import type { LoadOutcome } from "./load-outcome";
 import {
     constrainProjectMemorySwitches,
+    constrainProjectTextCompression,
     constrainProjectThresholdOverrides,
     keepMemorySwitchOptOuts,
     loadBeside,
@@ -607,14 +608,17 @@ export function inspectPluginConfig(directory: string): LoadResultDetailed {
         projectRaw = { ...projectLoaded.config };
         // Every sanitizer warning marks a project value the loader did not accept as written.
         const stripWarnings = stripUnsafeProjectConfigFields(projectRaw);
-        const memoryWarnings = constrainProjectMemorySwitches({ projectRaw, trustedBaseConfig });
+        const switchWarnings = [
+            ...constrainProjectMemorySwitches({ projectRaw, trustedBaseConfig }),
+            ...constrainProjectTextCompression({ projectRaw, trustedBaseConfig }),
+        ];
         mergedRaw = deepMergeRawConfig(mergedRaw, projectRaw);
         const thresholdWarnings = constrainProjectThresholdOverrides({
             mergedRaw,
             projectRaw,
             trustedBaseConfig,
         });
-        const sanitizerWarnings = [...stripWarnings, ...memoryWarnings, ...thresholdWarnings];
+        const sanitizerWarnings = [...stripWarnings, ...switchWarnings, ...thresholdWarnings];
         projectSanitized = sanitizerWarnings.length > 0;
         for (const warning of sanitizerWarnings) {
             allWarnings.push(`[project config] ${warning}`);

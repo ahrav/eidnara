@@ -4,13 +4,15 @@
 //! frozen synthetic unit. The capture helper mutates only caller-owned
 //! [`memory_store::ModuleMeta`], so the same pass can commit it with the cache-state transition.
 
+use crate::codec::pi::is_reserved_id;
 #[cfg(test)]
 use crate::selection::SelMessageRole;
 use crate::selection::{SelItem, SelKind};
 use crate::tool_vocabulary::{TODO_TOOL, is_injected_todo_tool};
+use crate::wire::{FlatBlock, IngressMessage, MessageProjection, split_block_id};
 use memory_store::{
     BlockKind, FrozenSyntheticTodoPair, HarnessMeta, ModuleMeta, OutputKind, ProviderExtras,
-    ToolOutput, WireBlock, WireMessage,
+    TodoPlace, ToolOutput, WireBlock, WireMessage,
 };
 use serde::Serialize;
 #[cfg(test)]
@@ -121,9 +123,11 @@ pub fn normalize_todo_state_json(todos_json: &str) -> Option<String> {
 
 /// Derives the stable synthetic call ID from normalized task-list JSON.
 pub fn synthetic_call_id(state_json: &str) -> String {
-    let digest = Sha256::digest(state_json.as_bytes());
-    let hex = format!("{digest:x}");
-    format!("{}{}", SYNTHETIC_CALL_ID_PREFIX, &hex[..16])
+    call_id_of_hash(&todo_state_hash(state_json))
+}
+
+fn call_id_of_hash(hash: &str) -> String {
+    format!("{SYNTHETIC_CALL_ID_PREFIX}{hash:.16}")
 }
 
 /// Builds the assistant call and tool result for normalized task-list state.
@@ -195,6 +199,225 @@ pub fn build_synthetic_todo_pair(state_json: &str) -> Option<SyntheticTodo> {
 /// Returns whether `id` uses the reserved synthetic task-list prefix.
 pub fn is_synthetic_todo_id(id: &str) -> bool {
     id.starts_with(SYNTHETIC_CALL_ID_PREFIX)
+}
+
+/// The array of a pass beside what the last pass saw of it.
+#[derive(Clone, Copy)]
+pub(crate) struct ArrayView<'a, 'm> {
+    pub messages: &'a MessageProjection<'m>,
+    pub live: &'a [&'a FlatBlock],
+    /// The [`id_digest`] of the first message that the last pass saw, and the newest block.
+    pub first_seen: Option<&'a str>,
+    pub newest_seen: Option<&'a str>,
+    /// The last message in the array that an earlier pass has stored.
+    pub last_known: Option<&'a str>,
+    /// The window begins with the end of a fold, which stood at every pass since.
+    pub begins_behind_a_fold: bool,
+}
+
+impl ArrayView<'_, '_> {
+    fn has(&self, mid: &str) -> bool {
+        let mut live = self.messages.live_messages();
+        live.any(|message| message.mid == mid)
+    }
+
+    /// [`Self::has`] of a message that is known by [`id_digest`].
+    fn has_digest(&self, digest: &str) -> bool {
+        let mut live = self.messages.live_messages();
+        live.any(|message| id_digest(&message.mid) == digest)
+    }
+
+    /// Whether the user took back the turn of the list whose message stood at `place`.
+    ///
+    /// An undo cuts the end of the array off, from a prompt on, and the next prompt comes in its place. So the newest
+    /// message is gone, and the prompt of the list's turn, and that of the turn behind it. What was known before ends with
+    /// the message right ahead of that prompt, or further ahead where the undo went back more turns than this one: then
+    /// that message is gone as well, and the first one of the array still stands. A compaction of the host takes the
+    /// beginning of the array, and a context edit something between.
+    ///
+    /// Behind an undo of the very first turn nothing known is left, and the array is the next prompt alone. That is all
+    /// that can show it for a list without a place: a hook can come late, behind passes that did not see its call, so
+    /// nobody knows of which turn it is.
+    fn shows_an_undo(&self, place: Option<&TodoPlace>) -> bool {
+        let newest_seen = self.newest_seen.and_then(split_block_id);
+        if newest_seen.is_none_or(|(mid, _)| self.has(mid)) {
+            return false;
+        }
+        let mut behind = self.messages.live_messages();
+        if let Some(last_known) = self.last_known {
+            let _ = behind.by_ref().find(|message| message.mid == last_known);
+        }
+        // Pi's own rows, its compaction among them, show as messages of the user under an id of the reserved kind.
+        let is_next_prompt = behind.next().is_some_and(|message| {
+            let is_a_summary = message.ck.meta.summary || is_reserved_id(&message.mid);
+            is_prompt(message) && !(is_a_summary && self.last_known.is_none())
+        });
+        if !is_next_prompt {
+            return false;
+        }
+        if self.last_known.is_none() {
+            return behind.next().is_none();
+        }
+        let Some(place) = place else {
+            return false;
+        };
+        let first_stands = self.begins_behind_a_fold
+            || (self.first_seen).is_some_and(|digest| self.has_digest(digest));
+        // A prompt that a fold covers is not in a window that begins behind the fold, and stands all the same.
+        let mut messages = self.messages.live_messages();
+        let is_folded = self.begins_behind_a_fold
+            && (messages.next()).is_some_and(|first| place.prompt_ordinal <= first.ordinal);
+        let is_gone = |digest: &Option<String>| {
+            digest
+                .as_ref()
+                .is_some_and(|digest| !self.has_digest(digest))
+        };
+        let next_stands = place.next_prompt.is_some() && !is_gone(&place.next_prompt);
+        if is_folded || next_stands || !is_gone(&place.prompt) {
+            return false;
+        }
+        place.ahead_of_prompt == self.last_known.map(id_digest)
+            || first_stands && is_gone(&place.ahead_of_prompt)
+    }
+}
+
+/// What the state of a session keeps of a message's id that is only compared.
+pub(crate) fn id_digest(mid: &str) -> String {
+    let mut digest = crate::wire::fingerprint(mid);
+    digest.truncate(16);
+    digest
+}
+
+fn is_prompt(message: &IngressMessage) -> bool {
+    let is_result = |block: &WireBlock| matches!(block.kind(), BlockKind::ToolResult { .. });
+    message.ck.role == "user" && !message.ck.content().iter().all(is_result)
+}
+
+/// What a pass over the whole array says of the message that owns `last_todo_state`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum TodoOwner {
+    /// Nothing that is not known: the message is folded or stands, the state names none, or nobody can tell.
+    Unchanged,
+    /// The call that a hook has named stands in this message.
+    In(String),
+    /// The message is gone, no fold covers it, and nothing shows an undo: a compaction of the host or a context edit took
+    /// it. The list stays, and no later undo can tell of its turn.
+    Lost,
+    /// The user has taken the message's turn back.
+    Undone,
+}
+
+impl TodoOwner {
+    /// `coverage` is the last number that a fold covers.
+    pub(crate) fn of(meta: &ModuleMeta, view: ArrayView<'_, '_>, coverage: Option<u64>) -> Self {
+        let Some(owner) = meta.last_todo_state_owner_message_id.as_deref() else {
+            return Self::Unchanged;
+        };
+        if view.has(owner) {
+            return Self::Unchanged;
+        }
+        // OpenCode's hook names the call and not its message. An id of a call can come again, in another tool's call and in
+        // one that wrote another list, so the call has to have written this one.
+        let has_the_id = |block: &&&FlatBlock| block.tool_call_id.as_deref() == Some(owner);
+        let mut results_alone = 0;
+        for block in view.live.iter().rev().filter(has_the_id) {
+            match block.wire.kind() {
+                BlockKind::ToolCall { name, input, .. } if is_injected_todo_tool(name) => {
+                    let list = todo_state_from_input(input).map(bounded_todo_state);
+                    if list.map(|list| todo_state_hash(&list)) == meta.last_todo_state_hash {
+                        return Self::In(block.mid.clone());
+                    }
+                    results_alone -= 1;
+                }
+                BlockKind::ToolResult { tool_name, .. } if is_injected_todo_tool(tool_name) => {
+                    results_alone += 1;
+                }
+                _ => {}
+            }
+        }
+        // OpenCode's codec shows a call whose id stood before by its result alone, and that does not say what it wrote.
+        if results_alone > 0 {
+            return Self::Unchanged;
+        }
+        let place = meta.last_todo_state_place.as_ref();
+        if place.is_some_and(|place| coverage.is_some_and(|end| place.ordinal <= end)) {
+            Self::Unchanged
+        } else if view.shows_an_undo(place) {
+            Self::Undone
+        } else {
+            Self::Lost
+        }
+    }
+
+    /// Writes the finding down. A list goes with its turn, or the agent would read it as its own open plan.
+    pub fn note(self, meta: &mut ModuleMeta) {
+        match self {
+            Self::Unchanged => {}
+            Self::In(mid) => meta.last_todo_state_owner_message_id = Some(mid),
+            Self::Lost => {
+                meta.last_todo_state_owner_message_id = None;
+                meta.last_todo_state_place = None;
+            }
+            Self::Undone => {
+                let list = (meta.last_todo_state.take())
+                    .and_then(|state| normalize_todo_state_json(&state))
+                    .map(|state| synthetic_call_id(&bounded_todo_state(state)));
+                // The store masks the list and not its hash, and the pair can have been made ahead of that.
+                let unmasked =
+                    (meta.last_todo_state_hash.take()).map(|hash| call_id_of_hash(&hash));
+                let shown_as = [list, unmasked];
+                // The pair that shows the list goes too. It can show the one that stood ahead of it, and that one stays.
+                meta.synthetic_todo = (meta.synthetic_todo.take())
+                    .filter(|pair| !shown_as.iter().flatten().any(|id| *id == pair.call_id));
+                meta.last_todo_state_owner_message_id = None;
+                meta.last_todo_state_place = None;
+            }
+        }
+    }
+}
+
+/// Notes where the message of the list stands and what stands around it. What a window that begins behind a fold does not
+/// show of that stays as it was.
+pub(crate) fn note_the_place_of_the_list(meta: &mut ModuleMeta, messages: &MessageProjection<'_>) {
+    let Some(owner) = meta.last_todo_state_owner_message_id.as_deref() else {
+        return;
+    };
+    // The newest prompt ahead of the list's message, and the message right ahead of that.
+    let mut prompt: Option<(&IngressMessage, Option<&IngressMessage>)> = None;
+    let mut last: Option<&IngressMessage> = None;
+    let mut live = messages.live_messages();
+    let Some(message) = live.by_ref().find(|message| {
+        let is_here = message.mid == owner;
+        if !is_here && is_prompt(message) {
+            prompt = Some((*message, last));
+        }
+        last = Some(*message);
+        is_here
+    }) else {
+        return;
+    };
+    let digest = |message: &IngressMessage| id_digest(&message.mid);
+    let mut place = TodoPlace {
+        mid: id_digest(owner),
+        ordinal: message.ordinal,
+        prompt: prompt.map(|(prompt, _)| digest(prompt)),
+        prompt_ordinal: prompt.map_or(0, |(prompt, _)| prompt.ordinal),
+        ahead_of_prompt: prompt.and_then(|(_, ahead)| ahead).map(digest),
+        next_prompt: live.find(|message| is_prompt(message)).map(digest),
+    };
+    if let Some(known) = meta.last_todo_state_place.take()
+        && known.mid == place.mid
+        && place
+            .prompt
+            .as_ref()
+            .is_none_or(|prompt| Some(prompt) == known.prompt.as_ref())
+    {
+        if place.prompt.is_none() {
+            (place.prompt, place.prompt_ordinal) = (known.prompt, known.prompt_ordinal);
+        }
+        place.ahead_of_prompt = place.ahead_of_prompt.or(known.ahead_of_prompt);
+    }
+    meta.last_todo_state_place = Some(place);
 }
 
 /// Captures the newest visible valid `todowrite` state during a bust pass.

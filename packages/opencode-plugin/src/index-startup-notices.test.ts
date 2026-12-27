@@ -349,25 +349,26 @@ describe("automatic startup notices", () => {
             refuseStart("startup_timeout", "wait_and_retry", attempt);
         expect(toasts(sent)).toEqual([refusal]);
 
-        // The toast begins with how to stop the other daemon and names no other fix.
+        // The toast begins with how to replace the other daemon and names no other fix.
         refuseStart("native_payload_invalid", "reinstall_eidnara", undefined, "running");
-        const stop = {
+        const replacement = {
             ...refusal,
             message:
-                "Close every harness, run `eidnara daemon stop` with the HOME and XDG_DATA_HOME that the harness has, " +
-                "and open the harness again. " +
+                "Close every harness. If you updated Eidnara alone, run `eidnara daemon restart` with the HOME, XDG variables, " +
+                "API keys, AWS and proxy variables that the harness has; it keeps the harness release the daemon was started with. " +
+                "If you updated Pi or OpenCode, or the restart answers `harness_unavailable`, run `eidnara daemon stop` instead. Then open the harness. " +
                 "If this comes back and you use two harnesses, install the same release for both.\n" +
                 "Eidnara is off in this process (native_payload_invalid). " +
                 "The daemon that runs is not confirmed as this install's. " +
                 "It can be from before an upgrade.",
         };
-        expect(toasts(sent)).toEqual([refusal, stop]);
+        expect(toasts(sent)).toEqual([refusal, replacement]);
 
         await chatMessage(hooks, SESSION_ID);
         await runPastA3000MsTimer();
         await chatMessage(hooks, SESSION_ID);
 
-        expect(toasts(sent)).toEqual([refusal, stop]);
+        expect(toasts(sent)).toEqual([refusal, replacement]);
         expect(toasts(drainNotifications(0, "ses_later", { globalLastReceivedId: 0 }))).toEqual([]);
         expect(fake.list).not.toHaveBeenCalled();
         expect(fake.prompt).not.toHaveBeenCalled();

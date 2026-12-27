@@ -162,7 +162,7 @@ impl Site {
     /// The connections that count against the daemon's bound, by `host.status`: those it activated less those that
     /// ended, or the charges it holds where they are more. A connection's worker charge refunds behind its peer's
     /// release or the grace's end, and one whose peer held on past the grace keeps its instance in quarantine.
-    async fn live(&self) -> u64 {
+    pub async fn live(&self) -> u64 {
         let status = self.client.host_status().await.expect("host.status");
         let count = |member: &str| {
             status.shared_memory[member]["completed"]
@@ -456,6 +456,8 @@ pub struct Who {
     pub principal: String,
     pub host_session: String,
     pub directory: Option<PathBuf>,
+    /// The further source names that the Bind lists for a `reach`.
+    pub aliases: Vec<String>,
 }
 
 impl Who {
@@ -466,6 +468,15 @@ impl Who {
             principal: principal.to_owned(),
             host_session: "s-1".to_owned(),
             directory: None,
+            aliases: Vec::new(),
+        }
+    }
+
+    /// The same Bind at version 2, which also allows a `reach` of `aliases`.
+    pub fn reaching(&self, aliases: &[&str]) -> Self {
+        Self {
+            aliases: aliases.iter().map(|alias| (*alias).to_owned()).collect(),
+            ..self.clone()
         }
     }
 
@@ -478,14 +489,20 @@ impl Who {
     }
 
     pub fn request(&self, request_id: &str) -> BindRequest {
+        let list = |word: &str| vec![word.to_owned()];
+        let (versions, reach) = if self.aliases.is_empty() {
+            (vec![1], Vec::new())
+        } else {
+            (vec![1, 2], list("reach"))
+        };
         BindRequest {
             request_id: request_id.to_owned(),
-            versions: vec![1],
+            versions,
             workspace: self.workspace.clone(),
             principal: self.principal.clone(),
             host_session: self.host_session.clone(),
-            sources: vec!["memory".to_owned()],
-            operations: vec!["find".to_owned(), "read".to_owned()],
+            sources: [list("memory"), self.aliases.clone()].concat(),
+            operations: [list("find"), list("read"), reach].concat(),
             directory: (self.directory.as_deref())
                 .map(|directory| directory.to_str().expect("a UTF-8 path").to_owned()),
             existing_project: self.directory.is_some(),
@@ -1129,23 +1146,35 @@ fn daemon_kind() -> &'static str {
 /// The keys of a Find's results, each of which names a memory's revision and stands once. An answer that carries a
 /// refusal fails, whatever else it holds.
 pub fn keys(found: &Value) -> BTreeSet<String> {
+    let keys = results(found).into_iter().map(|(source, key)| {
+        assert_eq!(source, "memory", "a result of another source: {found}");
+        key
+    });
+    keys.collect()
+}
+
+/// The source and the key of each of a Find's results, held as [`keys`] holds them.
+fn results(found: &Value) -> BTreeSet<(String, String)> {
     assert!(found.get("refusal").is_none(), "refused: {found}");
     let results = found["results"]
         .as_array()
         .unwrap_or_else(|| panic!("{found}"));
-    let keys: BTreeSet<String> = (results.iter())
+    let pairs: BTreeSet<(String, String)> = (results.iter())
         .map(|result| {
-            let whole = result["source"] == "memory" && result["revision"].is_u64();
-            assert!(whole, "a result of no memory's revision: {found}");
-            result["key"].as_str().expect("a key").to_owned()
+            assert!(
+                result["revision"].is_u64(),
+                "a result of no revision: {found}"
+            );
+            let text = |member: &str| result[member].as_str().expect(member).to_owned();
+            (text("source"), text("key"))
         })
         .collect();
     assert_eq!(
-        keys.len(),
+        pairs.len(),
         results.len(),
         "a key is answered twice: {found}"
     );
-    keys
+    pairs
 }
 
 pub fn set(keys: &[&Written]) -> BTreeSet<String> {
@@ -1156,15 +1185,45 @@ pub fn set(keys: &[&Written]) -> BTreeSet<String> {
 
 /// A Find of `query` on `process` and the keys it answers, with the memory source's report `complete` and `current`.
 pub fn found(process: &mut Process, handle: &str, query: &str) -> BTreeSet<String> {
+    keys(&searched(process, handle, &["memory"], query))
+}
+
+/// One Find of `query` over `sources` on `process`, and the source and the key of each result, with the report of each
+/// source `complete` and `current`.
+pub fn found_over(
+    process: &mut Process,
+    handle: &str,
+    sources: &[&str],
+    query: &str,
+) -> BTreeSet<(String, String)> {
+    results(&searched(process, handle, sources, query))
+}
+
+fn searched(process: &mut Process, handle: &str, sources: &[&str], query: &str) -> Value {
     let id = fresh_id();
-    let answer = process.exchange(&find(&id, handle, query));
-    let report = json!([{"source": "memory", "outcome": "complete", "freshness": "current"}]);
+    let mut request = find(&id, handle, query);
+    request["find"]["sources"] = json!(sources);
+    let answer = process.exchange(&request);
+    let reports = (sources.iter())
+        .map(|source| json!({"source": source, "outcome": "complete", "freshness": "current"}));
+    let reports: Vec<Value> = reports.collect();
     assert_eq!(
         (&answer["request_id"], &answer["sources"]),
-        (&json!(id), &report),
+        (&json!(id), &json!(reports)),
         "{answer}"
     );
-    keys(&answer)
+    answer
+}
+
+/// Maps each alias of the binding `handle` to the workspace beside it, by one `reach` that `process` answers `reached`.
+pub fn reached(process: &mut Process, handle: &str, entries: &[(&str, &str)]) {
+    let id = fresh_id();
+    let entries =
+        (entries.iter()).map(|(alias, workspace)| json!({"source": alias, "workspace": workspace}));
+    let sources: Vec<Value> = entries.collect();
+    let reach = json!({"request_id": id, "handle": handle, "sources": sources});
+    let answer = process.exchange(&json!({"reach": reach}));
+    assert_eq!(answer, json!({"request_id": id, "outcome": "reached"}));
 }
 
 /// A request id that no other line of this test process has; the lines a test writes itself use other forms.
