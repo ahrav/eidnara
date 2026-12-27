@@ -15,9 +15,9 @@ References were first verified at the #1157 branch tip. Those into
 
 - Bind: `crates/daemon/src/lib.rs:4898-4906`.
 - Pass: the member the pass carries is joined into its own copy of the binding at
-  `crates/daemon/src/lib.rs:10046`, ahead of the pass's first read of the switch.
+  `crates/daemon/src/lib.rs:10039`, ahead of the pass's first read of the switch.
 - Wrapup: `prepare_wrapup_fire` (`crates/daemon/src/lib.rs#prepare_wrapup_fire`) reads
-  `self.effective_config` at `crates/daemon/src/lib.rs:6923`.
+  `self.effective_config` at `crates/daemon/src/lib.rs:6916`.
 - Correction: the spec cited `config.rs:2630, 2753, 2762`, which are config
   tests at this tip.
 
@@ -76,7 +76,7 @@ memory on, then a pass that carries `memory_enabled` as `false`.
   `a_pass_that_carries_memory_off_settles_the_reserved_firing_it_recovers`
   (`crates/daemon/src/lib.rs#a_pass_that_carries_memory_off_settles_the_reserved_firing_it_recovers`)
   checks; the fire path states the frozen-config rule in its own comment
-  (`crates/daemon/src/lib.rs:6725`). Recorded, not fixed; whether the reattach
+  (`crates/daemon/src/lib.rs:6718`). Recorded, not fixed; whether the reattach
   should follow the frozen config is an owner decision (needs human input).
 - Missing evidence: an owner decision or the named read.
 - Conclusion: needs human input.

@@ -1046,7 +1046,6 @@ fn publish(
             primer_candidates: &[],
             user_memory_candidates: &[],
             publication_floor_ordinal: 7,
-            chunk_transcript: None,
             memory_reviewer_nonadmission: None,
             memory_reviewer_activation: None,
             published_at_ms: 1,

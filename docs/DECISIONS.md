@@ -1714,10 +1714,9 @@ repository, on the evaluation host.
   With the text of heredocs the first 140 had 131 chunks and 91.5 %. A second agent's sessions, 11,176 calls, gave 3.1 %
   for nothing. With shorter commands the cost is lower. Whoever finds the calls too many turns the one number in
   `extract_command`.
-- A range that is over its bound with commands and addresses is rendered without them: the prompt where it is over its
-  budget, and the stored transcript where it is over the 512 KiB of a stored field. This is for one message, or one call
-  with its result, that is alone too long, since a chunk ends ahead of anything else that does not fit. None of the
-  16,944 that were counted was near it. A transcript that is over the bound without them too is refused as before.
+- A prompt that is over its budget with commands and addresses is rendered without them. This is for one message, or one
+  call with its result, that is alone too long, since a chunk ends ahead of anything else that does not fit. None of the
+  16,944 that were counted was near it.
 - Rejected: the end of a command beside its start. The last 60 characters behind the first 140 gave 140 chunks in place
   of 129, for half a point. At equal length the start alone shows as many of the steps of a command.
 - A command is shown up to its first `<<`. The text of a heredoc can be a secret that has no name and no form, and the
@@ -1818,3 +1817,31 @@ repository, on the evaluation host.
   another plugin puts into the first prompt" in
   `packages/opencode-plugin/src/hooks/context/rust-mode-transform.test.ts`, and with OpenCode, both plugins and the
   daemon in both orders `packages/e2e-tests/tests/opencode-another-plugin.test.ts`.
+
+### D98. The store keeps no second copy of what was said
+
+- State: in force from 2026-12-27.
+- Choice: a publication stores its summaries alone. It used to store the text that they stand for beside them, redacted
+  and compressed, up to 8 MiB for a session.
+- Reason: nothing of the product reads that text, and the harness has its own transcript. Each rule for secrets had to
+  hold for the copy as well. And it lost summaries: where one message is longer than the 512 KiB of a stored field, as a
+  log that was pasted whole, the store refused the summary once the model had answered, and each new try was paid and
+  refused again.
+- What stays in the schema: the table `chunk_transcripts` with its triggers and its sums. Without it the baseline
+  would be another one, and an earlier release would refuse the store. The row of a publication that waits keeps the
+  member for the text, always empty, since an earlier release cannot read the row without it.
+- What an earlier release stored goes without being asked, also where no new summary is made: the daemon's own pass
+  over its stores, which runs every 30 seconds, and after 5 while it has work, deletes eight of those texts, of whatever
+  session. Nobody was asked either when they were stored, no one can reach them, and Pi tells Eidnara of no deleted
+  session, so its users could not be rid of them but with everything. By rows and not by sessions, since the store zeroes
+  what it frees and a session can have 8 MiB. A session that goes on under another key takes none along. Where a
+  publication from before the update still waits, its text goes when that publication ends.
+- Rejected: to delete with each publication. The store has one connection, and a request can wait for the summary that
+  is just being published. To keep the text for a search in all that was said: such a search needs an index and bounds
+  of its own, and the copy had neither: over its 8 MiB it lost the oldest.
+- Evidence: `handler_reattach_stores_the_summary_and_no_text_of_its_messages` in `crates/daemon/src/lib.rs`,
+  `a_pass_deletes_some_of_the_texts_that_an_earlier_release_stored` in
+  `crates/daemon/src/memory_reviewer/lifecycle.rs`,
+  `the_texts_that_an_earlier_release_stored_go_eight_at_a_time_and_with_no_publication` and
+  `a_retained_publication_can_be_read_by_an_earlier_release_and_be_one_of_its_own` in `crates/memory-store/src/lib.rs`,
+  and `audit_lineage` in `crates/eval-core/src/qualification.rs`, which the qualification campaign asks.
