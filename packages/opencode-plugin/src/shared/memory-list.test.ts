@@ -354,8 +354,15 @@ describe("renderMemoryList", () => {
         expect(row.length).toBeLessThanOrEqual("  block: ".length + 91);
     });
 
-    test("tells the user of an empty project what to do next", async () => {
+    test("tells the user of an empty project what to do next, and counts no named file", async () => {
         const h = harness();
+        // The list's read returns the daemon's record of a named file beside the memories.
+        h.kernel.seedDecision({
+            object_id: "nfu_1",
+            decision_kind: "named_file_use",
+            summary: "docs/plan.md",
+            domain_id: "named-files",
+        });
         expect(await h.list("", MEMORY_EXTRACTION_WAITS_NOTICE)).toStartWith(
             `/repo/project has no memory to list. A rejected memory is not listed, and files that a session named are no part of this list.\n${MEMORY_EXTRACTION_WAITS_NOTICE}\nTo store a rule, state it as a plain sentence`,
         );

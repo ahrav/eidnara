@@ -1160,8 +1160,7 @@ describe("createEidnaraCommandHandler", () => {
                 );
             expect(scopes).toEqual([]);
             // An encoded id goes to the daemon as before.
-            await answer("explicit_reject --id=nfu_1");
-            expect(scopes).toHaveLength(1);
+            expect(await answer("explicit_reject --id=nfu_1")).toContain("Preview Refused");
         });
 
         it("lists the stored memories for the bare command, with ids the mark form takes", async () => {

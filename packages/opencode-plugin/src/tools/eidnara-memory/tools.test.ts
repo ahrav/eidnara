@@ -705,6 +705,9 @@ describe("eidnara_memory on a named file's id", () => {
             );
         }
         expect(tool.transport.calls).toEqual([]);
+        expect(await tool.execute({ action: "get", objectIds: ["nfu_1"] }, "call-get")).toContain(
+            '"missingObjectIds":["nfu_1"]',
+        );
         expect(await tool.execute({ action: "archive", objectId: "mem_a" }, "call-mem")).toContain(
             '"outcome":"applied"',
         );

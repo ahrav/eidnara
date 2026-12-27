@@ -1,4 +1,6 @@
 import { describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { HostCallError } from "./host-client/errors";
 import {
     type DispositionPreview,
@@ -18,6 +20,7 @@ import {
     type MemoryMarkOutcome,
     markableId,
     memoryMarkOperationId,
+    namedFileAnswer,
     parseMemoryMarkArgs,
     runMemoryMarkCommand,
 } from "./memory-mark-command";
@@ -125,6 +128,18 @@ describe("parseMemoryMarkArgs", () => {
             message: MEMORY_MARK_USAGE,
         });
         expect(parseMemoryMarkArgs("mark_stale --force").ok).toBe(false);
+    });
+
+    test("knows each prefix that the daemon gives the record of a named file", () => {
+        const rust = readFileSync(
+            join(import.meta.dir, "../../../../crates/daemon/src/named_files.rs"),
+            "utf8",
+        );
+        const list = rust.match(/const ID_PREFIXES: \[&str; (\d+)\] = \[([^\]]*)\];/);
+        if (!list) throw new Error("ID_PREFIXES not found in named_files.rs");
+        const prefixes = [...(list[2] ?? "").matchAll(/"([^"]+)"/g)].map((match) => match[1]);
+        expect(prefixes).toHaveLength(Number(list[1]));
+        for (const prefix of prefixes) expect(namedFileAnswer([`${prefix}1`])).toBeDefined();
     });
 
     test("answers a named file's id by its prefix, and takes an encoded one and a memory's as before", () => {
@@ -509,11 +524,15 @@ describe("runMemoryMarkCommand", () => {
         expect(repeated).toContain(`\n${TEXT_STAYS}\nTo take it back, run:\n/`);
     });
 
-    test("the reply to mark_stale says nothing of a kept text", async () => {
+    test.each([
+        "mark_stale",
+        "mark_disputed",
+        "contradict",
+    ] as const)("the reply to %s says nothing of a kept text", async (event) => {
         const h = harness();
-        const mark = args("mark_stale", "mem_labeled");
+        const mark = args(event, "mem_labeled", true);
         const applied = await run(h, mark);
-        expect(applied).toMatchObject({ kind: "applied", result: { disposition: "stale" } });
+        expect(applied.kind).toBe("applied");
         expect(formatMemoryMarkOutcome(applied, mark)).not.toContain("stays in the store");
     });
 
