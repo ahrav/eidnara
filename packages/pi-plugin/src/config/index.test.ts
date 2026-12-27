@@ -102,6 +102,22 @@ describe("loadPiConfig", () => {
         throw new Error("loadPiConfigDetailed accepted the user config");
     }
 
+    it.each([
+        ["{}", "{}", false],
+        ['{ "allow_home_project": true }', "{}", false],
+        ['{ "allow_home_project": "false" }', "{}", false],
+        ['{ "allow_home_project": false', "{}", false],
+        ["{}", '{ "allow_home_project": false }', false],
+        ['{ "allow_home_project": false, } // no memory at home', "{}", true],
+    ])("reads of a user's file %s and a project's %s whether the user declines the home directory: %p", (user, project, isDeclined) => {
+        const cwd = makeTempRoot("eidnara-pi-cwd-");
+        const home = makeTempRoot("eidnara-pi-home-");
+        withHome(home);
+        writeUserConfig(home, user);
+        writeProjectConfig(cwd, project);
+        expect(loadPiConfig({ cwd }).isHomeDeclined).toBe(isDeclined);
+    });
+
     it("withholds a user-tier key that {env:} substitution produced", () => {
         const { error, path } = userTierRefusal('{"{env:EIDNARA_TEST_PI_KEY_NAME}": 1}', {
             EIDNARA_TEST_PI_KEY_NAME: "pi-substituted-key-name",

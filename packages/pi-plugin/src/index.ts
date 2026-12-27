@@ -236,8 +236,9 @@ const PI_HOME_NOTICE_SHOWN = Symbol.for("eidnara.pi.home-notice-shown");
 function notifyHomeDirectorySession(
     ctx: ExtensionContext,
     deps: { projectIdentity: string; config: EidnaraConfig },
+    isDeclined: boolean,
 ): void {
-    if (deps.projectIdentity || !deps.config.memory.enabled) return;
+    if (deps.projectIdentity || !deps.config.memory.enabled || isDeclined) return;
     const configPath = resolveEidnaraUserConfigPath();
     const file =
         configPath === undefined
@@ -250,7 +251,8 @@ function notifyHomeDirectorySession(
             "checkpoint and memory extraction for this session, and the eidnara_search, eidnara_memory " +
             "and eidnara_note tools refuse to run. When Eidnara compaction is on, its passes still " +
             "reach the daemon. To give this session a project, set " +
-            `"allow_home_project": true in ${file}, then ${mode === "tui" ? "run /reload" : "restart Pi"}.`,
+            `"allow_home_project": true in ${file}, then ${mode === "tui" ? "run /reload" : "restart Pi"}. ` +
+            "To end this notice, set it to false.",
         "warning",
     );
     (globalThis as Record<symbol, unknown>)[PI_HOME_NOTICE_SHOWN] = true;
@@ -911,7 +913,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         if (!ctx.hasUI || (globalThis as Record<symbol, unknown>)[PI_HOME_NOTICE_SHOWN] === true)
             return;
         try {
-            notifyHomeDirectorySession(ctx, resolveCurrentProjectDeps(ctx));
+            notifyHomeDirectorySession(ctx, resolveCurrentProjectDeps(ctx), loaded.isHomeDeclined);
         } catch (error) {
             warnFailed(readableSessionId(ctx), "home directory notice not shown:", error);
         }

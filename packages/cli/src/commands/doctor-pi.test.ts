@@ -626,10 +626,11 @@ describe("Pi doctor", () => {
         const agentDir = setEnv(root, cwd);
         writeFileSync(join(agentDir, "settings.json"), JSON.stringify({ packages: [] }));
         const userConfig = join(root, ".config", "eidnara", "eidnara.jsonc");
-        const resolved = () => ({
-            pi: loadPiConfig({ cwd }),
-            openCode: loadPluginConfigDetailed(cwd).config,
-        });
+        const resolved = () => {
+            // A file that spells out `allow_home_project` answers for the home directory, and one without the key does not.
+            const { isHomeDeclined: _isHomeDeclined, ...pi } = loadPiConfig({ cwd });
+            return { pi, openCode: loadPluginConfigDetailed(cwd).config };
+        };
 
         await runDoctor({ ...baseOptions(root, cwd, new MockPrompts()), force: true });
         const written = resolved();

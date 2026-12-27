@@ -54,6 +54,8 @@ export interface LoadPiConfigResult {
     config: EidnaraConfig;
     /** registrationPromptSurface contains USER-tier defaults and overrides before project routing merges. */
     registrationPromptSurface: PromptSurfaceConfig;
+    /** Whether the user's file itself says no to the home directory as a project; `config` reads the same where the key is absent. */
+    isHomeDeclined: boolean;
     warnings: string[];
     loadedFromPaths: string[];
     admission: ConfigAdmission;
@@ -400,9 +402,22 @@ function parsePiConfig(
 }
 
 export function loadPiConfig(opts: LoadPiConfigOptions = {}): LoadPiConfigResult {
-    const { config, registrationPromptSurface, warnings, loadedFromPaths, admission } =
-        loadPiConfigDetailed(opts);
-    return { config, registrationPromptSurface, warnings, loadedFromPaths, admission };
+    const {
+        config,
+        registrationPromptSurface,
+        isHomeDeclined,
+        warnings,
+        loadedFromPaths,
+        admission,
+    } = loadPiConfigDetailed(opts);
+    return {
+        config,
+        registrationPromptSurface,
+        isHomeDeclined,
+        warnings,
+        loadedFromPaths,
+        admission,
+    };
 }
 
 function bindSubstitutionFailures(
@@ -539,6 +554,7 @@ export function loadPiConfigDetailed(opts: LoadPiConfigOptions = {}): LoadPiConf
     return {
         config: parsed.config,
         registrationPromptSurface: trustedBaseConfig.prompt_surface,
+        isHomeDeclined: userRaw?.allow_home_project === false,
         warnings,
         loadedFromPaths: loadedFiles.map((loaded) => loaded.path),
         loadOutcome: combinedOutcome({

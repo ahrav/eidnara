@@ -70,6 +70,8 @@ export interface LoadResultDetailed {
     config: EidnaraPluginConfig & { configWarnings?: string[] };
     /** The loader captures USER-tier defaults and overrides before merging project routing. */
     registrationPromptSurface: PromptSurfaceConfig;
+    /** Whether the user's file itself says no to the home directory as a project; `config` reads the same where the key is absent. */
+    isHomeDeclined: boolean;
     loadOutcome: LoadOutcome;
     admission: ConfigAdmission;
     sources: {
@@ -621,6 +623,7 @@ export function inspectPluginConfig(directory: string): LoadResultDetailed {
     return {
         config,
         registrationPromptSurface: trustedBaseConfig.prompt_surface,
+        isHomeDeclined: userLoaded?.config.allow_home_project === false,
         loadOutcome: combinedOutcome({ sources, substitutionFailures, recoveredTopLevelKeys }),
         admission,
         sources,

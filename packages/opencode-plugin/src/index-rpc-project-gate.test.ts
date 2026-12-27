@@ -106,6 +106,7 @@ describe("RPC server project gate in the plugin entry", () => {
             directory: string,
             messages: number,
             showToast = mock(async (_options: unknown) => ({ data: true })),
+            aheadOf: (message: number) => void = () => {},
         ) {
             const hooks = await server({
                 directory,
@@ -118,6 +119,7 @@ describe("RPC server project gate in the plugin entry", () => {
                 ) => Promise<void>;
                 expect(showToast).not.toHaveBeenCalled();
                 for (let sent = 0; sent < messages; sent += 1) {
+                    aheadOf(sent);
                     await chatMessage(
                         { sessionID: "ses_home" },
                         { message: { id: `msg_${sent}`, role: "user" }, parts: [] },
@@ -136,7 +138,8 @@ describe("RPC server project gate in the plugin entry", () => {
                 const server = await freshPluginServer();
                 const message =
                     `To use Eidnara here, set "allow_home_project": true in ${userConfigPath()} and restart ` +
-                    "OpenCode. This is your home directory, or its Git repository starts there, and the home " +
+                    "OpenCode. To end this notice, set it to false. This is your home directory, or its Git " +
+                    "repository starts there, and the home " +
                     "directory is a project only when your user config allows it. Without a project Eidnara " +
                     "keeps no memory here and manages no context, and its tools refuse to run.";
                 expect((await prompt(server, directory, 2)).mock.calls).toEqual([
@@ -185,6 +188,7 @@ describe("RPC server project gate in the plugin entry", () => {
             ["a directory outside the home directory", "elsewhere", {}],
             ["a home directory the user config allows", "home", { allow_home_project: true }],
             ["a disabled plugin", "home", { enabled: false }],
+            ["a user config that says no", "home", { allow_home_project: false }],
         ] as const)("stays silent for %s and has not spent the notice", async (_case, home, config) => {
             if (Object.keys(config).length > 0) writeUserConfig(config);
             __setProjectIdentityTestHooks({
@@ -200,7 +204,10 @@ describe("RPC server project gate in the plugin entry", () => {
                         String(line).includes("allow_home_project"),
                     ),
                 ).toEqual([]);
-                if (home === "home" && !("allow_home_project" in config)) {
+                if (
+                    home === "home" &&
+                    !("allow_home_project" in config && config.allow_home_project)
+                ) {
                     expect(rpcStartSpy).not.toHaveBeenCalled();
                 }
             } finally {
@@ -211,6 +218,17 @@ describe("RPC server project gate in the plugin entry", () => {
             __setProjectIdentityTestHooks({ homeDirectory: () => directory });
             expect(await prompt(server, directory, 1)).toHaveBeenCalledTimes(1);
             expect(rpcStartSpy).toHaveBeenCalledTimes(startsBeforeRefusal);
+        });
+
+        test("reads the user's no once for an instance, and not again at each message", async () => {
+            writeUserConfig({ allow_home_project: false });
+            __setProjectIdentityTestHooks({ homeDirectory: () => directory });
+            const server = await freshPluginServer();
+            const turnedOn = (message: number) => {
+                if (message === 1) writeUserConfig({});
+            };
+            expect(await prompt(server, directory, 2, undefined, turnedOn)).not.toHaveBeenCalled();
+            expect(await prompt(server, directory, 1)).toHaveBeenCalledTimes(1);
         });
 
         /** The text a refused command answered with: a 400 of plain text. */
@@ -265,6 +283,7 @@ describe("RPC server project gate in the plugin entry", () => {
                     ),
                 );
                 expect(answered.text).toContain("allow_home_project");
+                expect(answered.text).not.toContain("To end this notice");
                 expect(answered.toast.message).toBe(answered.logged.replace(/^\[eidnara\] /, ""));
                 expect(answered.text).toContain(answered.toast.message ?? "");
                 expect(showToast).toHaveBeenCalledTimes(1);

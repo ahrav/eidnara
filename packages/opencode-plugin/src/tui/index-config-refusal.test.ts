@@ -425,14 +425,44 @@ describe("TUI entry config warnings", () => {
         }
     });
 
-    test("a disabled plugin lists five clipped, escaped warnings under the remedy and count, and starts no socket", async () => {
+    test("a plugin that the user file turns off shows no config warning and starts no socket", async () => {
+        writeUserConfig(JSON.stringify({ enabled: false, toast_duration_ms: "slow" }));
+        writeProjectConfig(directory, { allow_home_project: true });
+        const fake = await startEntry();
+        try {
+            await fake.mountApp();
+
+            expect(fake.toast).not.toHaveBeenCalled();
+            expect(fake.slotRegister).not.toHaveBeenCalled();
+            expect(socketStart).not.toHaveBeenCalled();
+        } finally {
+            fake.dispose();
+        }
+    });
+
+    test("a project file that sets enabled to false leaves the plugin on and is told", async () => {
+        writeProjectConfig(directory, { enabled: false });
+        const fake = await startEntry();
+        try {
+            await fake.mountApp();
+
+            expect(fake.toast).toHaveBeenCalledTimes(1);
+            expect(toastLines(fake)[0]?.at(-1)).toStartWith(
+                "- [project config] Ignoring enabled from project config",
+            );
+            expect(socketStart).toHaveBeenCalledTimes(1);
+        } finally {
+            fake.dispose();
+        }
+    });
+
+    test("six warnings are listed as five clipped, escaped ones under the remedy and count", async () => {
         const names = ["A".repeat(600), "B\u{e0041}", "C", "D", "E", "F"].map(
             (suffix) => `EIDNARA_TUI_WARNING_UNSET_${suffix}`,
         );
         unsetEnv(names);
         writeUserConfig(
             JSON.stringify({
-                enabled: false,
                 cache_ttl: `5m${names.map((name) => `{env:${name}}`).join("")}`,
             }),
         );
@@ -455,10 +485,7 @@ describe("TUI entry config warnings", () => {
             expect(listed[0]?.length).toBeGreaterThan(2 + 500);
             expect(listed[1]).toContain(String.raw`EIDNARA_TUI_WARNING_UNSET_B\u{e0041}`);
             expect(listed.join("\n")).not.toContain(names[5]);
-            expect(socketStart).not.toHaveBeenCalled();
-            expect(
-                fake.slotRegister.mock.calls.map(([plugin]) => Object.keys(plugin.slots)),
-            ).toEqual([["app"]]);
+            expect(socketStart).toHaveBeenCalledTimes(1);
         } finally {
             fake.dispose();
         }

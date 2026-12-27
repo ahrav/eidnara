@@ -125,9 +125,10 @@ let homeNoticeShown = false;
 
 /**
  * An instance whose project root is the home directory gets no Eidnara hook unless the user config
- * allows it. The remedy leads the message, so a reader reaches it first.
+ * allows it. The remedy leads the message, so a reader reaches it first; `ending`, a sentence with a
+ * space behind it, follows the remedy.
  */
-function homeDirectoryToast(): TuiToast {
+function homeDirectoryToast(ending = ""): TuiToast {
     const configPath = resolveEidnaraUserConfigPath();
     const file =
         configPath === undefined
@@ -136,7 +137,7 @@ function homeDirectoryToast(): TuiToast {
     return {
         title: "⚠️ Eidnara is off in this directory",
         message:
-            `To use Eidnara here, set "allow_home_project": true in ${file} and restart OpenCode. ` +
+            `To use Eidnara here, set "allow_home_project": true in ${file} and restart OpenCode. ${ending}` +
             "This is your home directory, or its Git repository starts there, and the home directory " +
             "is a project only when your user config allows it. Without a project Eidnara keeps no " +
             "memory here and manages no context, and its tools refuse to run.",
@@ -363,8 +364,9 @@ const server: Plugin = async (ctx) => {
     // for the first message, when the TUI is listening.
     const notifyHomeDirectory = (): void => {
         if (homeNoticeShown || eidnara || !pluginConfig.enabled) return;
+        if (loadedPluginConfig.isHomeDeclined) return;
         homeNoticeShown = true;
-        const toast = homeDirectoryToast();
+        const toast = homeDirectoryToast("To end this notice, set it to false. ");
         log.warn(`[eidnara] ${toast.message}`);
         void showHostToast(ctx.client, toast);
     };

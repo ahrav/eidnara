@@ -205,6 +205,20 @@ describe("loadPluginConfig — removed configuration keys", () => {
     });
 });
 
+describe("loadPluginConfigDetailed: the home directory", () => {
+    it.each([
+        ["{}", "{}", false],
+        ['{ "allow_home_project": true }', "{}", false],
+        ['{ "allow_home_project": "false" }', "{}", false],
+        ['{ "allow_home_project": false', "{}", false],
+        ["{}", '{ "allow_home_project": false }', false],
+        ['{ "allow_home_project": false, } // no memory at home', "{}", true],
+    ])("reads of a user's file %s and a project's %s whether the user declines it: %p", (user, project, isDeclined) => {
+        const loaded = loadDetailedWithUserAndProjectConfig(user, project);
+        expect(loaded.isHomeDeclined).toBe(isDeclined);
+    });
+});
+
 describe("loadPluginConfig — secret redaction", () => {
     it("does NOT leak resolved env values through Zod validation warnings", () => {
         const secret = "sk-live-CARDINAL-SIN-IF-THIS-APPEARS-IN-LOGS";

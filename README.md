@@ -388,11 +388,12 @@ What a fresh install does:
   project only when the user configuration sets `"allow_home_project": true`; a project configuration cannot set
   it. Without a project, Pi skips its own turn checkpoint and memory extraction for the session, and its
   `eidnara_search`, `eidnara_memory`, and `eidnara_note` tools refuse to run. When Eidnara compaction is on, its
-  passes still reach the daemon. While memory is on, Pi with a UI shows a warning about it once per process.
+  passes still reach the daemon. While memory is on, Pi with a UI shows a warning about it once per process,
+  and none where the user configuration sets `"allow_home_project": false`.
 - An OpenCode session has no project under the same rule when its directory is the home directory or lies in a Git
   repository that starts there. Eidnara is then off for that directory: it keeps no memory, manages no context, and
   its tools refuse to run. At the first message the OpenCode TUI shows a warning that names the setting and its
-  file, once per process; a host with no TUI has the warning in the plugin log alone, and a memory command typed there is answered the same way. A headless run of one of those commands prints why it did not run and exits 1.
+  file, once per process, and none where the user configuration sets it to `false`; a host with no TUI has the warning in the plugin log alone, and a memory command typed there is answered the same way. A headless run of one of those commands prints why it did not run and exits 1.
 - Memory extraction reads captured turns with the summarizer model alone. Until one is configured, captured turns
   wait in the queue, where a later turn can drop one that waited over seven days; the status names `eidnara setup`.
   A later session of the same project and harness sends what waits, under the key or the sign-in that this session has;
@@ -815,8 +816,8 @@ the file or at a directory above it, is refused as well and not taken for no fil
 disk that is not mounted. Where both an `eidnara.jsonc` and an `eidnara.json` are there, the first counts, also where it
 is such a link. While a file is refused, Eidnara folds no new session, and one that it already folds can go on. Setup
 turns OpenCode's own auto-compaction off, so a new session there can have no compaction at all until the file is right
-and OpenCode is started anew. OpenCode's terminal says so at the start, and so does Pi unless Eidnara is turned off
-there; `eidnara doctor` names the file and the reason.
+and OpenCode is started anew. OpenCode's terminal and Pi say so at the start, unless Eidnara is turned off there;
+`eidnara doctor` names the file and the reason.
 
 The defaults are the measured configuration. A setting that
 the file does not name follows the default of each release, unless the project's own configuration sets it; a project

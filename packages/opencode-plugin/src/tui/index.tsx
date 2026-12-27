@@ -1040,11 +1040,12 @@ const tui: TuiPlugin = async (api, _options, _meta) => {
         }
     }
     const pluginConfig = loaded?.config;
-    // The entry reports config warnings even when the plugin is disabled.
+    // Only the user's own file turns the plugin off, and its warnings then concern nothing that runs.
+    // The plugin log and `eidnara doctor` still give them.
+    if (pluginConfig?.enabled === false) return;
     if (pluginConfig?.configWarnings?.length) {
         showConfigWarningsOnMount(api, pluginConfig.configWarnings, pluginConfig.toast_duration_ms);
     }
-    if (pluginConfig?.enabled === false) return;
     // `resolveCompactionForBoot` uses host-resolved config because the scanner treats missing config as enabled.
     const resolvedCompaction = await resolveCompactionForBoot(api.client);
     const mode = {
