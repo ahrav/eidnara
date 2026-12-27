@@ -1,6 +1,7 @@
-import { loadProjectTierAdmission } from "@eidnara/opencode/config";
+import { loadSessionAdmission } from "@eidnara/opencode/config";
 import { resolveEidnaraProjectConfigPath } from "@eidnara/opencode/config/config-paths";
 import { normalizeSummarizerChain } from "@eidnara/opencode/config/fold-authority";
+import { resolveProjectRootDirectory } from "@eidnara/opencode/features/context/project-identity";
 import { detectConflicts } from "@eidnara/opencode/shared/conflict-detector";
 import {
     piModelRefToCanonical,
@@ -200,7 +201,7 @@ function meetsOpenCodesCompaction(configPath: string): boolean {
     try {
         const directory = process.cwd();
         return (
-            loadProjectTierAdmission(directory).status === "admitted" &&
+            loadSessionAdmission(directory).status === "admitted" &&
             pluginRegisteredInLoadedLayers(directory) &&
             detectConflicts(directory, { compactionEnabled: true }).conflicts.compactionAuto
         );
@@ -363,7 +364,9 @@ export async function runSetup(options: RunSetupOptions = {}): Promise<number> {
             `Eidnara is disabled (\`enabled: false\`) in ${configPath}; setup keeps that setting.`,
         );
     }
-    const projectConfigPath = resolveEidnaraProjectConfigPath(process.cwd());
+    const projectConfigPath = resolveEidnaraProjectConfigPath(
+        resolveProjectRootDirectory(process.cwd()),
+    );
     const projectWarning = projectModeWarning(
         projectConfigPath,
         eidnara,

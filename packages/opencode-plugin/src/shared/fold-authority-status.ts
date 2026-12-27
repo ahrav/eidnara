@@ -1,5 +1,5 @@
 import { dirname, normalize } from "node:path";
-import { inspectPluginConfig } from "../config";
+import { inspectPluginConfig, loadSessionAdmission, sessionConfigRoot } from "../config";
 import { resolveEidnaraUserConfigPath } from "../config/config-paths";
 import {
     describeFoldAuthority,
@@ -67,7 +67,10 @@ export function pluginFoldAuthority(
         userConfigPath: resolveEidnaraUserConfigPath(),
         readDisk: () => {
             try {
-                return foldAuthorityOf(inspectPluginConfig(directory));
+                const admission = loadSessionAdmission(directory);
+                if (admission.status === "unresolved")
+                    return foldAuthorityOf({ config: {}, admission });
+                return foldAuthorityOf(inspectPluginConfig(sessionConfigRoot(directory)));
             } catch (error) {
                 return {
                     kind: "unresolved",
