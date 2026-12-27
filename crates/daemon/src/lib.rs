@@ -5490,7 +5490,7 @@ impl HandlerCore {
     }
 
     /// `stored_lineage`, asked again where a `session.delete` ran while the store was asked: [`LINEAGE_QUESTIONS`] times,
-    /// and where the caller names `until`, further until then. Behind the last question the store has no answer for now, and
+    /// and further until `wait` has passed. Behind the last question the store has no answer for now, and
     /// the call is refused as it is with no store. The caller looks at the session's cache state once, ahead of the first
     /// question, so that a session with none asks nothing; each question looks again on the blocking pool, where a held
     /// connection holds no runtime thread.
@@ -5498,16 +5498,16 @@ impl HandlerCore {
         &self,
         session: &str,
         root: &Path,
-        until: Option<tokio::time::Instant>,
+        wait: Duration,
     ) -> Result<Option<bool>, ()> {
+        let until = tokio::time::Instant::now() + wait;
         let mut asked = 0;
         loop {
             if let Some(lineage) = self.stored_lineage(session, root).await {
                 return Ok(lineage);
             }
             asked += 1;
-            let ended = until.is_none_or(|until| tokio::time::Instant::now() >= until);
-            if asked >= LINEAGE_QUESTIONS && ended {
+            if asked >= LINEAGE_QUESTIONS && tokio::time::Instant::now() >= until {
                 return Err(());
             }
         }
@@ -5537,20 +5537,20 @@ impl HandlerCore {
     /// it is not proven here and nothing refuses it, as with no lineage on any root. A session with lineage on another
     /// root and no accepted transform held on this one is refused, and `store_unavailable` answers where deletes overtook
     /// each question to the store. The caller reads the session's cache state, `cached`, on the thread of its choice; with
-    /// no store open, or a failed read, it is `false` and the rule goes by what this process holds. `until` is
+    /// no store open, or a failed read, it is `false` and the rule goes by what this process holds. `wait` is
     /// `durable_lineage`'s.
     async fn session_proven_on_root(
         &self,
         session_id: &str,
         resolved_root: &Path,
         cached: bool,
-        until: Option<tokio::time::Instant>,
+        wait: Duration,
     ) -> Result<bool, PreparedOutcome> {
         if self.process_proves_session(session_id, resolved_root, cached) {
             return Ok(true);
         }
         let durable = if cached {
-            let durable = self.durable_lineage(session_id, resolved_root, until).await;
+            let durable = self.durable_lineage(session_id, resolved_root, wait).await;
             durable.map_err(|()| store_unavailable_error())?
         } else {
             None
@@ -7627,10 +7627,11 @@ impl HandlerCore {
 
     /// `management_binding`, and then the rule of `session_proven_on_root` on the root the route is bound to, under every
     /// harness. The session's cache state is read on the blocking pool, where a held connection of the store holds no
-    /// runtime thread. Behind a delete of another session the store is asked again until [`LINEAGE_WAIT`] has passed, so a
-    /// burst of deletes that settles within it is served whole. `transform.boundary` asks `management_binding` alone: the plugins discover through it ahead of a
-    /// root's first transform, and a refusal there would keep the root from ever gaining lineage. The answer holds as of
-    /// the question, and `Ok` does not say that a store is open: a handler that needs one answers for it itself.
+    /// runtime thread. Behind deletes of other sessions the store is asked as often as for a facade call, and further until
+    /// [`LINEAGE_WAIT`] has passed, so a burst of deletes that settles within it is served whole. `transform.boundary` asks
+    /// `management_binding` alone: the plugins discover through it ahead of a root's first transform, and a refusal there
+    /// would keep the root from ever gaining lineage. The answer holds as of the question, and `Ok` does not say that a
+    /// store is open: a handler that needs one answers for it itself.
     async fn bound_session(
         &self,
         channel: RouteHandle,
@@ -7648,8 +7649,7 @@ impl HandlerCore {
             None => false,
         };
         let root = binding.kernel_project.root();
-        let until = tokio::time::Instant::now() + LINEAGE_WAIT;
-        self.session_proven_on_root(&session_id, root, cached, Some(until))
+        self.session_proven_on_root(&session_id, root, cached, LINEAGE_WAIT)
             .await?;
         Ok((session_id, binding))
     }
@@ -13367,7 +13367,7 @@ impl HandlerCore {
             OPENCODE_HARNESS | PI_HARNESS => {
                 let resolved_root = binding.kernel_project.root();
                 let cached = self.has_cache_state(bound_session);
-                self.session_proven_on_root(bound_session, resolved_root, cached, None)
+                self.session_proven_on_root(bound_session, resolved_root, cached, Duration::ZERO)
                     .await?
                     || !self.session_has_transform_lineage(bound_session)
             }
@@ -17997,10 +17997,10 @@ fn delete_step_error(context: &str, error: kernel::KernelError) -> DeleteStepErr
     }
 }
 
-/// How often one facade call asks the store for a session's lineage: once, and again behind each of two deletes.
+/// How often a call asks the store for a session's lineage behind deletes at the least, and a facade call in all: once, and again behind each of two deletes.
 const LINEAGE_QUESTIONS: usize = 3;
 
-/// How long `bound_session` asks again behind deletes. `session.delete` and `session.status` see no deadline of their call, so this is `storage`'s `BUSY_TIMEOUT`, the time that a statement of theirs waits for another connection.
+/// How long from its first question on `bound_session` may ask more often than [`LINEAGE_QUESTIONS`]. `session.delete` and `session.status` see no deadline of their call, so this is `storage`'s `BUSY_TIMEOUT`, the time that a statement of theirs waits for another connection.
 const LINEAGE_WAIT: Duration = Duration::from_secs(5);
 
 fn store_unavailable_error() -> PreparedOutcome {
@@ -37278,15 +37278,21 @@ mod tests {
         });
     }
 
-    /// `session.delete` asks the same rule and goes on asking where the facade's call ends. Where deletes overtake its questions for [`LINEAGE_WAIT`], it ends on no answer of the store and deletes nothing.
+    /// `session.delete` asks the same rule and goes on asking where the facade's call ends. Where deletes overtake each question it ends on no answer of the store and deletes nothing, also where this process holds the session on another root.
     #[test]
     fn a_session_delete_whose_lineage_question_deletes_keep_overtaking_deletes_nothing() {
         runtime_with_a_small_pool().block_on(async {
             let (handler, store, _dir, project) = handler_with_a_stored_proof().await;
             bind_ses(&handler, 8, &project);
+            let other = canonical_root(&project).join("other-project");
+            handler
+                .transform_route_channels
+                .lock()
+                .unwrap()
+                .insert(test_route(9), ("ses".to_string(), other));
             tokio::time::pause();
-            // The hops that wait for the pool: the read of the session's cache state and then the questions, with `step` between two of them. The five seconds begin behind the read. At 750 ms the seventh question is the last that starts within them; at five seconds each, the first question ends behind them and two more follow, as for a facade call.
-            for (step, hops) in [(750, 1 + 7), (5_000, 1 + 3)] {
+            // The hops that wait for the pool: the read of the session's cache state and then the questions, with `step` between two of them. The five seconds begin behind the read. At 750 ms the seventh question is the last that starts within them, and at one second the fifth; at five seconds the first question ends behind them and two more follow, as for a facade call.
+            for (step, hops) in [(750, 1 + 7), (1_000, 1 + 5), (5_000, 1 + 3)] {
                 let mut call = Box::pin(answer_on(&handler, 8, delete_ses()));
                 let wakes = Arc::new(Wakes(Default::default()));
                 let mut waited = 0;
