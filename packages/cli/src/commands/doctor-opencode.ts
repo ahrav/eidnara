@@ -2,7 +2,7 @@ import { execSync, spawnSync } from "node:child_process";
 import { existsSync, lstatSync } from "node:fs";
 import { createRequire } from "node:module";
 import { basename } from "node:path";
-import { loadPluginConfigDetailed } from "@eidnara/opencode/config";
+import { type loadPluginConfigDetailed, loadSessionConfigDetailed } from "@eidnara/opencode/config";
 import {
     eidnaraProjectConfigBasePath,
     eidnaraUserConfigBasePath,
@@ -17,6 +17,7 @@ import {
 } from "@eidnara/opencode/config/fold-authority";
 import { shownFilePath } from "@eidnara/opencode/config/schema/eidnara";
 import { substituteConfigVariables } from "@eidnara/opencode/config/variable";
+import { resolveProjectRootDirectory } from "@eidnara/opencode/features/context/project-identity";
 import {
     type ConflictResult,
     detectConflicts,
@@ -99,7 +100,7 @@ function resolveFoldAuthorityForDoctor(cwd: string): {
     loaded: ReturnType<typeof loadPluginConfigDetailed> | undefined;
 } {
     try {
-        const loaded = loadPluginConfigDetailed(cwd);
+        const loaded = loadSessionConfigDetailed(cwd);
         return {
             enabled: loaded.config.enabled !== false,
             authority: foldAuthorityOf(loaded),
@@ -128,7 +129,7 @@ function nativeAutoCompactionOff(cwd: string): boolean {
 
 function configuredConnectionFile(cwd: string): string | undefined {
     try {
-        return loadPluginConfigDetailed(cwd).config.host?.connection_file;
+        return loadSessionConfigDetailed(cwd).config.host?.connection_file;
     } catch {
         return undefined;
     }
@@ -353,6 +354,8 @@ export async function runDoctor(
         return runIssueFlow(cwd, options.daemonStorage ?? observeDaemonStorage());
     }
 
+    // Eidnara's own files are the plugin's, which it reads at the checkout's root; OpenCode's stand under `cwd`.
+    const root = resolveProjectRootDirectory(cwd);
     intro("Eidnara Doctor");
     const storage = await harnessStorageCheck(
         options.daemonStorage ?? observeDaemonStorage(),
@@ -518,7 +521,7 @@ export async function runDoctor(
             ...(userTierBase !== null
                 ? [{ label: "user", base: userTierBase, isProjectConfig: false } as const]
                 : []),
-            { label: "project", base: eidnaraProjectConfigBasePath(cwd), isProjectConfig: true },
+            { label: "project", base: eidnaraProjectConfigBasePath(root), isProjectConfig: true },
         ] as const
     ).flatMap((tier) => {
         const path = findTierFile(tier.base);
@@ -552,7 +555,7 @@ export async function runDoctor(
     }
     if (eidnaraConfigTiers.length > 0) {
         try {
-            const result = loadPluginConfigDetailed(cwd).config;
+            const result = loadSessionConfigDetailed(cwd).config;
             const warnings = result.configWarnings ?? [];
             if (warnings.length > 0) {
                 // The issue report carries no loader warnings, so the doctor is where they surface.

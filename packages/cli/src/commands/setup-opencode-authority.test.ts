@@ -753,9 +753,21 @@ describe("runSetup derives the fold authority from the proposed document", () =>
         expect(prompts.transcript()).toContain("changed while setup was running");
     });
 
-    it("a project edit made while a prompt is open stops setup before any write", async () => {
-        writeFileSync(opencodeConfig, JSON.stringify({ compaction: { auto: false } }));
+    /** Makes the working directory a checkout and setup's start `start` of it. Returns the checkout's root. */
+    function startIn(start: string): string {
         const project = process.cwd();
+        mkdirSync(join(project, ".git"));
+        mkdirSync(join(project, start), { recursive: true });
+        process.chdir(join(project, start));
+        return project;
+    }
+
+    it.each([
+        ".",
+        "sub",
+    ])("a project edit made while a prompt is open stops setup before any write, started in %s", async (start) => {
+        writeFileSync(opencodeConfig, JSON.stringify({ compaction: { auto: false } }));
+        const project = startIn(start);
         const prompts = new ScriptedPrompts([false, false, true], ["remove"], (message) => {
             if (message.startsWith("Apply automatic conflict fixes")) {
                 mkdirSync(join(project, ".eidnara"));
@@ -884,18 +896,25 @@ describe("runSetup derives the fold authority from the proposed document", () =>
         expect(existsSync(join(configHome, "opencode", "opencode.jsonc"))).toBe(false);
     });
 
-    it("a project tier that stops the plugin blocks every host edit", async () => {
-        const project = process.cwd();
+    it.each([
+        ".",
+        "sub",
+    ])("a project tier that stops the plugin blocks every host edit, started in %s", async (start) => {
+        const project = startIn(start);
         mkdirSync(join(project, ".eidnara"));
         writeFileSync(
             join(project, ".eidnara", "eidnara.jsonc"),
-            JSON.stringify({ history_summarizer: { bogus: true } }),
+            JSON.stringify({ history_summarizer: { bogus: true }, memory: { enabled: false } }),
         );
         const prompts = new ScriptedPrompts([false, false], ["model", MODEL]);
         expect(await runSetup(false, { io: prompts })).toBe(1);
 
         expect(existsSync(opencodeConfig)).toBe(false);
         expect(prompts.transcript()).toContain("the project Eidnara config does not load");
+        expect(prompts.transcript()).toContain("Eidnara memory is off in this project");
+        // A dry run has the first look at the project's file alone.
+        const dry = new ScriptedPrompts([false, false], ["model", MODEL]);
+        expect(await runSetup(true, { io: dry })).toBe(1);
     });
 
     it("declining the OpenCode edit leaves the authority and the host settings as they are", async () => {

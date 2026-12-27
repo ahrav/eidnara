@@ -15,6 +15,7 @@ import {
     foldAuthorityOf,
 } from "@eidnara/opencode/config/fold-authority";
 import type { ShownSettings } from "@eidnara/opencode/config/schema/shown-settings";
+import { resolveProjectRootDirectory } from "@eidnara/opencode/features/context/project-identity";
 import {
     type ConflictDisposition,
     type ConflictResult,
@@ -529,7 +530,8 @@ export async function collectDiagnostics(cwd = process.cwd()): Promise<Diagnosti
     const opencodeConfig = readUserOpenCodeConfigs(configPaths.configDir);
     const tuiConfig = configPaths.tuiConfig ? readConfig(configPaths.tuiConfig) : { value: null };
     const eidnaraConfig = readUserEidnaraConfigTier();
-    const projectConfig = readEidnaraConfigTier(eidnaraProjectConfigBasePath(cwd), "project");
+    const root = resolveProjectRootDirectory(cwd);
+    const projectConfig = readEidnaraConfigTier(eidnaraProjectConfigBasePath(root), "project");
 
     const logPath = getEidnaraLogPath("opencode");
     // A link is measured as itself: nothing reads the log through one, and what it points to is no log of ours.
@@ -544,7 +546,7 @@ export async function collectDiagnostics(cwd = process.cwd()): Promise<Diagnosti
     let eidnaraEnabled = true;
     let configurationLoads = false;
     try {
-        const { config, admission } = loadPluginConfigDetailed(cwd);
+        const { config, admission } = loadPluginConfigDetailed(root);
         configurationLoads = true;
         eidnaraEnabled = config.enabled !== false;
         foldAuthority = foldAuthorityOf({ config, admission });

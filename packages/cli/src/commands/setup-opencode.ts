@@ -12,6 +12,7 @@ import {
     normalizeSummarizerChain,
 } from "@eidnara/opencode/config/fold-authority";
 import { shownFilePath } from "@eidnara/opencode/config/schema/eidnara";
+import { resolveProjectRootDirectory } from "@eidnara/opencode/features/context/project-identity";
 import {
     type CompactionPatch,
     type ConflictResult,
@@ -639,7 +640,8 @@ export async function runSetup(
     const paths = { ...detectConfigPaths(), eidnaraConfig };
     const hadExistingSetup = hasExistingOpenCodeSetup(paths, process.cwd());
     // With Eidnara disabled nothing conflicts, so no conflict repair is offered in that mode.
-    const modes = resolveWriterModes(paths.eidnaraConfig, process.cwd(), log);
+    const projectRoot = resolveProjectRootDirectory(process.cwd());
+    const modes = resolveWriterModes(paths.eidnaraConfig, projectRoot, log);
     const omoConfigs = collectOmoConfigPaths(process.cwd());
     const omoReachableWhenEnabled =
         hasOmoPlugin(process.cwd()) || (omoConfigs.length > 0 && !hadExistingSetup);
@@ -718,7 +720,7 @@ export async function runSetup(
     const firstTimeOmoRepair = enabled && omoConfigs.length > 0 && !hadExistingSetup;
     const omoRepairReachable = enabled && omoReachableWhenEnabled;
     log.info(`Fold authority: ${describeFoldAuthority(authority)}`);
-    const projectAdmission = loadProjectTierAdmission(process.cwd());
+    const projectAdmission = loadProjectTierAdmission(projectRoot);
     // The text was parsed above without the look at its size that the loaders take at a file.
     const rejection =
         oversizeOf(paths.eidnaraConfig, proposal) ??
@@ -839,9 +841,7 @@ export async function runSetup(
             return 1;
         }
     }
-    const finalProjectAdmission = dryRun
-        ? projectAdmission
-        : loadProjectTierAdmission(process.cwd());
+    const finalProjectAdmission = dryRun ? projectAdmission : loadProjectTierAdmission(projectRoot);
     if (finalProjectAdmission.status === "unresolved") {
         log.error(
             `Setup edits no host setting because the project Eidnara config does not load: ${finalProjectAdmission.reason}`,

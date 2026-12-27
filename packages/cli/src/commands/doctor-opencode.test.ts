@@ -1061,6 +1061,46 @@ describe("doctor OpenCode read-only checks", () => {
         }
     });
 
+    it("goes by the project's file at the checkout's root from a subdirectory, as the plugin does", async () => {
+        const { configDir, opencodeConfigPath } = installIsolatedHome();
+        writeJsonc(opencodeConfigPath, REGISTERED_PLUGIN);
+        writeJsonc(join(configDir, "tui.jsonc"), REGISTERED_TUI);
+        const checkout = makeTempDir("eidnara-doctor-project-");
+        const sub = join(checkout, "sub");
+        for (const dir of [".git", ".eidnara", "sub"]) mkdirSync(join(checkout, dir));
+        const atRoot = join(checkout, ".eidnara", "eidnara.jsonc");
+        writeJsonc(atRoot, { no_such_key: 1 });
+        const told: string[] = [];
+        const infoSpy = spyOn(log, "info").mockImplementation((message: string) => {
+            told.push(message);
+        });
+        const warnSpy = spyOn(log, "warn").mockImplementation((message: string) => {
+            told.push(message);
+        });
+        const { errors, successes, restore } = captureDoctorLog();
+
+        try {
+            expect(await runDoctor({ cwd: sub })).toBe(1);
+
+            const unknown = `Unknown Eidnara configuration key "no_such_key" in ${atRoot}.`;
+            expect(successes).toContain(`Eidnara project config: ${atRoot}`);
+            expect(errors.join("\n")).toContain(`Could not load Eidnara config: ${unknown}`);
+            expect(told.join("\n")).toContain(`Fold authority: unresolved (${unknown}`);
+
+            // The daemon still goes by a file in the subdirectory for the session's folds.
+            writeJsonc(atRoot, {});
+            mkdirSync(join(sub, ".eidnara"));
+            const left = join(sub, ".eidnara", "eidnara.jsonc");
+            writeJsonc(left, { no_such_key: 1 });
+            await runDoctor({ cwd: sub });
+            expect(told.join("\n")).toContain(`${left} is not the project's file`);
+        } finally {
+            infoSpy.mockRestore();
+            warnSpy.mockRestore();
+            restore();
+        }
+    });
+
     it("keeps native compaction on when Eidnara is disabled with enabled: false", async () => {
         const { configDir, opencodeConfigPath } = installIsolatedHome();
         writeJsonc(opencodeConfigPath, CONFLICTING_PLUGIN);

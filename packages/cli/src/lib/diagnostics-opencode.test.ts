@@ -345,6 +345,18 @@ describe("collectDiagnostics Eidnara config tiers", () => {
         );
     });
 
+    it("goes by the project's file at the checkout's root from a subdirectory, as the plugin does", async () => {
+        const { cwd } = isolatedRoot();
+        const atRoot = join(cwd, ".eidnara", "eidnara.jsonc");
+        writeFileSync(atRoot, JSON.stringify({ no_such_key: 1 }));
+        for (const dir of [".git", "sub"]) mkdirSync(join(cwd, dir));
+
+        const report = await collectDiagnostics(join(cwd, "sub"));
+
+        expect(report.projectConfig).toMatchObject({ path: atRoot, exists: true });
+        expect(report.conflicts.foldAuthority.reason).toContain(`"no_such_key" in ${atRoot}.`);
+    });
+
     it("renders an unknown project key with Markdown punctuation as literal text", async () => {
         const { cwd } = isolatedRoot();
         writeFileSync(
