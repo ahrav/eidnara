@@ -1160,13 +1160,14 @@ serves each item that this document holds at that commit, and an item that repla
 says so.
 
 - The host command's `start` and `restart` name on standard error the cause of each refusal with the reason
-  `native_payload_invalid`. Where they name no payload, under a data root whose current payload is whole and was
-  staged by a build whose `release/host-release.json` or locked inputs are not the launcher's own, they answer the
-  reason `native_payload_missing` and the remediation `install_native_payload`, and name that cause on standard error.
-  The pinned build answers `native_payload_invalid` and `reinstall_eidnara` there, and names a cause only for a
-  `--payload-dir` without its digest. `eidnara-host --version` prints a second line: `sha256:`, a space, and the
-  SHA-256 of the program file that ran, in 64 lowercase hexadecimal digits. It says nothing of the daemon that runs.
-  The pinned build prints the first line alone.
+  `native_payload_invalid`. Where they name no payload and, for `start`, no daemon runs, under a data root whose
+  current payload is whole and was staged by a build whose `release/host-release.json` or locked inputs are not the
+  launcher's own, they answer the reason `native_payload_missing` and the remediation `install_native_payload`, and
+  name that cause on standard error. The pinned build answers `native_payload_invalid` and `reinstall_eidnara` there,
+  and names a cause only for a `--payload-dir` without its digest. `eidnara-host --version` prints a second line:
+  `sha256:`, a space, and the SHA-256 of the program file that ran, in 64 lowercase hexadecimal digits. It says
+  nothing of the daemon that runs. Where it cannot read that file, it prints the first line alone and exits 1. The
+  pinned build prints the first line alone.
 
 ## Deployment
 
