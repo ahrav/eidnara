@@ -1901,16 +1901,26 @@ describe("doctor OpenCode with OPENCODE_CONFIG_DIR", () => {
             `Plugin registered in another loaded OpenCode config layer (not in ${opencodeConfigPath} or ${variables})`,
         );
 
-        // Setup writes to the variable's directory alone, so it is no remedy for the person's file.
+        rmSync(join(cwd, "opencode.json"));
+        writeFileSync(variables, '{ "plugin": [');
+        expect((await toldBy(cwd)).errors.filter((line) => line.includes("Plugin"))).toEqual([
+            expect.stringContaining(`Could not parse ${variables} to verify the Plugin entry`),
+        ]);
+
         const advice = "  Run 'setup' to register the installed @eidnara/opencode package";
-        for (const [file, other, told] of [
-            [variables, opencodeConfigPath, [advice]],
-            [opencodeConfigPath, variables, []],
+        const projects = join(cwd, "opencode.json");
+        // Setup writes to the variable's directory alone. Where nothing loads the plugin it is the remedy all the same,
+        // and where the project's file does it changes nothing for the person's.
+        for (const [file, other, project, told] of [
+            [variables, opencodeConfigPath, REGISTERED_PLUGIN, [advice]],
+            [opencodeConfigPath, variables, REGISTERED_PLUGIN, []],
+            [opencodeConfigPath, variables, {}, [advice]],
         ] as const) {
+            writeJsonc(projects, project);
             writeJsonc(file, { plugin: ["@eidnara/opencode"], compaction: { auto: false } });
             writeJsonc(other, { compaction: { auto: false } });
             const bare = await toldBy(cwd);
-            expect(bare.errors).toEqual([
+            expect(bare.errors.filter((line) => line.startsWith("Plugin"))).toEqual([
                 expect.stringContaining(`Plugin is registered in ${file} by the package name`),
             ]);
             expect(bare.told.filter((line) => line === advice)).toEqual([...told]);

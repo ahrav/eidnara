@@ -427,8 +427,8 @@ export async function runDoctor(
                     ? `${what} is registered in ${configName} by the package name ${pluginEntryName(packageNameEntry)}, which OpenCode installs from the npm registry; ${PLUGIN_NAME} is not published there, so OpenCode does not load it`
                     : `${configName} lists ${what} by the package name ${pluginEntryName(packageNameEntry)} beside ${pluginEntryName(localEntry)}; OpenCode tries to install the package name from the npm registry, where ${PLUGIN_NAME} is not published`,
             );
-            // Setup writes to one directory alone, so in the other the entry goes by hand.
-            if (configPath === paths.opencodeConfig || configPath === paths.tuiConfig)
+            // Setup writes to one directory alone, so it is no remedy for the other where the plugin loads already.
+            if (!registeredInAnotherLayer || configPath === paths.opencodeConfig)
                 log.info(`  Run 'setup' to register the installed ${PLUGIN_NAME} package`);
             return localEntry !== undefined || registeredInAnotherLayer;
         }
@@ -442,11 +442,9 @@ export async function runDoctor(
     ): boolean => {
         // Files of two directories can have one name, so each is named by its path.
         const nameOf = files.length === 1 ? basename : shownFilePath;
-        const found = files
-            .filter((file) => file.present)
-            .map(({ path }) =>
-                reportPluginEntry(path, nameOf(path), what, registeredInAnotherLayer),
-            );
+        const found = files.flatMap(({ path, present }) =>
+            present ? [reportPluginEntry(path, nameOf(path), what, registeredInAnotherLayer)] : [],
+        );
         // What is wrong with an entry or a file has been told already.
         if (found.some((entry) => entry !== undefined)) return found.includes(true);
         const names = files.map((file) => nameOf(file.path)).join(" or ");

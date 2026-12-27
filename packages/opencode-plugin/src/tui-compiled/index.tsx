@@ -91,6 +91,7 @@ function showToast(api, input) {
   });
   return true;
 }
+const REFUSED = "Eidnara's configuration is refused, and OpenCode's compaction is as it was";
 
 /** What a look for conflicts goes by beside OpenCode's files. */
 function conflictMode(loaded) {
@@ -124,8 +125,12 @@ function showConflictDialog(api, directory, result) {
         // As at the start, a file that is refused leaves the mode unknown and the other repairs possible.
       }
       const mode = conflictMode(loaded);
-      // An unresolved source outlives any file edit, including one only the host observed.
-      const standing = found => [...found.reasons, ...new Set([...result.unresolved, ...found.unresolved])];
+      // An unresolved source outlives any file edit, including one only the host observed, but is no
+      // conflict any more where the other side folds by now.
+      const folded = !result.conflicts.noFoldAuthority;
+      const outside = mode.compactionEnabled === folded ? [...result.unresolved] : [];
+      if (mode.authorityUnknown) outside.push(REFUSED);
+      const standing = found => [...found.reasons, ...new Set([...outside, ...found.unresolved])];
       try {
         const found = detectConflicts(directory, mode);
         current = loaded?.config.enabled === false ? [] : standing(found);
@@ -137,7 +142,7 @@ function showConflictDialog(api, directory, result) {
       // DialogConfirm calls dialog.clear() after onConfirm, so defer the next dialog
       setTimeout(() => {
         if (current.length === 0) {
-          showConfigFileDialog(api, "Nothing was written: by the configuration files as they are now, there is nothing that Eidnara can repair. Run `eidnara doctor` to check them, then restart OpenCode.");
+          showConfigFileDialog(api, "Nothing left to repair. Restart OpenCode.");
           return;
         }
         if (failure !== null || actions.length === 0) {

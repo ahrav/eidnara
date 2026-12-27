@@ -652,6 +652,7 @@ describe("TUI entry config warnings", () => {
 
 describe("TUI entry's repair of a conflict", () => {
     const CHAIN = JSON.stringify({ history_summarizer: { model: "openai/gpt-5.6" } });
+    const REFUSED = "Eidnara's configuration is refused, and OpenCode's compaction is as it was";
     const AUTO_ON = "OpenCode auto-compaction is enabled (compaction.auto=true)";
 
     /** Opens the conflict dialog on `compaction`, makes `change` while it is open, and confirms the repair. */
@@ -667,8 +668,10 @@ describe("TUI entry's repair of a conflict", () => {
         try {
             expect(fake.confirms).toEqual(["⚠️ Eidnara Disabled"]);
             change(file);
+            const before = fake.alerts.length;
             fake.questions[0]?.onConfirm?.();
             await Bun.sleep(80);
+            expect(fake.alerts).toHaveLength(before + 1);
             return { alert: fake.alerts.at(-1) as AlertProps, text: readFileSync(file, "utf8") };
         } finally {
             fake.dispose();
@@ -722,6 +725,12 @@ describe("TUI entry's repair of a conflict", () => {
         expect(part.text).toBe('{"compaction":{"auto":false,"prune":false}}');
         expect(part.alert.title).toBe("⚠️ Configuration Partly Fixed");
         expect(part.alert.message).toContain(source);
+
+        // With no summarizer by now OpenCode folds, and its setting has to be on: what held it on is no conflict.
+        const native = await confirmBehind({ auto: false }, () => writeUserConfig("{}"));
+        expect(native.text).toBe('{"compaction":{"auto":true}}');
+        expect(native.alert.title).toBe("✅ Configuration Fixed");
+        expect(native.alert.message).not.toContain(source);
     });
 
     // Rejects a repair of OpenCode's compaction by a configuration that Eidnara refuses, whose look would turn it on.
@@ -732,8 +741,8 @@ describe("TUI entry's repair of a conflict", () => {
                 writeFileSync(file, '{"compaction":{"auto":false}}');
             });
             expect(text).toBe('{"compaction":{"auto":false}}');
-            expect(alert.title).toBe("Eidnara configuration");
-            expect(alert.message).toContain("Run `eidnara doctor` to check them");
+            expect(alert.title).toBe("⚠️ Eidnara Still Disabled");
+            expect(alert.message).toContain(`so nothing changed.\n\n${REFUSED}\n`);
         }
     });
 
@@ -745,7 +754,9 @@ describe("TUI entry's repair of a conflict", () => {
             plugin: ["@tarquinen/opencode-dcp"],
         });
         expect(JSON.parse(fake.text)).toEqual({ compaction: { auto: true }, plugin: [] });
-        expect(fake.alert.title).toBe("✅ Configuration Fixed");
+        // The compaction setting is as it was, so the dialog does not call the whole fixed.
+        expect(fake.alert.title).toBe("⚠️ Configuration Partly Fixed");
+        expect(fake.alert.message).toContain(`Still unresolved:\n• ${REFUSED}\n`);
     });
 
     test("an unchanged file is repaired as the dialog said, and one that cannot be edited keeps its findings", async () => {

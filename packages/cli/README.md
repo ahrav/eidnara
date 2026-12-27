@@ -139,8 +139,9 @@ the directory itself. No project is named where a session has none.
 - OpenCode: applies the conflict fixes it reports (native compaction, DCP,
   OMO hooks). A missing plugin entry in `opencode.jsonc` or `tui.jsonc`, a
   plugin entry by package name, and a missing `eidnara.jsonc` are reported;
-  run `setup` to write them. A reported OpenCode version other than the
-  release the harness closure pins
+  run `setup` to write them (with `OPENCODE_CONFIG_DIR` set, see [Setup](#setup)
+  for a file in your own configuration directory). A reported OpenCode version
+  other than the release the harness closure pins
   ([Supported harnesses](../../README.md#supported-harnesses-and-platform))
   fails. OpenCode Desktop, an unreadable version, a release below the plugin
   minimum, an off-pin release, and a missing local server plugin entry each
