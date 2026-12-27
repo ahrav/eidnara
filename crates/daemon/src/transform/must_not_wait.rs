@@ -213,14 +213,11 @@ fn an_expired_cache_ttl_activates_the_pending_summary_with_or_without_an_anchor(
 }
 
 #[test]
-fn boundary_absence_steps_once_then_reconciles_through_a_live_run() {
+fn boundary_absence_reconciles_through_a_live_run() {
     let dir = tempfile::tempdir().unwrap();
     let (s, _) = pending(dir.path());
     let reverted = vec![item("anchor", 1, "alpha"), item("new-turn", 2, "rewritten")];
     let ctx = live_run("/nonexistent-docs", 0);
-    let observing = transform(&s, &quiet(&reverted, "cfg0"), &ctx).unwrap();
-    assert_eq!(observing.action, "SOFT+");
-    assert!(observing.reconcile_pending);
     let rebuilt = transform(&s, &quiet(&reverted, "cfg0"), &ctx).unwrap();
     assert_eq!(served(&rebuilt), ("HARD", Some("reconcile")));
 }

@@ -118,7 +118,7 @@ const NO_SUMMARY = [
     ...["busy", "reattaching", "recovering", "recovered", "pending_rewrite", "no_models"],
     ...["missing_boundary", "backoff", "continued_ordinal_offset_missing", "trigger_false"],
     ...["assemble_failed", "assemble", "archived", "native_authority", "state_load_failed"],
-    ...["subagent_session", "reconcile_pending"],
+    ...["subagent_session", "reconcile_pending", "superseded"],
 ];
 
 const ERROR = {

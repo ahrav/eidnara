@@ -859,6 +859,7 @@ export type ModuleMethod =
     | "todo_state.set"
     | "agent_drops.append"
     | "eidnara_note"
+    | "eidnara_search"
     | "note.evaluation.register"
     | "note.evaluation.heartbeat"
     | "note.evaluation.unregister"

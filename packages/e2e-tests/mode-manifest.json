@@ -145,7 +145,7 @@
         {
             "path": "tests/opencode-emptied-project-file.test.ts",
             "tier": "rust-only",
-            "rationale": "an OpenCode session started beside the project config file against the direct-host fixture, behind a restart of opencode serve: with no file the stored project memory is in the request, and with a whole file that sets memory.enabled to false, or with that file left at 0 bytes by a refused write, it is not",
+            "rationale": "an OpenCode session started beside the project config file against the direct-host fixture, behind a restart of opencode serve: with no file the stored project memory is in the request, and with a whole file that sets memory.enabled to false, or with that file left at 0 bytes by a refused write, it is not; with that whole file held aside by a save while the first prompt runs, the memory tool refuses and no request of the session carries it",
             "contract_refs": [
                 "U5-PORT"
             ]
@@ -196,7 +196,7 @@
         {
             "path": "tests/pi-emptied-project-file.test.ts",
             "tier": "pi-rust",
-            "rationale": "a Pi session started beside the project config file against the direct-host fixture: with no file the stored project memory is in the request, and with a whole file that sets memory.enabled to false, or with that file left at 0 bytes by a refused write, it is not; beside the 0-byte file the memory tool stores nothing and the search renders no memory",
+            "rationale": "a Pi session started beside the project config file against the direct-host fixture: with no file the stored project memory is in the request, and with a whole file that sets memory.enabled to false, or with that file left at 0 bytes by a refused write, it is not; beside the 0-byte file the memory tool stores nothing and the search renders no memory; with that whole file held aside by a save while the first prompt runs, the memory tool refuses and no request of the session carries it",
             "contract_refs": [
                 "U5-PORT"
             ]
@@ -448,6 +448,14 @@
             "path": "tests/standing-rules-older-store.test.ts",
             "tier": "pi-rust",
             "rationale": "a store that an earlier release filled, opened by this build: the release's daemon and Pi plugin read a rule of the user, and the first request behind the update shows it without anybody saying it again; needs EIDNARA_E2E_RELEASE_FIXTURE and EIDNARA_E2E_RELEASE_PI_PLUGIN and says NOT READ without them",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
+            "path": "tests/summary-behind-a-lost-answer.test.ts",
+            "tier": "rust-only",
+            "rationale": "a pass whose answer was lost is sent again while the daemon writes a summary: over a real daemon with every call of the summarizer's model written down, the run keeps its summary and no second one begins for the same messages; where the daemon was started anew in between, the run is gone with it and is begun once more, once alone, behind the pause of a minute",
             "contract_refs": [
                 "U5-PORT"
             ]

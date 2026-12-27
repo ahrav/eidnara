@@ -7,10 +7,11 @@ use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
 use portable_contract::{
-    BindAnswer, BindBody, BindReply, BindRequest, Canceller, Candidate, Client, FindAnswer,
-    FindBody, FindRequest, MAX_LINE_BYTES, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal,
-    Reply, Request, decode_request,
+    BindAnswer, BindBody, BindReply, BindRequest, Canceller, Candidate, Client, Coverage,
+    FindAnswer, FindBody, FindRequest, Freshness, Gap, MAX_LINE_BYTES, ReadAnswer, ReadBody,
+    ReadOutcome, ReadRequest, Refusal, Reply, Request, Scope, decode_answer, decode_request,
 };
+use serde_json::Value;
 
 /// The gateway's side of the two pipes.
 struct Peer {
@@ -268,9 +269,11 @@ fn a_find_answered_behind_the_deadline_and_the_grace_is_dropped() {
     let (mut client, peer) = connect(|mut peer, _| {
         let late = peer.request_id();
         let next = peer.request_id();
-        peer.send(&format!(
-            r#"{{"request_id":"{late}","results":[],"sources":[]}}"#
-        ));
+        let stale = found_line(
+            &[result("memory", "late", 1)],
+            r#"{"source":"memory","outcome":"complete","freshness":"current"}"#,
+        );
+        peer.send(&format!(r#"{{"request_id":"{late}",{stale}}}"#));
         peer.send(&found_answer(&next));
         peer.remaining()
     });
@@ -379,6 +382,9 @@ fn bind_with(
 
 const BOUND_ANSWER: &str = r#"{"request_id":"ID","version":1,"handle":"h-1","capabilities":[{"source":"memory","operations":["find","read"]}],"scope":{"workspace":"ws-7","principal":"p-1"}}"#;
 
+/// A binding whose scope is not the one that Bind named, which no client rule holds against it.
+const BOUND_TO_ANOTHER_SCOPE: &str = r#"{"request_id":"ID","version":1,"handle":"h-1","capabilities":[],"scope":{"workspace":"ws-8","principal":"p-2"}}"#;
+
 fn handle(reply: &BindReply) -> &str {
     match reply {
         BindReply::Answer(BindAnswer {
@@ -391,12 +397,14 @@ fn handle(reply: &BindReply) -> &str {
 
 #[test]
 fn a_bind_answered_within_its_wait_is_delivered() {
-    let (reply, mut client, peer) = bind_with(&[BOUND_ANSWER], Duration::from_secs(5));
-    assert_eq!(handle(&reply), "h-1");
-    assert!(!client.take_end());
-    let peer = peer.join().unwrap();
-    drop(client);
-    assert_eq!(peer.remaining(), 0);
+    for lines in [&[BOUND_ANSWER], &[BOUND_TO_ANOTHER_SCOPE]] {
+        let (reply, mut client, peer) = bind_with(lines, Duration::from_secs(5));
+        assert_eq!(handle(&reply), "h-1");
+        assert!(!client.take_end());
+        let peer = peer.join().unwrap();
+        drop(client);
+        assert_eq!(peer.remaining(), 0);
+    }
 }
 
 #[test]
@@ -1073,4 +1081,275 @@ fn every_request_carries_a_request_id_of_its_own() {
         6,
         "{ids:?} are distinct"
     );
+}
+
+fn result(source: &str, key: &str, revision: u64) -> String {
+    format!(r#"{{"source":"{source}","key":"{key}","revision":{revision}}}"#)
+}
+
+fn found_line(results: &[String], reports: &str) -> String {
+    let results = results.join(",");
+    format!(r#""results":[{results}],"sources":[{reports}]"#)
+}
+
+fn content_line(revision: u64, scope: &str) -> String {
+    format!(
+        r#""outcome":"content","revision":{revision},"content":{{"category":"c","summary":"s","rationale":"r"}},"provenance":{{"source_kind":"k","lineage":"l","scope":"{scope}"}}"#
+    )
+}
+
+fn changed_line(key: &str, revision: u64) -> String {
+    format!(r#""outcome":"changed","key":"{key}","revision":{revision}"#)
+}
+
+/// What a client delivers for a Find or a Read, without its request id.
+#[derive(Debug, PartialEq)]
+enum Body {
+    Find(FindBody),
+    Read(ReadBody),
+}
+
+impl Body {
+    /// The body as a provider encodes it, for one that holds no word which is never encoded.
+    fn json(&self) -> Value {
+        match self {
+            Self::Find(body) => serde_json::to_value(body),
+            Self::Read(body) => serde_json::to_value(body),
+        }
+        .unwrap()
+    }
+}
+
+/// A Find of the named sources at a limit of 3, or a Read of `k-1` at revision 4.
+#[derive(Clone, Copy)]
+enum Asked<'a> {
+    Find(&'a [&'a str]),
+    Read,
+}
+
+const BOTH: Asked = Asked::Find(&["memory", "notes"]);
+
+/// What a client delivers for the request `asked`, and its wait for it, where the peer answers it with `lines` in
+/// their order under the request's id. A client that writes no request fails the peer, and so the test.
+fn exchanged(asked: Asked, lines: &[&str], deadline_ms: u32) -> (Option<Body>, Duration) {
+    let lines: Vec<String> = lines.iter().map(|&line| line.to_owned()).collect();
+    let (mut client, peer) = connect(move |mut peer, _| {
+        let id = peer.request_id();
+        for line in lines {
+            peer.send(&format!(r#"{{"request_id":"{id}",{line}}}"#));
+        }
+        peer
+    });
+    let started = Instant::now();
+    let delivered = match asked {
+        Asked::Find(sources) => {
+            let request = FindRequest {
+                sources: sources.iter().map(|&source| source.to_owned()).collect(),
+                ..find_request(deadline_ms)
+            };
+            match client.find(request) {
+                Reply::Answer(answer) => Some(Body::Find(answer.body)),
+                Reply::Unavailable => None,
+            }
+        }
+        Asked::Read => match client.read(read_request(deadline_ms)) {
+            Reply::Answer(answer) => Some(Body::Read(answer.body)),
+            Reply::Unavailable => None,
+        },
+    };
+    let waited = started.elapsed();
+    assert!(!client.take_end(), "the gateway serves on");
+    // The peer has a bounded time to send its lines, behind which the client's end releases it.
+    let until = Instant::now() + Duration::from_secs(10);
+    while !peer.is_finished() && Instant::now() < until {
+        thread::sleep(Duration::from_millis(1));
+    }
+    drop(client);
+    drop(peer.join().unwrap());
+    (delivered, waited)
+}
+
+fn object(line: &str) -> Value {
+    serde_json::from_str(&format!("{{{line}}}")).unwrap()
+}
+
+/// Each line breaks one part of the client rule that holds an answer to its request, and decodes. Rejects a client
+/// that delivers one, one that ends the request at it, one that weighs the first result alone, a record beside its
+/// neighbour or beside the first alone, and one that takes the reports as a set, by their count and first name, or by
+/// the spelling of a word on the line.
+#[test]
+fn an_answer_that_does_not_fit_its_request_is_discarded_and_the_pending_request_runs_on() {
+    let memory = |key| result("memory", key, 1);
+    let one = [memory("k-1")];
+    let [current, notes, denied, other] = [
+        r#"{"source":"memory","outcome":"complete","freshness":"current"}"#,
+        r#"{"source":"notes","outcome":"complete","freshness":"current"}"#,
+        r#"{"source":"notes","outcome":"denied"}"#,
+        r#"{"source":"other","outcome":"denied"}"#,
+    ];
+    let decided = format!("{current},{denied}");
+    let beside = |outcome: &str| {
+        let report = format!(r#"{{"source":"memory","outcome":{outcome}}},{notes}"#);
+        found_line(&one, &report)
+    };
+    let finds = [
+        found_line(&["k-1", "k-2", "k-3", "k-4"].map(memory), &decided),
+        found_line(&[memory("k-1"), result("other", "k-2", 1)], &decided),
+        found_line(&[], ""),
+        found_line(&one, current),
+        found_line(&one, &format!("{notes},{current}")),
+        found_line(&one, &format!("{current},{current}")),
+        found_line(&one, &format!("{decided},{denied}")),
+        found_line(&one, &format!("{current},{other}")),
+        found_line(&one, &format!("{decided},{other}")),
+        found_line(&[], &vec![denied; 33].join(",")),
+        found_line(&["k-1", "k-2", "k-1"].map(memory), &decided),
+        found_line(&["k-2", "k-1", "k-1"].map(memory), &decided),
+        found_line(&[memory("k-1"), result("memory", "k-1", 2)], &decided),
+        beside(r#""unavailable""#),
+        beside(r#""unav\u0061ilable""#),
+        beside(r#""denied""#),
+        found_line(&[memory("k-1"), result("notes", "k-2", 1)], &decided),
+    ];
+    let reads = [
+        content_line(3, "workspace"),
+        content_line(5, "workspace"),
+        changed_line("k-1", 4),
+    ];
+    let decodes = |line: &String| {
+        let line = format!(r#"{{"request_id":"r-1",{line}}}"#);
+        let find = decode_answer::<FindAnswer>(line.as_bytes()).is_some();
+        find || decode_answer::<ReadAnswer>(line.as_bytes()).is_some()
+    };
+    let fitting = [found_line(&one, &decided), content_line(4, "workspace")];
+    let finds = finds.iter().map(|line| (BOTH, line, &fitting[0]));
+    let reads = reads.iter().map(|line| (Asked::Read, line, &fitting[1]));
+    thread::scope(|scope| {
+        for (asked, line, fitting) in finds.chain(reads) {
+            assert!(decodes(line), "{line} is refused for its fit alone");
+            scope.spawn(move || {
+                let (delivered, _) = exchanged(asked, &[line, fitting], 5000);
+                let delivered = delivered.map(|body| body.json());
+                assert_eq!(delivered, Some(object(fitting)), "behind {line}");
+                let (delivered, waited) = exchanged(asked, &[line], 1);
+                assert_eq!(delivered, None, "{line} alone");
+                assert!(waited >= Duration::from_millis(251), "{line}: {waited:?}");
+            });
+        }
+    });
+}
+
+/// The other side of each part of that rule. Rejects a client that discards a result beside an outcome that reads as
+/// `unavailable` by its fallback alone, a refusal, or an answer with another unknown word, one that takes a key for a
+/// record whatever its source, and one that takes the key or the revision of `changed` alone for the asked pair.
+#[test]
+fn every_other_answer_of_a_find_or_a_read_fits_its_request() {
+    let memory = |key| result("memory", key, 1);
+    let both = |outcome: &str| {
+        let notes = r#"{"source":"notes","outcome":"complete","freshness":"stale"}"#;
+        format!(r#"{{"source":"memory","outcome":{outcome}}},{notes}"#)
+    };
+    let kept = both(r#""unavailable""#);
+    let same_key = [memory("k-1"), result("notes", "k-1", 1)];
+    let current = both(r#""complete","freshness":"current""#);
+    let refusal = r#""refusal":"malformed_request""#.to_owned();
+    for (asked, line, reads_as) in [
+        (
+            BOTH,
+            found_line(&["k-1", "k-2", "k-3"].map(memory), &current),
+            None,
+        ),
+        (BOTH, found_line(&[], &kept), None),
+        (BOTH, found_line(&[result("notes", "k-1", 1)], &kept), None),
+        (
+            BOTH,
+            found_line(&same_key, &both(r#""sampled""#)),
+            Some(found_line(&same_key, &kept)),
+        ),
+        (
+            BOTH,
+            found_line(&same_key, &both("7")),
+            Some(found_line(&same_key, &kept)),
+        ),
+        (BOTH, refusal.clone(), None),
+        (Asked::Read, refusal, None),
+        (Asked::Read, content_line(4, "workspace"), None),
+        (Asked::Read, changed_line("k-1", 5), None),
+        (Asked::Read, changed_line("k-2", 4), None),
+        (Asked::Read, r#""outcome":"missing""#.to_owned(), None),
+    ] {
+        let (delivered, _) = exchanged(asked, &[&line], 5000);
+        let delivered = delivered.map(|body| body.json());
+        assert_eq!(
+            delivered,
+            Some(object(reads_as.as_ref().unwrap_or(&line))),
+            "{line}"
+        );
+    }
+
+    // Words that are never encoded: the typed values are written out here.
+    let refused = r#""refusal":"later_word""#;
+    let refusal = Refusal::Unrecognized;
+    let (find, _) = exchanged(BOTH, &[refused], 5000);
+    assert_eq!(find, Some(Body::Find(FindBody::Refused { refusal })));
+    let (read, _) = exchanged(Asked::Read, &[refused], 5000);
+    assert_eq!(read, Some(Body::Read(ReadBody::Refused { refusal })));
+    let partial = r#"{"source":"memory","outcome":"partial","gap":"later","freshness":"current"}"#;
+    let line = found_line(&[memory("k-1")], partial);
+    let (gap, _) = exchanged(Asked::Find(&["memory"]), &[&line], 5000);
+    let Some(Body::Find(FindBody::Found { results, sources })) = gap else {
+        panic!("{gap:?} is a found answer");
+    };
+    let (gap, freshness) = (Gap::Unrecognized, Freshness::Current);
+    assert_eq!(sources[0].coverage, Coverage::Partial { gap, freshness });
+    assert_eq!(results[0].key, "k-1");
+    let (scope, _) = exchanged(Asked::Read, &[&content_line(4, "later")], 5000);
+    let Some(Body::Read(ReadBody::Answered(ReadOutcome::Content { provenance, .. }))) = scope
+    else {
+        panic!("{scope:?} is content");
+    };
+    assert_eq!(provenance.scope, Scope::Unrecognized);
+}
+
+/// The three answers differ in the word of the last report alone. Rejects a client that loses the word of a report
+/// behind the first few.
+#[test]
+fn a_result_of_the_sixteenth_source_fits_by_the_word_of_its_own_report() {
+    let names: Vec<String> = (1..=16).map(|at| format!("source_{at}")).collect();
+    let names: Vec<&str> = names.iter().map(|name| &**name).collect();
+    let last = [result("source_16", "k-1", 1)];
+    for (outcome, fits) in [("denied", false), ("unavailable", false), ("sampled", true)] {
+        let report = |&name: &&str| {
+            let outcome = if name == "source_16" {
+                outcome
+            } else {
+                "complete"
+            };
+            format!(r#"{{"source":"{name}","outcome":"{outcome}","freshness":"current"}}"#)
+        };
+        let reports: Vec<String> = names.iter().map(report).collect();
+        let line = found_line(&last, &reports.join(","));
+        let deadline = if fits { 5000 } else { 1 };
+        let (delivered, _) = exchanged(Asked::Find(&names), &[&line], deadline);
+        assert_eq!(delivered.is_some(), fits, "{outcome}");
+    }
+}
+
+/// An answer that does not fit comes inside the wait of 300 ms, and one that does behind it. Rejects a client that
+/// counts its wait anew from the answer it discards, which ends 200 ms later. A slow scheduler delays the lines alone.
+#[test]
+fn an_unfit_answer_does_not_stretch_the_wait() {
+    let (mut client, peer) = connect(|mut peer, _| {
+        let id = peer.request_id();
+        thread::sleep(Duration::from_millis(200));
+        peer.send(&format!(
+            r#"{{"request_id":"{id}",{}}}"#,
+            changed_line("k-1", 4)
+        ));
+        thread::sleep(Duration::from_millis(200));
+        peer.send(&read_answer(&id, "missing"));
+        peer
+    });
+    assert_eq!(client.read(read_request(50)), Reply::Unavailable);
+    drop(peer.join().unwrap());
 }

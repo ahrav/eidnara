@@ -81,6 +81,55 @@ describe("registerEidnaraTools", () => {
         }
     });
 
+    it("searches the summaries of a session where Eidnara folds its project, and none elsewhere", async () => {
+        // One registration, whatever the project of the start says, and a session that goes from one project to another.
+        for (const compactionOff of [false, true]) {
+            const asked: { projectRoot: string }[] = [];
+            let isGone = false;
+            const summaries = async (request: { projectRoot: string }) => {
+                if (isGone) throw new Error("canary");
+                asked.push(request);
+                const hit = { source: "history_segment_body", title: "Gate", snippet: "It opens." };
+                return { content: [{ type: "text", text: JSON.stringify([hit]) }] };
+            };
+            const search: { execute?: (...args: unknown[]) => Promise<unknown> } = {};
+            const pi = {
+                registerTool: (tool: { name: string }) => {
+                    if (tool.name === "eidnara_search") Object.assign(search, tool);
+                },
+                registerCommand: () => undefined,
+            } as never;
+            registerEidnaraTools(pi, {
+                ...baseOptions,
+                resolveProjectIdentity: () => "git:project",
+                rustToolBackends: { summaries },
+                compactionOff,
+                foldsIn: (projectRoot) => projectRoot.endsWith("/folds"),
+            });
+            const texts: string[] = [];
+            for (const cwd of ["/plain", "/folds", "/plain"]) {
+                const ctx = { cwd, sessionManager: { getSessionId: () => "ses" } };
+                const args = { query: "gate", sources: ["session"] };
+                const reply = await search.execute?.("call", args, undefined, undefined, ctx);
+                texts.push((reply as { content: { text: string }[] }).content[0]?.text ?? "");
+            }
+            expect(asked as object[]).toEqual([
+                { sessionId: "ses", projectRoot: "/folds", query: "gate", limit: 3 },
+            ]);
+            const none = 'No results found for "gate" in the summaries of this session.';
+            expect(texts).toEqual([none, expect.stringContaining("Gate\nIt opens."), none]);
+            isGone = true;
+            const ctx = { cwd: "/folds", sessionManager: { getSessionId: () => "ses" } };
+            const args = { query: "gate", sources: ["session"] };
+            const text = "Error: The summaries of this session could not be searched.";
+            expect(await search.execute?.("call", args, undefined, undefined, ctx)).toEqual({
+                content: [{ type: "text", text }],
+                details: undefined,
+                isError: true,
+            });
+        }
+    });
+
     it("advertises only real ctx_* fields and allows additional properties", () => {
         const registered = new Map<
             string,

@@ -297,12 +297,20 @@ function withoutMemoryBlock(m0: string): string | undefined {
  * ahead of it do not end. The wire document gives the block its place: at the start, or right behind
  * the project documents. A system message further on can quote the same tags. The daemon escapes the
  * rest, so each first closing tag is the block's own, and a text with neither tag has no profile. The
- * daemon masks a secret in m0 as a whole, and the mask can take the end of a block along.
+ * daemon masks a secret in m0 as a whole, and the mask can take the end of a block along. A closing tag behind the
+ * opening one of a later section is then none of the block: no section has such a tag in it as it is, but for a system
+ * message.
  */
 function withoutProfile(m0: string): string | undefined {
     if (!m0.includes("user-profile>\n")) return m0;
-    const from = behindBlock(m0, "project-docs", 0, "\n\n");
-    const end = from < 0 ? -1 : behindBlock(m0, "user-profile", from, "\n\n");
+    const isAheadOf = (section: RegExp) => (at: number) => {
+        const opening = m0.search(section);
+        return opening < 0 || at <= opening + 1;
+    };
+    const isDocsEnd = isAheadOf(/\n<(?:user-profile|covered-system-messages)>\n/);
+    const isProfileEnd = isAheadOf(/\n<covered-system-messages>\n/);
+    const from = behindBlock(m0, "project-docs", 0, "\n\n", isDocsEnd);
+    const end = from < 0 ? -1 : behindBlock(m0, "user-profile", from, "\n\n", isProfileEnd);
     return end < 0 ? undefined : m0.slice(0, from) + m0.slice(end);
 }
 
@@ -490,7 +498,13 @@ export function createPiTransform(options: PiTransformOptions) {
         // If options.typedFor throws, the pass exits before admission.admit acquires the session lease.
         const typed = options.typedFor?.(inputs.sessionId);
         const admitted = admission.admit(inputs.sessionId);
-        if ("declined" in admitted) return { branchEntriesVisited, entriesAligned: 0 };
+        const alignment = new PiAlignment(inputs.messages, branch, inputs.reader);
+        if ("declined" in admitted) {
+            // Pi sends its own array, and the next pass has to know of it. A turn that is over sends none.
+            if (!inputs.routed && !inputs.turn?.aborted)
+                client.sentUnchanged(inputs.sessionId, alignment.idAt(hostLength - 1));
+            return { branchEntriesVisited, entriesAligned: alignment.entriesRead };
+        }
         // Pi waits for this pass before it goes back to the prompt, so a stop by the user ends the pass.
         // Ahead of the daemon's answer it then says nothing of the session: whether Pi's own compaction may go ahead
         // stays as it was. Behind the answer the pass counts for that as any other.
@@ -503,7 +517,6 @@ export function createPiTransform(options: PiTransformOptions) {
         declined.add(inputs.sessionId);
         turn?.addEventListener("abort", stop, { once: true });
         if (turn?.aborted) stop();
-        const alignment = new PiAlignment(inputs.messages, branch, inputs.reader);
         const slotRows = new Map<number, PiRow>();
         // An attempt compares its rows within its own allowance: the client calls `preflight`
         // once per attempt, before the attempt's first window read.
