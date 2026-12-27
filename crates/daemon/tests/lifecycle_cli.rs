@@ -2522,7 +2522,7 @@ fn a_model_call_goes_through_the_proxy_of_the_daemons_start() {
                 &through(first, &started),
                 &through(second, &joined),
             );
-            // OpenCode can ask for its list of models first.
+            // The request of the model call itself.
             let wanted = "CONNECT api.anthropic.com:443 ";
             await_model_call(
                 &data,

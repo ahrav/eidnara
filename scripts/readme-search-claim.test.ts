@@ -29,6 +29,16 @@ function bullet(readme: string, label: string): string {
     return joined([section[first], ...rest.slice(0, end < 0 ? rest.length : end)].join("\n"));
 }
 
+// `opencode_argv_env_stdin_contract` in `crates/host-runtime/tests/model_execution_subprocess.rs` holds the two
+// settings behind this sentence.
+describe("README network claim", () => {
+    test("the README names what a daemon's model run through OpenCode asks", () => {
+        expect(joined(read("README.md"))).toContain(
+            "A model run that the daemon makes through OpenCode asks the provider alone: it does not fetch OpenCode's list of models and does not ask the npm registry.",
+        );
+    });
+});
+
 // The README states what `eidnara_search` reaches as the code does: on OpenCode the tool binds the Git
 // worktree root of the session's directory (`resolveProjectRootDirectory` in
 // `packages/opencode-plugin/src/tools/eidnara-search/execute.ts`), while the block and capture bind the

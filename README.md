@@ -490,6 +490,8 @@ What a fresh install does:
   `eidnara daemon doctor` names the settings of the daemon and this terminal, never a value. A proxy's password goes
   to the proxy as it does from your harness, in the clear where its address begins with `http://`.
   Write the scheme on a proxy address that holds a login. One without it is refused, and no call is made.
+  A model run that the daemon makes through OpenCode asks the provider alone: it does not fetch OpenCode's list of
+  models and does not ask the npm registry.
 - Where your configuration sends the calls to a provider to another address, as to the gateway of a company, Eidnara's
   daemon does not follow it there, and it calls that provider for no such session. That goes for Anthropic, OpenAI,
   Google and Bedrock. In OpenCode it is a `baseURL` or `endpoint` in any of its configurations, `ANTHROPIC_BASE_URL` or

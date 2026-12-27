@@ -37,13 +37,15 @@ Composition. Both adapters start `child_env` from the row
 `aws_refresh::child_credentials` returns (`aws_refresh.rs:576-614`):
 `provider_row`'s row, or, for `amazon-bedrock` under an AWS profile source, the
 leased access key, secret key, session token, and region. They append
-only adapter-owned variables. OpenCode (`opencode.rs:255-266`, `:312-335`)
+only adapter-owned variables. OpenCode (`opencode.rs:252-263`, `:309-340`)
 adds `OPENCODE_DB`, `OPENCODE_CONFIG_CONTENT`,
-`OPENCODE_DISABLE_PROJECT_CONFIG`, `OPENCODE_DISABLE_SHARE`, `EIDNARA_MODEL_EXECUTION_CHILD`, and `HOME`. Pi
+`OPENCODE_DISABLE_PROJECT_CONFIG`, `OPENCODE_DISABLE_SHARE`,
+`OPENCODE_DISABLE_MODELS_FETCH`, `npm_config_offline`,
+`EIDNARA_MODEL_EXECUTION_CHILD`, and `HOME`. Pi
 (`pi.rs:390-401`, `:522-539`) adds `EIDNARA_PI_SUBAGENT`,
 `EIDNARA_MODEL_EXECUTION_MAX_OUTPUT_TOKENS`, `HOME`, and, for a request that asks for its system text as written, `EIDNARA_MODEL_EXECUTION_PLAIN_SYSTEM` (`crates/host-runtime/src/model_execution/pi.rs:485-490`).
 The `OPENCODE_CONFIG_CONTENT` value is bounded before spawn by
-`MAX_OPENCODE_CONFIG_BYTES` (`opencode.rs:217-229`).
+`MAX_OPENCODE_CONFIG_BYTES` (`opencode.rs:214-226`).
 
 Spawn. `run` calls `.env_clear()` at `subprocess.rs:391` and then sets exactly
 the entries of `spec.env` at `:517-519`. The daemon's own environment is never
@@ -52,32 +54,33 @@ inherited.
 Existing checks, verified. Three are unit-level against `EnvSnapshot`:
 
 - `env_snapshot_strips_launch_identity`
-  (`tests/model_execution_subprocess.rs:3749-3762`): both identity names are removed
+  (`crates/host-runtime/tests/model_execution_subprocess.rs#env_snapshot_strips_launch_identity`): both identity names are removed
   and `KEEP_ME` survives.
-- `env_snapshot_admission_charges_per_entry_overhead` (`:4118-4141`): 16,384
-  one-byte variables are under the cap on string bytes alone (`:4119-4129`)
-  yet rejected (`:4130-4134`); 100 ordinary variables admit (`:4136-4140`).
+- `env_snapshot_admission_charges_per_entry_overhead`
+  (`tests/model_execution_subprocess.rs:4585-4608`): 16,384
+  one-byte variables are under the cap on string bytes alone (`:4586-4596`)
+  yet rejected (`:4597-4601`); 100 ordinary variables admit (`:4603-4607`).
 - `provider_rows_exclude_ambient_credentials_and_enforce_caps`
-  (`:4143-4197`): from a snapshot holding two credentials plus `AWS`, proxy,
+  (`tests/model_execution_subprocess.rs:4610-4664`): from a snapshot holding two credentials plus `AWS`, proxy,
   `PATH`, and `LD_PRELOAD` entries, the OpenCode anthropic row is exactly one
-  pair (`:4154-4159`), the Pi `openai-codex` alias selects the OpenAI row
-  (`:4160-4165`), `custom` is `provider_unsupported` (`:4166-4172`), a
-  16 KiB + 1 value is `credential_value_too_large` (`:4174-4185`), and the
-  source claim equals the pinned `anthropic env` vector (`:4187-4196`).
+  pair (`:4621-4626`), the Pi `openai-codex` alias selects the OpenAI row
+  (`:4627-4632`), `custom` is `provider_unsupported` (`:4633-4639`), a
+  16 KiB + 1 value is `credential_value_too_large` (`:4641-4652`), and the
+  source claim equals the pinned `anthropic env` vector (`:4654-4663`).
 
 Two more exercise a real spawn. The fixture design is itself evidence: the
 fixture binary receives its test controls only through the credential value
-(`fixture_snapshot` at `:1134-1148` encodes them as JSON inside all three
-credential variables; `install_fixture_controls` at `:442-472` decodes the
+(`crates/host-runtime/tests/model_execution_subprocess.rs#fixture_snapshot` encodes them as JSON inside all three
+credential variables; `crates/host-runtime/tests/model_execution_subprocess.rs#install_fixture_controls` decodes the
 first one present and panics if none arrived). Every fixture test therefore
 proves the credential row is the only channel from snapshot to child.
 
-- `opencode_argv_env_stdin_contract` (`:1446-1559`) reads the child's
+- `opencode_argv_env_stdin_contract` (`tests/model_execution_subprocess.rs:1446-1565`) reads the child's
   `env.json` and asserts the adapter variables, `ANTHROPIC_API_KEY`
-  equal to the sentinel (`:1525-1529`), and the absence of both identity names
-  (`:1530-1531`).
-- `pi_argv_privacy_contract` (`:1651-1800`) does the same for Pi at
-  `:1764-1783`.
+  equal to the sentinel (`:1531-1535`), and the absence of both identity names
+  (`:1536-1537`).
+- `pi_argv_privacy_contract` (`:1657-1819`) does the same for Pi at
+  `:1779-1802`.
 
 `credential_snapshot_must_match_before_backend_spawn`
 (`tests/model_execution_protocol.rs:711-776`) covers the send-time check in
@@ -104,7 +107,7 @@ None. The environment is fixed before `spawn` at `subprocess.rs:1199`, and
 
 The record's `Check` line says "no entry over the per-value cap". Only a
 credential value is capped per-value (`subprocess.rs:219-221`).
-`OPENCODE_CONFIG_CONTENT` has its own cap at `opencode.rs:218`; the other
+`OPENCODE_CONFIG_CONTENT` has its own cap at `opencode.rs:215`; the other
 adapter values are short constants or paths. A row holds at most four
 variables (`subprocess.rs:118-149`), each within the 16 KiB value cap.
 
@@ -117,7 +120,7 @@ assertion that `env.json` lacks `ANTHROPIC_API_KEY` and `GEMINI_API_KEY`
 would pin "exactly one provider variable" at the spawn boundary rather than at
 the `provider_row` unit boundary. `install_fixture_controls` iterates its
 credential names in order and returns on the first hit
-(`tests/model_execution_subprocess.rs:422-443`), so today a
+(`crates/host-runtime/tests/model_execution_subprocess.rs#install_fixture_controls`), so today a
 leaked `ANTHROPIC_API_KEY` in the Pi run would silently become the decoded
 control channel and the test would still pass.
 
@@ -126,7 +129,7 @@ control channel and the test would still pass.
 ### Q: Does the child receive the snapshot, or only the provider row?
 
 - Sources examined: `subprocess.rs:200-233`, `:391`, `:517-519`;
-  `opencode.rs:255-266`, `:312-335`; `pi.rs:390-401`, `:522-544`; the record's
+  `opencode.rs:252-263`, `:309-340`; `pi.rs:390-401`, `:522-544`; the record's
   `Guarantee` line.
 - Findings: only the provider row plus adapter-owned variables. The record's
   phrase "the admitted snapshot with the launch identity stripped and exactly
