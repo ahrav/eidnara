@@ -741,8 +741,8 @@ fn the_texts_for_a_full_daemon_have_the_number_of_its_connections() {
 }
 
 /// The portable contract's section on the default branch's build names the number of this daemon's connections, and one
-/// less for a host's gateways, since a stop by command connects too. Each sentence stands beside its number, so a
-/// changed bound fails here until both are changed.
+/// less for a host's gateways, since a stop by command connects too. A changed bound fails here, beside the two
+/// sentences to change.
 #[test]
 fn the_portable_contract_has_the_number_of_a_later_builds_connections() {
     let document = include_str!("../../../docs/portable-contract.md");
@@ -751,20 +751,11 @@ fn the_portable_contract_has_the_number_of_a_later_builds_connections() {
         .expect("the section on the default branch's build");
     let later = later.split("\n## ").next().unwrap_or_default();
     let later = later.split_whitespace().collect::<Vec<_>>().join(" ");
-    let connections = host_runtime::HostLimits::default().max_connections;
-    for (count, number, stated) in [
-        (
-            connections,
-            16,
-            "Sixteen connections for the daemon's clients",
-        ),
-        (
-            connections - 1,
-            15,
-            "binds at most fifteen gateways at a time",
-        ),
+    assert_eq!(host_runtime::HostLimits::default().max_connections, 16);
+    for stated in [
+        "Sixteen connections for the daemon's clients",
+        "binds at most fifteen gateways at a time",
     ] {
-        assert_eq!(count, number, "{stated}");
         assert!(later.contains(stated), "{stated}");
     }
 }
