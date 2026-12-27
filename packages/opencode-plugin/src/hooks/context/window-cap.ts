@@ -47,12 +47,15 @@ const MEASURED_RUN_SLOTS = 32;
 /**
  * The sizes it returns hold until the caller awaits, since the host array can change across an
  * await. A slot that its own inspection refuses, or throws on, does so when it is asked for. Slots
- * are measured in runs that begin at the one asked for, so a walk goes from the oldest to the newest.
+ * are inspected in runs that begin at the one asked for, so a walk goes from the oldest to the newest.
+ * Each is encoded only when it is asked for: a large file behind the end of a window costs the walk no
+ * encoding.
  */
 export function openCodeSlotSizes(
     host: readonly unknown[],
 ): (index: number) => TransformWindowSize | undefined {
     const sizes = new Map<number, TransformWindowSize>();
+    const inspected = new Map<number, unknown>();
     let runs = true;
     const alone = (index: number): TransformWindowSize | undefined => {
         const message = copyWindow(host, index, index + 1);
@@ -60,9 +63,7 @@ export function openCodeSlotSizes(
         if (!message || !inspection?.ok) return undefined;
         return openCodeMessageSize(message[0]);
     };
-    return (index) => {
-        const known = sizes.get(index);
-        if (known || !runs) return known ?? alone(index);
+    const inspectRun = (index: number): void => {
         // The newest slot is measured only where it is asked for, since it can still grow.
         const end = Math.max(index + 1, Math.min(host.length - 1, index + MEASURED_RUN_SLOTS));
         const run = copyWindow(host, index, end);
@@ -74,10 +75,17 @@ export function openCodeSlotSizes(
         }
         if (!run || !inspection?.ok) {
             runs = false;
-            return alone(index);
+            return;
         }
-        for (let slot = index; slot < end; slot += 1)
-            sizes.set(slot, openCodeMessageSize(run[slot - index]));
-        return sizes.get(index);
+        for (let slot = index; slot < end; slot += 1) inspected.set(slot, run[slot - index]);
+    };
+    return (index) => {
+        const known = sizes.get(index);
+        if (known) return known;
+        if (runs && !inspected.has(index)) inspectRun(index);
+        const isInspected = inspected.has(index);
+        const size = isInspected ? openCodeMessageSize(inspected.get(index)) : alone(index);
+        if (isInspected && size) sizes.set(index, size);
+        return size;
     };
 }

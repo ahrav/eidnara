@@ -98,6 +98,12 @@ impl Session {
         transform(&self.store, &request, &self.ctx).unwrap()
     }
 
+    /// A deferring pass over `ids` of a session that was switched: a revert that it shows removes nothing yet.
+    fn switched_pass_over(&self, ids: &[&str]) -> TransformResponse {
+        let request = switched(self.request_over(ids, 1_000, false));
+        transform(&self.store, &request, &self.ctx).unwrap()
+    }
+
     fn request_over(&self, ids: &[&str], input_tokens: u64, subagent: bool) -> TransformRequest {
         let messages = (1..).zip(ids);
         let messages = messages.map(|(ordinal, id)| match *id {
@@ -977,7 +983,7 @@ fn a_pass_with_memory_off_that_defers_on_a_revert_serves_no_memory() {
         // The branch that was left holds both.
         s.add_rows_that_m0_leaves_out();
         let (units, facts) = (s.stored_units(), s.hard_facts());
-        let answer = s.pass_over(&REVERTED, 1_000, false);
+        let answer = s.switched_pass_over(&REVERTED);
         for text in [UNRENDERED, LATER_SYSTEM] {
             assert!(!served(&answer).contains(text), "{profile} {text}");
         }
@@ -988,7 +994,7 @@ fn a_pass_with_memory_off_that_defers_on_a_revert_serves_no_memory() {
         assert_eq!(served(&answer).matches(SYSTEM).count(), 1, "{profile}");
         assert_eq!(s.stored_units(), units, "{profile}");
         assert_eq!(s.hard_facts(), facts, "{profile}");
-        // The next pass takes the revert and rebuilds.
+        // The next pass without the switch takes the revert and rebuilds.
         let rebuilt = s.pass_over(&REVERTED, 1_000, false);
         assert_eq!(rebuilt.action, "HARD", "{profile}");
         assert!(!rebuilt.reconcile_pending, "{profile}");
@@ -1000,7 +1006,7 @@ fn a_pass_with_memory_off_that_defers_on_a_revert_serves_no_memory() {
         let mut kept = Session::folded(profile);
         kept.turn_memory_off();
         kept.add_rows_that_m0_leaves_out();
-        let answer = kept.pass_over(&["system", "u2", "later", "u9"], 1_000, false);
+        let answer = kept.switched_pass_over(&["system", "u2", "later", "u9"]);
         assert!(answer.reconcile_pending, "{profile}");
         for text in [SYSTEM, LATER_SYSTEM] {
             assert_eq!(served(&answer).matches(text).count(), 1, "{profile} {text}");
@@ -1036,7 +1042,11 @@ fn a_system_message_that_a_soft_covered_is_served_once_or_left_with_its_branch()
         let s = soft_covered();
         s.rewrite_meta(|meta| meta.descent_completed = anchor_fails);
         let (units, facts) = (s.stored_units(), s.hard_facts());
-        let answer = s.pass_over(window, 1_000, false);
+        let answer = if anchor_fails {
+            s.pass_over(window, 1_000, false)
+        } else {
+            s.switched_pass_over(window)
+        };
         let case = format!("{window:?}");
         assert_eq!(answer.action, "SOFT+", "{case}");
         assert!(answer.reconcile_pending, "{case}");
@@ -1228,7 +1238,7 @@ fn a_deferred_answer_with_memory_off_is_masked_and_the_stored_pair_keeps_its_sum
         assert!(s.stored_units()[1].contains(&password), "{profile}");
         let facts = s.hard_facts();
 
-        let answer = s.pass_over(&["system", "u9"], 1_000, false);
+        let answer = s.switched_pass_over(&["system", "u9"]);
         assert!(answer.reconcile_pending, "{profile}");
         let m0 = m0_bytes(&answer);
         assert!(m0.len() > memory_store::MAX_DURABLE_TEXT_BYTES);

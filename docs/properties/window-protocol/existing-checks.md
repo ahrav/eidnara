@@ -315,3 +315,27 @@ held and that another consumer of the session can make stale. No recorded run ye
 | Check | Location | Records | Recorded run | Status |
 | --- | --- | --- | --- | --- |
 | `a_pair_that_another_consumer_made_stale_is_unknown` | `crates/daemon/src/window_coverage/tests.rs` | WP-P01, WP-P02 | none | unaudited |
+
+## Dated note (2026-12-25, D78, edits of the array)
+
+Rows located by name at the head of the change that asks each window whether its
+history segments still stand. No recorded run yet.
+`a_revert_under_pressure_folds_at_once_and_keeps_the_identity_history` takes the
+place of `a_revert_under_pressure_defers_then_folds_and_keeps_the_identity_history`.
+
+| Check | Location | Records | Recorded run | Status |
+| --- | --- | --- | --- | --- |
+| `nothing_is_stored` | `crates/daemon/src/transform/fold_cells.rs` | WP-P02, WP-P03, WP-E02 | none | unaudited |
+| `no_stored_fold_is_in_use` | `crates/daemon/src/transform/fold_cells.rs` | WP-P02, WP-P03, WP-E02 | none | unaudited |
+| `the_newest_fold_is_in_use` | `crates/daemon/src/transform/fold_cells.rs` | WP-P02, WP-P03, WP-E02 | none | unaudited |
+| `a_third_fold_is_in_use` | `crates/daemon/src/transform/fold_cells.rs` | WP-P02, WP-P03, WP-E02 | none | unaudited |
+| `a_later_fold_is_stored` | `crates/daemon/src/transform/fold_cells.rs` | WP-P02, WP-P03, WP-E02 | none | unaudited |
+| `a_later_fold_leaves_a_message_out` | `crates/daemon/src/transform/fold_cells.rs` | WP-P02, WP-P03, WP-E02 | none | unaudited |
+| `the_fold_in_use_is_removed_and_its_pass_is_lost` | `crates/daemon/src/transform/fold_cells.rs` | WP-P02, WP-P03, WP-E02 | none | unaudited |
+| `a_removal_whose_pass_is_interrupted_loses_no_message` | `crates/daemon/src/transform/fold_cells.rs` | WP-E02, WP-E12 | none | unaudited |
+| `a_run_is_under_way` | `crates/daemon/src/transform/fold_cells.rs` | WP-P06, WP-E04 | none | unaudited |
+| `a_run_is_refused_where_a_message_of_it_turned_synthetic` | `crates/daemon/src/transform/fold_cells.rs` | WP-P06, WP-E04 | none | unaudited |
+| `a_revert_under_pressure_folds_at_once_and_keeps_the_identity_history` | `crates/daemon/src/transform/window_admission.rs` | WP-E02 | none | unaudited |
+| `a_window_with_a_reserved_id_resets_nothing` | `crates/daemon/src/transform/window_admission.rs` | WP-E03 (contrast) | none | unaudited |
+| `a_switched_session_keeps_a_disproved_fold_until_the_switch_ends` | `crates/daemon/src/transform/window_admission.rs` | WP-E01, WP-E03 | none | unaudited |
+| `a_revert_over_ranges_out_of_order_removes_no_fold` | `crates/daemon/src/transform/window_admission.rs` | WP-E02 | none | unaudited |
