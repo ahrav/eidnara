@@ -427,7 +427,8 @@ What a fresh install does:
   dropped, also when its session is opened again within 30 days. A fork that you made of that session can offer the
   messages again. Where you turned `memory_reviewer.enabled` on, turn it off first and leave it off for 30 days: its
   reviews read what you said from the store of sources, which keeps it that long and which a drop leaves as it is, so they
-  can send what you dropped and change a memory by it. What a model has read already stays. What is at a model at that
+  can send what you dropped and change a memory by it. One that is reading a single memory at that moment still ends.
+  What a model has read already stays. What is at a model at that
   moment has been sent, and no memory is made of it either. The harness still has its sessions: one that you open again
   sends its history to whatever model you then use. The daemon compares the keys when a session opens, for the models that
   your configuration names at that time. So before you name a model of another provider or turn the review on, know that

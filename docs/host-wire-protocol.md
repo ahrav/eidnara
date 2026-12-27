@@ -2092,7 +2092,10 @@ released, its identity is retained for 30 days, and an extraction that is out
 stores nothing for it. That identity holds the id of its session, so what a fork
 offers of the same message is a new source. The store of sources is not touched and keeps the
 message for 30 days. With `memory_reviewer.enabled` at any time in these the reviews can
-read it there, send it and change a memory by it. What `memory.capture.next` issued ahead of the drop can
+read it there, send it and change a memory by it. A review asks the user's own file ahead of each
+request of a session review, ahead of what that writes, and ahead of each memory that it reviews by
+itself. So behind a switch that is turned off, only what is at a model, and the review of the one
+memory that is under way, can still send it. What `memory.capture.next` issued ahead of the drop can
 still reach a provider. What it issues behind the drop holds no dropped source,
 also where the call began ahead of it. It keeps `dropped_by_user` as its error, counts as neither failed nor given
 up, and the capture switches are not asked. The answer is

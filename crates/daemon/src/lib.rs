@@ -3067,7 +3067,7 @@ pub struct HandlerCore {
     capture_switch: Arc<memory_capture::switch::CaptureSwitch>,
     /// The user's `memory.pasted_text.enabled`, read when capture freezes and publishes.
     pasted_text: memory_capture::UserConsent,
-    /// Which review the user's file has on, which reads what a drop of waiting messages leaves in the store of sources.
+    /// Which review the user's file has on, which reads what a drop of waiting messages leaves in the store of sources. The review asks for it as well.
     review_reads: memory_capture::UserConsent<config::ReviewReads>,
     /// How often `capture_consent` says yes from now on, in a handler built with a fixed configuration.
     #[cfg(test)]
@@ -4414,6 +4414,7 @@ impl HandlerCore {
         let memory_reviewer_worker = Arc::clone(&self.memory_reviewer_worker);
         let review_producers = Arc::clone(&self.producer_factory);
         let capture_consent = self.capture_consent.clone();
+        let review_reads = self.review_reads.clone();
         let review_classifiers = Arc::clone(&self.review_classifiers);
         let memory_reviewer_host = self
             .memory_reviewer_host
@@ -4558,6 +4559,7 @@ impl HandlerCore {
                                 switched: memory_reviewer::worker::SwitchedReview::through(
                                     review_producers,
                                     capture_consent,
+                                    review_reads,
                                     Some(claims_published),
                                     review_classifiers,
                                 ),
