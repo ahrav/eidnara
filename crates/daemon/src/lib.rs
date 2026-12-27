@@ -8101,7 +8101,8 @@ impl HandlerCore {
                         message: error.to_string(),
                     })?;
                 // The gate keeps the id, so a `memory.capture` request that waits behind this delete, or comes after it, stores nothing.
-                fence.session_deleted();
+                // The number is the one that the epoch has behind the advance below, so a pass that begins until then is fenced.
+                fence.session_deleted(core.source_capture.epoch() + 1);
                 // No panic may stand between the store's delete and the two advances below: it would leave the gate to later holders, and one queued ahead of this delete would write for the deleted session. So the memos are taken past their poison. Their other users still report it, but for the release of a pin or a lease and this delete's purge.
                 // The statements a reading named for the session's messages
                 // are released with them; an answer that arrives later finds
@@ -8119,7 +8120,7 @@ impl HandlerCore {
                 core.named_files.delete_session(&session_id);
                 // A source capture handed off before this delete rechecks its ticket under the same gate and publishes nothing. The advance stands behind the waits above, so a pass that took its ticket during one is fenced too.
                 // A lineage lookup compares the epoch as well: the advance stays behind the store's delete and ahead of the purge below.
-                core.source_capture.invalidate_sessions();
+                core.source_capture.count_deletion();
                 deleted
             };
             core.cancel_history_summarizer_work(&session_id);
@@ -38051,7 +38052,7 @@ mod tests {
                 note_write(),
             ));
             assert!(poll_behind_a_held_pool(&mut beside, &wakes).is_pending());
-            handler.source_capture.invalidate_sessions();
+            handler.source_capture.count_deletion();
             let again = poll_behind_a_held_pool(&mut beside, &wakes);
             assert!(again.is_pending(), "the store is asked again");
             assert_eq!(
@@ -38109,7 +38110,7 @@ mod tests {
                     polled.is_pending(),
                     "question {question} waits for the store"
                 );
-                handler.source_capture.invalidate_sessions();
+                handler.source_capture.count_deletion();
             }
             let std::task::Poll::Ready(ended) = poll_behind_a_held_pool(&mut call, &wakes) else {
                 panic!("the call asks the store a further time");
@@ -38133,7 +38134,7 @@ mod tests {
             ));
             let wakes = Arc::new(Wakes(Default::default()));
             assert!(poll_behind_a_held_pool(&mut call, &wakes).is_pending());
-            handler.source_capture.invalidate_sessions();
+            handler.source_capture.count_deletion();
 
             let (holds, held) = std::sync::mpsc::channel::<()>();
             let (returned, poll_returned) = std::sync::mpsc::channel::<()>();

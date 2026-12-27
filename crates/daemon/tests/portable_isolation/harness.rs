@@ -23,7 +23,7 @@ use super::cited::ruling;
 use super::support::data_files::{self, files_holding, listing};
 use super::support::direct_host::{Launch, request_json, wait_for_store};
 use super::support::gateway_process::{
-    GatewayProcess as Process, find, handle_of, private_dir, read,
+    GatewayProcess as Process, ended as run, erase_command, find, handle_of, private_dir, read,
 };
 
 /// The variable that chooses the daemon of a run: with the value `build` each data root gets a daemon of this
@@ -327,6 +327,37 @@ impl Site {
     /// [`data_files::holding`] of the data root.
     pub fn holding(&self, needles: &[&str]) -> Vec<Vec<String>> {
         data_files::holding(&self.root, needles)
+    }
+
+    /// Has the operator's command erase the memory `key` of `workspace`, each run while no gateway holds a connection.
+    /// The fixture daemon answers `done` at once. A real build's publishes copies of a memory for its search, so there
+    /// the operator does what the README says of a `pending` until the same command says `done`.
+    pub async fn erase(&self, workspace: &str, key: &str) {
+        let deadline = Instant::now() + Duration::from_secs(60);
+        let args = [
+            "--workspace",
+            workspace,
+            "--key",
+            key,
+            "--operator",
+            "operator",
+        ];
+        loop {
+            self.settled(1).await;
+            let (status, stdout, stderr) = run(erase_command(&self.root, &args));
+            let erase: Value = serde_json::from_str(&stdout).unwrap_or_else(|_| panic!("{stderr}"));
+            if erase == json!({"state": "done", "joined": []}) {
+                assert_eq!(status, 0, "{stderr}");
+                return;
+            }
+            assert_eq!((status, &erase["state"]), (1, &json!("pending")), "{erase}");
+            assert!(real_build() && Instant::now() < deadline, "{erase}");
+            assert_ne!(
+                erase["cause"], "search_projection",
+                "no records admit a projection here"
+            );
+            tokio::time::sleep(Duration::from_millis(250)).await;
+        }
     }
 
     /// A gateway process under the site's data root, started once the daemon holds at most `held` connections.

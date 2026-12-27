@@ -17411,6 +17411,35 @@ impl MemoryStore {
         })
     }
 
+    /// Whether the note deliveries of the session show the notes of its stored m1 to be of the project `project_path`. The
+    /// session has recorded deliveries, each of them, whatever its disposition, names that project, and one is of
+    /// `first_note`, the first note of m1. A delivery recorded with no project names none. The query seeks once for each
+    /// notes project of the store, once for the session in it and once for the note, however many deliveries there are.
+    pub fn note_deliveries_show_notes_of(
+        &self,
+        project_path: &str,
+        session_id: &str,
+        first_note: Option<i64>,
+    ) -> Result<bool, MemoryStoreError> {
+        let all = self.inner.with_conn(|conn| {
+            conn.prepare_cached(
+                "WITH RECURSIVE projects(path) AS (
+                   SELECT min(project_path) FROM note_deliveries
+                   UNION ALL
+                   SELECT (SELECT min(project_path) FROM note_deliveries WHERE project_path > path)
+                     FROM projects WHERE path IS NOT NULL)
+                 SELECT coalesce(min(path <> '' AND path = ?1), 0) AND EXISTS (
+                          SELECT 1 FROM note_deliveries
+                           WHERE note_id = ?3 AND session_id = ?2 AND +project_path = ?1)
+                   FROM projects
+                  WHERE EXISTS (SELECT 1 FROM note_deliveries
+                                 WHERE project_path = path AND session_id = ?2)",
+            )?
+            .query_row(params![project_path, session_id, first_note], |r| r.get(0))
+        })?;
+        Ok(all)
+    }
+
     /// The places of all notes of a session and of its whole project, in order. A caller that walks the notes reads this
     /// once and the texts with [`Self::notes_by_id`]: an update gives a note another place, so a walk that asked for the
     /// order again on its way could meet a note twice or never.

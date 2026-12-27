@@ -147,8 +147,8 @@ describe("summarizerNotice", () => {
         expect(shown?.text).toBe(
             "The last try to summarize this session failed. Your configuration sends the calls to anthropic to " +
                 "gateway.example, and Eidnara's daemon does not use that address, so it does not call `anthropic/claude-a`. " +
-                "Name a summarizer model of a provider that you call at its own address, or none and run `eidnara setup` " +
-                "again. When the conversation is too long for the model, type /compact.",
+                "Name no summarizer model and run `eidnara setup` again, or one of a provider that you call at its own " +
+                "address, which gets this session's text. When the conversation is too long for the model, type /compact.",
         );
         expect(shown?.short).toBe(
             "Last summary failed: the daemon does not call anthropic/claude-a at your address",
@@ -159,8 +159,8 @@ describe("summarizerNotice", () => {
         expect(library?.text).toBe(
             "The last try to summarize this session failed. OpenCode calls anthropic through another client library than " +
                 "the provider's own, and Eidnara's daemon does not use that library, so it does not call " +
-                "`anthropic/claude-a`. Name a summarizer model of a provider that OpenCode calls through the provider's own " +
-                "library, or none and run `eidnara setup` again. When the conversation is too long for the model, type " +
+                "`anthropic/claude-a`. Name no summarizer model and run `eidnara setup` again, or one of a provider " +
+                "whose own library OpenCode uses, which gets the text. When the conversation is too long for the model, type " +
                 "/compact.",
         );
         expect(library?.short).toBe(
@@ -182,9 +182,9 @@ describe("summarizerNotice", () => {
             anthropic: gateway,
             openai: gateway,
         })?.text;
-        expect(pi).toContain("so it does not call `openai-codex/gpt-6`. Name a summarizer model");
+        expect(pi).toContain("so it does not call `openai-codex/gpt-6`. Name no summarizer model");
         expect(pi).toEndWith(
-            "or none, and Pi compacts by itself unless you turned that off in its own settings.",
+            "unless you turned that off in its own settings. Or name one of a provider that you call at its own address, which gets this session's text.",
         );
         expect(pi).not.toContain("Eidnara tries again by itself");
     });

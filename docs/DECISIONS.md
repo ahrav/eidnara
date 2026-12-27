@@ -1959,7 +1959,9 @@ repository, on the evaluation host.
 - Cost: a session behind a gateway saves no memories by itself, although the harness reads its messages through the
   gateway. The statements that came of it would be sorted by the daemon. Where `eidnara setup` turned OpenCode's own
   compaction off, only `/compact` compacts such a session until the user names another model, or none and runs setup
-  again.
+  again. A model of a provider that the session calls at its own address makes its summaries, and that provider gets
+  the session's text there, beside the gateway. So each text names no model first, and says of the other way who gets
+  the text.
 - Known limits: a refused summary does not go on to the next model of the chain, so a first model behind a gateway
   leaves the session without summaries though the second could give them. Messages that an earlier version queued, or
   that were queued before the user named a model of such a provider, stay in the queue, and another session of the

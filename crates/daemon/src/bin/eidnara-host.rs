@@ -12,6 +12,7 @@
 //! writes one seeding statement. Its exit status is 1 after a lost daemon or a failed seeding statement, and 3 if
 //! `gateway_serve` cannot start its runtime, its log's writer thread or the thread that reads its input, read input, or
 //! write output, or if the launch of its tool mode does not bind.
+//! `workspace erase-record` prints one JSON line where the erase is applied and exits 0 only where it says `done`.
 
 #![deny(unsafe_code, clippy::print_stderr)]
 
@@ -42,6 +43,7 @@ use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
+use daemon::kernel_routes::commit::MAX_OPERATOR_ID_BYTES;
 use daemon::release_contract;
 use host_runtime::generation::{
     GenerationError, GenerationManifest, GenerationStore, SourceSpec, StageMeta,
@@ -389,6 +391,8 @@ enum Command {
     Search(SearchOperation),
     /// Serves the portable contract on standard input and output, or writes one seeding statement.
     Gateway(GatewayMode),
+    /// Erases one memory of a workspace or an existing project through the running daemon.
+    EraseRecord(portable_gateway::RecordErase),
 }
 
 /// The two modes of `gateway`; `tools` of the serving one is what the documents call its tool mode.
@@ -507,6 +511,49 @@ fn parse_search(args: &[&str]) -> Result<SearchOperation, String> {
         }
         _ => Err("search takes status, rebuild, disable, recover --authorization <ref>, or abandon --operator <id> --reason <text>".to_owned()),
     }
+}
+
+/// Parses the arguments of `workspace`. A value is never repeated: the key and the ids are the operator's own words. One
+/// of the four names in a value's place is a value left out, since an erase has no way back.
+fn parse_workspace(args: &[&str]) -> Result<portable_gateway::RecordErase, String> {
+    let ["erase-record", rest @ ..] = args else {
+        return Err("workspace takes erase-record --workspace <id> [--directory <dir>] --key <key> --operator <id>".to_owned());
+    };
+    let names = ["--workspace", "--directory", "--key", "--operator"];
+    let mut values: [Option<String>; 4] = Default::default();
+    let mut rest = rest.iter();
+    while let Some(arg) = rest.next() {
+        let at = names.iter().position(|name| name == arg);
+        let at = at.ok_or_else(|| refusal("unknown workspace argument", arg))?;
+        let value = (rest.next())
+            .filter(|value| !value.is_empty() && !asks_help(value) && !names.contains(value))
+            .ok_or_else(|| format!("{} requires a value", names[at]))?;
+        if values[at].replace((*value).to_owned()).is_some() {
+            return Err(format!("duplicate {}", names[at]));
+        }
+    }
+    let [workspace, directory, key, operator] = values;
+    let required = |value: Option<String>, name| {
+        value.ok_or_else(|| format!("workspace erase-record requires {name}"))
+    };
+    let erase = portable_gateway::RecordErase {
+        workspace: required(workspace, "--workspace")?,
+        directory,
+        key: required(key, "--key")?,
+        operator: required(operator, "--operator")?,
+    };
+    if erase.workspace.len() > portable_contract::NAME_BYTES.1 {
+        return Err("--workspace requires 1 to 256 bytes".to_owned());
+    }
+    if (erase.directory.as_deref()).is_some_and(|directory| {
+        !directory.starts_with('/') || directory.len() > portable_contract::MAX_DIRECTORY_BYTES
+    }) {
+        return Err("--directory requires an absolute path of at most 4096 bytes".to_owned());
+    }
+    if erase.operator.trim().is_empty() || erase.operator.len() > MAX_OPERATOR_ID_BYTES {
+        return Err("--operator requires 1 to 512 bytes that are not all blank".to_owned());
+    }
+    Ok(erase)
 }
 
 /// Sends `operation` over a context route bound with harness `cli` and prints the daemon's answer as one JSON line; exits 0 only for an answer that is not a terminal.
@@ -867,26 +914,72 @@ impl Write for QueuedLog {
     }
 }
 
+/// The managed directory under the default data root and the connection file in it, or why a command that writes through
+/// its daemon takes none: no data root is named, its path is too long, or the rule of owner, mode and link refuses it. The
+/// reason is one line, whatever the path holds.
+fn admitted_paths() -> Result<(PathBuf, PathBuf), String> {
+    let unnamed = |error| match error {
+        InstanceError::DataDirTooLong(_) => error.to_string(),
+        _ => "no data directory".to_owned(),
+    };
+    let managed = host_runtime::managed_dir_path(None).map_err(unnamed)?;
+    let connection_file = publication_path().map_err(unnamed)?;
+    let look = || NamespaceAnchor::capture(None).err();
+    let refused = look_within(host_runtime::CLIENT_HANDSHAKE_TIMEOUT, look);
+    match refused.filter(refuses_data_root) {
+        Some(error) => Err(error.to_string().replace(char::is_control, "?")),
+        None => Ok((managed, connection_file)),
+    }
+}
+
+/// Prints `line` whole on standard output.
+fn print_line(line: &serde_json::Value) -> std::io::Result<()> {
+    let mut stdout = std::io::stdout().lock();
+    writeln!(stdout, "{line}").and_then(|()| stdout.flush())
+}
+
+/// Erases one memory and prints the daemon's answer to it as one JSON line, where the erase is applied; the status is 0
+/// for an answer that says `done` alone. One line on standard error says what an applied erase leaves, or why there is
+/// no line on standard output. The command puts no value of the arguments into that line.
+fn erase_record(erase: &portable_gateway::RecordErase) -> i32 {
+    let unwritten = |reason: String| format!("{reason}; nothing was written");
+    let done = (|| {
+        let (_, connection_file) = admitted_paths().map_err(unwritten)?;
+        let runtime = Runtime::for_gateway().map_err(|reason| unwritten(reason.to_owned()))?;
+        let config = portable_gateway::GatewayConfig::new(connection_file);
+        let answer = runtime.inner.block_on(erase.send(&config));
+        runtime.inner.shutdown_background();
+        let answer = answer?;
+        print_line(&answer).map_err(|error| {
+            let kind = error.kind();
+            format!("the erase was applied, and its line was not printed: {kind}")
+        })?;
+        Ok(answer["state"] == "done")
+    })();
+    let (status, line) = match done {
+        Ok(true) => (0, ERASE_DONE.to_owned()),
+        Ok(false) => (1, ERASE_PENDING.to_owned()),
+        Err(line) => (1, line),
+    };
+    errln!("eidnara-host workspace: {line}");
+    status
+}
+
+const ERASE_DONE: &str = "the erase is applied; it does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed";
+const ERASE_PENDING: &str = "the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed";
+
 /// Writes the seeding statement and prints the written memory's object id and revision as one JSON line. Every
 /// failure exits 1, and stderr says which; without the marker file in the data root's managed directory the mode
 /// writes nothing, and stderr also names that file. Behind a refused publication, where the
 /// root holds no connection file and reads as stopped, stderr also says that no daemon runs.
 fn gateway_seed(statement: &portable_gateway::SeedLine) -> i32 {
-    let (Ok(managed), Ok(connection_file)) =
-        (host_runtime::managed_dir_path(None), publication_path())
-    else {
-        match host_runtime::data_dir_path(None) {
-            Err(error @ InstanceError::DataDirTooLong(_)) => gateway_error(&error.to_string()),
-            _ => gateway_error("no data directory"),
+    let (managed, connection_file) = match admitted_paths() {
+        Ok(paths) => paths,
+        Err(reason) => {
+            gateway_error(&reason);
+            return 1;
         }
-        return 1;
     };
-    let look = || NamespaceAnchor::capture(None).err();
-    let refused = look_within(host_runtime::CLIENT_HANDSHAKE_TIMEOUT, look);
-    if let Some(error) = refused.filter(refuses_data_root) {
-        gateway_error(&error.to_string());
-        return 1;
-    }
     let runtime = match Runtime::for_gateway() {
         Ok(Runtime { inner }) => inner,
         Err(reason) => {
@@ -931,8 +1024,7 @@ fn gateway_seed(statement: &portable_gateway::SeedLine) -> i32 {
             return 1;
         }
     };
-    let mut stdout = std::io::stdout().lock();
-    match writeln!(stdout, "{}", serde_json::json!(written)).and_then(|()| stdout.flush()) {
+    match print_line(&serde_json::json!(written)) {
         Ok(()) => 0,
         Err(error) => {
             let kind = error.kind();
@@ -968,6 +1060,9 @@ usage: eidnara-host <command>
   search <status|rebuild|disable>
   search recover --authorization <ref>
   search abandon --operator <id> --reason <text>
+  workspace erase-record --workspace <id> [--directory <dir>] --key <key> --operator <id>
+      (erases one memory's text; --directory names an existing project, which is then meant)
+      (prints a line only where the erase is applied, and exits 0 only where that line says done)
   gateway [--scan-bound <rows>]
   gateway --tools <bind> [--deadline-ms <ms>] [--scan-bound <rows>]
       (the options in this order)
@@ -977,7 +1072,7 @@ usage: eidnara-host <command>
   --help | -h (also behind gateway)";
 
 /// The options `USAGE` names: the only arguments a refusal repeats, since any other can hold memory text.
-const OPTIONS: [&str; 12] = [
+const OPTIONS: [&str; 15] = [
     "--payload-dir",
     "--payload-manifest-digest",
     "--scan-bound",
@@ -987,6 +1082,9 @@ const OPTIONS: [&str; 12] = [
     "--authorization",
     "--operator",
     "--reason",
+    "--workspace",
+    "--directory",
+    "--key",
     "--version",
     "--help",
     "-h",
@@ -1060,7 +1158,7 @@ fn parse_args(args: &[std::ffi::OsString]) -> Result<Command, String> {
     let Some(first) = first.to_str() else {
         return Err("command is not valid UTF-8".to_owned());
     };
-    if first == "search" || first == "gateway" {
+    if matches!(first, "search" | "gateway" | "workspace") {
         // A `<bind>` outside UTF-8 stands as a line feed, which Bind's decoder refuses unread, as it does those bytes.
         let is_bind = |place| first == "gateway" && place == 1 && args[1] == "--tools";
         let rest = iter
@@ -1070,6 +1168,7 @@ fn parse_args(args: &[std::ffi::OsString]) -> Result<Command, String> {
             .collect::<Result<Vec<_>, _>>()?;
         return match (first, rest.as_slice()) {
             ("search", rest) => parse_search(rest).map(Command::Search),
+            ("workspace", rest) => parse_workspace(rest).map(Command::EraseRecord),
             (_, ["--help" | "-h"]) => Ok(Command::Help),
             (_, rest) => parse_gateway(rest).map(Command::Gateway),
         };
@@ -1447,8 +1546,8 @@ impl Runtime {
             .map_err(|_| "tokio runtime construction failed")
     }
 
-    /// The runtime of the `gateway` subcommand's two modes and of `status`'s query: [`Runtime::new`]'s, with a panic
-    /// of its builder read as a failed build. The other commands' [`Runtime::new`] panic ends the process.
+    /// The runtime of the `gateway` subcommand's two modes, of `workspace erase-record` and of `status`'s query:
+    /// [`Runtime::new`]'s, with a panic of its builder read as a failed build. The other commands' [`Runtime::new`] panic ends the process.
     fn for_gateway() -> Result<Self, &'static str> {
         Self::built(|| {
             Self::new()
@@ -3463,6 +3562,7 @@ fn real_main() -> i32 {
             gateway_serve(scan_bound, tools.as_ref())
         }
         Command::Gateway(GatewayMode::Seed(statement)) => gateway_seed(&statement),
+        Command::EraseRecord(erase) => erase_record(&erase),
         Command::BuildProfile => {
             println!(
                 "{}",
@@ -4345,6 +4445,16 @@ mod tests {
             &["install-search-admission", "gateway", "--scan-bound"],
             &["search", "status"],
             &["search", "gateway"],
+            &[
+                "workspace",
+                "erase-record",
+                "--workspace",
+                "w",
+                "--key",
+                "k",
+                "--operator",
+                "o",
+            ],
             &["--version"],
             &["--help"],
         ];
@@ -4402,7 +4512,7 @@ mod tests {
             }
         }
         // The seeding statement and each other command parsed, so the listed lines held both readings.
-        assert_eq!((served, others), (6, 17));
+        assert_eq!((served, others), (6, 18));
         // Each read gives one part whole; behind the last part the read fails.
         let flagged_behind = |parts: &[&[u8]]| {
             let mut parts = parts.iter();
