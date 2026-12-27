@@ -318,8 +318,9 @@ masks, can show again.
 For Pi, register the installed package by its path and let `doctor` write the user configuration. The file it writes
 names no setting, and it does not ask for a summarizer. `eidnara setup --harness pi` does. Until that model is set, a
 session stores no memory: captured turns wait, and the status names `eidnara setup`. Run both after the install and
-before you open Pi. Where the file already names a summarizer, Enter at setup keeps it. In an update, do this again
-before you open Pi. To upgrade into another directory, run `pi remove` with the old path first, or the old release runs:
+before you open Pi; setup needs a terminal, and without one it stops and writes nothing. Where the file already names a
+summarizer, Enter at setup keeps it. In an update, do this again before you open Pi. To upgrade into another directory,
+run `pi remove` with the old path first, or the old release runs:
 
 ```bash
 pi install "$PWD/node_modules/@eidnara/pi"
