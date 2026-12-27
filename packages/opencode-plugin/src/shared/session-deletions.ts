@@ -127,7 +127,8 @@ export async function deleteDaemonSession(
 }
 
 /**
- * The first failure ends it, since a daemon that is off or whose store is refused fails them all.
+ * A failure that keeps its note ends it, since a daemon that is off or whose store is refused fails
+ * them all. Behind a note that is given up it goes on: the daemon has just answered.
  * The deletion that failed goes behind the others, so that one that is refused each time holds none
  * of them up.
  */
@@ -141,7 +142,7 @@ async function sendNoted(client: DeletingClient): Promise<void> {
             if (isHostCallError(error) && error.code === ANOTHER_PROJECTS) {
                 sessionLog.warn(deletion.sessionId, "its deletion is given up: another project's");
                 rmSync(file, { force: true });
-                return;
+                continue;
             }
             sessionLog.warn(deletion.sessionId, "its deletion waits for the daemon:", error);
             const now = new Date();
@@ -149,7 +150,9 @@ async function sendNoted(client: DeletingClient): Promise<void> {
             if (isRefused && now.getTime() - deletion.notedAt > NOTE_MAX_AGE_MS) {
                 sessionLog.warn(deletion.sessionId, "its deletion is given up behind 30 days");
                 rmSync(file, { force: true });
-            } else if (statSync(file, { throwIfNoEntry: false })) utimesSync(file, now, now);
+                continue;
+            }
+            if (statSync(file, { throwIfNoEntry: false })) utimesSync(file, now, now);
             return;
         }
     }

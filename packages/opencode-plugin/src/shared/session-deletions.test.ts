@@ -186,6 +186,22 @@ describe("deletions the daemon has not confirmed", () => {
         }
     });
 
+    it("goes on in one round behind each deletion that it gives up", async () => {
+        const client = daemon(async (sessionId) => {
+            const code = { another: "session_unresolved", old: "source_retirement_failed" }[
+                sessionId
+            ];
+            if (code) throw new HostCallError("terminal", code, code);
+        });
+        const clock = spyOn(Date, "now").mockReturnValue(Date.now() - 31 * 24 * 60 * 60 * 1_000);
+        await deleteWhileOff("another", "old");
+        clock.mockRestore();
+        await deleteWhileOff("own");
+        await resendDeletions(client);
+        expect(client.deleted()).toEqual(["another", "old", "own"]);
+        expect(noteFiles()).toEqual([]);
+    });
+
     it("drops a damaged note and sends the others", async () => {
         await deleteWhileOff("whole");
         writeFileSync(join(getEidnaraStorageDir(), "deletions", "damaged.json"), '{"sessionId":');
