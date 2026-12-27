@@ -263,7 +263,7 @@ fn clear_claims(
         store.commit_before(deadline, intent, |envelope| {
             retire_descriptors(envelope, &descriptors)?;
             for id in &evidence {
-                // Evidence that a live row of another record cites stays, and its artifact with it.
+                // Evidence that another live row cites stays, and its artifact with it.
                 let standing = envelope.evidence_standing(id)?;
                 if standing.is_some_and(|standing| standing.retirable) {
                     envelope.retire_evidence(id)?;
