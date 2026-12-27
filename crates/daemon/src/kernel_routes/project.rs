@@ -189,6 +189,9 @@ fn principal_scope_id(digest: &str, term: &str) -> String {
     format!("{}:{term}", scope_id_of(digest))
 }
 
+/// The bytes of the longest [`ProjectBinding::reader_id`], a principal's: two digests and what stands around them.
+pub(crate) const READER_ID_BYTES_MAX: usize = "project::principal:".len() + 2 * 64;
+
 /// What a principal's `entity` term opens with.
 const PRINCIPAL_TERM: &str = "principal:";
 
@@ -278,7 +281,8 @@ pub(crate) fn stored_terms(
 }
 
 /// Answers whether a row's scope names the bound project, remembering each
-/// scope's verdict for the duration of one request. The decision itself is
+/// scope's verdict for the duration of one request: a scope with an `entity`
+/// term does so for the principal of that term alone. The decision itself is
 /// the kernel's [`ProjectScope::names_project`], so a route and the kernel's
 /// own eligibility judgement cannot disagree about a scope that loads.
 pub(crate) struct ScopeFilter {
@@ -329,7 +333,7 @@ impl ScopeFilter {
     }
 
     /// [`Self::matches`] over the same verdicts, by [`ProjectScope::names_stored`] on the scope as
-    /// `envelope` holds it: `false` where that rule settles the scope by its `exact` project value,
+    /// `envelope` holds it: `false` where that rule settles the scope by its `exact` project or `entity` value,
     /// though the scope does not load and `matches` and the kernel's eligibility judgement fail.
     pub(crate) fn matches_in(
         &mut self,

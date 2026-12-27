@@ -12,7 +12,7 @@ use kernel::{
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use super::project::ProjectBinding;
+use super::project::{ProjectBinding, READER_ID_BYTES_MAX};
 use super::{KernelOpenCoordinator, KernelOutcome, blocking, kernel_response, state_only};
 use crate::HandlerCore;
 use crate::dispatch::PreparedOutcome;
@@ -24,8 +24,15 @@ const CACHE_CAPACITY: usize = 4096;
 /// the id length is what bounds the bytes an entry retains.
 pub const MAX_OBJECT_ID_BYTES: usize = MAX_ELIGIBILITY_OBJECT_ID_BYTES;
 /// Bytes one entry may retain: the key's strings, held once in the map and
-/// once in the eviction order, plus the fixed-size fields and node overhead.
-const ENTRY_BYTES_MAX: u64 = 2 * (MAX_OBJECT_ID_BYTES as u64 + 64 + 128) + 256;
+/// once in the eviction order, and two slots of each container, which grow by
+/// doubling, with the map's byte of control for each of its own.
+const ENTRY_BYTES_MAX: u64 = 2
+    * (MAX_OBJECT_ID_BYTES
+        + 64
+        + READER_ID_BYTES_MAX
+        + size_of::<(CacheKey, EligibilityVerdict)>()
+        + 1
+        + size_of::<CacheKey>()) as u64;
 /// Resident bytes the verdict cache may hold at capacity.
 pub const CACHE_BUDGET_BYTES: u64 = CACHE_CAPACITY as u64 * ENTRY_BYTES_MAX;
 
@@ -369,6 +376,7 @@ impl HandlerCore {
 #[cfg(test)]
 mod tests {
     use std::cell::RefCell;
+    use std::path::Path;
 
     use kernel::CommitIntent;
 
@@ -385,6 +393,38 @@ mod tests {
             destination: ArtifactDestination::Local,
             reader_id: "project:x".to_string(),
         }
+    }
+
+    /// A cache turned over twice with keys of the longest strings retains no more than its bound, by the capacities of
+    /// the strings and of its two containers.
+    #[test]
+    fn a_full_cache_of_a_principals_longest_keys_stays_within_its_bound() {
+        let reader = ProjectBinding::new(Path::new("/p")).read_by(Some("alice"));
+        assert_eq!(reader.reader_id().len(), READER_ID_BYTES_MAX);
+        let mut cache = VerdictCache::default();
+        for index in 0..3 * CACHE_CAPACITY {
+            let longest = CacheKey {
+                object_id: format!("{index:0>width$}", width = MAX_OBJECT_ID_BYTES),
+                artifact_digest: Some("a".repeat(64)),
+                reader_id: reader.reader_id(),
+                ..key(index)
+            };
+            // As the handler builds it: each string a clone, with no spare bytes.
+            cache.insert(longest.clone(), EligibilityVerdict::Ok);
+        }
+        assert_eq!(cache.len(), CACHE_CAPACITY);
+        let mut strings = 0;
+        for key in cache.entries.keys().chain(&cache.order) {
+            let digest = key.artifact_digest.as_ref().map_or(0, String::capacity);
+            strings += key.object_id.capacity() + key.reader_id.capacity() + digest;
+        }
+        let buckets = (cache.entries.capacity() * 8)
+            .div_ceil(7)
+            .next_power_of_two();
+        let slots = buckets * (size_of::<(CacheKey, EligibilityVerdict)>() + 1)
+            + cache.order.capacity() * size_of::<CacheKey>();
+        let bound = usize::try_from(CACHE_BUDGET_BYTES).unwrap();
+        assert!(strings + slots <= bound, "{strings} and {slots} of {bound}");
     }
 
     struct Fixture {
