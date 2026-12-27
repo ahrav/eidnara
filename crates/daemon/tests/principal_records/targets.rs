@@ -15,11 +15,10 @@ fn observe(key: &str, target: &str, kind: &str) -> Value {
 }
 
 fn disposition(target: &str, event: &str, extra: Value) -> Value {
-    let mut operation = json!({"op": "disposition", "object_id": target, "event": event});
-    for (member, value) in extra.as_object().unwrap() {
-        operation[member] = value.clone();
-    }
-    operation
+    merged(
+        json!({"op": "disposition", "object_id": target, "event": event}),
+        extra,
+    )
 }
 
 /// Each way a commit names `target`, less the id of a new row: the way's name, its operation and its tokens. Some
@@ -31,10 +30,7 @@ fn naming(target: &str) -> Vec<(String, Value, Vec<Value>)> {
     before_time["spec"]["observed_at"] = json!(-1);
     let stale_successor = supersede(target, row("next", 0, "next"));
     let mut ways = vec![
-        (
-            "retires",
-            json!({"op": "retire_decision", "object_id": target}),
-        ),
+        ("retires", retire_decision(target)),
         ("supersedes", supersede(target, row("next", 9, "next"))),
         ("supersedes with no newer revision", stale_successor),
         ("marks stale", disposition(target, "mark_stale", json!({}))),
@@ -65,10 +61,6 @@ fn naming(target: &str) -> Vec<(String, Value, Vec<Value>)> {
     let operation = insert(row("t", 1, "t"));
     ways.push(("holds a token of".to_owned(), operation, vec![token]));
     ways
-}
-
-fn refused(reason: &str) -> Value {
-    json!({"state": {"kind": "invalid", "reason": reason}})
 }
 
 /// RM4. A row of another project, live or retired, a record that another principal alone reads, a scope's row and a
@@ -105,6 +97,8 @@ async fn a_target_outside_the_routes_scope_answers_as_an_id_never_written() {
         &her_scope,
         "domain:memory",
     ];
+    let states = daemon.store().object_states(&outside.map(str::to_owned));
+    assert!(states.unwrap().1.iter().all(Option::is_some));
     let tip = daemon.tip();
     for reader in [&bob, &none] {
         let send = async |key: String, (_, operation, tokens): (String, Value, Vec<Value>)| {
@@ -114,19 +108,16 @@ async fn a_target_outside_the_routes_scope_answers_as_an_id_never_written() {
             daemon.call_on(reader.route, request).await
         };
         // An id that is none is malformed, of any kind, and also behind one that the route may not name.
-        for malformed in [" ", "AKIAQ7RSTUVWXYZ23456"] {
+        for (index, malformed) in [" ", "AKIAQ7RSTUVWXYZ23456"].into_iter().enumerate() {
+            let alone = observe("alone", malformed, "about");
             let mut behind = observe("behind", "hers-live", "cites");
-            let second = json!({"dependency_object_id": malformed, "dependency_kind": "about"});
-            let dependencies = behind["spec"]["dependencies"].as_array_mut();
-            dependencies.unwrap().push(second);
-            for operation in [observe("about", malformed, "about"), behind] {
+            let first = &behind["spec"]["dependencies"][0];
+            behind["spec"]["dependencies"] = json!([first, alone["spec"]["dependencies"][0]]);
+            for operation in [alone, behind] {
                 let key = operation["spec"]["object_id"].to_string();
                 let operation = (String::new(), operation, vec![]);
-                let answer = send(
-                    format!("{key} {malformed:?}").replace("AKIA", ""),
-                    operation,
-                );
-                assert_eq!(answer.await, refused("invalid_input"), "{key}{malformed:?}");
+                let answer = send(format!("{key} {index}"), operation).await;
+                assert_eq!(answer, refused("invalid_input"), "{key} {malformed:?}");
             }
         }
         for (index, unwritten) in naming("never-written").into_iter().enumerate() {
@@ -217,12 +208,10 @@ async fn a_new_row_cites_no_evidence_and_no_anchor_of_another_reader() {
     // A blank evidence row and a blank anchor row, live, which no writer lays down: neither stands in for an id that
     // the route may not cite.
     let db = rusqlite::Connection::open(store.db_path_for_test()).unwrap();
-    for (table, id) in [("evidence_meta", "evidence-own"), ("anchors", "anchor-own")] {
-        let key = if table == "anchors" {
-            "anchor_id"
-        } else {
-            "evidence_id"
-        };
+    for (table, key, id) in [
+        ("evidence_meta", "evidence_id", "evidence-own"),
+        ("anchors", "anchor_id", "anchor-own"),
+    ] {
         db.execute_batch(&format!(
             "CREATE TEMP TABLE row AS SELECT * FROM {table} WHERE {key}='{id}';
              CREATE TEMP TABLE object AS SELECT * FROM object_registry
@@ -286,8 +275,11 @@ async fn a_new_row_cites_no_evidence_and_no_anchor_of_another_reader() {
         let named = citing("anchor_id", &format!("anchor-{of}"), insert(row));
         citing("evidence_id", &format!("evidence-{of}"), named)
     };
-    let free = insert(row("cites-free", 1, "free"));
-    let free = citing("evidence_id", "evidence-free", free);
+    let free = citing(
+        "evidence_id",
+        "evidence-free",
+        insert(row("free", 1, "free")),
+    );
     let own = cites("own", row("cites-own", 1, "own"));
     let hers = cites("hers", alone(row("cites-hers", 1, "hers")));
     none.committed("cites", vec![own, free]).await;
@@ -297,8 +289,8 @@ async fn a_new_row_cites_no_evidence_and_no_anchor_of_another_reader() {
     none.committed("seen", vec![seen]).await;
     let retired = ["own-citer", "cites-own"].map(retire_decision).to_vec();
     none.committed("retired", retired).await;
-    let named = insert(row("names-own", 1, "own"));
-    let named = citing("anchor_id", "anchor-own", named);
+    let named = row("names-own", 1, "own");
+    let named = citing("anchor_id", "anchor-own", insert(named));
     none.committed("names-own", vec![named]).await;
     // One whose every row of the route is retired is the route's no longer.
     let retired = ["hers-citer", "cites-hers"].map(retire_decision).to_vec();

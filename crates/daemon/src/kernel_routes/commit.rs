@@ -10,7 +10,9 @@
 //! derived classes, so visibility follows the kernel's admission rules rather
 //! than anything the caller asserts. Each target a commit names is judged by
 //! the route's scope ahead of any other answer about it, and one outside it
-//! answers `not_found`, as an id never written does.
+//! answers as an id never written does in the same request: `not_found`, but
+//! that a new row's evidence and anchor are answered for at the kernel's own
+//! check of them, behind its other checks of the row.
 //!
 //! # Disputes
 //!
@@ -1246,6 +1248,13 @@ fn apply(
                                     != state.object.sensitivity
                                 {
                                     return Err(KernelError::AdmissionPolicy);
+                                }
+                                // The mark names the survivor's kind of scope,
+                                // as a successor's names its own.
+                                let hers = plan.project.principal().is_some()
+                                    && state.scope_id == Some(plan.project.reader_id());
+                                if spec.principal_only != hers {
+                                    return Err(KernelError::InvalidInput);
                                 }
                                 (true, state.object.source_revision)
                             } else {

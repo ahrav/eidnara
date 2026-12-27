@@ -17,7 +17,7 @@ use host_runtime::{BindOutcome, CompositeComponent as _, RouteHandle};
 use kernel::DecisionAttribution;
 use serde_json::{Value, json};
 use support::applied::applied_messages;
-use support::kernel_daemon::{KernelDaemon, commit_request, object_ids};
+use support::kernel_daemon::{KernelDaemon, candidate, commit_request, object_ids, verdicts};
 
 /// `printf 'eidnara.principal.v1\0\0\0\0\0\0\0\5alice' | sha256sum`.
 const ALICE: &str = "principal:87e9eb5ef64cbb861e3b6fdc4ccbc203a68960f1c4335dc2bbbed534c7a63fc5";
@@ -111,6 +111,10 @@ fn row(id: &str, revision: i64, summary: &str) -> Value {
     })
 }
 
+fn refused(reason: &str) -> Value {
+    json!({"state": {"kind": "invalid", "reason": reason}})
+}
+
 fn insert(spec: Value) -> Value {
     json!({"op": "insert_decision", "spec": spec})
 }
@@ -166,9 +170,8 @@ async fn lay_down(daemon: &KernelDaemon, alice: &Reader<'_>) {
 
 /// What each kernel reader answers `reader`, with the reader's name.
 async fn answers(reader: &Reader<'_>) -> Vec<(&'static str, Value)> {
-    let candidate = |id: &str, revision: i64| json!({"object_id": id, "source_revision": revision});
     let batch = json!({"destination": "local", "candidates": [
-        candidate("shared-1", 1), candidate("note-1", 1), candidate("note-0b", 2)]});
+        candidate("shared-1", 1), candidate("note-1", 1), candidate("note-0b", 2), candidate("never", 1)]});
     let ids = json!(["shared-1", "note-0", "note-0b", "note-1"]);
     let matching = json!({"matching": "harbor lantern", "decisions_of": "memory"});
     let mut told = Vec::new();
@@ -239,6 +242,9 @@ async fn each_reader_answers_others_as_on_a_store_without_the_records() {
                 assert_eq!(told, expected, "{what}, {} {round}", here.session);
                 assert!(told.contains("shared-1"), "{what}: {told}");
             }
+            let judged = verdicts(&told.last().unwrap().1).into_iter();
+            let judged = judged.map(|(_, verdict)| verdict).collect::<Vec<_>>();
+            assert_eq!(judged, ["ok", "wrong_scope", "wrong_scope", "retracted"]);
         }
         let (mut mine, mut later) = (answers(&alice).await, answers(&again).await);
         for told in [&mut mine, &mut later] {
@@ -343,8 +349,8 @@ async fn author_reader_and_applicability_are_stored_apart_and_taken_from_the_rou
 
     let tip = daemon.tip();
     let marked = vec![insert(alone(row("marked", 1, "marked")))];
-    let refused = json!({"state": {"kind": "invalid", "reason": "invalid_input"}});
-    assert_eq!(none.commit("marked", marked).await, refused);
+    let answer = none.commit("marked", marked).await;
+    assert_eq!(answer, refused("invalid_input"));
     assert_eq!(daemon.tip(), tip, "a refused commit writes nothing");
     daemon.shutdown().await;
 }
@@ -364,7 +370,6 @@ async fn a_successor_and_a_fold_stand_under_the_predecessors_scope() {
     ];
     alice.committed("rows", rows).await;
     let tip = daemon.tip();
-    let refused = json!({"state": {"kind": "invalid", "reason": "invalid_input"}});
     for (way, replaced, successor) in [
         ("widens", "own", row("own-2", 2, "everyone's")),
         ("narrows", "shared", alone(row("shared-2", 2, "hers"))),
@@ -375,28 +380,43 @@ async fn a_successor_and_a_fold_stand_under_the_predecessors_scope() {
             alone(row("shared-later", 2, "f")),
         ),
         ("folds narrower", "shared", row("own-later", 2, "f")),
+        ("folds, unmarked", "own", row("own-later", 2, "f")),
+        (
+            "folds, marked",
+            "shared",
+            alone(row("shared-later", 2, "f")),
+        ),
     ] {
         let answer = alice.commit(way, vec![supersede(replaced, successor)]);
-        assert_eq!(answer.await, refused, "{way}");
+        assert_eq!(answer.await, refused("invalid_input"), "{way}");
     }
     assert_eq!(daemon.tip(), tip, "a refused commit writes nothing");
     let taken = vec![
         supersede("own", alone(row("own-later", 2, "f"))),
         supersede("own-later", alone(row("own-3", 3, "own again"))),
-        supersede("shared", row("shared-later", 2, "f")),
     ];
     alice.committed("taken", taken).await;
+    // Bob folds one shared row of hers into another, and corrects that one.
+    let fold = supersede("shared", row("shared-later", 2, "f"));
+    bob.committed("fold", vec![fold]).await;
+    let folded = daemon.tip();
+    let correction = supersede("shared-later", row("bobs", 3, "bob's"));
+    bob.committed("correction", vec![correction]).await;
     let hers = alice.read(json!({})).await;
-    assert_eq!(object_ids(&hers), ["own-3", "shared-later"]);
-    assert_eq!(object_ids(&bob.read(json!({})).await), ["shared-later"]);
-    // The successor is stored as hers and by her, and the fold's survivor as it was written.
-    let hers = Some("alice".to_owned());
-    for (id, applies_to) in [("own-3", hers.clone()), ("shared-later", None)] {
-        let author = hers.clone();
-        let expected = (id.to_owned(), DecisionAttribution { author, applies_to });
-        let stored =
-            (daemon.store()).decision_attributions_as_of_for_test(&[id.to_owned()], daemon.tip());
-        assert_eq!(stored.unwrap(), [expected]);
+    assert_eq!(object_ids(&hers), ["bobs", "own-3"]);
+    assert_eq!(object_ids(&bob.read(json!({})).await), ["bobs"]);
+    // Her successor is stored as hers and by her, the fold's survivor as she wrote it, and the shared successor as bob's.
+    for (id, at, author, applies_to) in [
+        ("own-3", folded, "alice", Some("alice")),
+        ("shared-later", folded, "alice", None),
+        ("bobs", daemon.tip(), "bob", None),
+    ] {
+        let expected = DecisionAttribution {
+            author: Some(author.to_owned()),
+            applies_to: applies_to.map(str::to_owned),
+        };
+        let stored = (daemon.store()).decision_attributions_as_of_for_test(&[id.to_owned()], at);
+        assert_eq!(stored.unwrap(), [(id.to_owned(), expected)]);
     }
     daemon.shutdown().await;
 }
@@ -423,12 +443,8 @@ async fn a_receipt_answers_its_own_reader_alone() {
         let tip = daemon.tip();
         let marked = reader.commit("mark", mark.clone()).await;
         assert_eq!(marked["receipt"]["replayed"], replayed, "{marked}");
-        assert_eq!(
-            daemon.tip(),
-            tip + i64::from(!replayed),
-            "{}",
-            reader.session
-        );
+        let moved = daemon.tip() - tip;
+        assert_eq!(moved, i64::from(!replayed), "{}", reader.session);
     }
     let hers = vec![insert(alone(row("hers", 1, "hers")))];
     let first = alice.commit("key", hers.clone()).await;
@@ -437,8 +453,9 @@ async fn a_receipt_answers_its_own_reader_alone() {
     let replayed = again.commit("key", hers).await;
     assert_eq!(replayed["receipt"]["replayed"], true, "{replayed}");
     assert_eq!(daemon.tip(), tip, "a replay writes nothing");
-    let ours = vec![insert(row("ours", 1, "ours"))];
-    let ours = none.commit("key", ours).await;
+    let ours = none
+        .commit("key", vec![insert(row("ours", 1, "ours"))])
+        .await;
     assert_eq!(ours["receipt"]["replayed"], false, "{ours}");
 
     let db = rusqlite::Connection::open(daemon.store().db_path_for_test()).unwrap();
@@ -525,6 +542,9 @@ fn stored_rows(store: &Path) -> Vec<String> {
     dump
 }
 
+/// The format epoch and the schema digest that the build of `contract-release-1` marks a store with.
+const RELEASE_1_FORMAT: &str = "1 7a3a869af2d00c1767c0e578ef065b4241255920c2510d0063f8d28361d26b03";
+
 /// RM5. A store that the build of `contract-release-1` wrote, laid down here from literals, opens with no row
 /// rewritten; every key, revision and text reads as it was to a route that names a principal and to one that names
 /// none, each record with no author, for the whole workspace; and its lineage goes on under the same scope.
@@ -537,6 +557,10 @@ async fn an_earlier_store_reads_back_as_it_was() {
     let data = first.shutdown_keeping_data().await;
     let rows = include_str!("principal_records/release_1_rows.sql").replace("{P}", &digest);
     let db = rusqlite::Connection::open(&path).unwrap();
+    // The schema that the rows are laid into is that build's own.
+    let format = "SELECT format_epoch || ' ' || schema_digest FROM kernel_format_marker";
+    let format = db.query_row(format, [], |row| row.get::<_, String>(0));
+    assert_eq!(format.unwrap(), RELEASE_1_FORMAT);
     db.execute_batch(&rows).unwrap();
     drop(db);
     let laid = stored_rows(&path);
@@ -546,20 +570,19 @@ async fn an_earlier_store_reads_back_as_it_was() {
     let none = Reader::open(&daemon, 21, daemon.project(), "n", None).await;
     let alice = Reader::open(&daemon, 22, daemon.project(), "a", Some("alice")).await;
     for reader in [&none, &alice] {
-        let page = reader.read(json!({})).await;
-        let rows = page["rows"].as_array().unwrap().iter().map(|row| {
-            let (object, decision) = (&row["object"], &row["decision"]["payload"]);
-            json!([
-                object["object_id"],
-                object["source_revision"],
-                decision["summary"]
-            ])
-        });
-        let expected = [
-            json!(["early-3", 2, "third text"]),
-            json!(["early-2", 4, "second text"]),
-        ];
-        assert_eq!(rows.collect::<Vec<_>>(), expected);
+        for (as_of, first) in [
+            (1, json!(["early-1", 1, "first text", "said in release 1"])),
+            (2, json!(["early-3", 2, "third text", "said in release 1"])),
+        ] {
+            let page = reader.read(json!({"as_of": as_of})).await;
+            let rows = page["rows"].as_array().unwrap().iter().map(|row| {
+                let (object, said) = (&row["object"], &row["decision"]["payload"]);
+                let (id, revision) = (&object["object_id"], &object["source_revision"]);
+                json!([id, revision, said["summary"], said["rationale"]])
+            });
+            let second = json!(["early-2", 4, "second text", "said in release 1"]);
+            assert_eq!(rows.collect::<Vec<_>>(), [first, second]);
+        }
         let chain = reader.call("kernel.chain", json!({"ids": ["early-1"]}));
         assert_eq!(chain.await["chains"][0]["head_id"], "early-3");
     }
