@@ -8,12 +8,6 @@ interface TypedRegistry {
     getModelsOfType?: (type: "classifier") => readonly unknown[];
 }
 
-/** What an extension registered in Pi for a provider: a handler of its own for the calls stands in either answer. */
-interface RegisteredProviders {
-    getRegisteredProviderConfig?: (name: string) => { streamSimple?: unknown } | undefined;
-    getRegisteredNativeProvider?: (name: string) => unknown;
-}
-
 /**
  * The models whose addresses count for the session of `ctx`: those of Pi's list, its classifiers, and the one that the
  * session holds. The list is read anew when the user opens the choice of models, and the session goes on with the model
@@ -39,11 +33,11 @@ export function listedForSession(
 ): ReturnType<typeof listedInPi> {
     const isWithoutExtensions = argv.includes("--no-extensions") || argv.includes("-ne");
     if (!ctx || isWithoutExtensions) return [];
-    const registry: RegisteredProviders = ctx.modelRegistry;
+    const registry = ctx.modelRegistry;
     return listedInPi(
         calledModels(ctx),
         (name) =>
-            registry.getRegisteredProviderConfig?.(name)?.streamSimple !== undefined ||
-            registry.getRegisteredNativeProvider?.(name) !== undefined,
+            registry.getRegisteredProviderConfig(name)?.streamSimple !== undefined ||
+            registry.getRegisteredNativeProvider(name) !== undefined,
     );
 }

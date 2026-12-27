@@ -1345,7 +1345,8 @@ fn words(
 
 /// First routes that open at once, each with an entry of its own: one of them has its claim and its entry kept, and never
 /// one the claim and another the entry. That holds where the host has the credential, and where the first claim stands in
-/// its place. It takes eight routes for the scheduler to bring two of them into the comparison at one time.
+/// its place. The rounds sample the schedules that the machine has: with two routes in place of eight they missed a host
+/// with a lock for each.
 #[test]
 fn of_first_routes_at_once_one_alone_has_its_address_kept() {
     const ROUTES: usize = 8;

@@ -272,9 +272,9 @@ const WAIT_MS = 2_000;
  * A harness whose list of models has another form than this release knows can make a source throw. Then nothing is
  * known, and the caller goes on to what it would have been told without it.
  */
-function said({ current }: AddressSource): MovedAddresses | undefined {
+function said<Answer>(ask: (() => Answer) | undefined): Answer | undefined {
     try {
-        return current();
+        return ask?.();
     } catch {
         return undefined;
     }
@@ -356,7 +356,7 @@ export function movedAddresses(directory: string, own?: AddressSource): MovedAdd
     if (sources.length === 0) return undefined;
     const moved: MovedAddresses = {};
     for (const source of sources) {
-        const known = said(source);
+        const known = said(source.current);
         if (known === undefined) return undefined;
         Object.assign(moved, known);
     }
@@ -375,7 +375,7 @@ export function statedAddresses(
     moved: MovedAddresses | undefined,
 ): ProviderAddresses {
     if (moved === undefined) return {};
-    const lists = sourcesFor(directory, own).map(({ listed }) => listed?.() ?? []);
+    const lists = sourcesFor(directory, own).map(({ listed }) => said(listed) ?? []);
     const isKnownUnmoved = (provider: ModelExecutionProvider) =>
         lists.length > 0 &&
         !Object.hasOwn(moved, provider) &&
@@ -391,7 +391,7 @@ export function statedAddresses(
  */
 export function askAddresses(directory: string, own?: AddressSource): Promise<unknown> | undefined {
     const open = sourcesFor(directory, own).flatMap((source) => {
-        if (said(source) !== undefined) return [];
+        if (said(source.current) !== undefined) return [];
         source.ask?.();
         if (!source.known) return [];
         const waiting =

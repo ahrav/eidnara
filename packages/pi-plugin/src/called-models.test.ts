@@ -12,7 +12,12 @@ const GATEWAY = { ...PUBLIC, baseUrl: "https://gateway.example" };
 function context(over: Record<string, unknown> = {}) {
     const session = {
         model: undefined as unknown,
-        modelRegistry: { getAll: () => [PUBLIC] as unknown[], ...over },
+        modelRegistry: {
+            getAll: () => [PUBLIC] as unknown[],
+            getRegisteredProviderConfig: (_name: string): unknown => undefined,
+            getRegisteredNativeProvider: (_name: string): unknown => undefined,
+            ...over,
+        },
     };
     const moved = () =>
         piAddresses(calledModels(session as unknown as Parameters<typeof calledModels>[0]), {});
@@ -86,5 +91,7 @@ describe("the models whose addresses count for a session of Pi", () => {
             { getRegisteredNativeProvider: ofAnthropic({ id: "anthropic" }) },
         ])
             expect(stated(over)).toEqual({ openai: "not_moved" });
+        // A registry that cannot be asked tells nothing, and the route opens all the same.
+        expect(stated({ getRegisteredNativeProvider: undefined })).toEqual({});
     });
 });

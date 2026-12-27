@@ -25,6 +25,10 @@ import { resetPiKernelClientsForTest } from "./kernel-client-pi";
 import { EIDNARA_PI_SUBAGENT_ENV } from "./subagent-runner";
 
 const tempRoots: string[] = [];
+const NOTHING_REGISTERED = {
+    getRegisteredProviderConfig: () => undefined,
+    getRegisteredNativeProvider: () => undefined,
+};
 const originalEnv = {
     EIDNARA_PI_SUBAGENT: process.env.EIDNARA_PI_SUBAGENT,
     XDG_CONFIG_HOME: process.env.XDG_CONFIG_HOME,
@@ -165,7 +169,10 @@ describe("Pi start notice delivery order", () => {
 
         const gateway = "https://gateway.example";
         const models = [{ provider: "openai", id: "m", baseUrl: "https://api.openai.com/v1" }];
-        const ctx = { cwd: process.cwd(), modelRegistry: { getAll: () => models } };
+        const ctx = {
+            cwd: process.cwd(),
+            modelRegistry: { getAll: () => models, ...NOTHING_REGISTERED },
+        };
         const seen: unknown[] = [];
         for (const handler of handlers.get("session_start") ?? []) {
             await Promise.resolve(handler({}, ctx)).catch(() => undefined);
@@ -238,7 +245,10 @@ describe("Pi start notice delivery order", () => {
             { provider: "anthropic", id: "m", baseUrl: "https://gateway.example" },
             { provider: "openai", id: "m", baseUrl: "https://api.openai.com/v1" },
         ];
-        const ctx = { cwd: process.cwd(), modelRegistry: { getAll: () => models } };
+        const ctx = {
+            cwd: process.cwd(),
+            modelRegistry: { getAll: () => models, ...NOTHING_REGISTERED },
+        };
         const { argv, exitCode } = process;
         try {
             for (const [flags, stated] of [

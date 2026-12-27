@@ -44,7 +44,7 @@ function referenceKey(value: unknown): string {
     return `#${nextReferenceId}`;
 }
 
-/** Shared clients retain the first caller's configuration, so the cache key distinguishes construction-time behavior options: timeouts, route identity, and whether credential fingerprints are presented at all. */
+/** Shared clients retain the first caller's configuration, so the cache key distinguishes construction-time behavior options: timeouts, route identity, and whether credential fingerprints are presented at all. No holder gives `provider_addresses` here: a transport states them for each route. */
 function ownerKey(options: HostClientOptions): string {
     const identity = options.identity;
     return JSON.stringify([
