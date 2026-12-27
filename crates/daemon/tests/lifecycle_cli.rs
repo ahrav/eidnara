@@ -178,8 +178,8 @@ fn assert_cause_line<'a>(out: &'a CliOutput, reason: &str, path: &Path) -> &'a s
     })
 }
 
-/// What no line may hold of a running daemon's two files under `running`: each string of them, and each array of
-/// bytes, which are the key and the daemon's id of the connection file, in hexadecimal digits.
+/// What no line may hold of a running daemon's two files under `running`: each string of them of eight bytes or more,
+/// and each array of bytes, which are the key and the daemon's id of the connection file, in hexadecimal digits.
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
 fn values_of_the_daemons_files(running: &Path) -> Vec<String> {
     let mut held = Vec::new();
@@ -191,7 +191,7 @@ fn values_of_the_daemons_files(running: &Path) -> Vec<String> {
         let file: Value = serde_json::from_slice(&file).expect("JSON");
         for value in file.as_object().expect("an object").values() {
             match value {
-                // A shorter one, such as the phase or the version, can stand in a path by chance.
+                // A shorter one, such as the phase, can stand in a path by chance.
                 Value::String(text) if text.len() >= 8 => held.push(text.clone()),
                 Value::Array(bytes) => held.push(
                     bytes
@@ -4138,8 +4138,8 @@ fn a_closed_coordination_directory_below_the_root_is_restored() {
 
 /// A file of a running daemon that others can read, or the directory that holds it, makes each command answer `wedged`, and
 /// the command names it. With that one closed the same daemon reads healthy: no command touched it. The two files have
-/// two causes, so a line with one word for every wedge fails here, and no line holds a value of either file, so a cause
-/// that quotes the daemon's id or its key does.
+/// two causes, so a line with one word for every wedge fails here, and no line holds one of
+/// [`values_of_the_daemons_files`], so a cause that quotes the daemon's id or its key does.
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
 #[test]
 fn a_wedge_of_a_daemon_whose_file_is_open_to_others_names_the_file() {
@@ -4312,21 +4312,25 @@ fn a_caller_that_holds_standard_input_open_is_refused_an_insecure_data_root_at_o
         let output = child.wait_with_output().expect("eidnara-host exits");
         let took = asked.elapsed();
         drop(held);
-        // An envelope is waited for five seconds, so half a second less tells the two answers apart under any load.
+        let refused = CliOutput {
+            code: output.status.code().expect("an exit code"),
+            stdout: String::from_utf8(output.stdout).expect("stdout is UTF-8"),
+            stderr: String::from_utf8(output.stderr).expect("stderr is UTF-8"),
+        };
+        (refused, took)
+    };
+    // An envelope is waited for five seconds, so half a second less tells the two answers apart under any load.
+    let at_once = |command: &str, took: Duration| {
         assert!(
             took < Duration::from_millis(4500),
             "{command} took {took:?}"
         );
-        CliOutput {
-            code: output.status.code().expect("an exit code"),
-            stdout: String::from_utf8(output.stdout).expect("stdout is UTF-8"),
-            stderr: String::from_utf8(output.stderr).expect("stderr is UTF-8"),
-        }
     };
     for command in ["start", "restart"] {
-        let refused = ask(command, &shared);
+        let (refused, took) = ask(command, &shared);
         assert_insecure_root(&refused, command, &shared);
         assert_eq!(refused.stderr.lines().count(), 1, "{:?}", refused.stderr);
+        at_once(command, took);
     }
     let left = std::fs::read_dir(&shared).expect("data root").count();
     assert_eq!(left, 0, "a refused data root was written to");
@@ -4340,12 +4344,13 @@ fn a_caller_that_holds_standard_input_open_is_refused_an_insecure_data_root_at_o
     std::fs::create_dir_all(&below).expect("directories");
     for command in ["start", "restart"] {
         std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o000)).expect("close");
-        let refused = ask(command, &below);
+        let (refused, took) = ask(command, &below);
         std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o700)).expect("open");
         assert_eq!(refused.code, 1, "{command}: {}", refused.stdout);
         let answer = refused.json();
         assert_result(&answer, command, false, "unavailable", "data_dir_insecure");
         assert_cause_line(&refused, "data_dir_insecure", &closed);
+        at_once(command, took);
     }
 }
 

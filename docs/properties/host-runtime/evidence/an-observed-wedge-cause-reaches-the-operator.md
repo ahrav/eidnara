@@ -166,11 +166,13 @@ the two files of a running daemon to others, under five commands. They read the
 prefix, the word `wedged`, that there is a cause, and the path. They compare no reason's words
 with words of their own: those are
 for a person, and no script may read them. The second test holds the causes of the two
-files to differ under each command, and each line to hold no value of either file. So
+files to differ under each command, and each line to hold no string of eight bytes or
+more of either file and neither the key nor the daemon's id in hexadecimal digits. So
 they tell two reasons apart, by the file and by the cause. The held fence ends in the
 path that the other eight share, and no test
 fails where a line has another reason's words and the causes of the two files still
-differ. The second test also opens `eidnara/run`
+differ, or where a line holds a number or a shorter string of either file, such as
+the pid. The second test also opens `eidnara/run`
 itself, which is an `Insecure` probe error, and reads that directory's path.
 
 ## Investigation log

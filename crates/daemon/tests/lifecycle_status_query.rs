@@ -1209,7 +1209,7 @@ async fn restart_answers_a_daemon_that_gives_the_handshake_no_answer_as_a_timeou
 #[cfg(all(target_arch = "x86_64", target_env = "gnu"))]
 #[test]
 fn a_start_whose_namespace_turned_insecure_behind_its_spawn_names_the_directory() {
-    a_start_names_the_directory_that_opened_at("EIDNARA_START_CONNECT_GATE");
+    a_start_names_the_directory_that_opened_at("EIDNARA_START_CONNECT_GATE", true);
 }
 
 /// The same for a directory that opened ahead of the spawn, where a start that says nothing answers the same word and
@@ -1217,13 +1217,14 @@ fn a_start_whose_namespace_turned_insecure_behind_its_spawn_names_the_directory(
 #[cfg(all(target_arch = "x86_64", target_env = "gnu"))]
 #[test]
 fn a_start_whose_namespace_turned_insecure_ahead_of_its_spawn_names_the_directory() {
-    a_start_names_the_directory_that_opened_at("EIDNARA_START_RESOLVED_GATE");
+    a_start_names_the_directory_that_opened_at("EIDNARA_START_RESOLVED_GATE", false);
 }
 
 /// Holds a `start` at `gate`, opens `eidnara/lifecycle` to others there, and reads the answer `wedged`, the one line of
-/// standard error with that directory, and no publication.
+/// standard error with that directory, and no publication. The answer names a daemon's version where the start
+/// `spawned` one, so a start without its look ahead of the spawn, which the look behind it would answer for, fails.
 #[cfg(all(target_arch = "x86_64", target_env = "gnu"))]
-fn a_start_names_the_directory_that_opened_at(gate_name: &str) {
+fn a_start_names_the_directory_that_opened_at(gate_name: &str, spawned: bool) {
     use std::os::unix::fs::PermissionsExt;
 
     let root = tempfile::tempdir().expect("root");
@@ -1258,6 +1259,11 @@ fn a_start_names_the_directory_that_opened_at(gate_name: &str) {
     assert_eq!(
         (&result["state"], &result["reason"]),
         (&Value::from("wedged"), &Value::from("wedged"))
+    );
+    assert_eq!(
+        result["versions"]["daemon"].is_string(),
+        spawned,
+        "{result}"
     );
     let cause = String::from_utf8(output.stderr).expect("stderr is UTF-8");
     assert!(

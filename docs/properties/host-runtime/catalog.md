@@ -1165,7 +1165,7 @@ stands: `crates/daemon/src/bin/eidnara-host.rs#probe` calls
 `crates/host-runtime/src/lifecycle.rs#probe_lifecycle` for `status`, `probe`,
 `start`, `stop` and `restart`.
 Status: active
-Exercised: partial - `crates/daemon/tests/lifecycle_cli.rs` runs three of the eleven reasons and tells two of them apart, by the file that the line names and by the cause, which has to differ between the two. The third, a held fence, ends in the path that the other eight share. A test fails where a line has no cause, where the two files have one cause, and where a line holds a value of either file; none fails where a line has another reason's words and the causes of the two files still differ.
+Exercised: partial - `crates/daemon/tests/lifecycle_cli.rs` runs three of the eleven reasons and tells two of them apart, by the file that the line names and by the cause, which has to differ between the two. The third, a held fence, ends in the path that the other eight share. A test fails where a line has no cause, where the two files have one cause, and where a line holds a string of eight bytes or more of either file, or the key or the daemon's id in hexadecimal digits; none fails where a line has another reason's words and the causes of the two files still differ, or where a line holds a number or a shorter string of either file, such as the pid.
 Guarantee: When the host distinguishes a wedge cause, that distinction is
 observable outside the process.
 Check: `always` - for every one of the eleven wedge reasons that the probe distinguishes (`crates/host-runtime/src/lifecycle.rs#probe_lifecycle` has one, `crates/host-runtime/src/lifecycle.rs#classify` ten), the operator-visible output produced from that reason differs from the output produced from every other reason, for one command on one data root with a standard error that is open and read. The cause in the line has to differ and not the path alone. This is a value-mapping assertion over the whole reason set, not location coverage: reaching the renderer once proves nothing where reasons collapse to the same output.
@@ -1194,7 +1194,7 @@ refused launcher envelope or a `startup_timeout`, has no such line.
 Existing check: `emitted_check_ids_are_pinned_per_state_and_a_held_lifetime_fence_reports_wedged`
 and `a_wedge_of_a_daemon_whose_file_is_open_to_others_names_the_file`
 (`crates/daemon/tests/lifecycle_cli.rs`) read the prefix, the word, that there is a
-cause, and the path of the line, and no reason's words. In-crate tests assert the reason field directly.
+cause, and the path of the line, and compare no reason's words with words of their own. The second holds the causes of the two files to differ, and each line to hold no string of eight bytes or more of either file and neither the key nor the daemon's id in hexadecimal digits. In-crate tests assert the reason field directly.
 `a_refused_data_root_is_named_on_stderr_beside_its_closed_words`
 (`crates/daemon/tests/lifecycle_cli.rs`) reads the standard-error text of one `Insecure`
 probe error, and the test of the open files that of another, for `eidnara/run`.
