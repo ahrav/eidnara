@@ -203,6 +203,11 @@ describe("managed lifecycle owner", () => {
                 const saved = process.env.XDG_DATA_HOME;
                 process.env.XDG_DATA_HOME = f.dataRoot;
                 if (fault === "unsafe ancestor") chmodSync(f.root, 0o777);
+                // A sync that still runs needs the descriptor that this test closes.
+                const sync = spyOn(fs, "fsync").mockImplementation(((
+                    _fd: number,
+                    answer: (error: null) => void,
+                ) => answer(null)) as typeof fs.fsync);
                 let failedReads = 0;
                 const lstat = fs.lstatSync;
                 const lookup = spyOn(fs, "lstatSync").mockImplementation((file, options) => {
@@ -262,8 +267,7 @@ describe("managed lifecycle owner", () => {
                             target.kind === "retained-fd" ? [target.fd] : [],
                         ),
                     );
-                    launched.mockRestore();
-                    lookup.mockRestore();
+                    for (const spy of [launched, lookup, sync]) spy.mockRestore();
                     for (const fd of fds) closeSync(fd);
                     if (saved === undefined) delete process.env.XDG_DATA_HOME;
                     else process.env.XDG_DATA_HOME = saved;
@@ -345,6 +349,8 @@ describe("managed lifecycle owner", () => {
                     held: () => open().map((fd) => fs.fstatSync(fd).mode & 0o777),
                 });
             } finally {
+                // A launcher that was let go of is closed by its answer, and the rest here. A second answer does nothing.
+                for (const answer of answers) answer(null);
                 for (const spy of [launched, warned, sync]) spy.mockRestore();
                 for (const fd of open()) closeSync(fd);
                 if (saved === undefined) delete process.env.XDG_DATA_HOME;
@@ -357,34 +363,36 @@ describe("managed lifecycle owner", () => {
                 const first = harness();
                 const kept = await first();
                 expect(kept).toBeDefined();
-                answers[0]?.(null);
                 expect(await first()).toBe(kept);
-                expect(answers).toHaveLength(1);
-
-                // The harness that copied it can have ended ahead of its sync, so the next ones ask as well.
+                // Whoever finds the launcher there runs it without a sync of its own.
                 const [second, third] = [harness(), harness()];
-                await second();
-                await third();
-                expect(answers).toHaveLength(3);
+                expect(await second()).toBeDefined();
+                expect(await third()).toBeDefined();
+                expect(answers).toHaveLength(1);
                 expect(lines()).toEqual([]);
-                answers[1]?.(eio);
+                answers[0]?.(eio);
                 expect(lines()).toEqual([said]);
                 expect(held()).toEqual([0o400, 0o400, 0o400]);
 
-                // The first one's own sync went well. It asks the file and not its own answer.
-                const again = await first();
+                // The second one asked for no sync. It asks the file, and its next start copies the launcher anew.
+                const again = await second();
                 expect(again).toBeDefined();
-                expect(again).not.toBe(kept);
                 expect(fs.readFileSync(place).equals(whole)).toBe(true);
-                expect(await second()).toBeDefined();
-                expect(held().sort()).toEqual([0o400, 0o500, 0o500]);
-                // The third one lets go while its own sync still runs, so its number stays taken until the answer.
+                expect(answers).toHaveLength(2);
+                expect(await first()).toBeDefined();
                 expect(await third()).toBeDefined();
-                expect(held().sort()).toEqual([0o400, 0o500, 0o500, 0o500]);
-                answers[2]?.(null);
                 expect(held()).toEqual([0o500, 0o500, 0o500]);
-                expect(await first()).toBe(again);
-                expect(answers).toHaveLength(6);
+                expect(await second()).toBe(again);
+                expect(answers).toHaveLength(2);
+
+                // Another process learns that the disk refused this one. The second harness lets go of it while its own
+                // sync still runs, so its number stays taken until the answer.
+                chmodSync(place, 0o400);
+                expect(await second()).toBeDefined();
+                expect(answers).toHaveLength(3);
+                expect(held().sort()).toEqual([0o400, 0o400, 0o400, 0o500]);
+                answers[1]?.(null);
+                expect(held().sort()).toEqual([0o400, 0o400, 0o500]);
                 expect(lines()).toEqual([said]);
             }));
 
@@ -393,12 +401,11 @@ describe("managed lifecycle owner", () => {
                 const [first, second] = [harness(), harness()];
                 await first();
                 await second();
-                answers[0]?.(null);
                 const marks = spyOn(fs, "fchmodSync").mockImplementation(() => {
                     throw new Error("EROFS: read-only file system, fchmod");
                 });
                 try {
-                    answers[1]?.(eio);
+                    answers[0]?.(eio);
                 } finally {
                     marks.mockRestore();
                 }
@@ -414,7 +421,7 @@ describe("managed lifecycle owner", () => {
                 fs.renameSync(root, process.env.XDG_DATA_HOME);
                 expect(await harness()()).toBeUndefined();
                 fs.renameSync(process.env.XDG_DATA_HOME, root);
-                expect(answers).toHaveLength(2);
+                expect(answers).toHaveLength(1);
                 expect(readdirSync(dirname(place))).toHaveLength(1);
                 expect(lines()).toEqual([
                     `${said.slice(0, said.indexOf(";"))}; it takes no mode either, so this harness starts no daemon until it is started again, and another harness can still run that copy`,

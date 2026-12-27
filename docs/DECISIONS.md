@@ -2176,9 +2176,11 @@ repository, on the evaluation host.
 - Reason: the launcher was killed at the minute, and a copy that is cut off is removed by the next start, which begins
   from nothing. So on a disk that takes less than some 14 MB each second no start ever came to its end, and a second
   harness made it worse: it waited for the lock and then began the copy anew with what was left of its own minute.
-- Who waits for a start hears why there is no daemon: the plugin's log, the notice and the text of `eidnara daemon` say
-  that a copy is not finished. They see only that one lies there, and one that was cut off does too, so they do not say
-  that a start is at work.
+- Who waits for a start hears why there is no daemon: the plugin's log and the text of `eidnara daemon` say that a copy
+  is not finished. The notice in the harness says it from the third start on that ran out of its time in one process, as
+  for any such start, and never where a start was refused because another one is at work (`lifecycle_busy`, `starting`).
+  So a single slow first start shows no notice. The texts go by a copy that lies there, and one that was cut off does
+  too, so they do not say that a start is at work.
 - A look at the daemon says that, by `starting`. The writer of a copy holds a lock on its directory, and the look asks
   that lock. It read `stopped` before, with a start at work in the directories that README lets a user delete once the
   daemon is stopped.

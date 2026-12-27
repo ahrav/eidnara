@@ -2153,6 +2153,10 @@ fn start_phase(
                 // Publication may legitimately complete after `outer` once a stop is committed, so this teardown gets its own bounded window instead of an already-expired one.
                 let cleanup_outer = outer.max(Instant::now() + phase_cap(STOP_TEARDOWN));
                 let mut stopped = stop_phase(runtime, cleanup_outer).1;
+                // Asked behind the stop, for a word that came while it waited. This daemon answers no stop, so it is ended as the command's own child.
+                if stopped.is_err() && spawn::was_answered_for() {
+                    return no_daemon_in_time(child);
+                }
                 if let Err((_, CONNECTIONS_FULL)) = stopped {
                     // No request reaches a daemon without a free connection, and this one is the command's own child.
                     child.terminate(phase_cap(STOP_TEARDOWN));

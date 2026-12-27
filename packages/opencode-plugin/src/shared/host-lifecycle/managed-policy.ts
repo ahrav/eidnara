@@ -790,9 +790,9 @@ export function createManagedLifecyclePolicy(
             storage: (budgetMs, expectedDaemonId, signal) =>
                 probeManagedStorage(root.root, budgetMs, expectedDaemonId, signal),
         });
-        // Also for a launcher that was there: the process that copied it can have ended ahead of its sync.
-        if (options.mode === "mutating" && prepared !== null)
-            syncRetainedBootstrap(prepared.retained);
+        // A launcher that was there is hashed ahead of its first run in each process, which finds one that a power cut tore.
+        // A sync of it would hold a short command at its exit each time.
+        if (prepared?.isNewCopy) syncRetainedBootstrap(prepared.retained);
         return new HostLifecyclePolicy({
             ...policyOptions,
             launchTarget: prepared,

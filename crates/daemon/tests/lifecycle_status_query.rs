@@ -1821,6 +1821,7 @@ async fn restart_answers_a_daemon_that_gives_its_stops_handshake_no_answer_as_a_
 /// `shutdown_timeout` with the state `running`, and the publication check passes, since the start is committed and
 /// the command authenticated that daemon moments before. A gate holds the command ahead of the cleanup stop's connect
 /// while the daemon it started is stopped by a signal; resumed, the daemon stops on the next `stop`.
+/// A start that was answered for meanwhile, as `SIGUSR1` tells it, ends that daemon as its own child and leaves none.
 #[cfg(all(target_arch = "x86_64", target_env = "gnu"))]
 #[test]
 fn a_start_whose_cleanup_stop_gets_no_answer_reports_the_daemon_it_started_as_running() {
@@ -1831,14 +1832,6 @@ fn a_start_whose_cleanup_stop_gets_no_answer_reports_the_daemon_it_started_as_ru
     let data = root.path().join("data");
     let real = payload_with_launcher(&root.path().join("real"), Path::new(BIN));
     let gate = gate_in(root.path());
-    let env = [
-        ("EIDNARA_HOST_TEST_PHASE_CAP_MS", "30000"),
-        ("EIDNARA_HOST_TEST_FAIL_SELECTION_FSYNC", "1"),
-        (
-            "EIDNARA_SHUTDOWN_CONNECT_GATE",
-            gate.to_str().expect("gate path"),
-        ),
-    ];
     let daemon = || {
         Some(
             host_runtime::read_connection_file(publication_at(&data))
@@ -1847,33 +1840,58 @@ fn a_start_whose_cleanup_stop_gets_no_answer_reports_the_daemon_it_started_as_ru
         )
     };
     let _started = Killed(&data, daemon);
-    let mut start = host_command(&data, &["start", "--payload-dir", &real], &env)
-        .stdout(Stdio::piped())
-        .spawn()
-        .expect("start starts");
-    let held = hold_at(&gate, &mut start);
-    let pid = daemon().expect("the daemon the command started has published");
-    suspend_process(pid);
-    drop(held);
-    let (code, result) = answer_of(start);
-    signal_process(pid, rustix::process::Signal::CONT);
-    let (stop_code, stopped, _) = run_at(&data, "stop");
-    assert_eq!(
-        (code, &result["state"], &result["reason"]),
-        (1, &Value::from("running"), &Value::from("shutdown_timeout")),
-        "{result}"
-    );
-    let publication = check(&result, "lifecycle.publication").expect("the publication check");
-    assert_eq!(
-        (&publication["status"], &publication["reason"]),
-        (&Value::from("pass"), &Value::from("healthy")),
-        "{result}"
-    );
-    assert_eq!(
-        (stop_code, &stopped["reason"]),
-        (0, &Value::from("stopped")),
-        "{stopped}"
-    );
+    for is_told in [false, true] {
+        // A daemon that is held hears no `SIGTERM` either, so its end waits out the grace, ten seconds by default.
+        let cap = if is_told { "1" } else { "30000" };
+        let env = [
+            ("EIDNARA_HOST_TEST_PHASE_CAP_MS", cap),
+            ("EIDNARA_HOST_TEST_FAIL_SELECTION_FSYNC", "1"),
+            (
+                "EIDNARA_SHUTDOWN_CONNECT_GATE",
+                gate.to_str().expect("gate path"),
+            ),
+        ];
+        let mut start = host_command(&data, &["start", "--payload-dir", &real], &env)
+            .stdout(Stdio::piped())
+            .spawn()
+            .expect("start starts");
+        let held = hold_at(&gate, &mut start);
+        let pid = daemon().expect("the daemon the command started has published");
+        suspend_process(pid);
+        if is_told {
+            signal_process(start.id(), rustix::process::Signal::USR1);
+        }
+        drop(held);
+        let (code, result) = answer_of(start);
+        if is_told {
+            // Looked at ahead of any other command, which could stop the daemon in its place.
+            let (_, looked, _) = run_at(&data, "probe");
+            assert_eq!(
+                (code, &result["reason"], &looked["state"]),
+                (1, &Value::from("startup_timeout"), &Value::from("stopped")),
+                "{result} {looked}"
+            );
+            continue;
+        }
+        signal_process(pid, rustix::process::Signal::CONT);
+        let (stop_code, stopped, _) = run_at(&data, "stop");
+        assert_eq!(
+            (code, &result["state"], &result["reason"]),
+            (1, &Value::from("running"), &Value::from("shutdown_timeout")),
+            "{result}"
+        );
+        let publication = check(&result, "lifecycle.publication").expect("the publication check");
+        assert_eq!(
+            (&publication["status"], &publication["reason"]),
+            (&Value::from("pass"), &Value::from("healthy")),
+            "{result}"
+        );
+        assert_eq!(
+            (stop_code, &stopped["reason"]),
+            (0, &Value::from("stopped")),
+            "{stopped}"
+        );
+    }
 }
 
 /// A data root that turns insecure behind a command's first look at it is refused by the command's later check of its

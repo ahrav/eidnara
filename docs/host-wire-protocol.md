@@ -140,7 +140,7 @@ Lifecycle state is derived from lock ownership plus this evidence, never from PI
 
 | Lifetime fence | Instance lock | Evidence | State |
 | --- | --- | --- | --- |
-| free | free | anything, including stale or corrupt record or publication | `stopped`; nothing is unlinked |
+| free | free | anything, including stale or corrupt record or publication | `stopped`; nothing is unlinked. `eidnara-host probe` and `status` answer `starting` while a start copies the daemon's files (below) |
 | held | free (or the runtime directory is missing) | anything | `wedged` after a bounded reread: a live incarnation's namespace was replaced, or a start/teardown window persisted |
 | free | held | anything | `wedged` after a bounded reread: a holder without the stable fence is never coherent |
 | held | held | fresh `starting` record, with or without a predecessor's leftover publication | `starting` |
@@ -148,6 +148,8 @@ Lifecycle state is derived from lock ownership plus this evidence, never from PI
 | held | held | `running` record with a missing or daemon-ID-mismatched publication | `wedged` |
 | held | held | fresh `stopping` record, with or without a predecessor's leftover publication | `stopping` |
 | held | held | missing, corrupt, insecure, or expired *record*, or a corrupt or insecure *publication* (any phase) | `wedged` |
+
+The two locks tell of a daemon. `eidnara-host probe` and `eidnara-host status` tell of a start as well that has none yet. Where both locks are free and a start copies the daemon's files at that moment, they answer with the state and the reason `starting` in place of `stopped`. The writer of a copy holds the exclusive flock on its directory, `${dataDir}/eidnara/lifecycle/generations/tmp-*`, and the two commands ask for that lock. This `starting` does not say that a daemon holds a lock or has written a record, nor that one will come, and it can give way to `stopped` between the copy and the daemon's own locks. A copy whose lock nobody holds was cut off, and the answer stays `stopped`.
 
 A missing publication is `wedged` only under a `running` record (the row above); `starting` and `stopping` require no publication at all. A free replacement runtime-directory lock is never proof that the first daemon ended; only the stable lifetime fence proves that.
 
