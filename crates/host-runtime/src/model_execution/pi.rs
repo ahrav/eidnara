@@ -300,6 +300,11 @@ async fn run_pi_with_provider_fallback(
     events: EventSink,
     cancel: CancellationToken,
 ) -> BackendTerminal {
+    // This timeout is added to a clock ahead of `subprocess::run`, which refuses it past the same cap.
+    if run.limits.run_timeout > crate::config::MAX_CONFIG_DURATION {
+        let refused = std::io::ErrorKind::InvalidInput.into();
+        return subprocess::spawn_failure(Harness::Pi, &refused);
+    }
     let named = format!("{}/{}", request.provider, request.model);
     if let Some(taken) = run.refused_models.taken_for(&named) {
         return BackendTerminal::Failed(refused_model_error(&named, &taken));
