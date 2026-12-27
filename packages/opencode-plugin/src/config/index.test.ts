@@ -1166,6 +1166,10 @@ describe("loadPluginConfig — user-only settings", () => {
         ["a name that lost a token", '{"principal": "team-{env:EIDNARA_TEST_UNSET}"}'],
         ["a file that does not parse", '{"principal": "alice", "memory": {'],
         ["a name with no colon", '{"principal" "alice"}'],
+        ["a name with no quotes", '{principal: "alice"}'],
+        ["a name that lost a quote", '{principal": "alice"}'],
+        ["a name in curly quotes", '{“principal”: "alice"}'],
+        ["a name behind an address with no quotes", '{"host": http://a, "principal": "alice"}'],
         ["a name behind a comment that nothing closes", '{ /* me "principal": "alice" }'],
     ])("refuses a user file with %s, and setup's reading of it is unresolved", (_title, text) => {
         expect(() => loadWithUserConfig(text)).toThrow(UnusablePrincipalError);

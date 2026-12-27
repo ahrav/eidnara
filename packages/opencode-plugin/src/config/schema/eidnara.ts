@@ -2,7 +2,7 @@ import { homedir } from "node:os";
 import { z } from "zod";
 import { isValidLanguageCode } from "../../agents/language-directive";
 import { DEFAULT_PROTECTED_TAGS } from "../../features/context/defaults";
-import { parseConfigJsonc, stripJsoncComments } from "../../shared/jsonc-parser";
+import { parseConfigJsonc } from "../../shared/jsonc-parser";
 import { PROMPT_SURFACE_MODEL_KEY_PATTERN } from "../../shared/prompt-surface";
 import { isRecord } from "../../shared/record-type-guard";
 import { DISPLAY_UNSAFE } from "../../shared/shell-quote";
@@ -1031,15 +1031,12 @@ export class UnusablePrincipalError extends RefusedConfigError {
 }
 
 /**
- * Whether the text of a user file that does not parse writes a `principal`. The loaders set the name to `null` then,
- * which {@link refuseUnusablePrincipal} refuses. A comment that nothing closes counts as text, since it can have
- * swallowed the name.
+ * Whether the text of a user file that does not parse writes a `principal`, a line that is a comment left out. The
+ * loaders set the name to `null` then, which {@link refuseUnusablePrincipal} refuses.
  */
 export function writesPrincipal(text: string): boolean {
-    const unclosed = text.lastIndexOf("/*") > text.lastIndexOf("*/");
-    return /["']principal["']|\bprincipal\b\s*[:=]/.test(
-        unclosed ? text : stripJsoncComments(text),
-    );
+    const written = text.replace(/^[\s{},]*\/\/.*$/gm, "");
+    return /["']principal["']|\bprincipal\b["'“”]?\s*[:=]/.test(written);
 }
 
 /** Whether the value of a user file's `principal` lost a token that was to be replaced. It is then set to `null` as well. */

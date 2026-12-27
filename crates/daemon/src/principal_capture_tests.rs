@@ -50,9 +50,20 @@ impl Rig {
         rig
     }
 
-    fn open(&self, (channel, session, principal): Route) {
+    fn open(&self, route: Route) {
+        self.open_reading(route, false);
+    }
+
+    /// Opens `route` with the reading of statements on or off.
+    fn open_reading(&self, (channel, session, principal): Route, enabled: bool) {
         let binding = SessionBinding {
-            config: capture_config(),
+            config: DaemonConfig {
+                statement_reading: crate::config::StatementReadingConfig {
+                    enabled,
+                    ..Default::default()
+                },
+                ..capture_config()
+            },
             principal: principal.map(str::to_owned),
             ..binding_with_harness(self.project.to_str().unwrap(), "pi", session)
         };
@@ -514,82 +525,155 @@ async fn a_persons_repeat_of_her_own_statement_is_judged_by_her_own_records() {
 }
 
 /// Where she corrects a statement of the workspace, the old value that she names in the same message or in an earlier
-/// one of the batch is no statement of hers. One that she goes back to in a later message is.
+/// one of the batch is no statement of hers, in whatever form the extractor or a reading quotes it. One that she goes
+/// back to in a later message is, and so is one that no lasting statement of her own contradicts: her assistant does, or
+/// a clause that says the opposite of its sentence, a question, words of others, or a request for one occasion. What her
+/// assistant repeats is no statement of hers.
 #[tokio::test]
 async fn the_old_value_that_a_person_corrects_is_stored_as_no_statement_of_hers() {
-    const OLD: &str = "Until today we cut the release branches on a Thursday.";
-    let both = |old: &str| format!("{old} {TUESDAY}");
-    let cases = [
-        (vec![both(THURSDAY)], THURSDAY, 0),
-        (vec![both(OLD)], OLD, 0),
-        (vec![THURSDAY.to_owned(), TUESDAY.to_owned()], THURSDAY, 0),
-        (vec![TUESDAY.to_owned(), THURSDAY.to_owned()], THURSDAY, 2),
-    ];
-    for (typed, old, kept) in cases {
-        for linked in [true, false] {
-            let rig = Rig::new().await;
-            let stated_there = [("m1", "user", THURSDAY)];
-            capture(&rig.handler, NOBODY.0, NOBODY.1, &stated_there, |_, _| {
-                vec![classed(THURSDAY, "lasting")]
-            })
-            .await;
-            let ids = ["m1", "m2"];
-            let messages = ids.iter().zip(&typed);
-            let messages: Vec<_> = messages.map(|(id, text)| (*id, "user", &**text)).collect();
-            capture(&rig.handler, ALICE.0, ALICE.1, &messages, |text, rows| {
-                let target = theirs(rows, THURSDAY);
-                let mut said = Vec::new();
-                if text.contains(old) {
-                    said.push(Extracted {
-                        duplicate_of: (linked || old == OLD).then(|| target.clone()),
-                        ..classed(old, "lasting")
-                    });
-                }
-                if text.contains(TUESDAY) {
-                    said.push(Extracted {
-                        contests: vec![target],
-                        ..classed(TUESDAY, "lasting")
-                    });
-                }
-                said
-            })
-            .await;
-            let hers = |text: &str| {
-                let rows = rig.rows_of(text).into_iter();
-                rows.filter(|(.., said)| *said == by("alice")).count()
-            };
-            assert_eq!((hers(old), hers(TUESDAY)), (kept, 2), "{typed:?} {linked}");
-            let block = rig.block(ALICE_LATER).await.expect("her correction");
-            assert!(block.contains(&stated(TUESDAY)), "{block}");
+    const OLD: &str = "Until this week the release branches were cut every Thursday.";
+    const CLIPPED: &str = "the release branches were cut every Thursday.";
+    const LEAD: &str = "Old release rule: cut release branches every Thursday.";
+    const TAIL: &str = "Send the branch to QA at noon.";
+    const JOINED: &str =
+        "Old release rule: cut release branches every Thursday. Send the branch to QA at noon.";
+    const REPORT: &str = "The release workflow cuts branches from main every Tuesday.";
+    let user = |text: &str| ("user", text.to_owned());
+    let correction = (TUESDAY, Voice::User, "lasting");
+    let mut cases = Vec::new();
+    for (old, quotes, read) in [
+        (THURSDAY, &[THURSDAY][..], None),
+        (THURSDAY, &[THURSDAY][..], Some(THURSDAY)),
+        (OLD, &[OLD][..], None),
+        (OLD, &[OLD][..], Some(OLD)),
+        (OLD, &[CLIPPED][..], None),
+        (OLD, &[CLIPPED][..], Some(OLD)),
+        (OLD, &[CLIPPED][..], Some(CLIPPED)),
+        (JOINED, &[JOINED][..], None),
+        (JOINED, &[LEAD, TAIL][..], None),
+        (JOINED, &[LEAD, TAIL][..], Some(LEAD)),
+    ] {
+        let both = format!("{old}\n\n{TUESDAY}");
+        for typed in [vec![user(old), user(TUESDAY)], vec![user(&both)]] {
+            cases.push((typed, quotes, read, correction, true, 0));
         }
     }
-}
+    let thursday = &[THURSDAY][..];
+    let typed = vec![user(THURSDAY), user(TUESDAY)];
+    cases.push((typed, thursday, None, correction, false, 0));
+    let typed = vec![user(TUESDAY), user(THURSDAY)];
+    cases.push((typed, thursday, None, correction, true, 2));
+    let typed = vec![("assistant", THURSDAY.to_owned())];
+    cases.push((typed, thursday, None, correction, true, 0));
+    let nobody = "Nobody asked whether we moved the release cut to Tuesday.";
+    let asked = "Should we move the release cut from Thursday to Tuesday?";
+    for (role, text, quote, voice, lifetime) in [
+        ("assistant", REPORT, REPORT, Voice::User, "lasting"),
+        (
+            "user",
+            nobody,
+            "we moved the release cut to Tuesday",
+            Voice::User,
+            "lasting",
+        ),
+        ("user", asked, asked, Voice::User, "lasting"),
+        ("user", TUESDAY, TUESDAY, Voice::Other, "lasting"),
+        ("user", TUESDAY, TUESDAY, Voice::User, "request"),
+    ] {
+        let typed = vec![user(THURSDAY), (role, text.to_owned())];
+        cases.push((typed, thursday, None, (quote, voice, lifetime), true, 2));
+    }
 
-/// Her repeat of a statement of the workspace is hers in the class it has: one that asks for one occasion is labeled,
-/// and one that a reading of the statements judges to be lasting is approved.
-#[tokio::test]
-async fn a_persons_linked_repeat_is_stored_in_the_class_it_is_given() {
-    for (reads, approved) in [(false, 0), (true, 1)] {
+    for (typed, quotes, read, (newer, speaker, lifetime), linked, kept) in cases {
+        let corrects = kept == 0;
+        let case = format!("{typed:?} as {quotes:?}, linked {linked}, read {read:?}, {lifetime}");
         let rig = Rig::new().await;
         rig.state(NOBODY, ("m1", "user", THURSDAY), |_| {
             classed(THURSDAY, "lasting")
         })
         .await;
-        let (channel, session, principal) = ALICE;
-        let binding = SessionBinding {
-            config: DaemonConfig {
-                statement_reading: crate::config::StatementReadingConfig {
-                    enabled: reads,
-                    ..Default::default()
-                },
-                ..capture_config()
-            },
-            principal: principal.map(str::to_owned),
-            ..binding_with_harness(rig.project.to_str().unwrap(), "pi", session)
-        };
-        rig.handler.bind_route(test_route(channel), binding);
-        let messages = [("m1", "user", THURSDAY)];
+        rig.open_reading(ALICE, read.is_some());
+        let (channel, session, _) = ALICE;
+        let messages = ["m1", "m2"].iter().zip(&typed);
+        let messages: Vec<_> = messages
+            .map(|(id, (role, text))| (*id, *role, &**text))
+            .collect();
         enqueue(&rig.handler, channel, session, &messages).await;
+        let reads = |text: &str| {
+            let read = read.into_iter();
+            read.filter(|quote| text.contains(quote)).collect()
+        };
+        drain_read(
+            &rig.handler,
+            channel,
+            session,
+            &messages,
+            reads,
+            |text, rows| {
+                let target = theirs(rows, THURSDAY);
+                let mut said = Vec::new();
+                for (index, quote) in quotes.iter().enumerate() {
+                    if text.contains(quote) {
+                        said.push(Extracted {
+                            duplicate_of: (linked && index == 0).then(|| target.clone()),
+                            ..classed(quote, "lasting")
+                        });
+                    }
+                }
+                if text.contains(newer) {
+                    said.push(Extracted {
+                        contests: vec![target],
+                        speaker,
+                        ..classed(newer, lifetime)
+                    });
+                }
+                said
+            },
+        )
+        .await;
+        let hers = |text: &str| {
+            let rows = rig.rows_of(text).into_iter();
+            rows.filter(|(.., said)| *said == by("alice")).count()
+        };
+        assert_eq!(
+            quotes.iter().map(|quote| hers(quote)).max(),
+            Some(kept),
+            "{case}"
+        );
+        let status = rig.status(ALICE);
+        assert_eq!(
+            (&status["pending"], &status["failed"]),
+            (&json!(0), &json!(0)),
+            "{case}"
+        );
+        if corrects && typed[0].0 == "user" {
+            let block = rig.block(ALICE_LATER).await.expect("her correction");
+            assert!(block.contains(&stated(TUESDAY)), "{case}: {block}");
+        }
+    }
+}
+
+/// Her repeat of a statement of the workspace is hers in the class it has: one that asks for one occasion is labeled,
+/// and one that a reading of the statements judges to be lasting is approved. Behind two failures the extractor is
+/// offered no row, and the answer is the same.
+#[tokio::test]
+async fn a_persons_linked_repeat_is_stored_in_the_class_it_is_given() {
+    for (reads, failures, approved) in [(false, 0, 0), (true, 0, 1), (false, 2, 0), (true, 2, 1)] {
+        let rig = Rig::new().await;
+        rig.state(NOBODY, ("m1", "user", THURSDAY), |_| {
+            classed(THURSDAY, "lasting")
+        })
+        .await;
+        rig.open_reading(ALICE, reads);
+        let (channel, session, _) = ALICE;
+        let messages = [("m1", "user", THURSDAY)];
+        let jobs = enqueue(&rig.handler, channel, session, &messages).await;
+        let key = rig.reader(ALICE).reader_key();
+        let queued = rig.store.capture_row_for_test(&key, &jobs[0]);
+        for _ in 0..failures {
+            let failed = (rig.store).fail_memory_capture(queued, "model_failed", 0, true, now_ms());
+            failed.unwrap();
+        }
         let read = |_: &str| vec![THURSDAY];
         drain_read(
             &rig.handler,
@@ -599,7 +683,7 @@ async fn a_persons_linked_repeat_is_stored_in_the_class_it_is_given() {
             read,
             |_, rows| {
                 vec![Extracted {
-                    duplicate_of: Some(theirs(rows, THURSDAY)),
+                    duplicate_of: (!rows.is_empty()).then(|| theirs(rows, THURSDAY)),
                     ..classed(THURSDAY, "request")
                 }]
             },
@@ -615,7 +699,7 @@ async fn a_persons_linked_repeat_is_stored_in_the_class_it_is_given() {
         assert_eq!(
             (count("memory"), count("user-statements")),
             (1, approved),
-            "{reads}"
+            "{reads} behind {failures}"
         );
     }
 }

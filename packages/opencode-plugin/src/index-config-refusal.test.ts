@@ -133,6 +133,9 @@ describe("plugin factory with a config file that holds an unknown key", () => {
             const hooks = await server({ directory, client: fakeClient().client });
             await disposeInstance(hooks, directory);
             rmSync(userFile, { recursive: true });
+            writeFileSync(userFile, "{");
+            const beside = await server({ directory, client: fakeClient().client });
+            await disposeInstance(beside, directory);
             expect(principalSpy).toHaveBeenCalledTimes(2);
 
             // So does a refused instance.

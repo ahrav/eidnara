@@ -872,54 +872,63 @@ pub(super) fn settle_links(memories: &mut Vec<CapturedMemory>) -> Vec<bool> {
     kept_for_contests
 }
 
-/// Takes the rows that a named person's capture may not change out of what
-/// answers for that person's own statements, ahead of every settlement. A
-/// statement of the user that names such a row as its copy loses the link and is
-/// looked up among the person's own records. One that repeats such a row where
-/// the user, in the same message or a later one, contradicts the row is
-/// dropped: it is the old value, as the duplicate of a replaced row is in
-/// [`settle_links`].
-fn part_from_shared_rows(
-    sources: &mut [(usize, &CaptureJob, super::CapturedMessage, bool)],
+/// Those of `shared`, the rows that a named person's capture may not change,
+/// that the user of a source contradicts, each beside the source's index. Only
+/// a contest that the freeze keeps counts; the parse has cleared those of
+/// others' words. The row stands, and its words are an old value to that person.
+fn contradicted_rows(
+    sources: &[(usize, &CaptureJob, super::CapturedMessage, bool)],
     proses: &[super::Prose<'_>],
-    existing: &[ExistingCaptureMemory],
-) {
-    let shared = || existing.iter().filter(|row| !row.can_replace);
-    let mut contradicted: Vec<(usize, &str)> = Vec::new();
-    for (index, job, decision, _) in sources.iter() {
-        let says = |memory: &&CapturedMemory| {
-            super::is_user_source(job)
-                && memory.speaker == Some(super::Speaker::User)
-                && super::outlives_its_task(memory)
-                && !memory.quote.trim_end().ends_with('?')
-        };
-        for memory in decision.memories.iter().filter(says) {
-            let named = shared().filter(|row| memory.contests.contains(&row.id));
-            contradicted.extend(named.map(|row| (*index, row.id.as_str())));
-        }
-    }
-    for (index, job, decision, _) in sources.iter_mut() {
+    shared: &[&ExistingCaptureMemory],
+) -> Vec<(usize, String)> {
+    let mut contradicted = Vec::new();
+    for (index, job, decision, _) in sources {
         let whole = super::states_whole_message(job);
-        decision.memories.retain_mut(|memory| {
-            if !super::states_whole_statements(whole, &proses[*index], memory) {
-                return true;
-            }
-            let repeats = |row: &&ExistingCaptureMemory| {
-                let same = super::is_same_statement(
-                    (&row.content, row.lead.as_deref()),
-                    &memory.quote,
-                    memory.lead.as_deref(),
-                );
-                memory.duplicate_of.as_ref() == Some(&row.id) || same
+        contradicted.extend(shared.iter().filter_map(|row| {
+            let changes = |memory: &CapturedMemory| {
+                memory.contests.contains(&row.id)
+                    && super::is_user_source(job)
+                    && (super::outlives_its_task(memory) || row.current_work)
+                    && !memory.quote.trim_end().ends_with('?')
+                    && keeps_contests(&proses[*index], whole, memory)
             };
-            let old = shared().filter(repeats).any(|row| {
-                (contradicted.iter()).any(|(by, named)| by >= index && *named == row.id)
-            });
-            let linked = shared().any(|row| memory.duplicate_of.as_ref() == Some(&row.id));
-            memory.duplicate_of.take_if(|_| linked);
-            !old || !memory.contests.is_empty() || memory.replaces.is_some()
-        });
+            (decision.memories.iter().any(changes)).then(|| (*index, row.id.clone()))
+        }));
     }
+    contradicted
+}
+
+/// Whether a quotation of a user source is shown beside what it contests: whole
+/// sentences, or the user's statement by a reading that it stands alone.
+fn keeps_contests(prose: &super::Prose<'_>, states_whole: bool, memory: &CapturedMemory) -> bool {
+    super::whole_sentences(prose, &memory.quote, true)
+        || (memory.stands_alone && super::states_whole_statements(states_whole, prose, memory))
+}
+
+/// Takes the rows of `shared` ([`contradicted_rows`]) out of what answers for a
+/// named person's own statements, once a source's links are settled. A statement
+/// that names such a row as its copy loses the link and is looked up among the
+/// person's own records. One that repeats a row whose words are an old value
+/// (`is_old`) is dropped, as [`settle_links`] drops the repeat of a replaced row.
+fn part_from_shared_rows(
+    memories: &mut Vec<CapturedMemory>,
+    shared: &[&ExistingCaptureMemory],
+    stated: impl Fn(&CapturedMemory) -> bool,
+    is_old: impl Fn(&str) -> bool,
+) {
+    memories.retain_mut(|memory| {
+        if !stated(memory) {
+            return true;
+        }
+        let repeats = |row: &&&ExistingCaptureMemory| {
+            let held = (row.content.as_str(), row.lead.as_deref());
+            memory.duplicate_of.as_ref() == Some(&row.id)
+                || super::is_same_statement(held, &memory.content, memory.lead.as_deref())
+        };
+        let old = shared.iter().filter(repeats).any(|row| is_old(&row.id));
+        (memory.duplicate_of).take_if(|id| shared.iter().any(|row| row.id == *id));
+        !old || !memory.contests.is_empty() || memory.replaces.is_some()
+    });
 }
 
 /// The answer for one source with each further target restored that the
@@ -1595,7 +1604,10 @@ impl CaptureWork {
         let mut messages = messages_for(&unprepared);
         let mut existing = self.existing_memories(&messages, &unprepared)?;
         let withheld = if stage >= 2 {
-            std::mem::take(&mut existing)
+            let mut withheld = std::mem::take(&mut existing);
+            // A row that a named person's capture may not change answers for none of the person's words.
+            withheld.retain(|row| row.can_replace || self.reader.principal().is_none());
+            withheld
         } else {
             Vec::new()
         };
@@ -1793,9 +1805,6 @@ impl CaptureWork {
             sources.extend(restored.map(|restored| (index, job, restored, true)));
             gave_way.push(targets);
         }
-        if self.reader.principal().is_some() {
-            part_from_shared_rows(&mut sources, proses, &plan.existing);
-        }
         // The rows a source of this batch names as replaced or retired, of those
         // that are still in the queue. A sentence beside such a change mostly
         // gives the old value in other words.
@@ -1804,6 +1813,13 @@ impl CaptureWork {
             .flat_map(|memory| memory.replaces.iter().chain(&memory.also_replaces))
             .cloned()
             .collect();
+        let by_name = self.reader.principal().is_some();
+        let shared = plan
+            .existing
+            .iter()
+            .filter(|row| by_name && !row.can_replace);
+        let shared: Vec<_> = shared.collect();
+        let contradicted = contradicted_rows(&sources, proses, &shared);
         let mut own = Vec::new();
         for (index, job, decision, restored) in sources {
             let user_source = super::is_user_source(job);
@@ -1898,17 +1914,15 @@ impl CaptureWork {
             // sentence and contests nothing.
             if user_source {
                 for memory in &mut memories {
-                    // A quotation a reading judged to stand alone that is
-                    // the user's statement contests as whole sentences do.
-                    if !memory.contests.is_empty()
-                        && !(super::whole_sentences(prose, &memory.quote, true)
-                            || (memory.stands_alone
-                                && super::states_whole_statements(states_whole, prose, memory)))
-                    {
+                    if !keeps_contests(prose, states_whole, memory) {
                         memory.contests.clear();
                     }
                 }
             }
+            let is_old = |id: &str| {
+                corrected.contains(id)
+                    || (contradicted.iter()).any(|(by, row)| *by >= index && row == id)
+            };
             let mut written_beside = Vec::new();
             let mut settle_repeat = |memory: &mut CapturedMemory, reading| {
                 // A run can itself carry the replacement of the old value.
@@ -1948,9 +1962,7 @@ impl CaptureWork {
                     }
                     let stands = reading || super::outlives_its_task(memory);
                     if let Some(held) = different.clone().find(|row| {
-                        stated
-                            && !row.contested
-                            && ((!stands && !is_part(row)) || corrected.contains(&row.id))
+                        stated && !row.contested && ((!stands && !is_part(row)) || is_old(&row.id))
                     }) {
                         memory.duplicate_of = Some(held.id.clone());
                         return false;
@@ -1988,6 +2000,9 @@ impl CaptureWork {
                     settle_repeat(statement, true)
                 });
             }
+            let stated = |memory: &CapturedMemory| super::user_stated(states_whole, prose, memory);
+            part_from_shared_rows(&mut memories, &shared, stated, is_old);
+            part_from_shared_rows(&mut read, &shared, stated, is_old);
             written_beside.sort_unstable();
             written_beside.dedup();
             if restored {
@@ -2149,8 +2164,7 @@ impl CaptureWork {
             // with, behind the last strip. A class changes nothing on a memory
             // of an assistant source, which keeps the class its proposal carried.
             if user {
-                let named = self.reader.principal().is_some();
-                super::class_contesting_work(&mut quoted, &plan.existing, named);
+                super::class_contesting_work(&mut quoted, &plan.existing, by_name);
             }
             let waits = gave_way.iter().any(|target| kept.contains(target));
             // A statement a reading named adds nothing when the row that
