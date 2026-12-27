@@ -19,7 +19,7 @@ import { resolveProjectRootDirectory } from "@eidnara/opencode/features/context/
 import { openFilesText } from "@eidnara/opencode/shared/open-files";
 import { sanitizeDiagnosticText } from "@eidnara/opencode/shared/redaction";
 import { lastFailedRun, summarizerDoctorText } from "@eidnara/opencode/shared/summarizer-failure";
-import { loadPiConfig, loadPiConfigDetailed } from "@eidnara/pi/config";
+import { loadPiConfig, loadPiConfigDetailed, unreadProjectFileNotice } from "@eidnara/pi/config";
 import productionInputs from "../../../../release/production-inputs.lock.json";
 
 import { ensurePiPackageEntry } from "../adapters/pi";
@@ -245,7 +245,10 @@ function describePackageEntry(entry: unknown): string {
 }
 
 async function runHealthChecks(options: {
+    /** The checkout's root. */
     cwd: string;
+    /** The directory that doctor runs in, at the root or below it. */
+    startedIn: string;
     prompts: PromptIO;
     deps: DoctorDeps;
     quiet?: boolean;
@@ -391,6 +394,8 @@ async function runHealthChecks(options: {
         const off = describeSwitchesOff(path, label);
         if (off !== undefined) add(results, "info", off);
     }
+    const unread = unreadProjectFileNotice(options.startedIn);
+    if (unread !== undefined) add(results, "warn", unread);
 
     let loadedConfig: ReturnType<typeof loadPiConfigDetailed> | undefined;
     let refusal: unknown;
@@ -774,6 +779,7 @@ export async function runDoctor(options: RunDoctorOptions = {}): Promise<number>
     prompts.intro("Eidnara for Pi Doctor");
     const first = await runHealthChecks({
         cwd: projectRoot,
+        startedIn: cwd,
         prompts,
         deps,
         storage: await storage(projectRoot),
@@ -791,6 +797,7 @@ export async function runDoctor(options: RunDoctorOptions = {}): Promise<number>
         );
         const second = await runHealthChecks({
             cwd: projectRoot,
+            startedIn: cwd,
             prompts,
             deps,
             storage: await storage(projectRoot),
