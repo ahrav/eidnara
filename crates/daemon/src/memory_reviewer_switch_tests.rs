@@ -75,7 +75,7 @@ fn classified_config(apply: ReviewApply, classifier: Option<&str>) -> DaemonConf
 }
 
 /// The supervisor a host-routed run leaves idle: the host's own model execution runs the request.
-struct IdleBackend;
+pub(super) struct IdleBackend;
 
 impl host_runtime::model_execution::backend::LlmExecutionBackend for IdleBackend {
     fn execute(

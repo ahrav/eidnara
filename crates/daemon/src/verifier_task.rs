@@ -74,14 +74,14 @@ fn bound_projects(bindings: &Mutex<crate::RouteBindings>) -> Vec<Project> {
 }
 
 /// The production flag reader: each project root's effective `verifier.enabled`.
-fn enabled_reader() -> Arc<dyn Fn(&Path) -> bool + Send + Sync> {
-    enabled_reader_with(|key| std::env::var(key).ok())
+pub(crate) fn enabled_reader() -> Arc<dyn Fn(&Path) -> bool + Send + Sync> {
+    enabled_reader_with(|key| std::env::var_os(key))
 }
 
 /// The user tier's `verifier.enabled` under the `XDG_CONFIG_HOME` and `HOME` that `env` names; the
 /// key is user-tier only, so one read answers for every project root.
 fn enabled_reader_with(
-    env: impl Fn(&str) -> Option<String> + Send + Sync + 'static,
+    env: impl Fn(&str) -> Option<std::ffi::OsString> + Send + Sync + 'static,
 ) -> Arc<dyn Fn(&Path) -> bool + Send + Sync> {
     let config = Mutex::new(crate::config::ConfigCache::default());
     Arc::new(move |_root| {
@@ -259,7 +259,7 @@ mod tests {
     fn the_flag_reader_follows_the_environments_user_tier() {
         let xdg = tempfile::tempdir().unwrap();
         let project = tempfile::tempdir().unwrap();
-        let config_home = xdg.path().to_str().unwrap().to_owned();
+        let config_home = xdg.path().as_os_str().to_owned();
         let reader =
             enabled_reader_with(move |key| (key == "XDG_CONFIG_HOME").then(|| config_home.clone()));
         assert!(!reader(project.path()));
@@ -278,7 +278,7 @@ mod tests {
             r#"{ "verifier": { "enabled": true } }"#,
         )
         .unwrap();
-        let config_home = enabled.path().to_str().unwrap().to_owned();
+        let config_home = enabled.path().as_os_str().to_owned();
         let reader =
             enabled_reader_with(move |key| (key == "XDG_CONFIG_HOME").then(|| config_home.clone()));
         assert!(reader(project.path()));

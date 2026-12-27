@@ -18,6 +18,7 @@
 //! with the time that stands is not read, and a message of the time that capture was off, whose time is later than that
 //! of the last look, can be.
 
+use std::ffi::OsString;
 use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Instant;
@@ -262,7 +263,7 @@ impl UserConsent<(CaptureWord, SummaryWord)> {
     /// What the user's file says of capture and of new summaries, by the file under the base directories that `base`
     /// names. One look finds both.
     pub(crate) fn of_user_file(
-        base: impl Fn() -> (Option<String>, Option<String>) + Send + Sync + 'static,
+        base: impl Fn() -> (Option<OsString>, Option<OsString>) + Send + Sync + 'static,
         switch: &Arc<CaptureSwitch>,
     ) -> Self {
         let switch = Arc::clone(switch);

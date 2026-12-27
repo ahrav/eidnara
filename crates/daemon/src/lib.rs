@@ -4036,10 +4036,10 @@ impl Handler {
 }
 
 /// The base directories of the user's configuration, as the environment names them now.
-fn config_home() -> (Option<String>, Option<String>) {
+fn config_home() -> (Option<std::ffi::OsString>, Option<std::ffi::OsString>) {
     (
-        std::env::var("XDG_CONFIG_HOME").ok(),
-        std::env::var("HOME").ok(),
+        std::env::var_os("XDG_CONFIG_HOME"),
+        std::env::var_os("HOME"),
     )
 }
 
@@ -4643,13 +4643,11 @@ impl HandlerCore {
                                 }),
                                 projects: Arc::new(move || {
                                     // The switch and its models are the user tier's, read on every pass, so a change there takes effect at the next pass, also for a root whose routes have closed.
+                                    let (xdg_config_home, home) = config_home();
                                     let user_tier = review_config
                                         .lock()
                                         .unwrap_or_else(std::sync::PoisonError::into_inner)
-                                        .user_tier(
-                                            std::env::var("XDG_CONFIG_HOME").ok().as_deref(),
-                                            std::env::var("HOME").ok().as_deref(),
-                                        );
+                                        .user_tier(xdg_config_home.as_deref(), home.as_deref());
                                     memory_reviewer::worker::module_projects(
                                         &project_store,
                                         &project_bindings,
@@ -20822,6 +20820,9 @@ mod tests {
     mod compression_fidelity_replay_tests;
     #[path = "compression_fidelity_tests.rs"]
     mod compression_fidelity_tests;
+    #[cfg(target_os = "linux")]
+    #[path = "configuration_home_tests.rs"]
+    mod configuration_home_tests;
     #[path = "fold_authority_handler_tests.rs"]
     mod fold_authority_handler_tests;
     #[path = "memory_auto_delivery_tests.rs"]
