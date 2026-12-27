@@ -25,8 +25,6 @@ export function checkoutTree() {
         mkdirSync(directory, { recursive: true });
     }
     writeFileSync(join(linked, ".git"), `gitdir: ${join(first, ".git", "worktrees", "linked")}\n`);
-    // A creation time counts parts of a millisecond and `Date.now()` does not, so one of this millisecond would be ahead of it.
-    Bun.sleepSync(1);
     const remove = () => rmSync(base, { recursive: true, force: true });
     return { base, first, linked, below, belowLinked, plain, remove };
 }

@@ -319,7 +319,11 @@ for (const [name, columns] of [
     ["80 columns", WIDTH],
     ["40 columns", 40],
 ] as const) {
-    const screens = await scrollStatus(columns, { checkoutNotice: YOUNG_CHECKOUT });
+    const screens = await scrollStatus(columns, {
+        // The server sends the notice for a session of one root alone.
+        blockRoot: undefined,
+        checkoutNotice: YOUNG_CHECKOUT,
+    });
     const notice = squeezed(YOUNG_CHECKOUT);
     const drawn = screens.some((rows) => squeezed(rows.join("")).includes(notice));
     check(`${name}: the notice on a young checkout stands whole`, drawn, printed(screens));

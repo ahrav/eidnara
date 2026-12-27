@@ -583,9 +583,8 @@ export function buildPiStatusDetail(
     const captureText = captureStatusText(daemonStatus, deps.offersCapture === true);
     const root = memory.projectRoot ?? resolveProjectRootDirectory(ctx.cwd);
     // Expired anti-memories stay out of the count, matching the surface filter list and search apply.
-    const memoryCount = memory.rows.filter((row) =>
-        isServedMemoryDecisionRow(row, Date.now()),
-    ).length;
+    const now = Date.now();
+    const memoryCount = memory.rows.filter((row) => isServedMemoryDecisionRow(row, now)).length;
 
     return {
         sessionId,

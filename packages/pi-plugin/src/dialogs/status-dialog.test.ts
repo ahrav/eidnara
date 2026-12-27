@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from "bun:test";
+import { afterEach, beforeEach, describe, expect, it, spyOn } from "bun:test";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { visibleWidth } from "@earendil-works/pi-tui";
@@ -16,6 +16,7 @@ import {
     OWN_PROJECT_SENTENCE,
     youngCheckoutSentence,
 } from "@eidnara/opencode/testing/checkout-tree";
+import { gitEntryReads } from "@eidnara/opencode/testing/git-entry-reads";
 import { fakeContext, fakeKernelResolver } from "../__tests__/test-utils";
 import { buildPiStatusDetail, showStatusDialog } from "./status-dialog";
 
@@ -720,6 +721,34 @@ describe("Pi status dialog", () => {
         expect(detail.memoryCount).toBe(2);
     });
 
+    it("counts by one present: two anti-memories of one expiry leave the count together", () => {
+        const fake = fakeKernelResolver();
+        const expiresAt = Date.now() + 60_000;
+        const words = { trigger: "asked", rejectedStrategy: "write", rejectionReason: "no" };
+        for (const idChar of ["b", "c"]) {
+            fake.kernel.seedDecision({
+                object_id: `mem_${idChar.repeat(32)}`,
+                decision_kind: ANTI_MEMORY_CATEGORY,
+                summary: renderAntiMemoryContent({ ...words, expiresAt }),
+            });
+        }
+        const memory = fake.kernel.snapshot("explicit_search");
+        const ctx = fakeContext("ses-status-one-present") as never;
+        const clock = spyOn(Date, "now");
+        const counts: number[] = [];
+        try {
+            for (let before = 0; before < 40; before++) {
+                let calls = 0;
+                clock.mockImplementation(() => (calls++ < before ? expiresAt - 1 : expiresAt));
+                const read = deps(fake.kernelClient);
+                counts.push(buildPiStatusDetail(fakePi, ctx, read, "ses", memory).memoryCount);
+            }
+        } finally {
+            clock.mockRestore();
+        }
+        expect([...new Set(counts)].sort()).toEqual([0, 2]);
+    });
+
     describe("the project of the count", () => {
         let tree: ReturnType<typeof checkoutTree>;
         beforeEach(() => {
@@ -784,6 +813,8 @@ describe("Pi status dialog", () => {
                 expect(rows[at - 1]).toBe("Counts: 0 history_segments · memories 1");
                 const next = rows.findIndex((row) => row.startsWith("HistorySummarizer: "));
                 expect(rows.slice(at + 1, next).join(" ")).toBe(said);
+                const open = () => rowsAt(root, 78, undefined, undefined, fake);
+                expect(await gitEntryReads(spyOn, root, open)).toBe(1);
             }
         });
 

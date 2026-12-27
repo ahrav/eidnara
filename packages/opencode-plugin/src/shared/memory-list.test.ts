@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
@@ -6,6 +6,7 @@ import {
     OWN_PROJECT_SENTENCE,
     youngCheckoutSentence,
 } from "../testing/checkout-tree";
+import { gitEntryReads } from "../testing/git-entry-reads";
 import { KernelClient } from "./kernel-client";
 import { renderAntiMemoryContent } from "./kernel-client/anti-memory";
 import { FakeKernel, FakeKernelTransport } from "./kernel-client-testing/fake-kernel";
@@ -108,6 +109,8 @@ describe("renderMemoryList", () => {
                 [tree.first, [today]],
                 [tree.linked, [OWN_PROJECT_SENTENCE, today]],
                 [tree.plain, []],
+                // A session of OpenCode below a checkout's root has its list under its own directory, which holds no .git.
+                [tree.below, []],
             ] as const) {
                 const h = harness(true, root);
                 expect(await h.list()).not.toContain("This checkout was made");
@@ -118,7 +121,13 @@ describe("renderMemoryList", () => {
                         [rows, ...behind.map((line) => `${line}\n`), '"block": '].join(""),
                     );
                 }
+                expect(await gitEntryReads(spyOn, root, h.list)).toBe(1);
             }
+            // The age is that of the root the rows were read under, also where the caller names it by another path.
+            const h = harness(true, tree.first);
+            h.capture(1, "User stated: Always run clippy.", false);
+            const named = await h.list("", undefined, { projectRoot: tree.plain });
+            expect(named).toContain(`\n${today}\n`);
         } finally {
             tree.remove();
         }

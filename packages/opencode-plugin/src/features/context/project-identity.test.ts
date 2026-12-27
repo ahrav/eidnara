@@ -1,6 +1,7 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import { type execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
+import * as fs from "node:fs";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -124,6 +125,25 @@ describe("readGitEntry", () => {
             expect(isFile("clone")).toBe(false);
             expect(readGitEntry(join(base, "plain"))).toBeUndefined();
         } finally {
+            rmSync(base, { recursive: true, force: true });
+        }
+    });
+
+    test("counts a creation time in whole milliseconds, and gives none where the time is not above zero", () => {
+        const base = realpathSync(tempDir());
+        writeFileSync(join(base, ".git"), "gitdir: /elsewhere\n");
+        const stats = fs.statSync(join(base, ".git"));
+        const stat = spyOn(fs, "statSync").mockReturnValue(stats);
+        try {
+            // `Date.now()` drops the fraction, so an entry of this millisecond would be ahead of it.
+            stats.birthtimeMs = 1_798_407_682_890.5;
+            expect(readGitEntry(base)).toEqual({ isFile: true, createdAtMs: 1_798_407_682_890 });
+            // The change time stands beside it, and is not taken in its place.
+            stats.birthtimeMs = 0;
+            expect(stats.ctimeMs).toBeGreaterThan(0);
+            expect(readGitEntry(base)).toStrictEqual({ isFile: true });
+        } finally {
+            stat.mockRestore();
             rmSync(base, { recursive: true, force: true });
         }
     });

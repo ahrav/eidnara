@@ -24,6 +24,7 @@ import { formatMemoryCount, type SidebarSnapshot, type StatusDetail } from "../s
 import { Database } from "../shared/sqlite";
 import { closeQuietly } from "../shared/sqlite-helpers";
 import { checkoutTree, youngCheckoutSentence } from "../testing/checkout-tree";
+import { gitEntryReads } from "../testing/git-entry-reads";
 import {
     BoundedTtlCache,
     buildSidebarSnapshot,
@@ -1461,17 +1462,14 @@ describe("buildSidebarSnapshot — kernel memory", () => {
         }
     });
 
-    test("the status says when a young checkout with memory was made, for a session of one root, and the sidebar never does", () => {
+    test("the status says when a young checkout with memory was made, for a session of one root, and the sidebar never does", async () => {
         const tree = checkoutTree();
         const counted = kernelsOf(tree).get(tree.first)?.snapshot("explicit_search");
         if (!counted) throw new Error("no kernel of the first checkout");
-        const noticeOf = (directory: string, memory: KernelMemorySnapshot, root = tree.first) => {
-            const read = { ...memory, projectRoot: root };
-            const at = ["ses-young-checkout", directory] as const;
-            const sidebar = buildSidebarSnapshot(...at, undefined, read);
-            expect(JSON.stringify(sidebar)).not.toContain("This checkout was made");
-            return buildStatusDetail(...at, undefined, undefined, undefined, read).checkoutNotice;
-        };
+        const detailOf = (directory: string, memory: KernelMemorySnapshot) =>
+            buildStatusDetail("ses-young", directory, undefined, undefined, undefined, memory);
+        const noticeOf = (directory: string, memory: KernelMemorySnapshot, root = tree.first) =>
+            detailOf(directory, { ...memory, projectRoot: root }).checkoutNotice;
         try {
             const today = youngCheckoutSentence("today");
             expect(noticeOf(tree.first, counted)).toBe(today);
@@ -1490,6 +1488,16 @@ describe("buildSidebarSnapshot — kernel memory", () => {
             }
             // OpenCode has not named the directory of this session, so its block can have a root of its own.
             expect(noticeOf(tree.first, { ...counted, blockRootUnknown: true })).toBeUndefined();
+            // A snapshot that does not say which root its rows were read under dates no checkout.
+            expect(detailOf(tree.first, counted).checkoutNotice).toBeUndefined();
+
+            const read = { ...counted, projectRoot: tree.first };
+            const reads = (run: () => unknown) => gitEntryReads(spyOn, tree.first, run);
+            expect(await reads(() => detailOf(tree.first, read))).toBe(1);
+            expect(await reads(() => detailOf(tree.first, { ...read, rows: files }))).toBe(0);
+            const sidebar = () => buildSidebarSnapshot("ses-young", tree.first, undefined, read);
+            expect(await reads(sidebar)).toBe(0);
+            expect(sidebar()).not.toHaveProperty("checkoutNotice");
         } finally {
             setSystemTime();
             tree.remove();

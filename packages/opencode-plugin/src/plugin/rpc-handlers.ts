@@ -758,12 +758,12 @@ export function buildStatusDetail(
     }
     const searchAdmission = formatSearchAdmission(moduleStatus?.search_admission);
     if (searchAdmission !== null) detail.searchAdmission = searchAdmission;
-    if (memory && !memory.blockRootUnknown) {
-        const { session, checkout } = memoryRoots(directory, memory.projectRoot);
-        if (checkout === undefined) {
-            const createdAtMs = readGitEntry(session)?.createdAtMs;
-            detail.checkoutNotice = youngCheckoutNotice(createdAtMs, Date.now(), base.memoryCount);
-        }
+    // The notice points at the list, which goes by the session's directory. With two roots the count is of the other one,
+    // and where OpenCode has not named the directory the root of the list is not known.
+    const oneRoot = memory?.blockRootUnknown || base.blockRoot ? undefined : memory?.projectRoot;
+    if (oneRoot !== undefined && base.memoryCount > 0) {
+        const createdAtMs = readGitEntry(oneRoot)?.createdAtMs;
+        detail.checkoutNotice = youngCheckoutNotice(createdAtMs, Date.now(), base.memoryCount);
     }
 
     try {

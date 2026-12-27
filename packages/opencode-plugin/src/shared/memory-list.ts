@@ -197,7 +197,7 @@ async function renderPage(input: MemoryListInput, read: ReadPayload): Promise<st
         "",
         ...shown.map((row, index) => listedRow(row, results[index] as KernelMemorySearchResult)),
         "",
-        ...ownProjectLines(input.projectRoot, stored.length),
+        ...ownProjectLines(client.projectRoot, stored.length),
         ...(paged && page < pages ? ["Next page:", `${command} ${LIST_WORD} ${page + 1}`] : []),
         '"block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.',
         ...(contested

@@ -26,6 +26,7 @@ describe("a checkout made at a path that holds memory", () => {
     const WINDOW = 7 * 24 * HOUR;
 
     it("a_young_checkout_with_memory_says_when_it_was_made", () => {
+        expect(youngCheckoutNotice(NOW, NOW, 1)).toBe(youngCheckoutSentence("today"));
         expect(youngCheckoutNotice(NOW - HOUR, NOW, 2)).toBe(youngCheckoutSentence("today"));
         expect(youngCheckoutNotice(NOW - 48 * HOUR, NOW, 1)).toBe(youngCheckoutSentence("2d ago"));
         expect(youngCheckoutNotice(NOW - WINDOW + 1, NOW, 1)).toBe(youngCheckoutSentence("6d ago"));
@@ -37,6 +38,7 @@ describe("a checkout made at a path that holds memory", () => {
 
     it("a_checkout_older_than_the_window_says_nothing", () => {
         expect(youngCheckoutNotice(NOW - WINDOW, NOW, 2)).toBeUndefined();
+        expect(youngCheckoutNotice(NOW - WINDOW - 1, NOW, 2)).toBeUndefined();
     });
 
     it("an_unknown_creation_time_says_nothing", () => {
