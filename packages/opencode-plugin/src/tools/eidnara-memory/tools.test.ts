@@ -647,6 +647,12 @@ describe("eidnara_memory lifecycle and merge", () => {
             // The command takes back an id with a space in this form alone.
             [{ action: "archive", objectId: "my rule" }, "--id=my%20rule rests", "--id=my%20rule"],
             [{ action: "revise", objectId: "mem_a", ...written }, "mem_a rests", "mem_a"],
+            // Two targets are as unnamed by the daemon as three.
+            [
+                { action: "merge", objectIds: ["mem_a", "mem_b"], ...written },
+                "mem_a or mem_b rests",
+                "<object_id>",
+            ],
             [
                 { action: "merge", objectIds: ["mem_a", "mem_b", "one\ntwo, three"], ...written },
                 "mem_a or mem_b or --id=one%0Atwo%2C%20three rests",
