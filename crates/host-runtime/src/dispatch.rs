@@ -1416,7 +1416,7 @@ pub async fn open_route<H: HostHandler>(
         {
             Ok(outcome) => {
                 let differences = if outcome == crate::handler::BindOutcome::Accept {
-                    crate::panic_boundary::redact_sync(|| handler.credential_differences(&shown))
+                    crate::panic_boundary::redact_sync(|| handler.route_differences(&shown))
                 } else {
                     None
                 };
@@ -1431,7 +1431,7 @@ pub async fn open_route<H: HostHandler>(
             }
         }
     });
-    let (outcome, credential_differences) = match shared.lifecycle_join("bind", bind_task).await {
+    let (outcome, differences) = match shared.lifecycle_join("bind", bind_task).await {
         Ok(Some(answer)) => answer,
         Ok(None) | Err(crate::runtime::LifecycleFailure { running: None }) => {
             close_unpublished_bind(&shared, handle).await;
@@ -1454,7 +1454,7 @@ pub async fn open_route<H: HostHandler>(
                 let body = crate::control::route_open_response_json(
                     handle.channel,
                     handle.epoch,
-                    credential_differences,
+                    differences,
                     harness_unavailable,
                 );
                 if emit_frame(

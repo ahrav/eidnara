@@ -25,6 +25,7 @@ fn identity(session: &str) -> RouteIdentity {
         consumer_capabilities: Vec::new(),
         admission_facts: None,
         credential_fingerprints: std::collections::BTreeMap::new(),
+        provider_addresses: Default::default(),
     }
 }
 

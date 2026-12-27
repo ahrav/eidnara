@@ -308,6 +308,7 @@ fn identity() -> host_runtime::RouteIdentity {
         consumer_capabilities: Vec::new(),
         admission_facts: None,
         credential_fingerprints: std::collections::BTreeMap::new(),
+        provider_addresses: Default::default(),
     }
 }
 

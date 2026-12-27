@@ -113,6 +113,7 @@ impl TestHost {
                 consumer_capabilities: Vec::new(),
                 admission_facts: None,
                 credential_fingerprints: BTreeMap::new(),
+                provider_addresses: Default::default(),
             };
             connection.open_route(target, identity).await.unwrap();
         }

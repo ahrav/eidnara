@@ -131,6 +131,7 @@ async fn settled_route(daemon: &Daemon, client: &Client) -> Result<ClientRoute, 
                     consumer_capabilities: Vec::new(),
                     admission_facts: None,
                     credential_fingerprints: Default::default(),
+                    provider_addresses: Default::default(),
                 },
             )
             .await

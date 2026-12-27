@@ -6,9 +6,10 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use crate::handler::{
-    CredentialDifferences, ManifestSnapshot, RouteClass, RouteIdentity, RouteTarget, TargetKind,
+    AddressDifferences, CredentialDifferences, ManifestSnapshot, RouteClass, RouteDifferences,
+    RouteIdentity, RouteTarget, TargetKind,
 };
-use crate::model_execution::{bedrock, network, source_health};
+use crate::model_execution::{bedrock, network, provider_address, source_health};
 
 pub const CODE_INVALID_CONTROL_REQUEST: &str = "invalid_control_request";
 pub const CODE_UNSUPPORTED_OPERATION: &str = "unsupported_operation";
@@ -80,7 +81,7 @@ pub enum ControlAction {
     },
     RouteOpen {
         target: RouteTarget,
-        identity: RouteIdentity,
+        identity: Box<RouteIdentity>,
     },
     HostShutdown,
     HostStatus,
@@ -298,6 +299,27 @@ fn parse_route_open(
         Some(_) => return invalid("credential_fingerprints must be an object"),
     };
 
+    let provider_addresses = match identity.get("provider_addresses") {
+        None | Some(serde_json::Value::Null) => BTreeMap::new(),
+        Some(serde_json::Value::Object(entries)) => {
+            let mut out = BTreeMap::new();
+            for (provider, value) in entries {
+                if !CREDENTIAL_FINGERPRINT_PROVIDERS.contains(&provider.as_str()) {
+                    return invalid("provider address provider is unsupported");
+                }
+                let Some(entry) = value
+                    .as_str()
+                    .filter(|entry| provider_address::is_entry(provider, entry))
+                else {
+                    return invalid("provider address must be not_moved or an address in its form");
+                };
+                out.insert(provider.clone(), entry.to_owned());
+            }
+            out
+        }
+        Some(_) => return invalid("provider_addresses must be an object"),
+    };
+
     let Some(parsed_kind) = TargetKind::parse(kind) else {
         return ControlAction::Reject {
             code: CODE_TARGET_UNAVAILABLE,
@@ -322,7 +344,7 @@ fn parse_route_open(
             module_id: module_id.clone(),
             kind: parsed_kind,
         },
-        identity: RouteIdentity {
+        identity: Box::new(RouteIdentity {
             project_root: PathBuf::from(project_root),
             harness: harness.clone(),
             session: session.clone(),
@@ -331,7 +353,8 @@ fn parse_route_open(
             consumer_capabilities,
             admission_facts,
             credential_fingerprints,
-        },
+            provider_addresses,
+        }),
     }
 }
 
@@ -499,6 +522,8 @@ enum ClientControlResponse {
         #[serde(skip_serializing_if = "Option::is_none")]
         credential_differences: Option<CredentialDifferences>,
         #[serde(skip_serializing_if = "Option::is_none")]
+        address_differences: Option<AddressDifferences>,
+        #[serde(skip_serializing_if = "Option::is_none")]
         harness_unavailable: Option<&'static str>,
     },
 }
@@ -506,13 +531,17 @@ enum ClientControlResponse {
 pub fn route_open_response_json(
     channel: u16,
     epoch: u32,
-    credential_differences: Option<CredentialDifferences>,
+    differences: Option<RouteDifferences>,
     harness_unavailable: Option<&'static str>,
 ) -> Vec<u8> {
+    let (credential_differences, address_differences) = differences
+        .map(|found| (found.credentials, found.addresses))
+        .unzip();
     serde_json::to_vec(&ClientControlResponse::RouteOpen {
         route_channel: channel,
         route_epoch: epoch,
         credential_differences,
+        address_differences,
         harness_unavailable,
     })
     .expect("route response serialization cannot fail")
@@ -1321,6 +1350,70 @@ mod tests {
         }
     }
 
+    /// A refused member refuses the whole `route.open`, and the message is fixed: it holds nothing that the caller wrote.
+    #[test]
+    fn provider_addresses_are_closed_and_bounded() {
+        let stated = |member: serde_json::Value| {
+            let mut request = minimal_route_open();
+            request["identity"]["provider_addresses"] = member;
+            match parse(&request) {
+                ControlAction::RouteOpen { identity, .. } => Ok(identity.provider_addresses),
+                ControlAction::Reject { code, message } => Err((code, message)),
+                _ => panic!("a route.open is taken or refused"),
+            }
+        };
+        for nothing in [serde_json::Value::Null, serde_json::json!({})] {
+            assert_eq!(stated(nothing), Ok(BTreeMap::new()));
+        }
+        let every = serde_json::json!({
+            "amazon-bedrock": "not_moved",
+            "anthropic": "https://gw.corp:8443/hunter-two",
+            "google": "http://[::1]/v1",
+            "openai": "not_moved",
+        });
+        let taken = stated(every.clone()).expect("one entry for each provider");
+        assert_eq!(serde_json::json!(taken), every);
+
+        for refused in [
+            serde_json::json!("hunter-two"),
+            serde_json::json!(["hunter-two"]),
+            serde_json::json!(false),
+            serde_json::json!({"hunter-two": "not_moved"}),
+            serde_json::json!({"anthropic": "not_moved", "openai-codex": "not_moved"}),
+            serde_json::json!({"anthropic": null}),
+            serde_json::json!({"anthropic": {"url": "https://gw.corp/hunter-two"}}),
+            serde_json::json!({"anthropic": "https://gw.corp?key=hunter-two"}),
+            serde_json::json!({"amazon-bedrock": "https://gw.corp/hunter-two"}),
+        ] {
+            let (code, message) = stated(refused.clone()).expect_err("outside the form");
+            assert_eq!(code, CODE_INVALID_CONTROL_REQUEST, "{refused}");
+            assert!(
+                ["hunter", "gw.corp", "codex"]
+                    .iter()
+                    .all(|part| !message.contains(part)),
+                "{message}"
+            );
+        }
+        for (member, is_taken) in [
+            (r#""provider_addresses":{"openai":"not_moved"}"#, true),
+            (
+                r#""provider_addresses":{"openai":"not_moved","openai":"not_moved"}"#,
+                false,
+            ),
+            (r#""provider_addresses":{},"provider_addresses":{}"#, false),
+        ] {
+            let body = minimal_route_open()
+                .to_string()
+                .replace(r#""harness":"#, &format!(r#"{member},"harness":"#));
+            let action = parse_control(body.as_bytes(), false, &two_target_index());
+            if is_taken {
+                assert!(matches!(action, ControlAction::RouteOpen { .. }), "{body}");
+            } else {
+                assert_eq!(reject_code(action), CODE_INVALID_CONTROL_REQUEST, "{body}");
+            }
+        }
+    }
+
     #[test]
     fn management_surface_targets_parse_with_their_declared_classes() {
         for (module, class) in [
@@ -2089,7 +2182,7 @@ mod tests {
             route_open_response_json(7, 77, None, Some("descriptor_absent")),
             br#"{"op":"route.open","route_channel":7,"route_epoch":77,"harness_unavailable":"descriptor_absent"}"#
         );
-        let differences = CredentialDifferences::from([
+        let credentials = CredentialDifferences::from([
             (
                 "anthropic",
                 crate::handler::CredentialDifference::AbsentOnHost,
@@ -2099,12 +2192,24 @@ mod tests {
                 crate::handler::CredentialDifference::AbsentOnRoute,
             ),
         ]);
+        let addresses = AddressDifferences::from([
+            ("google", crate::handler::AddressDifference::AbsentOnRoute),
+            ("openai", crate::handler::AddressDifference::Differs),
+        ]);
+        let differences = RouteDifferences {
+            credentials,
+            addresses,
+        };
         let decoded: serde_json::Value =
             serde_json::from_slice(&route_open_response_json(7, 77, Some(differences), None))
                 .unwrap();
         assert_eq!(
             decoded["credential_differences"],
             serde_json::json!({"anthropic": "absent_on_host", "openai": "absent_on_route"})
+        );
+        assert_eq!(
+            decoded["address_differences"],
+            serde_json::json!({"google": "absent_on_route", "openai": "differs"})
         );
         assert_eq!(decoded["op"], "route.open");
         assert_eq!(decoded["route_channel"], 7);

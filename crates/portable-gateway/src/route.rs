@@ -483,6 +483,7 @@ impl Route {
             consumer_capabilities: Vec::new(),
             admission_facts: None,
             credential_fingerprints: Default::default(),
+            provider_addresses: Default::default(),
         };
         let opening = async {
             let status = (client.host_status().await).map_err(|_| Cause::RouteNotOpened)?;
