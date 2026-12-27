@@ -253,7 +253,9 @@ To take the memory to another machine:
    `$XDG_DATA_HOME/eidnara` does not exist there yet, make it first, with mode 0700.
 5. Open the harness on the new machine.
 
-Your sessions in OpenCode and Pi, their sign-in and your configuration are not in that copy.
+Your sessions in OpenCode and Pi, their sign-in and your configuration are not in that copy. These steps are for the
+daemon that your harness starts. One that `host.connection_file` names has its store where it was started: stop it, look
+at it and copy it there.
 
 Another `XDG_DATA_HOME` on the same machine begins without the memory as well, and without OpenCode's sessions and
 sign-in, which lie in its directory `opencode`. To take them along, close every harness, run `eidnara daemon stop` with
