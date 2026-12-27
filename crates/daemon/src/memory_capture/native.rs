@@ -889,7 +889,7 @@ fn contradicted_rows(
                 memory.contests.contains(&row.id)
                     && super::is_user_source(job)
                     && (super::outlives_its_task(memory) || row.current_work)
-                    && !memory.quote.trim_end().ends_with('?')
+                    && !super::asks(&memory.quote)
                     && keeps_contests(&proses[*index], whole, memory)
             };
             (decision.memories.iter().any(changes)).then(|| (*index, row.id.clone()))
@@ -910,6 +910,7 @@ fn keeps_contests(prose: &super::Prose<'_>, states_whole: bool, memory: &Capture
 /// that names such a row as its copy loses the link and is looked up among the
 /// person's own records. One that repeats a row whose words are an old value
 /// (`is_old`) is dropped, as [`settle_links`] drops the repeat of a replaced row.
+/// A run that contests the row beside the repeat holds the correction and stays.
 fn part_from_shared_rows(
     memories: &mut Vec<CapturedMemory>,
     shared: &[&ExistingCaptureMemory],
@@ -922,8 +923,9 @@ fn part_from_shared_rows(
         }
         let repeats = |row: &&&ExistingCaptureMemory| {
             let held = (row.content.as_str(), row.lead.as_deref());
-            memory.duplicate_of.as_ref() == Some(&row.id)
-                || super::is_same_statement(held, &memory.quote, memory.lead.as_deref())
+            let linked = memory.duplicate_of.as_ref() == Some(&row.id);
+            !memory.contests.contains(&row.id)
+                && (linked || super::is_same_statement(held, &memory.quote, memory.lead.as_deref()))
         };
         let old = shared.iter().filter(repeats).any(|row| is_old(&row.id));
         let is_shared = |id: &String| shared.iter().any(|row| row.id == *id);

@@ -568,6 +568,8 @@ async fn the_old_value_that_a_person_corrects_is_stored_as_no_statement_of_hers(
     cases.push((typed, thursday, None, correction, true, 0));
     let nobody = "Nobody asked whether we moved the release cut to Tuesday.";
     let asked = "Should we move the release cut from Thursday to Tuesday?";
+    let fullwidth = "Should we move the release cut from Thursday to Tuesday\u{ff1f}";
+    let doubled = "Should we move the release cut from Thursday to Tuesday?!";
     for (role, text, quote, voice, lifetime) in [
         ("assistant", REPORT, REPORT, Voice::User, "lasting"),
         (
@@ -578,6 +580,8 @@ async fn the_old_value_that_a_person_corrects_is_stored_as_no_statement_of_hers(
             "lasting",
         ),
         ("user", asked, asked, Voice::User, "lasting"),
+        ("user", fullwidth, fullwidth, Voice::User, "lasting"),
+        ("user", doubled, doubled, Voice::User, "lasting"),
         ("user", TUESDAY, TUESDAY, Voice::Other, "lasting"),
         ("user", TUESDAY, TUESDAY, Voice::User, "request"),
     ] {
@@ -651,6 +655,40 @@ async fn the_old_value_that_a_person_corrects_is_stored_as_no_statement_of_hers(
             let block = rig.block(ALICE_LATER).await.expect("her correction");
             assert!(block.contains(&stated(TUESDAY)), "{case}: {block}");
         }
+    }
+}
+
+/// One paragraph that holds the old value of a statement of the workspace and her correction is one statement of hers,
+/// whether the extractor calls the correction a contest or a replacement.
+#[tokio::test]
+async fn a_paragraph_with_the_old_value_and_the_correction_is_stored_whole() {
+    const LEAD: &str = "Old release rule: cut release branches every Thursday.";
+    let joined = format!("{LEAD} {TUESDAY}");
+    for replaces in [false, true] {
+        let rig = Rig::new().await;
+        rig.state(NOBODY, ("m1", "user", THURSDAY), |_| {
+            classed(THURSDAY, "lasting")
+        })
+        .await;
+        let messages = [("m1", "user", &*joined)];
+        capture(&rig.handler, ALICE.0, ALICE.1, &messages, |_, rows| {
+            let target = theirs(rows, THURSDAY);
+            let repeat = Extracted {
+                duplicate_of: Some(target.clone()),
+                ..fact(LEAD)
+            };
+            let correction = Extracted {
+                contests: vec![target.clone()],
+                ..fact(TUESDAY)
+            };
+            let replacing = replacing(TUESDAY, &target);
+            vec![repeat, if replaces { replacing } else { correction }]
+        })
+        .await;
+        let block = rig.block(ALICE_LATER).await.expect("her correction");
+        assert!(block.contains(&stated(&joined)), "{replaces}: {block}");
+        let shared = rig.block(BOB).await.expect("the workspace's statement");
+        assert!(shared.contains(&stated(THURSDAY)) && !shared.contains("Tuesday"));
     }
 }
 

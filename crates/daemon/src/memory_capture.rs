@@ -4012,6 +4012,14 @@ fn reads_as_statement(trimmed: &str) -> bool {
             || closes_on_a_question_particle(trimmed))
 }
 
+/// Whether a quotation closes on a question: a mark of [`QUESTION_MARKS`],
+/// whatever other marks stand behind it, or a question particle.
+fn asks(quote: &str) -> bool {
+    let closes = |ch: char| !ch.is_alphanumeric() && !QUESTION_MARKS.contains(&ch);
+    quote.trim_end_matches(closes).ends_with(QUESTION_MARKS)
+        || closes_on_a_question_particle(quote.trim())
+}
+
 /// Whether the text of a whole paragraph can be a statement: outside its
 /// inline code spans it holds a letter or digit and no question. A paragraph
 /// that opens with code says something of it ([`says_of_code`]), and an
@@ -5624,6 +5632,7 @@ fn checked_capture_target(
     if row.visibility(kernel::Surface::ExplicitSearch) == kernel::SurfaceVisibility::Hidden
         || (replacing
             && (!is_replaceable(&state.object)
+                || !project.may_change(state.scope_id.as_deref())
                 || row.object.sensitivity != kernel::Sensitivity::Normal))
     {
         return Err(kernel::KernelError::Conflict);
@@ -15900,6 +15909,62 @@ mod tests {
             }
         }
         assert_eq!(objects(), before);
+    }
+
+    /// A correction on a named route retires no row of the workspace, also where
+    /// its plan lists the row as one that it may replace. Its own row goes.
+    #[test]
+    fn a_named_correction_retires_no_row_of_the_workspace() {
+        for listed in [true, false] {
+            let dir = tempfile::tempdir().unwrap();
+            let kernel = kernel::KernelStore::open(dir.path().join("kernel")).unwrap();
+            let project = ProjectBinding::new(dir.path());
+            let alice = project.clone().read_by(Some("alice"));
+            let text = |of: &str| [format!("Deploys of {of} run from tags.")];
+            let (shared_job, plan) = stated_job("job-shared", &text("the harbor"));
+            publish_plan(&kernel, &project, &shared_job, &plan);
+            let shared = current(&kernel, &project);
+            let (own_job, plan) = stated_job("job-own", &text("the harbor"));
+            publish_plan(&kernel, &alice, &own_job, &plan);
+            let own = ExistingCaptureMemory {
+                id: published_id(&own_job, 0),
+                ..shared.clone()
+            };
+            let state = object_state(&kernel, &own.id).unwrap().object;
+            let own = ExistingCaptureMemory {
+                source_revision: state.source_revision,
+                created_commit_seq: state.created_commit_seq,
+                ..own
+            };
+            let quote = "Deploys of the harbor run from branches.".to_owned();
+            let (source, mut plan) = stated_job("job-correcting", &[quote]);
+            plan.memories[0].replaces = Some(own.id.clone());
+            if listed {
+                plan.memories[0].also_replaces = vec![shared.id.clone()];
+            }
+            plan.existing = vec![own.clone(), shared.clone()];
+            let frozen = serde_json::to_string(&plan).unwrap();
+            let settled = SettlementOutcome::Settled;
+            let answer = publish_now(
+                &kernel,
+                &alice,
+                &source,
+                &plan,
+                &frozen,
+                settled,
+                &mut Vec::new(),
+            );
+            let live = |id: &str| {
+                let state = object_state(&kernel, id).unwrap();
+                state.object.invalidated_commit_seq.is_none()
+            };
+            assert!(live(&shared.id), "{listed}");
+            assert_eq!(live(&own.id), listed);
+            assert_eq!(
+                answer.err(),
+                listed.then_some(kernel::KernelError::Conflict)
+            );
+        }
     }
 
     /// The listing of a memory of `writer` that it retired behind the listing.
