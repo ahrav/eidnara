@@ -102,7 +102,8 @@ describe("leaseProcessHostClient", () => {
                 const { channelFactory } = daemon;
                 const bare = { project_root: "/p", harness: "opencode", session: "s" };
                 const identity = principal === undefined ? bare : { ...bare, principal };
-                const client = await processHostClient({ connectionFile, channelFactory, identity });
+                const options = { connectionFile, channelFactory, identity };
+                const client = await processHostClient(options);
                 const call = client.call("mod", "ping");
                 const opened = await daemon.acceptRouteOpen();
                 expect(opened.identity).toEqual(identity);
