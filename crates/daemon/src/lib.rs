@@ -5489,25 +5489,31 @@ impl HandlerCore {
         stands.then_some(proven)
     }
 
-    /// `stored_lineage`, asked again where a `session.delete` ran while the store was asked, [`LINEAGE_QUESTIONS`] times in
-    /// all. Behind the last of them the store has no answer for now, and the call is refused as it is with no store.
-    /// `cached` is the caller's look at the session's cache state ahead of the first question, so that a session with
-    /// none asks nothing; each question looks again on the blocking pool, where a held connection holds no runtime thread.
+    /// `stored_lineage`, asked again where a `session.delete` ran while the store was asked: until `until` where the caller
+    /// names one, and else [`LINEAGE_QUESTIONS`] times in all. Behind the last question the store has no answer for now, and
+    /// the call is refused as it is with no store. The caller looks at the session's cache state once, ahead of the first
+    /// question, so that a session with none asks nothing; each question looks again on the blocking pool, where a held
+    /// connection holds no runtime thread.
     async fn durable_lineage(
         &self,
         session: &str,
         root: &Path,
-        cached: bool,
+        until: Option<tokio::time::Instant>,
     ) -> Result<Option<bool>, ()> {
-        if !cached {
-            return Ok(None);
-        }
-        for _ in 0..LINEAGE_QUESTIONS {
+        let mut asked = 0;
+        loop {
             if let Some(lineage) = self.stored_lineage(session, root).await {
                 return Ok(lineage);
             }
+            asked += 1;
+            let again = match until {
+                Some(until) => tokio::time::Instant::now() < until,
+                None => asked < LINEAGE_QUESTIONS,
+            };
+            if !again {
+                return Err(());
+            }
         }
-        Err(())
     }
 
     /// Whether this process holds `session_id` with lineage on a root other than `resolved_root`.
@@ -5532,21 +5538,26 @@ impl HandlerCore {
     /// The rule for a route whose session can have its transform lineage on another root. The facade tools ask it, and
     /// `bound_session` does. `Ok(true)`: the session is proven on `resolved_root`, also beside another root. `Ok(false)`:
     /// it is not proven here and nothing refuses it, as with no lineage on any root. A session with lineage on another
-    /// root and none on this one is refused, and `store_unavailable` answers where deletes overtook each question to the
-    /// store. The caller reads the session's cache state, `cached`, on the thread of its choice.
+    /// root and no accepted transform held on this one is refused, and `store_unavailable` answers where deletes overtook
+    /// each question to the store. The caller reads the session's cache state, `cached`, on the thread of its choice; with
+    /// no store open, or a failed read, it is `false` and the rule goes by what this process holds. `until` is
+    /// `durable_lineage`'s.
     async fn session_proven_on_root(
         &self,
         session_id: &str,
         resolved_root: &Path,
         cached: bool,
+        until: Option<tokio::time::Instant>,
     ) -> Result<bool, PreparedOutcome> {
         if self.process_proves_session(session_id, resolved_root, cached) {
             return Ok(true);
         }
-        let durable = self
-            .durable_lineage(session_id, resolved_root, cached)
-            .await;
-        let durable = durable.map_err(|()| store_unavailable_error())?;
+        let durable = if cached {
+            let durable = self.durable_lineage(session_id, resolved_root, until).await;
+            durable.map_err(|()| store_unavailable_error())?
+        } else {
+            None
+        };
         if durable == Some(false)
             || durable.is_none() && self.session_lineage_on_another_root(session_id, resolved_root)
         {
@@ -7619,8 +7630,10 @@ impl HandlerCore {
 
     /// `management_binding`, and then the rule of `session_proven_on_root` on the root the route is bound to, under every
     /// harness. The session's cache state is read on the blocking pool, where a held connection of the store holds no
-    /// runtime thread. `transform.boundary` asks `management_binding` alone: the plugins discover through it ahead of a
-    /// root's first transform, and a refusal there would keep the root from ever gaining lineage.
+    /// runtime thread. Behind a delete of another session the store is asked again until [`LINEAGE_WAIT`] has passed, so a
+    /// burst of deletes is served whole. `transform.boundary` asks `management_binding` alone: the plugins discover through it ahead of a
+    /// root's first transform, and a refusal there would keep the root from ever gaining lineage. The answer holds as of
+    /// the question, and `Ok` does not say that a store is open: a handler that needs one answers for it itself.
     async fn bound_session(
         &self,
         channel: RouteHandle,
@@ -7638,7 +7651,8 @@ impl HandlerCore {
             None => false,
         };
         let root = binding.kernel_project.root();
-        self.session_proven_on_root(&session_id, root, cached)
+        let until = tokio::time::Instant::now() + LINEAGE_WAIT;
+        self.session_proven_on_root(&session_id, root, cached, Some(until))
             .await?;
         Ok((session_id, binding))
     }
@@ -7945,13 +7959,13 @@ impl HandlerCore {
     /// 2. The memory store deletes the session's rows, and the capture memo and generation ticket drop the session's pending work. The gate keeps the session's id, and a `memory.capture` request of it stores nothing until the daemon restarts or 4,096 later deletions have pushed the id out.
     ///
     /// Outcomes, each safe to retry with the same session:
-    /// - `session_unresolved` when the session has transform lineage under another project root and none on the route's own, before either step. Both stores are untouched, and a route of the session's own root deletes it.
+    /// - `session_unresolved` when the session has transform lineage under another project root and the daemon holds no accepted transform of it on the route's own, before either step. Both stores are untouched, and a route of a root with an accepted transform deletes the session.
     /// - `{ok: true, deleted_rows}` once both steps and the checkpoint that truncates the memory store's write-ahead log completed. A repeat runs them again. The store's file can still hold a note's text, in the change feed, the command ledger and, for a note that an authority seed carried, the authority's seed rows, and the copies that the memory store's connection profile names.
     /// - `authority_project_resolution_failed` when the memory store's read of the notes authority project fails, before either step. Both stores are untouched, and a retry reads it again.
     /// - `kernel_unavailable` when the Kernel is starting or unavailable, or its inventory or a page commit fails transiently. The memory store is untouched, and a retry continues from what is still live.
     /// - `source_retirement_failed` when the inventory reads a corrupt row or a page replays, or the use-outcome step meets a conflict or invalid input. The memory store is untouched, and a retry meets the same fault until the Kernel is repaired.
     /// - `store_write_failed` when the memory-store delete fails after step 1 committed. The captured sources are already retired, and a retry completes step 2. Also when both steps completed and that checkpoint failed, as behind another connection's open read of the store's file: the log may still hold the session's text. A retry deletes what the session wrote since and runs the checkpoint again, which can be held off again.
-    /// - `store_unavailable` when no store is open or the lineage check could not settle, as behind deletes that overtook each of its questions, before either step, or when the blocking work did not report back, after which either step may have committed and the checkpoint may not have run. A retry converges, unless an earlier panic poisoned a lock that stands ahead of the checkpoint: each retry then ends at that lock until the daemon restarts.
+    /// - `store_unavailable` when no store is open or the lineage check could not settle, as behind deletes that overtook its questions for as long as it asks, before either step, or when the blocking work did not report back, after which either step may have committed and the checkpoint may not have run. A retry converges, unless an earlier panic poisoned a lock that stands ahead of the checkpoint: each retry then ends at that lock until the daemon restarts.
     ///
     /// A deployment without a kernel skips step 1. Recovery from a failed outcome is the caller's next `session.delete` of the session. A harness session that keeps running after the delete republishes its sources on its next pass: stored receipts answer for its earlier units, and new messages publish fresh descriptors. What it offers through `memory.capture` is not taken while the gate keeps its id.
     async fn handle_session_delete_value(
@@ -13345,8 +13359,8 @@ impl HandlerCore {
         }
 
         // A transform accepted on this root proves the session, also beside another root. A session
-        // with lineage under another root and none on this one is refused, by the rule that
-        // `session.delete` and `session.status` ask too. A session without any transform lineage (one
+        // with lineage under another root and no accepted transform on this one is refused, by the
+        // rule that `bound_session` asks too. A session without any transform lineage (one
         // before its first accepted transform, or one running compaction-off, has sent none)
         // has nothing to contradict the route-bound identity, and the plugins bind their
         // harness's own session id, so the bound session is the conversation. Lineage held only
@@ -13356,7 +13370,7 @@ impl HandlerCore {
             OPENCODE_HARNESS | PI_HARNESS => {
                 let resolved_root = binding.kernel_project.root();
                 let cached = self.has_cache_state(bound_session);
-                self.session_proven_on_root(bound_session, resolved_root, cached)
+                self.session_proven_on_root(bound_session, resolved_root, cached, None)
                     .await?
                     || !self.session_has_transform_lineage(bound_session)
             }
@@ -17986,8 +18000,11 @@ fn delete_step_error(context: &str, error: kernel::KernelError) -> DeleteStepErr
     }
 }
 
-/// How often one call asks the store for a session's lineage: once, and again behind each of two deletes.
+/// How often one facade call asks the store for a session's lineage: once, and again behind each of two deletes.
 const LINEAGE_QUESTIONS: usize = 3;
+
+/// How long `bound_session` asks again behind deletes. The handlers see no deadline of their call, so this is the store's busy timeout, the time that a statement of theirs waits for another connection.
+const LINEAGE_WAIT: Duration = Duration::from_secs(5);
 
 fn store_unavailable_error() -> PreparedOutcome {
     PreparedOutcome::Error {
@@ -37235,7 +37252,7 @@ mod tests {
         });
     }
 
-    /// A call asks the store for a session's lineage [`LINEAGE_QUESTIONS`] times at the most, one lookup at a time. With a delete of another session behind each question it ends as a call with no store does: on no answer of rows that a delete may have removed, and not as a session with no lineage.
+    /// A facade call asks the store for a session's lineage [`LINEAGE_QUESTIONS`] times at the most, one lookup at a time. With a delete of another session behind each question it ends as a call with no store does: on no answer of rows that a delete may have removed, and not as a session with no lineage.
     #[test]
     fn a_lineage_lookup_that_deletes_keep_overtaking_ends_as_a_store_with_no_answer() {
         runtime_with_a_small_pool().block_on(async {
@@ -37262,6 +37279,75 @@ mod tests {
             assert_eq!(error_frame(ended).0, "store_unavailable");
             assert_eq!(wakes.counted(), LINEAGE_QUESTIONS, "one lookup a question");
         });
+    }
+
+    /// `session.delete` asks the same rule and goes on asking where the facade's call ends. Where deletes overtake its questions for [`LINEAGE_WAIT`], it ends on no answer of the store and deletes nothing.
+    #[test]
+    fn a_session_delete_whose_lineage_question_deletes_keep_overtaking_deletes_nothing() {
+        runtime_with_a_small_pool().block_on(async {
+            let (handler, store, _dir, project) = handler_with_a_stored_proof().await;
+            bind_ses(&handler, 8, &project);
+            let mut call = Box::pin(answer_on(&handler, 8, delete_ses()));
+            let wakes = Arc::new(Wakes(Default::default()));
+            // The read of the session's cache state is the first hop, ahead of the questions.
+            for hop in 0..=2 * LINEAGE_QUESTIONS {
+                let polled = poll_behind_a_held_pool(&mut call, &wakes);
+                assert!(polled.is_pending(), "hop {hop} waits for the store");
+                handler.source_capture.invalidate_sessions();
+            }
+            tokio::time::pause();
+            tokio::time::advance(LINEAGE_WAIT).await;
+            let std::task::Poll::Ready(ended) = poll_behind_a_held_pool(&mut call, &wakes) else {
+                panic!("the call asks the store a further time");
+            };
+            assert!(ended.starts_with("store_unavailable: "), "{ended}");
+            assert!(store.has_cache_state("ses").unwrap());
+        });
+    }
+
+    /// Sessions deleted at once, each on its own root and proven there by the store alone, overtake each other's lineage questions, and each delete is served.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 8)]
+    async fn a_burst_of_deletes_of_sessions_on_their_own_roots_is_served_whole() {
+        let (handler, store, dir, _project) = handler_with_store_and_resolver(
+            Arc::new(ProducerState::default()),
+            default_test_config(),
+            Arc::new(MissingSessionResolver),
+        );
+        let handler = Arc::new(handler);
+        let sessions: Vec<_> = (0..30).map(|n| (100 + n, format!("ses-{n}"))).collect();
+        for (channel, session) in &sessions {
+            let root = dir.path().join(session);
+            std::fs::create_dir_all(&root).unwrap();
+            let bind = || {
+                let binding =
+                    binding_with_harness(root.to_str().unwrap(), OPENCODE_HARNESS, session);
+                handler.bind_route(test_route(*channel), binding);
+            };
+            bind();
+            let mut pass = request(vec![ck("m1", 1, "a")]);
+            pass["session_id"] = json!(session);
+            let passed = call_transform_request_on_channel(&handler, *channel, pass).await;
+            assert_eq!(passed["committed"], json!(true), "{passed}");
+            // The OpenCode plugin closes the session's routes and sends its delete on a new one.
+            handler.unbind_route(test_route(*channel));
+            bind();
+        }
+        let deletes: Vec<_> = sessions
+            .iter()
+            .cloned()
+            .map(|(channel, session)| {
+                let handler = Arc::clone(&handler);
+                tokio::spawn(async move {
+                    let delete = json!({ "method": "session.delete", "session_id": session });
+                    answer_on(&handler, channel, delete).await
+                })
+            })
+            .collect();
+        for ((_, session), delete) in sessions.iter().zip(deletes) {
+            let answer = delete.await.unwrap();
+            assert!(answer.contains("\"ok\":true"), "{session}: {answer}");
+            assert!(!store.has_cache_state(session).unwrap(), "{session}");
+        }
     }
 
     /// A question that a call asks again reads the store on the blocking pool alone. Another thread holds the store's connection until the poll that starts the second question has returned, or for 10 s where that poll waits for the connection.
@@ -38025,6 +38111,18 @@ mod tests {
         );
     }
 
+    /// A bind keeps the root as the client spelled it beside the one it resolved, and the rule goes by the second: a route bound through a link to the session's own root is served.
+    #[cfg(unix)]
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_route_bound_through_a_link_to_the_sessions_root_is_served() {
+        let (_, store, dir, roots) = session_routed_at_a_second_root().await;
+        let link = dir.path().join("project-link");
+        std::os::unix::fs::symlink(&roots[0], &link).unwrap();
+        let handler = restarted(&store, &roots);
+        bind_ses(&handler, 9, &link);
+        assert_served_both_segments(&handler, 9).await;
+    }
+
     /// The store prunes the lineage rows of an idle session and keeps its cache row. Behind a restart nothing says whose such a session is, and either root is served.
     #[tokio::test(flavor = "current_thread")]
     async fn a_session_whose_lineage_rows_were_pruned_is_served_status_and_delete_as_before() {
@@ -38068,9 +38166,9 @@ mod tests {
         assert_served_both_segments(&handler, 7).await;
     }
 
-    /// With no store open and no lineage held, the rule refuses nothing and does not answer for the store: a method that reads none is to be served.
+    /// With no store open the rule goes by what this process holds. With no lineage held it refuses nothing and does not answer for the store, since a method that reads none is to be served; a live transform route on another root refuses, ahead of the handler's own answer for the store.
     #[tokio::test(flavor = "current_thread")]
-    async fn the_lineage_rule_refuses_no_session_with_no_store_open() {
+    async fn with_no_store_open_the_lineage_rule_goes_by_what_the_process_holds() {
         let dir = tempfile::tempdir().unwrap();
         let handler = Handler::with_producer_factory_config_resolver(
             Arc::new(TestProducerFactory {
@@ -38085,6 +38183,16 @@ mod tests {
             .bound_session(test_route(7), &delete_ses(), "session.delete")
             .await;
         assert_eq!(bound.map(|(session, _)| session).unwrap(), "ses");
+
+        let other = canonical_root(dir.path()).join("other-project");
+        handler
+            .transform_route_channels
+            .lock()
+            .unwrap()
+            .insert(test_route(8), ("ses".to_string(), other));
+        for request in [status_with_segments(), delete_ses()] {
+            assert_eq!(answer_on(&handler, 7, request).await, ANOTHER_ROOTS_SESSION);
+        }
     }
 
     #[tokio::test(flavor = "current_thread")]
