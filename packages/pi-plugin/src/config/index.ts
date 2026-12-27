@@ -7,6 +7,7 @@ import {
 } from "@eidnara/opencode/config/config-paths";
 import {
     type ConfigAdmission,
+    checkNesting,
     findTierFile,
     isMissingTier,
     readTierFile,
@@ -101,6 +102,7 @@ function loadConfigFile(path: string, scope: "user" | "project"): LoadedConfigFi
         // a directory, so either becomes this file's load warning instead of a hang.
         read = readTierFile(path, scope);
         const { rawText, rejections: refusals } = read;
+        checkNesting(rawText);
         const screen =
             scope === "user"
                 ? screenUserTier(rawText)

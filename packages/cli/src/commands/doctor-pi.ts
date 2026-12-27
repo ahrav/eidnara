@@ -8,6 +8,7 @@ import {
     eidnaraUserConfigBasePath,
 } from "@eidnara/opencode/config/config-paths";
 import {
+    checkNesting,
     emptyChainCause,
     findTierFile,
     normalizeSummarizerChain,
@@ -383,6 +384,7 @@ async function runHealthChecks(options: {
             const { rawText, rejections } = readTierFile(path, label);
             if (rejections.length > 0) throw new Error(rejections.join("; "));
             text = rawText;
+            checkNesting(text);
             parseJsoncObject(text);
             add(results, "pass", `${label} ${fileName} is valid JSONC: ${path}`);
         } catch (error) {

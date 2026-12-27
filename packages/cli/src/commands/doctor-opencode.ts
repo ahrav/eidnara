@@ -12,6 +12,7 @@ import {
     eidnaraUserConfigBasePath,
 } from "@eidnara/opencode/config/config-paths";
 import {
+    checkNesting,
     describeFoldAuthority,
     type FoldAuthority,
     findTierFile,
@@ -552,6 +553,7 @@ export async function runDoctor(
             const { rawText, rejections } = readTierFile(tier.path, tier.label);
             if (rejections.length > 0) throw new Error(rejections.join("; "));
             failed = "parse failed";
+            checkNesting(rawText);
             const substituted = substituteConfigVariables({
                 text: rawText,
                 configPath: tier.path,

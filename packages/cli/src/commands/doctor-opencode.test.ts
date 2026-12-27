@@ -368,6 +368,27 @@ describe("doctor OpenCode conflict repair", () => {
         },
     );
 
+    // Rejects a doctor that calls a file valid JSONC which the plugin and the daemon both refuse.
+    it("fails on a user config nested past the bound of the loaders", async () => {
+        const { configDir, opencodeConfigPath } = installIsolatedHome();
+        writeJsonc(opencodeConfigPath, REGISTERED_TUI);
+        writeJsonc(join(configDir, "tui.jsonc"), REGISTERED_TUI);
+        writeFileSync(
+            join(configDir, "..", "eidnara", "eidnara.jsonc"),
+            `{"protected_tags":${"[".repeat(127)}${"]".repeat(127)}}`,
+        );
+        const { errors, successes, restore } = captureDoctorLog();
+        try {
+            expect(await runDoctor({})).toBe(1);
+            expect(errors).toContain(
+                "Eidnara user eidnara.jsonc parse failed: nested deeper than 127 levels",
+            );
+            expect(successes).not.toContain("Eidnara user eidnara.jsonc parses as valid JSONC");
+        } finally {
+            restore();
+        }
+    });
+
     it("fails when EIDNARA_LOG_PATH names a directory instead of a log file", async () => {
         const { configDir, opencodeConfigPath } = installIsolatedHome();
         writeJsonc(opencodeConfigPath, REGISTERED_TUI);

@@ -12,6 +12,7 @@ import { setWindowOverlayPath } from "../shared/window-geometry";
 import { eidnaraProjectConfigBasePath, eidnaraUserConfigBasePath } from "./config-paths";
 import {
     type ConfigAdmission,
+    checkNesting,
     findTierFile,
     isMissingTier,
     readTierFile,
@@ -151,6 +152,7 @@ function loadConfigTextDetailed(
     refusals: readonly string[] = [],
 ): LoadedConfigFileDetailed {
     try {
+        checkNesting(rawText);
         const screen =
             source === "user"
                 ? screenUserTier(rawText)

@@ -911,6 +911,26 @@ describe("Pi doctor", () => {
         });
     }
 
+    // Rejects a doctor that calls a file valid JSONC which the plugin and the daemon both refuse.
+    it("fails on a user config nested past the bound of the loaders", async () => {
+        const root = makeTempRoot();
+        const cwd = makeTempRoot("eidnara-pi-doctor-cwd-");
+        const agentDir = setEnv(root, cwd);
+        writeHealthyFiles(agentDir, cwd);
+        const path = join(process.env.XDG_CONFIG_HOME ?? "", "eidnara", "eidnara.jsonc");
+        writeFileSync(path, `{"protected_tags":${"[".repeat(127)}${"]".repeat(127)}}`);
+        const prompts = new MockPrompts();
+        const { code, output } = await runCapturing({
+            ...baseOptions(root, cwd, prompts),
+            prompts,
+        });
+        expect(code).toBe(1);
+        expect(output).toMatch(
+            /FAIL user eidnara\.jsonc is invalid JSONC: .*nested deeper than 127/,
+        );
+        expect(output).not.toContain("PASS user eidnara.jsonc is valid JSONC");
+    });
+
     it.if(process.platform !== "win32")(
         "reports a FIFO project config as invalid instead of blocking the loader",
         async () => {
