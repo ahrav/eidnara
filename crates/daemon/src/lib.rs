@@ -288,6 +288,11 @@ impl SessionBinding {
         self.harness == OBSERVATIONAL_HARNESS
     }
 
+    /// The memory switch as the configuration this route was opened with has it. The copy that a pass takes for itself holds it joined with the pass's `memory_enabled`.
+    pub(crate) fn memory_on(&self) -> bool {
+        self.config.memory_enabled
+    }
+
     /// Whether a request's `project_root` names this binding's project: its bytes are the root the route was opened with or that root's resolved form. Both are held since the open, so the file system is not asked.
     pub(crate) fn accepts_project_root(&self, requested: &str) -> bool {
         [self.project_root.as_path(), self.kernel_project.root()]
@@ -1404,6 +1409,8 @@ enum TransformPagePhase {
 /// CompletedTransformPage retains a final page response so redrives replay its bytes without transforming twice.
 #[derive(Debug)]
 struct CompletedTransformPage {
+    /// The route that completed the pass. Its answer was composed for that route's configuration, so no other gets it.
+    route: RouteHandle,
     transform_id: String,
     generation: u64,
     page_total: usize,
@@ -1629,11 +1636,14 @@ impl TransformPageCoordinator {
     ///
     /// A successful `result` replaces the session's retained response under the completed
     /// budget. Responses exceeding the completed budget are not retained; redrives re-apply them.
+    /// A failed apply preserves the session's retained response. A `session_busy` or `boundary_unknown` status counts
+    /// as a successful `result`: a later series refused with either comes back as a response and replaces that answer.
     /// A phase that no longer names `transform_id` is left untouched.
     #[allow(clippy::too_many_arguments)]
     fn finish_apply(
         &mut self,
         session_id: &str,
+        route: RouteHandle,
         transform_id: String,
         generation: u64,
         page_total: usize,
@@ -1651,6 +1661,7 @@ impl TransformPageCoordinator {
         if let Some(previous) = self
             .sessions
             .get_mut(session_id)
+            .filter(|_| result.is_some())
             .and_then(|session| session.completed.take())
         {
             self.release_completed(&previous);
@@ -1672,6 +1683,7 @@ impl TransformPageCoordinator {
                 .entry(session_id.to_string())
                 .or_default()
                 .completed = Some(CompletedTransformPage {
+                route,
                 transform_id,
                 generation,
                 page_total,
@@ -1730,6 +1742,7 @@ impl TransformPageCoordinator {
     }
 
     /// Idle collecting sessions expire after [`TRANSFORM_PAGE_COLLECTOR_TTL`].
+    /// The session's retained response stays replayable.
     fn evict_stale_collectors(&mut self, now: Instant) -> Vec<(String, usize)> {
         let stale = self
             .sessions
@@ -1744,7 +1757,7 @@ impl TransformPageCoordinator {
             })
             .collect::<Vec<_>>();
         for (session_id, _) in &stale {
-            self.discard(session_id);
+            self.discard_collecting(session_id);
         }
         stale
     }
@@ -1964,7 +1977,6 @@ struct FacadeScope {
     /// The daemon-bound filesystem path enforces route vocabulary.
     route_project_root: String,
     conversation_key: String,
-    memory_enabled: bool,
 }
 
 fn default_importance() -> i32 {
@@ -12327,7 +12339,8 @@ impl HandlerCore {
         {
             let transforms = self.transform_pages.lock().expect("transform page mutex");
             if let Some(completed) = transforms.completed(&binding.session, &transform_id) {
-                if completed.generation != generation || completed.page_total != page_total {
+                let attempt = (channel, generation, page_total);
+                if (completed.route, completed.generation, completed.page_total) != attempt {
                     return transform_page_error(
                         lane,
                         "attempt_mismatch",
@@ -12445,6 +12458,7 @@ impl HandlerCore {
                     .expect("transform page mutex")
                     .finish_apply(
                         &binding.session,
+                        channel,
                         transform_id,
                         generation,
                         page_total,
@@ -12469,6 +12483,13 @@ impl HandlerCore {
                 Ok(value) => value,
                 Err(outcome) => return outcome,
             };
+        if !binding.memory_on() {
+            return PreparedOutcome::Error {
+                code: "authority_not_module".to_string(),
+                message: "memory is off for this route's project, so memory_classifier.run_task classifies nothing"
+                    .to_string(),
+            };
+        }
         let Some(store) = self.store() else {
             return store_unavailable_error();
         };
@@ -13441,7 +13462,6 @@ impl HandlerCore {
             memory_project_path,
             route_project_root,
             conversation_key,
-            memory_enabled: binding.config.memory_enabled,
         })
     }
 
@@ -13562,18 +13582,21 @@ impl HandlerCore {
         let Some(action) = string_arg(&args, "action") else {
             return invalid_params_error("eidnara_memory requires an action");
         };
-        let facade_scope = match self
-            .resolve_facade_scope(channel, Some(&args), "memories", false)
-            .await
-        {
-            Ok(scope) => scope,
-            Err(outcome) => return outcome,
+        let Ok(binding) = self.facade_binding(channel) else {
+            return session_unresolved_error();
         };
-        if !facade_scope.memory_enabled {
+        if !binding.memory_on() {
             return tool_error_result(
                 "Error: memory is off for this project: a configuration file turns it off, or the daemon could not read one whole (its log names the file)."
                     .to_string(),
             );
+        }
+        // This tool needs nothing of the scope but its refusals.
+        if let Err(outcome) = self
+            .resolve_facade_scope(channel, Some(&args), "memories", false)
+            .await
+        {
+            return outcome;
         }
         match action {
             // This module holds no memory plane of its own to answer from:
@@ -31708,6 +31731,7 @@ mod tests {
             assert!(matches!(applying, TransformPageStageAction::Apply { .. }));
             pages.finish_apply(
                 "completed-session",
+                test_route(7),
                 "completed".to_string(),
                 1,
                 1,
@@ -32305,6 +32329,307 @@ mod tests {
                 "transform page content digest did not match the supplied digest"
             )
         );
+    }
+
+    /// Only the completing route can replay the retained response.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_completed_paged_pass_is_answered_again_on_its_own_route_alone() {
+        const PROFILE: &str = "Prefers short commit subjects.";
+        let stated = [ck("m1", 1, "first prompt"), ck("m2", 2, "second prompt")];
+        for (profile, native) in [
+            ("pi", pi_native_window(&stated)),
+            ("opencode-aisdk", opencode_native_window(&stated)),
+        ] {
+            let (handler, store, _dir, project) =
+                handler_with_store(Arc::new(ProducerState::default()), default_test_config());
+            store
+                .with_fenced_conn_for_test(|tx| {
+                    tx.execute(
+                        "INSERT INTO user_memories (id, content, status, promoted_at)
+                         VALUES (1, ?1, 'active', 1)",
+                        [PROFILE],
+                    )?;
+                    Ok(())
+                })
+                .unwrap();
+            let (completing, memory_off) = (test_route(7), test_route(8));
+            let reconnected = RouteHandle {
+                epoch: 2,
+                ..completing
+            };
+            let mut off = binding(project.to_str().unwrap(), "ses");
+            off.config.memory_enabled = false;
+            handler.bind_route(memory_off, off);
+            let whole = json!({
+                "method": "transform",
+                "kind": "transform",
+                "boundary": null,
+                "base_revision": "test-base",
+                "serializer_profile": profile,
+                "session_id": "ses",
+                "render_config": "cfg0",
+                "native_messages": native,
+            });
+            let series = native_page_series(&whole, &[1]);
+            let send = |route: RouteHandle, page: &Value| {
+                let sent = handler.dispatch_value_for_test(route, page.clone());
+                async move {
+                    match sent.await {
+                        PreparedOutcome::Response(bytes) => Ok(bytes.to_vec()),
+                        refused => Err(error_frame(refused)),
+                    }
+                }
+            };
+            send(completing, &series[0]).await.unwrap();
+            let first = send(completing, &series[1]).await.unwrap();
+            assert!(
+                String::from_utf8_lossy(&first).contains(PROFILE),
+                "{profile}"
+            );
+            let stored = store.load("ses").unwrap();
+            let mismatch = || {
+                Err((
+                    "authority_transform_page_attempt_mismatch".to_string(),
+                    "transform_page_id was completed by a different attempt".to_string(),
+                ))
+            };
+            let last = &series[1];
+            assert_eq!(send(memory_off, last).await, mismatch(), "{profile}");
+            assert_eq!(send(completing, last).await, Ok(first.clone()), "{profile}");
+            // Another generation or page count is another attempt, on the completing route as well.
+            for (generation, index, total) in [(2, 1, 2), (1, 2, 3)] {
+                let mut other = last.clone();
+                other["transform_generation"] = json!(generation);
+                other["transform_page_index"] = json!(index);
+                other["transform_page_total"] = json!(total);
+                let again = send(completing, &other).await;
+                assert_eq!(again, mismatch(), "{profile} {generation} {total}");
+            }
+            assert_eq!(send(completing, last).await, Ok(first.clone()), "{profile}");
+            // The sibling route keeps the session bound while the consumer reconnects.
+            handler.unbind_route(completing);
+            handler.bind_route(reconnected, binding(project.to_str().unwrap(), "ses"));
+            assert_eq!(send(reconnected, last).await, mismatch(), "{profile}");
+
+            let renamed = |id: &str| {
+                let mut pages = series.clone();
+                for page in &mut pages {
+                    page["transform_page_id"] = json!(id);
+                }
+                pages
+            };
+            let body = |bytes: &[u8]| serde_json::from_slice::<Value>(bytes).unwrap();
+            let anew = renamed("anew");
+            send(reconnected, &anew[0]).await.unwrap();
+            let fresh = send(reconnected, &anew[1]).await.unwrap();
+            assert!(String::from_utf8_lossy(&fresh).contains(PROFILE));
+            let (fresh, first) = (body(&fresh), body(&first));
+            assert_eq!(fresh["status"], "ok", "{profile}: {fresh}");
+            assert!(fresh["output_revision"].is_string(), "{profile}: {fresh}");
+            assert_ne!(fresh["output_revision"], first["output_revision"]);
+            let now = store.load("ses").unwrap();
+            assert_eq!(
+                (now.row_version, now.core, now.meta),
+                (stored.row_version, stored.core, stored.meta),
+                "{profile}"
+            );
+
+            let off = renamed("off");
+            send(memory_off, &off[0]).await.unwrap();
+            let without = send(memory_off, &off[1]).await.unwrap();
+            assert_eq!(body(&without)["status"], "ok", "{profile}");
+            assert!(!String::from_utf8_lossy(&without).contains(PROFILE));
+            let version = store.load("ses").unwrap().row_version;
+            assert_eq!(send(memory_off, &off[1]).await, Ok(without), "{profile}");
+            assert_eq!(store.load("ses").unwrap().row_version, version);
+            assert_eq!(send(reconnected, &off[1]).await, mismatch(), "{profile}");
+        }
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_later_series_that_fails_or_expires_leaves_the_completed_pass_replayable() {
+        let (handler, _store, _dir, project) =
+            handler_with_store(Arc::new(ProducerState::default()), default_test_config());
+        let (completing, sibling) = (test_route(7), test_route(8));
+        handler.bind_route(sibling, binding(project.to_str().unwrap(), "ses"));
+        let whole = json!({
+            "method": "transform",
+            "kind": "transform",
+            "boundary": null,
+            "base_revision": "test-base",
+            "serializer_profile": "pi",
+            "session_id": "ses",
+            "render_config": "cfg0",
+            "native_messages": pi_native_window(&[
+                ck("m1", 1, "first prompt"),
+                ck("m2", 2, "second prompt"),
+            ]),
+        });
+        let series = native_page_series(&whole, &[1]);
+        let start = Instant::now();
+        *handler.collector_now.lock().unwrap() = Some(start);
+        let send = |route: RouteHandle, page: &Value| {
+            let sent = handler.dispatch_value_for_test(route, page.clone());
+            async move {
+                match sent.await {
+                    PreparedOutcome::Response(bytes) => Ok(bytes.to_vec()),
+                    refused => Err(error_frame(refused).0),
+                }
+            }
+        };
+        send(completing, &series[0]).await.unwrap();
+        let first = send(completing, &series[1]).await.unwrap();
+
+        let mut later = series.clone();
+        for page in &mut later {
+            page["transform_page_id"] = json!("later");
+        }
+        later[1].as_object_mut().unwrap().remove("base_revision");
+        send(sibling, &later[0]).await.unwrap();
+        assert_eq!(
+            send(sibling, &later[1]).await,
+            Err("transform_base_revision_missing".to_string())
+        );
+        assert_eq!(send(completing, &series[1]).await, Ok(first.clone()));
+
+        send(sibling, &later[0]).await.unwrap();
+        *handler.collector_now.lock().unwrap() = Some(start + TRANSFORM_PAGE_COLLECTOR_TTL);
+        assert_eq!(send(completing, &series[1]).await, Ok(first));
+        let pages = handler.transform_pages.lock().unwrap();
+        assert_eq!(
+            (pages.pending_transform_count, pages.total_staged_bytes),
+            (0, 0)
+        );
+    }
+
+    /// A consumer that evicts writes the summaries of a pass's m0 and m1 beside the pass's `boundary`, and keeps
+    /// from that boundary's end message on (Pi: `eviction` in `packages/pi-plugin/src/transform/pi-transform.ts`).
+    /// So behind a failing anchor no answer tells a summary that ends behind the boundary it names. The deferred
+    /// revert of a switched session names the row that stays and tells what is stored, with memory on as well.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_deferred_answer_with_memory_off_tells_no_summary_behind_the_boundary_it_names() {
+        const PROFILE: &str = "Prefers short commit subjects.";
+        let stated: Vec<IngressMessage> = (1..=7)
+            .map(|ordinal| {
+                ck(
+                    &format!("m{ordinal}"),
+                    ordinal,
+                    &format!("prompt {ordinal}"),
+                )
+            })
+            .collect();
+        type Native = fn(&[IngressMessage]) -> Vec<Value>;
+        for (profile, native) in [
+            ("pi", pi_native_window as Native),
+            ("opencode-aisdk", opencode_native_window as Native),
+        ] {
+            let (handler, store, _dir, project) =
+                handler_with_store(Arc::new(ProducerState::default()), default_test_config());
+            store
+                .with_fenced_conn_for_test(|tx| {
+                    tx.execute(
+                        "INSERT INTO user_memories (id, content, status, promoted_at)
+                         VALUES (1, ?1, 'active', 1)",
+                        [PROFILE],
+                    )?;
+                    Ok(())
+                })
+                .unwrap();
+            let (memory_on, memory_off) = (test_route(7), test_route(8));
+            let mut off = binding(project.to_str().unwrap(), "ses");
+            off.config.memory_enabled = false;
+            handler.bind_route(memory_off, off);
+            // What a pass tells and names: the first and last message of each summary in the messages it puts
+            // ahead of the window, and its boundary.
+            let pass = |route: RouteHandle, from: usize, boundary: Value| {
+                let request = json!({
+                    "method": "transform",
+                    "kind": "transform",
+                    "boundary": boundary,
+                    "base_revision": "test-base",
+                    "serializer_profile": profile,
+                    "session_id": "ses",
+                    "render_config": "cfg0",
+                    "native_messages": native(&stated[from - 1..]),
+                });
+                let sent = handler.dispatch_value_for_test(route, request);
+                async move {
+                    let PreparedOutcome::Response(bytes) = sent.await else {
+                        panic!("{profile}: the pass was refused");
+                    };
+                    let answer: Value = serde_json::from_slice(&bytes).unwrap();
+                    assert_eq!(answer["status"], "ok", "{profile}: {answer}");
+                    let inserted = answer["operations"][0]["values"].to_string();
+                    let told: Vec<(u64, u64)> = inserted
+                        .split("## ")
+                        .skip(1)
+                        .filter_map(|heading| heading.split_once(" \u{b7} "))
+                        .filter_map(|(range, _)| range.split_once('-'))
+                        .filter_map(|(start, end)| Some((start.parse().ok()?, end.parse().ok()?)))
+                        .collect();
+                    (answer, inserted, told)
+                }
+            };
+            store
+                .replace_history_segments(
+                    "ses",
+                    &[
+                        // An archive has no summary, and the history names its messages.
+                        StoredHistorySegment {
+                            episode_type: Some(memory_store::ARCHIVE_EPISODE_TYPE.to_string()),
+                            p1: None,
+                            ..stored_comp(1, 1, 2, "m2", "")
+                        },
+                        stored_comp(2, 3, 4, "m4", "Built the walls."),
+                    ],
+                )
+                .unwrap();
+            let gap = "Messages 1-2 have no summary here.";
+            let (folded, inserted, told) = pass(memory_on, 1, Value::Null).await;
+            let rendered = json!({ "mid": "m4", "sequence": 2 });
+            assert_eq!(
+                (&folded["action"], &folded["boundary"]),
+                (&json!("HARD"), &rendered)
+            );
+            assert_eq!(told, [(3, 4)], "{profile}");
+            assert!(inserted.contains(PROFILE), "{profile}");
+
+            // A summary is published and no pass has rendered it; the anchor's check fails from here on.
+            store
+                .append_history_segments("ses", &[stored_comp(3, 5, 6, "m6", "Hung the door.")])
+                .unwrap();
+            let mark_descended = |descended: bool| {
+                let loaded = store.load("ses").unwrap();
+                let mut meta = loaded.meta.clone();
+                meta.descent_completed = descended;
+                let version = loaded.row_version;
+                store.commit("ses", version, &loaded.core, &meta).unwrap();
+            };
+            mark_descended(true);
+            for _ in 0..2 {
+                let (deferred, inserted, told) = pass(memory_off, 4, rendered.clone()).await;
+                assert_eq!(deferred["action"], "SOFT+", "{profile}: {deferred}");
+                let reason = &deferred["materialize_reason"];
+                assert_eq!(reason, "lineage_anchor_mismatch", "{profile}");
+                assert_eq!(deferred["boundary"], rendered, "{profile}");
+                assert_eq!(told, [(3, 4)], "{profile}");
+                assert!(!inserted.contains(PROFILE), "{profile}");
+                assert!(!inserted.contains("Hung the door."), "{profile}");
+                // The messages of the third summary stand live behind the boundary: no gap is named for them.
+                assert!(inserted.contains(gap), "{profile}: {inserted}");
+            }
+
+            // The control: the pass that rebuilds tells the third summary, and names its end as the boundary.
+            mark_descended(false);
+            let (rebuilt, inserted, told) = pass(memory_off, 4, rendered.clone()).await;
+            let moved = json!({ "mid": "m6", "sequence": 3 });
+            assert_eq!(
+                (&rebuilt["action"], &rebuilt["boundary"]),
+                (&json!("HARD"), &moved)
+            );
+            assert_eq!(told, [(3, 4), (5, 6)], "{profile}");
+            assert!(!inserted.contains(PROFILE), "{profile}");
+        }
     }
 
     /// A native pass reports its derivation as `derive_ck`, a stage apart from
@@ -39866,6 +40191,7 @@ mod tests {
             assert!(matches!(action, TransformPageStageAction::Apply { .. }));
             pages.finish_apply(
                 session,
+                test_route(7),
                 "t".to_string(),
                 1,
                 1,
@@ -39922,6 +40248,7 @@ mod tests {
             .unwrap();
         pages.finish_apply(
             "ses-a",
+            test_route(7),
             "t".to_string(),
             1,
             1,
@@ -39957,6 +40284,7 @@ mod tests {
             .unwrap();
         pages.finish_apply(
             "ses-a",
+            test_route(7),
             "t".to_string(),
             1,
             1,
@@ -46931,6 +47259,7 @@ mod tests {
                 .unwrap();
             pages.finish_apply(
                 session_id,
+                test_route(7),
                 "t".to_string(),
                 1,
                 1,

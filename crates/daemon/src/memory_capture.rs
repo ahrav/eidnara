@@ -2148,9 +2148,7 @@ impl PendingFragment {
 /// must agree, or sources accumulate with no drainer, or drain without consent.
 /// The failure recorder reads it beside the source capture consent.
 pub(crate) fn capture_enabled(binding: &SessionBinding) -> bool {
-    binding.config.memory_enabled
-        && binding.config.auto_promote
-        && binding.config.memory_auto_capture
+    binding.memory_on() && binding.config.auto_promote && binding.config.memory_auto_capture
 }
 
 /// The source and memory consent a capture citation needs. With it off, no
@@ -2535,6 +2533,11 @@ impl HandlerCore {
                 Ok(value) => value,
                 Err(error) => return error,
             };
+        if !binding.memory_on() {
+            return respond(
+                json!({"state":"available","pending":0,"prepared":0,"completed":0,"failed":0}),
+            );
+        }
         let Some(store) = self.store() else {
             return store_unavailable_error();
         };

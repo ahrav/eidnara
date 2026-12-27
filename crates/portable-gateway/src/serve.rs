@@ -39,8 +39,9 @@ pub const ANOTHER_BUILD: &str =
 /// gateway works one request at a time: it reads a line, takes that moment as the request's receive instant, works
 /// the request and writes its answer as one line of `output` before it reads the next line. A line that holds
 /// [`MAX_LINE_BYTES`] bytes or more before its line feed is discarded up to it, keeping no more than the bound in
-/// memory, and refused with `malformed_request` and no request id; a line that [`decode_request`] refuses is
-/// refused with the request id it yielded. `serve` writes answers alone to `output` and its JSON events to `log`.
+/// memory, and refused with `malformed_request` and no request id; a line that [`decode_request`] refuses, and a
+/// `reach`, which this build does not serve, is refused with the request id it yielded. `serve` writes answers alone to
+/// `output` and its JSON events to `log`.
 /// Once a Find or a Read finds its connection to the daemon closed, `serve` returns [`Served::Lost`] after
 /// flushing that request's answer.
 ///
@@ -49,13 +50,15 @@ pub const ANOTHER_BUILD: &str =
 /// `output.flush()`, and `wait_us`, the microseconds the line waited from its arrival to its receipt, which is 0
 /// here, since `serve` reads a line as it takes it up. The outcome is `bound` or the refusal word for a Bind; the
 /// refusal word, or the least coverage word among the reports of the sources it searched (`unavailable`, `partial`,
-/// `complete`), for a Find, `denied` where it searched none; and the refusal word, `content` or the outcome word for a
-/// Read. Where `serve` returns `Ok`, it logs a final `input_ended` or `daemon_lost` event. Each `answered` line
-/// contains only `event`, `outcome`, `duration_us`, `wait_us`, `request_id` when available, and the cause of two
-/// refusals, which holds no value of the request:
+/// `complete`), for a Find, `denied` where it searched none; the refusal word, `content` or the outcome word for a
+/// Read; and `malformed_request` for a `reach` and for a line that decodes as no request. Where `serve` returns `Ok`,
+/// it logs a final `input_ended` or `daemon_lost` event. Each `answered` line contains only `event`, `outcome`,
+/// `duration_us`, `wait_us`, `request_id` when available, and the cause of two refusals, which holds no value of the
+/// request:
 /// - `fault` for `malformed_request`: an object with `what`, the word of the [`Rule`](portable_contract::Rule) the line
 ///   broke, and `member`, the member at fault, where [`request_fault`] names one; for a Find whose `candidates` this
-///   build does not take, `not_served` and that member.
+///   build does not take, `not_served` and that member; for a well-formed `reach`, which this build does not serve,
+///   `not_served` alone.
 /// - `cause` for a Bind's `daemon_unreachable`: the word of the [`Cause`]: `discovery_failed`, `discovery_replaced`,
 ///   `discovery_insecure`, `dial_failed`, `handshake_timeout`, `authentication_failed`, `connection_retired`,
 ///   `connect_failed`, `route_not_opened` or `another_build`.
@@ -413,7 +416,7 @@ impl Answered {
     }
 }
 
-/// The refusal of a line the contract does not define.
+/// The refusal of a line that version 1 does not define.
 #[derive(Serialize)]
 struct MalformedAnswer {
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -471,6 +474,8 @@ async fn answer<D: Daemon>(
     };
     match decode_request_or_fault(line) {
         Err((Malformed { request_id }, fault)) => refused(request_id, fault),
+        // This build serves version 1 alone, whose contract defines no `reach`, so the line is refused bound or not.
+        Ok(Request::Reach(request)) => refused(Some(request.request_id), Fault::REACH_NOT_SERVED),
         Ok(Request::Bind(request)) => {
             let mut cause = None;
             let answer = gateway.bind_with_cause(&request, &mut cause).await;
@@ -1261,6 +1266,29 @@ mod tests {
                 Some("m16"), "out_of_range", Some("limit")),
         ];
         assert_faults(&rows);
+    }
+
+    /// This build serves version 1 alone, so it refuses a `reach` with the line's request id, as release 1 does: a
+    /// well-formed one by a fault of its own, and one that is not by the rule it broke.
+    #[test]
+    fn a_reach_is_refused_with_its_request_id_ahead_of_any_bind() {
+        let reach = |id: &str, sources: &str| {
+            format!(r#"{{"reach":{{"request_id":"{id}","handle":"h","sources":{sources}}}}}"#)
+        };
+        assert_faults(&[
+            (
+                reach("h-1", r#"[{"source":"team","workspace":"ws-9"}]"#),
+                Some("h-1"),
+                "not_served",
+                None,
+            ),
+            (
+                reach("h-2", "[]"),
+                Some("h-2"),
+                "out_of_range",
+                Some("sources"),
+            ),
+        ]);
     }
 
     /// A line over 64 KiB is not read a second time for its member: a value out of its range names the member as on a

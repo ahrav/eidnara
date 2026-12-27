@@ -104,7 +104,7 @@ kernel store, budget, units, memo, commit gate mutex (`:811`),
 `publish_locked` (`:883-975`): delete epoch, scope, budget,
 `publish_screened_between` for the window (`:907-915`), then
 `capture_documents` in its own batch (`:905-...`). `capture_after_response`
-(`crates/daemon/src/lib.rs:9906-9952`). The request owner runs the
+(`crates/daemon/src/lib.rs#capture_after_response`). The request owner runs the
 `AfterResponse` after `settle_prepared` (`lib.rs:14319-14323`;
 `crates/daemon/src/dispatch.rs:24-35`, `:422-437`). `publish_batch`
 (`crates/daemon/src/harness_sources.rs:1341-1347`), `Published` (`:598-611`),
@@ -144,18 +144,20 @@ edges). Descriptor retirement is `retire_capture_observation`
 is installed (`lib.rs:4000-4008`), with `SAMPLE_INTERVAL = 30 s` and
 `SAMPLE_RETRY_INTERVAL = 5 s` (`lifecycle.rs:16-18`).
 
-S7 routed reads. `docs/host-wire-protocol.md:894-898` and `:918-928`
-(`:926` is `review.use_outcome`, added by #1157).
-`crates/daemon/src/memory_reviewer/wire.rs:1-26`; strict request structs
-(`:33-62`, `deny_unknown_fields`); `bind_review` (`:204-222`) calls
-`kernel_request` (`crates/daemon/src/kernel_routes/mod.rs:551-560`) which
-binds scope (`kernel_route_scope` `:496-503`, project check at `:518-522`)
-before `parse_request_body` (`:588-599`, removes `ENVELOPE_KEYS` `:586`:
+S7 routed reads. The review operations of Section 7 of
+`docs/host-wire-protocol.md` (`review.use_outcome` was added by #1157).
+`crates/daemon/src/memory_reviewer/wire.rs`: strict request structs
+(`deny_unknown_fields`); `bind_review`, for list and read, calls
+`crates/daemon/src/kernel_routes/mod.rs#kernel_request_behind_switch`, which
+checks the project, answers `disabled` where the route's memory is off (#1810)
+and binds the scope; `review.accept` calls
+`crates/daemon/src/kernel_routes/mod.rs#kernel_request`, which asks nothing of
+that switch. Both then run `parse_request_body` (removes `ENVELOPE_KEYS`:
 `method`, `kind`, `session_id`, `project_root`). `authority_project`
-(`wire.rs:133-141`) maps NotModule to `disabled`, store error to
+(`crates/daemon/src/memory_reviewer/wire.rs#authority_project`) maps NotModule to `disabled`, store error to
 `store_unavailable`. Observational harness `cli`
-(`crates/daemon/src/lib.rs:282-297`), excluded from background views
-(`:443-449`). `kernel.read` header `read.rs:1-4`.
+(`crates/daemon/src/lib.rs#is_observational`), excluded from background views
+(`crates/daemon/src/lib.rs#participating`). `kernel.read` header `read.rs:1-4`.
 
 S8 tool surface (re-verified at the #1164 branch tip; #1161 added
 `dispute`). `EIDNARA_MEMORY_ACTIONS =
@@ -232,7 +234,7 @@ C11 `storage/AGENTS.md`: single baseline; reject mismatches.
 baseline refuses to open; the activation gate binds `memstore_baseline_digest`.
 C12 `local_file.rs:240`: owners first, evidence second; cited evidence kept;
 descriptors retired.
-C13 `host-wire-protocol.md:898`, `:918`: strict bodies, project checked before
+C13 `docs/host-wire-protocol.md`, Section 7, the review operations: strict bodies, project checked before
 the body is read, `disabled`/`store_unavailable` terminals.
 C14 `types.ts:6-33`, `tools.ts:122-125`: closed action list; `get` and
 `candidates` are the reads; an omitted allowlist admits the default actions (all but
@@ -308,7 +310,7 @@ for `None` (`project.rs:226-228`). The superset claim holds; a P5 consumer
 that uses the Kernel API without the daemon filter would see unscoped rows
 the daemon never serves.
 
-D6 `host-wire-protocol.md:896` names the envelope as `method`, `session_id`,
+D6 `host-wire-protocol.md:905` names the envelope as `method`, `session_id`,
 `project_root`; `ENVELOPE_KEYS` (`kernel_routes/mod.rs:586`) also strips
 `kind`. A body field named `kind` is therefore not `invalid_params`. The doc
 is silent on `kind`; recorded as a lead, not a defect.

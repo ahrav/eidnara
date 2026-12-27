@@ -371,7 +371,7 @@ describe("review list", () => {
         const cases: [unknown, string, string][] = [
             [
                 { kind: "terminal", terminal: "disabled" },
-                "Review access is disabled: no review store is installed, or this bound root has no active MODULE memories authority, including no authority-route binding. The daemon does not identify which cause applies.",
+                "Review access is disabled: no review store is installed, or this bound root has no active MODULE memories authority, including no authority-route binding, or memory is off for this project. The daemon does not identify which cause applies.",
                 '{"kind":"terminal","terminal":"disabled"}',
             ],
             [
@@ -816,7 +816,7 @@ describe("review outcome", () => {
         ]);
         expect(recorded.requestOptions).toEqual([{ exactIntegers: true }]);
         expect(recorded.stdout.join("\n")).toContain("Unretired serves: 9007199254740992");
-        expect(recorded.stdout.join("\n")).toContain("Disputed after serve: 1");
+        expect(recorded.stdout.join("\n")).toMatch(/Disputed after serve: 1\n.* off .* 0\.$/);
         expect(recorded.closes).toBe(1);
 
         const json = harness({

@@ -49,7 +49,7 @@ Run IDs are bounded by 128 bytes
 
 Bind. `Harness::parse` accepts only `"opencode"` and `"pi"`
 (`backend.rs:19-25`). `ModelExecutionComponent::bind` rejects anything else with
-`invalid_identity` (`mod.rs:343-348`).
+`invalid_identity` (`crates/host-runtime/src/model_execution/mod.rs:406-411`).
 
 Handler order. `handle` parses at `mod.rs:388-391` and returns the error
 before any `supervisor` call. The only allocation before the parse is a

@@ -1,5 +1,7 @@
 # Part 4b property catalog: the transform pass engine and its cache-state transition
 
+<!-- line anchors: pinned -->
+
 Scope: the transform pass engine and the cache-state transition it drives, eight
 units totalling 10,124 lines. `src/transform.rs:1-7510` (7,510) holds the contract
 types, the untrusted `Deserialize`, the entry points, `apply_additive_only`,
@@ -736,7 +738,9 @@ closure, and the same value is handed to a history_summarizer firing the pass tr
 split one pass between a served block and a withheld record on either surface.
 Equality between `ModuleMeta.project_memory` and
 `HistorySummarizerDiagnostics.project_memory` in one response is not claimed:
-`meta.project_memory` is the served m0's record, rewritten only on a HARD,
+`meta.project_memory` is the stored m0's record, rewritten only on a HARD (a
+folding answer of a route whose memory is off omits it while the m0 rebuild is
+owed, `crates/daemon/src/transform.rs#memory_disable_due`),
 while the history_summarizer records the current pass's read, and the HARD trigger
 compares only the rendered-row digest (`canonical_memory.rs:50-66`,
 `m1_compose.rs:80-82`). A non-HARD pass whose read advanced `known_as_of` or

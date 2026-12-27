@@ -3131,10 +3131,10 @@ pub struct CoverageSnapshot {
 pub struct HistorySegmentFold {
     /// The newest non-legacy rows the caller asked for and every legacy row, oldest first.
     pub history_segments: Vec<StoredHistorySegment>,
-    /// The sequences of the legacy rows read, ascending: the session's exact legacy list.
+    /// The sequences of the legacy rows read, ascending: all of the session's up to the bound of the read.
     pub legacy_seqs: Vec<i64>,
     /// The stored rows that are not among `history_segments`, oldest first: archives, and those older than the rows
-    /// asked for.
+    /// asked for. A row above the bound of a read is not named.
     pub unread: Vec<HistorySegmentRun>,
     pub newest: Option<HistorySegmentEdge>,
     pub oldest: Option<HistorySegmentEdge>,
@@ -13539,20 +13539,21 @@ impl MemoryStore {
         pressure_window: usize,
         horizon: impl FnOnce(&[StoredHistorySegment]) -> usize,
     ) -> Result<HistorySegmentFold, MemoryStoreError> {
-        self.load_history_segment_fold_planned(session_id, legacy_seqs, pressure_window, |newest| {
-            (horizon(newest), |_: usize, _: i32| true)
-        })
+        let plan = |newest: &[_]| (horizon(newest), |_: usize, _: i32| true);
+        self.load_history_segment_fold_planned(session_id, legacy_seqs, None, pressure_window, plan)
     }
 
     /// [`Self::load_history_segment_fold`] whose `plan` also says which rows past the window
     /// keep their text. `plan` gets the window and returns the row count `horizon` would,
     /// with a predicate over a row's 1-based index from the newest non-legacy row and its
     /// importance. A row past the window the predicate rejects comes back with only its
-    /// sequence, message range, importance and claims.
+    /// sequence, message range, importance and claims. `through` leaves out every row of a higher
+    /// sequence: `newest` and `unread` end at it too. `oldest` and the order scan read the whole session.
     pub fn load_history_segment_fold_planned<R: Fn(usize, i32) -> bool>(
         &self,
         session_id: &str,
         legacy_seqs: Option<&[i64]>,
+        through: Option<i64>,
         pressure_window: usize,
         plan: impl FnOnce(&[StoredHistorySegment]) -> (usize, R),
     ) -> Result<HistorySegmentFold, MemoryStoreError> {
@@ -13564,16 +13565,19 @@ impl MemoryStore {
                     Err(error) => return Ok(Err(error)),
                 },
             };
-            let newest = history_segment_edge_tx(conn, session_id, EdgeAt::Newest)?;
+            let through = through.unwrap_or(i64::MAX);
+            let end = (through.checked_add(1)).map_or(EdgeAt::Newest, EdgeAt::Before);
+            let newest = history_segment_edge_tx(conn, session_id, end)?;
             let oldest = history_segment_edge_tx(conn, session_id, EdgeAt::Oldest)?;
             let mut rows = conn
                 .prepare_cached(&format!(
                     "SELECT {HISTORY_SEGMENT_SELECT_COLUMNS} FROM history_segments
                       WHERE session_id = ?1 AND legacy <> 1 AND {NOT_ARCHIVE_SQL}
+                        AND sequence <= ?3
                       ORDER BY sequence DESC LIMIT ?2"
                 ))?
                 .query_map(
-                    params![session_id, sql_limit(pressure_window)],
+                    params![session_id, sql_limit(pressure_window), through],
                     Self::rendered_history_segment_from_row,
                 )?
                 .collect::<rusqlite::Result<Vec<_>>>()?;
@@ -13609,10 +13613,12 @@ impl MemoryStore {
                 conn,
                 "WHERE session_id = ?1 AND legacy = 1
                    AND sequence IN (SELECT value FROM json_each(?2))
+                   AND sequence <= ?3
                  ORDER BY sequence",
                 params![
                     session_id,
-                    serde_json::to_string(&*legacy_seqs).expect("an integer array serializes")
+                    serde_json::to_string(&*legacy_seqs).expect("an integer array serializes"),
+                    through
                 ],
             )?;
             let legacy_seqs: Vec<i64> = legacy.iter().map(|row| row.sequence).collect();
@@ -26963,6 +26969,85 @@ mod tests {
         );
     }
 
+    /// `through` is the last sequence a fold read takes, for ordinary and for legacy rows.
+    #[test]
+    fn a_fold_read_through_a_sequence_leaves_out_every_row_above_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = bounded_read_store(dir.path(), 40, &[2, 30, 38]);
+        // Each read has a window of five rows and a horizon of eight.
+        let read = |through: Option<i64>| {
+            let plan = |_: &[_]| (8, |_: usize, _: i32| true);
+            let fold = store
+                .load_history_segment_fold_planned("ses", None, through, 5, plan)
+                .unwrap();
+            assert_eq!(fold.oldest.as_ref().map(|edge| edge.start_message), Some(1));
+            let rows = fold.history_segments.iter().map(|row| row.sequence);
+            let unread = fold.unread.iter();
+            let unread = unread.map(|run| (run.start_message, run.end_message));
+            (
+                rows.collect::<Vec<_>>(),
+                fold.legacy_seqs,
+                unread.collect::<Vec<_>>(),
+                fold.newest.map(|edge| edge.sequence),
+            )
+        };
+        // A row above the bound is neither read nor named as unread.
+        for (through, rows, legacy, unread, newest) in [
+            (
+                None,
+                vec![2, 30, 32, 33, 34, 35, 36, 37, 38, 39, 40],
+                vec![2, 30, 38],
+                vec![(1, 2), (5, 58), (61, 62)],
+                Some(40),
+            ),
+            // The bound keeps a row of its own sequence, legacy or not.
+            (
+                Some(38),
+                vec![2, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38],
+                vec![2, 30, 38],
+                vec![(1, 2), (5, 56)],
+                Some(38),
+            ),
+            (
+                Some(37),
+                vec![2, 29, 30, 31, 32, 33, 34, 35, 36, 37],
+                vec![2, 30],
+                vec![(1, 2), (5, 56)],
+                Some(37),
+            ),
+            (
+                Some(36),
+                vec![2, 28, 29, 30, 31, 32, 33, 34, 35, 36],
+                vec![2, 30],
+                vec![(1, 2), (5, 54)],
+                Some(36),
+            ),
+            (Some(0), vec![], vec![], vec![], None),
+        ] {
+            let expected = (rows, legacy, unread, newest);
+            assert_eq!(read(through), expected, "through {through:?}");
+        }
+
+        // The bound can be the sequence of an archive, or one that no row has behind a removal.
+        let archive = StoredHistorySegment {
+            episode_type: Some(ARCHIVE_EPISODE_TYPE.to_owned()),
+            content: String::new(),
+            p1: None,
+            ..bounded_read_segment(2, 0)
+        };
+        let above = StoredHistorySegment {
+            sequence: 5,
+            ..bounded_read_segment(3, 0)
+        };
+        store
+            .replace_history_segments("ses", &[bounded_read_segment(1, 0), archive, above])
+            .unwrap();
+        for through in [2, 3] {
+            let expected = (vec![1], vec![], vec![(3, 4)], Some(2));
+            assert_eq!(read(Some(through)), expected, "through {through}");
+        }
+    }
+
     #[test]
     fn a_planned_fold_reads_text_only_for_the_rows_its_plan_keeps() {
         let dir = tempfile::tempdir().unwrap();
@@ -26981,7 +27066,7 @@ mod tests {
             .unwrap();
         let asked = std::cell::RefCell::new(Vec::new());
         let planned = store
-            .load_history_segment_fold_planned("ses", None, 5, |newest| {
+            .load_history_segment_fold_planned("ses", None, None, 5, |newest| {
                 assert_eq!(newest.len(), 5);
                 (8, |index: usize, importance: i32| {
                     asked.borrow_mut().push((index, importance));
