@@ -83,7 +83,7 @@ End-to-end host matrix that exists:
   (`:1`, `:7`) calls them test-only fixture evidence with no qualification
   measurement.
 - CI runs the suite with `EIDNARA_E2E_PAYLOAD_DIR` set
-  (`.github/workflows/ci.yml:1153`); `mode-manifest.json:170` registers it
+  (`.github/workflows/ci.yml:1153`); `mode-manifest.json:178` registers it
   in the `pi-rust` tier with a rationale that names the dense and the exact
   lane. Both citations were checked against the tree of #1353.
 
