@@ -116,12 +116,11 @@ describe.if(process.platform !== "win32")("setup without a terminal", () => {
         const acts =
             "Run it in a terminal. " +
             "To set the summarizer model without one, write history_summarizer.model into ";
-        // OpenCode reads the file too, so the message says what OpenCode needs unless the run is for Pi alone.
-        const forOpenCode = argv.includes("pi")
-            ? ""
-            : " OpenCode reads the same Eidnara config, and where its own compaction is on, " +
-              "Eidnara stays off in OpenCode with a summarizer in that config: " +
-              "for OpenCode, run `eidnara setup --harness opencode` in a terminal.";
+        // OpenCode reads the file too, whatever harness the run is for, so the message says what OpenCode needs.
+        const forOpenCode =
+            " OpenCode reads the same Eidnara config, and where its own compaction is on, " +
+            "Eidnara stays off in OpenCode with a summarizer in that config: " +
+            "for OpenCode, run `eidnara setup --harness opencode` in a terminal.";
         // With no home there is no file to name, and setup in a terminal would stop for the same cause.
         const noHome =
             "No user configuration directory: " +
