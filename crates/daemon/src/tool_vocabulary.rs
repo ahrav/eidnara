@@ -39,9 +39,11 @@ const NOTE_ACTION_KEY: &str = "action";
 
 /// Path keys in precedence order; the first string value wins.
 const PATH_KEYS: &[&str] = &["filePath", "file_path", "path"];
-/// Display keys whose value is truncated, in precedence order.
-const DISPLAY_PATH_KEYS: &[&str] = &["filePath", "path", "pattern", "query"];
-/// Display keys whose value is shown whole, consulted after [`DISPLAY_PATH_KEYS`].
+/// Display keys of a path, of which a summary shows the end, in precedence order.
+const DISPLAY_PATH_KEYS: &[&str] = &["filePath", "path"];
+/// Display keys of which a summary shows the start, consulted after [`DISPLAY_PATH_KEYS`].
+const DISPLAY_TEXT_KEYS: &[&str] = &["pattern", "query"];
+/// Display keys whose value is not cut by its length, consulted after [`DISPLAY_TEXT_KEYS`].
 const DISPLAY_SYMBOL_KEYS: &[&str] = &["symbol", "module", "action"];
 /// Keys whose string values an edit marker clamps to a region hint.
 const DIFF_KEYS: &[&str] = &[
@@ -175,19 +177,31 @@ pub fn path_arg(input: &Value) -> Option<&str> {
     first_string(input, PATH_KEYS)
 }
 
-/// The argument a one-line tool summary shows.
+/// The argument a one-line tool summary shows. Each ends at a web address that can hold a key
+/// ([`crate::plain_address::plain_end`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum DisplayArg<'v> {
-    /// A path, pattern, or query, which a summary truncates.
-    PathLike(&'v str),
-    /// A symbol, module, or action, which a summary shows whole.
-    SymbolLike(&'v str),
+    /// A path, of which a summary shows the end.
+    Path(&'v str),
+    /// A pattern or query, of which a summary shows the start.
+    Text(&'v str),
+    /// A symbol, module, or action, which a summary does not cut by its length.
+    Symbol(&'v str),
 }
 
+/// The first value in the order of the keys that is a string and not blank.
 pub(crate) fn display_arg(input: &Value) -> Option<DisplayArg<'_>> {
-    first_string(input, DISPLAY_PATH_KEYS)
-        .map(DisplayArg::PathLike)
-        .or_else(|| first_string(input, DISPLAY_SYMBOL_KEYS).map(DisplayArg::SymbolLike))
+    first_shown(input, DISPLAY_PATH_KEYS)
+        .map(DisplayArg::Path)
+        .or_else(|| first_shown(input, DISPLAY_TEXT_KEYS).map(DisplayArg::Text))
+        .or_else(|| first_shown(input, DISPLAY_SYMBOL_KEYS).map(DisplayArg::Symbol))
+}
+
+/// [`first_string`] without the blank ones, which would hide a value that a summary can show.
+fn first_shown<'v>(input: &'v Value, keys: &[&str]) -> Option<&'v str> {
+    keys.iter()
+        .filter_map(|key| input.get(*key)?.as_str())
+        .find(|text| !text.trim().is_empty())
 }
 
 pub fn diff_keys() -> &'static [&'static str] {
@@ -234,6 +248,20 @@ const PI_READ_TOOL: &str = "read";
 const PI_PATH_KEY: &str = "path";
 /// The key of the command line Pi's [`EXIT_CODE_TOOL`] runs.
 const COMMAND_KEY: &str = "command";
+
+/// The command line a tool call carries: the value of `command` when it is
+/// a string with a character other than whitespace, else that of `cmd`
+/// when it is one. A shell tool of any name carries one. An array of
+/// strings is the arguments of one program and no command line, so a call
+/// that carries one alone carries no command line.
+pub(crate) fn command_line(input: &Value) -> Option<&str> {
+    first_shown(input, &[COMMAND_KEY, "cmd"])
+}
+
+/// The address of the page a tool call fetches.
+pub(crate) fn page_address(input: &Value) -> Option<&str> {
+    first_string(input, &["url"])
+}
 
 /// What a call of one of Pi's built-in tools uses, for the named-file
 /// records.

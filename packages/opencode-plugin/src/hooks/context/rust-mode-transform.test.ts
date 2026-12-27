@@ -4510,6 +4510,387 @@ describe("bounded transform ownership", () => {
     });
 });
 
+describe("a text that another plugin puts into the first prompt", () => {
+    const SKILLS = "Look for a skill ahead of each task.";
+    const countIn = (value: unknown): number => JSON.stringify(value).split(SKILLS).length - 1;
+    const m0 = (sessionId: string): MessageLike => ({
+        info: { role: "user", sessionID: sessionId },
+        parts: [{ type: "text", text: "folded history", synthetic: true }],
+    });
+    type Row = MessageLike & { parts: { id: string; type: string; text: string }[] };
+
+    /** The array of one request: OpenCode's `count` messages, and in the first one a copy of its part as Superpowers makes it. */
+    function given(sessionId: string, count: number, isBehind = false): Row[] {
+        const messages = rowMessages(sessionId, rawRows(count)) as Row[];
+        for (const { info, parts } of messages)
+            for (const part of parts) part.id = `part-of-${info.id}`;
+        const parts = messages[0]?.parts ?? [];
+        const copy = { ...(parts[0] as Row["parts"][number]), type: "text", text: SKILLS };
+        if (isBehind) parts.push(copy);
+        else parts.unshift(copy);
+        return messages;
+    }
+
+    /** OpenCode's database with the first prompt as the user wrote it. */
+    function storeFirstPrompt(sessionId: string): void {
+        installAvailabilityDb(sessionId);
+        const stored = new Database(
+            join(process.env.XDG_DATA_HOME ?? "", "opencode", "opencode.db"),
+        );
+        stored.exec(
+            "CREATE TABLE IF NOT EXISTS part (id TEXT PRIMARY KEY, message_id TEXT, session_id TEXT, time_created INTEGER, time_updated INTEGER, data TEXT)",
+        );
+        stored
+            .prepare("INSERT OR REPLACE INTO message VALUES ('m-1', ?, 1, 1, ?)")
+            .run(sessionId, JSON.stringify({ role: "user" }));
+        stored
+            .prepare("INSERT INTO part VALUES ('part-of-m-1', 'm-1', ?, 1, 1, ?)")
+            .run(sessionId, JSON.stringify({ type: "text", text: "message m-1" }));
+        stored.close();
+    }
+
+    /** A session whose second pass puts a summary in the place of its first three messages. */
+    function folding(
+        sessionId: string,
+        failsAt = Number.POSITIVE_INFINITY,
+        during: (index: number, sent: Row[]) => void = () => {},
+    ) {
+        let latest: Row[] = [];
+        const boundary = { mid: "m-3", sequence: 1 };
+        const keep = (source: string, start: number, count: number) => ({
+            op: "keep",
+            source,
+            start,
+            count,
+        });
+        const { client, bodies } = recordingClient((request, index) => {
+            during(index, latest);
+            const { length } = request.native_messages as unknown[];
+            const answer = recipeResponse(request, []);
+            if (index === 0) return { ...answer, operations: [keep("input", 0, length)] };
+            if (index === 1)
+                return {
+                    ...answer,
+                    boundary,
+                    operations: [
+                        { op: "insert", values: [m0(sessionId)] },
+                        keep("input", 3, length - 3),
+                    ],
+                };
+            if (index >= failsAt) throw new Error("request deadline expired after a possible send");
+            const { previous_output_revision } = request;
+            // The front of the last output is taken as it was: nothing that goes out has changed it.
+            return {
+                ...answer,
+                boundary,
+                previous_output_revision,
+                operations: [keep("previous", 0, 1), keep("input", 1, length - 1)],
+            };
+        });
+        const transform = createRustModeTransform(makeDeps(), { moduleClient: client });
+        const send = async (count: number) => {
+            const messages = given(sessionId, count);
+            latest = messages;
+            const output = { messages: [...messages] as unknown[] };
+            const outcome = await transform.run(sessionId, output);
+            return { messages, sent: output.messages as Row[], outcome };
+        };
+        return { transform, bodies, send };
+    }
+
+    it("reaches the model once in each request, and neither the daemon nor what it keeps", async () => {
+        const sessionId = `rust-added-text-${Date.now()}`;
+        installRawRows(sessionId, rawRows(8));
+        storeFirstPrompt(sessionId);
+        const { bodies, send } = folding(sessionId, 3);
+
+        const whole = await send(4);
+        expect(whole.sent).toEqual(whole.messages);
+        expect(whole.sent[0]).toBe(whole.messages[0] as Row);
+
+        for (const count of [5, 6, 7]) {
+            const { messages, sent, outcome } = await send(count);
+            const [copy] = messages[0]?.parts ?? [];
+            // The daemon gives no usable answer to the last one, so the output before it goes out again.
+            expect(outcome?.kind).toBe(count === 7 ? "declined" : "applied");
+            const front = m0(sessionId);
+            expect(sent).toEqual([
+                { ...front, parts: [copy, ...front.parts] },
+                ...messages.slice(3),
+            ] as never);
+            expect(countIn(sent)).toBe(1);
+            // The bytes and the place that OpenCode sends without Eidnara: the first part of the first message.
+            expect(sent[0]?.parts[0]).toBe(copy as Row["parts"][number]);
+        }
+        expect(bodies).toHaveLength(4);
+        expect(bodies.map((body) => countIn(body))).toEqual([0, 0, 0, 0]);
+        expect(typeof bodies[2]?.previous_output_revision).toBe("string");
+    });
+
+    it("is known by the last read of OpenCode's database where the next one fails, until the session is cleared", async () => {
+        const sessionId = `rust-added-text-kept-${Date.now()}`;
+        installRawRows(sessionId, rawRows(8));
+        storeFirstPrompt(sessionId);
+        const { transform, bodies, send } = folding(sessionId);
+        await send(4);
+        await send(5);
+        const dataHome = process.env.XDG_DATA_HOME;
+        for (const [count, home] of [
+            [6, join(tmpdir(), "no-opencode-here")],
+            [7, dataHome],
+        ] as const) {
+            process.env.XDG_DATA_HOME = home;
+            const { messages, sent, outcome } = await send(count);
+            const [copy] = messages[0]?.parts ?? [];
+            expect([count, outcome?.kind, sent[0]?.parts[0]]).toEqual([count, "applied", copy]);
+            expect([count, sent.length, countIn(sent)]).toEqual([count, count - 2, 1]);
+        }
+        expect(bodies.map((body) => countIn(body))).toEqual([0, 0, 0, 0]);
+
+        transform.clearSession(sessionId);
+        process.env.XDG_DATA_HOME = join(tmpdir(), "no-opencode-here");
+        await send(4);
+        expect(countIn(bodies[4])).toBe(1);
+    });
+
+    it("is judged as large as it is by then where it grows while an answer is out, also ahead of the window", async () => {
+        const sessionId = `rust-added-text-grows-${Date.now()}`;
+        installRawRows(sessionId, rawRows(8));
+        storeFirstPrompt(sessionId);
+        const more = " And ahead of each review.";
+        const { send } = folding(sessionId, undefined, (index, [first]) => {
+            const [copy] = first?.parts ?? [];
+            if (index !== 1 && copy) copy.text += more;
+        });
+        for (const [count, kind] of [
+            [4, "declined"],
+            [5, "applied"],
+            [6, "declined"],
+        ] as const) {
+            const { messages, sent, outcome } = await send(count);
+            expect([count, outcome?.kind]).toEqual([count, kind]);
+            if (kind === "applied") continue;
+            expect(sent).toEqual(messages);
+            expect(sent[0]?.parts[0]?.text).toBe(SKILLS + more);
+        }
+    });
+
+    it("keeps no digest of a part that has left the prompt", async () => {
+        const sessionId = `rust-added-text-left-${Date.now()}`;
+        installRawRows(sessionId, rawRows(3));
+        storeFirstPrompt(sessionId);
+        const { client, bodies } = recordingClient((request) => ({
+            ...recipeResponse(request, []),
+            operations: [{ op: "keep", source: "input", start: 0, count: 3 }],
+        }));
+        const transform = createRustModeTransform(makeDeps(), { moduleClient: client });
+        const send = async (partId: string) => {
+            const messages = given(sessionId, 3);
+            for (const part of messages[0]?.parts ?? []) part.id = partId;
+            await transform.run(sessionId, { messages });
+            return countIn(bodies.at(-1));
+        };
+        expect(await send("part-of-m-1")).toBe(0);
+        const stored = new Database(
+            join(process.env.XDG_DATA_HOME ?? "", "opencode", "opencode.db"),
+        );
+        stored.exec("UPDATE part SET id = 'part-anew'");
+        stored.close();
+        expect(await send("part-anew")).toBe(0);
+        process.env.XDG_DATA_HOME = join(tmpdir(), "no-opencode-here");
+        expect(await send("part-anew")).toBe(0);
+        expect(await send("part-of-m-1")).toBe(1);
+    });
+
+    it.each([
+        ["an answer", true],
+        ["an answer", false],
+        ["the output before it", true],
+        ["the output before it", false],
+    ])("counts for the limit of the model beside %s (with the text: %p)", async (served, isAdded) => {
+        const sessionId = `rust-added-text-limit-${Date.now()}`;
+        installRawRows(sessionId, rawRows(4));
+        storeFirstPrompt(sessionId);
+        const model = { providerID: "eidnara-test", modelID: "gated-window" };
+        const given4 = given(sessionId, 4);
+        const clean = given4.map(({ info, parts }) => ({
+            info: { ...info, model },
+            parts: parts.filter(({ text }) => text !== SKILLS),
+        }));
+        const messages = isAdded
+            ? given4.map((message, index) => ({ ...clean[index], parts: message.parts }))
+            : clean;
+        const front = m0(sessionId);
+        const charge = chargeInvocation(
+            [front, ...clean].map((message) => editRecipe.canonicalJsonLength(message)),
+            { headroomPermille: 250, profile: "opencode-heuristic" },
+        );
+        let limit = served === "an answer" ? charge.chargedTokens : 1_000_000;
+        const limitSpy = spyOn(eventResolvers, "resolveTrustedContextLimit").mockImplementation(
+            () => limit,
+        );
+        const { client } = recordingClient((request, index) => {
+            if (index > 0) throw new Error("request deadline expired after a possible send");
+            const { length } = request.native_messages as unknown[];
+            return {
+                ...recipeResponse(request, []),
+                operations: [
+                    { op: "insert", values: [front] },
+                    { op: "keep", source: "input", start: 0, count: length },
+                ],
+            };
+        });
+        const transform = createRustModeTransform(makeDeps(), { moduleClient: client });
+        const send = async (count: number) => {
+            const output = { messages: messages.slice(0, count) as unknown[] };
+            await transform.run(sessionId, output);
+            return output.messages as Row[];
+        };
+        try {
+            if (served !== "an answer") {
+                expect(await send(3)).toHaveLength(4);
+                limit = charge.chargedTokens;
+            }
+            // The four messages and the front fit to the token, and with the text they do not.
+            const sent = await send(4);
+            expect(sent).toHaveLength(isAdded ? 4 : 5);
+            expect(countIn(sent)).toBe(isAdded ? 1 : 0);
+            if (isAdded) expect(sent).toEqual(messages as never);
+        } finally {
+            limitSpy.mockRestore();
+        }
+    });
+
+    it("stays in its message where the pass gives nothing", async () => {
+        const sessionId = `rust-added-text-declined-${Date.now()}`;
+        installRawRows(sessionId, rawRows(3));
+        storeFirstPrompt(sessionId);
+        const { client } = recordingClient(() => {
+            throw new Error("the daemon is away");
+        });
+        const transform = createRustModeTransform(makeDeps(), { moduleClient: client });
+        const messages = given(sessionId, 3);
+        const output = { messages: [...messages] as unknown[] };
+        expect((await transform.run(sessionId, output))?.kind).toBe("declined");
+        expect(output.messages).toEqual(messages);
+        expect(output.messages[0]).toBe(messages[0] as Row);
+    });
+
+    it("is left in the prompt for the daemon as well where OpenCode's database does not tell whose it is", async () => {
+        const sessionId = `rust-added-text-untold-${Date.now()}`;
+        installRawRows(sessionId, rawRows(3));
+        process.env.XDG_DATA_HOME = join(tmpdir(), "no-opencode-here");
+        const { client, bodies } = recordingClient((request) => ({
+            ...recipeResponse(request, []),
+            operations: [{ op: "keep", source: "input", start: 0, count: 3 }],
+        }));
+        const transform = createRustModeTransform(makeDeps(), { moduleClient: client });
+        const messages = given(sessionId, 3);
+        const output = { messages: [...messages] as unknown[] };
+        await transform.run(sessionId, output);
+        expect(countIn(bodies[0])).toBe(1);
+        expect(output.messages).toEqual(messages);
+    });
+
+    it.each([
+        ["a part of the prompt is replaced", "source_changed"],
+        ["a part is put behind the prompt", "source_changed"],
+        ["the message is replaced", "source_changed"],
+        ["the array takes no write", "host_container"],
+    ])("leaves OpenCode's array as the host has it by then where %s while the answer is pending", async (what, reason) => {
+        const sessionId = `rust-added-text-pending-${Date.now()}`;
+        installRawRows(sessionId, rawRows(3));
+        storeFirstPrompt(sessionId);
+        const messages = given(sessionId, 3);
+        const [first] = messages as [Row, ...Row[]];
+        const prompt = first.parts[1] as Row["parts"][number];
+        const output = { messages: [...messages] as unknown[] };
+        const array = output.messages;
+        const { client, bodies } = recordingClient((request) => {
+            // The pass has changed nothing yet: this is the object that OpenCode gave, with the text in it.
+            expect(array[0]).toBe(first);
+            expect(countIn(array)).toBe(1);
+            const live = array[0] as Row;
+            const edited = { ...prompt, text: "edited while the pass waits" };
+            if (what === "a part of the prompt is replaced") live.parts[1] = edited;
+            else if (what === "a part is put behind the prompt") live.parts.push(edited);
+            else if (what === "the message is replaced") array[0] = { ...live, parts: [edited] };
+            else Object.freeze(array);
+            return recipeResponse(request, [m0(sessionId)]);
+        });
+        const transform = createRustModeTransform(makeDeps(), { moduleClient: client });
+        const debugSpy = spyOn(logger.sessionLog, "debug");
+        try {
+            await transform.run(sessionId, output);
+            expect(sessionLogs(debugSpy, sessionId).join("\n")).toContain(`declined: ${reason}`);
+        } finally {
+            debugSpy.mockRestore();
+        }
+        expect(bodies).toHaveLength(1);
+        expect(output.messages).toBe(array);
+        expect(array.slice(1)).toEqual(messages.slice(1));
+        const [copy] = given(sessionId, 1)[0]?.parts ?? [];
+        const edited = { ...prompt, text: "edited while the pass waits" };
+        expect((array[0] as Row).parts).toEqual(
+            {
+                "a part of the prompt is replaced": [copy, edited],
+                "a part is put behind the prompt": [copy, prompt, edited],
+                "the message is replaced": [edited],
+            }[what] ?? ([copy, prompt] as never),
+        );
+    });
+
+    it("holds up no later prompt where the first one or OpenCode's database cannot be read", async () => {
+        const sessionId = `rust-added-text-unread-${Date.now()}`;
+        installRawRows(sessionId, rawRows(3));
+        // A database without the table of the parts: each look into that fails.
+        installAvailabilityDb(sessionId);
+        const { client, bodies } = recordingClient((request) => ({
+            ...recipeResponse(request, []),
+            operations: [{ op: "keep", source: "input", start: 0, count: 3 }],
+        }));
+        const transform = createRustModeTransform(makeDeps(), { moduleClient: client });
+        const send = async (messages: Row[]) => {
+            const output = { messages: [...messages] as unknown[] };
+            const outcome = await transform.run(sessionId, output);
+            for (const [index, message] of messages.entries())
+                expect(output.messages[index]).toBe(message);
+            return outcome?.kind;
+        };
+        let ran = 0;
+        const computed = given(sessionId, 3);
+        Object.defineProperty(computed[0]?.parts[0] ?? {}, "id", {
+            enumerable: true,
+            configurable: true,
+            get: () => {
+                ran += 1;
+                return "part-of-m-1";
+            },
+        });
+        expect(await send(computed)).toBe("declined");
+        expect({ ran, asked: bodies.length }).toEqual({ ran: 0, asked: 0 });
+        expect(await send(given(sessionId, 3))).toBe("applied");
+        expect(await send(given(sessionId, 3))).toBe("applied");
+        expect(bodies.map((body) => countIn(body))).toEqual([1, 1]);
+    });
+
+    it("is told from the user's own by what OpenCode has stored, wherever it stands", async () => {
+        const sessionId = `rust-added-text-stored-${Date.now()}`;
+        installRawRows(sessionId, rawRows(3));
+        storeFirstPrompt(sessionId);
+        const { client, bodies } = recordingClient((request) =>
+            recipeResponse(request, [m0(sessionId)]),
+        );
+        const transform = createRustModeTransform(makeDeps(), { moduleClient: client });
+        const output = { messages: given(sessionId, 3, true) as unknown[] };
+        await transform.run(sessionId, output);
+        expect(countIn(bodies[0])).toBe(0);
+        expect(JSON.stringify(bodies[0])).toContain("message m-1");
+        expect(countIn(output.messages)).toBe(1);
+        expect(JSON.stringify(output.messages)).not.toContain("message m-1");
+    });
+});
+
 describe("fail-open after an applied pass", () => {
     const folded = (sessionId: string): MessageLike => ({
         info: { id: "fold-1", role: "user", sessionID: sessionId },

@@ -239,7 +239,7 @@ fn tool_digest(part: &Part) -> Option<String> {
     };
     let output = memory_store::ToolOutput::bare(kind);
     Some(crate::tool_outcome::digest(
-        &crate::history_summarizer_chunk::format_tool_summary(tool, &state.input),
+        &crate::history_summarizer_chunk::format_answered_call(tool, &state.input),
         &crate::tool_outcome::output_outcome(&output),
     ))
 }

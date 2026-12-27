@@ -19,6 +19,7 @@ import { relative } from "node:path";
 import hostRelease from "../../../../../release/host-release.json";
 import type { ShownEndpoint } from "../bedrock";
 import type { AuthenticatedPeer, CatalogEntry } from "../host-client";
+import { log } from "../logger";
 import type { NetworkReport } from "../network-report";
 import type { OpenFilesShortage } from "../open-files";
 import { hasParentPathComponent } from "../path-spelling";
@@ -403,7 +404,14 @@ export interface DemandStartRequest {
     capability: "context" | "local_embeddings";
     signal?: AbortSignal;
     deadlineMs?: number;
+    /** When the caller came, by {@link monotonicNow}, where this process prepared the start ahead of the call. `deadlineMs` counts from then. */
+    cameAt?: number;
     startupEnvelope?: NativeStartupEnvelope;
+}
+
+/** Writes the failure of a start to the plugin's log. A caller that has gone hears of it nowhere else. */
+function logFailedStart(reason: DaemonReason): void {
+    log.warn(`[managed-start] a start of the daemon failed: ${reason}`);
 }
 
 export interface DemandStartOutcome {
@@ -676,6 +684,12 @@ export class HostLifecyclePolicy {
         // Rejecting a caller is not cancelling: the shared promise stays in the
         // map untouched, so every other waiter is unaffected, which is the
         // detach-only guarantee this design actually requires.
+        //
+        // The budget is asked as the caller brought it. One whose time then went
+        // into this process's own preparation (the launcher's copy and its hashes,
+        // the envelope, the key below) did have a live interest, and no one else
+        // may ask before the next message. So the start begins, and `raceDetached`
+        // lets that caller go at once.
         if (request.signal?.aborted) throw new WaiterDetachedError("aborted");
         if (
             request.deadlineMs !== undefined &&
@@ -684,7 +698,9 @@ export class HostLifecyclePolicy {
             throw new WaiterDetachedError("deadline");
         }
         const callerDeadlineAt =
-            request.deadlineMs === undefined ? undefined : startedAt + request.deadlineMs;
+            request.deadlineMs === undefined
+                ? undefined
+                : (request.cameAt ?? startedAt) + request.deadlineMs;
         const rootResolution = this.resolvedRoot ?? resolveLifecycleDataRoot(this.env);
         // The data root alone identifies the host: `start()` takes no
         // capability and one daemon serves them all, so keying on capability
@@ -696,11 +712,8 @@ export class HostLifecyclePolicy {
             request.startupEnvelope ?? this.defaultStartupEnvelope,
         );
         const key = `${rootKey}\u0000${envelopeIdentity(startupEnvelope)}`;
-        // Serialization ran caller-supplied code that can exhaust the caller deadline or aggregate budget, or abort the signal; none may then spawn.
+        // Serialization ran caller-supplied code that can exhaust the aggregate budget or abort the signal; neither may then spawn.
         if (request.signal?.aborted) throw new WaiterDetachedError("aborted");
-        if (callerDeadlineAt !== undefined && monotonicNow() >= callerDeadlineAt) {
-            throw new WaiterDetachedError("deadline");
-        }
         const aggregateMs = this.compatibilityAggregateMs();
         const aggregateDeadlineAt = startedAt + aggregateMs;
         if (rootResolution.ok && monotonicNow() >= aggregateDeadlineAt) {
@@ -710,6 +723,12 @@ export class HostLifecyclePolicy {
         let shared = serializable ? this.inflightStarts.get(key) : undefined;
         if (!shared) {
             shared = this.start(startupEnvelope);
+            void shared.then(
+                (settled) => {
+                    if (!settled.ok) logFailedStart(settled.reason);
+                },
+                () => logFailedStart("internal_error"),
+            );
             if (serializable) {
                 this.inflightStarts.set(key, shared);
                 void shared

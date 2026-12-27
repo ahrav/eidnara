@@ -269,7 +269,7 @@ impl Fault {
     /// The fault of a line refused unread, for a provider that discarded one over the bound.
     pub const UNREAD: Self = Self::of(Rule::Unread, None);
 
-    /// The fault of a Find with `candidates` for a build that takes none.
+    /// The fault of a Find whose `candidates` the build's capabilities do not take.
     pub const CANDIDATES_NOT_SERVED: Self = Self::of(Rule::NotServed, Some("candidates"));
 
     const fn of(what: Rule, member: Option<&'static str>) -> Self {
@@ -514,6 +514,13 @@ impl FindRequest {
 }
 
 impl Candidate {
+    /// The text a provider matches the query's terms against: the fields joined by a line feed. No term of
+    /// [`query_terms`](crate::query_terms) holds a line feed, so none matches across two fields.
+    #[must_use]
+    pub fn matched_text(&self) -> String {
+        self.fields.join("\n")
+    }
+
     fn in_range(&self) -> bool {
         bytes_within(&self.key, KEY_BYTES)
             && self.revision <= MAX_REVISION
