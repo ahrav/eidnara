@@ -216,7 +216,7 @@ inputs, with no source revision change. Their bytes at a fixed sequence stand in
 the artifact that the source descriptor cites, and export reads those and not the
 decision row. The change retires the revision descriptors, and the erase answers
 `pending` until each projection was built from a later snapshot (wire document
-7.15; `crates/daemon/tests/workspace_lifecycle/projection.rs`). The name-only
+7.16; `crates/daemon/tests/workspace_lifecycle/projection.rs`). The name-only
 control covers domain names alone.
 
 ## CC8. Both-harness capability dispositions

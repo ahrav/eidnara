@@ -1,6 +1,6 @@
 //! The erase of one record's text: which rows make the record, and what of it stands outside them behind the commit.
 //!
-//! `docs/host-wire-protocol.md` states the operation, its refusals and its answers in Section 7.15.
+//! `docs/host-wire-protocol.md` states the operation, its refusals and its answers in Section 7.16.
 
 use std::collections::BTreeSet;
 use std::path::Path;

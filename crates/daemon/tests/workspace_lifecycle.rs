@@ -1,5 +1,5 @@
 //! What an `erase_decision` takes and what it leaves (issue #1622, unit U13; `docs/host-wire-protocol.md`, Section
-//! 7.15): LC1, no file under the data root holds the text of an erased record in any revision once the erase answers
+//! 7.16): LC1, no file under the data root holds the text of an erased record in any revision once the erase answers
 //! `done`, but for what the section puts outside the operation; LC2, another workspace's rows and answers stand byte for byte; LC3, the key answers `missing`, and a
 //! repeated erase or write takes effect once.
 //!

@@ -12,6 +12,7 @@ import type { KernelClientResolver } from "@eidnara/opencode/shared/kernel-clien
 import type { PromptSurfaceConfig } from "@eidnara/opencode/shared/prompt-surface";
 import type { PromptSurfaceRuntime } from "@eidnara/opencode/shared/prompt-surface-runtime";
 import { createPromptSurfaceRuntime } from "@eidnara/opencode/shared/prompt-surface-runtime";
+import type { SummarySearch } from "@eidnara/opencode/tools/eidnara-search/session-summaries";
 import type { PiRustToolBackends } from "../rust-tool-backends";
 import { createEidnaraMemoryTool } from "./eidnara-memory";
 import { createEidnaraNoteTool } from "./eidnara-note";
@@ -40,8 +41,22 @@ export interface RegisterToolsOptions {
     todowriteCommandEnabled?: boolean;
     /** `compactionOff=true` omits `eidnara_reduce` while leaving the other Pi tools available. */
     compactionOff?: boolean;
+    /**
+     * Whether Eidnara folds the sessions of a project, asked at each search: a session can move to another project, and a
+     * tool is registered once. Without it, each one counts as folded.
+     */
+    foldsIn?: (projectRoot: string) => boolean;
     promptSurface?: PromptSurfaceConfig;
     promptSurfaceRuntime?: PromptSurfaceRuntime;
+}
+
+/** `search`, and no summary for a project in which Eidnara folds no session. */
+function whereItFolds(
+    search: SummarySearch | undefined,
+    foldsIn: (projectRoot: string) => boolean,
+): SummarySearch | undefined {
+    const none = { content: [{ type: "text", text: "[]" }] };
+    return search && (async (request) => (foldsIn(request.projectRoot) ? search(request) : none));
 }
 
 export function registerEidnaraTools(pi: ExtensionAPI, opts: RegisterToolsOptions): void {
@@ -62,7 +77,14 @@ export function registerEidnaraTools(pi: ExtensionAPI, opts: RegisterToolsOption
 
     pi.registerTool(
         surfaceTool(
-            createEidnaraSearchTool({ kernelClient: opts.kernelClient, resolveProjectPath }),
+            createEidnaraSearchTool({
+                kernelClient: opts.kernelClient,
+                resolveProjectPath,
+                summaries: whereItFolds(
+                    opts.rustToolBackends.summaries,
+                    opts.foldsIn ?? (() => true),
+                ),
+            }),
         ),
     );
 
