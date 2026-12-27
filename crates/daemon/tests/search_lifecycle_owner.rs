@@ -47,6 +47,7 @@ use retrieval::exact::{
 use retrieval::lexical::{LexicalBounds, RetrievalBounds, analyze_segments, compile, scan};
 use retrieval::{PersistBounds, ProjectionIdentity};
 use serde_json::Value;
+use support::data_files::holding;
 use support::embedding_fixtures::{
     Corpus, GENERATION, TestEngine, budget, component, identity, kernel_incarnation_id,
 };
@@ -7557,34 +7558,35 @@ async fn an_abandonment_after_the_cleanup_envelope_ends_releases_the_consumer_an
     daemon.shutdown().await;
 }
 
-/// A call that starts inside the envelope and whose release waits for the kernel until the envelope has ended marks the record too, since no time is left for the cleanup.
+/// A call that starts inside the envelope and whose release waits for the kernel's writer into the envelope's last second marks the record, since that second is not enough for the cleanup.
 #[tokio::test(flavor = "multi_thread", worker_threads = 3)]
-async fn an_abandonment_whose_release_waits_out_the_envelope_marks_the_record() {
+async fn an_abandonment_whose_release_waits_into_the_last_second_marks_the_record() {
     let (daemon, route, home) = operator_daemon_with(&[("B_recovery_ms", 6_000)]).await;
     leave_the_disable_pending(&daemon, route).await;
-    let ends = envelope_end(&home);
     let owner = daemon.handler().search_lifecycle().unwrap();
-    let store = daemon.store();
-    owner.tap_slice_events_for_test(move |event| {
-        if !matches!(event, SliceEvent::AbandonmentAuthorized) {
-            return;
+    let last_second = envelope_end(&home) - 500;
+    let (held, wait) = std::sync::mpsc::channel();
+    let holder = std::thread::spawn({
+        let store = daemon.store();
+        move || {
+            let _writer = store.hold_classification_change_for_test();
+            held.send(()).unwrap();
+            std::thread::sleep(until(last_second));
         }
-        assert!(ends - now() > 2_000, "the call starts inside the envelope");
-        let (held, wait) = std::sync::mpsc::channel();
-        let store = Arc::clone(&store);
-        std::thread::spawn(move || {
-            store.with_readers_held_for_test(|| {
-                held.send(()).unwrap();
-                std::thread::sleep(until(ends));
-            });
-        });
-        wait.recv().unwrap();
     });
-    let abandon = serde_json::json!({ "operator_id": "operator-1", "reason": "a slow release" });
-    let abandoned = operator_call(&daemon, route, "search.lifecycle.abandon", abandon).await;
-    assert_eq!(abandoned["kind"], "abandoned", "{abandoned}");
-    assert_eq!(abandoned["record"]["deregistered"], true, "{abandoned}");
-    assert!(now() >= ends);
+    wait.recv().unwrap();
+    assert!(last_second - now() > 1_500, "the call starts inside");
+    let abandoned = owner
+        .abandon_disabled_consumer("operator-1", "a slow release", now(), &slice_budget())
+        .unwrap()
+        .expect("an eligible record");
+    assert!(now() >= last_second);
+    let ControlState::Disabled(marked) = control(&home) else {
+        panic!("a Disabled record");
+    };
+    assert!(marked.deregistered);
+    assert_eq!(abandoned.settled, Some(marked));
+    holder.join().unwrap();
     daemon.shutdown().await;
 }
 
@@ -7596,8 +7598,9 @@ async fn a_late_retry_of_a_released_consumer_marks_the_record_and_abandons_once(
     let consumer = leave_the_disable_pending(&daemon, route).await;
     let first = owner
         .abandon_disabled_consumer("operator-1", "the first call", 1, &slice_budget())
-        .unwrap();
-    assert!(first.is_some());
+        .unwrap()
+        .expect("an eligible record");
+    assert!(first.settled.is_none(), "it ran inside the envelope");
     let recorded = abandonments(&home, &consumer);
     assert_eq!(recorded.len(), 1);
     assert_eq!(
@@ -7605,7 +7608,8 @@ async fn a_late_retry_of_a_released_consumer_marks_the_record_and_abandons_once(
         false
     );
     envelope_ends(&home).await;
-    let abandon = serde_json::json!({ "operator_id": "operator-1", "reason": "the first call" });
+    // Another reason than the stored commit's: a retry that reached the commit would be refused as a conflict.
+    let abandon = serde_json::json!({ "operator_id": "operator-1", "reason": "another call" });
     let retried = operator_call(&daemon, route, "search.lifecycle.abandon", abandon.clone()).await;
     assert_eq!(retried["kind"], "abandoned", "{retried}");
     assert_eq!(retried["consumer_id"], consumer.as_str());
@@ -7616,54 +7620,45 @@ async fn a_late_retry_of_a_released_consumer_marks_the_record_and_abandons_once(
     daemon.shutdown().await;
 }
 
-/// Behind the envelope's end the record is marked only where the consumer is gone from the kernel the record names: a record of another kernel, and a consumer registered again behind the abandonment that a retry replays, are refused and stay unmarked.
+/// Behind the envelope's end the record is marked only where the consumer is gone from the kernel the record names. A record of another kernel is refused with nothing released, and a consumer registered again behind the abandonment that a retry replays is refused too; the record stays unmarked.
 #[tokio::test(flavor = "multi_thread", worker_threads = 3)]
 async fn a_late_abandonment_marks_no_record_whose_consumer_it_cannot_tell_released() {
     let (daemon, route, home) = operator_daemon_with(&[("B_recovery_ms", 6_000)]).await;
     let owner = daemon.handler().search_lifecycle().unwrap();
+    let store = daemon.store();
     let consumer = leave_the_disable_pending(&daemon, route).await;
-    owner
-        .abandon_disabled_consumer("operator-1", "released once", 1, &slice_budget())
-        .unwrap()
-        .expect("an eligible record");
-    envelope_ends(&home).await;
     let stood = control(&home);
-    let abandon = serde_json::json!({ "operator_id": "operator-1", "reason": "released once" });
-
-    let record = home.join("search-lifecycle/intent.json");
-    let written = std::fs::read_to_string(&record).unwrap();
     let ControlState::Disabled(disabled) = &stood else {
         panic!("a Disabled record");
     };
+    let abandon = serde_json::json!({ "operator_id": "operator-1", "reason": "released once" });
+    let record = home.join("search-lifecycle/intent.json");
+    let written = std::fs::read_to_string(&record).unwrap();
     let kernel = &disabled.handoff.as_ref().unwrap().kernel_incarnation_id;
     std::fs::write(&record, written.replace(kernel, &"0".repeat(32))).unwrap();
     let foreign = operator_call(&daemon, route, "search.lifecycle.abandon", abandon.clone()).await;
     assert_eq!(foreign["terminal"], "refused", "{foreign}");
     let reason = BuildError::from(retrieval::ProjectionError::IdentityMismatch).to_string();
     assert_eq!(foreign["reason"], reason);
-    let status = operator_status(&daemon, route).await;
-    assert_eq!(status["record"]["deregistered"], false, "{status}");
+    assert_eq!(abandonments(&home, &consumer), []);
     std::fs::write(&record, written).unwrap();
 
-    daemon
-        .store()
-        .commit(
-            daemon::kernel_route_fixtures::intent("register-again"),
-            |envelope| {
-                envelope.register_outbox_consumer(&consumer, now())?;
-                Ok(String::new())
-            },
-        )
-        .unwrap();
+    let first = owner
+        .abandon_disabled_consumer("operator-1", "released once", 1, &slice_budget())
+        .unwrap()
+        .expect("an eligible record");
+    assert!(first.settled.is_none(), "it ran inside the envelope");
+    let register = daemon::kernel_route_fixtures::intent("register-again");
+    let registered = store.commit(register, |envelope| {
+        envelope.register_outbox_consumer(&consumer, now())?;
+        Ok(String::new())
+    });
+    registered.unwrap();
+    envelope_ends(&home).await;
     let again = operator_call(&daemon, route, "search.lifecycle.abandon", abandon).await;
     assert_eq!(again["terminal"], "refused", "{again}");
-    assert!(
-        again["reason"]
-            .as_str()
-            .unwrap()
-            .contains("registered again"),
-        "{again}"
-    );
+    let reason = again["reason"].as_str().unwrap();
+    assert!(reason.contains("registered again"), "{again}");
     assert_eq!(control(&home), stood);
     daemon.shutdown().await;
 }
@@ -7681,8 +7676,8 @@ async fn an_erase_held_by_a_disabled_consumer_is_done_behind_a_late_abandonment(
     // The daemon's runner is paused, so another owner over the same store runs its slices.
     let runner = owner(&home, &store);
     let publish = || {
-        let (consumer, started) = (daemon::claim_sources::CLAIM_CONSUMER, Instant::now());
-        while store.outbox_consumer_checkpoint(consumer).unwrap() != Some(store.tip().unwrap()) {
+        let (claims, started) = (daemon::claim_sources::CLAIM_CONSUMER, Instant::now());
+        while store.outbox_consumer_checkpoint(claims).unwrap() != Some(store.tip().unwrap()) {
             let slice = runner.run_claim_slice(&slice_budget(), now());
             assert!(started.elapsed() < Duration::from_secs(60), "{slice:?}");
         }
@@ -7701,11 +7696,7 @@ async fn an_erase_held_by_a_disabled_consumer_is_done_behind_a_late_abandonment(
     assert_eq!(answer["state"]["kind"], "available", "{answer}");
     publish();
     let digest = daemon::kernel_route_fixtures::sha256_hex(text.as_bytes());
-    let artifact = home
-        .join("eidnara/context/kernel/artifacts/objects")
-        .join(&digest[..2])
-        .join(&digest[2..]);
-    assert_eq!(std::fs::read(&artifact).unwrap(), text.as_bytes());
+    let objects = "eidnara/context/kernel/artifacts/objects";
 
     let erase = || {
         let erase = serde_json::json!({ "op": "erase_decision", "object_id": "erased", "operator_id": "operator-1" });
@@ -7718,7 +7709,8 @@ async fn an_erase_held_by_a_disabled_consumer_is_done_behind_a_late_abandonment(
     assert_eq!(erase().await["erase"], pending);
     envelope_ends(&home).await;
     assert_eq!(erase().await["erase"], pending);
-    assert!(artifact.is_file());
+    let artifact = format!("{objects}/{}/{}", &digest[..2], &digest[2..]);
+    assert_eq!(holding(&home, &[&text]), [[artifact]]);
 
     let abandoned = operator_call(
         &daemon,
@@ -7735,7 +7727,7 @@ async fn an_erase_held_by_a_disabled_consumer_is_done_behind_a_late_abandonment(
         serde_json::json!({ "state": "done", "joined": [] })
     );
     assert_eq!(answer["receipt"]["replayed"], true);
-    assert!(!artifact.exists());
+    assert_eq!(holding(&home, &[&text]), [Vec::<String>::new()]);
     let audit = (
         "operator-1".to_owned(),
         "an erase waits".to_owned(),
