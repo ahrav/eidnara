@@ -14,6 +14,7 @@ import { isHostCallError } from "../../shared/host-client";
 import type { KernelStoreRefusal } from "../../shared/host-lifecycle/start-notice";
 import type { PASS_DECLINE_REASONS } from "../../shared/log-facts";
 import { logFact, sessionLog } from "../../shared/logger";
+import type { RefusedModels } from "../../shared/summarizer-failure";
 import {
     applyRecipe,
     canonicalJsonLength,
@@ -281,6 +282,23 @@ function reportsKernelStoreRefused(
     if (!isRecord(memory) || memory.kind !== "withheld") return undefined;
     if (memory.state === "unavailable:store_unsupported") return "store_unsupported";
     return memory.state === "unavailable:store_unavailable" ? "store_unavailable" : undefined;
+}
+
+/** The `refused_models` member of a pass's `history_summarizer` diagnostics and of `session.status`; `undefined` where it names no model. */
+export function parseRefusedModels(value: unknown): RefusedModels | undefined {
+    if (!isRecord(value) || !Array.isArray(value.models)) return undefined;
+    const models = value.models.flatMap((model) =>
+        isRecord(model) && typeof model.named === "string" && typeof model.taken === "string"
+            ? [{ named: model.named, taken: model.taken }]
+            : [],
+    );
+    if (models.length === 0) return undefined;
+    return { models, summarizerStopped: value.summarizer_stopped === true };
+}
+
+function reportedRefusedModels(response: Record<string, unknown>): RefusedModels | undefined {
+    const diagnostics = response.history_summarizer;
+    return isRecord(diagnostics) ? parseRefusedModels(diagnostics.refused_models) : undefined;
 }
 
 /** One `transform.boundary` page, newest first and strictly below `before`; `undefined` when malformed or over the page cap. */
@@ -983,6 +1001,8 @@ export type TransformPassOutcome =
           readonly boundary: TransformBoundary | null | undefined;
           /** Why the published output has no project-memory block, where the daemon did not serve its Kernel store. */
           readonly kernelStoreRefused?: KernelStoreRefusal;
+          /** Present on a Pi session's pass while its configuration names a model that Pi does not have. */
+          readonly refusedModels?: RefusedModels;
           /** The output is over the limit and went out only because its growth is small. */
           readonly grew?: true;
           /** The output has a placeholder in the place of the history, since the conversation is too long to go out whole. */
@@ -2614,10 +2634,12 @@ export function createTransformSessionClient(
                     state.waitedAt = undefined;
                 deliveries.applied = appliedDeliveryPassIds;
                 const kernelStoreRefused = reportsKernelStoreRefused(response);
+                const refusedModels = reportedRefusedModels(response);
                 const outcome = {
                     kind: "applied" as const,
                     boundary: nextBoundary,
                     ...(kernelStoreRefused ? { kernelStoreRefused } : {}),
+                    ...(refusedModels ? { refusedModels } : {}),
                     ...(invocation.reason === "small_growth" ? { grew: true as const } : {}),
                     ...(isWithoutHistory ? { isWithoutHistory } : {}),
                 };

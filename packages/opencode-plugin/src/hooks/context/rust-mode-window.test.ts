@@ -1532,19 +1532,41 @@ describe("a host longer than the window cap by fold authority", () => {
         });
     }
 
-    it("names the model of the newest message, which stands behind the window", async () => {
-        const sessionId = `newest-model-${Date.now()}`;
-        const { client, bodies } = fakeDaemon({});
+    it.each([
+        ["the newest row", "last", 0],
+        ["a row behind the window, with the answers of a sub-task since", "behind", 0],
+        ["a row ahead of the window", "ahead", 1],
+        ["the first of the slots that are read from the end", "farthest", 0],
+        ["no row, where it stands one slot further from the end", "beyond", 0],
+    ] as const)("names the model of the user row that asks: %s", async (_, place, first) => {
+        const sessionId = `asking-model-${place}-${Date.now()}`;
+        // More rows follow the window than are read ahead of it, and more than its pass reads whole.
+        const isLong = place === "farthest" || place === "beyond";
+        const host = hostArray(sessionId, CAP_BLOCKS + (isLong ? 4200 : 71));
+        const asks = {
+            last: host.length - 1,
+            behind: CAP_BLOCKS + 1,
+            ahead: 0,
+            farthest: host.length - 4096,
+            beyond: host.length - 4097,
+        }[place];
+        host.forEach(({ info }, index) => {
+            const model = (modelID: string) => ({ providerID: "eidnara-test", modelID });
+            Object.assign(info, { time: { created: index + 1 } });
+            if (index === asks) Object.assign(info, { model: model("asked") });
+            else if (index > asks) Object.assign(info, { role: "assistant", ...model("sub-task") });
+            else Object.assign(info, { model: model("older") });
+        });
+        const { client, bodies } = fakeDaemon({
+            pages: () => ({ anchors: first > 0 ? [{ mid: `m-${first}`, sequence: 1 }] : [] }),
+        });
         const transform = createRustModeTransform(deps(false), { moduleClient: client });
-        const host = beyondCap(sessionId);
-        for (const member of host)
-            (member.info as Record<string, unknown>).model = {
-                providerID: "eidnara-test",
-                modelID: member === host.at(-1) ? "newest" : "older",
-            };
         await transform.run(sessionId, { messages: [...host] });
-        expect(bodies[0]?.native_messages).toEqual(host.slice(0, CAP_BLOCKS));
-        expect(bodies[0]?.model_key).toBe("eidnara-test/newest");
+        expect((bodies[0]?.native_messages as unknown[])[0]).toEqual(host[first]);
+        expect(bodies[0]).toMatchObject({
+            suffix_follows: true,
+            model_key: `eidnara-test/${place === "beyond" ? "sub-task" : "asked"}`,
+        });
     });
 
     it("ends its window at the cap again once the daemon no longer reports native authority", async () => {

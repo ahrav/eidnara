@@ -206,11 +206,11 @@ use crate::transform_unit::{
 use boundary::{BoundaryBlock, BoundaryContext, BoundaryMsg, Role, TriggerContext};
 use classify::{
     CLASSIFY_AWAIT_TIMEOUT, CLASSIFY_MAX_OUTPUT_TOKENS, CLASSIFY_PROMPT_TEMPLATE_VERSION,
-    CLASSIFY_SCHEMA_VERSION, CLASSIFY_SYSTEM_PROMPT, CLASSIFY_TASK, CLASSIFY_TEMPERATURE,
-    Classification, ClassifyPoolRow, MAX_CLASSIFY_MODEL_CHAIN, MAX_CLASSIFY_OBJECTS,
-    MAX_CLASSIFY_PROMPT_BYTES, MEMORY_CLASSIFIER_ATTEMPT_BUDGET,
-    MEMORY_CLASSIFIER_ATTEMPT_BUDGET_WINDOW, attempt_child_session_id, classify_request_timeout,
-    object_id_is_renderable, parse_classify_output, render_classify_prompt,
+    CLASSIFY_SCHEMA_VERSION, CLASSIFY_SYSTEM_PROMPT, CLASSIFY_TASK, Classification,
+    ClassifyPoolRow, MAX_CLASSIFY_MODEL_CHAIN, MAX_CLASSIFY_OBJECTS, MAX_CLASSIFY_PROMPT_BYTES,
+    MEMORY_CLASSIFIER_ATTEMPT_BUDGET, MEMORY_CLASSIFIER_ATTEMPT_BUDGET_WINDOW,
+    attempt_child_session_id, classify_request_timeout, object_id_is_renderable,
+    parse_classify_output, render_classify_prompt,
 };
 use config::{ConfigCache, DaemonConfig, derive_history_summarizer_chunk_tokens};
 use healing::{SerializerProfile, tail_reclaim};
@@ -267,7 +267,7 @@ use transform::{
 #[derive(Debug, Clone, PartialEq)]
 pub struct SessionBinding {
     pub project_root: PathBuf,
-    /// The project that `project_root` resolves to, which the bind pins and the route serves until it closes. The route's kernel, capture and classifier requests, its passes' lineage and its close read its root from here and resolve it no second time: a lookup that does not return, on a runtime thread or under a mutex other routes take, stops every workspace. `project_root` is the spelling the route was opened with; a pass's configured documents, the configuration read behind the bind and the store's rows are still reached through it.
+    /// The project that `project_root` resolves to, which the bind pins and the route serves until it closes. The route's kernel, capture and classifier requests, its passes' lineage and its close read its root from here and resolve it no second time: a lookup that does not return, on a runtime thread or under a mutex other routes take, stops every workspace. `project_root` is the spelling the route was opened with; a pass's configured documents and the store's rows are still reached through it. A later load of the configuration reads the project's tier through this root (`HandlerCore::effective_config`), and looks it up once more.
     pub(crate) kernel_project: kernel_routes::ProjectBinding,
     pub harness: String,
     pub session: String,
@@ -3105,6 +3105,8 @@ pub struct HandlerCore {
     /// The sessions whose passes were refused with `session_state_unsupported` since the daemon's start, at most
     /// [`host_runtime::MAX_UNSUPPORTED_SESSIONS`]. Health reports how many they are and names none.
     session_state_unsupported: Mutex<HashSet<String>>,
+    /// The models that a Pi run named and Pi does not have, as the Pi backend records them.
+    refused_models: Mutex<host_runtime::model_execution::pi::RefusedModels>,
     memory_reviewer_permits: Arc<memory_reviewer::coordinator::InvestigationPermits>,
     /// Where review runs park classifier requests for the harness; the worker and the `memory.review.classify` handlers share it.
     review_classifiers: Arc<memory_reviewer::classifier::ClassifierExchange>,
@@ -3899,7 +3901,7 @@ impl Handler {
         Arc::clone(&self.core)
     }
 
-    /// Runs `before_read` ahead of each tier lookup of an `effective_config` load, on the loading thread and with no config lock held: with `None` for the user tier, then with `Some(project_root)`. The daemon's other config caches do not call it. Panics where another reference to the handler's core exists, such as one from `core_for_test`.
+    /// Runs `before_read` ahead of each tier lookup of a route's config load, an open's or a bound route's later one, on the loading thread and with no config lock held: with `None` for the user tier, then with `Some(project_root)`. A load that reads a tier again calls it again. The daemon's other config caches do not call it. Panics where another reference to the handler's core exists, such as one from `core_for_test`.
     #[cfg(feature = "test-support")]
     pub fn with_tier_read_hook_for_test(
         mut self,
@@ -4141,6 +4143,18 @@ impl Handler {
         self
     }
 
+    /// Attaches the Pi backend's record of refused models, which a pass and `session.status` report to a Pi session.
+    pub fn with_refused_models(
+        self,
+        refused_models: host_runtime::model_execution::pi::RefusedModels,
+    ) -> Self {
+        *self
+            .refused_models
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = refused_models;
+        self
+    }
+
     pub fn new_with_connection_file(connection_file: Option<PathBuf>) -> Self {
         let cancel = CancellationToken::new();
         let producer_factory: Arc<dyn HistorySummarizerProducerFactory> = match connection_file {
@@ -4166,6 +4180,7 @@ impl Handler {
             source_health: Mutex::new(None),
             summarizer_failures: Default::default(),
             session_state_unsupported: Default::default(),
+            refused_models: Mutex::default(),
             memory_reviewer_permits: Arc::default(),
             review_classifiers: Arc::default(),
             pending_storage: Mutex::new(None),
@@ -4773,6 +4788,7 @@ impl Handler {
             source_health: Mutex::new(None),
             summarizer_failures: Default::default(),
             session_state_unsupported: Default::default(),
+            refused_models: Mutex::default(),
             memory_reviewer_permits: Arc::default(),
             review_classifiers: Arc::default(),
             pending_storage: Mutex::new(None),
@@ -5571,8 +5587,9 @@ impl HandlerCore {
         })
     }
 
-    fn effective_config(&self, project_root: &Path) -> Arc<DaemonConfig> {
-        self.config_loader()(project_root)
+    /// The configuration of a bound route behind its open. It takes the binding, so the project's tier is read through the root the bind pinned and not through the spelling, whose link may have moved. The load looks that root up once more ([`ConfigCache::effective_for_project`]), so a link in its place, or in the place of a directory above it, is followed.
+    fn effective_config(&self, binding: &SessionBinding) -> Arc<DaemonConfig> {
+        self.config_loader()(binding.kernel_project.root())
     }
 
     /// Loads the effective config of a project with no reference to the handler, so a load that a file system holds keeps no store open.
@@ -5589,7 +5606,7 @@ impl HandlerCore {
         }
     }
 
-    /// Waits for what an open of `project_root` binds with, for [`Self::open_load_bound`] and no longer. `None` where it has not loaded by then, or where the root's running load is already older than the bound. An open that finds a load running waits for it and takes its answer where its reads began behind the open. Otherwise it waits for one more, so that an edit saved ahead of the open, such as one that turned memory off, is in force; opens share that load while it runs. Where its load found no file that a held document turning memory off was read from, it waits [`config::REMOVAL_WAIT`] and loads once more, inside the same bound, and binds with that load: a save may have moved the file aside. The answer of a load that ends with no open waiting is dropped; the tiers it read stand in the config cache, as any load's.
+    /// Waits for what an open of `project_root` binds with, for [`Self::open_load_bound`] and no longer. `None` where it has not loaded by then, or where the root's running load is already older than the bound. An open that finds a load running waits for it and takes its answer where its reads began behind the open. Otherwise it waits for one more, so that an edit saved ahead of the open, such as one that turned memory off, is in force; opens share that load while it runs. Where its load missed the file of a document that turns memory off ([`DaemonConfig::opt_out_missing`]), it waits [`config::REMOVAL_WAIT`] and loads once more, inside the same bound, and binds with that load: a save may have moved the file aside. The answer of a load that ends with no open waiting is dropped; the tiers it read stand in the config cache, as any load's.
     async fn load_for_open(&self, project_root: &Path) -> Option<OpenLoad> {
         let (arrived, bound) = (Instant::now(), self.open_load_bound);
         let deadline = arrived + bound;
@@ -5941,7 +5958,7 @@ impl HandlerCore {
         else {
             return Some("authority_project_resolution_failed");
         };
-        let config = self.effective_config(&binding.project_root);
+        let config = self.effective_config(binding);
         let Ok(loaded) = store.load(&parsed.session_id) else {
             return Some("recovery_load_failed");
         };
@@ -6287,6 +6304,7 @@ impl HandlerCore {
                     progress: None,
                     last_failure: None,
                     project_memory: None,
+                    refused_models: None,
                 });
             }
         };
@@ -6295,7 +6313,7 @@ impl HandlerCore {
         // One load serves the check of the failures and the firing, so an edit between the two cannot clear them for one chain and run another.
         let mut checked_config = None;
         let loaded = if loaded.meta.history_summarizer.model_failures.is_some() {
-            let config = checked_config.insert(self.effective_config(&binding.project_root));
+            let config = checked_config.insert(self.effective_config(binding));
             without_failures_of_a_replaced_chain(
                 &store,
                 &parsed.session_id,
@@ -6314,6 +6332,7 @@ impl HandlerCore {
             progress: None,
             last_failure: loaded.meta.history_summarizer.last_failure.clone(),
             project_memory: None,
+            refused_models: None,
         };
         // Written once per pending eligibility. A firing persisting its own transitions (entering awaiting, validating, publishing) would lose its row-version race to this write, so only an idle or awaiting row takes it.
         let blocked = |reason: &str| {
@@ -6395,7 +6414,7 @@ impl HandlerCore {
                 completion,
             };
         }
-        let cfg = checked_config.unwrap_or_else(|| self.effective_config(&binding.project_root));
+        let cfg = checked_config.unwrap_or_else(|| self.effective_config(binding));
         if loaded.meta.history_summarizer.state != HistorySummarizerPhase::Idle {
             // Before the spawn: the recovery task's own CAS must not race this write.
             blocked("busy");
@@ -6911,7 +6930,7 @@ impl HandlerCore {
             ));
         }
 
-        let cfg = self.effective_config(&binding.project_root);
+        let cfg = self.effective_config(binding);
         if cfg.model_chain.is_empty() {
             return PreparedWrapupAction::Failed(
                 "no history_summarizer models are configured".to_string(),
@@ -7976,6 +7995,39 @@ impl HandlerCore {
         }
     }
 
+    /// The models the configuration names and Pi does not have, for a Pi session's pass and status. The configuration is read as it stands now, so a name the user has changed is gone while the Pi backend still remembers it.
+    fn refused_models_report(&self, binding: &SessionBinding) -> Option<transform::RefusedModels> {
+        let refused = self
+            .refused_models
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone();
+        if binding.harness != PI_HARNESS || refused.is_empty() {
+            return None;
+        }
+        let config = self.effective_config(binding);
+        let mut models: Vec<transform::RefusedModel> = Vec::new();
+        for named in config.named_models() {
+            if let Some(taken) = refused.taken_for(named)
+                && !models.iter().any(|model| model.named == named)
+            {
+                models.push(transform::RefusedModel {
+                    named: named.to_owned(),
+                    taken,
+                });
+            }
+        }
+        let summarizer_stopped = config.eidnara_folds()
+            && config
+                .model_chain
+                .iter()
+                .all(|named| refused.taken_for(named).is_some());
+        (!models.is_empty()).then_some(transform::RefusedModels {
+            models,
+            summarizer_stopped,
+        })
+    }
+
     fn handle_session_status_value(
         &self,
         channel: RouteHandle,
@@ -8261,6 +8313,9 @@ impl HandlerCore {
             if self.summarizer_failures.last_gave_way(&session_id) {
                 summarizer["gave_way"] = json!(true);
             }
+        }
+        if let Some(refused) = self.refused_models_report(&binding) {
+            response["refused_models"] = json!(refused);
         }
         if let Some(owner) = self.lifecycle_owner() {
             response["search_admission"] = match owner.admission_state() {
@@ -8627,7 +8682,7 @@ impl HandlerCore {
             .replace(&parsed.session_id, boundary_messages.token_cache_snapshot);
         let boundary_messages = boundary_messages.messages;
         let initial_end = initial_snapshot.max_end_message.map(|end| end as u64);
-        let wrapup_cfg = self.effective_config(&binding.project_root);
+        let wrapup_cfg = self.effective_config(&binding);
         let (wrapup_context_limit, _, _) =
             usage_numbers(parsed.usage.as_ref(), parsed.geometry.as_ref());
         let wrapup_threshold = parsed.execute_threshold_or(wrapup_cfg.execute_threshold_percentage);
@@ -11155,6 +11210,7 @@ impl HandlerCore {
                 None => pending,
             });
         }
+        diagnostics.refused_models = self.refused_models_report(&env.binding);
         response.history_summarizer = Some(diagnostics);
         let Some(output_revision) = self.output_revisions.allocate() else {
             return revision_exhausted_error();
@@ -12493,8 +12549,6 @@ impl MemoryClassifierRuntime {
             "timeout_ms": timeout_ms,
             "await_timeout_ms": u64::try_from(CLASSIFY_AWAIT_TIMEOUT.as_millis()).unwrap_or(u64::MAX),
             "max_output_tokens": CLASSIFY_MAX_OUTPUT_TOKENS,
-            // Canonical JSON refuses fractional floats; the display form is stable.
-            "temperature": CLASSIFY_TEMPERATURE.to_string(),
             "prompt_template_version": CLASSIFY_PROMPT_TEMPLATE_VERSION,
             "schema_version": CLASSIFY_SCHEMA_VERSION,
             "system_prompt_hash": system_prompt_hash,
@@ -12709,7 +12763,6 @@ impl MemoryClassifierRuntime {
                     prompt_body,
                     model,
                     CLASSIFY_MAX_OUTPUT_TOKENS,
-                    CLASSIFY_TEMPERATURE,
                 ),
             )
             .await
@@ -16104,7 +16157,6 @@ fn classify_success_response(
             "known_as_of": known_as_of,
             "schema_version": CLASSIFY_SCHEMA_VERSION,
             "prompt_template_version": CLASSIFY_PROMPT_TEMPLATE_VERSION,
-            "temperature": CLASSIFY_TEMPERATURE,
             "max_output_tokens": CLASSIFY_MAX_OUTPUT_TOKENS,
             "await_timeout_ms": CLASSIFY_AWAIT_TIMEOUT.as_millis(),
         }
@@ -16935,7 +16987,7 @@ const CLASSIFY_OBSERVATION_KIND: &str = "memory_classification";
 const CLASSIFY_DEPENDENCY_KIND: &str = "classifies";
 /// Version of the request digest's input shape; bumped when the digested
 /// fields change so a receipt from the earlier shape never replays.
-const CLASSIFY_REQUEST_DIGEST_VERSION: u32 = 3;
+const CLASSIFY_REQUEST_DIGEST_VERSION: u32 = 4;
 
 /// The receipt's operation key for one client request: a digest of the
 /// length-prefixed ledger session and command id, so the two cannot alias and
@@ -22333,9 +22385,12 @@ mod tests {
         assert!(first_detail.starts_with("waiting on storage lease, held by prior incarnation, "));
         assert!(second_detail.ends_with("s elapsed"));
         assert_ne!(first_detail, second_detail);
+        let (first, second) = (first.metrics.unwrap(), second.metrics.unwrap());
+        // The wire's word for a store that is opening, which `eidnara-host status` warns of.
+        assert_eq!(second["storage_state"], "starting");
         assert!(
-            second.metrics.unwrap()["storage_lease_wait_elapsed_ms"].as_u64()
-                > first.metrics.unwrap()["storage_lease_wait_elapsed_ms"].as_u64()
+            second["storage_lease_wait_elapsed_ms"].as_u64()
+                > first["storage_lease_wait_elapsed_ms"].as_u64()
         );
     }
 
@@ -25769,8 +25824,8 @@ mod tests {
         prompts: Mutex<Vec<String>>,
         /// Every `start` call's complete model input, in order.
         attempts: Mutex<Vec<ProducerAttempt>>,
-        /// The output token bound and the temperature of every `start_with_generation` call, in order.
-        generations: Mutex<Vec<(u32, f64)>>,
+        /// The output token bound of every `start_with_generation` call, in order.
+        output_bounds: Mutex<Vec<u32>>,
         harnesses: Mutex<Vec<String>>,
         sessions: Mutex<Vec<String>>,
         purges: Mutex<Vec<String>>,
@@ -25875,13 +25930,12 @@ mod tests {
             prompt: &str,
             model: &str,
             max_output_tokens: u32,
-            temperature: f64,
         ) -> Result<RunHandle, HistorySummarizerProducerError> {
             self.state
-                .generations
+                .output_bounds
                 .lock()
-                .expect("generations mutex")
-                .push((max_output_tokens, temperature));
+                .expect("output bounds mutex")
+                .push(max_output_tokens);
             self.start(session_id, system, prompt, model).await
         }
 
@@ -40247,6 +40301,67 @@ mod tests {
         }
     }
 
+    /// The digest of a request holds its version and each input that decides what is asked and how the answer is read. These
+    /// names and the number are written out here, so none of them changes unseen: whoever adds, drops or renames an
+    /// input raises `CLASSIFY_REQUEST_DIGEST_VERSION`, and the number here with it. A command that an earlier version
+    /// recorded is refused under the same inputs, and no model is asked for it again.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_classify_request_is_digested_with_its_version_and_refused_under_an_earlier_one() {
+        let ids = [test_memory_id(1), test_memory_id(2)];
+        let producer = Arc::new(ProducerState::default());
+        producer
+            .await_results
+            .lock()
+            .unwrap()
+            .push_back(Ok(ProducerOutput {
+                text: classify_manifest(&ids),
+                length_capped: false,
+                model: None,
+            }));
+        let harness = MemoryClassifierHarness::start(&producer).await;
+        let payload = classify_payload(&ids, TEST_CLASSIFY_TIMEOUT_MS);
+        let digest_of = |version: u32| {
+            let route = binding_with_harness(&harness.route_root, "pi", "ses");
+            memory_classifier_request_digest(&json!({
+                "digest_version": version,
+                "task": "classify",
+                "kernel_scope": route.kernel_project.scope_id(),
+                "object_ids": ids,
+                "model_chain": ["test/model"],
+                "timeout_ms": TEST_CLASSIFY_TIMEOUT_MS,
+                "await_timeout_ms": 600_000,
+                "max_output_tokens": CLASSIFY_MAX_OUTPUT_TOKENS,
+                "prompt_template_version": CLASSIFY_PROMPT_TEMPLATE_VERSION,
+                "schema_version": CLASSIFY_SCHEMA_VERSION,
+                "system_prompt_hash": sha256_hex(CLASSIFY_SYSTEM_PROMPT.as_bytes()),
+            }))
+            .unwrap()
+        };
+        response_of(harness.classify(payload.clone(), "digested").await);
+        let mut binding = harness.receipt("digested").binding;
+        assert_eq!(binding.request_digest, digest_of(4));
+
+        binding.command_id = "earlier".to_string();
+        binding.request_digest = digest_of(3);
+        let operation_key = memory_classifier_operation_key("ses", "earlier");
+        let key = MemoryClassifierReceiptKey {
+            project: "git:identity",
+            producer: MEMORY_CLASSIFIER_RECEIPT_PRODUCER,
+            operation_key: &operation_key,
+        };
+        let begun = harness
+            .store
+            .begin_memory_classifier_receipt(key, &binding, now_ms())
+            .unwrap();
+        assert_eq!(begun, MemoryClassifierBeginOutcome::Begun { generation: 1 });
+        let refused = harness.classify(payload, "earlier").await;
+        assert_eq!(
+            error_code_of(&refused),
+            "memory_classifier_request_conflict"
+        );
+        assert_eq!(producer.starts.load(Ordering::SeqCst), 1);
+    }
+
     #[tokio::test(flavor = "current_thread")]
     async fn memory_classifier_run_task_does_not_count_connection_failures_as_dispatches() {
         for recover in [false, true] {
@@ -44934,6 +45049,81 @@ mod tests {
             Some(failures),
             "the pass checked them against the configured chain"
         );
+    }
+
+    /// A route is bound by a link, which then moves to another project. A pass of the route, a pass that holds a recorded failure against the models in force, and the recovery of a run that awaits its producer each load the configuration, and each reads the project's tier through the root the bind pinned. A load that goes by the path the route was opened with reads the other project's tier, as the load through the link at the end does: the control that the reader sees it.
+    #[tokio::test(flavor = "current_thread")]
+    async fn each_load_of_a_pass_reads_the_project_its_route_is_bound_to_behind_a_moved_link() {
+        use memory_store::summarizer_timeline::{ModelFailure, ModelFailureCause, ModelFailures};
+        let producer = Arc::new(ProducerState::default());
+        let (_, store, dir, project) =
+            handler_with_store(Arc::clone(&producer), default_test_config());
+        let (link, other) = (dir.path().join("link"), dir.path().join("other"));
+        std::fs::create_dir(&other).unwrap();
+        std::os::unix::fs::symlink(&project, &link).unwrap();
+        let roots = Arc::new(Mutex::new(Vec::new()));
+        let mut handler = Handler::with_producer_factory_and_config(
+            Arc::new(TestProducerFactory { state: producer }),
+            default_test_config(),
+        );
+        {
+            let core = Arc::get_mut(&mut handler.core).expect("the handler is not shared yet");
+            core.fixed_config = None;
+            let roots = Arc::clone(&roots);
+            core.tier_reader = Arc::new(move |project_root, held| {
+                let root = project_root?;
+                roots.lock().unwrap().push(root.to_path_buf());
+                config::read_tier(Some(root), held)
+            });
+        }
+        handler.install_store_for_test(Arc::clone(&store));
+        handler.bind_route(test_route(7), binding(link.to_str().unwrap(), "ses"));
+        std::fs::remove_file(&link).unwrap();
+        std::os::unix::fs::symlink(&other, &link).unwrap();
+        let bound = project.canonicalize().unwrap();
+        // Takes the roots that the loads since the last call read: the bound project's alone.
+        let bound_alone = |load: &str| {
+            let read = std::mem::take(&mut *roots.lock().unwrap());
+            assert!(!read.is_empty(), "{load} loads the configuration");
+            assert!(read.iter().all(|root| *root == bound), "{load}: {read:?}");
+        };
+
+        call_transform_request(&handler, request(vec![ck("m1", 1, "hello")])).await;
+        bound_alone("a pass");
+
+        let loaded = store.load("ses").unwrap();
+        let mut meta = loaded.meta;
+        meta.history_summarizer.model_failures = Some(ModelFailures {
+            model_chain_digest: history_summarizer::model_chain_digest(&[]),
+            models: vec![ModelFailure::new(
+                "test/model",
+                ModelFailureCause::Unavailable,
+            )],
+        });
+        store
+            .commit("ses", loaded.row_version, &loaded.core, &meta)
+            .unwrap();
+        call_transform_request(&handler, request(vec![ck("m1", 1, "hello")])).await;
+        bound_alone("a pass with a recorded failure");
+
+        let messages = big_messages();
+        seed_awaiting(&store, &messages);
+        let parsed = transform_request(messages, 1, 200_000);
+        let projection = wire::project_messages(&parsed.messages).unwrap();
+        let binding = handler.resolve_binding(test_route(7), "ses").unwrap();
+        let generation = handler.transform_snapshots.lock().unwrap().begin("ses");
+        let recovery = handler.maybe_spawn_reattach(
+            Arc::clone(&store),
+            &parsed,
+            generation,
+            &binding,
+            &projection,
+            now_ms(),
+        );
+        assert_eq!(recovery, Some("reattaching"));
+        bound_alone("the recovery");
+        handler.config_loader()(&link);
+        assert_eq!(*roots.lock().unwrap(), [other.canonicalize().unwrap()]);
     }
 
     #[tokio::test(flavor = "current_thread")]

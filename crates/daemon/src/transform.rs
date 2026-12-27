@@ -1831,6 +1831,24 @@ pub struct HistorySummarizerDiagnostics {
     /// A withheld read keeps its verdict here, distinct from a served read with no rows.
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub project_memory: Option<ProjectMemoryComposition>,
+    /// The configured models that a Pi session's daemon calls ended on because Pi does not have them; absent where there are none.
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub refused_models: Option<RefusedModels>,
+}
+
+/// The configured models that Pi does not have.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct RefusedModels {
+    pub models: Vec<RefusedModel>,
+    /// Whether the summarizer has no model besides these.
+    pub summarizer_stopped: bool,
+}
+
+/// A configured model that Pi does not have, and the model Pi would have used in its place, both as `provider/id`.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct RefusedModel {
+    pub named: String,
+    pub taken: String,
 }
 
 impl HistorySummarizerDiagnostics {
@@ -1844,6 +1862,7 @@ impl HistorySummarizerDiagnostics {
             progress: None,
             last_failure: None,
             project_memory: None,
+            refused_models: None,
         }
     }
 }

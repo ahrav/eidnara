@@ -725,6 +725,56 @@ describe("Pi context handler in compaction-off mode", () => {
         }
     });
 
+    it("tells a session once of each configured model that Pi does not have", async () => {
+        writeUserConfig(CHAIN);
+        const gpt = { named: "openai/gpt-6", taken: "openai/gpt-6.3-astra" };
+        const opus = { named: "anthropic/claude-opus", taken: "anthropic/claude-opus-5-6" };
+        let models: Json[] = [];
+        const { call } = daemon((body) => ({
+            ...keepWindow(body),
+            history_summarizer: {
+                fired: false,
+                refused_models: { models, summarizer_stopped: true },
+            },
+        }));
+        const shown: string[] = [];
+        let fails = false;
+        const ui = {
+            notify: (message: string) => {
+                if (!message.startsWith("Pi has no model")) return;
+                if (fails) throw new Error("this context was replaced");
+                shown.push(message.split("`")[1] ?? "");
+            },
+        };
+        const open = () =>
+            createTestAgentSession({ cwd: root, extensionFactories: [eidnaraPiExtension], ui });
+        try {
+            harness = await open();
+            await harness.session.prompt("nothing was refused");
+            expect(shown).toEqual([]);
+
+            models = [gpt];
+            fails = true;
+            await harness.session.prompt("the screen fails");
+            fails = false;
+            await harness.session.prompt("the next pass shows it");
+            await harness.session.prompt("and this one is silent");
+            expect(shown).toEqual(["openai/gpt-6"]);
+
+            models = [gpt, opus];
+            await harness.session.prompt("a second name");
+            expect(shown).toEqual(["openai/gpt-6", "anthropic/claude-opus"]);
+            expect(harness.requests).toHaveLength(5);
+
+            await harness.dispose();
+            harness = await open();
+            await harness.session.prompt("another session hears of both");
+            expect(shown.slice(2)).toEqual(["openai/gpt-6", "anthropic/claude-opus"]);
+        } finally {
+            call.mockRestore();
+        }
+    });
+
     it("submits passes when the boot project's configuration is unresolved", async () => {
         writeUserConfig(CHAIN);
         const unresolved = unresolvedProject();
