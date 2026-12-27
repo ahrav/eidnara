@@ -111,6 +111,21 @@ impl fmt::Display for InstanceError {
     }
 }
 
+impl InstanceError {
+    /// The directory whose open the system denied on the walk of a managed path, where that is this error: a component of
+    /// the path, or the directory that the walk starts from.
+    pub fn closed_directory(&self) -> Option<&Path> {
+        match self {
+            Self::Io {
+                op: "open_anchor" | "open_component",
+                path,
+                source,
+            } if source.kind() == io::ErrorKind::PermissionDenied => Some(path),
+            _ => None,
+        }
+    }
+}
+
 impl std::error::Error for InstanceError {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
@@ -488,6 +503,11 @@ impl Drop for InstanceGuard {
     }
 }
 
+/// The directory that a walk of `dir_path` starts from, as its errors name it.
+fn anchor_of(dir_path: &Path) -> &'static Path {
+    Path::new(if dir_path.is_absolute() { "/" } else { "." })
+}
+
 /// `open_secure_dir_existing` traverses an existing managed directory path without following symlinks.
 /// `Ok(None)` means a component is absent and the subtree does not yet exist.
 /// `Err` means a component is insecure, unreadable, or does not belong to this instance.
@@ -497,7 +517,7 @@ impl Drop for InstanceGuard {
 /// Resolving each component through the previous pinned descriptor prevents intermediate symlinks from redirecting traversal.
 pub(crate) fn open_secure_dir_existing(dir_path: &Path) -> Result<Option<OwnedFd>, InstanceError> {
     let mut current = open_safe_anchor(dir_path)
-        .map_err(|e| io_err("open_anchor", dir_path, e))?
+        .map_err(|e| io_err("open_anchor", anchor_of(dir_path), e))?
         .ok_or_else(|| InstanceError::Insecure {
             what: "managed directory ancestor",
             // The refused anchor itself: the file system's root.
@@ -556,6 +576,12 @@ pub(crate) fn open_secure_dir_existing(dir_path: &Path) -> Result<Option<OwnedFd
 /// `secure_runtime_dir` normalizes newly created components to mode 0700.
 /// `secure_runtime_dir` rejects a pre-existing final directory that group or other principals could write (`0o775`, `0o777`); a directory with only wider read or execute bits (`0o755`) is tightened to `0o700`. Every caller — the instance guard, lifecycle coordination, the generation and closure stores, the ModelExecution group registry, and the daemon's directory for SQLite's temporary files — therefore fails closed at startup or open on a writable directory rather than adopting it.
 /// `secure_runtime_dir` returns a pinned descriptor for the final directory after validating its ownership and mode.
+///
+/// A crash can leave a directory that this walk made without its owner's permissions. The walk restores the last
+/// component of `dir_path` that has one of [`lease::MANAGED_DIR_NAMES`] and what stands below it, and nothing ahead of
+/// it. So a caller gives a path of the form `<data root>/<managed name>/...` with no second managed name in it: the data
+/// root then ends ahead of that component, and a closed root or a closed directory above it is left as it was found. A
+/// path with no managed name gets no repair.
 pub fn secure_runtime_dir(dir_path: &Path) -> Result<OwnedFd, InstanceError> {
     open_or_create_managed_dir(dir_path, DirectoryAdmission::Runtime)
 }
@@ -585,7 +611,7 @@ fn open_or_create_managed_dir(
 ) -> Result<OwnedFd, InstanceError> {
     let flags = HARDENED_DIR_FLAGS;
     let mut current = open_safe_anchor(dir_path)
-        .map_err(|e| io_err("open_anchor", dir_path, e))?
+        .map_err(|e| io_err("open_anchor", anchor_of(dir_path), e))?
         .ok_or_else(|| InstanceError::Insecure {
             what: "runtime directory ancestor",
             path: dir_path.components().take(1).collect(),
@@ -603,6 +629,10 @@ fn open_or_create_managed_dir(
         path: dir_path.to_path_buf(),
     })?;
     let saw_component = !names.is_empty();
+    // A data root can itself have a managed name or lie below one, so the last one counts.
+    let managed_from = names
+        .iter()
+        .rposition(|name| lease::MANAGED_DIR_NAMES.iter().any(|made| name == made));
     let mut parent_to_sync = None;
 
     let last = names.len().saturating_sub(1);
@@ -650,7 +680,10 @@ fn open_or_create_managed_dir(
                 fd
             }
             // A crash between `mkdirat` and `chmodat` can leave an owner-owned directory without owner permissions.
-            Err(rustix::io::Errno::ACCESS) if admission == DirectoryAdmission::Runtime => {
+            Err(rustix::io::Errno::ACCESS)
+                if admission == DirectoryAdmission::Runtime
+                    && managed_from.is_some_and(|from| index >= from) =>
+            {
                 if !repair_owner_access(&current, name, S_IFDIR, 0o700)
                     .map_err(|e| io_err("repair_component", &walked, e))?
                 {
@@ -1016,6 +1049,9 @@ fn is_own_socket(stat: &rustix::fs::Stat) -> bool {
 /// The umask only removes bits from an owner-only request, so an entry with group or other
 /// bits was not left behind by that crash and is never chmodded.
 ///
+/// The mode is set by the name that the check read. The walks take a directory only where the user and root alone can
+/// rename its entries, so between the two calls no other user can put another entry at that name.
+///
 /// `Ok(true)` means the mode was restored to `mode` and the caller may reopen.
 pub(crate) fn repair_owner_access(
     dir: &OwnedFd,
@@ -1374,30 +1410,76 @@ mod tests {
         ![0, 65_534].contains(&user) && user == rustix::process::getegid().as_raw() && user == group
     }
 
+    /// Whether this process is the child that this call else starts: one that runs `test` alone, in the working directory
+    /// `prepare` gives, and has to pass.
+    fn is_the_child_of(test: &str, prepare: impl FnOnce(&Path)) -> bool {
+        const CHILD: &str = "EIDNARA_HOST_RELATIVE_WALK_CHILD";
+        if std::env::var_os(CHILD).is_some() {
+            return true;
+        }
+        let root = temp_root();
+        prepare(root.path());
+        let output = std::process::Command::new(std::env::current_exe().expect("test binary"))
+            .args([
+                "--exact",
+                &format!("instance::tests::{test}"),
+                "--nocapture",
+            ])
+            .current_dir(root.path())
+            .env(CHILD, "1")
+            .output()
+            .expect("run the walks in a child process");
+        std::fs::set_permissions(root.path(), std::fs::Permissions::from_mode(0o700))
+            .expect("restore");
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        // A filter that matches no test succeeds as well.
+        assert!(
+            output.status.success() && stdout.contains("test result: ok. 1 passed;"),
+            "{stdout}\n{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        false
+    }
+
+    /// Each walk names the directory that it starts from where that one does not open. A relative path stands in for the
+    /// file system's root, which no test may close: both walks start at a working directory that lets nobody read it.
+    #[test]
+    fn a_walk_whose_first_directory_does_not_open_names_that_one() {
+        // The superuser opens it all the same.
+        if rustix::process::geteuid().is_root()
+            || !is_the_child_of(
+                "a_walk_whose_first_directory_does_not_open_names_that_one",
+                |root| {
+                    std::fs::set_permissions(root, std::fs::Permissions::from_mode(0o300))
+                        .expect("close");
+                },
+            )
+        {
+            return;
+        }
+        let path = Path::new("share/eidnara");
+        for refused in [
+            open_secure_dir_existing(path).map(drop),
+            secure_runtime_dir(path).map(drop),
+        ] {
+            let refused = refused.expect_err("the walk must be refused");
+            assert_eq!(
+                refused.closed_directory(),
+                Some(Path::new(".")),
+                "{refused:?}"
+            );
+        }
+        assert_eq!(anchor_of(Path::new("/share/eidnara")), Path::new("/"));
+    }
+
     /// A relative path does not name what lies above it, so each walk refuses there what it takes by the whole path from
     /// a user with a private group. A process has one working directory, so a child of this test walks.
     #[test]
     fn a_relative_walk_gets_no_exception_for_a_private_group() {
-        const CHILD: &str = "EIDNARA_HOST_RELATIVE_WALK_CHILD";
-        if std::env::var_os(CHILD).is_none() {
-            let root = temp_root();
-            let output = std::process::Command::new(std::env::current_exe().expect("test binary"))
-                .args([
-                    "--exact",
-                    "instance::tests::a_relative_walk_gets_no_exception_for_a_private_group",
-                    "--nocapture",
-                ])
-                .current_dir(root.path())
-                .env(CHILD, "1")
-                .output()
-                .expect("run the walks in a child process");
-            let stdout = String::from_utf8_lossy(&output.stdout);
-            // A filter that matches no test succeeds as well.
-            assert!(
-                output.status.success() && stdout.contains("test result: ok. 1 passed;"),
-                "{stdout}\n{}",
-                String::from_utf8_lossy(&output.stderr)
-            );
+        if !is_the_child_of(
+            "a_relative_walk_gets_no_exception_for_a_private_group",
+            |_| {},
+        ) {
             return;
         }
 
@@ -1542,6 +1624,55 @@ mod tests {
             "a foreign-mode directory must not be chmodded"
         );
         std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700)).expect("restore");
+    }
+
+    /// The repair is for the components the product makes under the data root. The root and a directory above it are their owner's: one closed with mode `0000` stays closed, also one that has a managed name, and the start is refused.
+    #[test]
+    fn a_closed_directory_above_the_data_root_is_not_reopened() {
+        // The superuser opens a directory of mode 0000 all the same.
+        if rustix::process::geteuid().is_root() {
+            return;
+        }
+        for (closed, root) in [
+            ("closed", "closed/data"),
+            ("eidnara", "eidnara/data"),
+            ("data", "data"),
+        ] {
+            let outer = temp_root();
+            let closed = outer.path().join(closed);
+            let root = outer.path().join(root);
+            std::fs::create_dir_all(&root).expect("create dirs");
+            std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o000))
+                .expect("close");
+
+            let started = InstanceGuard::acquire(Some(&root), TEST_DIGEST).map(drop);
+            let mode = mode_of(&closed);
+            std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o700))
+                .expect("restore");
+
+            assert_eq!(mode, 0o000, "{closed:?} must not be chmodded");
+            let refused = started.expect_err("the start must be refused");
+            assert_eq!(refused.closed_directory(), Some(&*closed), "{refused:?}");
+        }
+    }
+
+    /// A denied open alone tells a closed directory, the file system's root among them: neither another failure of the
+    /// open nor a denial of another step does.
+    #[test]
+    fn a_denied_open_alone_tells_a_closed_directory() {
+        use rustix::io::Errno;
+        for (op, errno, told) in [
+            ("open_component", Errno::ACCESS, true),
+            ("open_anchor", Errno::ACCESS, true),
+            ("open_component", Errno::MFILE, false),
+            ("open_component", Errno::IO, false),
+            ("mkdir_component", Errno::ACCESS, false),
+            ("repair_component", Errno::ACCESS, false),
+        ] {
+            let error = io_err(op, Path::new("/"), errno);
+            let expected = told.then_some(Path::new("/"));
+            assert_eq!(error.closed_directory(), expected, "{op} {errno}");
+        }
     }
 
     #[test]

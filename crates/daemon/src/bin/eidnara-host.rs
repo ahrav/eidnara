@@ -1124,10 +1124,15 @@ type Refusal = (&'static str, &'static str);
 
 const INVALID_PAYLOAD: Refusal = ("stopped", "native_payload_invalid");
 
-/// Answers `refusal` with its cause in one line on standard error: the reason, the `cause` and, last, the `path`. The
-/// cause is static words, a mode or an owner's id, and never a byte of a file.
+/// The line that says on standard error why a result has its `reason`, with the path that the cause is about last. A
+/// cause holds a mode, an owner's id or closed words, and no byte of a file.
+fn cause_line(reason: &str, cause: impl std::fmt::Display, path: &Path) -> String {
+    format!("{reason}: {cause}: {}", one_line(path))
+}
+
+/// Answers `refusal` with its [`cause_line`] on standard error.
 fn refused(refusal: Refusal, cause: impl std::fmt::Display, path: &Path) -> Refusal {
-    bounded_line(format_args!("{}: {cause}: {}", refusal.1, one_line(path)));
+    bounded_line(cause_line(refusal.1, cause, path));
     refusal
 }
 
@@ -1159,24 +1164,52 @@ fn look_within<T: Send + 'static>(
     looked.recv_timeout(bound).ok().flatten()
 }
 
-/// Whether the rule of owner, mode and link refused the data root itself or a directory on the way to it, and not
-/// what lies beneath the root.
+/// Whether the data root itself or a directory on the way to it is refused, and not what lies beneath the root: the rule
+/// of owner, mode and link refuses it, or the system denies its open.
 fn refuses_data_root(error: &InstanceError) -> bool {
-    matches!(error, InstanceError::Insecure { path, .. }
-        if host_runtime::data_dir_path(None).is_ok_and(|root| root.starts_with(path)))
+    let refused = match error {
+        InstanceError::Insecure { path, .. } => Some(path.as_path()),
+        _ => error.closed_directory(),
+    };
+    refused.is_some_and(|path| {
+        host_runtime::data_dir_path(None).is_ok_and(|root| root.starts_with(path))
+    })
+}
+
+/// The [`cause_line`] of a probe that found `wedged`: the probe's reason, and the file that failed the security check, or
+/// the runtime directory where the cause is no such file.
+fn wedged_line(observed: &LifecycleProbe) -> String {
+    let mut path = host_runtime::runtime_dir_path(None).unwrap_or_default();
+    match observed.reason {
+        host_runtime::PUBLICATION_INSECURE => path.push(host_runtime::CONNECTION_FILE_NAME),
+        host_runtime::RECORD_INSECURE => path.push(host_runtime::LIFECYCLE_RECORD_NAME),
+        _ => {}
+    }
+    cause_line("wedged", observed.reason, &path)
 }
 
 /// The words for a namespace that is no longer the one `anchor` saw, with the cause on standard error: the root's
-/// refusal where the rule now refuses the root, `wedged` for a drift or for what lies beneath the root, and
-/// `internal_error` where a directory does not open. Its callers have committed nothing; the start phase's two
-/// checks keep `wedged`, since the plugin takes the root's refusal as a daemon left as it was found.
+/// refusal where [`refuses_data_root`] now tells one, `wedged` for a drift or for what lies beneath the root, and
+/// `internal_error` where a directory does not open for another cause. Its callers have committed nothing; the start
+/// phase's two checks are [`left_as_seen`]'s.
 fn unverified(anchor: &NamespaceAnchor) -> Option<(&'static str, &'static str)> {
     #[cfg(feature = "test-support")]
     test_gate("EIDNARA_NAMESPACE_CHECK_GATE");
     anchor.verify().err().map(|error| instance_failure(&error))
 }
 
-/// The command's refusal of a data root that the rule refuses, from a look ahead of the wait for the launcher's
+/// Whether the namespace is still the one that `anchor` saw, for the start phase, which answers `wedged` where it is not:
+/// a stop or a spawn may be committed there, and the plugin takes the root's refusal as a daemon left as it was found.
+/// The cause goes to standard error.
+fn left_as_seen(anchor: &NamespaceAnchor) -> bool {
+    let error = anchor.verify().err();
+    if let Some(error) = &error {
+        bounded_line(format_args!("wedged: {error}"));
+    }
+    error.is_none()
+}
+
+/// The command's refusal of a data root that [`refuses_data_root`] tells, from a look ahead of the wait for the launcher's
 /// envelope. It is the command's whole answer: a root made safe behind this look starts no daemon without the envelope.
 fn refused_root(command: &'static str) -> Option<DaemonResult> {
     let refused = host_runtime::check_data_root(None).err();
@@ -1185,18 +1218,23 @@ fn refused_root(command: &'static str) -> Option<DaemonResult> {
 }
 
 fn instance_failure(error: &InstanceError) -> (&'static str, &'static str) {
-    // The error's own text gives each walk's name for the directory and four possible causes. One walk keeps the root's
-    // spelling and another does not, so the line takes the path's components.
-    if let InstanceError::Insecure { path, .. } = error
-        && refuses_data_root(error)
-    {
-        let path: PathBuf = path.components().collect();
-        let at = path.clone();
-        let read = look_within(host_runtime::CLIENT_HANDSHAKE_TIMEOUT, move || {
-            stands_at(&at)
-        })
-        .unwrap_or("a second look could not read it".to_owned());
-        return refused(("unavailable", "data_dir_insecure"), read, &path);
+    if refuses_data_root(error) {
+        let refusal = ("unavailable", "data_dir_insecure");
+        if let Some(directory) = error.closed_directory() {
+            let cause = "permission denied on this directory or on its parent";
+            return refused(refusal, cause, directory);
+        }
+        // The error's own text gives each walk's name for the directory and four possible causes. One walk keeps the
+        // root's spelling and another does not, so the line takes the path's components.
+        if let InstanceError::Insecure { path, .. } = error {
+            let path: PathBuf = path.components().collect();
+            let at = path.clone();
+            let read = look_within(host_runtime::CLIENT_HANDSHAKE_TIMEOUT, move || {
+                stands_at(&at)
+            })
+            .unwrap_or("a second look could not read it".to_owned());
+            return refused(refusal, read, &path);
+        }
     }
     bounded_line(error);
     match error {
@@ -1275,12 +1313,18 @@ fn clear_stopped_selection() {
     }
 }
 
+/// The probe once no transition is under way, or the one at `deadline`, for a command under the lifecycle lock. A
+/// `wedged` writes its line here.
 fn settle_probe(deadline: Instant) -> Result<LifecycleProbe, InstanceError> {
     loop {
         let observed = probe()?;
         match observed.state {
             LifecycleState::Starting | LifecycleState::Stopping if Instant::now() < deadline => {
                 std::thread::sleep(REPROBE_INTERVAL);
+            }
+            LifecycleState::Wedged => {
+                bounded_line(wedged_line(&observed));
+                return Ok(observed);
             }
             _ => return Ok(observed),
         }
@@ -1567,6 +1611,9 @@ fn probed() -> (DaemonResult, Option<String>) {
             return (DaemonResult::new(command, false, state, reason), None);
         }
     };
+    if observed.state == LifecycleState::Wedged {
+        bounded_line(wedged_line(&observed));
+    }
     let (ok, reason) = probe_verdict(&observed);
     let mut result = DaemonResult::new(command, ok, probe_state(observed.state), reason);
     result
@@ -1755,7 +1802,10 @@ fn start_phase(
         },
     };
 
-    if anchor.verify().is_err() {
+    // A test's gate between the generation's resolution and the look at the namespace.
+    #[cfg(feature = "test-support")]
+    test_gate("EIDNARA_START_RESOLVED_GATE");
+    if !left_as_seen(anchor) {
         return resolved_but_failed("wedged", "wedged");
     }
 
@@ -1864,7 +1914,7 @@ fn start_phase(
                 };
             }
             // The named publication path must still resolve to the namespace observed before the spawn; a replaced managed subtree would make `started` name a daemon clients cannot reach, so the daemon is stopped and the drift reported.
-            if anchor.verify().is_err() {
+            if !left_as_seen(anchor) {
                 // The publication path now resolves into a replacement tree, so a path-based shutdown could reach a different daemon; the owned child is terminated through its PID instead.
                 child.terminate(phase_cap(STOP_TEARDOWN));
                 return StartOutcome {

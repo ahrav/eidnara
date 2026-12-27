@@ -1351,6 +1351,12 @@ says so.
   `sha256:`, a space, and the SHA-256 of the program file that ran, in 64 lowercase hexadecimal digits. It says
   nothing of the daemon that runs. Where it cannot read that file, it prints the first line alone and exits 1. The
   pinned build prints the first line alone.
+- Where the running user may not open the data root or a directory on the way to it, the host command's `start`,
+  `stop`, `restart` and `status` answer the state `unavailable`, the reason `data_dir_insecure` and the remediation
+  `secure_data_directory` and name that directory on standard error, in place of what [Deployment](#deployment) says of
+  a build of release 1, and they leave the mode of the data root and of every directory on the way to it as they found
+  it and write nothing below the one that did not open. The pinned build's `start`, `stop` and `restart` set such a
+  directory to mode 0700 and go on where the running user owns it and it is closed to group and others too.
 
 ## Deployment
 

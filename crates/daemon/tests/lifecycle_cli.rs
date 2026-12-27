@@ -132,10 +132,16 @@ fn run_with_envelope_and_env(
     }
 }
 
+/// Holds one result line of `command`; that of `probe` names `status`.
 #[cfg(target_os = "linux")]
 fn assert_result(value: &Value, command: &str, ok: bool, state: &str, reason: &str) {
+    let named = if command == "probe" {
+        "status"
+    } else {
+        command
+    };
     assert_eq!(value["schema"], "eidnara.daemon/v1");
-    assert_eq!(value["command"], command);
+    assert_eq!(value["command"], named);
     assert_eq!(value["ok"], ok);
     assert_eq!(value["state"], state);
     assert_eq!(value["reason"], reason);
@@ -156,6 +162,52 @@ fn assert_result(value: &Value, command: &str, ok: bool, state: &str, reason: &s
         value["versions"]["release"],
         daemon::release_contract::RELEASE_VERSION
     );
+}
+
+/// Standard error holds one line that says why a result has its `reason`: that word behind the prefix, a cause, and
+/// `path` last. The cause is the answer.
+#[cfg(target_os = "linux")]
+fn assert_cause_line<'a>(out: &'a CliOutput, reason: &str, path: &Path) -> &'a str {
+    let cause = out
+        .stderr
+        .strip_prefix(&format!("eidnara-host: {reason}: "))
+        .and_then(|rest| rest.strip_suffix(&format!(": {}\n", path.display())))
+        .filter(|cause| !cause.trim().is_empty() && !cause.contains('\n'));
+    cause.unwrap_or_else(|| {
+        panic!(
+            "no one line of {reason} that ends in {}: {:?}",
+            path.display(),
+            out.stderr
+        )
+    })
+}
+
+/// What no line may hold of a running daemon's two files under `running`: each string of them of eight bytes or more,
+/// and each array of bytes, which are the key and the daemon's id of the connection file, in hexadecimal digits.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+fn values_of_the_daemons_files(running: &Path) -> Vec<String> {
+    let mut held = Vec::new();
+    for name in [
+        host_runtime::CONNECTION_FILE_NAME,
+        host_runtime::LIFECYCLE_RECORD_NAME,
+    ] {
+        let file = std::fs::read(running.join(name)).expect("a file of the daemon");
+        let file: Value = serde_json::from_slice(&file).expect("JSON");
+        for value in file.as_object().expect("an object").values() {
+            match value {
+                // A shorter one, such as the phase, can stand in a path by chance.
+                Value::String(text) if text.len() >= 8 => held.push(text.clone()),
+                Value::Array(bytes) => held.push(
+                    bytes
+                        .iter()
+                        .map(|byte| format!("{:02x}", byte.as_u64().expect("a byte")))
+                        .collect(),
+                ),
+                _ => {}
+            }
+        }
+    }
+    held
 }
 
 #[cfg(target_os = "linux")]
@@ -646,6 +698,7 @@ fn emitted_check_ids_are_pinned_per_state_and_a_held_lifetime_fence_reports_wedg
     let wedged = wedged_out.json();
     assert_result(&wedged, "stop", false, "wedged", "wedged");
     assert_eq!(wedged["remediation"], "inspect_daemon_process");
+    assert_cause_line(&wedged_out, "wedged", &data.join("eidnara/run"));
     // Cleanup must not unlink or signal; the quarantined lock file must survive.
     assert!(lock_path.exists());
     let wedged_checks = checks(&wedged);
@@ -3554,12 +3607,7 @@ fn a_lifecycle_command_given_no_absolute_data_root_refuses_and_leaves_the_home_d
             let out = launch(&[command]);
             assert_eq!(out.status.code(), Some(1), "{command} {quoted}: {out:?}");
             let answer: Value = serde_json::from_slice(&out.stdout).expect("one result line");
-            let answered = if command == "probe" {
-                "status"
-            } else {
-                command
-            };
-            assert_result(&answer, answered, false, "unavailable", "no_data_dir");
+            assert_result(&answer, command, false, "unavailable", "no_data_dir");
             assert_eq!(answer["remediation"], "set_data_directory");
             if command == "restart" {
                 assert_eq!(effects(&answer), (false, false));
@@ -3779,8 +3827,9 @@ fn a_look_that_stalls_withholds_no_refusal() {
     assert_eq!(tree_snapshot(&marked), before);
 }
 
-/// A standard error that is full and that nobody reads costs a command that answers an instance error neither its
-/// result nor its exit. `stop` maps this error with the lifecycle lock held, so a command that waited for the reader
+/// A standard error that is full and that nobody reads costs a command that answers an instance error, or a probe's
+/// `wedged`, neither its result nor its exit. `stop` writes both lines with the lifecycle lock held, so a command that
+/// waited for the reader
 /// would keep every other one out, and one that gave the line the 2 s of a gateway's exit would hold the lock as long.
 /// A `start` writes the cause of a refused payload under the same lock, and is held to the same on the target that
 /// it stages a payload for.
@@ -3797,6 +3846,16 @@ fn a_full_standard_error_that_nobody_reads_withholds_no_result() {
     assert_result(&read.json(), "stop", false, "wedged", "wedged");
     assert!(read.stderr.starts_with("eidnara-host: "), "{}", read.stderr);
     assert!(coordination_dir(&data).join("transaction.lock").exists());
+
+    // A held lifetime fence without a runtime directory is the probe's `wedged`.
+    let fenced = root.path().join("fenced");
+    assert_eq!(run(&fenced, &["stop"]).code, 0);
+    let fence = std::fs::File::open(coordination_dir(&fenced).join("lifetime.lock"))
+        .expect("the lifetime lock");
+    rustix::fs::flock(&fence, rustix::fs::FlockOperation::NonBlockingLockExclusive)
+        .expect("the lifetime fence");
+    let wedged = run(&fenced, &["stop"]);
+    assert_result(&wedged.json(), "stop", false, "wedged", "wedged");
 
     let (_unread, mut writer) = std::io::pipe().expect("a pipe");
     fcntl_setfl(&writer, OFlags::NONBLOCK).expect("a writer that does not wait");
@@ -3838,6 +3897,10 @@ fn a_full_standard_error_that_nobody_reads_withholds_no_result() {
         );
     };
     within_a_second(&data, &["stop"], &read);
+    let looked = run(&fenced, &["status"]);
+    for (command, read) in [("stop", &wedged), ("status", &looked), ("probe", &looked)] {
+        within_a_second(&fenced, &[command], read);
+    }
     // On another target a `start` is refused for the platform, ahead of its payload and with no line.
     if cfg!(all(target_arch = "x86_64", target_env = "gnu")) {
         let fresh = root.path().join("fresh");
@@ -4188,6 +4251,159 @@ fn a_data_root_the_rule_refuses_is_told_from_what_lies_beneath_it() {
     }
 }
 
+/// A data root, or a directory above it, that the user closed stays closed under each command, nothing is written below it,
+/// and the answer names it. The superuser opens such a directory all the same.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_closed_directory_on_the_way_to_the_data_root_is_named_and_stays_closed() {
+    if rustix::process::geteuid().is_root() {
+        return;
+    }
+    let root = tempfile::tempdir().expect("root");
+    let set = |path: &Path, mode| {
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).expect("its mode");
+    };
+    // A repair by name alone opens the one that is named as the product's own directory is. A parent of mode 0600 opens
+    // and lets nobody in, so the root below it is the one that does not open.
+    for (closed, data, shut, named) in [
+        ("parent", "parent/data", 0o000, "parent"),
+        ("eidnara", "eidnara/data", 0o000, "eidnara"),
+        ("data", "data", 0o000, "data"),
+        ("parent", "parent/data", 0o600, "parent/data"),
+    ] {
+        let [closed, data, named] = [closed, data, named].map(|path| root.path().join(path));
+        std::fs::create_dir_all(&data).expect("data root");
+        for command in ["status", "probe", "start", "stop", "restart"] {
+            set(&closed, shut);
+            let out = run(&data, &[command]);
+            let mode = std::fs::metadata(&closed).expect("metadata").permissions();
+            set(&closed, 0o700);
+            assert_eq!(mode.mode() & 0o7777, shut, "{command} opened {closed:?}");
+            let written = std::fs::read_dir(&data).expect("data root").count();
+            assert_eq!(written, 0, "{command} wrote below {closed:?}");
+            assert_eq!(out.code, 1, "{command}: {}", out.stdout);
+            let answer = out.json();
+            assert_result(&answer, command, false, "unavailable", "data_dir_insecure");
+            assert_eq!(answer["remediation"], "secure_data_directory");
+            assert_cause_line(&out, "data_dir_insecure", &named);
+        }
+    }
+}
+
+/// The product's own directory below the root, which a crash can leave closed, is no refusal of the root: a look names
+/// it and leaves it, and a command under the lock restores it and goes on.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_closed_coordination_directory_below_the_root_is_restored() {
+    let root = tempfile::tempdir().expect("root");
+    let coordination = coordination_dir(root.path());
+    std::fs::create_dir(&coordination).expect("coordination directory");
+    std::fs::set_permissions(&coordination, std::fs::Permissions::from_mode(0o000))
+        .expect("its mode");
+    let mode = || {
+        let metadata = std::fs::metadata(&coordination).expect("metadata");
+        metadata.permissions().mode() & 0o7777
+    };
+    // The superuser opens it all the same.
+    if !rustix::process::geteuid().is_root() {
+        let looked = run(root.path(), &["status"]);
+        assert_result(&looked.json(), "status", false, "wedged", "internal_error");
+        assert!(
+            looked.stderr.contains(coordination.to_str().expect("path"))
+                && !looked.stderr.contains("data_dir_insecure"),
+            "{:?}",
+            looked.stderr
+        );
+        assert_eq!(mode(), 0, "a look changes no mode");
+    }
+    let out = run(root.path(), &["stop"]);
+    assert_result(&out.json(), "stop", true, "stopped", "already_stopped");
+    assert_eq!(mode(), 0o700);
+}
+
+/// A file of a running daemon that others can read, or the directory that holds it, makes each command answer `wedged`, and
+/// the command names it. With that one closed the same daemon reads healthy: no command touched it. The two files have
+/// two causes, so a line with one word for every wedge fails here, and no line holds one of
+/// [`values_of_the_daemons_files`], so a cause that quotes the daemon's id or its key does.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[test]
+fn a_wedge_of_a_daemon_whose_file_is_open_to_others_names_the_file() {
+    require_debug_build();
+    let root = tempfile::tempdir().expect("root");
+    let data = root.path().join("data");
+    let payload = root.path().join("payload");
+    write_payload(&payload);
+    let payload = payload.to_str().expect("payload");
+    let mut janitor = DaemonJanitor {
+        root: data.clone(),
+        active: true,
+    };
+    let started = run(&data, &["start", "--payload-dir", payload]);
+    assert_result(&started.json(), "start", true, "running", "started");
+    let incumbent = daemon_id(&data);
+
+    let running = data.join("eidnara/run");
+    let held = values_of_the_daemons_files(&running);
+    // The search below would find the daemon's id, in the digits that the lifecycle record holds it in.
+    let id: String = incumbent.iter().map(|byte| format!("{byte:02x}")).collect();
+    assert_eq!(held.iter().filter(|value| **value == id).count(), 2);
+    // The cause that each command gave for the connection file, and then for the lifecycle record.
+    let mut causes = Vec::new();
+    for (open, wide, closed) in [
+        (
+            running.join(host_runtime::CONNECTION_FILE_NAME),
+            0o644,
+            0o600,
+        ),
+        (
+            running.join(host_runtime::LIFECYCLE_RECORD_NAME),
+            0o644,
+            0o600,
+        ),
+        (running, 0o755, 0o700),
+    ] {
+        let set = |mode| {
+            std::fs::set_permissions(&open, std::fs::Permissions::from_mode(mode)).expect("mode");
+        };
+        // The mode goes back ahead of the checks, so the janitor's `stop` reaches the daemon.
+        set(wide);
+        let outs = ["status", "probe", "stop", "start", "restart"]
+            .map(|command| (command, run(&data, &[command])));
+        set(closed);
+        for (command, out) in outs {
+            assert_eq!(out.code, 1, "{command}: {}", out.stdout);
+            let answer = out.json();
+            assert_result(&answer, command, false, "wedged", "wedged");
+            assert_eq!(answer["remediation"], "inspect_daemon_process");
+            if command == "restart" {
+                assert_eq!(effects(&answer), (false, false));
+            }
+            if open.is_file() {
+                causes.push(assert_cause_line(&out, "wedged", &open).to_owned());
+            } else {
+                // The look at a directory fails ahead of the probe's verdict, with the error's own words.
+                let named = format!(" at {}: ", open.display());
+                assert!(out.stderr.contains(&named), "{command}: {}", out.stderr);
+            }
+            let quoted = held
+                .iter()
+                .find(|value| out.stderr.contains(value.as_str()));
+            assert_eq!(quoted, None, "{command}: {}", out.stderr);
+        }
+        let healthy = run(&data, &["status"]).json();
+        assert_result(&healthy, "status", true, "running", "healthy");
+        assert_eq!(daemon_id(&data), incumbent, "another daemon");
+    }
+    let (connection, record) = causes.split_at(5);
+    assert_eq!(record.len(), 5);
+    for (connection, record) in connection.iter().zip(record) {
+        assert_ne!(connection, record, "one cause for two files");
+    }
+    let stopped = run(&data, &["stop"]);
+    assert_result(&stopped.json(), "stop", true, "stopped", "stopped");
+    janitor.active = false;
+}
+
 /// Where no daemon runs, the look answers what a start answers on the same tree, and changes no mode. A coordination
 /// directory that others can read is tightened by the start; one that they can write, and `eidnara/lifecycle` that they
 /// can read, are refused by both.
@@ -4255,7 +4471,8 @@ fn a_look_without_a_daemon_judges_the_directories_as_a_start_does() {
 /// A caller that keeps its end of standard input open is refused an insecure data root as a caller that hands the
 /// command no input is: `start` and `restart` wait for no launcher envelope and answer the root's reason and
 /// remediation, with the directory in the one line of standard error. A command that looks at the root only behind
-/// the envelope answers `internal_error` after the five seconds it waits for one.
+/// the envelope answers `internal_error` after the five seconds it waits for one. A directory above the root that does
+/// not open is refused by the same look, so a look that takes the rule's refusals alone waits there for an envelope.
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
 #[test]
 fn a_caller_that_holds_standard_input_open_is_refused_an_insecure_data_root_at_once() {
@@ -4265,12 +4482,12 @@ fn a_caller_that_holds_standard_input_open_is_refused_an_insecure_data_root_at_o
     std::fs::create_dir(&shared).expect("directory");
     std::fs::set_permissions(&shared, std::fs::Permissions::from_mode(0o777)).expect("its mode");
 
-    for command in ["start", "restart"] {
+    let ask = |command: &str, data: &Path| {
         let asked = Instant::now();
         let mut child = Command::new(BIN)
             .arg(command)
             .env_clear()
-            .env("XDG_DATA_HOME", &shared)
+            .env("XDG_DATA_HOME", data)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
@@ -4285,22 +4502,49 @@ fn a_caller_that_holds_standard_input_open_is_refused_an_insecure_data_root_at_o
             stdout: String::from_utf8(output.stdout).expect("stdout is UTF-8"),
             stderr: String::from_utf8(output.stderr).expect("stderr is UTF-8"),
         };
-        assert_insecure_root(&refused, command, &shared);
-        assert_eq!(refused.stderr.lines().count(), 1, "{:?}", refused.stderr);
-        // An envelope is waited for five seconds, so half a second less tells the two answers apart under any load.
+        (refused, took)
+    };
+    // An envelope is waited for five seconds, so half a second less tells the two answers apart under any load.
+    let at_once = |command: &str, took: Duration| {
         assert!(
             took < Duration::from_millis(4500),
             "{command} took {took:?}"
         );
+    };
+    for command in ["start", "restart"] {
+        let (refused, took) = ask(command, &shared);
+        assert_insecure_root(&refused, command, &shared);
+        assert_eq!(refused.stderr.lines().count(), 1, "{:?}", refused.stderr);
+        at_once(command, took);
     }
     let left = std::fs::read_dir(&shared).expect("data root").count();
     assert_eq!(left, 0, "a refused data root was written to");
+
+    // The superuser opens a directory of mode 0000 all the same.
+    if rustix::process::geteuid().is_root() {
+        return;
+    }
+    let closed = root.path().join("closed");
+    let below = closed.join("data");
+    std::fs::create_dir_all(&below).expect("directories");
+    for command in ["start", "restart"] {
+        std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o000)).expect("close");
+        let (refused, took) = ask(command, &below);
+        std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o700)).expect("open");
+        assert_eq!(refused.code, 1, "{command}: {}", refused.stdout);
+        let answer = refused.json();
+        assert_result(&answer, command, false, "unavailable", "data_dir_insecure");
+        assert_cause_line(&refused, "data_dir_insecure", &closed);
+        at_once(command, took);
+    }
 }
 
 /// The seeding mode refuses a data root that the rule of owner, mode and link refuses, and names the directory: a
 /// root that everybody may write, with and without the seeding marker in its managed directory, and a link to a
 /// marked root in such a directory. A seeding mode that takes no look at the root says of the first that the marker is
-/// absent and of the other two that the publication is foreign. Nothing is written under any of them.
+/// absent and of the other two that the publication is foreign. Nothing is written under any of them. It names a
+/// directory above the root that does not open as well, where one that takes the rule's refusals alone says in two
+/// lines that the marker is absent.
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
 #[test]
 fn the_seeding_mode_refuses_an_insecure_data_root_and_names_it() {
@@ -4354,6 +4598,28 @@ fn the_seeding_mode_refuses_an_insecure_data_root_and_names_it() {
         .map(|path| entries(path)),
         [0, 1, 1, 1]
     );
+
+    // The superuser opens a directory of mode 0000 all the same.
+    if rustix::process::geteuid().is_root() {
+        return;
+    }
+    let closed = root.path().join("closed");
+    let below = closed.join("data");
+    std::fs::create_dir_all(&below).expect("directories");
+    std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o000)).expect("close");
+    let refused = run(&below, &["gateway", "--seed", &statement]);
+    std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o700)).expect("open");
+    assert_eq!((refused.code, &*refused.stdout), (1, ""));
+    // The error's words end in the directory, where the marker's path goes on behind it.
+    let named = format!(" {}: ", closed.display());
+    assert!(
+        refused.stderr.starts_with("eidnara-host gateway: ")
+            && refused.stderr.contains(&named)
+            && refused.stderr.lines().count() == 1,
+        "{:?}",
+        refused.stderr
+    );
+    assert_eq!(entries(&below), 0);
 }
 
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]

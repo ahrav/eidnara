@@ -506,11 +506,16 @@ or exits 1 where it cannot read that file; neither says which build the running 
 - **A start that is refused.** Where a directory or a link on the way to the root breaks that rule, `start` answers at
   once with the state `unavailable`, the reason `data_dir_insecure` and the remediation `secure_data_directory`, and one
   line on standard error names the directory or the link. There is no daemon log then, since nothing was created. Bring
-  that directory under the rule and run `host start` again. Where you may not open such a directory, or something else
-  about it cannot be read, a fresh install can answer the state `wedged`: check the directories above the root against
-  the rule first. A `start` that names no payload answers the remediation `install_native_payload` under a data root
-  that holds no payload. Under a root whose current payload another build installed and this build does not start, as
-  the pinned build's and this checkout's are to each other, a build of this checkout's source answers the same, with
+  that directory under the rule and run `host start` again. Where you may not open the root or a directory above it, a
+  build of this checkout's source gives that same answer and names on standard error the directory that did not open; it
+  changes the mode of none of them and writes nothing below that one. The pinned build of release 1 answers the state
+  `wedged` with the remediation `report_bug` and names the directory on standard error; but where the directory is yours
+  and closed to group and others, its `start`, `restart` and `stop` set it to mode 0700 and go on without a word. With
+  either build, give yourself the right to read and enter that directory, or name another data root. Where something else
+  keeps a directory from being read or the root from being made, each build can answer `wedged`: the line on standard
+  error names the place. A `start` that names no payload answers the remediation `install_native_payload` under a data
+  root that holds no payload. Under a root whose current payload another build installed and this build does not start,
+  as the pinned build's and this checkout's are to each other, a build of this checkout's source answers the same, with
   the reason `native_payload_missing` and one line on standard error that names the cause, and the pinned build of
   release 1 answers `native_payload_invalid` with `reinstall_eidnara` and no line. In both cases nothing is to be
   installed again and no root removed: give the `start` its own build's `--payload-dir` with that payload's digest,
@@ -559,8 +564,14 @@ or exits 1 where it cannot read that file; neither says which build the running 
   - any other word: read the daemon's log.
 - **Stopping.** `host stop` ends the daemon. Beside a client that has stopped reading its answers it can take 10 seconds.
   If it then answers `shutdown_timeout` with the state `stopping`, the stop is asked for and not confirmed: run `host
-  status` until it reads `stopped`, and take a daemon that stays `stopping` or reads `wedged` for one that makes no
-  progress. If it answers `running` with `lifecycle_busy`, nothing was stopped: send it again, for up to 30 seconds.
+  status` until it reads `stopped`, and take a daemon that stays `stopping` for one that makes no progress. Where `host
+  stop` or `host status` reads `wedged`, a build of this checkout's source says why in one line on standard error, and
+  the pinned build of release 1 can leave standard error empty: look then at `connection.json` and `host-lifecycle.json`
+  in `eidnara/run` under the root. Where one of the two, or the file or directory that the line names, is open to group
+  or others, the daemon can be in order: close that one to both, and where another user could have read
+  `connection.json`, stop and start as under `discovery_insecure` above. Take a `wedged` of another cause for a daemon
+  that makes no progress. If it answers `running` with `lifecycle_busy`, nothing was stopped: send it again, for up to
+  30 seconds.
 - **A daemon that makes no progress.** A daemon whose process is stopped by a signal, sits in a frozen container or waits
   in a read that does not end keeps its data root and answers nothing. `host status` then answers `running` with the
   warning `host_status_unobserved`, each new Bind answers `daemon_unreachable` after 2 seconds, `start` fails with
