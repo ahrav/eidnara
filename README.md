@@ -434,7 +434,8 @@ What a fresh install does:
   notice naming `storage_unavailable`; a headless run writes it only to the plugin log, whose path `eidnara doctor`
   prints. `eidnara doctor` fails on the managed daemon's `readiness.storage` check when that daemon answers. For the
   cause, run `eidnara daemon doctor` and find the `store open failed` line in the daemon log,
-  `$XDG_DATA_HOME/.eidnara-coordination/eidnara.log`, or in `eidnara.log.1` beside it where a later start found that log
+  `$XDG_DATA_HOME/.eidnara-coordination/eidnara.log`, which is under `~/.local/share` where that variable is not set, or
+  in `eidnara.log.1` beside it where a later start found that log
   full and set it aside. The daemon does not try again by itself. Once the cause is repaired, such as a disk without
   room, run `eidnara daemon restart`. From a shell without the API keys or the AWS profile of the daemon it answers
   `harness_unavailable` and changes nothing: close every harness then, run `eidnara daemon stop`, and open the harness
@@ -855,9 +856,9 @@ has it too, and a headless run has it there alone; with `memory.auto_inject.enab
 full, has the cause in its `kernel store open failed` line, unless the daemon lost that line. For `store_unavailable`,
 repair that cause and run `eidnara daemon restart`, since the daemon does not try the open again by itself. A single
 failed read of an open store can bring the same notice, writes no such line, and can pass by the next request. For
-`store_unsupported`, section 5 of
-[`docs/memory-reviewer-operations.md`](docs/memory-reviewer-operations.md) describes backup, restore, and how to begin
-again with an empty store.
+`store_unsupported`, where that line ends with "the store then starts empty", the Kernel reset in section 5 of
+[`docs/memory-reviewer-operations.md`](docs/memory-reviewer-operations.md) has the steps for it. The statements that
+were saved are out of use then.
 
 In a long session a whole request can be estimated over the model's usable input. What Eidnara adds on balance, the
 memory block with the project documents, may then take up to a quarter of that input. A larger addition is left out, the

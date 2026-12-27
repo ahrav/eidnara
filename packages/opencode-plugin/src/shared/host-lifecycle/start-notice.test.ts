@@ -543,7 +543,7 @@ describe("managed start notice", () => {
         announcer.storageUnavailable();
         expect(seen).toEqual([STORAGE_UNAVAILABLE_NOTICE]);
         expect(seen[0]).toContain("its daemon is running, but its memory store did not open");
-        expect(seen[0]).toContain("The `store open failed` line in <data home>/");
+        expect(seen[0]).toContain("The `store open failed` line in ~/.local/share/");
         expect(seen[0]).toContain("once that is repaired, run `eidnara daemon restart`.");
         expect(seen[0]).toContain(
             "The Memory Store reset in section 5 of https://github.com/ahrav/eidnara/blob/main/docs/",
@@ -562,8 +562,10 @@ describe("managed start notice", () => {
         announcer.kernelRefused("store_unsupported");
         expect(seen).toEqual([KERNEL_UNSUPPORTED_NOTICE]);
         expect(seen[0]).toContain("(kernel_unavailable: store_unsupported)");
-        expect(seen[0]).toContain("`eidnara daemon doctor` shows the store's state");
-        expect(seen[0]).toContain("Section 5 of https://github.com/ahrav/eidnara/blob/main/docs/");
+        expect(seen[0]).toContain("The `kernel store open failed` line in ~/.local/share/");
+        expect(seen[0]).toContain(
+            "If it offers an empty store, the Kernel reset in section 5 of https://github.com/ahrav/eidnara/blob/main/docs/",
+        );
 
         announcer.kernelRefused("store_unavailable");
         announcer.kernelRefused("store_unavailable");
@@ -577,6 +579,22 @@ describe("managed start notice", () => {
         );
         expect(seen[1]).toContain("run `eidnara daemon restart`");
         expect(seen[1]).not.toContain("empty store");
+    });
+
+    it("names a reset by a heading of the document that it sends the user to", () => {
+        const document = readFileSync(
+            new URL("../../../../../docs/memory-reviewer-operations.md", import.meta.url),
+            "utf8",
+        );
+        const section = document.slice(document.indexOf("\n## 5."), document.indexOf("\n## 6."));
+        for (const [notice, reset] of [
+            [STORAGE_UNAVAILABLE_NOTICE, "Memory Store reset"],
+            [KERNEL_UNSUPPORTED_NOTICE, "Kernel reset"],
+        ] as const) {
+            expect(notice).toContain(` ${reset} in section 5 of `);
+            expect(section).toContain(`\n### ${reset}\n`);
+            expect(notice.length).toBeLessThanOrEqual(512);
+        }
     });
 
     it("announces a Kernel notice beside a start refusal of the same reason, in either order", () => {
