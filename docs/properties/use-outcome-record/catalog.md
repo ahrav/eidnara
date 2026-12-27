@@ -131,7 +131,7 @@ pass.
 Confidence: high -
 [evidence](evidence/uo-served-rows-are-the-frozen-m0-rows-between-hard-folds.md).
 the m0 unit is built only in `Hard | MigrateHard` arms
-(`crates/daemon/src/transform.rs:3620-3621`); the per-pass Kernel read feeds the
+(`crates/daemon/src/transform.rs:3639-3640`); the per-pass Kernel read feeds the
 revision signal that requests a HARD fold
 (`project_memory_revision_change_requests_a_hard_fold`
 (`crates/daemon/src/transform.rs#project_memory_revision_change_requests_a_hard_fold`)).
@@ -239,9 +239,9 @@ Required faults and enabling state: A HARD fold on each engine, a pressure
 refold on the folding engine, and a CAS conflict inside one pass.
 Confidence: high -
 [evidence](evidence/uo-composition-freeze-persists-at-every-hard-fold-site.md).
-the three assignments are `crates/daemon/src/transform.rs:3672`,
-`crates/daemon/src/transform.rs:5379`, and
-`crates/daemon/src/transform.rs:5535`. Reachability per site: the additive site
+the three assignments are `crates/daemon/src/transform.rs:3691`,
+`crates/daemon/src/transform.rs:5398`, and
+`crates/daemon/src/transform.rs:5554`. Reachability per site: the additive site
 is default-production; the two folding sites are explicit-config-only
 (`eidnara_folds`).
 Existing check:
@@ -281,9 +281,9 @@ a model chain) and a subagent request; the same request under native authority.
 Confidence: medium -
 [evidence](evidence/uo-subagent-pass-serves-no-composition-under-eidnara-folds.md).
 the folding engine sets the subagent plan at
-`crates/daemon/src/transform.rs:4839-4844` and steps Soft with reduction units at
-`crates/daemon/src/transform.rs:5080-5086`; the additive engine reads `is_subagent`
-only as scheduler inputs (`crates/daemon/src/transform.rs:3507-3523`), so a subagent
+`crates/daemon/src/transform.rs:4858-4863` and steps Soft with reduction units at
+`crates/daemon/src/transform.rs:5099-5105`; the additive engine reads `is_subagent`
+only as scheduler inputs (`crates/daemon/src/transform.rs:3526-3542`), so a subagent
 pass on the default engine can enter a HARD arm (lead L1).
 Existing check:
 `a_subagent_pass_under_native_authority_reports_native_authority`
@@ -297,8 +297,8 @@ Open questions:
 - OQ3-13: is the additive engine's subagent serve intended? Owner: product owner
   with #1142 (needs human input).
 - Correction: a native subagent lineage switch routes to `apply_once`
-  (`crates/daemon/src/transform.rs:3941`) and answers a passthrough
-  (`crates/daemon/src/transform.rs:3956-3962`), so "no subagent
+  (`crates/daemon/src/transform.rs:3960`) and answers a passthrough
+  (`crates/daemon/src/transform.rs:3975-3981`), so "no subagent
   rule applies under native authority" holds for the plan, not for routing.
 
 ### uo-known-as-of-is-the-tip-bound-read-sequence
@@ -381,9 +381,9 @@ that turns it off (and the reverse), then a pass and a wrapup; a route bound wit
 memory on, then a pass that carries `memory_enabled` as `false`.
 Confidence: medium -
 [evidence](evidence/uo-consent-gate-source-is-the-route-frozen-config.md). bind
-freezes `effective_config` into the binding (`crates/daemon/src/lib.rs:4882-4890`);
+freezes `effective_config` into the binding (`crates/daemon/src/lib.rs:4898-4906`);
 a pass joins the member into its own copy of that binding
-(`crates/daemon/src/lib.rs:9991`); wrapup reads the live config (`prepare_wrapup_fire`
+(`crates/daemon/src/lib.rs:10046`); wrapup reads the live config (`prepare_wrapup_fire`
 (`crates/daemon/src/lib.rs#prepare_wrapup_fire`)). R14 applied: the config seam is
 `SessionBinding.config` versus `effective_config` at the two call sites.
 Existing check:
@@ -400,15 +400,15 @@ Open questions:
 - Lead L5: the pass and the wrapup read consent from different sources. Owner:
   daemon owner (needs human input).
 - Gap G4: the summarizer reattach path reads `memory_enabled` from the live
-  effective config (`crates/daemon/src/lib.rs:5930`, used at
-  `crates/daemon/src/lib.rs:6080`), a third consent source beside the frozen
+  effective config (`crates/daemon/src/lib.rs:5947`, used at
+  `crates/daemon/src/lib.rs:6097`), a third consent source beside the frozen
   binding and the live wrapup config; a recovering pass that carries
   `memory_enabled` as `false` turns memory off in its copy of that load
-  (`crates/daemon/src/lib.rs:5932-5934`), which
+  (`crates/daemon/src/lib.rs:5949-5951`), which
   `a_pass_that_carries_memory_off_settles_the_reserved_firing_it_recovers`
   (`crates/daemon/src/lib.rs#a_pass_that_carries_memory_off_settles_the_reserved_firing_it_recovers`)
   checks; the fire path states the frozen-config rule in its own comment
-  (`crates/daemon/src/lib.rs:6706`). Recorded, not fixed; whether the reattach
+  (`crates/daemon/src/lib.rs:6725`). Recorded, not fixed; whether the reattach
   should follow the frozen config is an owner decision (needs human input).
 
 ### uo-disputed-decision-is-hidden-on-auto-inject-and-labeled-on-explicit-search
@@ -583,7 +583,7 @@ Confidence: high -
 handler `handle_session_delete_value` (`crates/daemon/src/lib.rs#handle_session_delete_value`); gate
 `crates/daemon/src/lib.rs:2998`; Kernel step `retire_captured_sources`
 (`crates/daemon/src/lib.rs#retire_captured_sources`); memory delete
-`crates/daemon/src/lib.rs:7871-7872`.
+`crates/daemon/src/lib.rs:7890-7891`.
 Existing check:
 `session_delete_retires_captured_sources_and_a_retry_recovers_a_stop_between_stores`
 (`crates/daemon/src/source_capture_tests.rs#session_delete_retires_captured_sources_and_a_retry_recovers_a_stop_between_stores`);
@@ -646,7 +646,7 @@ Required faults and enabling state: A session with committed passes, then
 Confidence: high -
 [evidence](evidence/uo-per-session-pass-timestamps-die-with-the-session.md).
 field `crates/memory-store/src/lib.rs:2547`; writes
-`crates/daemon/src/transform.rs:3833`; delete `delete_session`
+`crates/daemon/src/transform.rs:3852`; delete `delete_session`
 (`crates/memory-store/src/lib.rs:9037`).
 Existing check:
 `delete_session_sweeps_every_session_table_once_and_scopes_notes`
@@ -674,8 +674,8 @@ Required faults and enabling state: A family at another baseline, with a valid
 marker naming that baseline.
 Confidence: high -
 [evidence](evidence/uo-kernel-opens-only-at-the-compiled-baseline-identity.md).
-`classify_existing_family` (`crates/kernel/src/open.rs:1337`);
-`classify_open_kernel` (`crates/kernel/src/open.rs:1454`). Disposition B:
+`classify_existing_family` (`crates/kernel/src/open.rs:1421`);
+`classify_open_kernel` (`crates/kernel/src/open.rs:1538`). Disposition B:
 re-verified against the Batch K1 digest as #1162 extends it
 `7a3a869af2d00c1767c0e578ef065b4241255920c2510d0063f8d28361d26b03`.
 Existing check: `every_conclusive_kernel_mismatch_is_refused_and_left_untouched`
