@@ -710,9 +710,11 @@ Right after a start the store may not be ready yet: the statement then
 answers `seeding outcome unknown (unavailable: store_starting)`, and the same statement is sent again for as long as it
 answers with that reason, which for a large store can be minutes. Where it answers `unavailable` with the reason
 `store_unavailable` or `store_unsupported` a second time, stop sending it: run `host stop`, run `host start` again, and
-send the statement as before. Where it then answers the same reason, the restart has not helped: the
-daemon's log, `$contract/data/.eidnara-coordination/eidnara.log`, has the cause and the store's file in its
-`store open failed` line, unless the daemon lost that line, and for a foreign or damaged store the way on. Sent while
+send the statement as before. Where it then answers the same reason, the restart has not helped. Unless the daemon lost
+it, the daemon's log, `$contract/data/.eidnara-coordination/eidnara.log`, holds a line with `store open failed`. It
+gives the kind of failure. Where it holds `kernel store open failed` it also names the store's file, and for a foreign
+or damaged store the way on.
+Sent while
 no daemon runs and no `connection.json` stands under the data root, the statement answers
 `seeding rejected (seeding_publication_foreign); nothing was written`, under which a build of this checkout's source
 says in a second line that no daemon runs and the pinned build of release 1 says nothing more: run `host status`, and
