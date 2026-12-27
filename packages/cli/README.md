@@ -375,7 +375,7 @@ recorded and gives no evidence that the model received or used the rule. A pass
 that finds the Kernel not ready or every write slot taken records nothing. Each
 count is exact through 2^53. An unready Kernel, a count outside that range, or
 any other answer prints `unavailable`, never zero, and exits `1`. On a route
-whose memory is off both counts are 0.
+whose memory is off, and for a statement kept under a name, both counts are 0.
 
 `status` reads `host.status` only and names no project: the MemoryReviewer
 store state, the activation state, and every counter the wire document lists.

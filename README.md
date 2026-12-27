@@ -153,8 +153,9 @@ sessions, and a long session keeps working inside its context window.
   it at once can be deleted, as [Removing what Eidnara stored](#removing-what-eidnara-stored) says. The harness's own
   transcripts and any backup of yours are outside the store. An earlier version kept a second, redacted copy of what was
   said beside each summary. This one keeps none, and deletes the old copies by itself in the background.
-  The store belongs to one account and tells no people apart: a rule saved to a project's memory can reach the sessions
-  of everyone who works on that project in the account. Give each person an `XDG_DATA_HOME` of their own;
+  The store belongs to one account and tells people apart only by a name that each sets
+  ([Configuration](#configuration)): a rule saved to a project's memory can reach the sessions of everyone who works on
+  that project in the account. Give each person an `XDG_DATA_HOME` of their own;
   [Supported harnesses and platform](#supported-harnesses-and-platform) says how, and what stays behind. Pi keeps
   using its own paths for sessions and sign-in.
   On Pi a fold is also written into Pi's own session file: the summarized history and the project documents of the
@@ -397,7 +398,7 @@ What a fresh install does:
 
 - Memory is on. A later session can receive a statement once background capture has saved it, if its block
   [takes it](#what-it-does). With capture on and a summarizer configured, opening a Pi TUI or RPC session tries
-  text already queued for the project and due to be read. Text that never reached the queue is not read by the
+  text already queued for the project under the same `principal`, if any, and due to be read. Text that never reached the queue is not read by the
   opening polls. Work in backoff can wait longer, and the first request does not wait for a read or its memory.
   A rule typed as a plain paragraph counts beside other text, such as a task, a list or a code fence, with an empty line between. The common exception is a line of yours that ends in a colon anywhere above it: the rule is then kept for search at most. A list item, a quoted line, and a sentence that touches a code fence or a file that Pi puts into the prompt from its command line are kept for search at most: one that the summarizer model says repeats a stored fact can be left to that fact. They are not delivered as statements of their own and replace no earlier one. Paste other people's prose inside a code fence: without one the summarizer model can take it for your own words, and it is then delivered as yours and can replace a rule of yours. When Pi's adapter pairs an `/eidnara-aug` send as typed, it offers only the prompt for capture, so a rule typed there alone can count as your own.
 - A Pi session whose project root, as Pi resolves it from the working directory, is the home directory has a
@@ -412,14 +413,15 @@ What a fresh install does:
   file, once per process, and none where the user configuration sets it to `false`; a host with no TUI has the warning in the plugin log alone, and a memory command typed there is answered the same way. A headless run of one of those commands prints why it did not run and exits 1.
 - Memory extraction reads captured turns with the summarizer model alone. Until one is configured, captured turns
   wait in the queue, where a later turn can drop one that waited over seven days; the status names `eidnara setup`.
-  A later session of the same project and harness sends what waits, under the key or the sign-in that this session has;
-  one whose key is not the daemon's sends nothing of it. So what you typed under the first account and what still waits
+  A later session of the same project, harness and `principal`, if any, sends what waits, under the key or the sign-in
+  that this session has; one whose key is not the daemon's sends nothing of it. So what you typed under the first account and what still waits
   can be sent with the second one: Eidnara does not keep two accounts apart in one project folder.
   The daemon compares the keys when a session opens, for the models that your configuration names at that time. So
   before you name a model of another provider or turn the review on, know that what was kept until then can be sent to
-  it under the key of any session of the project. What it compares are `ANTHROPIC_API_KEY`, `GEMINI_API_KEY` and
+  it under the key of any session of the project that is served it. What it compares are `ANTHROPIC_API_KEY`, `GEMINI_API_KEY` and
   `OPENAI_API_KEY`, and the AWS profile or the AWS keys. A key of any other provider is not compared, and neither is a
-  sign-in of a harness: two sessions of one project with two of these can send each other's messages. Two accounts that
+  sign-in of a harness: two sessions of one project and one `principal`, or none, with two of these can send each
+  other's messages. Two accounts that
   must not see each other's text need a store each: open the harness with another `XDG_DATA_HOME` for each, and with no
   `host.connection_file` that names one daemon for both. OpenCode's sign-in lies in that directory; for Pi set another
   `PI_CODING_AGENT_DIR` as well.
@@ -894,7 +896,7 @@ keep an evening out of memory, turn capture off and not Eidnara.
 
 Two parts that you turn on by themselves go on while capture is off, for they have their own switches.
 `source_capture.enabled` stores the text of your messages for later lookups, and `memory_reviewer.enabled` stores it
-too. With `memory_reviewer.review` at `memory`, or `memory_reviewer.apply` at `propose`, the review of single memories
+too. Neither stores a message of a session that names its person. With `memory_reviewer.review` at `memory`, or `memory_reviewer.apply` at `propose`, the review of single memories
 can send that text to its models, also what you said while capture was off. The review of whole sessions, which is the
 default, does not.
 

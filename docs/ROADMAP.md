@@ -193,7 +193,8 @@ and GPT-6.2 Sol. Its findings come first, in the order the maintainer would take
    not a measurement, is about 0.1 ms, so nearly all of the 1.33 s difference is waiting. #1298 waits for a narrowed
    design (D21).
 4. A store shared by several people: one person's hand-off rule reached another person's work in 537 of 1,830
-   cells, against 53 for Claude Code. A statement carries no speaker scope.
+   cells, against 53 for Claude Code. A statement carries no speaker scope unless its
+   session names a principal.
 5. Recall of the agent's own earlier answers: 3 of 24 judge points with Eidnara against 14 of 24 for Pi alone.
 6. A speed reading of the Pi plugin's prompt observation when its cached record is invalidated by a compaction, a
    context edit or a branch change (#1285, limits).

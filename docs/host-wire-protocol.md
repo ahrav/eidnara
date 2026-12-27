@@ -736,7 +736,7 @@ text, an identity, a path, a digest, or a project.
 | `publish_ms_last`, `publish_ms_max` | unsigned integer | wall time of the last and the longest publication |
 | `documents_unchanged`, `documents_retired`, `documents_missing`, `documents_not_regular`, `documents_oversize`, `documents_not_utf8`, `documents_unreadable`, `documents_refused` | unsigned integer | configured repository documents a pass read for its prompt block, by outcome: unchanged against the live revision; retired after a verified removal; missing with no live revision; skipped as not a regular file, past a size cap, not UTF-8, or unreadable; and reads a refusal, a deadline, or a failed commit dropped |
 | `expiry_retired`, `expiry_retained` | unsigned integer | harness captures past their retention deadline: retired outright, and retired while a citation kept their evidence |
-| `decisions_cited`, `decisions_source_capture_off`, `decisions_source_id_unjoinable`, `decisions_publish_budget_expired`, `decisions_descriptor_not_found` | unsigned integer | memory-capture decisions committed, by citation reason: cited a captured message; source or memory consent off; a source id that names no stored message, a fragment's hashed id or the id of a command's typed line; the session's source publish was refused, ended on its deadline, or outlasted its 5 s budget while the submit waited, and the lookup found no descriptor; no live descriptor of the message |
+| `decisions_cited`, `decisions_source_capture_off`, `decisions_source_id_unjoinable`, `decisions_publish_budget_expired`, `decisions_descriptor_not_found` | unsigned integer | memory-capture decisions committed, by citation reason: cited a captured message; source or memory consent off, or a route that names a principal; a source id that names no stored message, a fragment's hashed id or the id of a command's typed line; the session's source publish was refused, ended on its deadline, or outlasted its 5 s budget while the submit waited, and the lookup found no descriptor; no live descriptor of the message |
 | `decisions_anchored`, `decisions_head_unavailable` | unsigned integer | memory-capture decisions committed, by anchor reason: anchored at the frozen checkout HEAD; no readable HEAD |
 | `decisions_approval_refused` | unsigned integer | user statements a plan committed as labeled memories for explicit search after the Kernel's admission policy refused the plan's approving commit at a statement record or at the admission that rests on it; every eligible user statement that the labeled commit writes, one whose `lifetime` is `lasting`, `unsettled`, `current_work`, or absent, is counted |
 | `oldest_deferred_age_ms` | unsigned integer or `null` | `null` means no unit is pending |
@@ -1430,8 +1430,9 @@ words.
 
 Other `next` states are `ready`, `pending`, `stale`, `disabled`,
 `store_failed`, and `unavailable`. `ready` means the project has no pending
-sources and no checkpoint admitted by a transform still waiting to reach the
-store. It does not count saved memories. Retry backoff, exhausted failures,
+sources from routes that name the same principal, or none where the calling
+route names none, and no checkpoint of theirs admitted by a transform still
+waiting to reach the store. It does not count saved memories. Retry backoff, exhausted failures,
 another claimant, missing model selection, or unavailable preparation can
 produce `pending`. A lease that expired or was replaced while its work was
 being prepared produces `stale`. Clients treat `pending` and `stale` as work
@@ -1439,7 +1440,7 @@ left for a later drain, not as failures; a bound in a `work` response above
 the documented ceiling is refused by releasing the lease with `cancelled`.
 
 A `next` call that finds the queue drained, the `ready` reply with `pending`
-0, also starts the judging of the project's unjudged lasting memories (the
+0, also starts the judging of the unjudged lasting memories that the route reads (the
 `block-order` records, section on the `<project-memory>` block, below) on the
 host's own model execution, as a background run of the daemon. The run
 belongs to the daemon: it goes on after the calling harness exits, and
@@ -1454,7 +1455,7 @@ batch's call, that the daemon's set of asked memories does not hold, newest
 first. A lasting memory
 under an id of another form, such as an attestation of the verifier or a row
 a caller stored under an id of its own, is asked about by no call and keeps
-the place of an unjudged memory. The candidates come from the plain delivery
+the place of an unjudged memory. The candidates come from the route's plain delivery
 read of the project, with no session's memories left out: its newest
 memories other than work in progress, of every category, under the read's
 bounds of 8,192 rows and its payload bytes, beside which work in progress
@@ -1980,9 +1981,9 @@ the source goes alone and to the next model of the chain, the one behind it with
 the stored rows as well, and such an end that makes three, recorded failures
 included, holds the source back for the six hours of a pause. A recorded failure
 pauses a source by its own count alone and leaves these ends counted. Behind its third
-hold the source goes behind all ripe ones of its project and harness that had
+hold the source goes behind all ripe ones of its queue that had
 fewer, and not only behind those of its window. Where no other
-source of that project and harness was answered since the first such end of the
+source of that queue was answered since the first such end of the
 source, or since the daemon started, the hold is half an hour at first and twice
 as long each time, up to six hours. The next extraction that is answered for
 another source ends it and gives the source the place back that such holds have
@@ -2022,7 +2023,8 @@ The normal drains at each prompt and after each run still apply. A judging run t
 called.
 
 `memory.capture.status` returns `available` with project-level `pending`,
-`prepared`, `completed`, and `failed` source counts, or `store_failed`. On a
+`prepared`, `completed`, and `failed` counts of the sources from routes that name the
+same principal, or none where the calling route names none, or `store_failed`. On a
 route whose memory is off (Section 7.12) it reads no store and returns
 `available` with `0` for each count, whatever the project's queue holds.
 Abandoned sources count as `failed`, not `pending`. Completed sources may
@@ -2093,7 +2095,7 @@ pass reads for its prompt block, as Kernel source descriptors, published by
 a background supervisor after the transform response settles and reported
 through `metrics.source_capture`. Of an OpenCode message's text, source capture retains its own text parts alone, those whose `synthetic` and `ignored` are each absent or `false`, and it admits those of a `user` message as the user's own words unless the plugin's record says otherwise: where one of them holds, under the key `eidnara-typed` of its `metadata`, `false` or a string that begins with a slash followed by a character that is not white space as JavaScript's `\s` reads it (any other value is no record), each text block capture retains of that message is admitted as untrusted repository text, which no memory review reads as the user's, and a block published before the daemon read the record keeps the class it was admitted under. Where one of those parts of a `user` message holds, under the key `eidnara-typed-at` of its `metadata`, an integer from 0 to 2^53 - 1 that is less than the message's `time.created`, that time stands for `time.created` in the message's source units (any other value is none). Source capture admits the text of a Pi `user` message as the user's own words unless its `native_messages` row carries the plugin's `"userTyped": false`, when every text block of the message is admitted as untrusted repository text in the same way, and a block published before the daemon read the member keeps the class it was admitted under; a row whose `userTyped` holds another value, or stands beside a message that is not a `user` message, and a row whose `typedLine` is no nonempty string or stands beside no `"userTyped": false`, contributes no source and is counted as an adapter refusal (section 7.10.3). Source capture runs only when
 `source_capture.enabled` and `memory.enabled` both permit it, and a session
-marked `is_subagent` never captures. The configured repository documents are
+marked `is_subagent`, or one whose route names a principal, never captures. The configured repository documents are
 the user-only `project_docs.files` list (default `["ARCHITECTURE.md",
 "STRUCTURE.md"]`): the daemon reads each path beneath the project root for the
 prompt block and, under `source_capture.enabled`, retains it; an empty list
@@ -2373,9 +2375,9 @@ eligible for approval when its `lifetime` is `lasting`, `unsettled`, `current_wo
 `user-statements` domain, an `adr_accepted` decision admitted as explicit user
 text, and then admits the fact on that approval; the statement is approved, and the Kernel serves it on
 automatic surfaces, once the Kernel accepts both the record and the admission that rests on it (the refusal rule below covers the other case). The commit first looks the statement up, by its
-text without its label, edge whitespace, and closing end marks, among the statement records of the project. An approved fact
+text without its label, edge whitespace, and closing end marks, among the project's statement records under the route's principal, or under none where it names none. An approved fact
 of the same text, lead and delivery class makes it write no fact. A fact of that kind the user rejected or quarantined makes it a fact that is
-stored `rejected` in turn, with no statement record, and that no surface serves. Where the lookup does not read the project's
+stored `rejected` in turn, with no statement record, and that no surface serves. Where the lookup does not read these
 records within one second, or finds more than 1,024 of the texts the message states, and has met neither, the statement is stored as a labeled memory for explicit search with no statement
 record, it contests nothing, and `decisions_approval_refused` leaves it uncounted; the same words stated again are looked up anew.
 The bounds of that lookup are these. A statement whose stored plan names `replaces` or
@@ -2394,7 +2396,7 @@ the work an earlier session left open, so the statement stays eligible for deliv
 until a later statement of the user ends it (below), within the bounds of
 the block's share for work in progress and of the delivery read (both
 below). A `current_work` fact of a user source whose plan is frozen contesting a fact
-served on `auto_inject`, after the links of its source and its batch are
+served on `auto_inject` (on a route that names a principal, one that may be replaced there), after the links of its source and its batch are
 settled (below), is an instruction for one occasion: it is stored with
 `lifetime` `request`, and the contest rule (below) shows it on the line of
 the fact it contests under that rule's conditions. A `current_work` fact frozen with no such contest,
@@ -2428,7 +2430,7 @@ admission that rests on it, the same frozen plan commits again with each eligibl
 as a labeled memory for explicit search and with no statement record, and
 `decisions_approval_refused` counts each statement so written. An eligible
 statement that duplicates an approved fact adds no fact of its own in either
-attempt and stays uncounted. A labeled correction replaces no approved fact that outlives its task: each such fact the plan names
+attempt and stays uncounted, unless its route names a principal and the fact stands under the project alone. A labeled correction replaces no approved fact that outlives its task: each such fact the plan names
 as a replacement stays live and served on `auto_inject` beside the labeled correction, contested by it (below), and as a replacement the labeled commit supersedes
 or retires only a named fact that is itself labeled; live work in progress that the plan names is ended in either attempt (below), since ending it needs no approval. Every other captured fact remains labeled model inference
 for explicit search, not human approval or automatic-context eligibility; the
@@ -2447,7 +2449,8 @@ new fact's rationale names it under `restates`; a statement whose `lifetime`
 is `current_work`, `request`, or `status` settles no contest, and a statement its frozen plan classes `request` or `status` writes no fact when the memory it duplicates
 is a fact capture wrote under the `User stated` or the `Relayed text` label whose
 rationale holds the same `quote`, so a repeat of such a statement leaves one fact on
-explicit search. Another exception is a user's statement of another text than the approved fact it names (below). The third keeps a user's words that an agent's note
+explicit search. On a route that names a principal, a shared statement does not suppress an otherwise approvable
+repeat, and the repeat does not settle its contest. Another exception is a user's statement of another text than the approved fact it names (below). The third keeps a user's words that an agent's note
 already holds: a quotation of a user source that is not a statement, whose
 `speaker` is `user`, whose `lifetime` is `lasting` or absent, which is not a
 question (a quotation ending in `?`), which names no contest, whose plan
@@ -2585,7 +2588,8 @@ same either way. A block that holds every lasting fact is the same with and
 without judgements. Under a budget that leaves a lasting fact out, a
 judgement written between two passes can change which facts the later pass
 selects, and with them the block's revision. A judgement is one labeled decision of kind `standing_mark`
-in the Kernel domain `block-order`, scoped to the project, with source kind
+in the Kernel domain `block-order`, scoped as its memory is, or to the route's
+principal where a route that names one finds the memory gone, with source kind
 `block_order_judge`, whose summary is the fact's id and whose rationale
 holds `source` (`block_order`), `mark` (`standing` or `episode`), and
 `model`. Its id is `bom_` and 32 hexadecimal digits derived from the project
@@ -3033,7 +3037,8 @@ tool, is not served as approved on `explicit_search`, has no current
 `rejected` or `quarantined` mark of its own, and states the replaced fact:
 each of the two holds at least half of the other's distinct content words. A memory that holds the
 fact among several others is kept, and one with a few more words is retired
-whole. The extractor is offered at most 64 reference memories. In this
+whole. On a route that names a principal, no correction, ending or contest changes a memory that stands under the
+project alone: what capture writes stands under the principal beside it. The extractor is offered at most 64 reference memories. In this
 comparison build, the private daemon constant `COMPACT_CAPTURE_REFERENCES`
 is true. No runtime setting or Cargo feature selects the encoding. The
 daemon selects and trims the same reference set as the canonical build and
