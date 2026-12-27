@@ -505,9 +505,10 @@ What a fresh install does:
   name no summarizer model and then run `eidnara setup` again. If nothing may leave but through your gateway, do the
   latter. A first summarizer model whose provider you call by its own library at its own address makes the summaries,
   and that provider gets the text of the session there. A second model of the chain does not step in for the first one
-  here. Messages that an earlier version queued in such a session can still go out with another session of the
-  project. Eidnara cannot see a plugin of OpenCode's or an extension of Pi's that makes the calls in a way of its own,
-  a client library (`npm`) in OpenCode's configuration that passes over the address beside it, an `endpoint_url` or
+  here. Messages that an earlier version queued in such a session can still go out with another session of the project.
+  For another `region`, set `AWS_REGION` to it where OpenCode starts and restart the daemon: then nothing is missing.
+  Eidnara cannot see a plugin of OpenCode's or an extension of Pi's that makes the calls in a way of its own, a client
+  library (`npm`) in OpenCode's configuration that passes over the address beside it, an `endpoint_url` or
   `use_fips_endpoint` in the AWS config file, or a gateway that only your network knows.
 - The Bedrock calls that the daemon makes through Pi go to `AWS_ENDPOINT_URL_BEDROCK_RUNTIME`, else `AWS_ENDPOINT_URL`,
   of the harness that started the daemon, unless `AWS_IGNORE_CONFIGURED_ENDPOINT_URLS` was `true` there, and speak

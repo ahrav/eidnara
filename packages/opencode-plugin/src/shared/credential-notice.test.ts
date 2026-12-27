@@ -113,6 +113,13 @@ describe("credential notices", () => {
         expect(region).toContain(
             "to amazon-bedrock to region us-east-1, and Eidnara's daemon does not use that region",
         );
+        // The user has moved nothing away from the provider, and the daemon can be started for his region.
+        expect(region).toEndWith(
+            "Set AWS_REGION to that region where OpenCode starts, close every harness, run `eidnara daemon stop`, and start " +
+                "again.",
+        );
+        expect(region).not.toContain("summarizer model");
+        expect(region?.length).toBeLessThanOrEqual(512);
 
         // A slash in a password ends the host for a parser, and anything can stand in the place of a region.
         for (const [provider, address, shown] of [

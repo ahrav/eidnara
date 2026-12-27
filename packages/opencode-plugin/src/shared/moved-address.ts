@@ -49,6 +49,9 @@ function shownHost(address: string): string | undefined {
     return urlOf(address)?.host || undefined;
 }
 
+/** Whether `address` stands for a region of Bedrock that OpenCode's configuration names (`provider-address.ts`). */
+const isRegion = (address: string): boolean => address.startsWith("region ");
+
 /**
  * What a text says of a provider whose calls go to `address`, for the middle of a sentence and without a period. A user
  * part, a path and a query can each hold a key, so it names no more than the host. A region is named where it has the
@@ -61,21 +64,21 @@ export function movedCause(provider: string, address: string): string {
             "not use that library"
         );
     }
-    const isRegion = address.startsWith("region ");
-    const place = isRegion
+    const place = isRegion(address)
         ? /^region [a-z]{2}(?:-[a-z]+)+-\d{1,2}$/.test(address)
             ? address
             : "another region"
         : (shownHost(address) ?? "another address");
     return (
         `your configuration sends the calls to ${provider} to ${place}, and Eidnara's daemon does not use that ` +
-        (isRegion ? "region" : "address")
+        (isRegion(address) ? "region" : "address")
     );
 }
 
 /**
  * What helps there, for a provider at `address`, without a period at its end. A person with a gateway can have it so that
- * no text leaves beside it, so the way that sends none stands first, and the other one says who gets it.
+ * no text leaves beside it, so the way that sends none stands first, and the other one says who gets it. Another region
+ * of Bedrock is no such address: the daemon calls the one that `AWS_REGION` names as it starts, so it can have that one.
  * `eidnara daemon stop` ends the managed daemon and not one that `host.connection_file` names.
  */
 export function movedRemedy(
@@ -88,10 +91,11 @@ export function movedRemedy(
         address === OTHER_LIBRARY
             ? "one of a provider whose own library OpenCode uses, which gets the text"
             : "one of a provider that you call at its own address, which gets this session's text";
-    if (!isPi) return `Name no summarizer model and run \`eidnara setup\` again, or ${other}`;
     const restart = isNamedDaemon
         ? "and start the daemon that your host.connection_file names again where it was started, with the same variable"
         : "close every harness, run `eidnara daemon stop`, and start again";
+    if (isRegion(address)) return `Set AWS_REGION to that region where OpenCode starts, ${restart}`;
+    if (!isPi) return `Name no summarizer model and run \`eidnara setup\` again, or ${other}`;
     const variable =
         provider === "amazon-bedrock"
             ? ". Or name that address in AWS_ENDPOINT_URL_BEDROCK_RUNTIME where Pi starts, with no @ behind its host and " +
