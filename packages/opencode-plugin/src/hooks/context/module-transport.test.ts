@@ -3348,15 +3348,41 @@ describe("a provider whose address the harness moved", () => {
             });
             await fips.open();
             expect(fips.moved).toEqual(["amazon-bedrock"]);
+            const atFips = at(
+                () => status("https://bedrock-runtime-fips.us-east-1.amazonaws.com"),
+                {
+                    ...pi,
+                    environment: { AWS_USE_FIPS_ENDPOINT: "true", AWS_REGION: "us-east-1" },
+                },
+            );
+            await atFips.open();
+            expect(atFips.moved).toEqual([""]);
             const plain = at(() => status(), { ...pi, environment: {} });
             await plain.open();
             expect([plain.moved, plain.asked]).toEqual([[""], []]);
+            // An extension of Pi's sets the variable behind the start, and Pi's client reads it at its next call.
+            process.env.AWS_ENDPOINT_URL_BEDROCK_RUNTIME = "https://late.corp";
+            await plain.open();
+            expect(plain.moved).toEqual(["", "amazon-bedrock"]);
+            expect(plain.told.at(-1)).toEqual([
+                "anthropic",
+                { "amazon-bedrock": "https://late.corp" },
+            ]);
+            const atLate = at(() => status("https://late.corp"), { ...pi, environment: {} });
+            await atLate.open();
+            expect(atLate.moved).toEqual([""]);
+            // Either of the two counts: the daemon calls the late address and not that of the start.
+            const twice = at(() => status("https://late.corp"), pi);
+            await twice.open();
+            expect(twice.moved).toEqual(["amazon-bedrock"]);
+            delete process.env.AWS_ENDPOINT_URL_BEDROCK_RUNTIME;
             // OpenCode asks none of these variables.
             _resetHarnessForTesting();
             const other = at(() => status(), pi);
             await other.open();
             expect([other.moved, other.asked]).toEqual([[""], []]);
         } finally {
+            delete process.env.AWS_ENDPOINT_URL_BEDROCK_RUNTIME;
             _resetHarnessForTesting();
         }
     });

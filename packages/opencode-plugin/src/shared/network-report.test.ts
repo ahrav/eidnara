@@ -171,6 +171,14 @@ describe("the daemon's network settings", () => {
         expect(
             networkNotice({ network, bedrock_endpoint: null }, gateway, "opencode"),
         ).toBeUndefined();
+        // Pi goes by its environment as it is now, in which an extension can have named the host.
+        const own = { network, bedrock_endpoint: "https://gw.corp" };
+        expect(networkNotice(own, {}, "pi", gateway)).toBeUndefined();
+        const late = { AWS_ENDPOINT_URL: "https://late.corp" };
+        expect(networkNotice(own, {}, "pi", late)).toContain(
+            "this terminal names https://late.corp, so it makes no Bedrock call for this session",
+        );
+        expect(networkNotice(own, gateway, "pi", {})).toBeUndefined();
         for (const same of ["https://gw.corp:443", "not_shown"]) {
             expect(
                 networkNotice({ network, bedrock_endpoint: same }, gateway, "pi"),

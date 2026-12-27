@@ -188,16 +188,14 @@ const bedrockEndpoints = new Map<string, ShownEndpoint>();
 const BEDROCK_QUESTION_MS = 2_000;
 
 /**
- * What a Pi that was started with `environment` moves by a variable, for a session at the daemon behind `client`. A
- * daemon that does not answer, or has not measured its model calls yet, counts as one that does not call the address,
- * and is asked again at the next call.
+ * The address that the daemon behind `client` calls Bedrock at. `undefined` of one that does not answer, or has not
+ * measured its model calls yet: it is asked again at the next call.
  */
-async function movedByVariable(
+async function bedrockEndpointOf(
     client: HostClient,
-    environment: Readonly<Record<string, string | undefined>>,
     timeoutMs: number,
     expectedDaemonId: Uint8Array | undefined,
-): Promise<MovedAddresses> {
+): Promise<ShownEndpoint | undefined> {
     const daemon = () => Buffer.from(client.authenticated?.daemonId ?? []).toString("hex");
     let endpoint = bedrockEndpoints.get(daemon());
     if (endpoint === undefined) {
@@ -212,7 +210,7 @@ async function movedByVariable(
             // The route that opens next meets the same daemon, and its failure has the words for it.
         }
     }
-    return bedrockByVariable(endpoint, environment);
+    return endpoint;
 }
 
 function snapshotCredentialSource(
@@ -582,7 +580,7 @@ export function createLazyManagedDemandStart(
                 options.onStorageUnavailable?.();
             } else {
                 const harness = harnessForParentPackage(options.parentPackageName);
-                const notice = networkNotice(outcome.result, started, harness);
+                const notice = networkNotice(outcome.result, started, harness, process.env);
                 if (notice !== undefined) options.onNetworkNotice?.(notice);
             }
         }
@@ -1570,22 +1568,23 @@ export class HostModuleTransport {
                 "learning where the harness sends its calls",
                 () => detached("while the harness was asked where it sends its calls"),
             );
-        const started = getHarness() === "pi" ? startedWith(projectRoot, source) : undefined;
-        const byVariable =
-            started && calledEndpoint(started) !== undefined
-                ? await untilAborted(
-                      movedByVariable(
-                          client,
-                          started,
-                          deadline.stageBudgetMs(BEDROCK_QUESTION_MS),
-                          expectedDaemonId,
-                      ),
-                      signal,
-                  )
-                : {};
+        // The client of a Pi reads its variables at each call, and an extension can set one behind Pi's start.
+        const environments = () =>
+            getHarness() === "pi" ? [startedWith(projectRoot, source) ?? {}, process.env] : [];
+        const endpoint = environments().some((env) => calledEndpoint(env) !== undefined)
+            ? await untilAborted(
+                  bedrockEndpointOf(
+                      client,
+                      deadline.stageBudgetMs(BEDROCK_QUESTION_MS),
+                      expectedDaemonId,
+                  ),
+                  signal,
+              )
+            : undefined;
         const addressesNow = (): MovedAddresses | undefined => {
             const named = movedAddresses(projectRoot, source);
-            return named && { ...byVariable, ...named };
+            const byVariable = environments().map((env) => bedrockByVariable(endpoint, env));
+            return named && Object.assign({}, ...byVariable, named);
         };
         // Ahead of the route cache too: to a call that waited, the routes of a newer connection look outdated.
         this.assertGoesOn(generation, assertSessionOpen);

@@ -35,6 +35,10 @@ delete process.env.AWS_SHARED_CREDENTIALS_FILE;
 // OpenCode's clients call the address in them, and a test would take the developer's gateway for its own.
 delete process.env.ANTHROPIC_BASE_URL;
 delete process.env.OPENAI_BASE_URL;
+// Pi's client for Bedrock goes by these.
+delete process.env.AWS_ENDPOINT_URL;
+delete process.env.AWS_ENDPOINT_URL_BEDROCK_RUNTIME;
+delete process.env.AWS_USE_FIPS_ENDPOINT;
 
 // Bun does not run process `exit` listeners when it tears down test workers, so cleanup uses a
 // run-wide `afterAll` hook; hooks registered in a preload file run once for the whole invocation.

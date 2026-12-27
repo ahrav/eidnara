@@ -23,6 +23,10 @@ delete process.env.AWS_SHARED_CREDENTIALS_FILE;
 // OpenCode's clients call the address in them, and a test would take the developer's gateway for its own.
 delete process.env.ANTHROPIC_BASE_URL;
 delete process.env.OPENAI_BASE_URL;
+// Pi's client for Bedrock goes by these.
+delete process.env.AWS_ENDPOINT_URL;
+delete process.env.AWS_ENDPOINT_URL_BEDROCK_RUNTIME;
+delete process.env.AWS_USE_FIPS_ENDPOINT;
 
 process.on("exit", () => {
     rmSync(isolatedDataHome, { recursive: true, force: true });
