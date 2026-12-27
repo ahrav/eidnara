@@ -351,15 +351,12 @@ fn plant_conversation(store: &MemoryStore, session: &str, foreign: bool, meta: V
     plant(store, session, foreign, "", &meta);
 }
 
-fn row_of(store: &MemoryStore, session: &str) -> String {
-    let rows = stored_rows(store);
-    let (_, sessions) = rows.iter().find(|(name, _)| name == "cache_state").unwrap();
-    let start = format!("[Text({session:?})");
-    sessions
-        .iter()
-        .find(|row| row.starts_with(&start))
-        .unwrap()
-        .clone()
+const SES: &str = r#"[Text("ses")"#;
+
+fn cache_rows(store: &MemoryStore) -> Vec<String> {
+    let mut rows = stored_rows(store);
+    rows.retain(|(table, _)| table == "cache_state");
+    rows.remove(0).1
 }
 
 #[tokio::test(flavor = "current_thread")]
@@ -369,38 +366,58 @@ async fn a_descent_onto_a_session_of_an_unknown_shape_is_refused() {
     refuses(&handler, &store, body).await;
 }
 
+fn plant_between(store: &MemoryStore, foreign: bool, body: &mut Value) {
+    plant_conversation(
+        store,
+        "between",
+        foreign,
+        json!({ "descent_completed": true }),
+    );
+    body["new_epoch"] = json!(2);
+    body["constituents"] = json!([["prior", "between", 1], ["between", "ses", 2]]);
+}
+
 #[tokio::test(flavor = "current_thread")]
 async fn a_descent_from_a_conversation_of_an_unknown_shape_is_left_for_a_build_that_knows_it() {
-    for (prior, between) in [(true, None), (true, Some(false)), (false, Some(true))] {
-        let case = format!("prior: {prior}, between: {between:?}");
+    let known = (false, "lineage");
+    let undecodable = (false, "of-a-newer-build");
+    let foreign = (true, "lineage");
+    for (prior, between) in [
+        (foreign, None),
+        (foreign, Some(false)),
+        (undecodable, Some(false)),
+        (known, Some(true)),
+    ] {
+        let case = format!("prior: {prior:?}, between: {between:?}");
         let (handler, store, _dir, mut body) = descending(false);
-        plant_conversation(&store, "prior", prior, json!({}));
-        if let Some(between) = between {
-            plant_conversation(
-                &store,
-                "between",
-                between,
-                json!({ "descent_completed": true }),
-            );
-            body["new_epoch"] = json!(2);
-            body["constituents"] = json!([["prior", "between", 1], ["between", "ses", 2]]);
+        plant_conversation(&store, "prior", prior.0, json!({}));
+        rewrite_core(&store, "prior", r#""lineage""#, &format!("{:?}", prior.1));
+        if let Some(foreign) = between {
+            plant_between(&store, foreign, &mut body);
         }
         let conversations = || {
-            [Some("prior"), between.map(|_| "between")]
-                .map(|name| name.map(|name| row_of(&store, name)))
+            let rows = cache_rows(&store);
+            rows.into_iter()
+                .filter(|row| !row.starts_with(SES))
+                .collect::<Vec<_>>()
         };
         let before = conversations();
+        let core = load(&store).core;
         for pass in 1..=2 {
             let answer = call_transform_request(&handler, body.clone()).await;
-            assert_eq!(answer["status"], "ok", "{case}: {answer}");
+            assert_eq!(answer["action"], "PASSTHROUGH", "{case}: {answer}");
             assert!(
                 answer.get("lineage_switch_consumed_id").is_none(),
                 "{case}: {answer}"
             );
             assert_eq!(conversations(), before, "{case}");
-            assert!(!row_of(&store, "ses").contains(FOREIGN_TEXT), "{case}");
-            let descents = load(&store).meta.lineage_descent_counters;
-            assert_eq!(descents.pending_build_skew, pass, "{case}");
+            let ses = load(&store);
+            assert_eq!(ses.core, core, "{case}");
+            assert_eq!(
+                ses.meta.lineage_descent_counters.pending_build_skew, pass,
+                "{case}"
+            );
+            assert!(!ses.meta.descent_completed, "{case}");
         }
         assert_eq!(unsupported_sessions(&handler.health().await), 0, "{case}");
     }
@@ -416,14 +433,7 @@ async fn a_descent_from_conversations_of_a_known_shape_goes_on() {
         let (handler, store, _dir, mut body) = descending(false);
         plant_conversation(&store, "prior", false, prior);
         if between {
-            plant_conversation(
-                &store,
-                "between",
-                false,
-                json!({ "descent_completed": true }),
-            );
-            body["new_epoch"] = json!(2);
-            body["constituents"] = json!([["prior", "between", 1], ["between", "ses", 2]]);
+            plant_between(&store, false, &mut body);
         }
         let answer = call_transform_request(&handler, body).await;
         assert_eq!(
@@ -431,15 +441,13 @@ async fn a_descent_from_conversations_of_a_known_shape_goes_on() {
             "{answer}"
         );
         let source = if between { "between" } else { "prior" };
+        let descended = load(&store).meta;
         assert_eq!(
-            load(&store).meta.lineage_descent_source_key.as_deref(),
+            descended.lineage_descent_source_key.as_deref(),
             Some(source)
         );
-        assert_eq!(
-            store.load("prior").unwrap().meta.revert_epoch,
-            1,
-            "the descent fences it"
-        );
+        let fenced = store.load("prior").unwrap().meta;
+        assert_eq!(fenced.revert_epoch, 1, "the descent fences it");
     }
 }
 
@@ -451,13 +459,17 @@ async fn a_switch_that_takes_nothing_from_a_conversation_of_an_unknown_shape_is_
     };
     let (handler, store, _dir, body) = on(&road, false);
     plant_conversation(&store, "prior", true, json!({}));
-    let before = row_of(&store, "prior");
+    let before = store.load("prior").unwrap();
     let answer = call_transform_request(&handler, body).await;
     assert_eq!(
         answer["lineage_descent_disposition"], "already_bootstrapped",
         "{answer}"
     );
-    assert_eq!(row_of(&store, "prior"), before);
+    let after = store.load("prior").unwrap();
+    assert_eq!(
+        (after.row_version, after.core),
+        (before.row_version, before.core)
+    );
 }
 
 #[tokio::test(flavor = "current_thread")]
@@ -483,14 +495,14 @@ async fn a_descent_whose_fold_is_owed_is_refused_once_the_session_has_an_unknown
     refuses(&handler, &store, body).await;
 }
 
-/// Rewrites the text of the stored core of `ses`, for what no value of this build's types can hold.
-fn rewrite_core(store: &MemoryStore, from: &str, to: &str) {
+/// Rewrites the text of a stored core, for what no value of this build's types can hold.
+fn rewrite_core(store: &MemoryStore, session: &str, from: &str, to: &str) {
     let changed = store
         .with_fenced_conn_for_test(|tx| {
             tx.execute(
                 "UPDATE cache_state SET core_state = replace(core_state, ?1, ?2)
-                  WHERE session_id = 'ses' AND instr(core_state, ?1)",
-                [from, to],
+                  WHERE session_id = ?3 AND instr(core_state, ?1)",
+                [from, to, session],
             )
         })
         .unwrap();
@@ -500,7 +512,7 @@ fn rewrite_core(store: &MemoryStore, from: &str, to: &str) {
 #[tokio::test(flavor = "current_thread")]
 async fn a_unit_whose_key_has_another_name_is_of_an_unknown_shape() {
     let (handler, store, _dir, body) = on(&Road::default(), false);
-    rewrite_core(&store, r#""key":"m0""#, r#""name":"m0""#);
+    rewrite_core(&store, "ses", r#""key":"m0""#, r#""name":"m0""#);
     refuses(&handler, &store, body).await;
 }
 
@@ -517,7 +529,7 @@ async fn a_core_that_this_build_cannot_decode_is_not_reset() {
     };
     for road in [authority, window] {
         let (handler, store, _dir, body) = on(&road, false);
-        rewrite_core(&store, r#""lineage""#, r#""of-a-newer-build""#);
+        rewrite_core(&store, "ses", r#""lineage""#, r#""of-a-newer-build""#);
         let before = stored_rows(&store);
         let (code, message) = error_frame(call_transform_outcome(&handler, body).await);
         assert_eq!(code, "transform_failed", "{message}");

@@ -6956,8 +6956,10 @@ fn frozen_set_shape<'a>(
             _ => return PersistedShape::Unknown,
         }
     }
+    if !initialized {
+        return PersistedShape::Fresh;
+    }
     match (m0, m1, baseline) {
-        _ if !initialized => PersistedShape::Fresh,
         (0, 0, 1) if others == 0 && !has_pending_changes => PersistedShape::LegacyBaseline,
         (1, 0, 0) => PersistedShape::CachedM1Missing,
         (1, 1, 0) => PersistedShape::ValidM0M1,
