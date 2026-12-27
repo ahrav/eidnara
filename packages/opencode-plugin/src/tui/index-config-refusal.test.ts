@@ -11,6 +11,7 @@ const RAW_DISPLAY_UNSAFE =
 
 const HOST_ENV = [
     "XDG_CONFIG_HOME",
+    "OPENCODE_CONFIG_DIR",
     "OPENCODE_CONFIG",
     "OPENCODE_CONFIG_CONTENT",
     "OPENCODE_DISABLE_PROJECT_CONFIG",
@@ -654,18 +655,21 @@ describe("TUI entry's repair of a conflict", () => {
     const AUTO_ON = "OpenCode auto-compaction is enabled (compaction.auto=true)";
 
     /** Opens the conflict dialog on `compaction`, makes `change` while it is open, and confirms the repair. */
-    async function confirmBehind(compaction: unknown, change: (file: string) => void) {
-        writeUserConfig(CHAIN);
+    async function confirmBehind(
+        compaction: unknown,
+        change: (file: string) => void,
+        { user = CHAIN, plugin }: { user?: string; plugin?: string[] } = {},
+    ) {
+        writeUserConfig(user);
         const file = join(directory, "opencode.json");
-        writeFileSync(file, JSON.stringify({ compaction }));
+        writeFileSync(file, JSON.stringify({ compaction, plugin }));
         const fake = await startEntry({ nativeAuto: true });
         try {
             expect(fake.confirms).toEqual(["⚠️ Eidnara Disabled"]);
             change(file);
             fake.questions[0]?.onConfirm?.();
             await Bun.sleep(80);
-            expect(fake.alerts).toHaveLength(1);
-            return { alert: fake.alerts[0] as AlertProps, text: readFileSync(file, "utf8") };
+            return { alert: fake.alerts.at(-1) as AlertProps, text: readFileSync(file, "utf8") };
         } finally {
             fake.dispose();
         }
@@ -687,8 +691,12 @@ describe("TUI entry's repair of a conflict", () => {
         expect(native.alert.message).not.toContain(AUTO_ON);
 
         // Whoever turned Eidnara off while the dialog was open has every setting left as it is.
-        const off = await confirmBehind({ auto: true }, () => writeUserConfig('{"enabled":false}'));
-        expect(off.text).toBe('{"compaction":{"auto":true}}');
+        // Without that its setting would be a conflict, since Eidnara does not fold and OpenCode does not either.
+        const off = await confirmBehind({ auto: true }, (file) => {
+            writeUserConfig('{"enabled":false}');
+            writeFileSync(file, '{"compaction":{"auto":false}}');
+        });
+        expect(off.text).toBe('{"compaction":{"auto":false}}');
         expect(off.alert.title).toBe("Eidnara configuration");
 
         // A file mended by hand is not written, and the dialog does not call it a failure.
@@ -700,31 +708,44 @@ describe("TUI entry's repair of a conflict", () => {
         expect(mended.alert.message).not.toContain(AUTO_ON);
     });
 
-    // Rejects a dialog that forgets a source which the files do not show, and one that keeps it where Eidnara no
-    // longer folds, so that it asks nothing of OpenCode's setting.
-    test("a source that only the host sees stays unresolved while Eidnara folds", async () => {
+    // Rejects a dialog that forgets a source which the files do not show, and one that calls a part the whole.
+    test("a source that only the host sees stays unresolved behind the repair", async () => {
         const source = "is set by a host configuration layer outside the config files";
         const kept = await confirmBehind({ auto: false }, () => {});
         expect(kept.text).toBe('{"compaction":{"auto":false}}');
         expect(kept.alert.title).toBe("⚠️ Eidnara Still Disabled");
         expect(kept.alert.message).toContain(source);
 
-        const native = await confirmBehind({ auto: false }, () => writeUserConfig("{}"));
-        expect(native.text).toBe('{"compaction":{"auto":true}}');
-        expect(native.alert.title).toBe("✅ Configuration Fixed");
-        expect(native.alert.message).not.toContain(source);
+        const part = await confirmBehind({ auto: false }, (file) =>
+            writeFileSync(file, '{"compaction":{"auto":false,"prune":true}}'),
+        );
+        expect(part.text).toBe('{"compaction":{"auto":false,"prune":false}}');
+        expect(part.alert.title).toBe("⚠️ Configuration Partly Fixed");
+        expect(part.alert.message).toContain(source);
     });
 
-    // Rejects a repair of OpenCode's compaction by a configuration that Eidnara refuses.
+    // Rejects a repair of OpenCode's compaction by a configuration that Eidnara refuses, whose look would turn it on.
     test("a file of Eidnara's that is refused at the confirm leaves OpenCode's compaction as it is", async () => {
-        const refused = await confirmBehind({ auto: true }, () =>
-            writeUserConfig('{"langauge":1}'),
-        );
-        expect(refused.text).toBe('{"compaction":{"auto":true}}');
-        expect(refused.alert.title).toBe("⚠️ Eidnara Still Disabled");
-        expect(refused.alert.message).toContain('Unknown Eidnara configuration key "langauge"');
-        const broken = await confirmBehind({ auto: true }, () => writeUserConfig("{ broken"));
-        expect(broken.text).toBe('{"compaction":{"auto":true}}');
+        for (const refused of ['{"langauge":1}', "{ broken"]) {
+            const { text, alert } = await confirmBehind({ auto: true }, (file) => {
+                writeUserConfig(refused);
+                writeFileSync(file, '{"compaction":{"auto":false}}');
+            });
+            expect(text).toBe('{"compaction":{"auto":false}}');
+            expect(alert.title).toBe("Eidnara configuration");
+            expect(alert.message).toContain("Run `eidnara doctor` to check them");
+        }
+    });
+
+    // Rejects a confirm that gives up where the start did not: a TUI beside a live server goes on without the file.
+    test("a file that was refused at the start leaves the repair of another plugin possible", async () => {
+        liveEndpoint.mockImplementation(async () => true);
+        const fake = await confirmBehind({ auto: true }, () => {}, {
+            user: '{"langauge":1}',
+            plugin: ["@tarquinen/opencode-dcp"],
+        });
+        expect(JSON.parse(fake.text)).toEqual({ compaction: { auto: true }, plugin: [] });
+        expect(fake.alert.title).toBe("✅ Configuration Fixed");
     });
 
     test("an unchanged file is repaired as the dialog said, and one that cannot be edited keeps its findings", async () => {
@@ -736,5 +757,7 @@ describe("TUI entry's repair of a conflict", () => {
         expect(gone.text).toBe("{ broken");
         expect(gone.alert.title).toBe("⚠️ Eidnara Still Disabled");
         expect(gone.alert.message).toContain(AUTO_ON);
+        // The opening had asked the host as well, whose word carries this mark.
+        expect(gone.alert.message).not.toContain("(resolved config)");
     });
 });

@@ -611,7 +611,7 @@ export async function runSetup(
     s.start("Fetching available models");
 
     // OpenCode fetches a plugin that it is given by package name ahead of its answer, so while an entry
-    // names ours so, it is asked without its plugins. The entry itself is replaced further down.
+    // names ours so, it is asked without its plugins. An entry in the file that setup writes is replaced further down.
     const namesPackage = pluginEntriesOutside(process.cwd()).some((plugin) =>
         matchesPluginEntry(plugin, PLUGIN_NAME),
     );
@@ -874,7 +874,7 @@ export async function runSetup(
                         pluginEntriesOutside(process.cwd(), paths.opencodeConfig),
                     ),
                 );
-                log.success(`Plugin added to ${paths.opencodeConfig}`);
+                log.success(`OpenCode config written to ${paths.opencodeConfig}`);
                 if (removeDcp) log.success("Removed opencode-dcp from plugin list");
                 log.info(describeCompactionWrite(hostCompaction));
 

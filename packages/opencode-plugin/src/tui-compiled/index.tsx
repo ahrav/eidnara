@@ -91,7 +91,17 @@ function showToast(api, input) {
   });
   return true;
 }
-function showConflictDialog(api, directory, result, modeOf) {
+
+/** What a look for conflicts goes by beside OpenCode's files. */
+function conflictMode(loaded) {
+  return {
+    compactionEnabled: isCompactionEnabled(loaded?.config ?? {}),
+    offCause: compactionOffCause(loaded?.config ?? {}),
+    // As doctor does, the repair leaves OpenCode's compaction as found while the file is refused.
+    authorityUnknown: loaded?.admission.status !== "admitted"
+  };
+}
+function showConflictDialog(api, directory, result) {
   const disabled = result.disposition === "disable";
   const findings = [...result.reasons, ...result.unresolved].join("\n");
   const stillWord = disabled ? "Disabled" : "Warning";
@@ -105,21 +115,20 @@ function showConflictDialog(api, directory, result, modeOf) {
       let failure = null;
       let current = [findings];
       let remainingFindings = [];
+      // The files can have changed since the dialog opened, so the one write and the dialog behind it go
+      // by a look of their own. The running host keeps its boot configuration and is not asked again.
+      let loaded;
       try {
-        // The files can have changed since the dialog opened, so the one write and the dialog behind it
-        // go by a look of their own. The running host keeps its boot configuration and is not asked again.
-        const loaded = loadSessionConfigDetailed(directory);
-        const mode = modeOf(loaded);
-        // An unresolved source outlives any file edit, including one only the host observed. Where the
-        // other side folds by now, the setting that it held is no conflict any more.
-        const {
-          conflicts,
-          unresolved
-        } = result;
-        const outside = mode.compactionEnabled === conflicts.noFoldAuthority ? [] : unresolved;
-        const standing = found => [...found.reasons, ...new Set([...outside, ...found.unresolved])];
+        loaded = loadSessionConfigDetailed(directory);
+      } catch {
+        // As at the start, a file that is refused leaves the mode unknown and the other repairs possible.
+      }
+      const mode = conflictMode(loaded);
+      // An unresolved source outlives any file edit, including one only the host observed.
+      const standing = found => [...found.reasons, ...new Set([...result.unresolved, ...found.unresolved])];
+      try {
         const found = detectConflicts(directory, mode);
-        current = loaded.config.enabled === false ? [] : standing(found);
+        current = loaded?.config.enabled === false ? [] : standing(found);
         if (current.length > 0) actions = fixConflicts(directory, found);
         remainingFindings = standing(detectConflicts(directory, mode));
       } catch (error) {
@@ -128,7 +137,7 @@ function showConflictDialog(api, directory, result, modeOf) {
       // DialogConfirm calls dialog.clear() after onConfirm, so defer the next dialog
       setTimeout(() => {
         if (current.length === 0) {
-          showConfigFileDialog(api, "The configuration files changed since this was asked. By them there is nothing to repair now, so nothing was written. Please restart OpenCode for their changes to take effect.");
+          showConfigFileDialog(api, "Nothing was written: by the configuration files as they are now, there is nothing that Eidnara can repair. Run `eidnara doctor` to check them, then restart OpenCode.");
           return;
         }
         if (failure !== null || actions.length === 0) {
@@ -1264,18 +1273,12 @@ const tui = async (api, _options, _meta) => {
   }
   // `resolveCompactionForBoot` uses host-resolved config because the scanner treats missing config as enabled.
   const resolvedCompaction = await resolveCompactionForBoot(api.client);
-  const modeOf = read => ({
-    compactionEnabled: isCompactionEnabled(read?.config ?? {}),
-    offCause: compactionOffCause(read?.config ?? {}),
-    // As doctor does, the repair leaves OpenCode's compaction as found while the file is refused.
-    authorityUnknown: read?.admission.status !== "admitted"
-  });
   const conflictResult = detectConflicts(directory, {
-    ...modeOf(loaded),
+    ...conflictMode(loaded),
     resolvedCompaction: resolvedCompaction ?? undefined
   });
   if (conflictResult.disposition !== "none") {
-    showConflictDialog(api, directory, conflictResult, modeOf);
+    showConflictDialog(api, directory, conflictResult);
   }
   if (conflictResult.disposition === "disable") return;
   initRpcClient(directory);

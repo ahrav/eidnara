@@ -34,7 +34,10 @@ writes:
   URL of the `@eidnara/opencode` package installed beside the CLI. OpenCode
   loads the server and TUI plugins from that directory; a bare package name
   would send OpenCode to the npm registry, where the package is not published,
-  so setup replaces one it finds. When Eidnara compaction is on (the default),
+  so setup replaces one it finds. With `OPENCODE_CONFIG_DIR` set, setup writes
+  these entries to the directory it names; take a bare package name out of a
+  file in your own configuration directory by hand. When Eidnara compaction is
+  on (the default),
   setup also turns
   off OpenCode's native `compaction.auto` and `compaction.prune`. When
   Eidnara compaction is off (no summarizer model, `history_summarizer.disable`

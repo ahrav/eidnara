@@ -74,7 +74,7 @@ repaired returns a clone of the validated user tier and ignores the project
 config for that load (`packages/opencode-plugin/src/config/index.ts:437`,
 `packages/pi-plugin/src/config/index.ts:405`). After the merged parse, each
 loader restores a `false` from the decoded user tier or the sanitized project
-tier (`packages/opencode-plugin/src/config/index.ts:648`,
+tier (`packages/opencode-plugin/src/config/index.ts:654`,
 `packages/pi-plugin/src/config/index.ts:559`); in Pi this also restores a
 project `false` that the fallback to a user block dropped.
 

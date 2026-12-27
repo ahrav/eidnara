@@ -1272,7 +1272,10 @@ describe("pluginEntriesOutside", () => {
         const savedConfig = process.env.OPENCODE_CONFIG;
         const savedContent = process.env.OPENCODE_CONFIG_CONTENT;
         const savedXdg = process.env.XDG_CONFIG_HOME;
+        const savedNamed = process.env.OPENCODE_CONFIG_DIR;
         try {
+            // The preload's directory is shared with every other test file of the run.
+            delete process.env.OPENCODE_CONFIG_DIR;
             process.env.XDG_CONFIG_HOME = join(root, "xdg");
             const user = getOpenCodeConfigPaths({ binary: "opencode" });
             mkdirSync(user.configDir, { recursive: true });
@@ -1302,6 +1305,7 @@ describe("pluginEntriesOutside", () => {
             else process.env.OPENCODE_CONFIG_CONTENT = savedContent;
             if (savedXdg === undefined) delete process.env.XDG_CONFIG_HOME;
             else process.env.XDG_CONFIG_HOME = savedXdg;
+            process.env.OPENCODE_CONFIG_DIR = savedNamed;
             rmSync(root, { recursive: true, force: true });
         }
     });

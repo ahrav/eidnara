@@ -12,6 +12,7 @@ import os, { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
     detectConflicts,
+    omoConfigCandidatePaths,
     openCodeConfigLayerPaths,
     pluginEntriesOutside,
 } from "./conflict-detector";
@@ -129,19 +130,44 @@ describe("OpenCode's configuration in two directories", () => {
         for (const file of others) expect(JSON.parse(readFileSync(file, "utf8"))).toEqual(on);
     });
 
-    // Rejects a list that gives one directory twice, and one that keeps it at the person's place: OpenCode 1.19.6 reads
-    // it once more at the end, so its value stands over the project's.
-    test("a variable that names the person's own directory, by a link too, gives it once and last", () => {
+    // Rejects a list that gives one directory twice, and one that keeps it at the person's place. OpenCode 1.19.6 reads
+    // it once more: ahead of `.opencode/` under the very path that it builds itself, and last under another spelling.
+    test("a variable that names the person's own directory gives it once, where OpenCode reads it again", () => {
         write(join(own, "opencode.json"), { plugin: ["a"], compaction: { auto: true } });
-        write(join(project, "opencode.json"), { compaction: { auto: false } });
         const link = join(root, "link");
         symlinkSync(own, link);
-        for (const dir of [own, link]) {
-            process.env.OPENCODE_CONFIG_DIR = dir;
-            expect(openCodeConfigLayerPaths(project).slice(-2)).toEqual(filesOf(dir));
+        const dotOpenCode = join(project, ".opencode");
+        for (const [variable, last] of [
+            [own, false],
+            [`${own}/`, true],
+            [link, true],
+        ] as const) {
+            process.env.OPENCODE_CONFIG_DIR = variable;
+            const again = filesOf(variable === link ? link : own);
+            expect(openCodeConfigLayerPaths(project)).toEqual([
+                ...filesOf(project),
+                ...(last ? [] : again),
+                ...filesOf(dotOpenCode),
+                ...(last ? again : []),
+            ]);
             expect(pluginEntriesOutside(project)).toEqual(["a"]);
+            write(join(project, "opencode.json"), { compaction: { auto: false } });
+            write(join(dotOpenCode, "opencode.json"), {});
             expect(auto()).toBe(true);
+            write(join(dotOpenCode, "opencode.json"), { compaction: { auto: false } });
+            expect(auto()).toBe(last);
+            process.env.OPENCODE_DISABLE_PROJECT_CONFIG = "true";
+            expect(openCodeConfigLayerPaths(project)).toEqual(again);
+            delete process.env.OPENCODE_DISABLE_PROJECT_CONFIG;
         }
+    });
+
+    // Rejects a look into the person's directory for another plugin's own configuration, which stays with the variable's.
+    test("another plugin's configuration is looked for in the variable's directory alone", () => {
+        write(join(own, "oh-my-opencode.json"), {});
+        expect(omoConfigCandidatePaths(project)).toEqual([]);
+        const path = write(join(named, "oh-my-opencode.json"), {});
+        expect(omoConfigCandidatePaths(project)).toEqual([{ path, unified: false }]);
     });
 
     // Rejects a function that fails a session whose user has no home, where the variable names a directory.

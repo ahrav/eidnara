@@ -10,12 +10,16 @@ export type {
     OpenCodeConfigPaths,
 } from "./opencode-config-dir-types";
 
-function namedConfigDir(): string | undefined {
+function getCliConfigDir(): string {
     const envConfigDir = process.env.OPENCODE_CONFIG_DIR?.trim();
-    return envConfigDir ? resolve(envConfigDir) : undefined;
+    if (envConfigDir) {
+        return resolve(envConfigDir);
+    }
+
+    return getOwnConfigDir();
 }
 
-function ownConfigDir(): string {
+function getOwnConfigDir(): string {
     if (process.platform === "win32") {
         return join(homedir(), ".config", "opencode");
     }
@@ -25,14 +29,16 @@ function ownConfigDir(): string {
 
 /**
  * The directories whose configuration OpenCode reads: the person's `own`, and last the one that `OPENCODE_CONFIG_DIR`
- * names. Where both are one place it is `named` alone, since OpenCode's last reading of it is the one that counts.
+ * names. Where both are one place, OpenCode's later reading of it is the one that counts: `named` alone, or `again` where
+ * the variable spells the person's directory as OpenCode does, which then reads it once more ahead of `.opencode/`.
  * Without a home there is no `own`, which throws only where the variable names nothing either.
  */
-export function openCodeConfigDirs(): { own?: string; named?: string } {
-    const named = namedConfigDir();
-    if (named === undefined) return { own: ownConfigDir() };
+export function openCodeConfigDirs(): { own?: string; again?: string; named?: string } {
+    const named = getCliConfigDir();
+    if (!process.env.OPENCODE_CONFIG_DIR?.trim()) return { own: named };
     try {
-        const own = ownConfigDir();
+        const own = getOwnConfigDir();
+        if (process.env.OPENCODE_CONFIG_DIR === own) return { again: own };
         const [here, there] = [own, named].map((dir) => physicalIdentityPath(dir) ?? resolve(dir));
         return here === there ? { named } : { own, named };
     } catch {
@@ -42,7 +48,7 @@ export function openCodeConfigDirs(): { own?: string; named?: string } {
 
 /** The one directory for what is kept in one: that which `OPENCODE_CONFIG_DIR` names, else the person's own. */
 export function getOpenCodeConfigDir(_options: OpenCodeConfigDirOptions): string {
-    return namedConfigDir() ?? ownConfigDir();
+    return getCliConfigDir();
 }
 
 export function getOpenCodeConfigPaths(options: OpenCodeConfigDirOptions): OpenCodeConfigPaths {

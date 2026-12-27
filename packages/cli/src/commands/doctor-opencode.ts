@@ -59,7 +59,7 @@ import {
     type OpenCodeInstallationReport,
 } from "../lib/opencode-helpers";
 import { describePastedText, describeSwitchesOff } from "../lib/pasted-text";
-import { getEidnaraLogPath, userConfigFiles } from "../lib/paths";
+import { getEidnaraLogPath, userConfigPaths } from "../lib/paths";
 import {
     confirm,
     intro,
@@ -427,28 +427,30 @@ export async function runDoctor(
                     ? `${what} is registered in ${configName} by the package name ${pluginEntryName(packageNameEntry)}, which OpenCode installs from the npm registry; ${PLUGIN_NAME} is not published there, so OpenCode does not load it`
                     : `${configName} lists ${what} by the package name ${pluginEntryName(packageNameEntry)} beside ${pluginEntryName(localEntry)}; OpenCode tries to install the package name from the npm registry, where ${PLUGIN_NAME} is not published`,
             );
-            log.info(`  Run 'setup' to register the installed ${PLUGIN_NAME} package`);
+            // Setup writes to one directory alone, so in the other the entry goes by hand.
+            if (configPath === paths.opencodeConfig || configPath === paths.tuiConfig)
+                log.info(`  Run 'setup' to register the installed ${PLUGIN_NAME} package`);
             return localEntry !== undefined || registeredInAnotherLayer;
         }
         pass(`${what} registered in ${configName} (${pluginEntryName(localEntry)})`);
         return true;
     };
     const reportPluginEntries = (
-        files: ReturnType<typeof userConfigFiles>,
+        files: typeof opencodeFiles,
         what: string,
         registeredInAnotherLayer = false,
     ): boolean => {
         // Files of two directories can have one name, so each is named by its path.
         const nameOf = files.length === 1 ? basename : shownFilePath;
-        const found = files.map(({ path, present }) =>
-            present
-                ? reportPluginEntry(path, nameOf(path), what, registeredInAnotherLayer)
-                : undefined,
-        );
-        const without = files.filter((_, index) => found[index] === undefined);
-        if (found.includes(true) || without.length === 0) return found.includes(true);
-        const names = without.map((file) => nameOf(file.path)).join(" or ");
-        if (registeredInAnotherLayer && !found.includes(false)) {
+        const found = files
+            .filter((file) => file.present)
+            .map(({ path }) =>
+                reportPluginEntry(path, nameOf(path), what, registeredInAnotherLayer),
+            );
+        // What is wrong with an entry or a file has been told already.
+        if (found.some((entry) => entry !== undefined)) return found.includes(true);
+        const names = files.map((file) => nameOf(file.path)).join(" or ");
+        if (registeredInAnotherLayer) {
             pass(`${what} registered in another loaded OpenCode config layer (not in ${names})`);
             return true;
         }
@@ -523,8 +525,13 @@ export async function runDoctor(
     const userLevel = resolveUserLevelPaths();
     const paths = userLevel.configPaths;
     const userPathsAvailable = userLevel.error === undefined;
-    const opencodeFiles = userConfigFiles("opencode", paths);
-    const tuiFiles = userConfigFiles("tui", paths);
+    const userFiles = (name: "opencode" | "tui") =>
+        userConfigPaths(paths).map((user) => ({
+            path: user[`${name}Config`],
+            present: user[`${name}ConfigFormat`] !== "none",
+        }));
+    const opencodeFiles = userFiles("opencode");
+    const tuiFiles = userFiles("tui");
     const pathsOf = (files: typeof tuiFiles) => files.map((file) => file.path).join(" or ");
 
     if (!userPathsAvailable) {
@@ -609,15 +616,14 @@ export async function runDoctor(
         }
     }
 
-    // OpenCode merges the project's `opencode.json(c)` over the user config, so a plugin
+    // OpenCode merges the project's `opencode.json(c)` with the user config, so a plugin
     // registered only there is loaded as well; setup honors the same layout.
     const projectOpencode = readProjectOpenCodeConfigs(cwd);
     for (const parseError of projectOpencode.parseErrors) {
         fail(`Could not parse a project opencode config: ${parseError}`);
     }
-    // The host merges the user siblings, `OPENCODE_CONFIG`, `OPENCODE_CONFIG_CONTENT`, and the
-    // project files, so a registration in any of them counts even when the detected user config
-    // lacks the entry.
+    // The host merges the files of `openCodeConfigLayerPaths` and `OPENCODE_CONFIG_CONTENT`, so a
+    // registration in any of them counts even when the user files lack the entry.
     const registeredInLoadedLayers = pluginRegisteredInLoadedLayers(cwd);
     let serverPluginRegistered = false;
     if (opencodeFiles.some((file) => file.present)) {

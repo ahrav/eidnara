@@ -29,7 +29,6 @@ import {
     getProjectEidnaraHistorySummarizerDir,
 } from "@eidnara/opencode/shared/data-path";
 import { markdownCodeSpan } from "@eidnara/opencode/shared/markdown-code-span";
-import { openCodeConfigDirs } from "@eidnara/opencode/shared/opencode-config-dir";
 import { resolveOpenCodeDatabaseCandidates } from "@eidnara/opencode/shared/opencode-database-path";
 import {
     describeProseLength,
@@ -49,7 +48,7 @@ import {
     detectConfigPaths,
     getEidnaraHistorySummarizerDir,
     getEidnaraLogPath,
-    userConfigFiles,
+    userConfigPaths,
 } from "./paths";
 
 export type {
@@ -241,8 +240,8 @@ export function describeProbeText(text: string): string {
 }
 
 /**
- * The local entries that register the plugin in a config layer the host loads (both user siblings, `OPENCODE_CONFIG`,
- * `OPENCODE_CONFIG_CONTENT`, and the project files), each with its package directory. Without a resolvable user config
+ * The local entries that register the plugin in a config layer the host loads (the files of `openCodeConfigLayerPaths`
+ * and `OPENCODE_CONFIG_CONTENT`), each with its package directory. Without a resolvable user config
  * directory (no home), only the layers that can be located count.
  */
 function registeredPlugins(cwd: string): { root: string; relative: boolean }[] {
@@ -525,12 +524,13 @@ export async function collectDiagnostics(cwd = process.cwd()): Promise<Diagnosti
     const configPaths = userLevel.configPaths;
     // The host merges `opencode.json` and `opencode.jsonc` from each user config directory, so a
     // registration in any counts; parse errors from all are reported.
-    const { own, named } = userLevel.error === undefined ? openCodeConfigDirs() : {};
-    const userDirs = own && named ? [own, named] : [configPaths.configDir].filter(Boolean);
+    const userPaths = userLevel.error === undefined ? userConfigPaths(configPaths) : [];
     const opencodeConfig = readConfigs(
-        userDirs.flatMap((dir) => [join(dir, "opencode.json"), join(dir, "opencode.jsonc")]),
+        userPaths.flatMap(({ configDir }) =>
+            ["opencode.json", "opencode.jsonc"].map((name) => join(configDir, name)),
+        ),
     );
-    const tuiConfig = readConfigs(userConfigFiles("tui", configPaths).map((file) => file.path));
+    const tuiConfig = readConfigs(userPaths.map((paths) => paths.tuiConfig));
     const eidnaraConfig = readUserEidnaraConfigTier();
     const root = sessionConfigRoot(cwd);
     const projectConfig = readEidnaraConfigTier(eidnaraProjectConfigBasePath(root), "project");

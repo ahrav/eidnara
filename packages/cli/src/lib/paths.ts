@@ -65,9 +65,8 @@ function configEntryPresent(path: string): boolean {
     }
 }
 
-export function detectConfigPaths(): ConfigPaths {
-    const configDir = getOpenCodeConfigDir();
-
+/** Setup writes to the directory that stands for `configDir` where none is given. */
+export function detectConfigPaths(configDir = getOpenCodeConfigDir()): ConfigPaths {
     let opencodeConfig: string;
     let opencodeConfigFormat: "json" | "jsonc" | "none";
     let tuiConfig: string;
@@ -114,28 +113,12 @@ export function detectConfigPaths(): ConfigPaths {
 }
 
 /**
- * The `opencode.json(c)` or `tui.json(c)` files that doctor looks into. Where `OPENCODE_CONFIG_DIR` names a directory
- * beside the person's own, they are those of both, which OpenCode reads all, and a directory without one gives the file
- * that would be made there. Else it is the one that `paths` detected.
+ * The files that doctor looks into, for each user directory that OpenCode reads. They are `paths` alone, unless
+ * `OPENCODE_CONFIG_DIR` names a directory beside the person's own, whose files then come first.
  */
-export function userConfigFiles(
-    name: "opencode" | "tui",
-    paths: ConfigPaths,
-): Array<{ path: string; present: boolean }> {
+export function userConfigPaths(paths: ConfigPaths): ConfigPaths[] {
     const { own, named } = paths.configDir === "" ? {} : openCodeConfigDirs();
-    if (own === undefined || named === undefined) {
-        return name === "opencode"
-            ? [{ path: paths.opencodeConfig, present: paths.opencodeConfigFormat !== "none" }]
-            : [{ path: paths.tuiConfig, present: paths.tuiConfigFormat !== "none" }];
-    }
-    return [own, named].flatMap((dir) => {
-        const files = [`${name}.json`, `${name}.jsonc`].map((file) => join(dir, file));
-        const present = files.filter(configEntryPresent);
-        return (present.length > 0 ? present : files.slice(1)).map((path) => ({
-            path,
-            present: present.length > 0,
-        }));
-    });
+    return own && named ? [detectConfigPaths(own), paths] : [paths];
 }
 
 // ============================================================================

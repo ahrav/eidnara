@@ -1881,14 +1881,40 @@ describe("doctor OpenCode with OPENCODE_CONFIG_DIR", () => {
             expect.stringContaining(`Could not parse ${variables} to verify the Plugin entry`),
         ]);
 
-        writeJsonc(variables, {});
-        writeJsonc(opencodeConfigPath, { compaction: { auto: false } });
+        // The good entry counts beside the bad file, so the repair is not withheld.
+        writeJsonc(join(cwd, "opencode.json"), { compaction: { auto: true } });
+        await runDoctor({ cwd, force: true });
+        expect(parseJsonc(readFileSync(join(cwd, "opencode.json"), "utf-8"))).toEqual({
+            compaction: { auto: false },
+        });
+
         writeJsonc(join(cwd, "opencode.json"), REGISTERED_PLUGIN);
+        writeJsonc(opencodeConfigPath, { compaction: { auto: false } });
+        // One bad file is one failure: the other lacks the entry, and the project's holds it.
+        expect((await toldBy(cwd)).errors).toEqual([
+            expect.stringContaining(`Could not parse ${variables} to verify the Plugin entry`),
+        ]);
+        writeJsonc(variables, {});
         const third = await toldBy(cwd);
         expect(third.errors).toEqual([]);
         expect(third.told).toContain(
             `Plugin registered in another loaded OpenCode config layer (not in ${opencodeConfigPath} or ${variables})`,
         );
+
+        // Setup writes to the variable's directory alone, so it is no remedy for the person's file.
+        const advice = "  Run 'setup' to register the installed @eidnara/opencode package";
+        for (const [file, other, told] of [
+            [variables, opencodeConfigPath, [advice]],
+            [opencodeConfigPath, variables, []],
+        ] as const) {
+            writeJsonc(file, { plugin: ["@eidnara/opencode"], compaction: { auto: false } });
+            writeJsonc(other, { compaction: { auto: false } });
+            const bare = await toldBy(cwd);
+            expect(bare.errors).toEqual([
+                expect.stringContaining(`Plugin is registered in ${file} by the package name`),
+            ]);
+            expect(bare.told.filter((line) => line === advice)).toEqual([...told]);
+        }
     });
 
     // Rejects a changed line for whoever sets no variable, and a second look where it names the person's own directory.
@@ -1938,6 +1964,12 @@ describe("doctor OpenCode below a checkout's root", () => {
             expect(await switches(repo)).toEqual([]);
             rmSync(join(configDir, "..", "eidnara"), { recursive: true });
             expect(await switches(sub)).toEqual([line]);
+            // A file at the root has a line of its own beside it.
+            mkdirSync(join(repo, ".eidnara"));
+            const roots = join(repo, ".eidnara", "eidnara.jsonc");
+            writeFileSync(roots, '{"memory":{"enabled":false}}');
+            expect(await switches(sub)).toEqual([line.replace(file, roots), line]);
+            expect(await switches(repo)).toEqual([line.replace(file, roots)]);
         } finally {
             warnSpy.mockRestore();
         }
