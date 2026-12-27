@@ -35,7 +35,12 @@ import {
     type StatusDetail,
 } from "./data/session-rpc";
 import { ResultDialog, ScrollingDialog } from "./result-dialog";
-import { EVERYTHING_ELSE, EVERYTHING_ELSE_NOTE, summarizerState } from "./sidebar-values";
+import {
+    EVERYTHING_ELSE,
+    EVERYTHING_ELSE_NOTE,
+    memoryRootRows,
+    summarizerState,
+} from "./sidebar-values";
 import { createSidebarContentSlot } from "./slots/sidebar-content";
 
 const DEFAULT_TOAST_DURATION_MS = 5000;
@@ -330,6 +335,11 @@ export const StatusDialog = (props: { api: TuiPluginApi; s: StatusDetail }) => {
 
     const barSegments = () => breakdownSegments().segs.filter((seg) => seg.tokens > 0);
 
+    const rootRows = () =>
+        memoryRootRows(s()).map(({ label, root }) => (
+            <R t={t()} l={label} v={root} fg={t().textMuted} />
+        ));
+
     const authorityLines = () => s().foldAuthorityLines?.slice(1) ?? [];
     const isWarning = (line: string) => line.startsWith("- ⚠");
     const attention = () => [
@@ -453,6 +463,7 @@ export const StatusDialog = (props: { api: TuiPluginApi; s: StatusDetail }) => {
                             <b>Knowledge</b>
                         </text>
                         <R t={t()} l="Memories" v={formatMemoryStatus(s())} fg={t().accent} />
+                        {rootRows()}
                     </box>
                 ) : (
                     <>
@@ -522,6 +533,7 @@ export const StatusDialog = (props: { api: TuiPluginApi; s: StatusDetail }) => {
                                 v={formatMemoryStatus(s())}
                                 fg={s().memoryState === "available" ? t().accent : t().warning}
                             />
+                            {rootRows()}
                         </box>
                         <box flexDirection="column" flexGrow={1} flexBasis={sectionBasis()}>
                             <text fg={t().text}>
