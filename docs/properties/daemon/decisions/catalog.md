@@ -1591,7 +1591,7 @@ Open questions:
 Invalidated: commit `e592d01a4` removed the decoder's read of
 `absolute_ordinal` and every Rust fixture that supplied it, and the wire
 document lists the field among the former carriers that are ignored and never
-read (`docs/host-wire-protocol.md:3807`).
+read (`docs/host-wire-protocol.md`, Section 7.10.3).
 
 ### codec-b-block-identity-stamp-is-caller-writable-and-the-fingerprint-is-not-an-identity
 
