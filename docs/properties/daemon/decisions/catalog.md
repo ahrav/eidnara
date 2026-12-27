@@ -158,8 +158,8 @@ threaded through `:1341`, `:1357`, `:1420`; `history_budget_percentage` at
 `pi-plugin/src/index.ts:725` and `:1273`; `output_reserve` at lines 427 and 600
 of `pi-plugin/src/config/index.ts`. These discovery-time lines come from the
 source tree the catalog was copied from, which this repository does not hold, so
-they are unverified here; in the current tree the `setOutputReserveConfig`
-import and call are `packages/pi-plugin/src/config/index.ts:44` and `:522`.
+they are unverified here; in the current tree
+`packages/pi-plugin/src/config/index.ts#loadPiConfigDetailed` calls `setOutputReserveConfig`.
 "Absent" was a statement about one crate wearing the clothes of a statement about
 the product.
 
@@ -341,8 +341,8 @@ that source-catalog contract, not a census of all current user-facing docs.
 | `memory.injection_budget_tokens` | `4000.0` (`config.rs:23`, `config.rs:123`) | `4000`, range `500-20000` (`:591`) | `.max(1.0)` only (`config.rs:847-851`); in the current tree `apply_memory_budget` (`crates/daemon/src/config.rs`) keeps `500` through `20000` and warns and keeps the default outside it | Yes, user tier only: `UserOnly` and `privileged()` (`config.rs:627-693`); project warns (`config.rs:729-732`). Divergent at the snapshot: neither documented bound existed |
 | `memory.budget_tokens` (deprecated) | falls back to the same field (`config.rs:852-864`) | absent from the documented table | `.max(1.0)` (`config.rs:856`); the snapshot applied the same range as the standard key | No in the current reader: the key is not read, so it does not change the budget; the load names it in a warning, as every key of `memory` that the schema does not hold (`key_warning`) |
 | `memory.user_profile_budget_tokens` | `4000.0` (`config.rs:25`, `config.rs:124`) | **undocumented** | snapshot `.max(1.0)` (`config.rs:865-869`) | No in the current reader: the key is not read, so the field stays at 4000 |
-| `memory.auto_promote` | `true` (`config.rs:120`) | `true` (`:592`) | none | Yes, read at `config.rs:870-874`. A project may only turn it off; a project `true` over a user `false` warns (`ProjectRaiseOnly`, `crates/daemon/src/config.rs#tier_class` in the current tree). In the current tree a `false` under `memory.auto_promote` written as one key at the top level counts as this key's `false` too |
-| `memory.auto_search.enabled` | `true` (`config.rs:58`) | `true` (`:682`) | none | Yes, both tiers (`config.rs:822-826`, `config.rs:717-733`) |
+| `memory.auto_promote` | `true` (`config.rs:120`) | `true` (`:592`) | none | Yes, read at `config.rs:870-874`. A project may only turn it off; a project `true` over a user `false` warns (`ProjectRaiseOnly`, `crates/daemon/src/config.rs#tier_class` in the current tree). In the current tree a `false` under `memory.auto_promote` written as one key at the top level counts as this key's `false` too, and so does a value of the nested key that is no boolean (`switch_at`) |
+| `memory.auto_search.enabled` | `true` (`config.rs:58`) | `true` (`:682`) | none | Yes, both tiers (`config.rs:822-826`, `config.rs:717-733`). In the current tree a value that is no boolean, and a `memory.auto_search` that is no object, read as `false` in either tier with a warning (`switch_at`) |
 | `memory.auto_search.score_threshold` | `0.6` (`config.rs:34`) | `0.6`, prose range `0.3-0.95` (`:683`, `:706`) | `clamp(0.3, 0.95)`, silent (`config.rs:827-831`) | Yes. Bound matches the prose; the clamp is invisible to the caller |
 | `memory.auto_search.min_prompt_chars` | `20` (`config.rs:35`) | `20`, **no range documented** (`:684`, `:707`) | `clamp(5, 500)` (`config.rs:832-836`); a `0` is silently discarded by `positive_usize_at` (`config.rs:955-961`) | Yes. **Divergent**: an undocumented bound and an undocumented discard |
 | `terse_text_compression.enabled` | `false` (`config.rs:74`) | `false` (`:724`) | none | Yes, both tiers (`config.rs:837-841`, `config.rs:717-733`) |
@@ -354,7 +354,7 @@ that source-catalog contract, not a census of all current user-facing docs.
 | `history_summarizer.model`, `history_summarizer.fallback_models` | empty chain (`config.rs:114`) | documented with **no user-only marker** (`:448-449`) | `dedup_preserving_order` (`config.rs:750-753`, `config.rs:950-953`) | Yes, user-only and privileged (`config.rs:627-693`, read at `config.rs:788-806`); project warns (`config.rs:729-732`) |
 | `history_summarizer.module_model`, `history_summarizer.module_fallback_models` | absent | **undocumented** | `dedup_preserving_order` (`config.rs:753`, `config.rs:950-953`) | Yes, user-only (`config.rs:659-672`); a non-empty module model selects the module chain instead of the plugin chain (`config.rs:774-806`) |
 | `history_summarizer.context_limit_tokens` | `128_000` (`config.rs:32`, `config.rs:122`) | **undocumented** | `> 0` via `positive_usize_at` (`config.rs:955-961`), applied at `config.rs:885-889` | Yes, user-only (`config.rs:668-672`); project warns (`config.rs:729-732`) |
-| `cache_ttl` (string or object) | `"5m"` (`config.rs:129`) | `"5m"` (`:163`), **no user-only marker** | parse is total; invalid falls back to `DEFAULT_CACHE_TTL_MS` (`scheduler.rs:771-773`); `"never"` maps to `u64::MAX` (`scheduler.rs:365-368`) | Yes, user-only and privileged (`config.rs:627-693`, read at `config.rs:924-945`); project warns (`config.rs:729-732`); the TypeScript strip removes it from project config (`project-security.ts:391-396`). `"0"` produces zero ms: hard expiry needs a positive prior timestamp and positive elapsed time (`scheduler.rs:400-407`), and later scheduler gates still apply (`scheduler.rs:689-732`) |
+| `cache_ttl` (string or object) | `"5m"` (`config.rs:129`) | `"5m"` (`:163`), **no user-only marker** | parse is total; invalid falls back to `DEFAULT_CACHE_TTL_MS` (`scheduler.rs:771-773`); `"never"` maps to `u64::MAX` (`scheduler.rs:365-368`) | Yes, user-only and privileged (`config.rs:627-693`, read at `config.rs:924-945`); project warns (`config.rs:729-732`); the TypeScript strip removes it from project config (`packages/opencode-plugin/src/config/project-security.ts#stripUnsafeProjectConfigFields`). `"0"` produces zero ms: hard expiry needs a positive prior timestamp and positive elapsed time (`scheduler.rs:400-407`), and later scheduler gates still apply (`scheduler.rs:689-732`) |
 | `prompt_surface.guidance_override_path` | `None` (`config.rs:127`) | documented, user-only (`:75`, `:80-88`) | must be a readable section with exactly one marker (documented at `CONFIGURATION.md:88`) | Yes, from the user tier after merging (`config.rs:278-279`, `config.rs:408-490`); project warns (`config.rs:729-732`) |
 | `prompt_surface.guidance_override_text` | `None` (`config.rs:127`) | **undocumented** | snapshot: exactly one guidance marker | No in the current reader: the text key is not read. Guidance comes from `prompt_surface.guidance_override_path` |
 | `commit_cluster_trigger.enabled` | not parsed | `true` (`:237`) | none from config | The daemon supplies constant `true` (`lib.rs:642`, `lib.rs:5003`). TypeScript routing in the original catalog is historical, not verified by this reader audit |
@@ -684,13 +684,11 @@ load from a file names them among the keys that the schema does not hold;
 memory-switch rows above. That daemon test has no row whose project value equals the user's. The
 loader tests named "project memory switches" in the OpenCode and Pi
 `config/index.test.ts` files assert the rule in the plugins, including the
-agreeing-false row. For a non-boolean project value over a user `false`, both
-loaders warn; the daemon warns for `memory.enabled`, and reads no value and stays
-silent for `memory.auto_promote` and `memory.auto_capture`; the effective value is
-`false` in every case.
-Where neither tier holds a literal `false`, the daemon reads such a
-`memory.enabled` as `false`, and a loader that returns a configuration reads
-`true`. For `memory.enabled` alone,
+agreeing-false row. A value of one of the three that is no boolean counts as the
+`false` of its tier in the daemon and in both loaders, with a warning that names the
+key and the file; `a_wrong_form_names_its_key_and_its_file` asserts it for the daemon
+in `crates/daemon/src/config.rs` and for both loaders in
+`packages/pi-plugin/src/config/index.test.ts`. For `memory.enabled`,
 `memory_reads_off_wherever_a_parsed_tier_does_not_leave_it_on` asserts the
 daemon's value and each warning that names `/memory/enabled`.
 Status `unaudited` for each check; their presence is

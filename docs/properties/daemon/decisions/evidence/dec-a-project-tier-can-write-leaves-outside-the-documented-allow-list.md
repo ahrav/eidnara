@@ -53,12 +53,16 @@ loaders reach the same effective values before the merge through
 `constrainProjectMemorySwitches`
 (`packages/opencode-plugin/src/config/project-security.ts#constrainProjectMemorySwitches`), which
 removes any project leaf other than a literal `false` over a user `false`. The
-daemon and the loaders differ for a `memory.enabled` that is no boolean. Over a
-user `false` all three warn, and the effective value is `false`. Where neither
-tier holds a literal `false`, the daemon reads such a value of either tier as
-`false` and warns, and a loader that returns a configuration reads `true`. For a
-non-boolean project `memory.auto_promote` over a user `false` the loaders warn, and
-the daemon reads no value and stays silent; the effective value is `false`.
+daemon and the loaders read a `memory.enabled`, `memory.auto_promote` or
+`memory.auto_capture` that is no boolean one way: as the `false` of its tier, with
+a warning that names the key and the file, also where the other tier holds a
+literal `true` or `false`. A `memory` that is no object counts so for each of the
+three (`crates/daemon/src/config.rs#switch_at`,
+`packages/opencode-plugin/src/config/project-security.ts#memorySwitchIn`). A
+project's `memory.auto_search.enabled` of such a form counts as a project `false`,
+and a user's as a user `false`, which a project `true` still overrides. A tier file
+that gives no object turns all four off; at the daemon an earlier object that it
+holds of that file stands in for it, and a loader holds none.
 For a project's `enabled` at the top level that is not `true` the daemon keeps
 the project's memory off, and the loaders drop the key with a warning and read
 memory as if the key were not there.
@@ -68,14 +72,16 @@ The loaders keep a literal `false` through schema recovery with
 (`packages/opencode-plugin/src/config/project-security.ts#keepMemorySwitchOptOuts`). A parse
 that falls back to schema defaults restores the switches from its own input, so
 a user-tier parse keeps the user's `false` (OpenCode
-`packages/opencode-plugin/src/config/index.ts:308`, Pi
-`packages/pi-plugin/src/config/index.ts:273`). A merged parse that cannot be
+`packages/opencode-plugin/src/config/index.ts#pluginConfigFromParse`, Pi
+`packages/pi-plugin/src/config/index.ts#parsePiConfig`). A merged parse that cannot be
 repaired returns a clone of the validated user tier and ignores the project
-config for that load (`packages/opencode-plugin/src/config/index.ts:437`,
-`packages/pi-plugin/src/config/index.ts:405`). After the merged parse, each
-loader restores a `false` from the decoded user tier or the sanitized project
-tier (`packages/opencode-plugin/src/config/index.ts:648`,
-`packages/pi-plugin/src/config/index.ts:559`); in Pi this also restores a
+config for that load (the same two functions). After the merged parse, each
+loader restores a `false` from both tiers as their files were read, the user's behind
+the replacement of its tokens
+(`packages/opencode-plugin/src/config/index.ts#inspectPluginConfig`,
+`packages/pi-plugin/src/config/index.ts#loadPiConfigDetailed`). The loaders take the
+two (`packages/opencode-plugin/src/config/project-security.ts#memoryOptOutTier`) ahead
+of `stripUnsafeProjectConfigFields`, which deletes a `memory` that is no object; in Pi this also restores a
 project `false` that the fallback to a user block dropped.
 
 The schedule is user-only (`config.rs:667`), so a project cannot
@@ -98,7 +104,7 @@ switch to `ProjectAllowed` fails to compile.
 
 The daemon reads project config itself (`:262-274`), so TypeScript filtering
 does not replace the Rust policy. TypeScript independently removes project
-`cache_ttl` (`project-security.ts:391-396`) and
+`cache_ttl` and
 `memory.injection_budget_tokens`
 (`packages/opencode-plugin/src/config/project-security.ts#stripUnsafeProjectConfigFields`). The guidance path is resolved
 after the merge from the user tier only (`config.rs:278-279`, `:408-419`);
@@ -172,13 +178,18 @@ Existing checks remain `unaudited`. The first seven are snapshot evidence at
   read the project value with no warning. It has no row whose project value
   equals the user's. The OpenCode and Pi loader tests named "project memory
   switches" assert the agreeing-false row, a non-boolean project value over a
-  user `false` (the loaders warn; the daemon warns for `memory.enabled` alone),
+  user `false` (the loaders warn of the ignored value and of its form),
   both switches in one project block, and the opt-outs through schema recovery.
 - In the current tree,
   `memory_reads_off_wherever_a_parsed_tier_does_not_leave_it_on` loads sequences
   of both files through one configuration cache and asserts `memory.enabled`, the
   admission and each warning that names `/memory/enabled`: for values that are no
   boolean, a `memory` that is no object, and the opt-out of a rejected tier.
+- In the current tree, `a_wrong_form_names_its_key_and_its_file` in
+  `crates/daemon/src/config.rs` and the case of that name in
+  `packages/pi-plugin/src/config/index.test.ts`, which runs both loaders, assert for
+  each of the four switches and each tier the value and the warning. The rows of
+  `memory-switch-cases.json` hold the three readers to one record.
 
 These checks justify partial exercise, not a complete independent policy oracle.
 

@@ -955,8 +955,10 @@ session file holds the summaries.
 2. Set `"enabled": false` in the user config, which OpenCode and Pi share: `eidnara/eidnara.jsonc`, or
    `eidnara/eidnara.json` when no `.jsonc` exists, under `$XDG_CONFIG_HOME` when it is an absolute path and
    `$HOME/.config` otherwise. A file that does not parse is no way to turn memory off: it loads with `enabled` on, no
-   new session is folded, and memory is off for new sessions where the running daemon accepted no earlier version of
-   the file, but where it did, that version stands in with its own switches. Once the setting loads,
+   new session is folded, and memory is off for a session of a harness that starts beside it, and for a new session
+   in Pi, which reads the file anew. An OpenCode server that was running before the file broke, and a gateway, go by an
+   earlier version of the file where the running daemon accepted one, with its own switches; where it accepted none,
+   memory is off for their new sessions. Once the setting loads,
    `eidnara doctor --harness opencode` prints `Eidnara is disabled (enabled: false)`; for Pi, `eidnara doctor` reports
    whether the user config parses and loads. The daemon reads this switch too. Every route opened behind it, a gateway's
    as a plugin's, reaches no memory, and a gateway bound before it keeps the project's memory until it ends, so end it
@@ -1143,7 +1145,9 @@ A `true` there turns nothing on below that another file turned off.
 
 A configuration file that is there and gives no JSON object, your own or a project's, turns memory off for every
 session that starts before it reads, since nobody can tell whether it says `"enabled": false`. Your own file does so
-in every project. An earlier version that the running daemon accepted stands in for the file, with its own switches. In
+in every project. An earlier version that the running daemon accepted stands in for the file, with its own switches,
+for a gateway and for an OpenCode server that was running before the file broke. A harness that starts beside the file,
+and a new session in Pi, take memory and the search hint for off. In
 OpenCode none does for the file at the root of a checkout where the session starts below that root. Pi, and the memory
 tools in OpenCode, go by the root's own file wherever the session starts, so there an earlier version stands in for that
 one too. A file that the daemon refuses for another of its settings keeps its own `false` for `memory.enabled`,
