@@ -46,6 +46,7 @@ import { WIRE_DIGEST } from "../../shared/host-lifecycle/compatibility";
 import { HostLifecyclePolicy, WaiterDetachedError } from "../../shared/host-lifecycle/policy";
 import { createMemoryCaptureCheckpoint, flushMemoryCapture } from "../../shared/memory-capture";
 import { createReviewClassifierPump } from "../../shared/memory-review-classifier";
+import { NOT_TOLD } from "../../shared/moved-address";
 import { type DaemonWay, networkNotice } from "../../shared/network-report";
 import { type AddressSource, sourceFor, watchAddresses } from "../../shared/provider-address";
 import { answerOf } from "../../testing/command-answer";
@@ -3614,6 +3615,34 @@ describe("a provider whose address the harness moved", () => {
             await young.open();
             expect(young.moved).toEqual(["amazon-bedrock", ""]);
             expect(young.stated).toEqual([openai, both]);
+            // The first answer says that nobody knows yet, and not that the two differ.
+            expect(young.told).toEqual([
+                ["anthropic", { "amazon-bedrock": NOT_TOLD }],
+                ["anthropic", {}],
+            ]);
+
+            // The claim is the same where it calls another host in the end, and the user is told all the same.
+            metrics = {};
+            const elsewhere = at(() => metrics, pi);
+            await elsewhere.open();
+            metrics = status("https://other.corp");
+            await elsewhere.open();
+            expect(elsewhere.moved).toEqual(["amazon-bedrock", "amazon-bedrock"]);
+            expect(elsewhere.stated).toEqual([openai, openai]);
+            expect(elsewhere.told.at(-1)).toEqual(["anthropic", bedrock]);
+
+            // A bind that is tried again while the daemon starts asks again as well.
+            metrics = {};
+            const starting = at(() => metrics, pi);
+            starting.meanwhile(() => {
+                if (starting.moved.length > 1) return;
+                metrics = status("https://gw.corp");
+                throw new HostCallError("terminal", "not yet", "module_reloading");
+            });
+            await starting.open();
+            expect(starting.moved).toEqual(["amazon-bedrock", ""]);
+            expect(starting.stated).toEqual([openai, both]);
+            expect(starting.told).toEqual([["anthropic", {}]]);
 
             // The memory tools' transport serves every session of the process.
             const stop = watchAddresses(tmpdir(), pi);
@@ -5338,11 +5367,8 @@ describe("managed startup envelope harness closures", () => {
             async () =>
                 ({ result: { ok, reason: "healthy", checks: [], ...daemon }, ...outcome }) as never,
         );
-        const own = {
-            HTTPS_PROXY: "http://proxy.corp",
-            AWS_ENDPOINT_URL: "https://gw.corp",
-            OTHER: "a",
-        };
+        const proxied = { HTTPS_PROXY: "http://proxy.corp", OTHER: "a" };
+        let own: Record<string, string> = { ...proxied, AWS_ENDPOINT_URL: "https://gw.corp" };
         const told: string[] = [];
         const [openCode, pi] = ["@eidnara/opencode", "@eidnara/pi"].map((parentPackageName) => {
             const start = createLazyManagedDemandStart({
@@ -5366,7 +5392,8 @@ describe("managed startup envelope harness closures", () => {
             await openCode?.();
             await pi?.();
             expect(told).toEqual([]);
-            daemon = { network: { taken: [], left_out: {} }, bedrock_endpoint: null };
+            daemon = { network: { taken: [], left_out: {} }, bedrock_endpoint: "https://gw.corp" };
+            own = proxied;
             // Eidnara is off then, and the notice that says so stands alone.
             outcome = { storage: "unavailable", storageReported: true };
             await pi?.();

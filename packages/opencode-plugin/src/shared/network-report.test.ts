@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { bedrockDifference } from "./bedrock";
+import { bedrockBeyond } from "./bedrock";
 import { networkSettings } from "./host-lifecycle/network-settings";
 import {
     certificatesNotice,
@@ -140,12 +140,9 @@ describe("the daemon's network settings", () => {
             const network = { taken, left_out: {} };
             expect(networkNotice({ network }, {}, "pi")).not.toContain(word);
         }
-        const terminal = {
-            ...all,
-            NODE_EXTRA_CA_CERTS: "/corp.pem",
-            AWS_ENDPOINT_URL: "https://gw.corp",
-        };
-        const full = networkNotice({ network: none, bedrock_endpoint: null }, terminal, "pi") ?? "";
+        const terminal = { ...all, NODE_EXTRA_CA_CERTS: "/corp.pem" };
+        const gateway = { network: none, bedrock_endpoint: "https://gw.corp" };
+        const full = networkNotice(gateway, terminal, "pi") ?? "";
         expect(full.length).toBeLessThanOrEqual(512);
         expect(full).not.toContain(word);
         expect(full).toContain("this terminal's proxy");
@@ -154,56 +151,66 @@ describe("the daemon's network settings", () => {
         expect(full).toEndWith(STEPS);
     });
 
-    it("tell a Pi session, and no other, where its Bedrock calls go to another host", () => {
+    it("tell a Pi session, and no other, that its text goes to an address of the daemon's which it does not name", () => {
         const network = { taken: [], left_out: {} };
-        const gateway = { AWS_ENDPOINT_URL: "https://u:hunter-two@gw.corp/hunter" };
-        const lacking = networkNotice({ network, bedrock_endpoint: null }, gateway, "pi") ?? "";
-        expect(lacking).toContain(
-            "the daemon sends Pi's Bedrock calls to the public address of the region and this terminal names https://gw.corp, " +
-                "so it makes no Bedrock call for this session",
-        );
-        expect(lacking).toEndWith(STEPS);
-        expect(lacking).not.toContain("hunter");
-        expect(networkNotice({ network, bedrock_endpoint: "https://gw.corp" }, {}, "pi")).toContain(
+        const daemon = { network, bedrock_endpoint: "https://gw.corp" };
+        const beyond = networkNotice(daemon, {}, "pi") ?? "";
+        expect(beyond).toContain(
             "calls to https://gw.corp and this terminal names the public address of the region, so where a Bedrock model " +
                 "folds this session's history, its text goes to the daemon's address",
         );
-        expect(
-            networkNotice({ network, bedrock_endpoint: null }, gateway, "opencode"),
-        ).toBeUndefined();
-        // Pi goes by its environment as it is now, in which an extension can have named the host.
-        const own = { network, bedrock_endpoint: "https://gw.corp" };
-        expect(networkNotice(own, {}, "pi", gateway)).toBeUndefined();
-        const late = { AWS_ENDPOINT_URL: "https://late.corp" };
-        expect(networkNotice(own, {}, "pi", late)).toContain(
-            "this terminal names https://late.corp, so it makes no Bedrock call for this session",
-        );
-        expect(networkNotice(own, gateway, "pi", {})).toBeUndefined();
-        for (const same of ["https://gw.corp:443", "not_shown"]) {
-            expect(
-                networkNotice({ network, bedrock_endpoint: same }, gateway, "pi"),
-            ).toBeUndefined();
-        }
+        expect(beyond).toEndWith(STEPS);
+        expect(networkNotice(daemon, {}, "opencode")).toBeUndefined();
         // A daemon that did not tell one of the two is not taken for one that has none.
-        expect(networkNotice({ network }, gateway, "pi")).toBeUndefined();
-        const proxied = { ...gateway, ALL_PROXY: "p" };
-        expect(networkNotice({ bedrock_endpoint: null }, proxied, "pi")).toBe(lacking);
+        expect(networkNotice({ network }, {}, "pi")).toBeUndefined();
+        expect(
+            networkNotice({ bedrock_endpoint: "https://gw.corp" }, { ALL_PROXY: "p" }, "pi"),
+        ).toBe(beyond);
         // Certificates that were left out keep the first place and hide nothing.
-        const both =
-            networkNotice({ network: report, bedrock_endpoint: null }, gateway, "pi") ?? "";
+        const both = networkNotice({ ...daemon, network: report }, {}, "pi") ?? "";
         expect(both).toStartWith(`${certificatesNotice("file_missing")} Beside that, the daemon `);
-        expect(both).toContain("this terminal names https://gw.corp, ");
+        expect(both).toContain("calls to https://gw.corp and ");
         expect(both).toEndWith(DOCTOR);
     });
 
+    it("leave the address that a Pi names itself to the notice about its route, which says what the session goes without", () => {
+        const network = { taken: [], left_out: {} };
+        const [gateway, other] = ["https://gw.corp", "https://other.corp"].map((address) => ({
+            AWS_ENDPOINT_URL: address,
+        }));
+        const fips = { AWS_USE_FIPS_ENDPOINT: "true" };
+        for (const daemon of [null, "https://gw.corp", "https://gw.corp:443", "not_shown"])
+            for (const [started, live] of [
+                [gateway, gateway],
+                [other, other],
+                [fips, fips],
+                // An extension can name one behind Pi's start, and take one away.
+                [{}, other],
+                [other, {}],
+            ]) {
+                const told = networkNotice(
+                    { network, bedrock_endpoint: daemon },
+                    started ?? {},
+                    "pi",
+                    live,
+                );
+                expect([daemon, started, live, told]).toEqual([daemon, started, live, undefined]);
+            }
+        // What else differs is told all the same.
+        const proxied = { ...other, HTTPS_PROXY: "p" };
+        const notice = networkNotice({ network, bedrock_endpoint: null }, proxied, "pi") ?? "";
+        expect(notice).toContain("the daemon's model calls do not get this terminal's proxy");
+        expect(notice).not.toContain("Bedrock");
+    });
+
     it("keeps the doctor command when it is the line that pushes the detail over 512", () => {
-        const shell = { AWS_ENDPOINT_URL: `https://${"x".repeat(83)}.corp` };
-        const address = bedrockDifference(null, shell);
+        const endpoint = `https://${"x".repeat(40)}.corp`;
+        const address = bedrockBeyond(endpoint, [{}]);
         const primary = certificatesNotice("file_missing");
         const unadvised = `${primary} Beside that, ${address}.`;
         expect(unadvised.length).toBeLessThanOrEqual(512);
         expect(`${unadvised} ${DOCTOR}`.length).toBeGreaterThan(512);
-        expect(networkNotice({ network: report, bedrock_endpoint: null }, shell, "pi")).toBe(
+        expect(networkNotice({ network: report, bedrock_endpoint: endpoint }, {}, "pi")).toBe(
             `${primary} The Pi Bedrock address also differs. ${DOCTOR}`,
         );
     });
@@ -211,7 +218,7 @@ describe("the daemon's network settings", () => {
     it("keeps primary reasons and doctor within the toast bound with long endpoints", () => {
         const endpoint = (letter: string) =>
             `https://${Array.from({ length: 4 }, () => letter.repeat(60)).join(".")}`;
-        const shell = { AWS_ENDPOINT_URL: endpoint("b"), HTTPS_PROXY: "http://proxy.invalid" };
+        const shell = { HTTPS_PROXY: "http://proxy.invalid" };
         const cases: readonly [NetworkReport, readonly string[]][] = [
             [{ taken: [], left_out: {} }, ["the Pi Bedrock address differs"]],
             [
@@ -238,7 +245,7 @@ describe("the daemon's network settings", () => {
             expect(notice.length).toBeLessThanOrEqual(512);
             expect(notice).toContain(DOCTOR);
             for (const reason of expected) expect(notice).toContain(reason);
-            expect(notice).not.toContain(shell.AWS_ENDPOINT_URL);
+            expect(notice).not.toContain(endpoint("a"));
             expect(notice).not.toContain(shell.HTTPS_PROXY);
         }
     });

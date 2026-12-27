@@ -613,6 +613,63 @@ fn start_reports_lifecycle_busy_while_transaction_lock_is_held() {
     }
 }
 
+/// A start leaves no trace of a daemon while it copies the files. A copy that was cut off lies there as well, and beside it another command can hold the transaction lock.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_look_reads_starting_while_a_start_copies_the_files() {
+    let root = tempfile::tempdir().expect("root");
+    let data = root.path().join("data");
+    let holder = host_runtime::LifecycleTransactionLock::acquire_exclusive(Some(&data))
+        .expect("hold the transaction lock");
+    host_runtime::generation::GenerationStore::open(Some(&data)).expect("store");
+    let copy = host_runtime::lifecycle_dir_path(Some(&data))
+        .expect("lifecycle directory")
+        .join("generations/tmp-0123456789abcdef");
+    let look = |state: &str, reason: &str| {
+        for command in ["probe", "status"] {
+            let out = run(&data, &[command]);
+            assert_eq!(out.code, 1);
+            assert_result(&out.json(), "status", false, state, reason);
+        }
+    };
+    look("stopped", "not_running");
+    std::fs::create_dir(&copy).expect("a copy without its name");
+    std::fs::set_permissions(&copy, std::fs::Permissions::from_mode(0o700)).expect("mode");
+    look("stopped", "not_running");
+    let writer = std::fs::File::open(&copy).expect("open the copy");
+    writer.lock().expect("the lock of its writer");
+    look("starting", "starting");
+    drop(holder);
+    look("starting", "starting");
+    drop(writer);
+    // A process that another test starts at this moment holds the writer's descriptor until its `exec`.
+    let patience = Instant::now() + Duration::from_secs(5);
+    while run(&data, &["probe"]).json()["reason"] == "starting" && Instant::now() < patience {}
+    look("stopped", "not_running");
+}
+
+/// Nobody else ends it once its harness has ended, and it holds the lock that every other start waits for.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_start_that_hangs_ends_itself() {
+    use std::os::unix::process::ExitStatusExt;
+    require_debug_build();
+    let root = tempfile::tempdir().expect("root");
+    let data = root.path().join("data");
+    let holder = host_runtime::LifecycleTransactionLock::acquire_exclusive(Some(&data))
+        .expect("hold the transaction lock");
+    let ended = host_command(&data, &["start"])
+        .env("EIDNARA_HOST_TEST_LATE_START_SECONDS", "1")
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .expect("eidnara-host runs");
+    // One that does not end itself gives up on the lock and answers.
+    assert_eq!(ended.signal(), Some(libc::SIGALRM));
+    drop(holder);
+}
+
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
 #[test]
 fn start_waits_for_a_concurrent_lifecycle_transaction_to_finish() {
@@ -1055,6 +1112,13 @@ async fn full_dev_mode_lifecycle_roundtrip() {
             }),
         "the generation check names the mismatch: {value}"
     );
+    let named = run(
+        &data,
+        &["probe", "--payload-manifest-digest", &"a".repeat(64)],
+    );
+    let value = named.json();
+    assert_result(&value, "status", false, "running", "native_payload_invalid");
+    assert_eq!(value["checks"], mismatched.json()["checks"], "{value}");
     assert_result(
         &run(&data, &["status"]).json(),
         "status",
@@ -5172,6 +5236,11 @@ fn a_named_demand_reads_the_running_manifest_and_the_next_launch_refuses_a_chang
     );
     assert_result(&retained.json(), "start", true, "running", "started");
     let daemon = daemon_id(&data);
+    let own = run(
+        &data,
+        &["probe", "--payload-manifest-digest", &source_digest],
+    );
+    assert_result(&own.json(), "status", true, "running", "healthy");
     let generation =
         host_runtime::probe_lifecycle(Some(&data), &host_runtime::ProbeFreshness::default())
             .expect("probe")
@@ -5223,6 +5292,10 @@ fn a_named_demand_reads_the_running_manifest_and_the_next_launch_refuses_a_chang
     let aside = root_path.join("aside");
     std::fs::rename(&generations, &aside).expect("the staged payloads go");
     let unstaged = run(&data, &another);
+    let asked = run(
+        &data,
+        &["probe", "--payload-manifest-digest", &source_digest],
+    );
     std::fs::rename(&aside, &generations).expect("the staged payloads are back");
     assert_result(
         &unstaged.json(),
@@ -5232,6 +5305,13 @@ fn a_named_demand_reads_the_running_manifest_and_the_next_launch_refuses_a_chang
         "native_payload_invalid",
     );
     assert_ne!(cause_of(&unstaged, store.root()), told_of_running);
+    assert_result(
+        &asked.json(),
+        "status",
+        false,
+        "running",
+        "native_payload_invalid",
+    );
     // Same size and mode, so the change is in content alone.
     std::fs::write(&notices, b"BOUND NOTICES").expect("change the staged notices in place");
     warm("after a staged file changed");

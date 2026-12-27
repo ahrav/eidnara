@@ -652,7 +652,8 @@ impl CompositeComponent for ModelExecutionComponent {
     async fn health(&self) -> HealthReport {
         // The wire contract admits `ready | unavailable`; `unavailable` means no supported harness can run.
         // A harness whose descriptor resolves but whose snapshot holds no usable credential rejects every send at `CredentialVerifier::verify`, so it cannot run either.
-        // The descriptor probes open, hash, and stat closure nodes, so they run on the blocking pool; a probe that cannot complete reads as unavailable.
+        // A closure that stands is not read for this answer. One that does not is opened and hashed, so the questions
+        // run on the blocking pool; one that cannot complete reads as unavailable.
         // The probe is bounded well under the host's lifecycle callback deadline so a stalled closure store degrades ModelExecution instead of making the health callback host-fatal.
         // Each harness has a job and a budget of its own: while the pool has a slot, one whose closure is still opening does
         // not hide one that runs.
@@ -660,7 +661,7 @@ impl CompositeComponent for ModelExecutionComponent {
             let backend = self.supervisor.backend();
             tokio::time::timeout(
                 config::AVAILABILITY_PROBE_BUDGET,
-                subprocess::off_runtime(move || backend.unavailable_reason(harness).is_some()),
+                subprocess::off_runtime(move || backend.standing_reason(harness).is_some()),
             )
         };
         let (opencode, pi) = tokio::join!(probe(Harness::OpenCode), probe(Harness::Pi));

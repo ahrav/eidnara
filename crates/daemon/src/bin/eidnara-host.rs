@@ -75,10 +75,13 @@ const CLOSE_GRACE: Duration = Duration::from_millis(500);
 /// The bound on the one `host.status` query `status` makes of a running daemon: its connect, authentication and call.
 /// The close after the call takes up to [`CLOSE_GRACE`] more.
 const STATUS_QUERY_BOUND: Duration = Duration::from_secs(2);
+/// A `start` that is still at work after this time ends, and its lock with it. The plugin answers for it at [`OUTER_AGGREGATE`] and lets it go on, since a first copy of the daemon's files that is cut off begins from nothing at the next start.
+/// `LATE_START_MS` in `native-launcher.ts` is the same time, for as long as the harness runs.
+const LATE_START_SECONDS: u32 = 600;
 /// `start` stops waiting for the transaction lock while this much of the aggregate remains.
 /// The reserve keeps the settle and spawn/publication/auth budgets available after a late acquisition.
-/// The launcher anchors its own aggregate before it spawns this process and kills the process at that deadline.
-/// A lock wait that ran to `outer` would therefore be killed and reported as `startup_timeout` instead of `lifecycle_busy`.
+/// The plugin anchors its own aggregate before it spawns this process and answers for it at that deadline.
+/// A lock wait that ran to `outer` would therefore be reported as `startup_timeout` instead of `lifecycle_busy`.
 const TRANSACTION_LOCK_RESERVE: Duration = TRANSITION_SETTLE.saturating_add(SPAWN_PUBLICATION_AUTH);
 
 /// The override can lengthen only the spawn/publication/auth and teardown caps.
@@ -90,6 +93,23 @@ const PHASE_CAP_ENV: &str = "EIDNARA_HOST_TEST_PHASE_CAP_MS";
 /// Release builds ignore the variable, like the other `EIDNARA_HOST_TEST_*` overrides.
 #[cfg(debug_assertions)]
 const LOCK_WAIT_ENV: &str = "EIDNARA_HOST_TEST_LOCK_WAIT_MS";
+
+/// Seconds in the place of [`LATE_START_SECONDS`], for a test. Release builds ignore the variable.
+#[cfg(debug_assertions)]
+const LATE_START_ENV: &str = "EIDNARA_HOST_TEST_LATE_START_SECONDS";
+
+#[cfg(debug_assertions)]
+fn late_start_seconds() -> u32 {
+    let raw = std::env::var(LATE_START_ENV).ok();
+    raw.and_then(|value| value.parse::<u32>().ok())
+        .filter(|seconds| *seconds > 0)
+        .unwrap_or(LATE_START_SECONDS)
+}
+
+#[cfg(not(debug_assertions))]
+fn late_start_seconds() -> u32 {
+    LATE_START_SECONDS
+}
 
 #[cfg(debug_assertions)]
 fn phase_cap(default: Duration) -> Duration {
@@ -371,7 +391,9 @@ enum Command {
     BuildProfile,
     Status,
     /// The lifecycle observation alone, with no connection; the plugins' policy launches it and asks `host.status` itself.
-    Probe,
+    Probe {
+        payload_manifest_digest: Option<String>,
+    },
     Start {
         payload_dir: Option<PathBuf>,
         payload_manifest_digest: Option<String>,
@@ -1052,8 +1074,8 @@ usage: eidnara-host <command>
       (start and restart: a release build takes --payload-dir only with the digest)
   status
       (the lifecycle observation; also asks a running daemon's host.status once)
-  probe
-      (the lifecycle observation alone)
+  probe [--payload-manifest-digest <sha256>]
+      (the lifecycle observation alone; with the digest, a daemon of another payload is named)
   release-info
   input-lock-digest
   build-profile
@@ -1190,6 +1212,7 @@ fn parse_args(args: &[std::ffi::OsString]) -> Result<Command, String> {
     let mut payload_dir: Option<PathBuf> = None;
     let mut payload_manifest_digest: Option<String> = None;
     let takes_payload = matches!(first, "start" | "restart");
+    let takes_digest = takes_payload || first == "probe";
     while let Some(arg) = iter.next() {
         let Some(arg) = arg.to_str() else {
             return Err("argument is not valid UTF-8".to_owned());
@@ -1205,7 +1228,7 @@ fn parse_args(args: &[std::ffi::OsString]) -> Result<Command, String> {
                 return Err("--payload-dir requires a nonempty value".to_owned());
             }
             payload_dir = Some(PathBuf::from(value));
-        } else if takes_payload && arg == "--payload-manifest-digest" {
+        } else if takes_digest && arg == "--payload-manifest-digest" {
             if payload_manifest_digest.is_some() {
                 return Err("duplicate --payload-manifest-digest".to_owned());
             }
@@ -1234,7 +1257,9 @@ fn parse_args(args: &[std::ffi::OsString]) -> Result<Command, String> {
         "input-lock-digest" => Ok(Command::InputLockDigest),
         "build-profile" => Ok(Command::BuildProfile),
         "status" => Ok(Command::Status),
-        "probe" => Ok(Command::Probe),
+        "probe" => Ok(Command::Probe {
+            payload_manifest_digest,
+        }),
         "start" => Ok(Command::Start {
             payload_dir,
             payload_manifest_digest,
@@ -1738,14 +1763,15 @@ fn daemon_version_compatible(daemon_ver: &str) -> bool {
 ///
 /// `running` with a contract-conforming publication that names this build's wire word and a version inside `supported_daemon_range` is `healthy` with `ok:true`.
 /// Any other running incarnation is `incompatible_daemon`.
+/// With `payload_manifest_digest`, a daemon that is otherwise healthy has the reason for which a start of that payload would refuse it: `native_payload_invalid` where it runs another one, and where its own staged payload is gone or damaged.
 /// Proof stays null and the result carries no readiness object. `versions.daemon` is unauthenticated publication diagnostics.
-fn cmd_probe() -> DaemonResult {
-    probed().0
+fn cmd_probe(payload_manifest_digest: Option<&str>) -> DaemonResult {
+    probed(payload_manifest_digest).0
 }
 
 /// [`cmd_probe`]'s result, and the id of the daemon whose publication it judged. A start refuses a managed directory that
 /// [`NamespaceAnchor::capture`] does not take, so where no daemon runs the look answers what a start would.
-fn probed() -> (DaemonResult, Option<String>) {
+fn probed(payload_manifest_digest: Option<&str>) -> (DaemonResult, Option<String>) {
     let command = "status";
     let looked = probe().and_then(|observed| {
         if observed.state == LifecycleState::Stopped {
@@ -1763,8 +1789,22 @@ fn probed() -> (DaemonResult, Option<String>) {
     if observed.state == LifecycleState::Wedged {
         bounded_line(wedged_line(&observed));
     }
+    // A start leaves no trace of a daemon while it copies the files, and on a slow disk that takes minutes.
+    if observed.state == LifecycleState::Stopped && a_start_copies() {
+        return (
+            DaemonResult::new(command, false, "starting", "starting"),
+            None,
+        );
+    }
     let (ok, reason) = probe_verdict(&observed);
+    let refusal = payload_manifest_digest
+        .filter(|_| ok)
+        .and_then(|expected| running_generation_matches(&observed, expected).err());
+    let (ok, reason) = refusal.map_or((ok, reason), |refusal| (false, refusal));
     let mut result = DaemonResult::new(command, ok, probe_state(observed.state), reason);
+    if refusal.is_some() {
+        result.checks.push(failed_generation(reason));
+    }
     result
         .versions
         .set_daemon(DaemonBuild::published(&observed));
@@ -1772,6 +1812,12 @@ fn probed() -> (DaemonResult, Option<String>) {
         result.versions.wire = None;
     }
     (result, observed.publication.map(|judged| judged.daemon_id))
+}
+
+/// Whether a start copies the daemon's files at this moment.
+fn a_start_copies() -> bool {
+    GenerationStore::open_probe(None)
+        .is_ok_and(|store| store.is_some_and(|store| store.holds_live_staging()))
 }
 
 fn probe_verdict(observed: &LifecycleProbe) -> (bool, &'static str) {
@@ -1808,7 +1854,7 @@ const HOST_STATUS_UNOBSERVED: &str = "host_status_unobserved";
 /// the verdict stays the probe's.
 /// A reply with a mismatched or absent `wire_digest` fails the result with `incompatible_daemon`.
 fn cmd_status() -> DaemonResult {
-    let (mut result, id) = probed();
+    let (mut result, id) = probed(None);
     if !result.ok || result.state != "running" {
         return result;
     }
@@ -1911,6 +1957,30 @@ enum SuccessorGeneration<'a> {
     Preflighted(ResolvedGeneration),
 }
 
+/// Ends the daemon that this command has spawned, where it is not to stand. A child still initializing could publish after the result is emitted, so it is ended first and the state is the one observed afterward.
+fn no_daemon_in_time(child: spawn::SpawnedChild) -> StartOutcome {
+    child.terminate(phase_cap(STOP_TEARDOWN));
+    // A child that exits before publishing leaves a coherent `stopped` observation.
+    // Reporting a pre-publication child exit as `wedged` would falsely claim fence incoherence.
+    let state = match probe().map(|observed| observed.state) {
+        Ok(LifecycleState::Starting) => "starting",
+        Ok(LifecycleState::Stopped) => "stopped",
+        _ => "wedged",
+    };
+    // The daemon and this command each write down the harness that it was started with, and a stop takes that away.
+    if state == "stopped" {
+        let _ = serve::clear_active_selection();
+    }
+    StartOutcome {
+        ok: false,
+        start_committed: false,
+        state,
+        reason: "startup_timeout",
+        daemon: None,
+        generation_check: Some(("pass", "healthy")),
+    }
+}
+
 fn start_phase(
     runtime: &Runtime,
     generation: SuccessorGeneration<'_>,
@@ -1969,11 +2039,12 @@ fn start_phase(
     // Generation resolution can outlast `outer` on slow storage.
     // Spawning after `outer` expires would return `startup_timeout` while allowing a daemon to start later.
     // Refusing the spawn prevents a daemon from starting after `startup_timeout` is returned.
+    // The plugin's minute began ahead of `outer`, so its answer can be out already.
     //
     // After a committed stop, spawning is the only path that restores service.
     // After a committed stop, `outer` may expire without preventing the successor spawn.
     // After a committed stop, the aggregate may overrun `outer` to restore service.
-    if !stop_committed && Instant::now() >= outer {
+    if !stop_committed && (Instant::now() >= outer || spawn::was_answered_for()) {
         return resolved_but_failed("stopped", "startup_timeout");
     }
 
@@ -2096,6 +2167,10 @@ fn start_phase(
                 // Publication may legitimately complete after `outer` once a stop is committed, so this teardown gets its own bounded window instead of an already-expired one.
                 let cleanup_outer = outer.max(Instant::now() + phase_cap(STOP_TEARDOWN));
                 let mut stopped = stop_phase(runtime, cleanup_outer).1;
+                // Asked behind the stop, for a word that came while it waited. This daemon answers no stop, so it is ended as the command's own child.
+                if stopped.is_err() && spawn::was_answered_for() {
+                    return no_daemon_in_time(child);
+                }
                 if let Err((_, CONNECTIONS_FULL)) = stopped {
                     // No request reaches a daemon without a free connection, and this one is the command's own child.
                     child.terminate(phase_cap(STOP_TEARDOWN));
@@ -2120,6 +2195,12 @@ fn start_phase(
                     },
                 };
             }
+            #[cfg(feature = "test-support")]
+            test_gate("EIDNARA_START_SELECTED_GATE");
+            // Asked last of all, so that it does not matter when the child was forked, what it has proved and how long the selection took to be written. A daemon that serves while the disk holds that write is ended behind it. What is left is to print the answer, and the caller still listens for that.
+            if spawn::was_answered_for() {
+                return no_daemon_in_time(child);
+            }
             return StartOutcome {
                 ok: true,
                 start_committed: true,
@@ -2134,24 +2215,8 @@ fn start_phase(
             child.has_exited()
                 && probe().is_ok_and(|observed| observed.state == LifecycleState::Stopped)
         };
-        if Instant::now() >= deadline || ended() {
-            // A child still initializing past the cap could publish after this result is emitted, so `startup_timeout` terminates it first and reports the state observed afterward.
-            child.terminate(phase_cap(STOP_TEARDOWN));
-            // A child that exits before publishing leaves a coherent `stopped` observation.
-            // Reporting a pre-publication child exit as `wedged` would falsely claim fence incoherence.
-            let state = match probe().map(|observed| observed.state) {
-                Ok(LifecycleState::Starting) => "starting",
-                Ok(LifecycleState::Stopped) => "stopped",
-                _ => "wedged",
-            };
-            return StartOutcome {
-                ok: false,
-                start_committed: false,
-                state,
-                reason: "startup_timeout",
-                daemon: None,
-                generation_check: Some(("pass", "healthy")),
-            };
+        if Instant::now() >= deadline || spawn::was_answered_for() || ended() {
+            return no_daemon_in_time(child);
         }
         std::thread::sleep(REPROBE_INTERVAL);
     }
@@ -2593,6 +2658,16 @@ fn running_generation_matches(
     generation_staged_from(&store, running, expected)
 }
 
+/// The check of a running generation that [`running_generation_matches`] refused.
+fn failed_generation(reason: &'static str) -> Check {
+    Check {
+        id: "artifact.current_generation",
+        status: "fail",
+        reason,
+        remediation: remediation_for(reason),
+    }
+}
+
 /// Whether the running daemon that `observed` names runs a generation of this launcher's production inputs lock.
 ///
 /// That lock fixes the harness closures a build qualifies. A daemon of another one can refuse the digest of a harness
@@ -3024,12 +3099,7 @@ fn cmd_start(
             {
                 let mut result = DaemonResult::new(command, false, "running", reason);
                 result.versions.set_daemon(Some(daemon));
-                result.checks.push(Check {
-                    id: "artifact.current_generation",
-                    status: "fail",
-                    reason,
-                    remediation: remediation_for(reason),
-                });
+                result.checks.push(failed_generation(reason));
                 return result;
             }
             let (credential_identity_key, key_of) =
@@ -3599,15 +3669,19 @@ fn real_main() -> i32 {
             0
         }
         Command::Status => emit(cmd_status()),
-        Command::Probe => emit(cmd_probe()),
+        Command::Probe {
+            payload_manifest_digest,
+        } => emit(cmd_probe(payload_manifest_digest.as_deref())),
         Command::Start {
             payload_dir,
             payload_manifest_digest,
         } => {
+            spawn::hear_of_the_answer();
             // A test holds `start` here, behind each function that runs ahead of `main`.
             #[cfg(feature = "test-support")]
             test_gate("EIDNARA_START_GATE");
             spawn::ignore_sigpipe();
+            spawn::end_after(late_start_seconds());
             if let Some(refused) = refused_root("start") {
                 return emit(refused);
             }
@@ -4681,7 +4755,23 @@ mod tests {
             })
         ));
         assert!(matches!(parse_args(&os(&["status"])), Ok(Command::Status)));
-        assert!(matches!(parse_args(&os(&["probe"])), Ok(Command::Probe)));
+        assert!(matches!(
+            parse_args(&os(&["probe"])),
+            Ok(Command::Probe {
+                payload_manifest_digest: None
+            })
+        ));
+        assert!(matches!(
+            parse_args(&os(&[
+                "probe",
+                "--payload-manifest-digest",
+                &"a".repeat(64),
+            ])),
+            Ok(Command::Probe {
+                payload_manifest_digest: Some(_)
+            })
+        ));
+        assert!(parse_args(&os(&["probe", "--payload-dir", "a"])).is_err());
         assert!(matches!(
             parse_args(&os(&["--version"])),
             Ok(Command::Version)

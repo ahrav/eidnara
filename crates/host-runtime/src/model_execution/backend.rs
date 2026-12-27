@@ -307,6 +307,14 @@ pub trait LlmExecutionBackend: Send + Sync + 'static {
         None
     }
 
+    /// What the health of the host says of `harness`, which is asked twice a minute for as long as the host runs, and
+    /// more often while it starts. A backend whose [`Self::unavailable_reason`] reads the whole closure answers `None`
+    /// here from what it knows, and asks that question only where it can no longer say so. No call rests on this
+    /// answer: each one asks the whole question ahead of its run.
+    fn standing_reason(&self, harness: Harness) -> Option<&'static str> {
+        self.unavailable_reason(harness)
+    }
+
     /// The question for the `harness_unavailable` subreason of a host that has no runner for `harness` at this moment.
     /// `None` where it has one, whatever [`Self::unavailable_reason`] would find out about that. This is asked for each
     /// route on a worker, so it reads no file. The question may read a small one, but opens and hashes no closure, and it
@@ -413,6 +421,13 @@ impl LlmExecutionBackend for HarnessDispatchBackend {
         match harness {
             Harness::OpenCode => self.opencode.unavailable_reason(harness),
             Harness::Pi => self.pi.unavailable_reason(harness),
+        }
+    }
+
+    fn standing_reason(&self, harness: Harness) -> Option<&'static str> {
+        match harness {
+            Harness::OpenCode => self.opencode.standing_reason(harness),
+            Harness::Pi => self.pi.standing_reason(harness),
         }
     }
 

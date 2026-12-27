@@ -669,6 +669,33 @@ describe("createEventHandler — message.removed", () => {
         expect(deps.contextUsageMap.get(SESSION)?.newestResponseID).toBeUndefined();
     });
 
+    it("keeps the newest response through the updates and the removal of a compaction's summary", async () => {
+        const removed: unknown[] = [];
+        const { deps, handle } = buildHarness();
+        deps.onNewestResponseRemoved = (sessionId, model) => removed.push([sessionId, model]);
+        insertAssistantRow("msg-1", 500, FIRST_MODEL, 40_000);
+        await handle("message.updated", assistantUpdated({ input: 40_000 }));
+        const entry = structuredClone(deps.contextUsageMap.get(SESSION));
+        expect(entry?.messageID).toBe("msg-1");
+
+        for (const input of [0, 900])
+            await handle("message.updated", {
+                info: {
+                    role: "assistant",
+                    id: "msg-2",
+                    sessionID: SESSION,
+                    summary: true,
+                    ...NEXT_MODEL,
+                    tokens: { input },
+                },
+            });
+        expect(deps.contextUsageMap.get(SESSION)).toEqual(entry);
+        await handle("message.removed", { sessionID: SESSION, messageID: "msg-2" });
+        expect(deps.contextUsageMap.get(SESSION)?.usage).toEqual(entry?.usage);
+        expect(removed).toEqual([[SESSION, FIRST_MODEL]]);
+        expect(isOlderThanNewestResponse(deps.contextUsageMap, SESSION, "msg-1")).toBe(false);
+    });
+
     it("treats an edit to the usage response as older while a newer zero-usage response exists", async () => {
         const { deps, handle } = buildHarness();
 

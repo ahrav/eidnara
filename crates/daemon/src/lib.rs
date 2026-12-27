@@ -6760,6 +6760,9 @@ impl HandlerCore {
         let pending_drops = store
             .load_pending_agent_drops(&parsed.session_id)
             .unwrap_or_default();
+        // A drop of user text is refused, so it frees no space. The next transform takes it out of the
+        // queue.
+        let (_, pending_drops) = transform::split_user_text_drops(pending_drops, projection);
         let projected_post_drop_percentage = projected_post_drop_percentage(
             &boundary_messages,
             &pending_drops,
@@ -8199,7 +8202,7 @@ impl HandlerCore {
                 core.native_capture
                     .lock()
                     .unwrap_or_else(std::sync::PoisonError::into_inner)
-                    .forget_session_readings(&session_id);
+                    .forget_session(&session_id);
                 // Behind the wait above, so a checkpoint admitted during it is retired too.
                 core.capture_memo
                     .lock()
@@ -13805,7 +13808,15 @@ impl HandlerCore {
         }
         // The acknowledgement validates durable tag state without mutating it.
         // The response observer owns asynchronous delivery.
-        mcp_text_result(format!("Queued: {}.", details.join("; ")), false)
+        // A tag row holds one kind for a user's and an assistant's text, so which of these tags a
+        // later full pass refuses is not known here.
+        mcp_text_result(
+            format!(
+                "Queued: {}. User text is not eligible for a drop.",
+                details.join("; ")
+            ),
+            false,
+        )
     }
 
     async fn handle_eidnara_memory_facade(
@@ -27671,7 +27682,8 @@ mod tests {
         );
     }
 
-    /// Under a chain a source can wait for its next try, which is no reason to tell of its age.
+    /// Under a chain a source can wait for its next try, which is no reason to tell of its age. One in another project
+    /// is older, and is kept for longer than the notice says.
     #[tokio::test]
     async fn an_answer_dates_the_oldest_source_only_where_no_model_reads_it() {
         let state = Arc::new(ProducerState::default());
@@ -27683,6 +27695,15 @@ mod tests {
             handler.bind_route(test_route(7), binding);
         };
         let next = json!({"method":"memory.capture.next","session_id":"ses"});
+        let elsewhere = memory_store::memory_capture::CaptureSource {
+            project: "/other",
+            harness: "pi",
+            session_id: "other",
+            message_id: "older",
+            role: "user",
+            text: "A fact of another project.",
+        };
+        store.enqueue_memory_capture(elsewhere, 5).unwrap();
         bind(vec!["chain/model".to_owned()]);
         let source = json!({"method":"memory.capture","session_id":"ses","messages":[{"id":"u1","role":"user","text":"Use port 4321 for staging."}]});
         let taken = tool_body(handler.handle_memory_capture(test_route(7), &source).await);
@@ -27714,8 +27735,10 @@ mod tests {
                 .await,
         );
         assert_eq!(unread["state"], "pending", "{unread}");
-        let queued = store.oldest_unprepared_memory_capture().unwrap();
-        assert!(queued.is_some());
+        let (_, queued) = store
+            .unprepared_in_queue(&capture_key(&project), "pi")
+            .unwrap();
+        assert!(queued.is_some_and(|at| at > 5), "{queued:?}");
         assert_eq!(unread["oldest_unread_at_ms"].as_i64(), queued, "{unread}");
     }
 
@@ -35409,6 +35432,48 @@ mod tests {
         );
     }
 
+    /// Drops that the agent queues while the pass is under way reach the fold's preparation and not
+    /// the transform. Of its own text, more than half of the window, they promise room enough to put
+    /// the fold off. Of the user's text they will be refused, so the fold fires as with no drop.
+    #[tokio::test(flavor = "current_thread")]
+    async fn late_drops_of_user_text_do_not_put_a_fold_off() {
+        for (role, queued, fires) in [
+            ("user", false, true),
+            ("user", true, true),
+            ("assistant", false, true),
+            ("assistant", true, false),
+        ] {
+            let (handler, store, _dir, _project) =
+                handler_with_store(Arc::new(ProducerState::default()), default_test_config());
+            let mut messages = big_messages();
+            let words = "word ".repeat(800);
+            let mut targets = Vec::new();
+            for (message, ordinal) in messages.iter_mut().zip(1..=45) {
+                let mid = format!("m{ordinal}");
+                *message =
+                    wire_with_role(&mid, ordinal, role, &format!("message {ordinal} {words}"));
+                targets.push(format!("{mid}#0"));
+            }
+            if queued {
+                let store = Arc::clone(&store);
+                *handler
+                    .between_transform_and_prepare
+                    .lock()
+                    .expect("interleave hook mutex") = Some(Box::new(move || {
+                    store
+                        .append_pending_agent_drops("ses", &targets, 1)
+                        .unwrap();
+                }));
+            }
+            // 90 percent of the window, and about 40 with those messages gone.
+            let response = call_transform(&handler, messages).await;
+            assert_eq!(
+                response["history_summarizer"]["fired"], fires,
+                "{role}, queued {queued}: {response}"
+            );
+        }
+    }
+
     /// The pass-state load carries its own pass-trace bucket; the
     /// phase timings otherwise shrink by the read's cost while `handler_total` does not.
     #[tokio::test(flavor = "current_thread")]
@@ -40287,6 +40352,7 @@ mod tests {
         assert!(mixed_ack.contains("drop §1§"));
         assert!(mixed_ack.contains("deferred drop §21§"));
         assert!(mixed_ack.contains("tags 99, 100 not found"));
+        assert!(mixed_ack.ends_with(". User text is not eligible for a drop."));
         assert!(store.load_pending_agent_drops("ses").unwrap().is_empty());
 
         // The response observer queues only known tags from repeated mixed requests, leaving acknowledgement validation side-effect free.
@@ -48568,7 +48634,9 @@ mod tests {
             .map(|ordinal| {
                 let mid = format!("m{ordinal}");
                 let text = format!("output {ordinal}");
-                ck(&mid, ordinal, &text)
+                // The agent drops its own text here; it cannot drop the user's.
+                let role = if ordinal <= 3 { "assistant" } else { "user" };
+                wire_with_role(&mid, ordinal, role, &text)
             })
             .collect::<Vec<_>>();
         let mut transform_request = request(messages);
@@ -48620,7 +48688,7 @@ mod tests {
         assert_eq!(queued, json!({ "ok": true, "queued": 1, "accepted": [1] }));
         assert_eq!(store.load_pending_agent_drops("ses").unwrap().len(), 1);
 
-        let mut transform_request = request(vec![ck("a", 1, "drop me")]);
+        let mut transform_request = request(vec![wire_with_role("a", 1, "assistant", "drop me")]);
         transform_request["serializer_profile"] = json!("claude-code-anthropic");
         transform_request["tool_present"] = json!(true);
         let response = call_transform_request(&handler, transform_request).await;
