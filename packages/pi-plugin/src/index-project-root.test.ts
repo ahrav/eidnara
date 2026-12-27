@@ -141,6 +141,10 @@ describe("Pi project config resolves from the checkout root", () => {
 });
 
 describe("Pi names a settings file below the checkout root that it does not read", () => {
+    let shutdown: () => Promise<void> = async () => undefined;
+    // A session's opening sets timers that would reach the daemon client of a later test.
+    afterEach(() => shutdown());
+
     /** The runtime of a process started in `directory`, with a summarizer chain in the user tier where `folds`. */
     async function runtimeIn(directory: string, folds: boolean) {
         isolateXdgEnv();
@@ -155,14 +159,19 @@ describe("Pi names a settings file below the checkout root that it does not read
         const shown: Array<{ text: string }> = [];
         const appendEntry = (_type: string, entry: { text: string }) => shown.push(entry);
         await eidnaraPiExtension({ ...registrations.pi, appendEntry } as never);
+        const ui = { setStatus: () => undefined, setWidget: () => undefined };
+        const fire = async (event: string, ctx: unknown) => {
+            for (const handler of registrations.allHandlers.get(event) ?? [])
+                await (handler as (event: unknown, ctx: unknown) => unknown)({}, ctx);
+        };
+        shutdown = () => fire("session_shutdown", { ...fakeContext("ses-unread", directory), ui });
         const start = async (cwd: string, { hasUI = true, failNotify = false } = {}) => {
             const notify = mock((_text: string, _level: string) => {
                 if (failNotify) throw new Error("notify failed");
             });
             const setStatus = mock((_key: string, _text: string | undefined) => undefined);
-            const ctx = { ...fakeContext("ses-unread", cwd), hasUI, ui: { notify, setStatus } };
-            for (const handler of registrations.allHandlers.get("session_start") ?? [])
-                await (handler as (event: unknown, ctx: unknown) => unknown)({}, ctx);
+            const shownTo = { ...ui, notify, setStatus };
+            await fire("session_start", { ...fakeContext("ses-unread", cwd), hasUI, ui: shownTo });
             return {
                 warnings: notify.mock.calls.filter(([text]) => text.includes("is not read")),
                 key: setStatus.mock.calls.filter(([key]) => key === MEMORY_STATUS_KEY),
@@ -185,7 +194,15 @@ describe("Pi names a settings file below the checkout root that it does not read
         const { start } = await runtimeIn(nested, false);
         expect((await start(nested, { hasUI: false })).warnings).toEqual([]);
         expect((await start(root)).warnings).toEqual([]);
-        await start(nested, { failNotify: true });
+        const logSpy = spyOn(loggerModule.sessionLog, "info").mockImplementation(() => undefined);
+        try {
+            await start(nested, { failNotify: true });
+            expect(logSpy.mock.calls.map(([, message]) => message)).toContain(
+                "WARN unread settings file notice not shown:",
+            );
+        } finally {
+            logSpy.mockRestore();
+        }
         expect((await start(nested)).warnings).toEqual([
             [`Eidnara config warning: ${unread(file, configPath)}`, "warning"],
         ]);
