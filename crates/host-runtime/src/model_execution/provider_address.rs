@@ -4,6 +4,7 @@
 //! An address can hold a key in its path, so no error and no log holds one.
 
 use super::source_claim::PROFILE_PROVIDER;
+use super::subprocess::EnvSnapshot;
 
 /// The entry of a provider that the harness calls at the provider's own address.
 pub const NOT_MOVED: &str = "not_moved";
@@ -11,10 +12,11 @@ pub const NOT_MOVED: &str = "not_moved";
 /// The most bytes of an address.
 pub const MAX_ADDRESS_BYTES: usize = 4 * 1024;
 
-/// Whether `value` is an entry that a caller may state for `provider`, one of the four of Section 7.1. Bedrock's calls
-/// go where the start envelope says, so its entry holds no address.
+/// Whether `value` is an entry that a caller may state for `provider`. Bedrock's calls go where the start envelope says, so
+/// its entry holds no address. What stands in brackets is held to its characters alone.
 pub fn is_entry(provider: &str, value: &str) -> bool {
-    value == NOT_MOVED || (provider != PROFILE_PROVIDER && is_address(value))
+    EnvSnapshot::SUPPORTED_PROVIDERS.contains(&provider)
+        && (value == NOT_MOVED || (provider != PROFILE_PROVIDER && is_address(value)))
 }
 
 fn is_address(value: &str) -> bool {
@@ -31,25 +33,21 @@ fn is_address(value: &str) -> bool {
     let authority = rest
         .split_once('/')
         .map_or(rest, |(authority, _)| authority);
-    let (host, behind, is_ip) = match authority.strip_prefix('[') {
-        Some(bracketed) => match bracketed.split_once(']') {
-            Some((host, behind)) => (host, behind, true),
-            None => return false,
-        },
+    let (is_host, behind) = match authority.strip_prefix('[') {
+        Some(bracketed) => {
+            let Some((ip, behind)) = bracketed.split_once(']') else {
+                return false;
+            };
+            let sign = |sign| matches!(sign, b'0'..=b'9' | b'a'..=b'f' | b':' | b'.');
+            (!ip.is_empty() && ip.bytes().all(sign), behind)
+        }
         None => {
-            let (host, behind) = authority.split_at(authority.find(':').unwrap_or(authority.len()));
-            (host, behind, false)
+            let (name, behind) = authority.split_at(authority.find(':').unwrap_or(authority.len()));
+            let sign = |sign| matches!(sign, b'0'..=b'9' | b'a'..=b'z' | b'.' | b'-' | b'_');
+            (!name.is_empty() && name.bytes().all(sign), behind)
         }
     };
-    let is_of_host = |sign: u8| match sign {
-        b'0'..=b'9' | b'a'..=b'f' | b'.' => true,
-        b':' => is_ip,
-        b'g'..=b'z' | b'-' | b'_' => !is_ip,
-        _ => false,
-    };
-    !host.is_empty()
-        && host.bytes().all(is_of_host)
-        && (behind.is_empty() || behind.strip_prefix(':').is_some_and(is_port))
+    is_host && (behind.is_empty() || behind.strip_prefix(':').is_some_and(is_port))
 }
 
 /// 1 to 65,535 in digits, the first not `0`. `parse` alone would take a sign and leading zeros.

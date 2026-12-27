@@ -1,5 +1,5 @@
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { type AddressSource, listedInPi } from "@eidnara/opencode/shared/provider-address";
+import { listedInPi } from "@eidnara/opencode/shared/provider-address";
 
 type CalledContext = Pick<ExtensionContext, "model" | "modelRegistry">;
 
@@ -23,18 +23,13 @@ export function calledModels(ctx: CalledContext): unknown[] {
 }
 
 /**
- * The `listed` of a Pi's address source. A Pi that was started with `--no-extensions` has none: an extension can set where
- * Pi calls a provider, and this Pi does not know what the user's own extensions set.
+ * What the `listed` of a Pi's address source answers for the session of `ctx`. A Pi that was started with `--no-extensions`
+ * knows no provider's address: an extension can set where Pi calls one, and this Pi did not load the user's own.
  */
-export function piListing(
-    session: () => CalledContext | undefined,
+export function listedForSession(
+    ctx: CalledContext | undefined,
     argv: readonly string[] = process.argv,
-): Pick<AddressSource, "listed"> {
-    if (argv.includes("--no-extensions") || argv.includes("-ne")) return {};
-    return {
-        listed: () => {
-            const ctx = session();
-            return ctx ? listedInPi(calledModels(ctx)) : [];
-        },
-    };
+): ReturnType<typeof listedInPi> {
+    const isWithoutExtensions = argv.includes("--no-extensions") || argv.includes("-ne");
+    return ctx && !isWithoutExtensions ? listedInPi(calledModels(ctx)) : [];
 }

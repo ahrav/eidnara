@@ -1,3 +1,5 @@
+import { MODEL_EXECUTION_PROVIDERS } from "./credential-fingerprint";
+
 /** The entry of a provider that the harness calls at the provider's own address. */
 export const NOT_MOVED = "not_moved";
 
@@ -11,6 +13,7 @@ const ADDRESS =
  * checks it. An address can hold a key in its path, so no error and no log holds one.
  */
 export function isProviderAddress(provider: string, value: string): boolean {
+    if (!MODEL_EXECUTION_PROVIDERS.some((known) => known === provider)) return false;
     if (value === NOT_MOVED) return true;
     if (provider === "amazon-bedrock" || !VISIBLE.test(value)) return false;
     const address = ADDRESS.exec(value);

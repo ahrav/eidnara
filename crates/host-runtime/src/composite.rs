@@ -68,7 +68,7 @@ pub trait CompositeComponent: Send + Sync + 'static {
 
     /// [`Self::bind`] with the host's comparison of the route's credentials and addresses with its own. A component that
     /// keeps a session's text for a model overrides this method. It asks once it takes the route, since the host
-    /// remembers the first claim and the first address that it is asked about.
+    /// remembers the first claim that it is asked about, and the first address under the claim that counts as its own.
     fn bind_compared(
         &self,
         route: RouteHandle,

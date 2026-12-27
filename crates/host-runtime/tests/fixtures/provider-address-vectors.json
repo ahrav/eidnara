@@ -15,10 +15,12 @@
     { "provider": "openai", "value": "http://[fe80::1]:8080/v1" },
     { "provider": "openai", "value": "http://[::ffff:10.0.0.1]/" },
     { "provider": "openai", "value": "http://[::]:8080" },
+    { "provider": "openai", "value": "http://[1]" },
     { "provider": "openai", "value": "https://gw.corp/", "filled_with_x": 4080 }
   ],
   "refused": [
     { "provider": "amazon-bedrock", "value": "https://gw.corp" },
+    { "provider": "mistral", "value": "not_moved" },
     { "provider": "anthropic", "value": "" },
     { "provider": "anthropic", "value": "moved" },
     { "provider": "anthropic", "value": "NOT_MOVED" },
@@ -56,6 +58,9 @@
     { "provider": "anthropic", "value": "https://gw.corp:80a" },
     { "provider": "anthropic", "value": "https://gw.corp:80:80" },
     { "provider": "anthropic", "value": "https://[]" },
+    { "provider": "anthropic", "value": "https://[gw.corp]" },
+    { "provider": "anthropic", "value": "https://[::1-]" },
+    { "provider": "anthropic", "value": "https://[::1_]" },
     { "provider": "anthropic", "value": "https://[::1" },
     { "provider": "anthropic", "value": "https://::1" },
     { "provider": "anthropic", "value": "https://[FE80::1]" },

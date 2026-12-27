@@ -120,6 +120,23 @@ impl FirstShown {
             .or_insert_with(|| claim.clone());
         source_claim::presented_claim_matches(first, presented, provider)
     }
+
+    /// Whether the host keeps another address than `entry`, which it keeps itself where it has none and `can_be_first`.
+    fn keeps_another_address(
+        &mut self,
+        harness: Harness,
+        provider: &'static str,
+        entry: &str,
+        can_be_first: bool,
+    ) -> bool {
+        let place = (harness, provider);
+        if can_be_first {
+            self.addresses
+                .entry(place)
+                .or_insert_with(|| entry.to_owned());
+        }
+        self.addresses.get(&place).is_some_and(|kept| kept != entry)
+    }
 }
 
 /// Whether `presented` has [`source_claim::MOVED_CLAIM`] for `provider`.
@@ -436,24 +453,13 @@ impl CompositeComponent for ModelExecutionComponent {
                 }
                 continue;
             };
-            let place = (harness, provider);
             // Behind the loop above, `AbsentOnHost` is the word for the first claim alone.
             let claims_as_the_host = presented.contains_key(provider)
                 && matches!(
                     credentials.get(provider),
                     None | Some(CredentialDifference::AbsentOnHost)
                 );
-            if claims_as_the_host {
-                first
-                    .addresses
-                    .entry(place)
-                    .or_insert_with(|| entry.clone());
-            }
-            if first
-                .addresses
-                .get(&place)
-                .is_some_and(|kept| kept != entry)
-            {
+            if first.keeps_another_address(harness, provider, entry, claims_as_the_host) {
                 addresses.insert(provider, AddressDifference::Differs);
             }
         }

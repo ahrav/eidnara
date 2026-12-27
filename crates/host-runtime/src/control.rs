@@ -304,14 +304,11 @@ fn parse_route_open(
         Some(serde_json::Value::Object(entries)) => {
             let mut out = BTreeMap::new();
             for (provider, value) in entries {
-                if !CREDENTIAL_FINGERPRINT_PROVIDERS.contains(&provider.as_str()) {
-                    return invalid("provider address provider is unsupported");
-                }
                 let Some(entry) = value
                     .as_str()
                     .filter(|entry| provider_address::is_entry(provider, entry))
                 else {
-                    return invalid("provider address must be not_moved or an address in its form");
+                    return invalid("provider address is outside its form");
                 };
                 out.insert(provider.clone(), entry.to_owned());
             }

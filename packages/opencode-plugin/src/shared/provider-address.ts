@@ -171,16 +171,20 @@ const listedInOpenCode = (providers: readonly unknown[]): readonly ModelExecutio
         providers.some((entry) => member(entry, "id") === provider),
     );
 
+/** The provider that the daemon knows by `name` of Pi's. */
+const ofPi = (name: unknown): ModelExecutionProvider | undefined =>
+    typeof name === "string" && Object.hasOwn(PI_PROVIDERS, name)
+        ? PI_PROVIDERS[name]?.[0]
+        : undefined;
+
 /** The daemon's providers of which Pi's list has a model with an address. */
 export function listedInPi(models: readonly unknown[]): readonly ModelExecutionProvider[] {
-    const names = new Set(
+    const listed = new Set(
         models
             .filter((model) => setting(member(model, "baseUrl")))
-            .map((model) => member(model, "provider")),
+            .map((model) => ofPi(member(model, "provider"))),
     );
-    return MODEL_EXECUTION_PROVIDERS.filter((provider) =>
-        Object.entries(PI_PROVIDERS).some(([name, [own]]) => own === provider && names.has(name)),
-    );
+    return MODEL_EXECUTION_PROVIDERS.filter((provider) => listed.has(provider));
 }
 
 /**
@@ -188,13 +192,11 @@ export function listedInPi(models: readonly unknown[]): readonly ModelExecutionP
  * these, and else each one. Pi's list grows from the network as OpenCode's does ({@link configured}).
  */
 function countedInPi(models: readonly unknown[], named: readonly string[]): readonly unknown[] {
-    const providerOf = (name: unknown) =>
-        typeof name === "string" && Object.hasOwn(PI_PROVIDERS, name) && PI_PROVIDERS[name]?.[0];
     const nameOf = (model: unknown) => `${member(model, "provider")}/${member(model, "id")}`;
     const listed = new Set(models.map(nameOf));
     return models.filter((model) => {
-        const provider = providerOf(member(model, "provider"));
-        const asked = named.filter((name) => providerOf(name.split("/", 1)[0]) === provider);
+        const provider = ofPi(member(model, "provider"));
+        const asked = named.filter((name) => ofPi(name.split("/", 1)[0]) === provider);
         const areThere = asked.length > 0 && asked.every((name) => listed.has(name));
         return !areThere || asked.includes(nameOf(model));
     });
@@ -356,8 +358,9 @@ export function movedAddresses(directory: string, own?: AddressSource): MovedAdd
 
 /**
  * What a route of a session in `directory` states of where its harness calls each provider, by what it claims as `moved`:
- * `not_moved` of one that is on the list of every source and that none calls elsewhere, and nothing of any other one. So
- * it states nothing while `moved` is not known.
+ * `not_moved` of one that is on the list of every source and that is not moved, and nothing of any other one. As for the
+ * claim, the models that the daemon can be asked for decide where the list has them all. While `moved` is not known it
+ * states nothing.
  */
 export function statedAddresses(
     directory: string,
@@ -366,12 +369,12 @@ export function statedAddresses(
 ): ProviderAddresses {
     if (moved === undefined) return {};
     const lists = sourcesFor(directory, own).map(({ listed }) => listed?.() ?? []);
-    const isOwn = (provider: ModelExecutionProvider) =>
+    const isKnownUnmoved = (provider: ModelExecutionProvider) =>
         lists.length > 0 &&
         !Object.hasOwn(moved, provider) &&
         lists.every((list) => list.includes(provider));
     return Object.fromEntries(
-        MODEL_EXECUTION_PROVIDERS.filter(isOwn).map((provider) => [provider, NOT_MOVED]),
+        MODEL_EXECUTION_PROVIDERS.filter(isKnownUnmoved).map((provider) => [provider, NOT_MOVED]),
     );
 }
 

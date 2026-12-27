@@ -3391,8 +3391,7 @@ fn check_route_identity(target: &RouteTarget, identity: &RouteIdentity) -> Resul
     if identity.consumer_capabilities.len() > MAX_CAPABILITIES
         || identity.credential_fingerprints.len() > MAX_CREDENTIAL_FINGERPRINTS
         || identity.provider_addresses.iter().any(|(provider, entry)| {
-            !crate::control::CREDENTIAL_FINGERPRINT_PROVIDERS.contains(&provider.as_str())
-                || !crate::model_execution::provider_address::is_entry(provider, entry)
+            !crate::model_execution::provider_address::is_entry(provider, entry)
         })
     {
         return Err(invalid(String::new()));

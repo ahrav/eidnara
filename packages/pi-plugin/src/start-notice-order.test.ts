@@ -173,7 +173,15 @@ describe("Pi start notice delivery order", () => {
         }
         // Whichever handler opens the first route finds the addresses there.
         expect(seen[0]).toEqual({});
-        expect(statedAddresses(project, own, own?.current())).toEqual({ openai: "not_moved" });
+        const stated = () => statedAddresses(project, own, own?.current());
+        expect(stated()).toEqual({ openai: "not_moved" });
+        const { argv } = process;
+        try {
+            process.argv = [...argv, "--no-extensions"];
+            expect(stated()).toEqual({});
+        } finally {
+            process.argv = argv;
+        }
         // Pi's list can grow by a model that the user has not named for the daemon.
         models.push({ provider: "openai", id: "grown", baseUrl: "https://new.example" });
         expect(movedAddresses(project)).toEqual({});
