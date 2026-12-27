@@ -1,4 +1,5 @@
 import { describe, expect, spyOn, test } from "bun:test";
+import { execFileSync, spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -500,6 +501,50 @@ describe("managed payload discovery", () => {
             rmSync(install, { recursive: true, force: true });
         }
     });
+
+    // Rejects a plain read of the descriptor, which waits for a writer for ever, and a walk that climbs past the pipe to
+    // the package of that name above it. The start runs in a process of its own, which the time limit ends.
+    test("a_pipe_at_package_json_is_refused_and_not_read", () => {
+        const root = mkdtempSync(join(tmpdir(), "eidnara-managed-pipe-"));
+        try {
+            const install = join(root, "install");
+            const nested = join(install, "nested");
+            mkdirSync(nested, { recursive: true });
+            writeFileSync(join(install, "package.json"), JSON.stringify({ name: "@eidnara/cli" }));
+            execFileSync("mkfifo", [join(nested, "package.json")]);
+            const options = {
+                mode: "mutating",
+                declaringModuleUrl: pathToFileURL(join(nested, "main.js")).href,
+                parentPackageName: "@eidnara/cli",
+                env: { XDG_DATA_HOME: join(root, "data") },
+            };
+            const script = `
+                const { createManagedLifecyclePolicy } = await import(${JSON.stringify(join(import.meta.dir, "managed-policy.ts"))});
+                const policy = createManagedLifecyclePolicy({
+                    ...${JSON.stringify(options)},
+                    platformReaders: {
+                        platform: "linux",
+                        arch: "x64",
+                        kernelRelease: () => "6.8.0",
+                        glibcVersion: () => "2.39",
+                        procSelfFdUsable: () => true,
+                    },
+                    admissionIo: { platform: "linux", readMounts: () => "/dev/root / ext4 rw 0 0\\n" },
+                });
+                console.log((await policy.start()).reason);`;
+            const child = spawnSync(process.execPath, ["-e", script], {
+                encoding: "utf8",
+                killSignal: "SIGKILL",
+                timeout: 20_000,
+            });
+            expect([child.error, child.stdout]).toEqual([
+                undefined,
+                "unsupported_install_layout\n",
+            ]);
+        } finally {
+            rmSync(root, { recursive: true, force: true });
+        }
+    }, 30_000);
 
     test("an unrelated readable descriptor still lets the walk reach the declaring package", async () => {
         const root = mkdtempSync(join(tmpdir(), "eidnara-managed-data-"));
