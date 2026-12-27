@@ -121,8 +121,9 @@ sessions, and a long session keeps working inside its context window.
   not matter. Eidnara tells such a text by the id that it shares with a part of your prompt, and by what OpenCode has
   stored under that id. Where that does not say for certain whose a text is, the prompt stays as it is. A plugin that
   gives its text no id or one of its own, or that writes into another message, is not noticed. In all these cases the
-  text goes into the summary with the message. While OpenCode's database cannot be read from its start on, a request
-  behind a summary can lack the text. In Pi an extension that writes into your first prompt is not noticed either.
+  text goes into the summary with the message. Where OpenCode's database cannot be read and no earlier read is
+  remembered, a request behind a summary can lack the text. In Pi an extension that writes into your first prompt is not
+  noticed either.
   While Eidnara folds a Pi session, `/compact` removes the turns that are already folded or is cancelled, and
   instructions typed after it are not used. A warning then says so where Pi has an interface; its print and JSON
   modes show none. No warning comes where Pi refuses the command ("Nothing to compact", "Already compacted"),
