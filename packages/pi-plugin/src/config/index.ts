@@ -3,6 +3,7 @@ import { realpathSync } from "node:fs";
 import {
     eidnaraProjectConfigBasePath,
     eidnaraUserConfigBasePath,
+    homeFault,
     resolveEidnaraProjectConfigPath,
 } from "@eidnara/opencode/config/config-paths";
 import {
@@ -472,6 +473,8 @@ export function loadPiConfigDetailed(opts: LoadPiConfigOptions = {}): LoadPiConf
         const loaded = loadConfigFile(userPath, "user");
         if (loaded) loadedFiles.push(loaded);
     }
+    const fault = userPath === undefined ? homeFault("load") : undefined;
+    if (fault) warnings.push(`[user config] ${fault}; using defaults for this file.`);
 
     let rawConfig: Record<string, unknown> = {};
     const mergeFiles = [...loadedFiles].sort((a, b) => {

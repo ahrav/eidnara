@@ -160,7 +160,12 @@ export function substituteConfigVariables(input: SubstituteInput): SubstituteRes
         return value;
     };
 
-    const configDir = input.configPath ? dirname(input.configPath) : process.cwd();
+    const dir = input.configPath ? dirname(input.configPath) : process.cwd();
+    // A `..` in the path of the home that stands behind a link leads to the parent of the link's target. `resolve` below folds
+    // it, and so does Bun's `realpathSync` in the look at sensitive paths, so what stands ahead of each is followed first.
+    const configDir = dir
+        .split(/\/\.\.\/+/)
+        .reduce((at, up) => resolve(realPathOrSelf(at || "/"), "..", up));
 
     // A file token's path may embed `{env:...}` groups, and each group's value is a raw path fragment that may itself contain `}`; matching the groups as units keeps such a value from ending the token early.
     text = text.replace(

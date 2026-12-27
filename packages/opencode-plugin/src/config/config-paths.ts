@@ -23,16 +23,35 @@ function homeDir(): string | undefined {
     return undefined;
 }
 
+/** Appends as the daemon does (`user_config_base_from` in `crates/daemon/src/config.rs`). `join` folds a `..` that stands behind a link, and the path then names another directory. */
+function below(home: string, path: string): string {
+    return home.endsWith("/") ? `${home}${path}` : `${home}/${path}`;
+}
+
 function configHome(): string | undefined {
     const xdg = absoluteOrUndefined(process.env.XDG_CONFIG_HOME);
     if (xdg) return xdg;
     const home = homeDir();
-    return home === undefined ? undefined : join(home, ".config");
+    return home === undefined ? undefined : below(home, ".config");
 }
 
 export function eidnaraUserConfigBasePath(): string | undefined {
     const home = configHome();
-    return home === undefined ? undefined : join(home, "eidnara", CONFIG_FILE_BASENAME);
+    return home === undefined ? undefined : below(home, `eidnara/${CONFIG_FILE_BASENAME}`);
+}
+
+/**
+ * What a loader that found no user's file says where the name of the home can be the cause. A name that is no UTF-8
+ * reaches a process with U+FFFD in the place of its bytes, which spells another directory. That one can be there:
+ * OpenCode makes its own configuration directory under the name it is handed, ahead of the plugins. A name in UTF-8 is
+ * no cause, also where nothing stands there yet; one that itself spells U+FFFD cannot be told from the others.
+ */
+export function homeFault(verb: "read" | "load"): string | undefined {
+    const xdg = absoluteOrUndefined(process.env.XDG_CONFIG_HOME);
+    const home = xdg ?? homeDir();
+    if (!home?.includes("\uFFFD")) return undefined;
+    const [variable, directory] = xdg ? ["XDG_CONFIG_HOME", ""] : ["HOME", "/.config"];
+    return `$${variable}${directory}/eidnara/eidnara.jsonc: failed to ${verb} config: ${variable} cannot be followed here: its name is not UTF-8`;
 }
 
 export function eidnaraProjectConfigBasePath(directory: string): string {

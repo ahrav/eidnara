@@ -27,6 +27,8 @@ describe("config paths", () => {
     test("user config lives under $XDG_CONFIG_HOME/eidnara when the value is absolute", () => {
         process.env.XDG_CONFIG_HOME = "/xdg";
         expect(eidnaraUserConfigBasePath()).toBe(join("/xdg", "eidnara", "eidnara"));
+        process.env.XDG_CONFIG_HOME = "/xdg/";
+        expect(eidnaraUserConfigBasePath()).toBe("/xdg/eidnara/eidnara");
         expect(resolveEidnaraUserConfigPath()).toBe(join("/xdg", "eidnara", "eidnara.jsonc"));
     });
 
