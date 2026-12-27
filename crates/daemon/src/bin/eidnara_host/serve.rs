@@ -1421,6 +1421,13 @@ impl LlmExecutionBackend for JoinedBackend {
         }
     }
 
+    fn standing_reason(&self, harness: Harness) -> Option<&'static str> {
+        match self.0.taken_in.get() {
+            Some(backend) => backend.standing_reason(harness),
+            None => self.0.backend().err(),
+        }
+    }
+
     /// No edit class before the harness is taken in.
     fn context_capabilities(&self, harness: Harness) -> ContextCapabilities {
         self.0
@@ -3393,6 +3400,11 @@ mod tests {
             self.damaged
         }
 
+        /// No call has found the damage yet.
+        fn standing_reason(&self, _harness: Harness) -> Option<&'static str> {
+            None
+        }
+
         fn context_capabilities(&self, _harness: Harness) -> ContextCapabilities {
             OPENCODE_CONTEXT_CAPABILITIES
         }
@@ -3575,6 +3587,11 @@ mod tests {
             ask(),
             Some("argument_variant_invalid"),
             "the kept backend answers"
+        );
+        assert_eq!(
+            dispatch.standing_reason(Harness::OpenCode),
+            None,
+            "the health asks the kept backend for less"
         );
         assert_eq!(builds.lock().expect("builds").len(), 2);
     }
