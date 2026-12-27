@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 
-import { findAddedParts, handOn, slotsWithout } from "./added-parts";
+import { addedBytes, findAddedParts, handOn, partDigest, slotsWithout } from "./added-parts";
 
 type Part = { id?: string; type: string; text?: string; url?: string };
 const row = (id: string | undefined, role: string, ...parts: Part[]) => ({
@@ -26,11 +26,11 @@ const M0 = row(undefined, "user", { type: "text", text: "the history" });
 /** OpenCode's database: the data of each part under its id, which the data itself does not have. */
 const storing =
     (...parts: Part[]) =>
-    (messageId: string, partId: string): unknown => {
+    (messageId: string, partId: string): string | undefined => {
         const part = parts.find(({ id }) => id === partId);
         if (messageId !== "m1" || !part) return undefined;
         const { type, text, url } = part;
-        return JSON.parse(JSON.stringify({ type, text, url }));
+        return partDigest(JSON.parse(JSON.stringify({ url, text, type })));
     };
 
 describe("what another plugin put into the first prompt", () => {
@@ -161,11 +161,14 @@ describe("what another plugin put into the first prompt", () => {
         folded.target.splice(0, 2, M0, row("m9", "user", PROMPT));
         handOn(folded.target, folded.added);
         expect(folded.target).toEqual([
-            { ...M0, parts: [COPY, NOTE, ...M0.parts] },
+            { ...M0, parts: [COPY, ...M0.parts, NOTE] },
             row("m9", "user", PROMPT),
         ] as never);
         // The next pass can take from the daemon's message, so that one is copied and not changed.
         expect(M0.parts).toHaveLength(1);
+
+        const bytes = [COPY, NOTE].map((part) => JSON.stringify(part).length + 1);
+        expect(addedBytes(folded.added)).toBe(bytes[0]! + bytes[1]!);
 
         const none = begin();
         none.target.splice(0, 2, row("m3", "assistant"));

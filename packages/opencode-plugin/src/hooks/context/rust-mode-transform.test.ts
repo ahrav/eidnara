@@ -4549,10 +4549,8 @@ describe("a text that another plugin puts into the first prompt", () => {
         stored.close();
     }
 
-    it("reaches the model once in each request, and neither the daemon nor what it keeps", async () => {
-        const sessionId = `rust-added-text-${Date.now()}`;
-        installRawRows(sessionId, rawRows(8));
-        storeFirstPrompt(sessionId);
+    /** A session whose second pass puts a summary in the place of its first three messages. */
+    function folding(sessionId: string, failsAt = Number.POSITIVE_INFINITY) {
         const boundary = { mid: "m-3", sequence: 1 };
         const keep = (source: string, start: number, count: number) => ({
             op: "keep",
@@ -4573,7 +4571,7 @@ describe("a text that another plugin puts into the first prompt", () => {
                         keep("input", 3, length - 3),
                     ],
                 };
-            if (index > 2) throw new Error("request deadline expired after a possible send");
+            if (index >= failsAt) throw new Error("request deadline expired after a possible send");
             const { previous_output_revision } = request;
             // The front of the last output is taken as it was: nothing that goes out has changed it.
             return {
@@ -4590,6 +4588,14 @@ describe("a text that another plugin puts into the first prompt", () => {
             const outcome = await transform.run(sessionId, output);
             return { messages, sent: output.messages as Row[], outcome };
         };
+        return { transform, bodies, send };
+    }
+
+    it("reaches the model once in each request, and neither the daemon nor what it keeps", async () => {
+        const sessionId = `rust-added-text-${Date.now()}`;
+        installRawRows(sessionId, rawRows(8));
+        storeFirstPrompt(sessionId);
+        const { bodies, send } = folding(sessionId, 3);
 
         const whole = await send(4);
         expect(whole.sent).toEqual(whole.messages);
@@ -4612,6 +4618,91 @@ describe("a text that another plugin puts into the first prompt", () => {
         expect(bodies).toHaveLength(4);
         expect(bodies.map((body) => countIn(body))).toEqual([0, 0, 0, 0]);
         expect(typeof bodies[2]?.previous_output_revision).toBe("string");
+    });
+
+    it("is known by the last read of OpenCode's database where the next one fails, until the session is cleared", async () => {
+        const sessionId = `rust-added-text-kept-${Date.now()}`;
+        installRawRows(sessionId, rawRows(8));
+        storeFirstPrompt(sessionId);
+        const { transform, bodies, send } = folding(sessionId);
+        await send(4);
+        await send(5);
+        const dataHome = process.env.XDG_DATA_HOME;
+        for (const [count, home] of [
+            [6, join(tmpdir(), "no-opencode-here")],
+            [7, dataHome],
+        ] as const) {
+            process.env.XDG_DATA_HOME = home;
+            const { messages, sent, outcome } = await send(count);
+            const [copy] = messages[0]?.parts ?? [];
+            expect([count, outcome?.kind, sent[0]?.parts[0]]).toEqual([count, "applied", copy]);
+            expect([count, sent.length, countIn(sent)]).toEqual([count, count - 2, 1]);
+        }
+        expect(bodies.map((body) => countIn(body))).toEqual([0, 0, 0, 0]);
+
+        transform.clearSession(sessionId);
+        process.env.XDG_DATA_HOME = join(tmpdir(), "no-opencode-here");
+        await send(4);
+        expect(countIn(bodies[4])).toBe(1);
+    });
+
+    it.each([
+        ["an answer", true],
+        ["an answer", false],
+        ["the output before it", true],
+        ["the output before it", false],
+    ])("counts for the limit of the model beside %s (with the text: %p)", async (served, isAdded) => {
+        const sessionId = `rust-added-text-limit-${Date.now()}`;
+        installRawRows(sessionId, rawRows(4));
+        storeFirstPrompt(sessionId);
+        const model = { providerID: "eidnara-test", modelID: "gated-window" };
+        const given4 = given(sessionId, 4);
+        const clean = given4.map(({ info, parts }) => ({
+            info: { ...info, model },
+            parts: parts.filter(({ text }) => text !== SKILLS),
+        }));
+        const messages = isAdded
+            ? given4.map((message, index) => ({ ...clean[index], parts: message.parts }))
+            : clean;
+        const front = m0(sessionId);
+        const charge = chargeInvocation(
+            [front, ...clean].map((message) => editRecipe.canonicalJsonLength(message)),
+            { headroomPermille: 250, profile: "opencode-heuristic" },
+        );
+        let limit = served === "an answer" ? charge.chargedTokens : 1_000_000;
+        const limitSpy = spyOn(eventResolvers, "resolveTrustedContextLimit").mockImplementation(
+            () => limit,
+        );
+        const { client } = recordingClient((request, index) => {
+            if (index > 0) throw new Error("request deadline expired after a possible send");
+            const { length } = request.native_messages as unknown[];
+            return {
+                ...recipeResponse(request, []),
+                operations: [
+                    { op: "insert", values: [front] },
+                    { op: "keep", source: "input", start: 0, count: length },
+                ],
+            };
+        });
+        const transform = createRustModeTransform(makeDeps(), { moduleClient: client });
+        const send = async (count: number) => {
+            const output = { messages: messages.slice(0, count) as unknown[] };
+            await transform.run(sessionId, output);
+            return output.messages as Row[];
+        };
+        try {
+            if (served !== "an answer") {
+                expect(await send(3)).toHaveLength(4);
+                limit = charge.chargedTokens;
+            }
+            // The four messages and the front fit to the token, and with the text they do not.
+            const sent = await send(4);
+            expect(sent).toHaveLength(isAdded ? 4 : 5);
+            expect(countIn(sent)).toBe(isAdded ? 1 : 0);
+            if (isAdded) expect(sent).toEqual(messages as never);
+        } finally {
+            limitSpy.mockRestore();
+        }
     });
 
     it("stays in its message where the pass gives nothing", async () => {

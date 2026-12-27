@@ -18,7 +18,14 @@ import {
     promptSurfaceWireFields,
 } from "../../shared/prompt-surface-runtime";
 import type { WindowGeometryResult } from "../../shared/window-geometry";
-import { type AddedParts, findAddedParts, handOn, slotsWithout } from "./added-parts";
+import {
+    type AddedParts,
+    addedBytes,
+    findAddedParts,
+    handOn,
+    partDigest,
+    slotsWithout,
+} from "./added-parts";
 import {
     resolveEidnaraReduceAvailability,
     resolveTodowriteAvailability,
@@ -643,6 +650,25 @@ export function createRustModeTransform(
      * memory alone, so a refusal whose note is gone can make room once more.
      */
     const madeRoomFor = new BoundedSessionMap<string[]>(RETAINED_OUTPUT_SESSION_CAPACITY);
+    /** The digests of the stored parts of a session's first prompt, each by the last read that brought it. */
+    const storedDigests = new BoundedSessionMap<{ messageId: string; of: Map<string, string> }>(
+        RETAINED_OUTPUT_SESSION_CAPACITY,
+    );
+    /** Behind a summary nothing but this look brings another plugin's text, so a read that fails takes the last answer. */
+    const storedDigest = (
+        sessionId: string,
+        messageId: string,
+        partId: string,
+    ): string | undefined => {
+        const data = storedPart(sessionId, messageId, partId);
+        const known = storedDigests.get(sessionId);
+        const of = known?.messageId === messageId ? known.of : new Map<string, string>();
+        if (data !== null && typeof data === "object") {
+            of.set(partId, partDigest(data));
+            storedDigests.set(sessionId, { messageId, of });
+        }
+        return of.get(partId);
+    };
     /** The pass of each session that is under way. */
     const running = new Map<
         string,
@@ -816,6 +842,7 @@ export function createRustModeTransform(
                     ? slots(start, end)
                     : undefined,
             userBytesAt: (index) => openCodeUserBytes(slots(index, index + 1)?.[0]),
+            besideBytes: () => (added ? addedBytes(added) : 0),
             requestTokensAt: (index) =>
                 openCodeRequestTokens(readOwnDataProperty(target, index), model),
             // The row of a compaction and its summary stand ahead of the messages that it keeps.
@@ -1056,7 +1083,7 @@ export function createRustModeTransform(
             }
             // Ahead of the admission, so that a failure here leaves no lease behind.
             const added = findAddedParts(target, (messageId, partId) =>
-                storedPart(sessionId, messageId, partId),
+                storedDigest(sessionId, messageId, partId),
             );
             const admission = captureAdmission.admit(sessionId);
             if ("declined" in admission) {
@@ -1127,6 +1154,7 @@ export function createRustModeTransform(
             shown.delete(sessionId);
             summarizing.delete(sessionId);
             madeRoomFor.delete(sessionId);
+            storedDigests.delete(sessionId);
             captureAdmission.requestCancel(sessionId, `rust session ${sessionId} cleared`);
             // Route close asks the host to settle active work within its close budget before deletion acquires the lane; cleanup closes the replacement route.
             options.moduleClient.closeSession?.(sessionId);

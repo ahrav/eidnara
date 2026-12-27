@@ -2,7 +2,8 @@
  * Another plugin of OpenCode's can put its instructions ahead of the first prompt, in the messages that OpenCode hands
  * to each plugin ahead of a request. "Superpowers" does. Over OpenCode, both plugins and the daemon, in both orders of
  * the plugin list: the model gets these instructions once in each request, with the bytes and at the place of a request
- * without Eidnara, also once a summary stands for the first prompt, and nobody takes them for words of the user's.
+ * without Eidnara, also once a summary stands for the first prompt, and neither Eidnara's summarizer nor its memory
+ * takes them for words of the user's.
  */
 import { beforeAll, describe, expect, it } from "bun:test";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -55,8 +56,8 @@ interface Sent {
     turn: number;
     /** A summary stands at the head of the request. */
     isFolded: boolean;
-    /** The blocks with the other plugin's text. */
-    found: Found[];
+    /** The blocks with the other plugin's text in each request of the turn. */
+    found: Found[][];
     /** How many bytes of the messages are those of the request before, from the first one on. */
     shared: number;
     bytes: number;
@@ -152,10 +153,17 @@ describe.skipIf(!prereqs.ok)(
                         turn += 1
                     ) {
                         const said = turn === 1 ? FIRST_PROMPT : `turn ${turn}:`;
+                        const cursor = h.mainRequests().length;
                         await h.sendPrompt(sessionId, `${said} ${h.ballast(1_500)}`);
                         for (const { text } of captureJobs(h.env.dataDir)) offered.add(text);
-                        const request = h.lastMainMessages();
-                        const messages = request.map((message) => JSON.stringify(message));
+                        const requests = h
+                            .mainRequests()
+                            .slice(cursor)
+                            .map(({ body }) => body.messages as { content?: unknown }[]);
+                        if (requests.length === 0) throw new Error(`turn ${turn} sent no request`);
+                        const messages = (requests.at(-1) ?? []).map((message) =>
+                            JSON.stringify(message),
+                        );
                         const whole = messages.join("\n");
                         let shared = 0;
                         while (shared < before.length && before[shared] === whole[shared])
@@ -164,7 +172,7 @@ describe.skipIf(!prereqs.ok)(
                         sent.push({
                             turn,
                             isFolded: messages[0]?.includes("Fixture-authored") === true,
-                            found: foundIn(request),
+                            found: requests.map(foundIn),
                             shared,
                             bytes: whole.length,
                         });
@@ -184,7 +192,7 @@ describe.skipIf(!prereqs.ok)(
                     const captured = [...offered].filter((text) => text.includes(MARKER)).length;
                     for (const { turn, isFolded, found, shared, bytes } of sent)
                         console.log(
-                            `[another plugin] ${order} | turn ${turn} | ${isFolded ? "folded" : "whole"} | its text ${found.length} times, at ${found.map((row) => `${row.message}/${row.block}`).join(" ")} | ${shared} of ${bytes} bytes as before`,
+                            `[another plugin] ${order} | turn ${turn} | ${isFolded ? "folded" : "whole"} | ${found.length} requests, its text at ${found.map((rows) => rows.map((row) => `${row.message}/${row.block}`).join(" ")).join(", ")} | ${shared} of ${bytes} bytes as before`,
                         );
                     console.log(
                         `[another plugin] ${order} | summarizer: its text in ${asked} of ${prompts.length} calls | memory: in ${captured} of ${offered.size} offers`,
@@ -195,7 +203,7 @@ describe.skipIf(!prereqs.ok)(
                     expect(sent.filter(({ isFolded }) => isFolded)).toHaveLength(3);
                     expect(alone).toHaveLength(1);
                     expect(sent.map(({ turn, found }) => ({ turn, found }))).toEqual(
-                        sent.map(({ turn }) => ({ turn, found: alone })),
+                        sent.map(({ turn, found }) => ({ turn, found: found.map(() => alone) })),
                     );
                     // The user's own words of the first prompt stand under the summary, and do not come along.
                     expect(before).not.toContain(FIRST_PROMPT);
