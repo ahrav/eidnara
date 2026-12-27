@@ -44,7 +44,7 @@ use std::sync::{
 };
 use std::time::Instant;
 use storage::GuardedConn;
-use storage::{SqliteStore, open_sqlite};
+use storage::{SqliteStore, open_sqlite_by_header};
 pub use task_lease::TaskLeaseKind;
 use task_lease::{LeaseCompletion, LeaseSelected};
 
@@ -8458,8 +8458,11 @@ impl MemoryStore {
             .unwrap_or(0)
     }
 
+    /// Opens the store that `descriptor` names. A nonempty file that is no database is refused as
+    /// [`StoreError::Baseline`] ahead of the engine, so a caller can tell it from an error of the engine's; one beside a
+    /// log or a journal is left to the engine.
     pub fn open(descriptor: &StorageDescriptor) -> Result<Self, MemoryStoreError> {
-        let inner = open_sqlite(descriptor, BASELINE)?;
+        let inner = open_sqlite_by_header(descriptor, BASELINE)?;
         let note_caller_project = Arc::new(Mutex::new(None::<NoteCallerScope>));
         let facade_authority_scope = Arc::new(Mutex::new(None::<FacadeAuthorityScope>));
         let note_udf_scope = Arc::clone(&note_caller_project);

@@ -619,13 +619,11 @@ impl StoreOpenCoordinator {
         }
     }
 
-    fn waiting_report(&self, now_ms: u64) -> Option<HealthReport> {
-        if self.phase.load(Ordering::Acquire) != STORE_OPEN_WAITING {
-            return None;
-        }
+    /// The report of a caller that read [`STORE_OPEN_WAITING`].
+    fn waiting_report(&self, now_ms: u64) -> HealthReport {
         let started_at_ms = self.wait_started_at_ms.load(Ordering::Relaxed);
         let elapsed_ms = now_ms.saturating_sub(started_at_ms);
-        Some(HealthReport {
+        HealthReport {
             status: HealthStatus::Degraded,
             detail: Some(format!(
                 "waiting on storage lease, held by prior incarnation, {:.2}s elapsed",
@@ -636,7 +634,7 @@ impl StoreOpenCoordinator {
                 "storage_state": "waiting_for_lease",
                 "storage_lease_wait_elapsed_ms": elapsed_ms,
             })),
-        })
+        }
     }
 
     fn finish_waiter(&self) {
@@ -720,6 +718,35 @@ fn store_open_error_is_live_lease(error: &MemoryStoreError) -> bool {
     )
 }
 
+/// Whether a later attempt may open the memory store behind `error`: another process holds its lease, the operating
+/// system refused a call on the store or its lease, or the engine failed. The engine's errors arrive as words, so a
+/// store that is damaged behind its header is among them, and so are a file system that takes no log of the engine's
+/// and a file whose mode cannot be narrowed. An I/O error with no number of the operating system's is one the code made
+/// of what it read.
+fn store_open_error_may_pass(error: &MemoryStoreError) -> bool {
+    let MemoryStoreError::Store(error) = error else {
+        return false;
+    };
+    match error {
+        StoreError::Lease(LeaseError::Held { .. }) | StoreError::Backend(_) => true,
+        StoreError::Io(error) | StoreError::Lease(LeaseError::Io(error)) => {
+            // The lease, and the storage crate for a refused copy or a refused holder of the store's directory, wrap the
+            // system's error in one that names the file or the directory.
+            let source = std::error::Error::source(error)
+                .and_then(|source| source.downcast_ref::<std::io::Error>());
+            error.raw_os_error().is_some()
+                || source.is_some_and(|source| source.raw_os_error().is_some())
+        }
+        _ => false,
+    }
+}
+
+/// The words of `error` as a line of the log holds them. They can quote a path, or a name that the engine read in the
+/// store's file, and either can hold a line break.
+fn printed_store_error(error: &MemoryStoreError) -> String {
+    error.to_string().replace(char::is_control, "?")
+}
+
 /// What the log says of a memory store that did not open. Where the file is another baseline's, which no later start
 /// opens, it also says what the operator can do.
 fn store_open_failure(error: &MemoryStoreError) -> String {
@@ -731,7 +758,7 @@ fn store_open_failure(error: &MemoryStoreError) -> String {
         }
         _ => "",
     };
-    format!("store open failed: {error}{remedy}")
+    format!("store open failed: {}{remedy}", printed_store_error(error))
 }
 
 /// The channel-0 SDK health callback reads data-plane health without a handler lock or store access.
@@ -2704,8 +2731,8 @@ const _: () = assert!(
         == TRANSFORM_SERVE_CACHE_COMBINED_BUDGET_BYTES
 );
 
-/// Connections the daemon opens through `storage::open_sqlite`: the memory store
-/// (`crates/memory-store/src/lib.rs`) and the search projection
+/// Connections the daemon opens through the storage crate: the memory store by
+/// `open_sqlite_by_header` (`crates/memory-store/src/lib.rs`) and the search projection by `open_sqlite`
 /// (`crates/daemon/src/search_projection.rs`). `tests/search_projection.rs` counts the
 /// call sites against this constant.
 pub const STORAGE_CONNECTIONS: u64 = 2;
@@ -4497,7 +4524,9 @@ impl HandlerCore {
         Ok(())
     }
 
-    /// Returns whether the cache store was installed.
+    /// Opens the cache store, trying again inside the policy's window while [`store_open_error_may_pass`] says so, and
+    /// returns whether it was installed. The words `store open failed` stand only on the line of an open that ended
+    /// without a store.
     async fn run_store_open(
         store_slot: Arc<Mutex<Option<Arc<MemoryStore>>>>,
         coordinator: Arc<StoreOpenCoordinator>,
@@ -4505,7 +4534,8 @@ impl HandlerCore {
         cancel: CancellationToken,
     ) -> bool {
         let policy = *coordinator.policy.lock().expect("store open policy mutex");
-        let mut last_lease_error = match Self::open_store_once(descriptor).await {
+        let started = Instant::now();
+        let mut last_error = match Self::open_store_once(descriptor).await {
             Ok(opened) => {
                 if cancel.is_cancelled() {
                     coordinator.phase.store(STORE_OPEN_IDLE, Ordering::Release);
@@ -4515,7 +4545,7 @@ impl HandlerCore {
                 coordinator.phase.store(STORE_OPENED, Ordering::Release);
                 return true;
             }
-            Err(error) if store_open_error_is_live_lease(&error) => error,
+            Err(error) if store_open_error_may_pass(&error) => error,
             Err(error) => {
                 host_runtime::stderr_line(format!("daemon: {}", store_open_failure(&error)));
                 coordinator.phase.store(STORE_OPEN_IDLE, Ordering::Release);
@@ -4523,25 +4553,38 @@ impl HandlerCore {
             }
         };
 
-        let started = Instant::now();
-        coordinator
-            .wait_started_at_ms
-            .store(now_ms().max(0) as u64, Ordering::Relaxed);
-        coordinator
-            .phase
-            .store(STORE_OPEN_WAITING, Ordering::Release);
-        host_runtime::stderr_line(format!(
-            "daemon: storage lease held; waiting up to {}s for predecessor exit",
-            STORE_LEASE_WAIT_WINDOW.as_secs()
-        ));
+        if !store_open_error_is_live_lease(&last_error) && started.elapsed() < policy.wait_window {
+            host_runtime::stderr_line(format!(
+                "daemon: store open attempt failed: {}; trying again for up to {}s",
+                printed_store_error(&last_error),
+                policy.wait_window.as_secs()
+            ));
+        }
 
+        let mut lease_met = false;
         let mut backoff = policy.initial_backoff;
         let mut attempt = 0usize;
         loop {
+            let lease_held = store_open_error_is_live_lease(&last_error);
+            let (label, phase) = if lease_held {
+                ("storage lease wait", STORE_OPEN_WAITING)
+            } else {
+                ("store open", STORE_OPENING)
+            };
+            if lease_held && !lease_met {
+                lease_met = true;
+                let now = now_ms().max(0) as u64;
+                coordinator.wait_started_at_ms.store(now, Ordering::Relaxed);
+                host_runtime::stderr_line(format!(
+                    "daemon: storage lease held; waiting up to {}s for predecessor exit",
+                    policy.wait_window.as_secs()
+                ));
+            }
+            coordinator.phase.store(phase, Ordering::Release);
             let elapsed = started.elapsed();
             if cancel.is_cancelled() {
                 host_runtime::stderr_line(format!(
-                    "daemon: storage lease wait cancelled during shutdown after {:.2}s",
+                    "daemon: {label} cancelled during shutdown after {:.2}s",
                     elapsed.as_secs_f64()
                 ));
                 coordinator.phase.store(STORE_OPEN_IDLE, Ordering::Release);
@@ -4549,8 +4592,9 @@ impl HandlerCore {
             }
             if elapsed >= policy.wait_window {
                 host_runtime::stderr_line(format!(
-                    "daemon: storage lease wait expired after {:.2}s; store open failed: {last_lease_error}",
-                    elapsed.as_secs_f64()
+                    "daemon: {label} expired after {:.2}s; {}",
+                    elapsed.as_secs_f64(),
+                    store_open_failure(&last_error)
                 ));
                 coordinator.phase.store(STORE_OPEN_IDLE, Ordering::Release);
                 return false;
@@ -4559,50 +4603,38 @@ impl HandlerCore {
             let delay = jittered_store_open_delay(backoff, policy.max_backoff, attempt)
                 .min(policy.wait_window.saturating_sub(elapsed));
             tokio::select! {
-                _ = cancel.cancelled() => {
-                    host_runtime::stderr_line(format!(
-                        "daemon: storage lease wait cancelled during shutdown after {:.2}s",
-                        started.elapsed().as_secs_f64()
-                    ));
-                    coordinator.phase.store(STORE_OPEN_IDLE, Ordering::Release);
-                    return false;
-                }
+                _ = cancel.cancelled() => {}
                 _ = tokio::time::sleep(delay) => {}
             }
-            if cancel.is_cancelled() {
-                host_runtime::stderr_line(format!(
-                    "daemon: storage lease wait cancelled during shutdown after {:.2}s",
-                    started.elapsed().as_secs_f64()
-                ));
-                coordinator.phase.store(STORE_OPEN_IDLE, Ordering::Release);
-                return false;
-            }
-            if started.elapsed() >= policy.wait_window {
+            if cancel.is_cancelled() || started.elapsed() >= policy.wait_window {
                 continue;
             }
 
             match Self::open_store_once(descriptor).await {
+                // The head of the loop tells of the cancellation, as it does behind a pause.
+                Ok(_) if cancel.is_cancelled() => {}
                 Ok(opened) => {
-                    if cancel.is_cancelled() {
-                        coordinator.phase.store(STORE_OPEN_IDLE, Ordering::Release);
-                        return false;
-                    }
                     *store_slot.lock().expect("store slot mutex") = Some(Arc::new(opened));
                     coordinator.phase.store(STORE_OPENED, Ordering::Release);
+                    let released = if lease_held {
+                        "storage lease released; "
+                    } else {
+                        ""
+                    };
                     host_runtime::stderr_line(format!(
-                        "daemon: storage lease released; store opened after {:.2}s",
+                        "daemon: {released}store opened after {:.2}s",
                         started.elapsed().as_secs_f64()
                     ));
                     return true;
                 }
-                Err(error) if store_open_error_is_live_lease(&error) => {
-                    last_lease_error = error;
+                Err(error) if store_open_error_may_pass(&error) => {
+                    last_error = error;
                     backoff = backoff.saturating_mul(2).min(policy.max_backoff);
                     attempt = attempt.saturating_add(1);
                 }
                 Err(error) => {
                     host_runtime::stderr_line(format!(
-                        "daemon: storage lease wait ended after {:.2}s; {}",
+                        "daemon: {label} ended after {:.2}s; {}",
                         started.elapsed().as_secs_f64(),
                         store_open_failure(&error)
                     ));
@@ -4697,6 +4729,16 @@ impl HandlerCore {
             .policy
             .lock()
             .expect("store open policy mutex") = policy;
+    }
+
+    /// Ends the tries of each store's open at `window` in place of a held lease's 60 s.
+    #[cfg(feature = "test-support")]
+    pub fn set_store_open_window_for_test(&self, window: Duration) {
+        self.store_open
+            .policy
+            .lock()
+            .expect("store open policy mutex")
+            .wait_window = window;
     }
 }
 
@@ -14673,14 +14715,7 @@ impl CompositeComponent for Handler {
                 detail: Some("storage is opening".to_owned()),
                 metrics: None,
             },
-            // `waiting_report` returns `None` if opening completes between its phase loads.
-            // `DISPATCH_HEALTH.report(now)` handles completion between `waiting_report` phase loads.
-            // The fallback prevents the health probe from panicking when opening completes between phase loads.
-            // A health-probe panic propagates through its lifecycle join.
-            STORE_OPEN_WAITING => self
-                .store_open
-                .waiting_report(now)
-                .unwrap_or_else(|| DISPATCH_HEALTH.report(now)),
+            STORE_OPEN_WAITING => self.store_open.waiting_report(now),
             STORE_OPENED => DISPATCH_HEALTH.report(now),
             _ if self.store().is_some() => DISPATCH_HEALTH.report(now),
             _ => HealthReport {
@@ -22125,6 +22160,245 @@ mod tests {
 
     async fn storage_state(handler: &Handler) -> serde_json::Value {
         handler.health().await.metrics.expect("health metrics")["storage_state"].clone()
+    }
+
+    struct Unreadable(PathBuf);
+
+    impl Unreadable {
+        fn directory(path: &Path) -> Self {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o000)).unwrap();
+            Self(path.to_path_buf())
+        }
+    }
+
+    impl Drop for Unreadable {
+        fn drop(&mut self) {
+            use std::os::unix::fs::PermissionsExt;
+            let _ = std::fs::set_permissions(&self.0, std::fs::Permissions::from_mode(0o700));
+        }
+    }
+
+    fn store_directory(data_home: &Path) -> (StorageDescriptor, PathBuf) {
+        let context = data_home.join("eidnara/context");
+        std::fs::create_dir_all(&context).unwrap();
+        (dev_descriptor_at(data_home.to_str().unwrap()), context)
+    }
+
+    #[tokio::test]
+    async fn a_store_directory_unreadable_for_a_moment_opens_inside_the_window() {
+        if rustix::process::geteuid().is_root() {
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let (descriptor, context) = store_directory(dir.path());
+        let handler = Handler::new();
+        handler.set_store_open_policy_for_test(short_store_open_policy(Duration::from_secs(30)));
+        let unreadable = Unreadable::directory(&context);
+
+        handler.begin_store_open(descriptor).unwrap();
+        for _ in 0..30 {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+            assert_eq!(
+                handler.store_open.phase.load(Ordering::Acquire),
+                STORE_OPENING,
+                "the open ended at its first failed attempt, or it reads as a wait on a lease"
+            );
+        }
+        assert_eq!(storage_state(&handler).await, "starting");
+        drop(unreadable);
+        wait_for_store_open(&handler).await;
+        assert_eq!(storage_state(&handler).await, "ready");
+    }
+
+    #[tokio::test]
+    async fn a_store_directory_that_stays_unreadable_ends_the_open_at_the_window() {
+        if rustix::process::geteuid().is_root() {
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let (descriptor, context) = store_directory(dir.path());
+        let handler = Handler::new();
+        handler.set_store_open_policy_for_test(short_store_open_policy(Duration::from_millis(60)));
+        let unreadable = Unreadable::directory(&context);
+        let started = Instant::now();
+
+        handler.begin_store_open(descriptor).unwrap();
+        wait_for_store_open_phase(&handler, STORE_OPEN_IDLE).await;
+        assert!(
+            started.elapsed() >= Duration::from_millis(60),
+            "the open ended ahead of its window"
+        );
+        drop(unreadable);
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        assert!(
+            handler.store().is_none(),
+            "behind the window the open is over"
+        );
+        assert_eq!(storage_state(&handler).await, "unavailable");
+    }
+
+    /// The phase follows the last failed attempt's cause: a held lease reads as a wait on it, and any other cause as an
+    /// open under way, in both directions.
+    #[tokio::test]
+    async fn a_store_open_reads_as_a_lease_wait_only_while_the_lease_is_what_it_meets() {
+        if rustix::process::geteuid().is_root() {
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let (descriptor, context) = store_directory(dir.path());
+        let predecessor = MemoryStore::open(&descriptor).unwrap();
+        let handler = Handler::new();
+        handler.set_store_open_policy_for_test(short_store_open_policy(Duration::from_secs(30)));
+
+        handler.begin_store_open(descriptor).unwrap();
+        wait_for_store_open_phase(&handler, STORE_OPEN_WAITING).await;
+        let unreadable = Unreadable::directory(&context);
+        wait_for_store_open_phase(&handler, STORE_OPENING).await;
+        drop(unreadable);
+        wait_for_store_open_phase(&handler, STORE_OPEN_WAITING).await;
+        drop(predecessor);
+        wait_for_store_open(&handler).await;
+        assert_eq!(storage_state(&handler).await, "ready");
+    }
+
+    /// The window counts from the first attempt, whatever the open has met since: one that meets an unreadable directory
+    /// for half of its window and a held lease behind it ends at that window. An open whose clock began again at the
+    /// lease would wait on it for a whole window more, to the bound here or past it.
+    #[tokio::test]
+    async fn the_window_of_an_open_that_meets_a_lease_behind_another_cause_counts_from_its_first_attempt()
+     {
+        if rustix::process::geteuid().is_root() {
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let (descriptor, context) = store_directory(dir.path());
+        let _predecessor = MemoryStore::open(&descriptor).unwrap();
+        let handler = Handler::new();
+        handler.set_store_open_policy_for_test(short_store_open_policy(Duration::from_secs(2)));
+        let unreadable = Unreadable::directory(&context);
+        let started = Instant::now();
+
+        handler.begin_store_open(descriptor).unwrap();
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        let phase = handler.store_open.phase.load(Ordering::Acquire);
+        assert_eq!(phase, STORE_OPENING, "the tries met the directory");
+        drop(unreadable);
+        wait_for_store_open_phase(&handler, STORE_OPEN_IDLE).await;
+        let ended = started.elapsed();
+        let lease_met = handler
+            .store_open
+            .wait_started_at_ms
+            .load(Ordering::Relaxed);
+        assert_ne!(lease_met, 0, "the open reached the lease wait");
+        assert!(
+            ended >= Duration::from_secs(2),
+            "the open ended ahead of its window, after {ended:?}"
+        );
+        assert!(
+            ended < Duration::from_secs(3),
+            "the window began again behind the first attempt: the open ended after {ended:?}"
+        );
+    }
+
+    /// A process that holds the store's lease can be replacing its file. The daemon waits on the lease while bytes that
+    /// are no database stand there, and opens the store once they are gone and the lease is free.
+    #[tokio::test]
+    async fn a_store_open_waits_on_a_lease_whose_holder_left_no_database_in_the_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let (descriptor, context) = store_directory(dir.path());
+        let holder = MemoryStore::open(&descriptor).unwrap();
+        for name in ["store.db", "store.db-wal", "store.db-shm"] {
+            std::fs::remove_file(context.join(name)).unwrap();
+        }
+        std::fs::write(context.join("store.db"), "no database".repeat(64)).unwrap();
+        let handler = Handler::new();
+        handler.set_store_open_policy_for_test(short_store_open_policy(Duration::from_secs(30)));
+
+        handler.begin_store_open(descriptor).unwrap();
+        wait_for_store_open_phase(&handler, STORE_OPEN_WAITING).await;
+        std::fs::remove_file(context.join("store.db")).unwrap();
+        drop(holder);
+        wait_for_store_open(&handler).await;
+        assert_eq!(storage_state(&handler).await, "ready");
+    }
+
+    /// The engine quotes a name that the store's file holds, which can hold a line break; the log's line stays one line.
+    #[test]
+    fn the_line_of_a_store_that_did_not_open_is_one_line_whatever_its_error_quotes() {
+        let quoted = "malformed database schema (a\nb\u{1b}[2J) - near \"x\": syntax error";
+        let error = MemoryStoreError::Store(StoreError::Backend(quoted.to_owned()));
+        assert_eq!(
+            store_open_failure(&error),
+            "store open failed: store: storage backend: malformed database schema (a?b?[2J) - near \"x\": syntax error"
+        );
+    }
+
+    /// The causes that may pass are the held lease, the engine's errors and an I/O error that carries the operating
+    /// system's number, its own or its source's. An I/O error the code made of what it read, and every verdict on the
+    /// store, end the open.
+    #[test]
+    fn a_store_open_tries_again_for_exactly_the_causes_that_may_pass() {
+        #[derive(Debug, thiserror::Error)]
+        #[error("a file's name: {source}")]
+        struct Named {
+            source: std::io::Error,
+        }
+        let refused = || std::io::Error::from_raw_os_error(5);
+        let named = |source| std::io::Error::other(Named { source });
+        let made = || std::io::Error::new(std::io::ErrorKind::InvalidData, "lease epoch is empty");
+        let text = || "the words of a cause".to_owned();
+        let held = lease::LeaseKey::new("context", "sqlite", "memory/store.db");
+        for (error, may_pass) in [
+            (StoreError::Lease(LeaseError::Held { key: held }), true),
+            (StoreError::Backend(text()), true),
+            (StoreError::Io(refused()), true),
+            (StoreError::Io(named(refused())), true),
+            (StoreError::Lease(LeaseError::Io(refused())), true),
+            (StoreError::Lease(LeaseError::Io(named(refused()))), true),
+            (StoreError::Io(made()), false),
+            (StoreError::Io(named(made())), false),
+            (StoreError::Lease(LeaseError::Io(made())), false),
+            (StoreError::Baseline(text()), false),
+            (
+                StoreError::OtherBaseline {
+                    path: PathBuf::from("/store.db"),
+                    cause: text(),
+                },
+                false,
+            ),
+            (StoreError::UnsupportedBackend(text()), false),
+            (StoreError::Deadline, false),
+            (StoreError::DurabilityUnknown(refused()), false),
+            (StoreError::FenceMissing, false),
+            (StoreError::FenceCorrupt { db_epoch: -1 }, false),
+            (StoreError::FenceExhausted { db_epoch: 1 }, false),
+            (
+                StoreError::Fenced {
+                    holder_epoch: 1,
+                    db_epoch: 2,
+                },
+                false,
+            ),
+        ] {
+            let error = MemoryStoreError::Store(error);
+            assert_eq!(store_open_error_may_pass(&error), may_pass, "{error:?}");
+        }
+        let error = MemoryStoreError::Serde(text());
+        assert!(!store_open_error_may_pass(&error));
+    }
+
+    #[tokio::test]
+    async fn a_store_file_of_another_kind_ends_the_open_at_its_first_attempt() {
+        let dir = tempfile::tempdir().unwrap();
+        let (descriptor, context) = store_directory(dir.path());
+        std::fs::write(context.join("store.db"), "no database".repeat(64)).unwrap();
+        let handler = Handler::new();
+        handler.set_store_open_policy_for_test(short_store_open_policy(Duration::from_secs(30)));
+
+        handler.begin_store_open(descriptor).unwrap();
+        wait_for_store_open_phase(&handler, STORE_OPEN_IDLE).await;
+        assert!(handler.store().is_none());
     }
 
     #[tokio::test]
@@ -44101,8 +44375,7 @@ mod tests {
 
     /// Opens the store at `data_home` once the previous owner's lease is released. A dropped
     /// handler's background work can still hold the store for a moment; the daemon's own open
-    /// waits out a live lease under the same predicate (`store_open_error_is_live_lease`) with
-    /// its own backoff policy.
+    /// waits out a live lease too, with its own backoff policy.
     pub(crate) async fn reopen_store_after_restart(data_home: &str) -> MemoryStore {
         let descriptor = dev_descriptor_at(data_home);
         let deadline = std::time::Instant::now() + Duration::from_secs(10);

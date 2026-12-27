@@ -849,13 +849,15 @@ store (one of another baseline, or a foreign or corrupt one), or that store coul
 `kernel.sqlite` that the daemon may not read, or one that stays locked); context management keeps running. The first
 request that goes without the block for it brings a notice naming `kernel_unavailable: store_unsupported` in the first
 case and `kernel_unavailable: store_unavailable` in the second: in the OpenCode TUI at once, one for each reason and
-plugin instance, and in Pi with a UI at the end of the turn, one for each reason per load of the plugin. The plugin log
-has it too, and a headless run has it there alone; with `memory.auto_inject.enabled` off there is no notice.
+plugin instance, and in Pi with a UI at the end of the turn, one for each reason per load of the plugin. In the second
+case, where the store did not open, that is once the daemon has stopped trying the open, which can be a minute or more
+behind its first try. The plugin log has it too, and a headless run has it there alone; with
+`memory.auto_inject.enabled` off there is no notice.
 `eidnara daemon doctor` shows the store's state. Where the store did not open, the daemon log,
 `$XDG_DATA_HOME/.eidnara-coordination/eidnara.log`, or `eidnara.log.1` beside it where a later start found that log
 full, has the cause in its `kernel store open failed` line, unless the daemon lost that line. For `store_unavailable`,
-repair that cause and run `eidnara daemon restart`, since the daemon does not try the open again by itself. A single
-failed read of an open store can bring the same notice, writes no such line, and can pass by the next request. For
+repair that cause and run `eidnara daemon restart`, since the daemon has then stopped trying the open. A single failed
+read of an open store can bring the same notice, writes no such line, and can pass by the next request. For
 `store_unsupported`, where that line ends with "the store then starts empty", the Kernel reset in section 5 of
 [`docs/memory-reviewer-operations.md`](docs/memory-reviewer-operations.md) has the steps for it. The statements that
 were saved are out of use then.

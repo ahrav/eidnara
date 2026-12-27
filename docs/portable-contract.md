@@ -1224,29 +1224,34 @@ says so.
   `daemon_unreachable` where the machine is so slow that the connect passes the internal client's bound first. A build
   of release 1 does not wait: for it, the section
   [What a build of release 1 serves](#what-a-build-of-release-1-serves) says how many connections a host keeps free.
-- A start of the daemon reads the whole kernel database once, to check its structure, before the store is ready. Until
-  then a Bind is bound, and each Find and Read that reads the store answers `unavailable`. The time grows with the
-  size of the database, and where its file is not in the machine's memory, as after a reboot, it can be minutes.
-- A daemon whose store did not open when it started answers `unavailable` to each Find and Read that reads the store,
-  until it is started again; while it waits on a lease of the store that another process holds, it answers the same
-  and may still open the store. Bind still binds such a daemon, and a request that reads no record, such as a Find
-  with no term, does not show the failure. The daemon keeps two stores: it opens the one that Find and Read are
-  served from only once the other is open. Where the first of them to be opened did not open, an operator sees it as
-  the failing check `readiness.storage` of the host's `status` command, whose reason is `storage_unavailable`, and as
-  a line of the daemon's log that holds the words `store open failed`; where that store is of another baseline, the
-  line names its file. Where only the second did not open because this build cannot use it, `status` shows the failing
-  check `readiness.kernel`, whose reason is `kernel_unavailable`; for every cause the daemon's log has a line that
-  holds the words `kernel store open failed`. The daemon can lose a line of its log; neither a missing line nor the
-  lack of a failing check shows that a store opened.
+- A start of the daemon reads the whole kernel database at most once for each try of its open, to check its structure,
+  before the store is ready. Until then a Bind is bound, and each Find and Read that reads the store answers
+  `unavailable`. The time grows with the size of the database, and where its file is not in the machine's memory, as
+  after a reboot, it can be minutes.
+- A daemon whose store is not open answers `unavailable` to each Find and Read that reads the store. While it waits on
+  a lease of the store that another process holds, or tries again an open that failed for a cause that may pass, it
+  may still open the store; once it no longer tries, it answers so until it is started again. It tries each of its two
+  stores, one after the other, for about 60 seconds from the first attempt at that store, and an attempt that has
+  begun by then may still open it. It tries the second store only after the first has opened. Bind still binds such a
+  daemon, and a request that reads no record, such as a Find with no term, does not show the failure. The daemon keeps
+  two stores: it opens the one that Find and Read are served from only once the other is open. Where the first of them
+  to be opened did not open, an operator sees it, once the daemon no longer tries, as the failing check
+  `readiness.storage` of the host's `status` command, whose reason is `storage_unavailable`, and as a line of the
+  daemon's log that holds the words `store open failed`; where that store is of another baseline, the line names its
+  file. Where only the second did not open because this build cannot use it, `status` shows the failing check
+  `readiness.kernel`, whose reason is `kernel_unavailable`; for every cause, once the daemon no longer tries, the
+  daemon's log has a line that holds the words `kernel store open failed`. The daemon can lose a line of its log;
+  neither a missing line nor the lack of a failing check shows that a store opened. Release 1's pinned build tries
+  again only an open that failed because another process held the store's lease.
 - A daemon that starts behind one that ended with no teardown inspects on a private copy the store that it opens first
   and each of its search databases, where the ended daemon held that store or database open, before it opens it, and
   removes the copy when the inspection ends; it reads the store that Find and Read are served from in place and makes
   no copy of it. Such a start needs free room in the own directory of each store or database so inspected for one more
   copy of its database file and of the files that stand beside it under its name, its write-ahead log among them;
   where the copy is refused for lack of that room, the store or database does not open, and does not open at a further
-  start until the room is there, and the line of the daemon's log that says the store's open failed names the store's
-  file and the bytes the copy needed. A start that is cut off inside the inspection, or that cannot remove the copy,
-  leaves it beside the store or database; a later start that opens that store or database tries to remove it.
+  try or start until the room is there, and the line of the daemon's log that says the store's open failed names the
+  store's file and the bytes the copy needed. A start that is cut off inside the inspection, or that cannot remove the
+  copy, leaves it beside the store or database; a later start that opens that store or database tries to remove it.
 - The host command's `start` copies the files of the build it is to start only where the copy it keeps is missing,
   damaged or of another build. A start that copies, run under a limit on file size below the size of one of those
   files, answers the state `stopped`, the reason `native_payload_invalid` and the remediation `reinstall_eidnara`,
