@@ -32,8 +32,8 @@ use crate::projection_gates::{
     Denial, EntryPoint, Gate, InvalidationIdentity, ProjectionHook, RuntimeManifest,
 };
 use crate::projection_lifecycle::{
-    Cause, ConsumerBinding, ControlState, IntentRefusal, LifecycleIntent, LifecycleRequest,
-    MAX_RECORD_BYTES, ProjectionLifecycle, Recorded, Transition,
+    Cause, ConsumerBinding, ControlState, DisabledIntent, IntentRefusal, LifecycleIntent,
+    LifecycleRequest, MAX_RECORD_BYTES, ProjectionLifecycle, Recorded, Transition,
 };
 #[cfg(feature = "test-support")]
 use crate::search_catchup::EpisodeEvent;
@@ -1107,18 +1107,18 @@ impl SearchLifecycleOwner {
         }
     }
 
-    /// Explicit operator abandonment releases the Disabled record's consumer through the kernel's audited `ConsumerAbandonment`, recording `operator_id` and `reason` and returning the consumer id. Eligibility requires the disable to have released the local family, recorded its prefix, and left deregistration pending; only the kernel release of a consumer behind its tip remains. A retry replays the same kernel commit. An eligible record with an already-absent consumer returns the consumer id for deregistration reconciliation. Ineligible records return `None`. The manager lock spans the record read through the kernel release, ordering a recovery intent recorded under the manager before or after the abandonment. After release, the consumer's absence refuses recovery until the disable's cleanup marks the record deregistered.
+    /// Explicit operator abandonment releases the Disabled record's consumer through the kernel's audited `ConsumerAbandonment`, recording `operator_id` and `reason` and returning the consumer id. Eligibility requires the disable to have released the local family, recorded its prefix, and left deregistration pending; only the kernel release of a consumer behind its tip remains. A retry replays the same kernel commit. An eligible record with an already-absent consumer returns the consumer id for deregistration reconciliation. Ineligible records return `None`. The manager lock spans the record read through the kernel release, ordering a recovery intent recorded under the manager before or after the abandonment. After release, the consumer's absence refuses recovery until the record is marked deregistered, by the disable's cleanup inside its envelope and without that cleanup from `DEADLINE_MARGIN_MS` ahead of the envelope's end.
     ///
     /// # Errors
     ///
-    /// Returns [`BuildError::Invalid`] if `operator_id` or `reason` is empty after trimming or exceeds 512 bytes. Returns [`BuildError::Expired`] if acquiring the manager exhausts `budget` or the disable's cleanup envelope ends within `DEADLINE_MARGIN_MS`. Propagates the kernel's abandonment refusal.
+    /// Returns [`BuildError::Invalid`] if `operator_id` or `reason` is empty after trimming or exceeds 512 bytes. Returns [`BuildError::Expired`] if acquiring the manager exhausts `budget`. Propagates the kernel's abandonment refusal.
     pub fn abandon_disabled_consumer(
         &self,
         operator_id: &str,
         reason: &str,
         now: i64,
         budget: &EvalBudget,
-    ) -> Result<Option<String>, BuildError> {
+    ) -> Result<Option<Abandoned>, BuildError> {
         if [operator_id, reason]
             .iter()
             .any(|field| field.trim().is_empty() || field.len() > ABANDONMENT_FIELD_BYTES)
@@ -1141,42 +1141,66 @@ impl SearchLifecycleOwner {
         #[cfg(feature = "test-support")]
         self.tap(SliceEvent::AbandonmentAuthorized);
         let consumer = handoff.consumer.consumer_id.clone();
-        if self
-            .kernel
-            .outbox_consumer_checkpoint_within_budget(budget, &consumer)?
-            .is_none()
-        {
-            return Ok(Some(consumer));
+        let cleanup_by = match cleanup_end(&disabled) {
+            Ok(end) => Some(end),
+            Err(BuildError::Expired) => None,
+            Err(error) => return Err(error),
+        };
+        let registered = || {
+            self.kernel
+                .outbox_consumer_checkpoint_within_budget(budget, &consumer)
+                .map(|checkpoint| checkpoint.is_some())
+        };
+        if registered()? {
+            self.kernel.commit_within_budget(
+                budget,
+                kernel::CommitIntent {
+                    producer: "search-operator".to_owned(),
+                    operation_key: format!("abandon-{consumer}"),
+                    request_digest: abandonment_digest(&consumer, operator_id, reason),
+                    actor: "operator".to_owned(),
+                    cause: "operator consumer abandonment".to_owned(),
+                },
+                |envelope| {
+                    envelope.abandon_outbox_consumer(
+                        &consumer,
+                        kernel::ConsumerAbandonment {
+                            operator_id: operator_id.to_owned(),
+                            reason: reason.to_owned(),
+                            abandoned_at: now,
+                            barrier_id: None,
+                        },
+                    )?;
+                    Ok(String::new())
+                },
+            )?;
         }
-        // The release deadline reserves DEADLINE_MARGIN_MS of the cleanup envelope for cleanup.
+        // The disable's cleanup runs only while more than DEADLINE_MARGIN_MS of its envelope remains; behind that this call marks the record itself. The clock is read behind the release, whose wait can use up the envelope.
         let margin = Duration::from_millis(DEADLINE_MARGIN_MS);
-        let release_by = cleanup_end(&disabled)?
-            .checked_sub(margin)
-            .filter(|release_by| *release_by > Instant::now())
-            .ok_or(BuildError::Expired)?;
-        self.kernel.commit_within_budget(
-            &budget.linked().bounded_by(release_by),
-            kernel::CommitIntent {
-                producer: "search-operator".to_owned(),
-                operation_key: format!("abandon-{consumer}"),
-                request_digest: abandonment_digest(&consumer, operator_id, reason),
-                actor: "operator".to_owned(),
-                cause: "operator consumer abandonment".to_owned(),
-            },
-            |envelope| {
-                envelope.abandon_outbox_consumer(
-                    &consumer,
-                    kernel::ConsumerAbandonment {
-                        operator_id: operator_id.to_owned(),
-                        reason: reason.to_owned(),
-                        abandoned_at: now,
-                        barrier_id: None,
-                    },
-                )?;
-                Ok(String::new())
-            },
-        )?;
-        Ok(Some(consumer))
+        if cleanup_by.is_some_and(|end| end > Instant::now() + margin) {
+            return Ok(Some(Abandoned {
+                consumer_id: consumer,
+                settled: None,
+            }));
+        }
+        // As the cleanup does, the mark refuses another kernel than the record's, and a consumer that a replayed commit left registered.
+        if self.kernel.database_incarnation_id_within_budget(budget)?
+            != handoff.kernel_incarnation_id
+        {
+            return Err(ProjectionError::IdentityMismatch.into());
+        }
+        if registered()? {
+            return Err(BuildError::Invalid(
+                "abandoned consumer is registered again",
+            ));
+        }
+        let mut settled = disabled.clone();
+        settled.deregistered = true;
+        ProjectionLifecycle::open(&self.home)?.update_disabled(&disabled, &settled)?;
+        Ok(Some(Abandoned {
+            consumer_id: consumer,
+            settled: Some(settled),
+        }))
     }
 
     /// Refreshes admission from the records and the daemon's current observation, then advances the lifecycle record one step. The slice ends within the manifest's `supervisor_slice_ms`, within `budget`, and, for an active record, within that record's own deadline.
@@ -2086,6 +2110,14 @@ fn next_consumer_id(existing: &str) -> String {
         .and_then(|ordinal| ordinal.parse::<u64>().ok())
         .map_or(1, |ordinal| ordinal.saturating_add(1));
     format!("{REGISTERED_CONSUMER}-{next}")
+}
+
+/// An abandoned consumer, and whether the disable is settled behind its release.
+#[derive(Debug)]
+pub struct Abandoned {
+    pub consumer_id: String,
+    /// The record as the abandonment marked it. A recovery may follow at once, so the caller runs no disable behind it. `None` leaves the disable's cleanup to the caller.
+    pub settled: Option<DisabledIntent>,
 }
 
 /// What a rebuild replaces, which consumer it reads through, and why.
