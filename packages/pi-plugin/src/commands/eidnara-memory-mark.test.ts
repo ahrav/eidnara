@@ -190,9 +190,20 @@ describe("Pi /eidnara-memory-mark", () => {
             "Invalid Arguments\n\nUsage: /eidnara-memory-mark drop-waiting [all] [--yes]",
         );
         expect(h.drops).toHaveLength(2);
+    });
+
+    it("drops for a session without a project what waits in all of them, and nothing of one", async () => {
         const homeless = harness({ project: null });
-        await homeless.run("drop-waiting --yes");
+        for (const line of ["drop-waiting", "drop-waiting --yes", "drop-waiting all all"]) {
+            expect((await homeless.run(line)).text).toContain("no project");
+        }
         expect(homeless.drops).toEqual([]);
+        const everywhere = await homeless.run("drop-waiting all");
+        expect(everywhere.text).toContain("2 messages of all your projects in Pi dropped.");
+        expect(homeless.drops).toMatchObject([
+            { all: true, preview: true },
+            { all: true, preview: false, through: THROUGH },
+        ]);
     });
 
     it.each([

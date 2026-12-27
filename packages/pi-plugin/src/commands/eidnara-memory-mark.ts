@@ -102,6 +102,36 @@ export function registerEidnaraMemoryMarkCommand(
                 }
             };
             const projectRoot = deps.projectRoot(ctx);
+            const drops = parseDropWaitingArgs(args ?? "");
+            // What waits in every project of Pi needs none here, as from a session in the home directory.
+            if (drops?.ok && (drops.args.all || projectRoot !== undefined)) {
+                const method = "memory.capture.drop";
+                const answer = await deps.lifetimes.run(sessionId, async (signal) =>
+                    dropWaitingMessages({
+                        args: drops.args,
+                        project: projectRoot,
+                        harness: "Pi",
+                        call: (body) =>
+                            callDaemonSession(deps.daemon, ctx, method, {
+                                method,
+                                session_id: sessionId,
+                                ...body,
+                            }),
+                        isCancelled: () => signal.aborted || isCancelled(),
+                        ...(ctx.hasUI
+                            ? {
+                                  confirm: (heading: string, question: string) =>
+                                      ctx.ui.confirm(heading, question),
+                              }
+                            : {}),
+                    }),
+                );
+                if (answer === undefined || isCancelled()) return;
+                const { kind, text } = answer;
+                const shown = { title, text, level: DROP_LEVEL[kind] };
+                answerCommand(host, ctx, shown, `drop-waiting: ${kind}`, { sessionId });
+                return;
+            }
             if (projectRoot === undefined) {
                 answerCommand(
                     host,
@@ -137,36 +167,7 @@ export function registerEidnaraMemoryMarkCommand(
                 );
                 return;
             }
-            const drops = parseDropWaitingArgs(args ?? "");
-            if (drops?.ok) {
-                const method = "memory.capture.drop";
-                const answer = await deps.lifetimes.run(sessionId, async (signal) =>
-                    dropWaitingMessages({
-                        args: drops.args,
-                        project: projectRoot,
-                        harness: "Pi",
-                        call: (body) =>
-                            callDaemonSession(deps.daemon, ctx, method, {
-                                method,
-                                session_id: sessionId,
-                                ...body,
-                            }),
-                        isCancelled: () => signal.aborted || isCancelled(),
-                        ...(ctx.hasUI
-                            ? {
-                                  confirm: (heading: string, question: string) =>
-                                      ctx.ui.confirm(heading, question),
-                              }
-                            : {}),
-                    }),
-                );
-                if (answer === undefined || isCancelled()) return;
-                const { kind, text } = answer;
-                const shown = { title, text, level: DROP_LEVEL[kind] };
-                answerCommand(host, ctx, shown, `drop-waiting: ${kind}`, { sessionId });
-                return;
-            }
-            const parsed = drops ?? parseMemoryMarkArgs(args ?? "");
+            const parsed = drops?.ok === false ? drops : parseMemoryMarkArgs(args ?? "");
             if (!parsed.ok) {
                 const text = `## Eidnara Memory: Invalid Arguments\n\n${parsed.message}`;
                 answerCommand(host, ctx, { title, text, level: "error" }, "invalid arguments");
