@@ -18,10 +18,15 @@ import type {
     SessionEntry,
     SessionMessageEntry,
 } from "@earendil-works/pi-coding-agent";
-import { isCompactionEnabled } from "@eidnara/opencode/config/agent-disable";
+import {
+    contextResearcherOffText,
+    isCompactionEnabled,
+} from "@eidnara/opencode/config/agent-disable";
 import { resolveEidnaraUserConfigPath } from "@eidnara/opencode/config/config-paths";
 import {
     type ConfigAdmission,
+    compactionOffCause,
+    foldAuthorityOf,
     unresolvedConfigurationWarning,
 } from "@eidnara/opencode/config/fold-authority";
 import { logConfiguration } from "@eidnara/opencode/config/log-configuration";
@@ -631,7 +636,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     // Each command routes on its own `ctx.cwd`, so the deps carry no project root.
     const daemonSessionDeps: DaemonSessionDeps = {
         moduleClient,
-        compactionOff,
+        compactionOff: compactionOffCause(foldAuthorityOf(loaded)),
     };
 
     type ResolvedPiProjectDeps = {
@@ -867,6 +872,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     registerCtxAugCommand(
         pi,
         (ctx) => resolveCurrentProjectDeps(ctx).context_researcherConfig,
+        (ctx) => contextResearcherOffText(resolveCurrentProjectDeps(ctx).config),
         (text, given, ctx) => {
             const sessionId = sessionIdFromContext(ctx);
             if (!sessionId) return;

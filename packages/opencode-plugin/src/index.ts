@@ -9,7 +9,7 @@ import { denyTaskRoutingToCallerAgents } from "./agents/permissions";
 import { type LoadResultDetailed, loadPluginConfigDetailed } from "./config";
 import { isCompactionEnabled } from "./config/agent-disable";
 import { resolveEidnaraUserConfigPath } from "./config/config-paths";
-import { unresolvedConfigurationWarning } from "./config/fold-authority";
+import { compactionOffCause, unresolvedConfigurationWarning } from "./config/fold-authority";
 import { logConfiguration } from "./config/log-configuration";
 import { shownFilePath, shownPlainText, UnknownConfigKeyError } from "./config/schema/eidnara";
 import { getEidnaraBuiltinCommands } from "./features/builtin-commands/commands";
@@ -459,10 +459,7 @@ const server: Plugin = async (ctx) => {
             if (
                 pluginConfig.enabled === true &&
                 eidnara == null &&
-                Object.hasOwn(
-                    getEidnaraBuiltinCommands(isCompactionEnabled(pluginConfig)),
-                    input.command,
-                )
+                Object.hasOwn(getEidnaraBuiltinCommands(), input.command)
             ) {
                 const off = homeDirectoryToast();
                 const unsent =
@@ -494,7 +491,9 @@ const server: Plugin = async (ctx) => {
                 if (pluginConfig.enabled !== true) {
                     return;
                 }
-                const builtins = getEidnaraBuiltinCommands(isCompactionEnabled(pluginConfig));
+                const builtins = getEidnaraBuiltinCommands(
+                    compactionOffCause(foldAuthority.startup),
+                );
                 const commandConfig: NonNullable<typeof config.command> = {
                     ...(config.command ?? {}),
                     ...builtins,

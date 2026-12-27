@@ -390,6 +390,44 @@ describe("RPC server project gate in the plugin entry", () => {
             }
         });
 
+        test("the descriptions of three commands name the cause that keeps compaction off", async () => {
+            const missing = "no summarizer model is configured; to set one, run `eidnara setup`";
+            const history_summarizer = { model: "provider/model" };
+            for (const [userConfig, cause] of [
+                [{}, missing],
+                [{ compaction: { enabled: false } }, missing],
+                [
+                    { compaction: { enabled: false }, history_summarizer },
+                    "compaction.enabled is false",
+                ],
+                [{ history_summarizer }, undefined],
+                [
+                    { compaction: { enabled: "no" }, history_summarizer },
+                    "the configuration is refused",
+                ],
+            ] as const) {
+                writeUserConfig(userConfig);
+                const hooks = await (await freshPluginServer())({
+                    directory,
+                    client: fakeClient(),
+                });
+                try {
+                    const config: { command?: Record<string, { description?: string }> } = {};
+                    await (hooks.config as (config: unknown) => Promise<void>)(config);
+                    for (const name of ["eidnara-recomp", "eidnara-wrapup", "eidnara-flush"]) {
+                        const said = config.command?.[name]?.description ?? "";
+                        const named = said.match(/^Unavailable \((.*)\): \//)?.[1];
+                        expect([name, named?.replace(/(is refused): .*/, "$1")]).toEqual([
+                            name,
+                            cause,
+                        ]);
+                    }
+                } finally {
+                    await disposeInstance(hooks, directory);
+                }
+            }
+        });
+
         for (const [tier, home] of [
             ["user", false],
             ["project", false],

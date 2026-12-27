@@ -1,5 +1,4 @@
 import { randomUUID } from "node:crypto";
-import { COMPACTION_ENABLED_PATH } from "../../config/agent-disable";
 import type { ContextResearcherConfig } from "../../config/schema/eidnara";
 import { runContextResearcher } from "../../features/context/context-researcher/agent";
 import type { PluginContext } from "../../plugin/types";
@@ -357,6 +356,7 @@ function formatRustStatusText(value: Record<string, unknown>): string {
  */
 async function executeAugmentation(
     deps: ReplyDeps & {
+        researcherOffText: string;
         context_researcher?: {
             config: ContextResearcherConfig;
             projectPath: string;
@@ -373,11 +373,7 @@ async function executeAugmentation(
     const typedAt = Date.now();
     const target = { command: "eidnara-aug", sessionId };
     if (!deps.context_researcher?.config) {
-        reply(
-            deps,
-            target,
-            "## /eidnara-aug: Not Configured\n\nContextResearcher is not configured. Add context_researcher settings to `eidnara.jsonc` to use /eidnara-aug.",
-        );
+        reply(deps, target, `## /eidnara-aug: Off\n\n${deps.researcherOffText}`);
     }
 
     const prompt = userPrompt.trim();
@@ -522,8 +518,8 @@ async function executeMemoryList(
 }
 
 interface CommandHandlerDeps extends ReplyDeps {
-    /** Command paths use boot-resolved mode and must not reread configuration. */
-    compactionOff?: boolean;
+    /** Why compaction is off, by the configuration at the start; `undefined` while it is on. No command reads the configuration anew. */
+    compactionOff?: string;
     foldAuthority?: PluginFoldAuthority;
     getLiveModelKey?: (sessionId: string) => string | undefined;
     /** This instance's model limits; without them the status names no window. */
@@ -549,6 +545,8 @@ interface CommandHandlerDeps extends ReplyDeps {
     resolveProjectRoot?: (sessionId: string) => Promise<string> | string;
     /** The same directory, where OpenCode itself named it for the session and it is no fallback. */
     namedProjectRoot?: (sessionId: string) => Promise<string | undefined>;
+    /** What `/eidnara-aug` says where `context_researcher` is absent. */
+    researcherOffText: string;
     context_researcher?: {
         config: ContextResearcherConfig;
         projectPath: string;
@@ -625,7 +623,7 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
                 reply(
                     deps,
                     target,
-                    `## ${command}: Unavailable\n\nEidnara compaction is disabled (${COMPACTION_ENABLED_PATH}: false). ${command} manages compacted history and has no effect in this mode.`,
+                    `## ${command}: Unavailable\n\nEidnara compaction is disabled (${deps.compactionOff}). ${command} manages compacted history and has no effect in this mode.`,
                 );
             }
 
@@ -737,7 +735,7 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
                 if (deps.compactionOff) {
                     lines.push(
                         "",
-                        `**Compaction:** disabled (${COMPACTION_ENABLED_PATH}: false) at plugin startup — the Fold Authority section shows the authority the daemon applies.`,
+                        `**Compaction:** disabled at plugin startup (${deps.compactionOff}) — the Fold Authority section shows the authority the daemon applies.`,
                     );
                 }
                 if (rustStatus) {

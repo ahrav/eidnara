@@ -50,6 +50,8 @@ type ResolveContextResearcherConfig = (ctx: {
 }) => PiContextResearcherConfig | undefined;
 
 /**
+ * `offText` says why there is no `config`.
+ *
  * `sent` learns each text the command sends, and the prompt the command was given for it and when,
  * before Pi's `input` event carries the text with the source `extension`: the prompt alone counts as
  * typed, where its session has an interface. Pi names no source to a command's handler, so this
@@ -58,6 +60,7 @@ type ResolveContextResearcherConfig = (ctx: {
 export function registerCtxAugCommand(
     pi: ExtensionAPI,
     config: PiContextResearcherConfig | undefined | ResolveContextResearcherConfig,
+    offText: (ctx: { cwd: string }) => string,
     sent?: (
         text: string,
         typed: { prompt: string; at: number },
@@ -83,10 +86,7 @@ export function registerCtxAugCommand(
             const currentConfig = typeof config === "function" ? config(ctx) : config;
 
             if (!currentConfig) {
-                ctx.ui.notify(
-                    "/eidnara-aug: ContextResearcher is not configured. Add `context_researcher.model` to your eidnara.jsonc to enable this command.",
-                    "warning",
-                );
+                ctx.ui.notify(`/eidnara-aug: ${offText(ctx)}`, "warning");
                 return;
             }
 

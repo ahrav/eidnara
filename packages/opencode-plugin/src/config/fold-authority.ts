@@ -254,6 +254,8 @@ export function withdrawUnresolvedFoldAuthority(
     return [unresolvedConfigurationWarning(admission.reason)];
 }
 
+const NO_SUMMARIZER = "no summarizer model is configured";
+
 export type FoldAuthority =
     | { kind: "eidnara"; reason: string }
     | { kind: "native"; reason: string; disabled?: true }
@@ -271,12 +273,19 @@ export function foldAuthorityOf(load: {
     }
     const chain = normalizeSummarizerChain(load.config.history_summarizer);
     if (chain.length === 0) {
-        return { kind: "native", reason: "no summarizer model is configured" };
+        return { kind: "native", reason: NO_SUMMARIZER };
     }
     if (isRecord(load.config.compaction) && load.config.compaction.enabled === false) {
-        return { kind: "native", reason: "Eidnara compaction is turned off" };
+        return { kind: "native", reason: "compaction.enabled is false" };
     }
     return { kind: "eidnara", reason: `summarizer chain: ${chain.join(", ")}` };
+}
+
+/** Why Eidnara compacts nothing, as both harnesses say it, and `undefined` where it does. */
+export function compactionOffCause({ kind, reason }: FoldAuthority): string | undefined {
+    if (kind === "eidnara") return undefined;
+    if (kind === "unresolved") return `the configuration is refused: ${reason}`;
+    return reason === NO_SUMMARIZER ? `${reason}; to set one, run \`eidnara setup\`` : reason;
 }
 
 export function describeFoldAuthority(authority: FoldAuthority): string {

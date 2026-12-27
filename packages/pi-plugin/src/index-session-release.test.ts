@@ -67,6 +67,7 @@ async function virtualAndPhysicalModels() {
     return { virtual, physical };
 }
 
+const NO_SUMMARIZER_CAUSE = "no summarizer model is configured; to set one, run `eidnara setup`";
 const tempRoots: string[] = [];
 const originalEnv = {
     EIDNARA_PI_SUBAGENT: process.env.EIDNARA_PI_SUBAGENT,
@@ -358,6 +359,96 @@ describe("Pi daemon transport across runtime teardown", () => {
         } finally {
             call.mockRestore();
         }
+    });
+
+    it.each([
+        ["no summarizer and no compaction key", {}, NO_SUMMARIZER_CAUSE],
+        [
+            "no summarizer and the key false",
+            { compaction: { enabled: false } },
+            NO_SUMMARIZER_CAUSE,
+        ],
+        [
+            "a summarizer and the key false",
+            { compaction: { enabled: false }, history_summarizer: { model: "provider/m" } },
+            "compaction.enabled is false",
+        ],
+        [
+            "a file that is refused",
+            { compaction: { enabled: "no" }, history_summarizer: { model: "provider/m" } },
+            "the configuration is refused: ",
+        ],
+    ] as const)("the status, the flush and the wrap-up name the cause that holds with %s", async (_name, userConfig, begins) => {
+        const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(async () => ({
+            state: "disabled",
+        }));
+        try {
+            const { registrations, shutdown } = await registeredHandlers(userConfig);
+            const appendEntry = mock((_type: string, _data: { text: string }) => undefined);
+            (registrations.pi as { appendEntry: unknown }).appendEntry = appendEntry;
+            const ctx = captureContext({});
+            for (const command of ["eidnara-status", "eidnara-flush", "eidnara-wrapup"])
+                await registrations.commandHandlers.get(command)?.("", ctx);
+            const texts = appendEntry.mock.calls.map(([, { text }]) => text);
+            // Behind the start of a refusal comes what the loader found, which is not this test's.
+            const cause = /^Unavailable: Eidnara compaction is disabled \((.*)\)\.$/.exec(
+                texts[1] ?? "",
+            )?.[1];
+            if (begins.endsWith(": ")) expect(cause).toStartWith(begins);
+            else expect(cause).toBe(begins);
+            expect(call).not.toHaveBeenCalledWith(
+                expect.objectContaining({ method: "session.flush" }),
+            );
+            expect(texts).toEqual([
+                expect.stringContaining(
+                    `**Compaction:** disabled (${cause}) — native compaction owns the context window.`,
+                ),
+                `Unavailable: Eidnara compaction is disabled (${cause}).`,
+                `Unavailable: Eidnara compaction is disabled (${cause}).`,
+            ]);
+            await shutdown({ reason: "quit" }, ctx);
+        } finally {
+            call.mockRestore();
+        }
+    });
+
+    it("the flush reaches the daemon while compaction is on", async () => {
+        const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(async () => ({
+            armed: false,
+        }));
+        try {
+            const { registrations, shutdown } = await registeredHandlers({
+                history_summarizer: { model: "provider/m" },
+            });
+            const ctx = captureContext({});
+            await registrations.commandHandlers.get("eidnara-flush")?.("", ctx);
+            expect(call).toHaveBeenCalledWith(expect.objectContaining({ method: "session.flush" }));
+            await shutdown({ reason: "quit" }, ctx);
+        } finally {
+            call.mockRestore();
+        }
+    });
+
+    it.each([
+        [
+            "disable beside a model",
+            { model: "a/b", disable: true },
+            "`context_researcher.disable` is true",
+        ],
+        ["no block", undefined, "no `context_researcher.model` is set"],
+        ["a block without a model", { timeout_ms: 1 }, "no `context_researcher.model` is set"],
+        ["disable and no model", { disable: true }, "`context_researcher.disable` is true"],
+    ] as const)("/eidnara-aug names what keeps the researcher off: %s", async (_name, researcher, cause) => {
+        const { registrations, shutdown } = await registeredHandlers({
+            ...(researcher && { context_researcher: researcher }),
+        });
+        const ctx = captureContext({});
+        Object.assign(ctx.sessionManager, { getBranch: () => [] });
+        await registrations.commandHandlers.get("eidnara-aug")?.("a question", ctx);
+        const [[text] = []] = ctx.ui.notify.mock.calls as unknown as string[][];
+        expect(text).toContain(`ContextResearcher is off, since ${cause} in your eidnara.jsonc.`);
+        expect(text?.match(/context_researcher\.\w+/g)).toHaveLength(1);
+        await shutdown({ reason: "quit" }, ctx);
     });
 
     // Stage 1, which the classifier decides, runs under the per-memory review: `review: memory`, or
