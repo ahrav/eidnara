@@ -36,7 +36,7 @@ use std::time::{Duration, Instant};
 use portable_conformance::{
     BuildProvider, CAUTIONED_SOURCE, CaseResult, Caution, Launch, Memory, Needed, Provider,
     ProviderError, Routes, ScriptedProvider, Sent, Statement, StoreState, Stored, ThroughClient,
-    comparison, fixtures_dir, load_cases, run, run_dir,
+    comparison, fixtures_dir, fixtures_version_2_dir, load_cases, run, run_dir,
 };
 use portable_contract::{
     BindAnswer, BindBody, BindRequest, CONTRACT_VERSION, Client, Coverage, FindAnswer, FindBody,
@@ -2472,10 +2472,10 @@ fn every_reach_case_passes_on_a_real_build() {
     passes_on_a_real_build(&fixtures_dir().join("../tests/cases/reach"), 3);
 }
 
-/// Version 2's cases, `tests/cases/version-2` of the conformance crate.
+/// Version 2's cases, `fixtures-version-2` of the conformance crate.
 #[test]
 fn every_case_of_version_2_passes_on_a_real_build() {
-    passes_on_a_real_build(&fixtures_dir().join("../tests/cases/version-2"), 9);
+    passes_on_a_real_build(&fixtures_version_2_dir(), 10);
 }
 
 /// The build's own matcher, which counts the terms of a query of forty and more in one pass over a text: it finds a

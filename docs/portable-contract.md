@@ -1302,12 +1302,6 @@ The pinned build of release 1 serves nothing that this section lists. A build of
 serves each item that this document holds at that commit, and an item that replaces a statement of the section above
 says so.
 
-This document states two versions of the contract, and the gateway of the default branch's build serves version 1
-alone, as the pinned build does. An unbound gateway of either build refuses a well-formed Bind whose `versions` hold 2
-and not 1 with `unsupported_version` and the list `[1]`, and a Bind that offers both gets a binding of version 1 where
-it is bound. Either gateway refuses every `reach`, bound or not, with `malformed_request` and the request id the line
-yields.
-
 - A second source, `host_records`, in place of the first two items above: the capabilities are
   `[{"source":"memory","operations":["find","read"]},{"source":"host_records","operations":["find"],"candidates":true}]`,
   and a Find of `host_records` may carry `candidates`.
@@ -1348,6 +1342,10 @@ yields.
   named `eidnara` or `.eidnara-coordination` or below either name. It also applies to each directory that holds a link
   on the way to the data root, is passed on the way to that link, or is passed ahead of a parent segment of a link's
   target.
+- Version 2 beside version 1: the build's served versions are 1 and 2, so a Bind that it binds is of version 2 where
+  its `versions` holds 2, and `unsupported_version` lists `[1,2]`. A `reach` takes no further connection of the daemon:
+  its aliases share the one that Bind took. The scan bound holds for each source of memory alone, so a Find over
+  several of them can count up to the bound in each.
 
 ## Deployment
 

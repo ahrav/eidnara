@@ -107,7 +107,7 @@ pub fn fixtures_dir() -> PathBuf {
 }
 
 /// The directory of this crate's cases of version 2 of the contract, which no release names yet.
-/// [`ScriptedProvider::both_versions`] serves them, and no build of this repository binds version 2 yet. A repository
+/// [`ScriptedProvider::both_versions`] serves them, and so does a build whose gateway binds version 2. A repository
 /// that takes this crate as a dependency passes this path to [`run_dir`] with a provider that binds version 2.
 ///
 /// The path is `fixtures-version-2/` of the crate's manifest directory, fixed and unchecked as [`fixtures_dir`]'s is.
