@@ -65,4 +65,26 @@ describe("the models whose addresses count for a session of Pi", () => {
         session.model = { ...GATEWAY, id: "b" };
         expect(stated(["node", "pi"])).toEqual({});
     });
+
+    it("are not stated of a provider whose calls an extension makes itself, at whatever address the list has it", () => {
+        const openai = { provider: "openai", id: "o", baseUrl: "https://api.openai.com/v1" };
+        const stated = (over: Record<string, unknown>) => {
+            const { session, moved } = context({ getAll: () => [PUBLIC, openai], ...over });
+            const ctx = session as unknown as Parameters<typeof calledModels>[0];
+            const listed = () => listedForSession(ctx, ["node", "pi"]);
+            return statedAddresses("/any", { current: moved, listed }, moved());
+        };
+        const ofAnthropic = (answer: object) => (name: string) =>
+            name === "anthropic" ? answer : undefined;
+        const both = { anthropic: "not_moved", openai: "not_moved" };
+        expect(stated({})).toEqual(both);
+        // An extension can also set another thing of a provider, as its headers, and Pi makes the calls then.
+        expect(stated({ getRegisteredProviderConfig: ofAnthropic({ headers: {} }) })).toEqual(both);
+        const handler = { api: "anthropic-messages", streamSimple: () => undefined };
+        for (const over of [
+            { getRegisteredProviderConfig: ofAnthropic(handler) },
+            { getRegisteredNativeProvider: ofAnthropic({ id: "anthropic" }) },
+        ])
+            expect(stated(over)).toEqual({ openai: "not_moved" });
+    });
 });

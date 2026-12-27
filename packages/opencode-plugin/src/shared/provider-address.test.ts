@@ -323,8 +323,15 @@ describe("what a route states of the addresses of its harness", () => {
             { provider: "toString", id: "d", baseUrl: GATEWAY },
             undefined,
         ];
-        const source = { current: () => piAddresses(models, {}), listed: () => listedInPi(models) };
+        let extension = "";
+        const source = {
+            current: () => piAddresses(models, {}),
+            listed: () => listedInPi(models, (name) => name === extension),
+        };
         expect(stated("/a", source)).toEqual({ google: NOT_MOVED, openai: NOT_MOVED });
+        for (extension of ["openai", "openai-codex"])
+            expect(stated("/a", source)).toEqual({ google: NOT_MOVED });
+        extension = "";
         models.push({ provider: "openai", id: "e", baseUrl: GATEWAY });
         expect(stated("/a", source)).toEqual({ google: NOT_MOVED });
     });

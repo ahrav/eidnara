@@ -177,13 +177,20 @@ const ofPi = (name: unknown): ModelExecutionProvider | undefined =>
         ? PI_PROVIDERS[name]?.[0]
         : undefined;
 
-/** The daemon's providers of which Pi's list has a model with an address. */
-export function listedInPi(models: readonly unknown[]): readonly ModelExecutionProvider[] {
+/**
+ * The daemon's providers of which Pi's list has a model with an address, but for each one that `isExtensions` answers for:
+ * an extension makes the calls of that one, and the address on the list says nothing of where they go.
+ */
+export function listedInPi(
+    models: readonly unknown[],
+    isExtensions: (name: string) => boolean,
+): readonly ModelExecutionProvider[] {
     const listed = new Set(
         models
             .filter((model) => setting(member(model, "baseUrl")))
             .map((model) => ofPi(member(model, "provider"))),
     );
+    for (const name of Object.keys(PI_PROVIDERS).filter(isExtensions)) listed.delete(ofPi(name));
     return MODEL_EXECUTION_PROVIDERS.filter((provider) => listed.has(provider));
 }
 
