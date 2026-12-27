@@ -3375,13 +3375,15 @@ fn a_decision_that_one_principal_alone_reads_is_left_out_by_its_scopes_terms() {
     });
     let hold = corpus.capture();
     let (projection, _) = corpus.bootstrap(dir.path(), &hold);
-    let searchable = || {
+    // How many occurrences of each the projection serves.
+    let served = || {
         let live: BTreeSet<_> = live_rows(dir.path()).into_iter().map(|row| row.1).collect();
         published
             .each_ref()
-            .map(|ids| ids.is_subset(&live) && !ids.is_disjoint(&live))
+            .map(|ids| ids.intersection(&live).count())
     };
-    assert_eq!(searchable(), [true, true]);
+    let all = published.each_ref().map(BTreeSet::len);
+    assert_eq!((served(), all[1] > 1), (all, true));
     let live = |objects: &[&str]| objects.iter().map(ToString::to_string).collect();
     assert_eq!(corpus.live_objects(), live(&["k1", "p1"]));
 
@@ -3396,7 +3398,7 @@ fn a_decision_that_one_principal_alone_reads_is_left_out_by_its_scopes_terms() {
         .unwrap();
     let delta = corpus.export_window(&hold, ExportWindow::CatchUp { through });
     corpus.apply(&projection, &hold, &delta, through);
-    assert_eq!(searchable(), [true, false]);
+    assert_eq!(served(), [all[0], 0]);
     let everyone = ProjectScope::new(PROJECT).unwrap();
     let hers = everyone.clone().with_entity("principal:hers");
     for (reader, reads) in [
