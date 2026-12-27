@@ -484,6 +484,21 @@ describe("runMemoryMarkCommand", () => {
         expect(byId).toBe(reply.replace(`The memory, as the list shows it:\n${row}\n\n`, ""));
         expect(byId).toContain("mark_stale on mem_verified changes what is served");
 
+        const fails = async () => {
+            throw new Error("the read broke");
+        };
+        expect((await mark(asked, fails)).reply).toBe(byId);
+        const questions: (string | undefined)[] = [];
+        const accepted = await mark(asked, fails, {
+            confirm: async (_preview, listed) => {
+                questions.push(listed);
+                return true;
+            },
+        });
+        expect(questions).toEqual([undefined]);
+        expect(accepted.outcome.kind).toBe("applied");
+        expect(accepted.kernel.receipts.size).toBe(1);
+
         const shown: (string | undefined)[] = [];
         const declined = await mark(asked, async () => row, {
             confirm: async (_preview, listed) => {
@@ -1400,6 +1415,46 @@ describe("runMemoryMarkCommand while an earlier send of the mark has no verdict"
         expect(await give(h)).toMatchObject({ kind: "applied", replayed: true });
         expect(h.kernel.receipts.size).toBe(1);
     });
+
+    for (const [waits, withDialog] of [
+        ["while the memory is read", false],
+        ["while the dialog is open", true],
+    ] as const) {
+        test(`an answer says that the same line was sent and lost ${waits}`, async () => {
+            const h = harness();
+            const line = args("mark_stale", "mem_verified");
+            const give = (input: MemoryMarkArgs, during: () => Promise<unknown>) =>
+                runMemoryMarkCommand({
+                    client: h.client,
+                    operationId: memoryMarkOperationId(`${SESSION}-${waits}`, input),
+                    repeats: true,
+                    actor: "user:test",
+                    args: input,
+                    ...(withDialog
+                        ? { confirm: async () => (await during()) === "accepted" }
+                        : { readListed: async () => void (await during()) }),
+                });
+            const answersCome = lose(h, "answer");
+            const other = async () => {
+                expect(
+                    await give({ ...line, confirmed: true }, UNEXPECTED_CONFIRMATION),
+                ).toMatchObject({ kind: "refused", open: "sent" });
+            };
+            const outcome = await give(line, other);
+            expect(outcome).toMatchObject({
+                kind: withDialog ? "declined" : "needs_confirmation",
+                open: "sent",
+            });
+            expect(formatMemoryMarkOutcome(outcome, line)).toContain(
+                "This line wrote nothing, but an earlier send of the mark had no answer",
+            );
+            answersCome();
+            const settled = await give({ ...line, confirmed: true }, UNEXPECTED_CONFIRMATION);
+            expect(settled).toMatchObject({ kind: "applied", replayed: true });
+            expect(settled).not.toHaveProperty("open");
+            expect(h.kernel.receipts.size).toBe(1);
+        });
+    }
 
     test("the same line in another project of the session says nothing of the first", async () => {
         const h = harness();

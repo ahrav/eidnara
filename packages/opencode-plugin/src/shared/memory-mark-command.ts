@@ -225,14 +225,8 @@ function commandLine(args: MemoryMarkArgs): string {
 }
 
 export type MemoryMarkOutcome =
-    /** The preview reported a visibility change and the user has not confirmed. */
-    | {
-          kind: "needs_confirmation";
-          preview: DispositionPreview;
-          /** The named memory as the list shows it. */
-          listed?: string | undefined;
-          open?: "sent";
-      }
+    /** The preview reported a visibility change and the user has not confirmed. `listed` is the memory as the list shows it. */
+    | { kind: "needs_confirmation"; preview: DispositionPreview; listed?: string; open?: "sent" }
     /** The user declined the confirmation; this command wrote nothing. */
     | { kind: "declined"; preview: DispositionPreview; open?: "sent" }
     /** A repeat that would leave the object as it stands; nothing was written. */
@@ -366,7 +360,15 @@ function outcomeUnknown(state: MemoryState): boolean {
     return state.kind === "unavailable" && state.reason === "outcome_unknown";
 }
 
+/** `runMemoryMarkCommand` checks `unsettledCommits` after `judgeMark` returns because a commit for the same `unsettledKey(input)` can become unsettled during the wait. */
 export async function runMemoryMarkCommand(input: MemoryMarkInput): Promise<MemoryMarkOutcome> {
+    const outcome = await judgeMark(input);
+    const isDone = outcome.kind === "applied" || outcome.kind === "unchanged";
+    if (isDone || !unsettledCommits.has(unsettledKey(input))) return outcome;
+    return { open: "sent", ...outcome };
+}
+
+async function judgeMark(input: MemoryMarkInput): Promise<MemoryMarkOutcome> {
     const { client, args } = input;
     const operation: DispositionOperation = {
         op: "disposition",
@@ -433,7 +435,7 @@ export async function runMemoryMarkCommand(input: MemoryMarkInput): Promise<Memo
         }
         visibilityChanged = preview.visibility_changes;
         if (preview.visibility_changes && !args.confirmed) {
-            const listed = await input.readListed?.();
+            const listed = await input.readListed?.().catch(() => undefined);
             if (input.isCancelled?.()) return refused("preview", { kind: "cancelled" }, earlier);
             if (!input.confirm) return { kind: "needs_confirmation", preview, listed, ...open };
             if (!(await input.confirm(preview, listed)))
