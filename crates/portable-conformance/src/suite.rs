@@ -23,7 +23,8 @@ use crate::case::{
     ReadCall, ReadWord, Step, load_cases, one_report, source_name,
 };
 use crate::provider::{
-    Caution, MAX_ROOT_BYTES, Memory, Provider, ProviderError, Sent, Statement, Stored,
+    Caution, MAX_ROOT_BYTES, Memory, PROGRAM_FAILED, Provider, ProviderError, Sent, Statement,
+    Stored,
 };
 
 /// The handle the suite sends on a gateway that no Bind has bound. No provider issues it. A closed gateway's calls
@@ -234,8 +235,13 @@ struct Remembered {
     gone: bool,
 }
 
-fn failed(error: ProviderError) -> String {
-    format!("the provider failed: {error}")
+/// The words of the report for a provider's failure, with its party first.
+pub(crate) fn failed(ProviderError(said): ProviderError) -> String {
+    if said.starts_with(PROGRAM_FAILED) {
+        said
+    } else {
+        format!("the provider failed: {said}")
+    }
 }
 
 /// Returns the request id the answer must echo, if any, and whether `decode_request` rejects the line.
