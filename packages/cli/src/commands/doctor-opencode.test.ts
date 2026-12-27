@@ -1407,6 +1407,8 @@ describe("doctor OpenCode without any home directory", () => {
             });
         });
         const { errors, successes, restore } = captureDoctorLog();
+        // The lookup of a session's project binds `homedir` by its name, past the spy.
+        __setProjectIdentityTestHooks({ homeDirectory: () => os.homedir() });
 
         try {
             const code = await runDoctor({ cwd });
@@ -1427,6 +1429,7 @@ describe("doctor OpenCode without any home directory", () => {
             ).toBe(true);
         } finally {
             restore();
+            __resetProjectIdentityForTests();
             homedirSpy.mockRestore();
         }
     });

@@ -57,9 +57,18 @@ export function searchProjectLines(directory: string): string[] {
     ];
 }
 
-/** Nothing for a directory whose sessions have no project, as the home directory is until `allowsHome`. */
+/** Whether a session in `directory` has a project. One of the home directory waits for `allowsHome`, and a user whose home cannot be looked up has no session. */
+function hasProject(directory: string, allowsHome?: boolean): boolean {
+    try {
+        return resolveProjectIdentityForSession(directory, allowsHome) !== undefined;
+    } catch {
+        return false;
+    }
+}
+
+/** Nothing for a directory whose sessions have no project. */
 export function doctorProjectLines(directory: string, allowsHome?: boolean): string[] {
-    if (resolveProjectIdentityForSession(directory, allowsHome) === undefined) return [];
+    if (!hasProject(directory, allowsHome)) return [];
     const { own, checkout } = memoryRoots(directory);
     return [
         `Project: ${shownFilePath(own)}. Memory is kept under this path; another worktree or clone has its own.`,

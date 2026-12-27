@@ -1738,6 +1738,8 @@ describe("Pi doctor", () => {
         console.error = (message: string) => {
             stderr.push(message);
         };
+        // The lookup of a session's project binds `homedir` by its name, past the spy.
+        __setProjectIdentityTestHooks({ homeDirectory: () => os.homedir() });
         try {
             const code = await runDoctor({ ...baseOptions(root, cwd, prompts), force: true });
 
@@ -1753,6 +1755,7 @@ describe("Pi doctor", () => {
             expect(existsSync(join(process.cwd(), ".pi", "agent", "settings.json"))).toBe(false);
         } finally {
             console.error = originalConsoleError;
+            __resetProjectIdentityForTests();
             homedirSpy.mockRestore();
             userInfoSpy.mockRestore();
             if (originalPath === undefined) delete process.env.PATH;

@@ -217,8 +217,8 @@ const status = {
     memoryCount: 12,
     memoryState: "available",
     // As long as the server cuts them.
-    memoryRoot: "…/worktrees/the-first-repo",
-    blockRoot: "…the-first-repo/services/a",
+    memoryRoot: "…worktrees/the-first-repo",
+    blockRoot: "…he-first-repo/services/a",
     conversationTokens: 5_200,
     toolCallTokens: 3_900,
     toolDefinitionTokens: 5_200,
@@ -295,7 +295,7 @@ for (const [label, row] of [
 
 // Beside another section a long path goes on in a second row, so the rows are read as one text.
 const unfolded = await scrollStatus(WIDTH, { compaction_enabled: false });
-const roots = /12Countof\/worktrees\/the-first-repoBlockofthe-first-repo\/services\/a/;
+const roots = /12Countofworktrees\/the-first-repoBlockofhe-first-repo\/services\/a/;
 for (const [name, screens] of [
     ["40 columns", narrow],
     ["compaction off", unfolded],
@@ -303,7 +303,7 @@ for (const [name, screens] of [
     const drawn = screens.some((rows) => roots.test(squeezed(rows.join(""))));
     check(`${name}: both roots stand whole under the count`, drawn, printed(screens));
 }
-for (const row of [/^Count of +\/worktrees\//, /^Block of +the-first-/]) {
+for (const row of [/^Count of +worktrees\//, /^Block of +he-first-/]) {
     check(`80 columns: a row begins as ${row}`, shows(usual, row), printed(usual));
 }
 
