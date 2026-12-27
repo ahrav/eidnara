@@ -483,9 +483,9 @@ impl BuildProvider {
         }
     }
 
-    /// Closes each gateway a case left open, keeping the first failure, which the next `open` or `stop`, or a restart of
-    /// the store, returns. The interface has no call at a case's end, so the failure names the case that left the gateway
-    /// open by its number among the provider's opens.
+    /// Closes each gateway a case left open, keeping the first failure, which the next `open` or `stop` returns. The
+    /// interface has no call at a case's end, so the failure names the case that left the gateway open by its
+    /// number among the provider's opens.
     fn end_case(&mut self) -> Result<(), ProviderError> {
         let mut closed = Ok(());
         let case = self.cases;
@@ -739,8 +739,7 @@ impl Provider for BuildProvider {
         match state {
             StoreState::Unavailable => self.stop_daemon(),
             StoreState::Restarted => {
-                self.end_case()?;
-                self.stop_daemon()?;
+                self.stop()?;
                 self.start()
             }
             StoreState::Behind { .. } => Err(error("the build serves no derived state")),

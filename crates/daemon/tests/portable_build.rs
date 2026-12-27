@@ -2128,8 +2128,9 @@ fn a_gateway_that_ends_unasked_or_writes_out_of_turn_fails_the_call() {
 
 /// A restart of the store closes the gateway that stands open, runs the launcher's `stop` and then its `start`, and
 /// waits for the store as the first start does; the close behind it, of the gateway it ended, passes, and the next Bind
-/// starts another gateway. A gateway that does not end cleanly fails the restart. Rejects a provider that takes the step
-/// and leaves its daemon in place, which passes every case file, and one that stops the daemon under an open gateway.
+/// starts another gateway. A gateway that does not end cleanly fails the restart, and so does a `stop` that fails, and
+/// neither starts the daemon again. Rejects a provider that takes the step and leaves its daemon in place, also behind a
+/// `stop` whose failure it drops, which passes every case file, and one that leaves the gateway open.
 #[test]
 fn a_restart_of_the_store_closes_the_open_gateway_and_stops_and_starts_the_daemon() {
     let recorded = Recorded::new();
@@ -2161,16 +2162,26 @@ fn a_restart_of_the_store_closes_the_open_gateway_and_stops_and_starts_the_daemo
         "a new gateway"
     );
 
-    let recorded = Recorded::new();
-    let mut provider = recorded.provider(&[("GATEWAY", "exit3")]);
-    provider.open(None).expect("the launcher starts");
-    provider.bind("g", &request).expect("the gateway answers");
-    let failed = provider.set_store(&StoreState::Restarted).err();
-    assert!(
-        (failed.as_ref()).is_some_and(|error| error.0.contains("status: 3")),
-        "{failed:?}"
-    );
-    assert!(!recorded.calls().contains(&"stop".to_owned()));
+    for (env, said) in [
+        (&[("GATEWAY", "exit3")][..], "status: 3"),
+        (
+            &[("GATEWAY", "again"), ("STOP", "fail")],
+            "shutdown_timeout",
+        ),
+    ] {
+        let recorded = Recorded::new();
+        let mut provider = recorded.provider(env);
+        provider.open(None).expect("the launcher starts");
+        provider.bind("g", &request).expect("the gateway answers");
+        let failed = provider.set_store(&StoreState::Restarted).err();
+        assert!(
+            (failed.as_ref()).is_some_and(|error| error.0.contains(said)),
+            "{failed:?}"
+        );
+        let calls = recorded.calls();
+        let starts = calls.iter().filter(|call| *call == "start").count();
+        assert_eq!(starts, 1, "{calls:?}");
+    }
 }
 
 /// `open` returns once the store leaves `store_starting`: a status read that still names it is read again.

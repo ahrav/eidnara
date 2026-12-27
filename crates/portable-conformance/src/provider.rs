@@ -207,7 +207,8 @@ pub enum StoreState {
     /// The store stops and comes back in this one step, with every record, pair, caution, hide and retirement as it
     /// stood and each source that was behind still behind. No binding outlives it: the loader refuses the step where a
     /// gateway is bound, and behind [`Unavailable`](Self::Unavailable). A gateway that a call started and that holds
-    /// no binding may stand across it.
+    /// no binding may stand across it or end with it, and a later call on its name and its `close` pass either way. The
+    /// run does not see whether the store stopped, so a provider holds that by a test of its own.
     Restarted,
     /// The derived state that serves this source is behind its records: from here on the source answers from a
     /// copy of the records as they stood. A copied record that the binding may no longer see, retired or hidden

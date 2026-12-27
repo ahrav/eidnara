@@ -4,17 +4,17 @@
   "steps": [
     {"workspace": {"name": "a"}},
     {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [1], "sources": ["host_records"], "operations": ["find"], "expect": {"bound": {}}}},
+    {"find": {"gateway": "g", "name": "alone", "query": "harbor", "sources": ["host_records"], "limit": 5, "deadline_ms": 1000, "candidates": [
+      {"source": "host_records", "key": "a", "revision": 3, "fields": ["the harbor stays open"]}
+    ], "expect": {
+      "count": 1,
+      "sources": [{"source": "host_records", "outcome": "complete", "freshness": "current"}]
+    }}},
     {"find": {"gateway": "g", "query": "harbor", "sources": ["host_records"], "limit": 5, "deadline_ms": 1000, "candidates": [
       {"source": "host_records", "key": "a", "revision": 3, "fields": ["the harbor stays open"]},
       {"source": "host_records", "key": "b", "revision": 1, "fields": ["the harbor is dredged"]}
     ], "expect": {
       "count": 2,
-      "sources": [{"source": "host_records", "outcome": "complete", "freshness": "current"}]
-    }}},
-    {"find": {"gateway": "g", "name": "alone", "query": "harbor", "sources": ["host_records"], "limit": 5, "deadline_ms": 1000, "candidates": [
-      {"source": "host_records", "key": "a", "revision": 3, "fields": ["the harbor stays open"]}
-    ], "expect": {
-      "count": 1,
       "sources": [{"source": "host_records", "outcome": "complete", "freshness": "current"}]
     }}},
     {"close": {"gateway": "g"}},

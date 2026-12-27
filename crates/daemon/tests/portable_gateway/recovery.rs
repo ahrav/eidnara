@@ -1,12 +1,13 @@
 //! A restart of the daemon in the middle of a host's requests: what was stored before it answers as before, and no
 //! request on either side of it commits to the store.
 
-use portable_contract::{FindRequest, ReadRequest, Request};
+use portable_contract::{FindRequest, Request};
 use portable_gateway::{Gateway, Served, Written, serve};
 use serde_json::{Value, json};
 
 use super::find::find_request;
 use super::host_records::{answer, find_both, hosted, of_both};
+use super::label::{read, read_request};
 use super::{Daemon, bind_request, decoded, find, handle_of, put, seeded, start};
 
 /// A gateway newly bound to both sources, and its handle.
@@ -25,17 +26,10 @@ async fn answers(gateway: &Gateway, handle: &str, kept: &Written) -> [Value; 4] 
         sources: vec!["host_records".to_owned()],
         ..both.clone()
     };
-    let read = ReadRequest {
-        request_id: "r-1".to_owned(),
-        handle: handle.to_owned(),
-        source: "memory".to_owned(),
-        key: kept.object_id.clone(),
-        revision: kept.revision,
-        deadline_ms: 5000,
-    };
+    let of_kept = read_request(handle, &kept.object_id, kept.revision);
     [
         decoded(&find(gateway, &find_request(handle, "harbor", 2)).await),
-        serde_json::to_value(gateway.read(&read, start()).await).unwrap(),
+        decoded(&read(gateway, &of_kept).await),
         decoded(&find(gateway, &of_host).await),
         decoded(&find(gateway, &both).await),
     ]
@@ -78,14 +72,7 @@ async fn no_request_on_either_side_of_a_restart_moves_the_stores_tip() {
     );
     gateway.close().await;
 
-    let Daemon {
-        fixture,
-        client,
-        _state: state,
-        ..
-    } = daemon;
-    drop((client, fixture));
-    let daemon = Daemon::start_over(state).await;
+    let daemon = Daemon::start_over(daemon._state).await;
     let (gateway, handle) = bound(&daemon).await;
     assert_eq!(answers(&gateway, &handle, &kept).await, before);
     gateway.close().await;

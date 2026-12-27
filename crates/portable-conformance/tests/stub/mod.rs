@@ -172,7 +172,7 @@ pub enum Fault {
     KeepsCandidates,
     /// The candidates of the last Find ahead of a close, ranked beside those of a Find behind it.
     KeepsCandidatesPastAClose,
-    /// The candidates of every Find ahead of a restart of the store, ranked beside those of a Find behind it.
+    /// The candidates of the last Find ahead of a restart of the store, ranked beside those of a Find behind it.
     KeepsCandidatesPastARestart,
     /// Each candidate as the first Find that carried its key gave it.
     ReusesAKey,
@@ -217,8 +217,8 @@ pub struct Stub {
     unavailable: bool,
     behind: Option<String>,
     unresolved: Vec<String>,
-    /// Each candidate the case's Finds carried, once, or under `KeepsCandidatesPastAClose` those of the last Find ahead of
-    /// a close; whether a gateway of the case was closed, and whether the case restarted the store.
+    /// Each candidate the case's Finds carried, once, or under `KeepsCandidatesPastAClose` and
+    /// `KeepsCandidatesPastARestart` those of the last Find ahead of a close or a restart; whether a gateway of the case was closed, and whether the case restarted the store.
     carried: Vec<Candidate>,
     closed: bool,
     restarted: bool,
@@ -640,7 +640,9 @@ impl Provider for Stub {
             let body = FindBody::Refused { refusal };
             return Ok(FindAnswer { request_id, body });
         }
-        if self.is(Fault::KeepsCandidatesPastAClose) && !self.closed {
+        if self.is(Fault::KeepsCandidatesPastAClose) && !self.closed
+            || self.is(Fault::KeepsCandidatesPastARestart) && !self.restarted
+        {
             self.carried.clear();
         }
         for entry in request.candidates.iter().flatten() {
