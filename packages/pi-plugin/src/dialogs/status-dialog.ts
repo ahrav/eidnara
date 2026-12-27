@@ -256,8 +256,11 @@ class StatusDialogComponent implements Component {
                 memory,
                 this.daemonStatus,
             );
-            // Whether a summary runs is known from an answer of now alone.
-            if (!answer) this.detail.history_summarizerRunning = undefined;
+            // Whether a summary runs, and whether capture is on, is known from an answer of now alone.
+            if (!answer) {
+                this.detail.history_summarizerRunning = undefined;
+                this.detail.captureStatus = undefined;
+            }
             this.props.tui.requestRender();
         } catch {
             // On refresh failure, retain the previous detail.

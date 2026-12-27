@@ -69,13 +69,20 @@ export function registerCtxStatusCommand(pi: ExtensionAPI, deps: RegisterCtxStat
                 // compaction-off status, so both cases use the text path.
                 if (ctx.hasUI && daemonStatus && !deps.compactionOff) {
                     // The daemon looks at the user's file as the dialog opens, and not each second that it is open. What that
-                    // look found stands until a later answer calls capture off. An "off" is not kept: a later answer without
-                    // one means that another look has found a yes.
+                    // look found stands until a later answer says another word, or until another connection takes the place of
+                    // that one, whose daemon has not looked. An "off" is not kept: a later answer without one means that
+                    // another look has found a yes.
                     const { capture } = daemonStatus;
-                    const found = capture === "off" ? {} : { capture };
+                    const connection = deps.moduleClient.generation?.();
+                    let found = capture === "off" ? {} : { capture };
                     await showStatusDialog(pi, ctx, dialogDeps, {
                         initial: daemonStatus,
-                        read: async () => ({ ...found, ...(await readDaemonStatus(false)) }),
+                        read: async () => {
+                            const answer = await readDaemonStatus(false);
+                            const isAnother = deps.moduleClient.generation?.() !== connection;
+                            if (isAnother || answer.capture !== undefined) found = {};
+                            return { ...found, ...answer };
+                        },
                     });
                     return;
                 }

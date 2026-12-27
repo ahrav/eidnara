@@ -216,19 +216,26 @@ describe("Pi /eidnara-status", () => {
     it("has the daemon look at the user's file as the dialog opens, and at no refresh of it", async () => {
         const on = "Capture is on";
         const off = "Automatic capture is off";
-        for (const [first, later, behind] of [
-            ["on", undefined, on],
-            ["on", "off", off],
-            ["off", "off", off],
-            ["off", undefined, undefined],
+        // What the look of the opening finds, what the answer to each refresh says, and what the dialog says behind each.
+        for (const [first, later, shown] of [
+            ["on", [undefined, undefined], [on, on, on]],
+            ["on", ["off", undefined], [on, off, undefined]],
+            ["off", ["off", undefined], [off, off, undefined]],
+            ["on", ["another connection", undefined], [on, undefined, undefined]],
+            ["on", ["no answer"], [on, undefined]],
         ] as const) {
             const { pi, run } = harness();
+            let generation = 1;
+            const answers = [...later];
             const module = fakeModuleClient(({ body }) => {
-                const capture = body.looks === true ? first : later;
-                return { result: { ...DAEMON_STATUS, ...(capture ? { capture } : {}) } };
+                const said = body.looks === true ? first : answers.shift();
+                if (said === "no answer") throw new Error("the daemon is gone");
+                if (said === "another connection") generation += 1;
+                const capture = said === "on" || said === "off" ? { capture: said } : {};
+                return { result: { ...DAEMON_STATUS, ...capture } };
             });
             registerCtxStatusCommand(pi, {
-                ...statusDeps(module.client),
+                ...statusDeps({ ...module.client, generation: () => generation }),
                 resolveProjectSettings: () => ({ projectIdentity: "proj", offersCapture: true }),
             });
             const said: string[][] = [];
@@ -238,17 +245,20 @@ describe("Pi /eidnara-status", () => {
                     return [on, off].filter((word) => text.includes(word));
                 };
                 said.push(says());
-                await dialog.refresh();
-                said.push(says());
+                for (const _answer of later) {
+                    await dialog.refresh();
+                    said.push(says());
+                }
             });
             await run("eidnara-status", "", { hasUI: true, ui });
             // Asked here, since the command answers a throw inside of the dialog with a text of its own.
-            expect(said).toEqual([
-                [first === "on" ? on : off],
-                behind === undefined ? [] : [behind],
+            expect([first, later, said]).toEqual([
+                first,
+                later,
+                shown.map((word) => (word === undefined ? [] : [word])),
             ]);
             const looks = module.calls.map(({ body }) => body.looks);
-            expect(looks).toEqual([true, undefined]);
+            expect(looks).toEqual([true, ...later.map(() => undefined)]);
         }
     });
 
