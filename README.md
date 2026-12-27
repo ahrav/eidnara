@@ -78,10 +78,9 @@ sessions, and a long session keeps working inside its context window.
   under a title that says that sending failed, and puts the command back into the input if nothing was typed there
   since, and `opencode run` prints it behind `Error:`, or in the `error` field of one JSON line with `--format json`,
   and exits with 1. The text says what was done, and neither the title nor the exit status does. `/eidnara-aug` alone
-  returns no text when it succeeds: it sends your prompt, and the agent's turn follows. In a script, name the harness:
-  `eidnara doctor --harness opencode` and `eidnara doctor --harness pi` exit with 1 on a failure. Without it `doctor`
-  asks which one you mean where both are installed, or none is on `PATH`, and with no terminal it then checks nothing
-  and exits with 0. `/eidnara-recomp`, which had the summaries of a session written anew, is off for now: it could take
+  returns no text when it succeeds: it sends your prompt, and the agent's turn follows. For scripts, `eidnara doctor`
+  exits with 1 on a failure, and where it would have to ask which of two harnesses you mean: add `--harness opencode` or
+  `--harness pi`. `/eidnara-recomp`, which had the summaries of a session written anew, is off for now: it could take
   the early part of a long session away from the model. It says so and changes nothing. When you change a convention
   that a document of the project states, change the document too: Eidnara does not compare the two, and a session can be
   given both. A subagent that OpenCode starts for a task gets a block of its own, chosen at its first

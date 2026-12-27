@@ -20,10 +20,11 @@ eidnara --version
 eidnara --help
 ```
 
-`doctor` targets every installed harness by default. `setup` configures one
-harness per run: it uses the only installed harness, or asks which one when
-several are installed. Add `--harness opencode` or `--harness pi` to either
-command to name the harness yourself.
+`doctor` checks the only installed harness, or asks which ones when several are
+installed. Where it has to ask and has no terminal, it checks nothing and fails.
+`setup` configures one harness per run: it uses the only installed harness, or
+asks which one when several are installed. Add `--harness opencode` or
+`--harness pi` to either command to name the harness yourself.
 
 ## Setup
 
