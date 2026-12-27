@@ -592,6 +592,48 @@ describe.skipIf(!active)("pi folding against the direct-host fixture", () => {
         }
     }, 300_000);
 
+    it("gives the agent a summary of its own session through eidnara_search", async () => {
+        const f = await startFixture(["pi-looks-up"]);
+        const project = join(f.root, "pi-looks-up");
+        const tools = ["eidnara_search"];
+        const run = await openPiSession(
+            f.root,
+            f.stack,
+            "pi-looks-up",
+            project,
+            undefined,
+            undefined,
+            MESSAGES,
+            tools,
+        );
+        const harness = run.harness as unknown as {
+            session: { prompt(text: string): Promise<void> };
+            requests: { messages: { role: string }[] }[];
+            respond(steps: unknown[]): void;
+        };
+        try {
+            await harness.session.prompt("first");
+            const history = harness.requests[0]?.messages.map(textOf)[0] ?? "";
+            const title = /^## 1-2 · (?:.* · )?(.+)$/m.exec(history)?.[1];
+            expect(title).toBeDefined();
+            const call = {
+                type: "toolCall",
+                id: "call-1",
+                name: "eidnara_search",
+                arguments: { query: title, sources: ["session"] },
+            };
+            harness.respond([{ role: "assistant", content: [call], stopReason: "toolUse" }]);
+            await harness.session.prompt("What did we begin with?");
+            const sent = harness.requests.at(-1)?.messages ?? [];
+            const text = textOf(sent.filter(({ role }) => role === "toolResult").at(-1));
+            expect(text).toStartWith("A model wrote these summaries. A later message");
+            expect(text).toContain(`[messages 1-2] ${title}\n`);
+        } finally {
+            await run.close();
+            await f.stack.stop();
+        }
+    }, 300_000);
+
     it("folds the Pi RPC process's context through the fixture and refuses a cross-root call", async () => {
         const f = await startFixture([]);
         const env = createPiIsolatedEnv();

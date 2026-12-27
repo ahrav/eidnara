@@ -13238,8 +13238,9 @@ impl HandlerCore {
         let binding = self
             .facade_binding(channel)
             .map_err(|_| session_unresolved_error())?;
-        let bound_session = binding.session.trim();
-        if bound_session.is_empty() {
+        // As it was bound, blanks around it and all: the transform and the store go by it.
+        let bound_session = binding.session.as_str();
+        if bound_session.trim().is_empty() {
             return Err(session_unresolved_error());
         }
 
@@ -13274,7 +13275,11 @@ impl HandlerCore {
         } else {
             match self
                 .session_resolver
-                .resolve_session(&binding.project_root, &binding.harness, bound_session)
+                .resolve_session(
+                    &binding.project_root,
+                    &binding.harness,
+                    bound_session.trim(),
+                )
                 .await
             {
                 Ok(Some(resolved)) => resolved.session_id,
@@ -13520,7 +13525,15 @@ impl HandlerCore {
         let Some(query) = non_empty_string_arg(args, "query") else {
             return tool_error_result("Error: 'query' is required for eidnara_search.");
         };
-        if let Err(error) = validate_string_cap(args, "query", MAX_QUERY_BYTES) {
+        // The plugins ask for the summaries alone, by words, with a question as long as their own tool takes. A daemon that
+        // does not know the member answers as without it.
+        let by_words = string_arg(args, "match") == Some("words");
+        let most = if by_words {
+            portable_contract::MAX_QUERY_BYTES
+        } else {
+            MAX_QUERY_BYTES
+        };
+        if let Err(error) = validate_string_cap(args, "query", most) {
             return tool_error_result(format!("Error: {error}."));
         }
         let limit = usize_arg(args, "limit").unwrap_or(8).clamp(1, 25);
@@ -13537,20 +13550,25 @@ impl HandlerCore {
         };
         let memory_project = facade_scope.memory_project_path.as_str();
         let conversation_key = facade_scope.conversation_key.as_str();
-        match memory_tool::search_history_segments_and_notes_for_session(
-            &store,
-            memory_project,
-            conversation_key,
-            query,
-            limit,
-        )
-        .await
-        {
+        let found = if by_words {
+            memory_tool::search_history_segments_by_words(&store, conversation_key, query, limit)
+                .await
+        } else {
+            memory_tool::search_history_segments_and_notes_for_session(
+                &store,
+                memory_project,
+                conversation_key,
+                query,
+                limit,
+            )
+            .await
+        };
+        match found {
             Ok(results) => {
                 let rendered = results
                     .into_iter()
                     .map(|result| {
-                        json!({
+                        let mut hit = json!({
                             "source": match result.source_kind {
                                 memory_tool::MemorySearchSourceKind::HistorySegmentTitle => "history_segment_title",
                                 memory_tool::MemorySearchSourceKind::HistorySegmentBody => "history_segment_body",
@@ -13563,7 +13581,11 @@ impl HandlerCore {
                             "title": result.title,
                             "status": result.note_status,
                             "surface_condition": result.surface_condition,
-                        })
+                        });
+                        if let Some((first, last)) = result.messages {
+                            hit["messages"] = json!([first, last]);
+                        }
+                        hit
                     })
                     .collect::<Vec<_>>();
                 mcp_text_result(Value::Array(rendered).to_string(), false)
@@ -20028,7 +20050,7 @@ fn eidnara_memory_description() -> String {
 }
 
 fn eidnara_search_description() -> String {
-    "Keyword-search saved project memories, session notes, and summarized conversation history. This is literal word or phrase search, not semantic search; use it to find remembered facts or prior discussion snippets before answering.".to_string()
+    "Keyword-search this session's notes and the summaries of its conversation. This is literal search for one word or phrase, and with match \"words\" a search of the summaries by the words of a question, not semantic search; use it to find prior discussion snippets before answering.".to_string()
 }
 
 fn eidnara_note_description() -> String {
@@ -20152,8 +20174,13 @@ fn eidnara_search_schema() -> Value {
         "properties": {
             "query": {
                 "type": "string",
-                "maxLength": 1024,
-                "description": "Literal keyword or phrase to find in memories and summarized history."
+                "maxLength": portable_contract::MAX_QUERY_BYTES,
+                "description": "Literal keyword or phrase of at most 1024 bytes to find in notes and summarized history, or with match \"words\" a question of at most 4096 bytes."
+            },
+            "match": {
+                "type": "string",
+                "enum": ["words"],
+                "description": "Searches the summarized history alone, by the words of the query."
             },
             "limit": {
                 "type": "integer",
@@ -32199,18 +32226,24 @@ mod tests {
                 .replace_history_segments(
                     "ses",
                     &[
-                        stored_comp(1, 1, 2, "m2", "Laid the base."),
+                        // An archive has no summary, and the history names its messages.
+                        StoredHistorySegment {
+                            episode_type: Some(memory_store::ARCHIVE_EPISODE_TYPE.to_string()),
+                            p1: None,
+                            ..stored_comp(1, 1, 2, "m2", "")
+                        },
                         stored_comp(2, 3, 4, "m4", "Built the walls."),
                     ],
                 )
                 .unwrap();
+            let gap = "\nMessages 1-2 have no summary here.";
             let (folded, inserted, told) = pass(memory_on, 1, Value::Null).await;
             let rendered = json!({ "mid": "m4", "sequence": 2 });
             assert_eq!(
                 (&folded["action"], &folded["boundary"]),
                 (&json!("HARD"), &rendered)
             );
-            assert_eq!(told, [(1, 2), (3, 4)], "{profile}");
+            assert_eq!(told, [(3, 4)], "{profile}");
             assert!(inserted.contains(PROFILE), "{profile}");
 
             // A summary is published and no pass has rendered it; the anchor's check fails from here on.
@@ -32231,9 +32264,12 @@ mod tests {
                 let reason = &deferred["materialize_reason"];
                 assert_eq!(reason, "lineage_anchor_mismatch", "{profile}");
                 assert_eq!(deferred["boundary"], rendered, "{profile}");
-                assert_eq!(told, [(1, 2), (3, 4)], "{profile}");
+                assert_eq!(told, [(3, 4)], "{profile}");
                 assert!(!inserted.contains(PROFILE), "{profile}");
                 assert!(!inserted.contains("Hung the door."), "{profile}");
+                // The messages of the third summary stand live behind the boundary: no gap is named for them.
+                let named = inserted.replace("\\n", "\n");
+                assert!(named.contains(gap), "{profile}: {named}");
             }
 
             // The control: the pass that rebuilds tells the third summary, and names its end as the boundary.
@@ -32244,7 +32280,7 @@ mod tests {
                 (&rebuilt["action"], &rebuilt["boundary"]),
                 (&json!("HARD"), &moved)
             );
-            assert_eq!(told, [(1, 2), (3, 4), (5, 6)], "{profile}");
+            assert_eq!(told, [(3, 4), (5, 6)], "{profile}");
             assert!(!inserted.contains(PROFILE), "{profile}");
         }
     }
@@ -39027,6 +39063,128 @@ mod tests {
         assert_eq!(error_code(timeout), "session_resolve_timeout");
     }
 
+    /// The plugins' `eidnara_search` asks the facade for the summaries of its session by words. The literal search that the
+    /// facade has for other hosts finds nothing for such a question, and its answer has the members that it had.
+    #[tokio::test(flavor = "current_thread")]
+    async fn facade_eidnara_search_finds_a_summary_by_words_where_the_caller_asks_so() {
+        let producer = Arc::new(ProducerState::default());
+        let resolver =
+            FakeSessionResolver::with(&[("token", FakeResolve::Hit("session".to_string()))]);
+        let (handler, store, _dir, _project) =
+            handler_with_store_and_resolver(producer, default_test_config(), resolver);
+        handler.bind_route(test_route(7), binding("/repo", "token"));
+        store
+            .replace_history_segments(
+                "session",
+                &[StoredHistorySegment {
+                    sequence: 1,
+                    start_message: 1,
+                    end_message: 12,
+                    start_message_id: "m1#0".into(),
+                    end_message_id: "m12#0".into(),
+                    title: "The export".into(),
+                    content: "The user wants the report as a Parquet file.".into(),
+                    ..Default::default()
+                }],
+            )
+            .unwrap();
+        let ask = |arguments: Value| {
+            let handler = &handler;
+            async move {
+                let text = tool_text(call_facade(handler, "eidnara_search", arguments).await);
+                serde_json::from_str::<Value>(&text).unwrap()
+            }
+        };
+        let question = "which file did the report become";
+        assert_eq!(ask(json!({ "query": question })).await, json!([]));
+        let hits = ask(json!({ "query": question, "match": "words" })).await;
+        assert_eq!(
+            hits,
+            json!([{
+                "source": "history_segment_body",
+                "id": 1,
+                "snippet": "The user wants the report as a Parquet file.",
+                "category": null,
+                "sequence": 1,
+                "title": "The export",
+                "status": null,
+                "surface_condition": null,
+                "messages": [1, 12],
+            }])
+        );
+        let literal = ask(json!({ "query": "Parquet" })).await;
+        assert_eq!(literal[0]["source"], "history_segment_body");
+        assert!(literal[0].get("messages").is_none(), "{literal}");
+
+        let tools = manifest("context").provides[0]["tools"].clone();
+        let tools: Vec<prompt_surface::Tool> = serde_json::from_value(tools).unwrap();
+        let search = tools.iter().find(|tool| tool.name == "eidnara_search");
+        let schema = &search.unwrap().schema["properties"];
+        assert_eq!(schema["match"]["enum"], json!(["words"]));
+        assert_eq!(
+            schema["query"]["maxLength"],
+            json!(portable_contract::MAX_QUERY_BYTES)
+        );
+        // The words that tell the summary stand at the end of the longest question that the tool takes.
+        let longest = format!("{:>4096}", "a Parquet file");
+        let longest = longest.replacen("  ", "x ", 1);
+        assert_eq!(longest.len(), portable_contract::MAX_QUERY_BYTES);
+        assert_eq!(
+            ask(json!({ "query": longest, "match": "words" })).await,
+            hits
+        );
+        for too_long in [
+            json!({ "query": longest }),
+            json!({ "query": format!("{longest}s"), "match": "words" }),
+        ] {
+            let text = tool_text(call_facade(&handler, "eidnara_search", too_long).await);
+            assert!(text.contains("-byte limit"), "{text}");
+        }
+    }
+
+    /// The host takes a session id with a blank at its end for another one than without it.
+    #[tokio::test(flavor = "current_thread")]
+    async fn facade_eidnara_search_reads_the_session_whose_id_the_route_was_bound_with() {
+        let (handler, store, _dir, _project) = handler_with_store_and_resolver(
+            Arc::new(ProducerState::default()),
+            default_test_config(),
+            FakeSessionResolver::with(&[]),
+        );
+        let sessions = [("ses", "The plain gate"), ("ses ", "The padded gate")];
+        for (session, title) in sessions {
+            let segment = StoredHistorySegment {
+                sequence: 1,
+                start_message: 1,
+                end_message: 2,
+                start_message_id: "m1#0".into(),
+                end_message_id: "m2#0".into(),
+                title: title.into(),
+                content: "The gate opens at nine.".into(),
+                ..Default::default()
+            };
+            store.replace_history_segments(session, &[segment]).unwrap();
+        }
+        let bind = |session: &str| {
+            let binding = binding_with_harness("/repo", OPENCODE_HARNESS, session);
+            handler.bind_route(test_route(7), binding);
+        };
+        for (session, title) in sessions {
+            bind(session);
+            for arguments in [
+                json!({ "query": "gate opens" }),
+                json!({ "query": "gate opens", "match": "words" }),
+            ] {
+                let text = tool_text(call_facade(&handler, "eidnara_search", arguments).await);
+                let hits: Vec<Value> = serde_json::from_str(&text).unwrap();
+                let titles: Vec<_> = hits.iter().map(|hit| &hit["title"]).collect();
+                assert_eq!(titles, [title], "{session:?}");
+            }
+        }
+        bind("  ");
+        let blank = call_facade(&handler, "eidnara_search", json!({ "query": "gate" })).await;
+        assert_eq!(error_code(blank), "session_unresolved");
+    }
+
     #[tokio::test(flavor = "current_thread")]
     async fn facade_flat_envelope_precedence_keeps_kind_arm_and_gates_eidnara_reduce_name() {
         let producer = Arc::new(ProducerState::default());
@@ -39220,7 +39378,7 @@ mod tests {
                     "memory_project",
                 ],
             ),
-            ("eidnara_search", vec!["query", "limit"]),
+            ("eidnara_search", vec!["query", "match", "limit"]),
             (
                 "eidnara_note",
                 vec![

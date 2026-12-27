@@ -409,6 +409,12 @@ Required faults and enabling state: An error inside the mutation region.
 [#833](https://github.com/ahrav/eidnara/issues/833) deletes `IdentityDrift` with
 covered-drift rejection; the other errors remain, and a changed identity of a
 tail message that a frozen unit targets raises `FrozenTargetDrift`.
+Update, 2026-12-26: owner-queue row 434 deletes `FrozenTargetDrift` and
+`FrozenRedTargetVanish`. Neither input refuses the pass by itself any more: the
+pass lets go of the frozen units of the affected blocks, and units of unchanged
+blocks stay. For this check raise `CoverageGap`, `BoundaryNotPresent`, or
+`ReductionConflict`, as
+`crates/daemon/src/transform.rs#monotonicity_violation_fails_loud` does.
 Confidence: high - [evidence](evidence/engine-terminal-cas-is-the-sole-core-meta-writer.md). Traced
 every `store.` call in `:3222-5697` and confirmed only `:3312`, `:4646`, `:3609`,
 `:3720`, `:5565` write.

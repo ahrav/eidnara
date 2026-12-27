@@ -43,6 +43,7 @@ import type { PromptSurfaceConfig } from "../../shared/prompt-surface";
 import type { PromptSurfaceRuntime } from "../../shared/prompt-surface-runtime";
 import { dropWaitingAnswers, notifySession } from "../../shared/rpc-notifications";
 import { HOST_SDK_READ_TIMEOUT_MS, withTimeout } from "../../shared/with-timeout";
+import { summariesCall } from "../../tools/eidnara-search/session-summaries";
 import { createEidnaraCommandHandler } from "./command-handler";
 import { invalidateToolPermissionDenied } from "./eidnara-reduce-availability";
 import {
@@ -776,6 +777,10 @@ export function createEidnaraHook(deps: EidnaraDeps) {
                     },
                 },
             });
+        },
+        summaries: async (request) => {
+            const projectRoot = await projectRootForLiveSession(request.sessionId);
+            return moduleClient.call(summariesCall({ ...request, projectRoot }));
         },
     };
 

@@ -99,7 +99,7 @@ line 1393 in that tree (the row said 1262, inside the source-capture parity bloc
 | `an_event_that_names_a_disposition_keeps_its_own_outcome` | `crates/kernel/src/admission.rs:6398` | mark stale | unaudited |
 | `policy_revision_matches_policy_content` | `crates/kernel/src/admission.rs:6913` | policy digest | unaudited |
 | `the_served_fold_is_under_the_serving_digest` | `crates/kernel/src/admission.rs:6861` | policy digest | unaudited |
-| `observe_code` (fixture) | `crates/daemon/src/lib.rs:15381` | positive witness | unaudited |
+| `observe_code` (fixture) | `crates/daemon/src/lib.rs:15403` | positive witness | unaudited |
 | `reads_at_a_snapshot_return_what_was_visible_then` | `crates/daemon/tests/kernel_routes.rs:1877` | positive witness; object-subject provenance | unaudited |
 | `a_disposition_preview_reports_visibility_per_surface_and_writes_nothing` | `crates/daemon/tests/kernel_routes.rs:5122` | positive witness; object-subject provenance | unaudited |
 | `a_plugin_route_cannot_declare_a_class_above_the_derived_one` | `crates/daemon/tests/kernel_routes.rs:1147` | plugin table | unaudited |
@@ -117,7 +117,7 @@ line 1393 in that tree (the row said 1262, inside the source-capture parity bloc
 | `an_oversized_payload_is_uncertain_without_being_decoded` | `crates/kernel/tests/kernel_applicability_engine.rs:1832` | payload fails closed | unaudited |
 | `unknown_payload_fields_are_undecodable_at_any_depth_but_an_unknown_kind_is_not` | `crates/kernel/tests/kernel_applicability_engine.rs:2703` | payload fails closed | unaudited |
 | `failed_check_appends_observation_event_and_job_in_one_commit` | `crates/kernel/tests/kernel_read_repair.rs:141` | cheap check | unaudited |
-| `sha256_hex_is_the_kernel_payload_id` | `crates/daemon/src/project_docs.rs:464` | document descriptor | unaudited |
+| `sha256_hex_is_the_kernel_payload_id` | `crates/daemon/src/project_docs.rs:466` | document descriptor | unaudited |
 | `every_request_in_a_batch_proves_its_buffer_against_the_artifact` | `crates/kernel/tests/kernel_source_descriptors.rs:1180` | document descriptor | unaudited |
 | `repository_document_revisions_exceed_the_historical_head_including_retired_rows` | `crates/kernel/tests/kernel_source_descriptors.rs:2007` | document descriptor | unaudited |
 | `a_configured_document_is_one_lineage_whose_edits_supersede_and_removal_retires` | `crates/daemon/src/source_capture_tests.rs:2095` | document descriptor; republication; evidence fold | unaudited |
@@ -275,7 +275,7 @@ line 1393 in that tree (the row said 1262, inside the source-capture parity bloc
 | `the_scope_decision_page_seeks_the_commit_sequence_index` | `crates/kernel/src/slice/read.rs:928` | page plan only: the read seeks the commit-sequence index and sorts within one sequence | unaudited |
 | `an_interrupted_tip_query_is_a_deadline` | `crates/kernel/src/slice/read.rs:1029` | cursor (a tip query the budget's progress handler interrupts is `Deadline`, the page read's documented refusal) | unaudited |
 | `every_fixture_row_matches_through_the_configuration_cache` | `crates/daemon/src/config.rs:4965` | flag off (project tier, Rust) | unaudited |
-| `verifier parity fixture` | `packages/opencode-plugin/src/config/index.test.ts:1723`, `packages/pi-plugin/src/config/index.test.ts:1243` | flag off (project tier, both plugins) | unaudited |
+| `verifier parity fixture` | `packages/opencode-plugin/src/config/index.test.ts:1723`, `packages/pi-plugin/src/config/index.test.ts:1245` | flag off (project tier, both plugins) | unaudited |
 | `a_republished_document_marks_its_attestation_stale_once_and_leaves_the_model_decision_unchanged` | `crates/daemon/tests/attestation_verifier_bounded_pass.rs:1633` | stale on byte change (AC18); `MarkStale` under the attestation's classes | unaudited |
 | `an_equal_republish_a_retired_descriptor_and_an_undecodable_witness_write_nothing` | `crates/daemon/tests/attestation_verifier_bounded_pass.rs:1706` | stale on byte change (silent cases) | unaudited |
 | `an_attestation_retired_before_its_stale_mark_commits_writes_nothing` | `crates/daemon/tests/attestation_verifier_bounded_pass.rs:1799` | stale on byte change (F2) | unaudited |

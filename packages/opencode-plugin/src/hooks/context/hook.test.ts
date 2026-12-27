@@ -35,6 +35,7 @@ import {
 import { TimeoutError } from "../../shared/with-timeout";
 import { answerOf, expectSentinel } from "../../testing/command-answer";
 import { QUOTA_REFUSAL } from "../../testing/quota-refusal";
+import { summariesCall } from "../../tools/eidnara-search/session-summaries";
 import * as permissionAvailability from "./eidnara-reduce-availability";
 import {
     clearToolPermissionDenied,
@@ -4185,7 +4186,7 @@ describe("eidnara hook", () => {
         }
         expect("tool.definition" in hook).toBe(false);
         expect("config" in hook).toBe(false);
-        expect(Object.keys(hook.rustToolBackends).sort()).toEqual(["note", "reduce"]);
+        expect(Object.keys(hook.rustToolBackends).sort()).toEqual(["note", "reduce", "summaries"]);
         expect(typeof hook.resolveSessionDirectory).toBe("function");
     });
 
@@ -4557,6 +4558,29 @@ describe("eidnara hook", () => {
                 },
             },
         ]);
+    });
+
+    it("asks for the summaries of a session on the route of that session", async () => {
+        useTempDataHome("hook-summaries-");
+        const fake = createFakeModuleClient();
+        const liveSessionState = createLiveSessionState();
+        liveSessionState.sessionDirectoryBySession.set("ses-summaries", "/pinned/repo");
+        const hook = requireHook(
+            createEidnaraHook(
+                createDeps({
+                    client: createClientMock(undefined, "/other/repo"),
+                    rustModeModuleClient: fake.client,
+                    liveSessionState,
+                }),
+            ),
+        );
+        const request = { sessionId: "ses-summaries", query: "parquet", limit: 3 };
+        await hook.rustToolBackends?.summaries?.({ ...request, projectRoot: "/elsewhere" });
+        const { timeoutMs: _bound, ...call } = summariesCall({
+            ...request,
+            projectRoot: "/pinned/repo",
+        });
+        expect(fake.calls).toEqual([call]);
     });
 
     it("routes plain eidnara_note arguments without compiler metadata", async () => {

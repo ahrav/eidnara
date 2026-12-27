@@ -8,10 +8,15 @@
 //! This module returns identical bytes for identical store contents, `now_ms`, and `budget`.
 //! The caller supplies frozen `now_ms`; this module never reads a live clock.
 
-use context_core::redaction::{MAX_REDACTABLE_BYTES, RedactionErrorKind, try_redact_durable_text};
+use context_core::redaction::{
+    Detection, MAX_REDACTABLE_BYTES, RedactionErrorKind, try_redact_durable_text,
+};
 use retrieval::packing::skip_and_continue;
 
-use memory_store::{MAX_DURABLE_TEXT_BYTES, MemoryStore, MemoryStoreError};
+use memory_store::{
+    ARCHIVE_EPISODE_TYPE, MAX_DURABLE_TEXT_BYTES, MemoryStore, MemoryStoreError,
+    StoredHistorySegment,
+};
 
 use crate::canonical_memory::CanonicalMemory;
 use crate::decay_render::{
@@ -23,7 +28,7 @@ use crate::memory_render::{
     render_delivered_memory_block_with, render_m0_counted, render_memory_line,
     render_memory_line_without_number,
 };
-use crate::project_docs::{WITHHELD_PROJECT_DOCS, read_project_docs_canonical};
+use crate::project_docs::{LAST_FILE_CLOSE, WITHHELD_PROJECT_DOCS, read_project_docs_canonical};
 use crate::served_text::served;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -460,6 +465,7 @@ fn render_m0_with_decay_pressure_retry(
                 user_profile: inputs.user_profile,
                 covered_system_messages: inputs.covered_system_messages,
                 history_segments: inputs.history_segments,
+                names_left_out: inputs.names_left_out,
                 history_budget_tokens: inputs.history_budget_tokens,
                 decay_pressure_multiplier,
             },
@@ -484,12 +490,13 @@ fn render_m0_with_decay_pressure_retry(
 }
 
 /// `m0` without the text of its project documents, where the store does not keep it with them. The daemon's log says so.
+/// Where it does, a mask that begins in the documents ends with them ([`masked_to_the_docs_end`]).
 ///
 /// The commit stores one placeholder in the place of a unit whose scan fails, and every pass serves it. m0 is one unit,
 /// so an overlong quoted value in a document would cost the model its history and its memories as well. A unit that is
 /// too long fails the commit, and the pass with it. Without the documents m0 is what the same session has when
-/// `project_docs.files` names none. A text that the store keeps stays as it is, for the commit redacts it and records
-/// what it found.
+/// `project_docs.files` names none. Any other text that the store keeps stays as it is, for the commit redacts it and
+/// records what it found. Of a mask that was ended here the store records nothing.
 pub(crate) fn scannable_m0(m0: String, docs_block: &str, session_id: &str) -> String {
     let (m0, withheld) = without_unkept_docs(m0, docs_block);
     if let Some(reason) = withheld {
@@ -514,12 +521,18 @@ fn without_unkept_docs(m0: String, docs_block: &str) -> (String, Option<Redactio
     else {
         return (m0, None);
     };
-    let Err(failure) = kept_by_the_store(&m0) else {
-        return (m0, None);
+    let failure = match kept_by_the_store(&m0) {
+        Ok(masks) => {
+            let ended = masked_to_the_docs_end(&m0, docs_block.len(), &masks)
+                // What the mask hid can be a text that no scan reads, and the mask is better then.
+                .filter(|ended| kept_by_the_store(ended).is_ok());
+            return (ended.unwrap_or(m0), None);
+        }
+        Err(failure) => failure,
     };
     let without = format!("{WITHHELD_PROJECT_DOCS}{rest}");
     let is_better = match kept_by_the_store(&without) {
-        Ok(()) => true,
+        Ok(_) => true,
         // A placeholder for all of it is better than an m0 that fails the pass.
         Err(of_the_rest) => {
             failure == RedactionErrorKind::InputLimit
@@ -533,17 +546,40 @@ fn without_unkept_docs(m0: String, docs_block: &str) -> (String, Option<Redactio
     }
 }
 
+/// `m0` with the mask that runs over `docs_end`, where its project documents end, put at that end. `None` where none
+/// does.
+///
+/// A quoted value whose closing mark is missing runs on to the next mark, which can be the first one of the history or
+/// of the memories. In one piece with them the mask takes the summaries ahead of that mark along. A value of a document
+/// does not go on in another section, so the rest of its document is masked, and the missing mark is set behind it. An
+/// open one would pair with the next again, and take the marks of a secret that stands there apart.
+fn masked_to_the_docs_end(m0: &str, docs_end: usize, masks: &[Detection]) -> Option<String> {
+    let over = masks
+        .iter()
+        .find(|mask| mask.offset < docs_end && docs_end < mask.offset + mask.length)?;
+    let shown = &m0[..over.offset];
+    let mark = ["\"", "'"]
+        .into_iter()
+        .find(|mark| shown.ends_with(mark))
+        .unwrap_or_default();
+    Some(format!(
+        "{shown}<REDACTED:{}>{mark}{LAST_FILE_CLOSE}{}",
+        over.secret_type,
+        &m0[docs_end..]
+    ))
+}
+
 /// Asks of `text` what the commit asks of a unit: its length, the scan of all of it in one piece, and the length that the
 /// masks leave. `InputLimit` stands for both lengths, and the store refuses such a text. Where another failure comes
-/// back, it keeps one placeholder.
-fn kept_by_the_store(text: &str) -> Result<(), RedactionErrorKind> {
+/// back, it keeps one placeholder. A text that it keeps comes back with what it masks there.
+fn kept_by_the_store(text: &str) -> Result<Vec<Detection>, RedactionErrorKind> {
     // The scan takes no text that is over the bound of the store.
     const { assert!(MAX_REDACTABLE_BYTES == MAX_DURABLE_TEXT_BYTES) };
     let stored = try_redact_durable_text(text).map_err(|error| error.kind())?;
     if stored.text.len() > MAX_DURABLE_TEXT_BYTES {
         return Err(RedactionErrorKind::InputLimit);
     }
-    Ok(())
+    Ok(stored.detections)
 }
 
 /// Composes m0 from durable state and the pass's pinned canonical memory rows.
@@ -558,8 +594,8 @@ pub fn compose_m0(
     tokens: impl TokenCount + Copy,
 ) -> Result<M0Composition, MemoryStoreError> {
     // Read only rows the curve can render: newest non-legacy rows up to the budget's horizon,
-    // plus every legacy row. Older rows archive at every retry multiplier, so the bytes match a
-    // full read. Appends enforce range order, so coverage comes from the two ends.
+    // plus every legacy row, and of the others their messages. Older rows archive at every retry multiplier, so the
+    // bytes match a full read. Appends enforce range order, so coverage comes from the two ends.
     let fold = store.load_history_segment_fold_planned(
         inputs.session_id,
         inputs.legacy_history_segment_seqs,
@@ -600,14 +636,25 @@ pub fn compose_m0(
     };
     crate::project_docs::leave_reads(inputs.document_reads, &mut docs);
 
-    let decay_history_segments =
-        render_owned_rows(fold.history_segments, inputs.temporal_awareness);
+    // A row that the store did not hand out stands here as an archive: it renders nothing and moves no other row's tier,
+    // and the block names its messages.
+    let mut history_segments = fold.history_segments;
+    history_segments.extend(fold.unread.into_iter().map(|run| StoredHistorySegment {
+        sequence: run.sequence,
+        start_message: run.start_message,
+        end_message: run.end_message,
+        episode_type: Some(ARCHIVE_EPISODE_TYPE.to_string()),
+        ..StoredHistorySegment::default()
+    }));
+    history_segments.sort_by_key(|row| row.sequence);
+    let decay_history_segments = render_owned_rows(history_segments, inputs.temporal_awareness);
     let mut m0_bytes = render_m0_with_decay_pressure_retry(
         &M0Inputs {
             project_docs: &docs.rendered_block,
             user_profile: &user_profile,
             covered_system_messages: inputs.covered_system_messages,
             history_segments: &decay_history_segments,
+            names_left_out: true,
             history_budget_tokens: inputs.history_budget_tokens,
             decay_pressure_multiplier: 1.0,
         },
@@ -686,8 +733,45 @@ mod scannable_m0_tests {
             assert_eq!(kept_by_the_store(&docs).is_ok(), alone);
             let (m0, without) = m0_with(&docs);
             assert_eq!(m0, format!("{WITHHELD_PROJECT_DOCS}\n\n{without}"));
-            assert_eq!(kept_by_the_store(&m0), Ok(()));
+            assert!(kept_by_the_store(&m0).is_ok());
         }
+    }
+
+    /// The documents of one file with this text.
+    fn docs_of(text: &str) -> String {
+        format!("<project-docs>\n<file name=\"A.md\">\n{text}{LAST_FILE_CLOSE}")
+    }
+
+    #[test]
+    fn a_mask_that_begins_in_the_documents_ends_with_them() {
+        for mark in ["\"", "'"] {
+            let open = assigned("token", &format!("{mark}one\n\nMore of the document."));
+            // The first mark of what follows, and a secret between its own two behind it.
+            let secret = assigned("password", &format!("{mark}{}{mark}", secret()));
+            let rest = format!("\n\nThe first task, {mark}quoted{mark}. {secret}");
+            let docs = docs_of(&open);
+            let (m0, failure) = without_unkept_docs(format!("{docs}{rest}"), &docs);
+            assert_eq!(failure, None);
+            let shown = context_core::redaction::redact_durable_text(&m0).text;
+            let lead = docs_of(&assigned("token", mark));
+            let lead = lead.strip_suffix(LAST_FILE_CLOSE).unwrap();
+            assert!(shown.starts_with(lead), "{shown}");
+            let start = format!(">{mark}{LAST_FILE_CLOSE}\n\nThe first task, {mark}quoted{mark}. ");
+            assert!(shown.contains(&start), "{shown}");
+            for hidden in ["More of the document", "hunter"] {
+                assert!(!shown.contains(hidden), "{shown}");
+            }
+        }
+    }
+
+    /// The open mark pairs with the one ahead of a value that no scan can follow. With a mark of its own it would lay that
+    /// value open to the scan, and the store would keep one placeholder for all of m0.
+    #[test]
+    fn a_mask_that_hides_what_no_scan_can_read_stays_as_it_is() {
+        let docs = docs_of(&assigned("token", "\"one"));
+        let m0 = format!("{docs}\n\n{}", unscanned());
+        assert!(kept_by_the_store(&m0).is_ok());
+        assert!(without_unkept_docs(m0.clone(), &docs) == (m0, None));
     }
 
     #[test]
@@ -1231,7 +1315,7 @@ mod trim_memories_tests {
 #[cfg(test)]
 mod bounded_read_tests {
     use context_core::decay::{Tier, rendered_tier};
-    use memory_store::{ModuleMeta, StoredHistorySegment};
+    use memory_store::ModuleMeta;
 
     use super::*;
     use crate::decay_render::DecayRenderHistorySegment;
@@ -1277,6 +1361,7 @@ mod bounded_read_tests {
                 user_profile: &[],
                 covered_system_messages: &[],
                 history_segments: &mapped,
+                names_left_out: true,
                 history_budget_tokens: budget,
                 decay_pressure_multiplier: 1.0,
             },
@@ -1582,6 +1667,57 @@ mod bounded_read_tests {
         }
     }
 
+    /// Those of a row that the store did not even hand out and those of an archive. None where every summary is there,
+    /// also where the rows' numbers have a hole, as a client can seed them, and where a message without text is under none.
+    #[test]
+    fn m0_names_the_messages_whose_summaries_it_leaves_out() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = open(dir.path());
+        SyntheticHistory::mixed(3_000).seed(&store, SESSION);
+        let m0 = assert_bounded_matches_full(&store, 6_000.0).m0_bytes;
+        assert!(m0.starts_with("<session-history>\nMessages 1-"), "{m0}");
+        assert_eq!(m0.matches(" have no summary here.").count(), 1, "{m0}");
+
+        let m0_of = |rows: &[StoredHistorySegment]| {
+            store.replace_history_segments(SESSION, rows).unwrap();
+            assert_bounded_matches_full(&store, 60_000.0).m0_bytes
+        };
+        let rows = SyntheticHistory::mixed(4).rows();
+        let sparse = [
+            rows[0].clone(),
+            StoredHistorySegment {
+                start_message: 4,
+                start_message_id: "m4#0".into(),
+                ..rows[1].clone()
+            },
+            StoredHistorySegment {
+                sequence: 9,
+                ..rows[3].clone()
+            },
+        ];
+        for whole in [&rows[..], &sparse[..]] {
+            let m0 = m0_of(whole);
+            assert!(m0.starts_with("<session-history>\n## 1-2 "), "{m0}");
+            assert!(!m0.contains("have no summary"), "{m0}");
+        }
+
+        let mut archived = rows;
+        archived[1] = StoredHistorySegment {
+            sequence: 2,
+            start_message: 3,
+            end_message: 4,
+            start_message_id: "m3#0".into(),
+            end_message_id: "m4#0".into(),
+            title: "archive".into(),
+            importance: 1,
+            episode_type: Some(ARCHIVE_EPISODE_TYPE.to_string()),
+            ..Default::default()
+        };
+        let m0 = m0_of(&archived);
+        let line = "<session-history>\nMessages 3-4 have no summary here.\n\n## 1-2 ";
+        assert!(m0.starts_with(line), "{m0}");
+    }
+
     /// Archive rows between and after ordinary rows, more of them than the pressure window at
     /// the tail, leave the bounded fold byte-identical to the full read at every budget.
     #[test]
@@ -1699,7 +1835,8 @@ mod bounded_read_tests {
             );
             let rows_produced: u64 = work.iter().map(|w| w.rows).sum();
             assert!(
-                rows_produced as usize <= PRESSURE_WINDOW + k + history.legacy_count() + 2,
+                // Two more for each place with rows that were not handed out: legacy rows part the older ones.
+                rows_produced as usize <= PRESSURE_WINDOW + k + 3 * history.legacy_count() + 4,
                 "budget {budget}: {rows_produced} rows for K = {k}"
             );
 
